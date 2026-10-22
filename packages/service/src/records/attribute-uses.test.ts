@@ -1,5 +1,8 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ensureRole } from "../organization/writes.ts";
 import {
   createHarness,
   failure,
@@ -13,6 +16,7 @@ type Uses = {
     attribute_id: string;
     processes: { name: string; project_name: string | null; parts: string[] }[];
     forms: { name: string; project_name: string | null }[];
+    hidden: number;
     archive_refusal: string;
   }[];
 };
@@ -161,5 +165,120 @@ describe.skipIf(!hasDatabase())("what uses an attribute", () => {
     await expect(usesOf({ object_id: purchase.objectId }, "requester")).rejects.toMatchObject({
       code: "not_permitted",
     });
+  });
+  it("names a project's uses to a definer of that project alone, none hidden, and keeps them from the organization's", async () => {
+    await h.sql("admin", (tx) =>
+      ensureRole(
+        tx,
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
+        "Attribute author",
+        ["project.read", "project.definitions.manage"],
+      ),
+    );
+    const author = await h.addMember("author", "Ari Author", "Attribute author");
+    const theirs = await h.run<Uses>("list-attribute-uses", author, {
+      object_id: purchase.objectId,
+    });
+    const mine = await usesOf({ object_id: purchase.objectId });
+    // The project's definer sees every use there is: nothing is hidden from them.
+    expect(theirs.items).toEqual(mine.items);
+    expect(theirs.items.every((u) => u.hidden === 0)).toBe(true);
+    await expect(
+      h.run("list-attribute-uses", author, { object_id: h.organization.partyObjectId }),
+    ).rejects.toMatchObject({ code: "not_permitted" });
+  });
+
+  /** A process attribute, and a version of the process naming it, written by `write` by hand. */
+  const namedBy = async (slug: string) => {
+    const attribute = await h.run<{ id: string }>("create-attribute", "admin", {
+      process_id: purchase.processId,
+      name: slug,
+      slug,
+      type: "checkbox",
+    });
+    const definition = {
+      ...template,
+      requirements: template.requirements.map((r) =>
+        r.id === "legal"
+          ? {
+              ...r,
+              appliesWhen: { any: [r.appliesWhen, { all: [{ attribute: slug, is: [true] }] }] },
+            }
+          : r,
+      ),
+    };
+    return { attribute, definition };
+  };
+  /** Until a session of the test's database waits on a row another transaction holds. */
+  const waitingOnARow = () =>
+    vi.waitFor(
+      async () => {
+        const waiting = await h.db.execute(
+          sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event IN ('tuple', 'transactionid')`,
+        );
+        expect(waiting.rows.length).toBeGreaterThanOrEqual(1);
+      },
+      // Long, since a loaded machine reaches the lock slowly; it returns as soon as one waits.
+      { timeout: 60_000, interval: 50 },
+    );
+  const archiving = (attributeId: string) =>
+    h.run("archive-attribute", "admin", { attribute_id: attributeId }).then(
+      () => null,
+      (e: { details?: { refusal?: { code: string } } }) => e.details?.refusal?.code ?? "other",
+    );
+
+  it("refuses an archive that waited on a save which then named the attribute (review S1)", {
+    timeout: 120_000,
+  }, async () => {
+    const { attribute, definition } = await namedBy("raced");
+    const saving = Promise.withResolvers<void>();
+    const archiveWaits = Promise.withResolvers<void>();
+    // A save in flight, as the review's race has it: the process row held, a new current version.
+    const save = h.sql("admin", async (tx) => {
+      await tx.execute(sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, created_by_actor_id)
+        SELECT ${uuidv7()}, v.organization_id, v.project_id, v.process_id, v.version_number + 1, ${JSON.stringify(definition)}::jsonb, v.definition_schema_version, v.verification_report, v.sentences, v.changes, v.created_by_actor_id
+          FROM processes p JOIN process_versions v ON v.id = p.current_version_id WHERE p.id = ${purchase.processId}`);
+      await tx.execute(
+        sql`UPDATE processes SET current_version_id = (SELECT id FROM process_versions WHERE process_id = ${purchase.processId} ORDER BY version_number DESC LIMIT 1) WHERE id = ${purchase.processId}`,
+      );
+      saving.resolve();
+      await archiveWaits.promise;
+    });
+    await saving.promise;
+    const archive = archiving(attribute.id);
+    await waitingOnARow();
+    archiveWaits.resolve();
+    await save;
+    expect(await archive).toBe("attribute-in-use");
+  });
+
+  it("makes a save wait for an archive that took the attribute first, and then find it gone (review S1)", {
+    timeout: 120_000,
+  }, async () => {
+    const { attribute, definition } = await namedBy("gone");
+    const taken = Promise.withResolvers<void>();
+    const saveWaits = Promise.withResolvers<void>();
+    // An archive in flight: the attribute row held and archived, not yet committed.
+    const archive = h.sql("admin", async (tx) => {
+      await tx.execute(sql`SELECT id FROM attributes WHERE id = ${attribute.id} FOR UPDATE`);
+      await tx.execute(sql`UPDATE attributes SET archived_at = now() WHERE id = ${attribute.id}`);
+      taken.resolve();
+      await saveWaits.promise;
+    });
+    await taken.promise;
+    const save = h
+      .run("save-process-version", "admin", {
+        project_id: purchase.projectId,
+        process_id: purchase.processId,
+        definition,
+      })
+      .then(
+        () => null,
+        (e: { details?: { refusal?: { code: string } } }) => e.details?.refusal?.code ?? "other",
+      );
+    await waitingOnARow();
+    saveWaits.resolve();
+    await archive;
+    expect(await save).toBe("blocking-findings");
   });
 });

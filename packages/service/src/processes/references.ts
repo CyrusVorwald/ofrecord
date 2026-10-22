@@ -96,3 +96,20 @@ export async function retiredParts(
     }),
   );
 }
+
+/**
+ * Holds the Attributes a Process's version may name, its Object's and its own, until the save
+ * commits (wave 7, review S1): `archive-attribute` takes each Attribute's row first, so it waits for
+ * a save in flight and then counts what it saved, and a save that comes after an archive took the
+ * row waits for it and then finds the Attribute archived.
+ */
+export async function lockAttributes(
+  tx: Tx,
+  scope: { objectId: string; processId?: string },
+): Promise<void> {
+  await tx.execute(
+    sql`SELECT id FROM attributes
+         WHERE archived_at IS NULL AND (object_id = ${scope.objectId} OR process_id = ${scope.processId ?? null}::uuid)
+         ORDER BY id FOR SHARE`,
+  );
+}

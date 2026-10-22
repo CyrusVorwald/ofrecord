@@ -267,19 +267,33 @@ export const refusals = {
    * request sets Amount. Remove it there to archive Amount.", each process's parts as
    * `attributeUses` names them.
    */
+  /**
+   * Each use the reader can see, by name, then how many others there are, which only an
+   * administrator who sees them can remove (wave 7, review S2).
+   */
   attributeInUse: (
     attribute: string,
     processes: { process: string; parts: string[] }[],
     forms: string[],
-  ) =>
-    refusal(
+    hidden = 0,
+  ) => {
+    const named = processes.length + forms.length;
+    return refusal(
       "attribute-in-use",
       [
         ...processes.map((p) => `${p.process} uses ${attribute} in ${joinNames(p.parts)}.`),
         ...forms.map((form) => `The form ${form} sets ${attribute}.`),
-        `Remove it there to archive ${attribute}.`,
+        ...(hidden
+          ? [
+              `${named ? "It is also used" : `${attribute} is used`} in ${count(hidden, "place")} you cannot see.`,
+            ]
+          : []),
+        hidden
+          ? `${named ? "Remove it there, and ask an administrator about the rest," : "Ask an administrator to remove it there"} to archive ${attribute}.`
+          : `Remove it there to archive ${attribute}.`,
       ].join(" "),
-    ),
+    );
+  },
   recordAttribute: (attribute: string) =>
     refusal(
       "record-attribute",

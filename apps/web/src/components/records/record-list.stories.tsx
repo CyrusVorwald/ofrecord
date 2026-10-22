@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { attributeList, records } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -187,7 +187,8 @@ async function openNewRecord(
   userEvent: { click: (element: Element) => Promise<void> },
 ) {
   await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
-  return within(canvas.getByRole("form", { name: "New purchase request" }));
+  // A dialog, drawn over the page outside the story's own root.
+  return within(await screen.findByRole("form", { name: "New purchase request" }));
 }
 
 /**
@@ -241,13 +242,20 @@ export const NewRecordWithProblems: Story = {
 export const NewRecordDraft: Story = {
   name: "New record draft",
   args: { mayCreate: true },
+  beforeEach: () => mockApi([]),
   play: async ({ canvas, userEvent }) => {
     const opened = () => openNewRecord(canvas, userEvent);
     let form = await opened();
     await expect(form.queryByRole("button", { name: "Discard" })).toBeNull();
     await userEvent.keyboard("Sentinel draft");
     await userEvent.keyboard("{Escape}");
-    await expect(canvas.queryByRole("form", { name: "New purchase request" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole("form", { name: "New purchase request" })).toBeNull(),
+    );
+    // Focus goes back to New, which opened it.
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "New purchase request" })).toHaveFocus(),
+    );
     form = await opened();
     await expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveValue(
       "Sentinel draft",

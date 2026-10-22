@@ -6,47 +6,55 @@ import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { asSystem } from "../permissions.ts";
-import { mayDefine } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 
 /** Whose Attributes: an Object's, read by its Processes in every Project, or one Process's own. */
 type Owner = { object_id: string } | { process_id: string };
 
 /** A current version that may name an Owner's Attributes, with the Fields its intake Form sets. */
-interface Reader {
+export interface Reader {
+  id: string;
   name: string;
   project_name: string;
   definition: ProcessDefinition;
-  form: { name: string; sets: Set<string> } | undefined;
+  form: { id: string; name: string; sets: Set<string> } | undefined;
 }
 
+const ownedBy = (owner: Owner) =>
+  "process_id" in owner ? sql`id = ${owner.process_id}` : sql`object_id = ${owner.object_id}`;
+
 /**
- * The current versions that may name an Owner's Attributes, read as the System, so a Process in a
- * Project the caller cannot read still counts (wave 7, OBJ-X5); `lock` holds each Process and Form
- * against a save until the caller commits, as an archive needs.
+ * Every current version that may name an Owner's Attributes, in every Project, read as the System
+ * so a use the caller cannot see still counts. With `lock`, the Processes are held first, in a
+ * statement of their own, and their versions read in the next, so a save that committed while the
+ * lock waited is read as it now stands (review S1); each intake Form is held as it is read.
  */
-async function readersOf(ctx: OperationContext, owner: Owner, lock: boolean): Promise<Reader[]> {
+function readersOf(ctx: OperationContext, owner: Owner, lock: boolean): Promise<Reader[]> {
   return asSystem(ctx.tx, ctx.session, async (tx: Tx) => {
+    if (lock)
+      await tx.execute(sql`SELECT id FROM processes WHERE ${ownedBy(owner)} ORDER BY id FOR SHARE`);
     const found = await rows<{
+      id: string;
       name: string;
       project_id: string;
       project_name: string;
       definition: unknown;
     }>(
       tx,
-      sql`SELECT p.name, p.project_id, pr.name AS project_name, v.definition
+      sql`SELECT p.id, p.name, p.project_id, pr.name AS project_name, v.definition
             FROM processes p JOIN process_versions v ON v.id = p.current_version_id
             JOIN projects pr ON pr.id = p.project_id
-           WHERE ${"process_id" in owner ? sql`p.id = ${owner.process_id}` : sql`p.object_id = ${owner.object_id}`}
-           ORDER BY pr.name, p.name, p.id ${lock ? sql`FOR SHARE OF p` : sql``}`,
+           WHERE p.${ownedBy(owner)}
+           ORDER BY pr.name, p.name, p.id`,
     );
     const readers: Reader[] = [];
     for (const p of found) {
       const definition = ProcessDefinition.parse(p.definition);
       const form =
         "process_id" in owner ? undefined : await intakeOf(tx, p.project_id, definition, lock);
-      readers.push({ name: p.name, project_name: p.project_name, definition, form });
+      readers.push({ id: p.id, name: p.name, project_name: p.project_name, definition, form });
     }
     return readers;
   });
@@ -63,41 +71,64 @@ async function intakeOf(tx: Tx, projectId: string, definition: ProcessDefinition
   if (!form?.current_version_id) return undefined;
   const { fields } = (await loadFormVersion(tx, form.current_version_id)).schema;
   return {
+    id: form.id,
     name: form.name,
     sets: new Set(fields.flatMap((f) => (f.attribute ? [f.attribute] : []))),
   };
 }
 
-/**
- * What uses the Attribute `slug` among `readers`: each Process by the parts that name it, and each
- * intake Form that sets it, once. Each names its Project where the Attribute is an Organization's.
- */
-function usesIn(readers: Reader[], slug: string, shared: boolean) {
-  const processes = readers.flatMap((r) => {
-    const parts = attributeUses(r.definition, slug);
-    return parts.length
-      ? [{ name: r.name, project_name: shared ? r.project_name : null, parts }]
-      : [];
-  });
-  const forms = new Map<string, { name: string; project_name: string | null }>();
-  for (const r of readers)
-    if (r.form?.sets.has(slug)) {
-      const project_name = shared ? r.project_name : null;
-      forms.set(`${project_name}\u0000${r.form.name}`, { name: r.form.name, project_name });
-    }
-  return { processes, forms: [...forms.values()] };
+/** Which of the readers' Processes and Forms the caller sees, read as the caller. */
+async function seenBy(ctx: OperationContext, readers: Reader[]) {
+  const ids = (list: (string | undefined)[]) => uuidArray(list.filter((x) => x !== undefined));
+  const processes = await rows<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM processes WHERE id = ANY(${ids(readers.map((r) => r.id))})`,
+  );
+  const forms = await rows<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM forms WHERE id = ANY(${ids(readers.map((r) => r.form?.id))})`,
+  );
+  return new Set([...processes, ...forms].map((r) => r.id));
 }
+
+/**
+ * What uses the Attribute `slug` among `readers`: each Process the caller sees by the parts that
+ * name it, each intake Form they see that sets it, once, and how many uses they cannot see, which
+ * are counted and never named (review S2). Each names its Project where the Attribute is an
+ * Organization's.
+ */
+export function usesIn(readers: Reader[], seen: Set<string>, slug: string, shared: boolean) {
+  const place = (r: Reader) => (shared ? r.project_name : null);
+  const processes: { name: string; project_name: string | null; parts: string[] }[] = [];
+  const forms = new Map<string, { name: string; project_name: string | null }>();
+  const hidden = new Set<string>();
+  for (const r of readers) {
+    const parts = attributeUses(r.definition, slug);
+    if (parts.length && seen.has(r.id))
+      processes.push({ name: r.name, project_name: place(r), parts });
+    else if (parts.length) hidden.add(r.id);
+    if (!r.form?.sets.has(slug)) continue;
+    if (seen.has(r.form.id))
+      forms.set(`${place(r)}\u0000${r.form.id}`, { name: r.form.name, project_name: place(r) });
+    else hidden.add(r.form.id);
+  }
+  return { processes, forms: [...forms.values()], hidden: hidden.size };
+}
+type Uses = ReturnType<typeof usesIn>;
 
 /** A Process or Form as a sentence names it: "Subaward monitoring in Grants" for an Organization's. */
 const placed = (u: { name: string; project_name: string | null }) =>
   u.project_name ? `${u.name} in ${u.project_name}` : u.name;
 
+const inUse = (uses: Uses) => uses.processes.length + uses.forms.length + uses.hidden > 0;
+
 /** Why archiving is refused while `uses` stand, in `archive-attribute`'s words. */
-const refusalOf = (attribute: string, uses: ReturnType<typeof usesIn>) =>
+const refusalOf = (attribute: string, uses: Uses) =>
   refusals.attributeInUse(
     attribute,
     uses.processes.map((p) => ({ process: placed(p), parts: p.parts })),
     uses.forms.map(placed),
+    uses.hidden,
   );
 
 /**
@@ -117,18 +148,20 @@ export async function archiveRefusal(
   const owner: Owner = a.object_id
     ? { object_id: a.object_id }
     : { process_id: a.process_id ?? "" };
+  const readers = await readersOf(ctx, owner, true);
   const uses = usesIn(
-    await readersOf(ctx, owner, true),
+    readers,
+    await seenBy(ctx, readers),
     a.slug,
     a.object_id !== null && a.project_id === null,
   );
-  return uses.processes.length || uses.forms.length ? refusalOf(a.name, uses) : undefined;
+  return inUse(uses) ? refusalOf(a.name, uses) : undefined;
 }
 
 /**
  * What uses each Attribute of an Object or a Process (wave 7, OR-10), for who may define it there:
  * what the Attributes tab says on each row and why Archive is not offered, as `archive-attribute`
- * would refuse it.
+ * would refuse it. A read: it takes no lock and answers for an archived Project too (review N3).
  */
 export const listAttributeUses = implement(contracts.listAttributeUses, {
   scope: "handler",
@@ -143,7 +176,7 @@ export const listAttributeUses = implement(contracts.listAttributeUses, {
       throw notFound(
         input.object_id ? "That object was not found." : "That process was not found.",
       );
-    await mayDefine(ctx, owner.project_id);
+    ctx.permissions.requireOn(owner.project_id, "definitions");
     const attributes = await rows<{ id: string; name: string; slug: string }>(
       ctx.tx,
       sql`SELECT id, name, slug FROM attributes
@@ -156,10 +189,11 @@ export const listAttributeUses = implement(contracts.listAttributeUses, {
       input.object_id ? { object_id: input.object_id } : { process_id: input.process_id ?? "" },
       false,
     );
+    const seen = await seenBy(ctx, readers);
     const items: z.input<typeof contracts.AttributeUses>[] = [];
     for (const a of attributes) {
-      const uses = usesIn(readers, a.slug, shared);
-      if (uses.processes.length || uses.forms.length)
+      const uses = usesIn(readers, seen, a.slug, shared);
+      if (inUse(uses))
         items.push({
           attribute_id: a.id,
           ...uses,

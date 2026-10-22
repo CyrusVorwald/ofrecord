@@ -306,9 +306,10 @@ export const archiveAttribute = contract({
 });
 
 /**
- * What uses an Attribute (wave 7, OR-10): each Process whose current version names it, by the parts
- * that do, and each intake Form whose current version sets it, as `archive-attribute` counts them.
- * For an Organization's Object, each names its Project, since its Processes may be in any.
+ * What uses an Attribute (wave 7, OR-10): each Process the caller sees whose current version names
+ * it, by the parts that do, each intake Form they see whose current version sets it, and how many
+ * uses they cannot see, as `archive-attribute` counts them. For an Organization's Object, each names
+ * its Project, since its Processes may be in any.
  */
 export const AttributeUses = z
   .object({
@@ -322,6 +323,8 @@ export const AttributeUses = z
       }),
     ),
     forms: z.array(z.object({ name: z.string(), project_name: z.string().nullable() })),
+    /** How many uses the caller cannot see: counted, never named (review S2). */
+    hidden: z.int(),
     /** Why archiving it is refused while these use it, as `archive-attribute` says it. */
     archive_refusal: z.string(),
   })
@@ -348,7 +351,7 @@ export const listAttributeUses = contract({
   output: z.object({ items: z.array(AttributeUses) }),
   permissions: ["project.definitions.manage"],
   description:
-    "What uses each attribute of an object or a process: the processes whose current version names it, by the parts that do, and the intake forms that set it, in every project, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
+    "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with. Attributes nothing uses are left out.",
 });
 
 /**

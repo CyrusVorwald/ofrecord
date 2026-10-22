@@ -857,6 +857,8 @@ describe("how the engine writes", () => {
         [{ process: name.project, parts: [r, name.other] }],
         [name.policy],
       ),
+      refusals.attributeInUse(name.attribute, [], [name.policy], 2),
+      refusals.attributeInUse(name.attribute, [], [], 1),
       refusals.projectArchived(name.project),
       refusals.projectHasOpenCases(name.project, 1),
       refusals.projectHasOpenCases(name.project, 3),
@@ -1016,6 +1018,15 @@ describe("how the engine writes", () => {
       [
         "attribute-in-use",
         `${name.project} uses ${name.attribute} in ${r} and ${name.other}. The form ${name.policy} sets ${name.attribute}. Remove it there to archive ${name.attribute}.`,
+      ],
+      // Uses the reader cannot see are counted, never named (wave 7, review S2).
+      [
+        "attribute-in-use",
+        `The form ${name.policy} sets ${name.attribute}. It is also used in 2 places you cannot see. Remove it there, and ask an administrator about the rest, to archive ${name.attribute}.`,
+      ],
+      [
+        "attribute-in-use",
+        `${name.attribute} is used in 1 place you cannot see. Ask an administrator to remove it there to archive ${name.attribute}.`,
       ],
       [
         "project-archived",

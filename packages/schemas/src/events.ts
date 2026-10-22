@@ -117,6 +117,8 @@ export type EventMessage =
       /** A Form's or a Policy's draft of its next version (wave 7, AU-11). */
       form_id?: string | null;
       policy_id?: string | null;
+      /** An Object's New record (wave 7, OR-9). */
+      object_id?: string | null;
       place: string;
       occurred_at: string;
     }

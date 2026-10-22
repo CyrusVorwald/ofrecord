@@ -21,6 +21,7 @@ type Subject = {
   process_id?: string | undefined;
   form_id?: string | undefined;
   policy_id?: string | undefined;
+  object_id?: string | undefined;
 };
 
 interface UnsentRow {
@@ -29,6 +30,7 @@ interface UnsentRow {
   process_id: string | null;
   form_id: string | null;
   policy_id: string | null;
+  object_id: string | null;
   place: string;
   body: string;
   updated_at: Date | null;
@@ -54,6 +56,7 @@ const subjects = {
     column: sql`policy_id`,
     missing: "That policy was not found.",
   },
+  object_id: { table: sql`objects`, column: sql`object_id`, missing: "That object was not found." },
 } as const;
 type SubjectKey = keyof typeof subjects;
 
@@ -83,7 +86,7 @@ const where = (input: Subject) => {
   return sql`${subjects[key].column} = ${id}`;
 };
 
-const COLUMNS = sql`case_id, record_id, process_id, form_id, policy_id, place, body, updated_at`;
+const COLUMNS = sql`case_id, record_id, process_id, form_id, policy_id, object_id, place, body, updated_at`;
 
 const listUnsentTexts = implement(contracts.listUnsentTexts, {
   scope: "handler",
@@ -105,6 +108,7 @@ const emptyAt = (input: Subject & { place: string }): UnsentRow => ({
   process_id: input.process_id ?? null,
   form_id: input.form_id ?? null,
   policy_id: input.policy_id ?? null,
+  object_id: input.object_id ?? null,
   place: input.place,
   body: "",
   updated_at: null,
@@ -131,8 +135,8 @@ const saveUnsentText = implement(contracts.saveUnsentText, {
     const before = await draftBefore(ctx, input);
     const kept = await one<UnsentRow>(
       ctx.tx,
-      sql`INSERT INTO unsent_texts (id, organization_id, actor_id, project_id, case_id, record_id, process_id, form_id, policy_id, place, body, client_at, created_by_actor_id)
-          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${me}, ${subject.project_id}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.process_id ?? null}, ${input.form_id ?? null}, ${input.policy_id ?? null}, ${input.place}, ${body}, COALESCE(${at}::timestamptz, now()), ${me})
+      sql`INSERT INTO unsent_texts (id, organization_id, actor_id, project_id, case_id, record_id, process_id, form_id, policy_id, object_id, place, body, client_at, created_by_actor_id)
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${me}, ${subject.project_id}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.process_id ?? null}, ${input.form_id ?? null}, ${input.policy_id ?? null}, ${input.object_id ?? null}, ${input.place}, ${body}, COALESCE(${at}::timestamptz, now()), ${me})
           ON CONFLICT ON CONSTRAINT unsent_texts_place_unique DO UPDATE SET body = EXCLUDED.body, client_at = EXCLUDED.client_at
             WHERE unsent_texts.client_at <= EXCLUDED.client_at
           RETURNING ${COLUMNS}`,
@@ -148,6 +152,7 @@ const saveUnsentText = implement(contracts.saveUnsentText, {
           process_id: kept.process_id,
           form_id: kept.form_id,
           policy_id: kept.policy_id,
+          object_id: kept.object_id,
           place: kept.place,
         },
       };
@@ -266,5 +271,16 @@ export async function clearIntake(ctx: OperationContext, processId: string): Pro
   await ctx.tx.execute(
     sql`UPDATE unsent_texts SET body = '', client_at = now()
          WHERE actor_id = ${ctx.actor.id} AND process_id = ${processId} AND place = 'intake' AND body <> ''`,
+  );
+}
+
+/**
+ * Clears the caller's New record on an Object once they made a record of it, in the create's own
+ * transaction (wave 7, OR-9), as `clearIntake` does for a started case.
+ */
+export async function clearNewRecord(ctx: OperationContext, objectId: string): Promise<void> {
+  await ctx.tx.execute(
+    sql`UPDATE unsent_texts SET body = '', client_at = now()
+         WHERE actor_id = ${ctx.actor.id} AND object_id = ${objectId} AND place = 'new' AND body <> ''`,
   );
 }

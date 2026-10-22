@@ -141,6 +141,33 @@ describe.skipIf(!hasDatabase())("unsent words", () => {
     expect(await listed("requester")).toEqual([]);
   });
 
+  it("keeps New record's values on an object for their writer, until they make a record of it (review S4)", async () => {
+    const party = h.organization.partyObjectId;
+    const keep = (person: "admin" | "reviewer", body: string) =>
+      h.run<Unsent>("save-unsent-text", person, { object_id: party, place: "new", body });
+    const listed = async (person: "admin" | "reviewer") =>
+      (await h.run<{ items: Unsent[] }>("list-unsent-texts", person, { object_id: party })).items;
+    const values = JSON.stringify({ tab: "t", values: { name: "Kept party" } });
+    expect(await keep("admin", values)).toMatchObject({
+      object_id: party,
+      place: "new",
+      body: values,
+    });
+    expect((await listed("admin")).map((u) => u.body)).toEqual([values]);
+    // The writer's alone.
+    expect(await listed("reviewer")).toEqual([]);
+    // An object's one place is its new record, and a new record is an object's.
+    await expect(
+      h.run("save-unsent-text", "admin", { object_id: party, place: "comment", body: "x" }),
+    ).rejects.toThrow();
+    await expect(
+      h.run("save-unsent-text", "admin", { process_id: processId, place: "new", body: "x" }),
+    ).rejects.toThrow();
+    // Making a record spends it, as starting a case spends an intake form's.
+    await h.run("create-record", "admin", { object_id: party, values: { name: "Kept party" } });
+    expect(await listed("admin")).toEqual([]);
+  });
+
   it("refuses a process the caller cannot read", async () => {
     await expect(
       h.run("list-unsent-texts", "requester", {

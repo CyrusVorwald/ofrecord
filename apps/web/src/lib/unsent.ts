@@ -18,7 +18,8 @@ export type UnsentSubject =
   | { record_id: string }
   | { process_id: string }
   | { form_id: string }
-  | { policy_id: string };
+  | { policy_id: string }
+  | { object_id: string };
 
 /** Saved this long after typing stops, as Slack saves a draft (`draftDelay` 1000). */
 export const UNSENT_DELAY_MS = 1000;

@@ -667,10 +667,13 @@ export const unsentTexts = pgTable(
     formId: uuid("form_id"),
     /** The Policy whose next version is being edited (wave 7, AU-11). */
     policyId: uuid("policy_id"),
+    /** The Object whose New record is being filled, before any record exists (wave 7, OR-9). */
+    objectId: uuid("object_id"),
     /**
      * `comment`, `reply:<comment id>`, `reason:<requirement id>`, or `asks:<requirement id>` on a
      * case or Record; `intake` on a Process, the form's values as JSON; `version` on a Process, a
-     * Form, or a Policy, the editor's unsaved draft of its next version as JSON.
+     * Form, or a Policy, the editor's unsaved draft of its next version as JSON; `new` on an Object,
+     * New record's values as JSON (wave 7, OR-9).
      */
     place: text("place").notNull(),
     /** What was typed; empty once sent or cleared, kept so a save older than the send is refused. */
@@ -694,13 +697,14 @@ export const unsentTexts = pgTable(
       c.ref(t.processId, (): Scoped => processes),
       c.ref(t.formId, (): Scoped => forms),
       c.ref(t.policyId, (): Scoped => policies),
+      c.ref(t.objectId, (): Scoped => objects),
       c.check(
         "subject",
-        sql`num_nonnulls(${t.caseId}, ${t.recordId}, ${t.processId}, ${t.formId}, ${t.policyId}) = 1`,
+        sql`num_nonnulls(${t.caseId}, ${t.recordId}, ${t.processId}, ${t.formId}, ${t.policyId}, ${t.objectId}) = 1`,
       ),
       c.check(
         "place",
-        sql`((${t.caseId} is not null or ${t.recordId} is not null) and ${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$') or (${t.processId} is not null and ${t.place} in ('intake', 'version')) or ((${t.formId} is not null or ${t.policyId} is not null) and ${t.place} = 'version')`,
+        sql`((${t.caseId} is not null or ${t.recordId} is not null) and ${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$') or (${t.processId} is not null and ${t.place} in ('intake', 'version')) or ((${t.formId} is not null or ${t.policyId} is not null) and ${t.place} = 'version') or (${t.objectId} is not null and ${t.place} = 'new')`,
       ),
       // A definition's draft is JSON, so it may be longer than words typed.
       c.check(
@@ -716,6 +720,7 @@ export const unsentTexts = pgTable(
           t.processId,
           t.formId,
           t.policyId,
+          t.objectId,
           t.place,
         )
         .nullsNotDistinct(),

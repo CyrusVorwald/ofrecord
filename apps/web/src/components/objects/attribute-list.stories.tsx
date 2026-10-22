@@ -423,6 +423,7 @@ export const UsedBy: Story = {
                 { name: "Sentinel approval", project_name: null, parts: ["Legal review"] },
               ],
               forms: [{ name: "Sentinel intake", project_name: null }],
+              hidden: 0,
               archive_refusal: inUse,
             },
           ],

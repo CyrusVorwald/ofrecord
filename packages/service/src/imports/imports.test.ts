@@ -434,4 +434,53 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     const gone = await failure(h.run("get-import", "reviewer", { import_id: draft.id }));
     expect(isServiceError(gone, "not_found")).toBe(true);
   });
+
+  it("keeps the name an import gave a Party that had none, since a Party's name is required (review S7)", async () => {
+    const party = h.organization.partyObjectId;
+    await h.run("create-attribute", "admin", {
+      object_id: party,
+      name: "Import code",
+      slug: "import_code",
+      type: "text",
+      is_unique: true,
+    });
+    // A Party made before its name was required: a record with no values, then a code.
+    const nameless = await asOwnerReturning(
+      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${h.organization.organizationId}, NULL, ${party}, ${h.people.admin.id})
+          RETURNING id`,
+    );
+    await h.run("update-record", "admin", { record_id: nameless, values: { import_code: "N-1" } });
+    const job = await h.run<Job>("create-import", "admin", {
+      object_id: party,
+      file_name: "parties.csv",
+      text: ["Name,Import code", "Now named,N-1"].join("\n"),
+    });
+    expect(job.counts).toEqual({ create: 0, update: 1, skip: 0 });
+    await apply(job, "admin");
+    const undone = await h.run<Job>("undo-import", "admin", { import_id: job.id });
+    expect(undone.kept?.problems).toEqual([
+      expect.objectContaining({ record_id: nameless, attribute: "Name" }),
+    ]);
+    const named = await h.run<{ items: { title: string | null }[] }>(
+      "get-records-by-ids",
+      "admin",
+      {
+        ids: [nameless],
+      },
+    );
+    expect(named.items[0]?.title).toBe("Now named");
+  });
+
+  /** One id a statement answers, run as the database's owner past row security. */
+  const asOwnerReturning = async (query: ReturnType<typeof sql>) => {
+    let id = "";
+    await h.db.transaction(async (tx) => {
+      await tx.execute(sql.raw(`ALTER TABLE "records" NO FORCE ROW LEVEL SECURITY`));
+      const answered = await tx.execute(query);
+      id = (answered.rows[0] as { id: string }).id;
+      await tx.execute(sql.raw(`ALTER TABLE "records" FORCE ROW LEVEL SECURITY`));
+    });
+    return id;
+  };
 });

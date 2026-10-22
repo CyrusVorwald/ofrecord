@@ -52,7 +52,7 @@ import { type Template, templates } from "../templates/index.ts";
 import { clearVersionDraft } from "../unsent/index.ts";
 import { refuseStaleBase, restoredFrom } from "../versions.ts";
 import { getProcessHealth } from "./health.ts";
-import { resolveReferences, retiredParts } from "./references.ts";
+import { lockAttributes, resolveReferences, retiredParts } from "./references.ts";
 import { replayProcess, tryProcess } from "./try.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
@@ -158,6 +158,11 @@ async function saveVersion(
     missing: "That process version was not found.",
     archived: refusals.processArchived(process.name),
   } as const;
+  // The Attributes it may name are held until this version commits, taken before the Process, as
+  // `archive-attribute` takes the Attribute before the Processes, so neither waits on the other in
+  // turn: an archive waits for this save and then counts it, and a save after an archive took the
+  // Attribute waits for it and then finds it gone (review S1).
+  await lockAttributes(ctx.tx, { objectId: process.object_id, processId: process.id });
   // The process's row names it (review S7): a rename reaches the next version and its findings.
   const named = { ...definition, name: process.name };
   const restoredNumber = await restoredFrom(

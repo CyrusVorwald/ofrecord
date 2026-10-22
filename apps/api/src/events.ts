@@ -248,6 +248,7 @@ function ownMessage(notice: OwnNotice, occurredAt: string): EventMessage {
       process_id = null,
       form_id = null,
       policy_id = null,
+      object_id = null,
       place,
     } = notice.unsent;
     return {
@@ -257,6 +258,7 @@ function ownMessage(notice: OwnNotice, occurredAt: string): EventMessage {
       process_id,
       form_id,
       policy_id,
+      object_id,
       place,
       occurred_at: occurredAt,
     };

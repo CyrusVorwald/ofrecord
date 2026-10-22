@@ -46,7 +46,7 @@ export type AttributeOwner = { object_id: string } | { process_id: string };
 
 const NEW = "new-attribute";
 const ADD = "add-attribute";
-const invalidates = [keys.lists("attributes")];
+const invalidates = [keys.lists("attributes"), keys.lists("attribute-uses")];
 const choices = new Set<string>(["select", "multi_select"]);
 const counted = new Set<string>(countedAttributeTypes);
 const flags = {

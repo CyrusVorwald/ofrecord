@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ValueField } from "./intake";
-import { changedKeys, draftOf, fieldOrder, keepDraft } from "./record-draft";
+import { keptIntake, keptText } from "./kept-intake";
+import { changedKeys, fieldOrder } from "./record-draft";
 
 const field = (slug: string, required = false): ValueField => ({
   slug,
@@ -24,13 +25,20 @@ describe("fieldOrder", () => {
   });
 });
 
-describe("the draft", () => {
-  it("is kept per object, and forgotten once empty", () => {
-    keepDraft("o1", { name: "Kept" });
-    expect(draftOf("o1")).toEqual({ name: "Kept" });
-    expect(draftOf("o2")).toEqual({});
-    keepDraft("o1", {});
-    expect(draftOf("o1")).toEqual({});
+describe("New record's kept values", () => {
+  it("come back from the server's unsent words as they were typed, an address and a choice among them", () => {
+    const values = {
+      name: "Ferncliff Housing Alliance",
+      kind: { option_id: "organization" },
+      address: { line1: "1 Main St", city: "Albany" },
+      email: ["a@example.com"],
+    };
+    expect(keptIntake(keptText(values)).values).toEqual(values);
+  });
+
+  it("are nothing kept once the form is empty", () => {
+    expect(keptText({})).toBe("");
+    expect(keptIntake("").values).toEqual({});
   });
 });
 

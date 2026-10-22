@@ -67,6 +67,8 @@ const UnsentNotice = z.object({
   /** A Form's or a Policy's draft of its next version (wave 7, AU-11), the same. */
   form_id: z.string().nullable().optional(),
   policy_id: z.string().nullable().optional(),
+  /** An Object's New record (wave 7, OR-9), the same. */
+  object_id: z.string().nullable().optional(),
   place: z.string(),
 });
 type UnsentNotice = z.infer<typeof UnsentNotice>;

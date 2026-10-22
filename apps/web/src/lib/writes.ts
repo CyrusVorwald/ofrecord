@@ -190,8 +190,15 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
   });
   return {
     ...mutation,
-    mutate: (input: Input<N>, callbacks?: Parameters<typeof mutation.mutate>[1]) =>
-      mutation.mutate({ input, key: uuidv7() }, callbacks),
+    /**
+     * Sends the write; `key` names it to the server, a fresh one unless the caller holds one for a
+     * form's round, so a second press or a retry of the same round is the same write (review S5).
+     */
+    mutate: (
+      input: Input<N>,
+      callbacks?: Parameters<typeof mutation.mutate>[1],
+      key: string = uuidv7(),
+    ) => mutation.mutate({ input, key }, callbacks),
     mutateAsync: (input: Input<N>) => mutation.mutateAsync({ input, key: uuidv7() }),
   };
 }

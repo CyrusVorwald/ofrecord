@@ -250,6 +250,14 @@ const createForm = implement(contracts.createForm, {
  * one `start-case` names as archived.
  */
 async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, schema: FormSchema) {
+  const taking = sql`SELECT p.object_id FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+                      WHERE v.definition->>'intake' = ${form.slug}
+                        AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id)`}`;
+  // Held until the version commits, as a process's save holds what it names (review S1), so an
+  // archive of one waits for this save and then counts it.
+  await tx.execute(
+    sql`SELECT id FROM attributes WHERE archived_at IS NULL AND object_id IN (${taking}) ORDER BY id FOR SHARE`,
+  );
   const objects = await rows<{
     name: string;
     attributes: Record<string, { name: string; type: string }> | null;
@@ -257,9 +265,7 @@ async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, sc
     tx,
     sql`SELECT o.name, (SELECT json_object_agg(a.slug, json_build_object('name', a.name, 'type', a.type)) FROM attributes a WHERE a.object_id = o.id) AS attributes
           FROM objects o
-         WHERE o.id IN (SELECT p.object_id FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-                         WHERE v.definition->>'intake' = ${form.slug}
-                           AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id)`})
+         WHERE o.id IN (${taking})
          ORDER BY o.name`,
   );
   const issues = schema.fields.flatMap(({ attribute, type }, i) => {

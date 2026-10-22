@@ -232,7 +232,6 @@ function Choices({
   });
 }
 
-/** An address's six parts, each labelled, in two columns from 768 px. */
 /**
  * An address: its first line alone until that line takes focus or the field holds more, then
  * every part, each labelled, so a form shows one line for it where Attio shows one (OR-9).
