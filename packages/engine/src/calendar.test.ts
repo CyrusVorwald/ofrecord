@@ -24,7 +24,9 @@ import {
   withRequirement,
 } from "./fixtures/purchase-request.ts";
 import { caseWith } from "./fixtures/state.ts";
+import { automaticStart, startSentence } from "./history-sentence.ts";
 import type { References } from "./state.ts";
+import { formatDate, onDay } from "./text.ts";
 import { verify } from "./verify.ts";
 
 // The Organization's working calendar and the deadlines it counts (docs/process-definition.md,
@@ -337,5 +339,37 @@ describe("verification of deadlines", () => {
         "escalation-without-deadline",
       ),
     ).toEqual([]);
+  });
+});
+
+// Wave 7, CMP-3: a sentence names its days where the case counts them, so "due on" and the row's
+// deadline column agree for a reader in that zone, and a case with no calendar keeps UTC.
+describe("a sentence's day, in the case calendar's zone", () => {
+  it("names an instant deadline's day in the calendar's zone, the day before UTC's late at night", () => {
+    // Opened at 16:00 in New York on Monday 19 October; 6 hours later is 02:00 on the 20th in UTC,
+    // still 22:00 on the 19th in New York.
+    const opened = new Date("2026-10-19T20:00:00Z");
+    const state = caseWith({
+      definition: legalIn({ deadlineHours: 6, deadlineBusinessDays: undefined }),
+      facts: { amount: 30000 },
+      openedAt: { legal: opened },
+      calendar: newYork,
+    });
+    const legal = evaluate(state, opened).requirements.find((r) => r.id === "legal");
+    expect(legal?.dueSentence).toBe("It is due on 19 October 2026.");
+    const { calendar: _, ...uncalendared } = state;
+    const utc = evaluate(uncalendared, opened).requirements.find((r) => r.id === "legal");
+    expect(utc?.dueSentence).toBe("It is due on 20 October 2026.");
+  });
+
+  it("names an act's day there too, and a start's", () => {
+    const late = new Date("2026-10-21T02:57:00Z");
+    expect(onDay(late, "Done", "America/New_York")).toBe(" on 20 October 2026: Done.");
+    expect(onDay(late, "Done")).toBe(" on 21 October 2026: Done.");
+    expect(formatDate(late, "UTC")).toBe("21 October 2026");
+    expect(startSentence({ a: "Riley Requester" }, "a", late, "America/New_York")).toBe(
+      "Started by Riley Requester on 20 October 2026.",
+    );
+    expect(automaticStart(late, "Asia/Tokyo")).toBe("Started automatically on 21 October 2026.");
   });
 });

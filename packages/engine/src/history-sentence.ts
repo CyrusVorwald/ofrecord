@@ -411,13 +411,18 @@ export const standingSentence = (stages: string[], open: string[]): string =>
 
 /**
  * "Started automatically on 1 October 2026.": a Case the System started, by a schedule or a rule;
- * the day as `startSentence` gives it (UTC, until dates read in the reader's zone).
+ * the day as `startSentence` gives it, in the case calendar's zone when given, else UTC.
  */
-export const automaticStart = (at: Date): string => `Started automatically on ${formatDate(at)}.`;
+export const automaticStart = (at: Date, timeZone?: string): string =>
+  `Started automatically on ${formatDate(at, timeZone)}.`;
 
-/** "Started by Riley Requester on 1 October 2026.": who started a Case, and when. */
-export const startSentence = (actors: Record<string, string>, by: string, at: Date): string =>
-  `Started by ${actorName(actors, by)} on ${formatDate(at)}.`;
+/** "Started by Riley Requester on 1 October 2026.": who started a Case, and when, in `timeZone`. */
+export const startSentence = (
+  actors: Record<string, string>,
+  by: string,
+  at: Date,
+  timeZone?: string,
+): string => `Started by ${actorName(actors, by)} on ${formatDate(at, timeZone)}.`;
 
 /**
  * Where the Case stood after the entry: "Open: Budget review and Legal review. Reached the

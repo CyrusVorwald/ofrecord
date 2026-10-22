@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { holdCalendarZone } from "@/lib/format";
 import { DueCell } from "./list-rows";
 
 /** The day the cell shows sighted readers, beside the sentence a screen reader hears. */
@@ -44,6 +45,25 @@ describe("DueCell", () => {
       />
     );
     expect(shown(cell)).toBe("20 Oct");
+  });
+
+  it("shows an instant deadline's day in the Organization calendar's zone, and says the zone", () => {
+    holdCalendarZone("America/New_York");
+    try {
+      // 02:00 on 21 October in UTC is 22:00 on the 20th in New York, where the calendar counts.
+      const cell = (
+        <DueCell
+          overdue={false}
+          dueAt="2026-10-21T02:00:00.000Z"
+          dueOn={null}
+          sentence="It is due on 20 October 2026."
+        />
+      );
+      expect(shown(cell)).toBe("20 Oct");
+      expect(renderToStaticMarkup(cell)).toContain('title="Deadlines count in America/New_York"');
+    } finally {
+      holdCalendarZone(null);
+    }
   });
 
   it("shows overdue once passed, whatever the day", () => {

@@ -5,8 +5,8 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { type ReactNode, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
+import { RelativeTime } from "@/components/list-rows";
 import { ReasonText } from "@/components/pages/reason-text";
-import { formatDateTime } from "@/lib/format";
 import { withoutReason } from "@/lib/history-reason";
 
 /**
@@ -64,9 +64,7 @@ function EntryLine({
           {reason ? withoutReason(entry.sentence, entry.reason) : entry.sentence}
         </p>
         <span className="flex shrink-0 items-center gap-1 max-md:w-full max-md:justify-between">
-          <time dateTime={entry.occurred_at} className="text-xs text-muted-foreground">
-            {formatDateTime(entry.occurred_at)}
-          </time>
+          <RelativeTime at={entry.occurred_at} className="text-xs text-muted-foreground" />
           {children && <span className="-my-1">{children}</span>}
         </span>
       </div>

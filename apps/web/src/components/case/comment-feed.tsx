@@ -9,6 +9,7 @@ import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
+import { RelativeTime } from "@/components/list-rows";
 import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
@@ -372,7 +373,7 @@ function CommentRow({
             href={`#${rowId(comment.id)}`}
             className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
           >
-            <time dateTime={comment.created_at}>{formatDateTime(comment.created_at)}</time>
+            <RelativeTime at={comment.created_at} />
           </a>
           {editedAt && (
             <DisclosureTrigger title={formatDateTime(editedAt)}>Edited</DisclosureTrigger>

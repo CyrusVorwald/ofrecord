@@ -76,11 +76,15 @@ export const Plain: Story = {
   play: async ({ canvas, canvasElement }) => {
     const article = row(canvasElement, "Rowan Reviewer");
     await expect(within(article).getByText("Sentinel comment 2.")).toBeVisible();
-    await expect(
-      within(article).getByRole("link", { name: "26 September 2026, 15:02 UTC" }),
-    ).toHaveAttribute(
+    // When, as an activity row says it, from a week back its date, the exact time on hover.
+    const when = within(article).getByRole("link", { name: "26 September 2026" });
+    await expect(when).toHaveAttribute(
       "href",
       expect.stringContaining("#comment-0190a000-0000-7000-8000-0000000c0002"),
+    );
+    await expect(when.querySelector("time")).toHaveAttribute(
+      "title",
+      "26 September 2026, 15:02 UTC",
     );
     const items = canvasElement.querySelectorAll("ol > li");
     await expect(items[0]).toHaveTextContent("Sentinel Riley Requester started this case.");

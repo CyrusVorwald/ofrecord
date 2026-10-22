@@ -156,7 +156,16 @@ const ResolvedHome = z
 const WhoamiOutput = z
   .object({
     actor: ActorRef,
-    organization: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+    organization: z.object({
+      id: z.string(),
+      name: z.string(),
+      slug: z.string(),
+      /**
+       * The IANA time zone of the Organization's working calendar, which deadline days are counted
+       * and named in; null until a calendar is confirmed, when they count in UTC (wave 7, CMP-3).
+       */
+      time_zone: since(z.string().nullable(), "2026-10-21"),
+    }),
     member: z
       .object({
         id: z.string(),
