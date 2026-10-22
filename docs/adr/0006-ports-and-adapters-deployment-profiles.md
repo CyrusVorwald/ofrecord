@@ -56,7 +56,7 @@ Until Phase 4 the list holds the model providers (`jev` and `claude`, and from w
 
 ### 7. Each adapter is exercised in CI
 
-Each shipped profile's adapter set is exercised in CI, adapter by adapter. Where a port has a contract suite, every adapter of that port runs it, and `pnpm adapter-contracts` checks that it does; how the ports without a suite are proven is the spec's ([deployment profiles](../deployment-profiles.md), Ports and adapters).
+Each shipped profile's adapter set is exercised in CI, adapter by adapter. Where a port has a contract suite, every adapter of that port runs it, and `pnpm adapter-contracts` checks that it does; how the ports without a suite are proven is the spec's ([deployment profiles](../deployment-profiles.md), Ports and adapters). Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
 
 A contract suite covers what the service relies on, not only the happy path:
 
@@ -68,7 +68,7 @@ A contract suite covers what the service relies on, not only the happy path:
 
 - **Provenance.** Every fixture says where it came from. A file of vendor exchanges (`ports/testing/exchanges.ts`) says `recorded`, with the date and the adapter, or `documentation`, with the pages. Hand-drafted fixtures sit under a `drafted` name with a README naming their pages.
 - **Replay.** Each vendor adapter with a live check has a replay test that runs it against its exchanges: the recorded file once one exists, else the documentation file.
-- **The live check.** `pnpm adapter-contracts:live` runs each adapter's `*.live.ts` against the real vendor with a test account's credentials, and records every exchange, credentials redacted, as the recorded file. It runs by hand, before a profile selects the adapter and when the adapter's version is raised, and never in CI, which it refuses. Its result is recorded with the adapter's version in DECISIONS.md, as an evaluation run is (ADR 0009). This follows Fowler's contract test, run against the real service outside the deployment pipeline. Graph's meetings and Slack's chat have one today. Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
+- **The live check.** `pnpm adapter-contracts:live` runs each adapter's `*.live.ts` against the real vendor with a test account's credentials, and records every exchange as the recorded file, with credentials and people redacted and the check's own tenant and accounts swapped for placeholders; it refuses to write a file that still holds one. It runs by hand, before a profile selects the adapter and when the adapter's version is raised, and never in CI, which it refuses. Its result is recorded with the adapter's version in DECISIONS.md, as an evaluation run is (ADR 0009). This follows Fowler's contract test, run against the real service outside the deployment pipeline. Graph's meetings and Slack's chat have one today.
 
 ## Alternatives considered
 
