@@ -103,20 +103,13 @@ async function request(
   const { who, timeoutMs, maxBytes } = limits;
   const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
   try {
-    const response = await limits.fetch(url, { ...init, redirect: "error", signal });
-    const refused = !response.ok;
+    const response = cappedResponse(
+      await limits.fetch(url, { ...init, redirect: "error", signal }),
+      who,
+      maxBytes,
+    );
     const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of response.body ?? []) {
-      size += chunk.byteLength;
-      if (refused && size > MAX_REFUSAL_BYTES) {
-        // Leaving the loop cancels the rest of the stream.
-        chunks.push(chunk.subarray(0, chunk.byteLength - (size - MAX_REFUSAL_BYTES)));
-        break;
-      }
-      if (size > maxBytes) throw failed(`answered a body over ${sizeOf(maxBytes)}`);
-      chunks.push(chunk);
-    }
+    for await (const chunk of response.body ?? []) chunks.push(chunk);
     const bytes = new Uint8Array(Buffer.concat(chunks));
     let parsed: JsonObject | undefined;
     return {
@@ -150,6 +143,32 @@ export const deadlineSignal = (timeoutMs: number, stop?: AbortSignal): AbortSign
   const own = AbortSignal.timeout(timeoutMs);
   return stop ? AbortSignal.any([own, stop]) : own;
 };
+
+/**
+ * `response` with its body capped as the vendor client caps every body it reads: a 2xx body past
+ * `maxBytes` errors with `provider_error` naming `who`, and a refusal's body is cut at
+ * `MAX_REFUSAL_BYTES`, never refused, so its status and wait still reach the caller. For a client
+ * that reads the body itself, such as a vendor's SDK.
+ */
+export function cappedResponse(response: Response, who: string, maxBytes: number): Response {
+  if (!response.body) return response;
+  const cap = response.ok ? maxBytes : MAX_REFUSAL_BYTES;
+  let size = 0;
+  const counted = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size <= cap) return controller.enqueue(chunk);
+      if (response.ok)
+        return controller.error(
+          new PortError("provider_error", `The ${who} answered a body over ${sizeOf(cap)}.`),
+        );
+      // The rest of a refusal's body is left unread.
+      controller.enqueue(chunk.subarray(0, chunk.byteLength - (size - cap)));
+      controller.terminate();
+    },
+  });
+  return new Response(response.body.pipeThrough(counted), response);
+}
 
 const succeeded = (answered: Answered) => answered.status >= 200 && answered.status < 300;
 

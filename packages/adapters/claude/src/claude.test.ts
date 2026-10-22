@@ -66,6 +66,14 @@ const server = createServer(async (req, res) => {
   const [, scenario = "", route = ""] =
     /^(?:\/([a-z0-9-]+))?(\/(?:v1|computeMetadata)\/.*)$/.exec(path) ?? [];
   requests.push({ method: req.method ?? "", url: route, headers: req.headers, body });
+  if (scenario === "huge")
+    return void res
+      .writeHead(200, { "content-type": "application/json" })
+      .end(JSON.stringify({ ...replies.clear, padding: "x".repeat(2 * 1024 * 1024) }));
+  if (scenario === "huge-500")
+    return void res
+      .writeHead(500, { "content-type": "application/json" })
+      .end(JSON.stringify({ error: "x".repeat(2 * 1024 * 1024) }));
   if (scenario === "moved") return void res.writeHead(307, { location: "/v1/messages" }).end();
   if (scenario === "drip") {
     res.writeHead(200).write("{");
@@ -497,6 +505,13 @@ describe("claude model", () => {
       "/v1/oauth/token",
       "/v1/messages",
     ]);
+  });
+
+  it("reads no more of an answer than its cap, and no more of an error than 64 KB, its status kept", async () => {
+    const huge = await failure("huge");
+    expect(huge).toMatchObject({ code: "provider_error" });
+    expect(huge.message).toBe("The Claude API answered a body over 1 MB.");
+    expect(await failure("huge-500")).toMatchObject({ code: "provider_error", status: 500 });
   });
 
   it("refuses a redirect, so the key never follows it to another host", async () => {

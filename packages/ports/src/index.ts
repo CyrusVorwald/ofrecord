@@ -84,6 +84,7 @@ export {
 export {
   type Answered,
   boundedFetch,
+  cappedResponse,
   codeOfStatus,
   deadlineSignal,
   retryAfterMs,

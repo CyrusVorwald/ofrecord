@@ -158,7 +158,12 @@ function read(raw: Anthropic.Message, latencyMs: number): CompletionOutput & { o
  * failure is logged and the answer is null: the process starts with text completion absent.
  */
 export async function claudeText(options: ClaudeOptions): Promise<TextCompletionPort | null> {
-  const client = await claudeClient(options, CLAUDE_TEXT.host, "Text completion is");
+  // A round's stream carries its text, thinking and tool input: 8 MiB is far past what it sends.
+  const client = await claudeClient(options, {
+    host: CLAUDE_TEXT.host,
+    what: "Text completion is",
+    maxBytes: 8 * 1024 * 1024,
+  });
   if (!client) return null;
   return {
     describe: () => description,

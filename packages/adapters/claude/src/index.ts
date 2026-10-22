@@ -201,7 +201,11 @@ function read(
  * restart brings them back. Every call is one `POST`, never retried, a refusal included.
  */
 export async function claudeModel(options: ClaudeOptions): Promise<ModelPort | null> {
-  const client = await claudeClient(options, CLAUDE.host, "Typed decisions are");
+  const client = await claudeClient(options, {
+    host: CLAUDE.host,
+    what: "Typed decisions are",
+    maxBytes: 1024 * 1024,
+  });
   if (!client) return null;
   return {
     describe: () => description,
