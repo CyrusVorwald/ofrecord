@@ -2,6 +2,7 @@ export * from "./actors.ts";
 export * from "./api-versions.ts";
 export * from "./audit-package.ts";
 export * from "./commands.ts";
+export { calendarProviders } from "./context.ts";
 export * from "./contracts/index.ts";
 export * from "./difference.ts";
 export * from "./drafts.ts";

@@ -106,4 +106,3 @@ export const platformStates = [
   "blocked_by_policy",
   "not_transcribed",
 ] as const;
-export const calendarProviders = ["microsoft", "google"] as const;

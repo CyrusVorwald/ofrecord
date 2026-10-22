@@ -1,9 +1,9 @@
 import { z } from "zod";
+import { calendarProviders } from "../context.ts";
 import { emailAddress, instant, named, rowId } from "../inputs.ts";
 import {
   attendeeKinds,
   CaptureRuleRef,
-  calendarProviders,
   captureRuleActions,
   captureStates,
   consentEventKinds,
