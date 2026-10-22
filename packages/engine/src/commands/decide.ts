@@ -1,4 +1,4 @@
-import type { ConditionSpec, Refusal, Requirement } from "@ofrecord/schemas";
+import type { Refusal, Requirement } from "@ofrecord/schemas";
 import { checkDecidedSentence } from "../check-sentences.ts";
 import { isSatisfying, needsRationale } from "../definition.ts";
 import { checkOutcome, decideRefusal, decisionAuthority } from "../evaluate/actions.ts";
@@ -94,20 +94,16 @@ function conditionChanges(
   decision: Decision,
   outcome: RequirementAnalysis["spec"]["outcomes"][number],
 ): Change[] {
-  const blocks = outcome.condition?.blocks as ConditionSpec["blocks"];
-  const { state, input } = ctx;
-  return conditionRequirementsOf(
-    state,
-    decision.requirementId,
-    outcome.name,
-    input.conditionText,
-  ).map((spec) => ({
+  const { condition } = outcome;
+  const text = ctx.input.conditionText?.trim();
+  if (outcome.effect !== "satisfies_with_condition" || !condition || !text) return [];
+  return conditionRequirements(ctx.state, decision.requirementId, condition, text).map((spec) => ({
     kind: "added",
     requirementId: spec.id,
     spec,
     origin: "condition",
     decisionId: decision.id,
-    blocks,
+    blocks: condition.blocks,
     ...stamp(ctx),
   }));
 }
