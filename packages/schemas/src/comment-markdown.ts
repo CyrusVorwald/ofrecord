@@ -68,15 +68,11 @@ commentMarkdown.core.ruler.push("citation", (state) => {
       const open = children[i];
       const href = open?.type === "link_open" ? (open.attrGet("href") ?? "") : "";
       if (parseCiteLink(href) === null) continue;
-      let close = i + 1;
-      while (close < children.length && children[close]?.type !== "link_close") close++;
+      const { label, length } = linkSpan(children, i);
       const token = new state.Token("citation", "", 0);
       token.meta = { href };
-      token.content = children
-        .slice(i + 1, close)
-        .map((t) => t.content)
-        .join("");
-      children.splice(i, close - i + 1, token);
+      token.content = label;
+      children.splice(i, length, token);
     }
   }
 });
@@ -84,18 +80,23 @@ commentMarkdown.core.ruler.push("citation", (state) => {
 /** The link a `citation` token cites. */
 export const citationHref = (t: Token): string => (t.meta as { href: string }).href;
 
-/** The mention a link to an Actor opening at `i` makes: whom, its label, and how many tokens it spans. */
+/** The mention a link to an Actor opening at `i` makes: whom, and its link's span. */
 function mentionAt(children: Token[], i: number) {
   const open = children[i];
   const id = open?.type === "link_open" ? MENTION.exec(open.attrGet("href") ?? "")?.[1] : undefined;
   if (!id) return undefined;
+  return { id: id.toLowerCase(), ...linkSpan(children, i) };
+}
+
+/** A link opening at `i`: its label, the text it holds, and how many tokens it spans. */
+function linkSpan(children: Token[], i: number): { label: string; length: number } {
   let close = i + 1;
   while (close < children.length && children[close]?.type !== "link_close") close++;
   const label = children
     .slice(i + 1, close)
     .map((t) => t.content)
     .join("");
-  return { id: id.toLowerCase(), label, length: close - i + 1 };
+  return { label, length: close - i + 1 };
 }
 
 export type CommentTag =
