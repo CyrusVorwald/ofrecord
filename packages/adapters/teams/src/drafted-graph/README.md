@@ -1,4 +1,4 @@
-Responses Microsoft Graph gives for Teams meetings, their transcripts, Copilot's insights, change
+Drafted, not recorded. Responses Microsoft Graph gives for Teams meetings, their transcripts, Copilot's insights, change
 notifications, and calendar views, in the shapes Microsoft's reference pages record (graph-rest-1.0:
 onlinemeeting-list, onlinemeeting-list-transcripts, calltranscript-get, callaiinsight-get,
 subscription-post-subscriptions, user-list-calendarview, and the change notification payloads).
@@ -18,3 +18,5 @@ assistant only as outside text. `teams-messages.json` holds a channel post with 
 guest of another tenant) and a chat message as chatmessage-get and chatmessage-list-replies
 record them, and a team that never consented, which Graph answers 403. Bodies are `uniqueBody` as
 text, the way `Prefer: outlook.body-content-type="text"` returns them.
+
+What Graph really answers is kept apart, in `../exchanges/`. That is `graph-meetings.documentation.json`, Microsoft's published examples, until the live check (`pnpm adapter-contracts:live`) writes `graph-meetings.recorded.json` from a real tenant. A recorded answer that disagrees with a drafted one here is a bug in the draft.

@@ -6,8 +6,9 @@ import type { GoogleHosts } from "./hosts.ts";
 /**
  * Google's sign-in and Calendar for development and tests, served at `/fake-google` by the dev
  * profile only: the consent page passes at once back to the app with a code, the token endpoint
- * checks the PKCE verifier and rotates nothing, and the primary calendar answers the recorded
- * events (`recorded/events.json`, in the shape of Calendar API v3 `events.list`).
+ * checks the PKCE verifier and rotates nothing, and the primary calendar answers events drafted
+ * from Google's reference (`drafted/events.json`, in the shape of Calendar API v3 `events.list`);
+ * no Google account was read.
  */
 export const FAKE_GOOGLE_PATH = "/fake-google";
 
@@ -20,8 +21,8 @@ export function fakeGoogle(publicUrl: string): {
   hosts: GoogleHosts;
 } {
   const base = `${new URL(publicUrl).origin}${FAKE_GOOGLE_PATH}`;
-  const recorded = JSON.parse(
-    readFileSync(new URL("./recorded/events.json", import.meta.url), "utf8"),
+  const drafted = JSON.parse(
+    readFileSync(new URL("./drafted/events.json", import.meta.url), "utf8"),
   ) as { items: { start: { dateTime?: string; date?: string } }[] };
   const codes = new Map<string, { challenge: string; redirectUri: string; account: string }>();
   const refreshes = new Map<string, string>();
@@ -79,9 +80,9 @@ export function fakeGoogle(publicUrl: string): {
     if (!access.has(auth)) return json({ error: { code: 401 } }, 401);
     const from = url.searchParams.get("timeMin") ?? "";
     const to = url.searchParams.get("timeMax") ?? "9999";
-    const at = (e: (typeof recorded.items)[number]) =>
+    const at = (e: (typeof drafted.items)[number]) =>
       new Date(e.start.dateTime ?? e.start.date ?? 0).toISOString();
-    return json({ ...recorded, items: recorded.items.filter((e) => at(e) >= from && at(e) < to) });
+    return json({ ...drafted, items: drafted.items.filter((e) => at(e) >= from && at(e) < to) });
   }
 
   async function fetch(request: Request): Promise<Response> {

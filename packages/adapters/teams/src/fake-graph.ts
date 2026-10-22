@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 
 /**
  * Microsoft Graph's side of Teams meetings and Outlook calendars for development and tests, served
- * by the fake Teams (`fake.ts`) under its `graph` and `login` paths. It answers from recorded
- * responses (`recorded-graph/`): the online meetings a join link names, their transcripts (with a
+ * by the fake Teams (`fake.ts`) under its `graph` and `login` paths. It answers from responses
+ * drafted from Microsoft's reference pages (`drafted-graph/`, whose README names them): the online meetings a join link names, their transcripts (with a
  * tenant that withholds speakers' names and one whose policy withholds transcripts), Copilot's
  * insights, subscriptions, and a calendar view; it signs a work account in to a calendar with the
  * authorization code flow and PKCE, as Entra does. Its control paths let a test or the dev demo make
@@ -47,13 +47,13 @@ function endedLately(meetings: RecordedMeeting[]): void {
   }
 }
 
-const recorded = (file: string) => new URL(`./recorded-graph/${file}`, import.meta.url);
+const drafted = (file: string) => new URL(`./drafted-graph/${file}`, import.meta.url);
 
 /** The recording, read afresh, so each fake starts from it. */
 const graphRecording = (): Recording =>
-  JSON.parse(readFileSync(recorded("recording.json"), "utf8")) as Recording;
+  JSON.parse(readFileSync(drafted("recording.json"), "utf8")) as Recording;
 
-const vtt = (file: string) => readFileSync(recorded(file), "utf8");
+const vtt = (file: string) => readFileSync(drafted(file), "utf8");
 
 interface MailRecording {
   mailboxes: Record<string, { messages: Json[] }>;
@@ -74,7 +74,7 @@ interface TeamsRecording {
 interface SearchRecording {
   accounts: Record<string, { forbidden: string[]; driveItems: Json[]; events: Json[] }>;
 }
-const readJson = <T>(file: string) => JSON.parse(readFileSync(recorded(file), "utf8")) as T;
+const readJson = <T>(file: string) => JSON.parse(readFileSync(drafted(file), "utf8")) as T;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -487,7 +487,7 @@ export function fakeGraph(options: FakeGraphOptions) {
     return error(404, "NotFound");
   }
 
-  /** Every recorded chat message as a search hit's resource. */
+  /** Every drafted chat message as a search hit's resource. */
   const chatResources = (): Json[] => [
     ...teams.channels.flatMap((c) =>
       c.messages.flatMap(({ replies = [], ...m }) =>
@@ -519,7 +519,7 @@ export function fakeGraph(options: FakeGraphOptions) {
       r.bodyPreview,
     ]).toLowerCase();
 
-  /** `/search/query` as the person: their mailbox, the recorded files and events, and Teams. */
+  /** `/search/query` as the person: their mailbox, the drafted files and events, and Teams. */
   async function searchQuery(account: string, request: Request): Promise<Response> {
     const asked = (await request.json()) as {
       requests: { entityTypes: string[]; query: { queryString: string }; size?: number }[];
@@ -673,10 +673,10 @@ export function fakeGraph(options: FakeGraphOptions) {
     return error(404, "NotFound");
   }
 
-  /** The join link of a recorded meeting, as Teams writes it in an invitation. */
+  /** The join link of a drafted meeting, as Teams writes it in an invitation. */
   const joinUrl = (name: string, host = "https://teams.microsoft.com") => {
     const m = recording.meetings.find((x) => x.name === name);
-    if (!m) throw new Error(`No recorded meeting ${name}.`);
+    if (!m) throw new Error(`No drafted meeting ${name}.`);
     const context = JSON.stringify({ Tid: m.tenantId, Oid: m.organizerId });
     const escaped = (s: string) =>
       encodeURIComponent(s).replace(/%[0-9A-F]{2}/g, (e) => e.toLowerCase());
@@ -690,7 +690,7 @@ export function fakeGraph(options: FakeGraphOptions) {
   /** Whether the fake's sign-in issued `token` to an app, in any tenant. */
   const isAppToken = (token: string) => appTokens.has(token);
 
-  /** Where a recorded channel post is, and its link as Teams' "Copy link" writes it. */
+  /** Where a drafted channel post is, and its link as Teams' "Copy link" writes it. */
   const teamsLink = (messageId: string, replyTo?: string) => {
     const channel = teams.channels.find((c) =>
       c.messages.some((m) => m.id === (replyTo ?? messageId)),
@@ -700,7 +700,7 @@ export function fakeGraph(options: FakeGraphOptions) {
       return `${options.base}/web/l/message/${encodeURIComponent(channel.channelId)}/${messageId}?${q}`;
     }
     const chat = teams.chats.find((c) => c.messages.some((m) => m.id === messageId));
-    if (!chat) throw new Error(`No recorded Teams message ${messageId}.`);
+    if (!chat) throw new Error(`No drafted Teams message ${messageId}.`);
     return `${options.base}/web/l/message/${encodeURIComponent(chat.chatId)}/${messageId}?tenantId=${teams.tenantId}`;
   };
 

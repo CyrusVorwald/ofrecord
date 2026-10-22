@@ -18,8 +18,8 @@ import { slackChat } from "./slack.ts";
 
 /**
  * The Slack adapter against Slack's side of the wire played locally: the fake Slack for the Web
- * API, the OAuth exchanges, and response URLs. The requests are the recorded fixtures under
- * src/fixtures: real-shaped `block_actions` payloads from Slack's reference
+ * API, the OAuth exchanges, and response URLs. The requests are the drafted fixtures under
+ * src/fixtures (its README names their source): `block_actions` payloads shaped from Slack's reference
  * (https://docs.slack.dev/reference/interaction-payloads/block_actions-payload), a press of a
  * decision button, of the Open in OfRecord button, and one from a workspace in an Enterprise
  * organization, with made-up ids; no live workspace was used. Each is signed here as Slack signs.
