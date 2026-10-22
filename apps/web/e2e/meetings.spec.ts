@@ -206,11 +206,14 @@ test("drafted minutes are reviewed as a page in the page editor, then sent", asy
   await minutes.getByRole("button", { name: "Draft minutes" }).click();
   await minutes.getByRole("link", { name: "Review and send" }).click({ timeout: 60_000 });
   await page.waitForURL(/\/drafts\//);
-  const editor = page.getByRole("textbox", { name: "Page" });
+  // The draft is headed by what sending makes, its button the act (CP-10).
+  await expect(page.getByRole("heading", { level: 1, name: /^New page: / })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create page" })).toBeVisible();
+  const editor = page.getByRole("textbox", { name: "Page text" });
   await expect(editor).toBeVisible();
   await expect(editor.getByRole("heading").first()).toBeVisible();
   const main = await page.locator("main").innerText();
   expect(main).not.toContain('"type":"doc"');
   expect(main).not.toMatch(/\bId\b/);
-  await axe(page);
+  expect(await axe(page)).toEqual([]);
 });

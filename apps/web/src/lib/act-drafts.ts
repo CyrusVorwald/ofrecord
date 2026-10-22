@@ -130,17 +130,51 @@ export const STALE_LINE = "This case changed since the draft was made. Review it
 export const whyLines = draftReasonSentences;
 
 /**
- * The send button's words: "Update 2 values" for a record's values, counting those ticked, as Ask
- * Attio's card counts; otherwise the confirmation's own verb, "Send" when it has none.
+ * Each act a Draft is commonly for, as its page names it: the heading, a noun phrase for what
+ * sending makes (Linear's "Should I create this setup?" names the thing), and the button, the act's
+ * own verb (Granola's Send, Discard). An act not listed reads "Draft" and "Send".
+ */
+const acts: Record<string, { title: string; button: string }> = {
+  "create-page": { title: "New page", button: "Create page" },
+  "save-page-revision": { title: "Page changes", button: "Save page" },
+  "create-comment": { title: "New comment", button: "Post comment" },
+  "add-requirement": { title: "New requirement", button: "Add requirement" },
+  decide: { title: "Decision", button: "Decide" },
+};
+
+/** Whether a Draft sets a record's values one by one. */
+const setsValues = (draft: Pick<DraftDetail, "fields">) =>
+  draft.fields.some((f) => f.field.startsWith("values."));
+
+/**
+ * The Draft page's heading, a noun phrase with the confirmation under it (CP-10): "New page: Case
+ * brief, 7 October 2026", "Decision on Approval", "Changes to Northwind Traders", "New comment".
+ */
+export function draftTitle(
+  draft: Pick<DraftDetail, "operation" | "fields" | "input" | "subject">,
+): string {
+  if (setsValues(draft) && draft.subject) return `Changes to ${draft.subject.label}`;
+  const act = acts[draft.operation];
+  if (!act) return "Draft";
+  const title = draft.input.title;
+  if (draft.operation === "create-page" && typeof title === "string" && title.trim())
+    return `${act.title}: ${title.trim()}`;
+  const requirement = draft.subject?.requirement_name;
+  if (draft.operation === "decide" && requirement) return `${act.title} on ${requirement}`;
+  return act.title;
+}
+
+/**
+ * The send button's words, the act's own verb: "Update 2 values" for a record's values, counting
+ * those ticked, as Ask Attio's card counts; "Create page", "Post comment", "Decide"; "Send" for an
+ * act not listed.
  */
 export function sendLabel(
   draft: Pick<DraftDetail, "operation" | "fields">,
   ticked: number,
 ): string {
-  if (draft.fields.some((f) => f.field.startsWith("values.")))
-    return `Update ${ticked} ${ticked === 1 ? "value" : "values"}`;
-  if (draft.operation === "decide") return "Decide";
-  return "Send";
+  if (setsValues(draft)) return `Update ${ticked} ${ticked === 1 ? "value" : "values"}`;
+  return acts[draft.operation]?.button ?? "Send";
 }
 
 export { respan };

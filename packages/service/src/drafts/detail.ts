@@ -34,7 +34,7 @@ const isPageDoc = (value: unknown) =>
 
 const labels: Record<string, string> = {
   body: "Text",
-  content: "Page",
+  content: "Page text",
   reason: "Reason",
   rationale: "Reason",
   condition_text: "Condition",
