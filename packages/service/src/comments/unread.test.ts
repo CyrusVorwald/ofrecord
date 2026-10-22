@@ -124,20 +124,40 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
     h.clock.advance(1000);
     await comment("reviewer", caseId, "Two.");
     expect(await unreadIn("requester", caseId)).toBe(2);
-    const read = await h.run<{ read_through: string; was_read_through: string | null }>(
-      "mark-case-read",
-      "requester",
-      { project_id: project_id(), case_id: caseId, read_through: h.clock.now().toISOString() },
-    );
+    const read = await h.run<{
+      read_through: string;
+      was_read_through: string | null;
+      was_inbox_read_through: string | null;
+    }>("mark-case-read", "requester", {
+      project_id: project_id(),
+      case_id: caseId,
+      read_through: h.clock.now().toISOString(),
+    });
     expect(await unreadIn("requester", caseId)).toBe(0);
     expect(read.was_read_through).toBeNull();
+    // Reading the case read its inbox group too, which was unread before.
+    const inboxRead = async () =>
+      (
+        await h.sql("system", (tx) =>
+          rows<{ read_through: Date | null }>(
+            tx,
+            sql`SELECT read_through FROM inbox_states
+                 WHERE actor_id = ${h.people.requester.id} AND group_key = ${`case:${caseId}`}`,
+          ),
+        )
+      )[0]?.read_through ?? null;
+    expect(read.was_inbox_read_through).toBeNull();
+    expect(await inboxRead()).not.toBeNull();
     const undone = await h.run<{ read_through: string | null }>("mark-case-unread", "requester", {
       project_id: project_id(),
       case_id: caseId,
       read_through: read.was_read_through,
+      inbox_read_through: read.was_inbox_read_through,
     });
     expect(undone.read_through).toBeNull();
     expect(await unreadIn("requester", caseId)).toBe(2);
+    // Undo puts the inbox group back where Mark as read found it: unread.
+    expect(await inboxRead()).toBeNull();
     // It never moves the marker forward.
     const again = await markRead("requester", caseId, h.clock.now().toISOString());
     await h.run("mark-case-unread", "requester", {
