@@ -433,6 +433,12 @@ describe("the Teams adapter", () => {
     const stacked = scripted.length;
     expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "rate_limited" });
     expect(scripted.length - stacked).toBe(2);
+    // A 401 on the try after a short wait is not tried a third time: one try in place per call.
+    script = [refused(429, undefined, { "retry-after": "0" }), refused(401)];
+    const waitedThen401 = scripted.length;
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ status: 401, triedAgain: true });
+    expect(scripted.length - waitedThen401).toBe(2);
+    script = [];
     // A 401 drops the held token and tries once with a new one.
     script = [refused(401)];
     const first = scripted.length;

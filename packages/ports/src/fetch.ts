@@ -164,11 +164,11 @@ export function vendorClient(options: VendorClientOptions) {
       maxBytes: call.maxBytes ?? options.maxBytes ?? MAX_BODY_BYTES,
       fetch: options.fetch ?? fetch,
     });
-  const refused = (answered: Answered) => {
+  const refused = (answered: Answered, more: { triedAgain?: true } = {}) => {
     const read = refusal(answered);
     const { code, vendorCode } = typeof read === "string" ? { code: read } : read;
     const said = `The ${who} answered ${answered.status}${vendorCode ? ` ${vendorCode}` : ""}.`;
-    return statusRefusal(code, said, answered);
+    return statusRefusal(code, said, answered, more);
   };
   /** Whether a refusal is one to wait out here: certainly not processed, and a short wait named. */
   const waitable = (error: ProviderRefusal) =>
@@ -186,9 +186,12 @@ export function vendorClient(options: VendorClientOptions) {
     const error = refused(answered);
     if (call.waitOnce === false || !waitable(error)) throw error;
     await new Promise((done) => setTimeout(done, error.retryAfterMs));
-    return ok(url, init, { ...call, waitOnce: false });
+    const again = await answer(url, init, call);
+    if (succeeded(again)) return again;
+    // Said on the refusal, so a caller that would try once more (`withToken`) does not stack on it.
+    throw refused(again, { triedAgain: true });
   };
-  return { answer, ok, refused };
+  return { answer, ok, refused: (answered: Answered) => refused(answered) };
 }
 
 /** The refusal of an answer with a status other than 2xx, with the wait its `Retry-After` names. */
@@ -196,11 +199,13 @@ export function statusRefusal(
   code: PortErrorCode,
   message: string,
   { status, headers }: Pick<Answered, "status" | "headers">,
+  more: { triedAgain?: true } = {},
 ): ProviderRefusal {
   const wait = retryAfterMs(headers.get("retry-after"));
   return new ProviderRefusal(code, message, {
     status,
     ...(wait === undefined ? {} : { retryAfterMs: wait }),
+    ...more,
   });
 }
 
