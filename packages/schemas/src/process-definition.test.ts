@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { named } from "./inputs.ts";
 import { NewProcessDefinition, ProcessDefinition, Requirement } from "./process-definition.ts";
+
+// named()'s sentences, pinned once where they are made (inputs.test.ts); here, where each reaches.
+const nameSays = {
+  empty: named().safeParse(" ").error?.issues[0]?.message,
+  long: named().safeParse("n".repeat(201)).error?.issues[0]?.message,
+  broken: named().safeParse("a\nb").error?.issues[0]?.message,
+};
 
 const example = {
   schemaVersion: 2,
@@ -238,7 +246,7 @@ describe("ProcessDefinition", () => {
         ["requirements", 0, "appliesWhen", "any", 2, "all", 0, "is", 0],
         "The range's start is after its end.",
       ],
-      [["tables", 0, "name"], "Enter a name."],
+      [["tables", 0, "name"], nameSays.empty],
     ]);
     const short = ProcessDefinition.safeParse({
       ...example,
@@ -385,13 +393,13 @@ describe("ProcessDefinition", () => {
     });
     expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
       [["intake"], "Choose an intake form."],
-      [["requirements", 0, "name"], "Enter a name."],
+      [["requirements", 0, "name"], nameSays.empty],
       [["requirements", 0, "appliesWhen", "all", 0, "attribute"], "Choose an attribute."],
       [["requirements", 0, "assignment", "role"], "Choose a role."],
       [["requirements", 0, "deadlineHours"], "A deadline is a number of hours above 0."],
-      [["stages", 0, "name"], "Enter a name."],
+      [["stages", 0, "name"], nameSays.empty],
       [["stages", 0, "completesAt"], "Choose a milestone."],
-      [["milestones", 0, "name"], "Enter a name."],
+      [["milestones", 0, "name"], nameSays.empty],
     ]);
     const unassigned = ProcessDefinition.safeParse(withRequirement({ assignment: {} }));
     expect(unassigned.error?.issues.map((i) => [i.path, i.message])).toEqual([
@@ -428,18 +436,18 @@ describe("a definition's names as an author gives them", () => {
     NewProcessDefinition.safeParse(definition).error?.issues.map((i) => [i.path, i.message]);
 
   it("are trimmed, not blank, and at most 200 characters", () => {
-    expect(issues({ ...example, name: "   " })).toEqual([[["name"], "Enter a name."]]);
+    expect(issues({ ...example, name: "   " })).toEqual([[["name"], nameSays.empty]]);
     const requirements = example.requirements.map((r, i) =>
       i ? r : { ...r, name: "n".repeat(201) },
     );
     expect(issues({ ...example, requirements })).toEqual([
-      [["requirements", 0, "name"], "A name is at most 200 characters."],
+      [["requirements", 0, "name"], nameSays.long],
     ]);
     const stages = [{ ...example.stages[0], name: "  " }];
-    expect(issues({ ...example, stages })).toEqual([[["stages", 0, "name"], "Enter a name."]]);
+    expect(issues({ ...example, stages })).toEqual([[["stages", 0, "name"], nameSays.empty]]);
     const milestones = example.milestones.map((m, i) => (i ? m : { ...m, name: "a\nb" }));
     expect(issues({ ...example, milestones })).toEqual([
-      [["milestones", 0, "name"], "A name cannot hold tabs or line breaks."],
+      [["milestones", 0, "name"], nameSays.broken],
     ]);
     expect(NewProcessDefinition.parse({ ...example, name: "  Review  " }).name).toBe("Review");
   });
@@ -641,7 +649,7 @@ describe("checks on a process definition", () => {
   it("says in plain words what an empty check name or question needs", () => {
     const result = ProcessDefinition.safeParse(withChecks([check({ name: "", question: "" })]));
     expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
-      [["requirements", 0, "checks", 0, "name"], "Enter a name."],
+      [["requirements", 0, "checks", 0, "name"], nameSays.empty],
       [["requirements", 0, "checks", 0, "question"], "Enter a question."],
     ]);
   });
@@ -685,7 +693,7 @@ describe("a definition's checks as an author gives them", () => {
       advice: "Fix it.",
     });
     expect(issues(withChecks([check({ name: "n".repeat(201) })]))).toEqual([
-      [[...at, "name"], "A name is at most 200 characters."],
+      [[...at, "name"], nameSays.long],
     ]);
     expect(
       issues(

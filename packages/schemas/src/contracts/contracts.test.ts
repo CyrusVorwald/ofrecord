@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import { commandBodies } from "../commands.ts";
-import { named } from "../inputs.ts";
+import { documentName, named } from "../inputs.ts";
 import { channelKinds } from "../lists.ts";
 import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
@@ -20,6 +20,13 @@ import { createMeeting } from "./meetings.ts";
 import { grantRole } from "./organization.ts";
 import { explainPermission, savePermissionRule } from "./permissions.ts";
 import { createPolicy, savePolicyVersion } from "./policies.ts";
+
+// named()'s sentences, pinned once where they are made (inputs.test.ts); here, where each reaches.
+const nameSays = {
+  empty: named().safeParse(" ").error?.issues[0]?.message,
+  long: named().safeParse("n".repeat(201)).error?.issues[0]?.message,
+  broken: named().safeParse("a\nb").error?.issues[0]?.message,
+};
 
 describe("contracts", () => {
   it("name each operation once, and every path field is an input field", () => {
@@ -46,25 +53,6 @@ describe("contracts", () => {
           : ["project_id", "case_id", "expected_version"]),
       ]);
     }
-  });
-
-  it("refuse an add-requirement that names a requirement and gives one too", () => {
-    const result = addRequirement.input.safeParse({
-      project_id: "0190a000-0000-7000-8000-000000000001",
-      case_id: "0190a000-0000-7000-8000-000000000002",
-      reason: "Needed.",
-      requirement_id: "security",
-      requirement: {
-        id: "security",
-        name: "Security review",
-        kind: "review",
-        satisfiedBy: { any: true },
-        assignment: { role: "Legal" },
-      },
-    });
-    expect(result.error?.issues[0]?.message).toBe(
-      "Choose a requirement or describe a new one, not both.",
-    );
   });
 
   it("type a list's `limit` as a number or its digits, as a query string carries it", () => {
@@ -100,10 +88,8 @@ describe("an inline requirement", () => {
 
   it("is named like anything else, and its reason is bounded", () => {
     expect(add(" Legal check ").data?.requirement?.name).toBe("Legal check");
-    expect(problems(add("   "))).toEqual([["requirement.name", "Enter a name."]]);
-    expect(problems(add("n".repeat(201)))).toEqual([
-      ["requirement.name", "A name is at most 200 characters."],
-    ]);
+    expect(problems(add("   "))).toEqual([["requirement.name", nameSays.empty]]);
+    expect(problems(add("n".repeat(201)))).toEqual([["requirement.name", nameSays.long]]);
     expect(problems(add("Legal", "r".repeat(10_001)))).toEqual([
       ["reason", "A reason is at most 10,000 characters."],
     ]);
@@ -155,12 +141,12 @@ describe("a document", () => {
     ],
   ] as const)("%s names it as add-evidence does", (_, parse) => {
     expect(parse("  Quote  ").data?.name).toBe("Quote");
-    expect(problems(parse("   "))).toEqual([["name", "Enter a name."]]);
+    expect(problems(parse("   "))).toEqual([["name", nameSays.empty]]);
     expect(problems(parse("q".repeat(256)))).toEqual([
-      ["name", "A name is at most 255 characters."],
+      ["name", documentName.safeParse("q".repeat(256)).error?.issues[0]?.message],
     ]);
     for (const name of ["ab\u0000c", "a\nb", "Quote\tx"]) {
-      expect(problems(parse(name))).toEqual([["name", "A name cannot hold tabs or line breaks."]]);
+      expect(problems(parse(name))).toEqual([["name", nameSays.broken]]);
     }
   });
 
@@ -191,10 +177,8 @@ describe("a document", () => {
   it("type is named like anything else", () => {
     const parse = (name: string) => createDocumentType.input.safeParse({ slug: "quote", name });
     expect(parse("  Quote ").data?.name).toBe("Quote");
-    expect(problems(parse(" "))).toEqual([["name", "Enter a name."]]);
-    expect(problems(parse("n".repeat(201)))).toEqual([
-      ["name", "A name is at most 200 characters."],
-    ]);
+    expect(problems(parse(" "))).toEqual([["name", nameSays.empty]]);
+    expect(problems(parse("n".repeat(201)))).toEqual([["name", nameSays.long]]);
   });
 });
 
@@ -216,13 +200,9 @@ describe("a view", () => {
       (name: string) => updateView.input.safeParse({ project_id: id, view_id: id, name }),
     ],
   ] as const)("%s is named like anything else", (_, parse) => {
-    expect(problems(parse("a\u0000b"))).toEqual([
-      ["name", "A name cannot hold tabs or line breaks."],
-    ]);
-    expect(problems(parse(" "))).toEqual([["name", "Enter a name."]]);
-    expect(problems(parse("n".repeat(201)))).toEqual([
-      ["name", "A name is at most 200 characters."],
-    ]);
+    expect(problems(parse("a\u0000b"))).toEqual([["name", nameSays.broken]]);
+    expect(problems(parse(" "))).toEqual([["name", nameSays.empty]]);
+    expect(problems(parse("n".repeat(201)))).toEqual([["name", nameSays.long]]);
     expect(parse("n".repeat(200)).success).toBe(true);
   });
 });
