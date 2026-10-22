@@ -700,11 +700,11 @@ const compareProcessVersions = implement(contracts.compareProcessVersions, {
     };
     const from = await versionOf(input.from_version_id);
     const to = await versionOf(input.to_version_id);
-    const references = await resolveReferences(ctx.tx, {
-      projectId: process.project_id,
-      objectId: process.object_id,
-      processId: process.id,
-    });
+    const references = await resolveReferences(
+      ctx.tx,
+      { projectId: process.project_id, objectId: process.object_id, processId: process.id },
+      true,
+    );
     return { changes: definitionChanges(from, to, references) };
   },
 });

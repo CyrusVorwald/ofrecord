@@ -12,12 +12,15 @@ import { rows, type Tx } from "../session/index.ts";
 export async function resolveReferences(
   tx: Tx,
   scope: { projectId: string; objectId: string; processId?: string },
+  /** Archived Forms and Policies too, as an earlier version names them (wave 7, AU-4); else only those a definition may still name. */
+  withArchived = false,
 ): Promise<References> {
+  const live = withArchived ? sql`true` : sql`archived_at IS NULL`;
   const roles = await rows<{ name: string }>(tx, sql`SELECT name FROM roles`);
   // The project's policy last, so it names a slug the organization's shares, as load-state resolves it.
   const policies = await rows<{ slug: string; name: string }>(
     tx,
-    sql`SELECT slug, name FROM policies WHERE (project_id IS NULL OR project_id = ${scope.projectId})
+    sql`SELECT slug, name FROM policies WHERE (project_id IS NULL OR project_id = ${scope.projectId}) AND ${live}
          ORDER BY project_id NULLS FIRST`,
   );
   const attributes = await rows<References["attributes"][number]>(
@@ -41,7 +44,7 @@ export async function resolveReferences(
   const formFields = await rows<{ slug: string; name: string; schema: FormSchema | null }>(
     tx,
     sql`SELECT DISTINCT ON (f.slug) f.slug, f.name, v.schema FROM forms f LEFT JOIN form_versions v ON v.id = f.current_version_id
-         WHERE (f.project_id IS NULL OR f.project_id = ${scope.projectId})
+         WHERE (f.project_id IS NULL OR f.project_id = ${scope.projectId}) AND ${withArchived ? sql`true` : sql`f.archived_at IS NULL`}
          ORDER BY f.slug, f.project_id NULLS LAST`,
   );
   return {

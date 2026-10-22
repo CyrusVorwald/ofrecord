@@ -9,6 +9,9 @@ import {
   caseQueries,
   caseRow,
   commandApi,
+  definitionManager,
+  keepDraft,
+  mockApi,
   PROCESS_ID,
   PROJECT_ID,
   page,
@@ -19,6 +22,7 @@ import {
   purchaseDefinition,
   purchaseSentences,
   purchasing,
+  type Route,
   sent,
   session,
   storyCase,
@@ -341,5 +345,85 @@ export const OpenCasesHidden: Story = {
   name: "Open cases hidden",
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("region", { name: "Open cases" })).toBeNull();
+  },
+};
+
+/** What a comparison answers: its sentences, which the page lists. */
+const compared = (): Route => [
+  /^GET .*\/processes\/[^/]+\/compare\?/,
+  () => json(200, { changes: ["Sentinel Legal review now applies from 10,000."] }),
+];
+
+/** The reader manages the project's definitions, so may restore a version. */
+const asManager = {
+  queries: [
+    ...meta.parameters.queries,
+    [keys.session(), definitionManager()] as [readonly unknown[], unknown],
+  ],
+};
+
+/**
+ * Compare with (AU-3), as Snowflake compares with the current version: the current one chosen first
+ * for an earlier version, and what going from the older to the newer changes.
+ */
+export const Compare: Story = {
+  beforeEach: () => mockApi([compared()]),
+  play: async ({ canvas }) => {
+    const compare = within(canvas.getByRole("region", { name: "Compare" }));
+    await expect(compare.getByRole("combobox", { name: "Compare with" })).toHaveDisplayValue(
+      "Version 2 (current)",
+    );
+    await expect(compare.getByText("From version 1 to version 2")).toBeVisible();
+    await expect(
+      await compare.findByText("Sentinel Legal review now applies from 10,000."),
+    ).toBeVisible();
+  },
+};
+
+/** An earlier version offers Edit from this version to one who may save the next (AU-3). */
+export const EditFromThisVersion: Story = {
+  parameters: asManager,
+  beforeEach: () => mockApi([compared()]),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Edit from this version" })).toBeVisible();
+  },
+};
+
+/**
+ * With a draft kept, Edit from this version asks first, in place, as Attio warns that the draft will
+ * be replaced; Cancel has focus.
+ */
+export const ReplaceDraft: Story = {
+  parameters: asManager,
+  beforeEach: () => {
+    mockApi([compared()]);
+    keepDraft({ process_id: PROCESS_ID }, purchaseDefinition, versionId(2));
+  },
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(async () =>
+      expect(canvas.getByRole("button", { name: "Edit from this version" })).toBeEnabled(),
+    );
+    // The kept draft is read before the press asks.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await userEvent.click(canvas.getByRole("button", { name: "Edit from this version" }));
+    await expect(
+      await canvas.findByText(
+        "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  },
+};
+
+/** The current version names none to edit from; Compare starts at the version before it. */
+export const CurrentCompare: Story = {
+  args: { number: 2 },
+  parameters: asManager,
+  beforeEach: () => mockApi([compared()]),
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button", { name: "Edit from this version" })).toBeNull();
+    await expect(canvas.getByRole("combobox", { name: "Compare with" })).toHaveDisplayValue(
+      "Version 1",
+    );
   },
 };

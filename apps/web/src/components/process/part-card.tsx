@@ -59,6 +59,8 @@ export interface Editing extends CardStack {
   renew: (section: PartKind, id: string) => void;
   /** A requirement's outcomes as the server last said the engine offers them (AUT-X2). */
   offered: (id: string) => { name: string; effect: string; returns: string[] }[] | undefined;
+  /** Each role's people a pool on it asks in the project now, as the last check said (AU-8). */
+  holders: Record<string, string[]> | undefined;
 }
 
 /** A part's fields after its name, set through `update`, marked with a 400's `problems`. */

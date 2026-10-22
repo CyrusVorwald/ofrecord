@@ -42,6 +42,19 @@ import {
   VERSION_PLACE,
 } from "@/lib/version-drafts";
 
+/**
+ * Drops `?restore` from an editor's address once the editor has taken it (AU-3), so a reload or
+ * Back opens the draft as it is kept, not the restore again.
+ */
+export function useDropRestore(
+  restore: number | undefined,
+  navigate: (options: { search: Record<string, never>; replace: true }) => Promise<void>,
+) {
+  useEffect(() => {
+    if (restore !== undefined) void navigate({ search: {}, replace: true });
+  }, [restore, navigate]);
+}
+
 /** A link the caller draws, given its classes and its text. */
 export type LinkRender = (props: { className: string; children: string }) => ReactNode;
 
@@ -86,7 +99,9 @@ function useFocusFirst() {
  * current version when it is not the base and no save is under way; with nothing changed the draft
  * simply moves onto it, and `keep` bases the draft on it. Each change is kept a second after the
  * last; its history (AU-2), local to this editing, undoes and redoes it, and Remove, Move, and Add
- * say their act in a toast whose Undo is that step's.
+ * say their act in a toast whose Undo is that step's. `restore`, an earlier version's id, opens the
+ * draft as that version on the current one (wave 7, AU-3), replacing any draft kept, which the
+ * version's page asked about first, as Attio's "Restore this version" does; the save then records it.
  */
 export function useVersionDraft<K extends Kind>(
   kind: K,
@@ -95,6 +110,7 @@ export function useVersionDraft<K extends Kind>(
   versions: { id: string; version_number: number }[],
   read: (versionId: string | null) => Kinds[K],
   save: { isPending: boolean; isSuccess: boolean; reset: () => void },
+  restore?: string,
 ) {
   // The kept draft is read before the editor shows, by its route's loader or here, once even offline.
   useSuspenseQuery({ ...keptDraftList(kind, id), networkMode: "offlineFirst" });
@@ -102,12 +118,22 @@ export function useVersionDraft<K extends Kind>(
   // A draft changed on another device (AU-11): read when its notice arrives, adopted or asked about.
   const arrive = useRef<(body: string) => void>(() => {});
   const kept = useUnsentText(draftSubject(kind, id), VERSION_PLACE, (body) => arrive.current(body));
-  const [stored] = useState(() => draftIn(kind, kept.text));
+  const [stored] = useState(() =>
+    restore
+      ? {
+          base_version_id: current,
+          value: structuredClone(read(restore)),
+          restored_from_version_id: restore,
+        }
+      : draftIn(kind, kept.text),
+  );
   const [base, setBase] = useState(stored ? stored.base_version_id : current);
   const [state, setState] = useState(() => ({
     value: stored?.value ?? structuredClone(read(current)),
     history: emptyHistory<Kinds[K]>(),
   }));
+  // The earlier version the draft was restored from, until it is saved or the draft is cleared.
+  const restored = useRef(stored?.restored_from_version_id);
   const [tooLong, setTooLong] = useState(false);
   const focusFirst = useFocusFirst();
   // Read as they are now by a toast's Undo, pressed after this render.
@@ -136,12 +162,27 @@ export function useVersionDraft<K extends Kind>(
   const changed = !sameDefinition(value, read(base));
 
   const keepOn = (next: Kinds[K], on: string | null) => {
-    const text = draftText({ base_version_id: on, value: next }, read(on));
+    const from = restored.current;
+    const text = draftText(
+      { base_version_id: on, value: next, ...(from ? { restored_from_version_id: from } : {}) },
+      read(on),
+    );
     setTooLong(draftTooLong(text));
     if (draftTooLong(text)) return;
     if (text) kept.keep(text);
-    else kept.clear();
+    else {
+      // A draft back to what it was edited from is no longer a restore.
+      restored.current = undefined;
+      kept.clear();
+    }
   };
+  // A restore replaces what was kept at once, so the version's page, another tab, and a reload read it.
+  const keptRestore = useRef(false);
+  useEffect(() => {
+    if (!restore || keptRestore.current) return;
+    keptRestore.current = true;
+    keepOn(latest.current.value, latest.current.base);
+  });
   const apply = (next: Kinds[K], after: History<Kinds[K]>) => {
     latest.current = { value: next, history: after, base: latest.current.base };
     setState({ value: next, history: after });
@@ -210,6 +251,7 @@ export function useVersionDraft<K extends Kind>(
   };
   /** Takes a draft from another device: its value and base, the one replaced left to Undo. */
   const take = (draft: Draft<Kinds[K]>, said: string) => {
+    restored.current = draft.restored_from_version_id;
     const before = latest.current.value;
     const after = recorded(latest.current.history, before, { act: { said } });
     setBase(draft.base_version_id);
@@ -236,6 +278,7 @@ export function useVersionDraft<K extends Kind>(
       ? versions.find((v) => v.id === current)
       : undefined;
   if (newer && !changed) {
+    restored.current = undefined;
     setBase(newer.id);
     // Ids go on from the last, and any open act's toast closes, so no Undo meets a later step (S4).
     setState({ value: structuredClone(read(newer.id)), history: emptyHistory(history.next) });
@@ -255,6 +298,8 @@ export function useVersionDraft<K extends Kind>(
     base,
     baseNumber: versions.find((v) => v.id === base)?.version_number,
     newer: newer?.version_number,
+    /** The earlier version the draft was restored from, while it holds a change (AU-3). */
+    restored: changed ? versions.find((v) => v.id === restored.current) : undefined,
     changed,
     change,
     keep,
@@ -340,18 +385,33 @@ const EditRefusal = (props: {
 
 /**
  * Why the reader may not save the versions of `row`, a `what`, or null when they may: where it
- * lives, open, with the permission there or, for one of no project, across the organization.
+ * lives, open, the definition not archived, with the permission there or, for one of no project,
+ * across the organization.
  */
 export function useSaveRefusal(
   project: Project,
-  row: { project_id: string | null },
+  row: { project_id: string | null; archived_at?: string | null },
   what: "form" | "policy" | "process",
 ): string | null {
   const session = useSession();
   if (row.project_id && project.archived_at) return "This project is archived";
+  // An archived definition is restored before it is edited (AU-4).
+  if (row.archived_at) return `This ${what} is archived`;
   return mayRun(session, `save-${what}-version`, row.project_id ?? undefined)
     ? null
     : `You cannot save a version of this ${what}`;
+}
+
+/**
+ * Whether the reader may rename, archive, and restore `row` (AU-4): its project open, with the
+ * permission to save its versions there, or across the organization for one of no project.
+ */
+export function useDefines(project: Project, row: { project_id: string | null }, what: Kind) {
+  const session = useSession();
+  return (
+    !(row.project_id && project.archived_at) &&
+    mayRun(session, `save-${what}-version`, row.project_id ?? undefined)
+  );
 }
 
 /** Why Save is disabled: `reason`, else offline. */
@@ -511,6 +571,11 @@ function Editor<K extends Kind>({
             <div className="flex flex-col gap-1">
               <PageHeading id="editor-heading">{name}</PageHeading>
               <SaveNotes confirmation={confirmation} why={why} />
+              {draft.restored && (
+                <p className="text-xs text-muted-foreground">
+                  Restored from version {draft.restored.version_number}.
+                </p>
+              )}
               <OtherDrafts kind={draft.kind} id={draft.id} />
               {draft.arrived && <ArrivedNotice arrived={draft.arrived} />}
               {draft.tooLong && (

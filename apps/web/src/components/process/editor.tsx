@@ -32,6 +32,7 @@ import {
   stackOf,
 } from "@/lib/process-draft";
 import { formList, type Project } from "@/lib/tables";
+import { restoreId } from "@/lib/version-drafts";
 import { useWrite } from "@/lib/writes";
 import { DocumentChecks, FormChecks, problemAction, reachTarget } from "./check-stack";
 import { DefinitionView } from "./definition-view";
@@ -41,9 +42,19 @@ import { RemindersField } from "./reminders-field";
 import { Changes, Findings, FindingsByLevel, ProcessReport } from "./report";
 import { AddRequirementButton, RequirementCard } from "./requirement-card";
 import { ProcessImpact } from "./requirement-settings";
+import { TryIt } from "./try-it";
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-export function EditProcess({ project, slug }: { project: Project; slug: string }) {
+export function EditProcess({
+  project,
+  slug,
+  restore,
+}: {
+  project: Project;
+  slug: string;
+  /** An earlier version's number the draft opens as (AU-3). */
+  restore?: number | undefined;
+}) {
   const navigate = useNavigate();
   const online = useOnline();
   const focusOn = useFocusOn();
@@ -69,6 +80,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     versions,
     definitionOf,
     save,
+    restoreId(versions, process.current_version_id, restore),
   );
   const { value: definition, base, changed } = draft;
   // An edit answers a refused save, which the check judges again as the draft stands.
@@ -153,6 +165,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     retired: (section, id) => retiredHere(definition, section, id, saved, baseVersion?.definition),
     renew,
     offered: (id) => check.answer?.outcomes[id],
+    holders: check.answer?.role_holders,
   };
   const own = marked(editing.problems);
   const actionOf = (finding: Finding) => {
@@ -176,7 +189,13 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
       disabled={!check.current}
       onSave={() =>
         save.mutate(
-          { project_id: project.id, process_id: process.id, definition, base_version_id: base },
+          {
+            project_id: project.id,
+            process_id: process.id,
+            definition,
+            base_version_id: base,
+            ...(draft.restored ? { restored_from_version_id: draft.restored.id } : {}),
+          },
           { onSuccess: leave },
         )
       }
@@ -305,41 +324,50 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
         </div>
       }
       rail={
-        <section
-          aria-labelledby="report-heading"
-          className="flex flex-col gap-1 xl:sticky xl:top-6 xl:w-80 xl:shrink-0"
-        >
-          <div className="flex items-baseline gap-2">
-            <h2 id="report-heading" tabIndex={-1} className="font-medium outline-none">
-              Verification report
-            </h2>
-            {late && <span className="text-xs text-muted-foreground">Checking</span>}
-          </div>
-          {problems ? (
-            <>
-              <p>Fix the marked fields to see the report.</p>
-              <div className="text-destructive">
-                <Findings findings={problems} actionOf={(p) => problemAction(p, editing)} />
-              </div>
-            </>
-          ) : (
-            report && (
-              <FindingsByLevel
-                findings={report.findings.filter((f) => f.level !== "ok")}
-                actionOf={actionOf}
-              />
-            )
+        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:w-80 xl:shrink-0">
+          <section aria-labelledby="report-heading" className="flex flex-col gap-1">
+            <div className="flex items-baseline gap-2">
+              <h2 id="report-heading" tabIndex={-1} className="font-medium outline-none">
+                Verification report
+              </h2>
+              {late && <span className="text-xs text-muted-foreground">Checking</span>}
+            </div>
+            {problems ? (
+              <>
+                <p>Fix the marked fields to see the report.</p>
+                <div className="text-destructive">
+                  <Findings findings={problems} actionOf={(p) => problemAction(p, editing)} />
+                </div>
+              </>
+            ) : (
+              report && (
+                <FindingsByLevel
+                  findings={report.findings.filter((f) => f.level !== "ok")}
+                  actionOf={actionOf}
+                />
+              )
+            )}
+            {!online && (
+              <p className="text-muted-foreground">
+                You are offline. The report needs a connection.
+              </p>
+            )}
+            <p role="status" className="sr-only">
+              {!check.current || !report
+                ? ""
+                : (blocking[0]?.message ??
+                  (reason || draft.newer !== undefined ? "" : "You can save now."))}
+            </p>
+          </section>
+          {!refusal && (
+            <TryIt
+              projectId={project.id}
+              objectId={process.object_id}
+              processId={process.id}
+              definition={definition}
+            />
           )}
-          {!online && (
-            <p className="text-muted-foreground">You are offline. The report needs a connection.</p>
-          )}
-          <p role="status" className="sr-only">
-            {!check.current || !report
-              ? ""
-              : (blocking[0]?.message ??
-                (reason || draft.newer !== undefined ? "" : "You can save now."))}
-          </p>
-        </section>
+        </div>
       }
     />
   );

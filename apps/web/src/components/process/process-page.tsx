@@ -2,6 +2,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Navigate, notFound, useNavigate, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import type { Fact } from "@/components/facts";
 import { AttributeList } from "@/components/objects/attribute-list";
 import { Section } from "@/components/section";
@@ -11,7 +12,7 @@ import {
   useDefinitionCrumbs,
 } from "@/components/shell/page-header";
 import { tabLink, textLink } from "@/components/tab-link";
-import { OtherDrafts, useEditEntry, useSaveRefusal } from "@/components/version-editor";
+import { OtherDrafts, useDefines, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import {
   CurrentVersionLink,
   savedFacts,
@@ -20,6 +21,7 @@ import {
 } from "@/components/versions-list";
 import { PinnedViews } from "@/components/views/pinned-views";
 import { everyCheck } from "@/lib/check-draft";
+import { focusShown } from "@/lib/focus";
 import { mayRun, type Session, useSession } from "@/lib/session";
 import {
   attributeList,
@@ -32,6 +34,7 @@ import {
   versionList,
 } from "@/lib/tables";
 import { loadKeptDraft } from "@/lib/version-drafts";
+import { CompareVersions } from "./compare-versions";
 import { DecisionMeasures } from "./decision-measures";
 import { DefinitionView, Group } from "./definition-view";
 import { CheckAccuracy, ProcessHealth } from "./figures";
@@ -209,6 +212,19 @@ export function ProcessPage({
   const current = versions.find((v) => v.id === process.current_version_id);
   const editable = useSaveRefusal(project, process, "process") === null;
   const navigate = useNavigate();
+  const lifecycle = useDefinitionLifecycle({
+    kind: "process",
+    row: process,
+    projectId: project.id,
+    editable: useDefines(project, process, "process"),
+    duplicated: async (processSlug) => {
+      await navigate({
+        to: "/projects/$projectSlug/processes/$processSlug",
+        params: { projectSlug: project.slug, processSlug },
+      });
+      focusShown(document.getElementById("process-heading"));
+    },
+  });
   const health = mayRun(session, "get-process-health", project.id);
   const edit = useEditEntry({
     editable,
@@ -243,9 +259,11 @@ export function ProcessPage({
             {process.open_cases === 1 ? "1 open case" : `${process.open_cases} open cases`}
           </Link>
           {edit}
+          {lifecycle.menu}
         </>
       }
     >
+      {lifecycle.panel}
       <nav aria-label="Process" className="-mt-2 flex items-center gap-4 overflow-x-auto border-b">
         {processTabs
           .filter((t) => t !== "health" || health)
@@ -379,12 +397,28 @@ export function VersionPage({
   const { current_version_id: currentId, current_version_number: currentNumber } = process;
   const earlier = version.id !== currentId;
   const migrates = useMigrates(project);
+  const navigate = useNavigate();
+  const editable = useSaveRefusal(project, process, "process") === null;
+  const restore = useEditFromVersion({
+    kind: "process",
+    id: process.id,
+    number,
+    editable: earlier && editable,
+    open: () =>
+      void navigate({
+        to: "/projects/$projectSlug/processes/$processSlug/edit",
+        params,
+        search: { restore: number },
+      }),
+  });
   return (
     <ProjectPage
       crumbs={useDefinitionCrumbs(project, crumb, `Version ${number}`)}
       heading={process.name}
       headingId="process-heading"
+      actions={restore.action}
     >
+      {restore.confirm}
       <Version project={project} version={version}>
         {earlier && (
           <CurrentVersionLink
@@ -401,6 +435,15 @@ export function VersionPage({
             processId={process.id}
             version={version}
             current={{ id: currentId, number: currentNumber }}
+          />
+        )}
+        {versions.length > 1 && (
+          <CompareVersions
+            projectId={project.id}
+            processId={process.id}
+            version={version}
+            versions={versions}
+            currentId={currentId}
           />
         )}
       </Version>

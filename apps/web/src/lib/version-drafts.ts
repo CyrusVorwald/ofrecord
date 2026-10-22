@@ -39,6 +39,8 @@ export interface Draft<T> {
   /** The version the draft was edited from; null for a definition with no version. */
   base_version_id: string | null;
   value: T;
+  /** The earlier version the draft was restored from (wave 7, AU-3), which its save records. */
+  restored_from_version_id?: string;
 }
 
 /** What a draft of `kind` is kept on: the definition it is the next version of. */
@@ -73,7 +75,13 @@ export function draftIn<K extends Kind>(kind: K, text: string): Draft<Kinds[K]> 
     const stored = JSON.parse(text) as Partial<Draft<Kinds[K]>> | null;
     const value = stored?.value;
     if (value && typeof value === "object" && isDraft[kind](value))
-      return { base_version_id: stored?.base_version_id ?? null, value };
+      return {
+        base_version_id: stored?.base_version_id ?? null,
+        value,
+        ...(typeof stored?.restored_from_version_id === "string"
+          ? { restored_from_version_id: stored.restored_from_version_id }
+          : {}),
+      };
   } catch {
     // Not a draft of this kind: none is drawn from it.
   }
@@ -104,3 +112,19 @@ export const otherDrafts = (kind: Kind, id: string) => {
     refetchOnWindowFocus: true,
   });
 };
+
+/**
+ * What an editor's address may carry (wave 7, AU-3): `restore`, the number of an earlier version
+ * to open the draft as, which the editor takes once and drops from the address.
+ */
+export const restoreSearch = (search: Record<string, unknown>): { restore?: number } => {
+  const n = Number(search.restore);
+  return Number.isInteger(n) && n > 0 ? { restore: n } : {};
+};
+
+/** The id of the earlier version `number` names, to restore; none for the current one or no such. */
+export const restoreId = (
+  versions: readonly { id: string; version_number: number }[],
+  current: string | null,
+  number: number | undefined,
+) => versions.find((v) => v.version_number === number && v.id !== current)?.id;

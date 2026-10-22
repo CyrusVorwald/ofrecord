@@ -9,6 +9,7 @@ import { focusShown, useFocusOn } from "@/lib/focus";
 import { addField, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
 import { keys } from "@/lib/keys";
 import type { Project } from "@/lib/tables";
+import { restoreId } from "@/lib/version-drafts";
 import { useWrite } from "@/lib/writes";
 import { FieldCard, type FormEditing } from "./field-card";
 import { useForm } from "./form-page";
@@ -20,7 +21,16 @@ const starter: FormSchema = { schemaVersion: 1, fields: [] };
  * The draft of a form's next version as field cards beside its preview (docs/client-architecture.md,
  * Forms), kept and based as the process editor's draft is; a 400 opens the first card it marks.
  */
-export function EditForm({ project, slug }: { project: Project; slug: string }) {
+export function EditForm({
+  project,
+  slug,
+  restore,
+}: {
+  project: Project;
+  slug: string;
+  /** An earlier version's number the draft opens as (AU-3). */
+  restore?: number | undefined;
+}) {
   const navigate = useNavigate();
   const focusOn = useFocusOn();
   const { form, versions, takers, targets, params, crumb } = useForm(project, slug);
@@ -35,6 +45,7 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
     versions,
     (id) => versions.find((v) => v.id === id)?.schema ?? starter,
     save,
+    restoreId(versions, form.current_version_id, restore),
   );
   const { value: schema, change } = draft;
   // Every slug a version has held: a saved field keeps its own, and a new one takes none of them.
@@ -60,7 +71,12 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
   const send = () => {
     setSent(schema);
     save.mutate(
-      { form_id: form.id, schema: savedSchema(schema, saved), base_version_id: draft.base },
+      {
+        form_id: form.id,
+        schema: savedSchema(schema, saved),
+        base_version_id: draft.base,
+        ...(draft.restored ? { restored_from_version_id: draft.restored.id } : {}),
+      },
       {
         onSuccess: leave,
         onError: (error) => {

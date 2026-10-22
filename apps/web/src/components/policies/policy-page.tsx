@@ -1,16 +1,20 @@
+import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { ActorName } from "@/components/actor-name";
+import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import type { Fact } from "@/components/facts";
+import { Select, selectOptions } from "@/components/fields";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { CitedBy } from "@/components/pages/cited-by";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { TextDiff } from "@/components/text-diff";
-import { OtherDrafts, useEditEntry, useSaveRefusal } from "@/components/version-editor";
-import { VersionSection, VersionsList } from "@/components/versions-list";
+import { OtherDrafts, useDefines, useEditEntry, useSaveRefusal } from "@/components/version-editor";
+import { restoredFacts, VersionSection, VersionsList } from "@/components/versions-list";
 import { formatDate, utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { citingRequirements } from "@/lib/policies";
@@ -99,8 +103,14 @@ const versionFacts = (version: PolicyVersion): Fact[] => [
   ["Saved by", <ActorName key="by" id={version.saved_by_actor_id} />],
 ];
 
-const PolicyVersionSection = ({ version: v }: { version: PolicyVersion }) => {
-  const facts = versionFacts(v);
+const PolicyVersionSection = ({
+  version: v,
+  versions,
+}: {
+  version: PolicyVersion;
+  versions: PolicyVersion[];
+}) => {
+  const facts = [...versionFacts(v), ...restoredFacts(v, versions)];
   if (v.source_url)
     facts.push([
       "Source",
@@ -124,6 +134,12 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
   const navigate = useNavigate();
   const { policy, version, versions, params, crumb } = usePolicy(project, slug);
   const editable = useSaveRefusal(project, policy, "policy") === null;
+  const lifecycle = useDefinitionLifecycle({
+    kind: "policy",
+    row: policy,
+    projectId: project.id,
+    editable: useDefines(project, policy, "policy"),
+  });
   const edit = useEditEntry({
     editable,
     kind: "policy",
@@ -146,10 +162,16 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
           <OtherDrafts kind="policy" id={policy.id} enabled={editable} />
         </>
       }
-      actions={edit}
+      actions={
+        <>
+          {edit}
+          {lifecycle.menu}
+        </>
+      }
     >
+      {lifecycle.panel}
       {version ? (
-        <PolicyVersionSection version={version} />
+        <PolicyVersionSection version={version} versions={versions} />
       ) : (
         <p className="text-muted-foreground">
           {versions.length ? "No version is in force today." : "No version yet."}
@@ -235,7 +257,10 @@ const CitedByWords = ({ versionId }: { versionId: string }) => (
   <CitedBy kind="policy_version" id={versionId} title="Cited in pages and comments" quietWhenNone />
 );
 
-/** What a version changed in the text of the one numbered before it, line by line (AU-9). */
+/**
+ * What a version changed in the text of the one numbered before it, line by line (AU-9), or of any
+ * other version chosen in "Compare with" (AU-3), the older one's lines first.
+ */
 function VersionChanges({
   version,
   versions,
@@ -243,11 +268,39 @@ function VersionChanges({
   version: PolicyVersion;
   versions: PolicyVersion[];
 }) {
-  const before = versions.find((v) => v.version_number === version.version_number - 1);
+  const others = [...versions]
+    .filter((v) => v.id !== version.id)
+    .sort((a, b) => b.version_number - a.version_number);
+  const [chosen, setChosen] = useState(
+    versions.find((v) => v.version_number === version.version_number - 1)?.id,
+  );
+  const other = others.find((v) => v.id === chosen);
+  const [older, newer] =
+    other && other.version_number > version.version_number ? [version, other] : [other, version];
   return (
-    <Section title={before ? `Changes from version ${before.version_number}` : "Changes"}>
-      {before ? (
-        <TextDiff before={before.text} after={version.text} />
+    <Section
+      title={
+        older && newer
+          ? `Changes from version ${older.version_number} to version ${newer.version_number}`
+          : "Changes"
+      }
+    >
+      {others.length > 0 && (
+        <Select
+          id="compare-with"
+          label="Compare with"
+          className="max-w-60"
+          value={chosen ?? ""}
+          onChange={(id) => setChosen(id || undefined)}
+        >
+          {!chosen && <NativeSelectOption value="">Choose a version</NativeSelectOption>}
+          {selectOptions(
+            others.map((v): [string, string] => [v.id, `Version ${v.version_number}`]),
+          )}
+        </Select>
+      )}
+      {older && newer ? (
+        <TextDiff before={older.text} after={newer.text} />
       ) : (
         <p className="text-muted-foreground">The first version.</p>
       )}
@@ -270,13 +323,29 @@ export function PolicyVersionPage({
 }) {
   const { policy, version: inForce, versions, params, crumb } = usePolicy(project, slug);
   const version = versions.find((v) => v.version_number === number) as PolicyVersion;
+  const navigate = useNavigate();
+  const editable = useSaveRefusal(project, policy, "policy") === null;
+  const restore = useEditFromVersion({
+    kind: "policy",
+    id: policy.id,
+    number,
+    editable: editable && version.id !== policy.current_version_id,
+    open: () =>
+      void navigate({
+        to: "/projects/$projectSlug/policies/$policySlug/edit",
+        params,
+        search: { restore: number },
+      }),
+  });
   return (
     <ProjectPage
       crumbs={useDefinitionCrumbs(project, crumb, `Version ${number}`)}
       heading={policy.name}
       headingId="policy-heading"
+      actions={restore.action}
     >
-      <PolicyVersionSection version={version} />
+      {restore.confirm}
+      <PolicyVersionSection version={version} versions={versions} />
       <VersionChanges version={version} versions={versions} />
       <PolicyDecisions project={project} versionId={version.id} />
       <CitedByWords versionId={version.id} />

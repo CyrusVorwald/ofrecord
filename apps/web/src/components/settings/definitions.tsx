@@ -19,8 +19,13 @@ const scoped = (d: { name: string; slug: string; project_id: string | null }) =>
   </>
 );
 
+const sortedByName = <T extends { name: string }>(rows: T[]) =>
+  [...rows].sort((a, b) => a.name.localeCompare(b.name));
 const byName = <T extends { name: string; archived_at: string | null }>(rows: T[]) =>
-  rows.filter((r) => !r.archived_at).sort((a, b) => a.name.localeCompare(b.name));
+  sortedByName(rows.filter((r) => !r.archived_at));
+/** The archived, by name, which a section lists behind its own disclosure (AU-4). */
+export const archivedByName = <T extends { name: string; archived_at: string | null }>(rows: T[]) =>
+  sortedByName(rows.filter((r) => r.archived_at));
 
 /**
  * The objects the project's records are of, its own and the organization's, by name, each a link
@@ -142,6 +147,9 @@ function VersionedSection({
         key: r.slug,
         children: scoped(r),
       }))}
+      archived={archivedByName(items.filter((r) => bySlugProjectFirst(items, r.slug) === r)).map(
+        (r) => ({ key: r.slug, children: scoped(r) }),
+      )}
     />
   );
 }
