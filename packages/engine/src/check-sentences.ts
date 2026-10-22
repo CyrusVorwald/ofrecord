@@ -9,7 +9,7 @@ import type {
 import { checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import { askStandingSentence } from "./return-ask-sentences.ts";
 import type { CheckSetting } from "./state.ts";
-import { count, joinNames, lower } from "./text.ts";
+import { count, joinNames, lower, stop } from "./text.ts";
 
 /**
  * A stored Check run as its sentences read it (docs/assisted-submission.md, What people see), built
@@ -112,7 +112,7 @@ function unavailableSentence(run: StoredRun): string | null {
 
 /** What a concern found, read alike by the requester and the reviewer: a value, else the advice. */
 const findingSentence = (run: StoredRun): string | null =>
-  valueSentence(run) ?? (run.advice || null);
+  valueSentence(run) ?? (run.advice ? stop(run.advice) : null);
 
 /** What the requester is told of one run, or null for nothing: a clear or not sure run says nothing. */
 export function requesterSentence(run: StoredRun): string | null {
@@ -140,9 +140,9 @@ const resultSentence: Record<CheckRunResult, (run: StoredRun) => string> = {
 const HELD_PROMPT =
   "Fix this, or give a reason to submit anyway. The reviewer will see your reason.";
 
-/** "Reason: Other. The vendor trades as Acme.", the reason as written. */
+/** "Reason: Other. The vendor trades as Acme.", the reason as written, ended as a sentence. */
 const reasonSentence = (reasonKind: CheckOverrideReasonKind, reason: string | null | undefined) =>
-  `Reason: ${checkOverrideReasonLabels[reasonKind]}.${reason ? ` ${reason}` : ""}`;
+  `Reason: ${checkOverrideReasonLabels[reasonKind]}.${reason ? ` ${stop(reason)}` : ""}`;
 
 /**
  * What the requester is told of a run that holds the submit: its sentence, or, for an input that
