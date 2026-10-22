@@ -47,7 +47,7 @@ One `system` Actor exists per Organization, and one `check` Actor (A), created w
 
 `archived_at` on processes, forms, policies, and document types is reserved: Phase 1 has no operation that archives them, so it is always null, and the grant to set it arrives with that operation. A Record's is set by an import's Undo alone (wave 7), which archives the Records the import created, held by a trigger (`records_guard_archive`): only from null, never back, and only on a record an applied import of its Object created; an archived Record leaves its Object's list from that instant, and its values are closed then.
 
-**Party** is a built-in Organization-level Object (`slug = 'party'`) with Attributes `name`, `kind` (person \| organization), `email` (multi-value), `phone` (multi-value), `address`, `external_id`. Users may add Attributes to it and may not archive the built-in ones.
+**Party** is a built-in Organization-level Object (`slug = 'party'`) with Attributes `name` (required, wave 7: no Party reads as "Party" and no Case about one is titled by nothing, set in every Organization by a migration), `kind` (person \| organization), `email` (multi-value), `phone` (multi-value), `address`, `external_id`. Users may add Attributes to it and may not archive the built-in ones.
 
 ### Attribute values
 
