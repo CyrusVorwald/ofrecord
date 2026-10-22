@@ -40,15 +40,22 @@ export interface GoogleTranscriptionOptions {
   metadataUrl?: string;
   /** The host, for tests; Google's regional host when absent. */
   url?: string;
-  /** How much audio one stream carries before the next is started. */
+  /**
+   * How much audio one stream carries before it ends at its next final and the next is started;
+   * it ends regardless `ROLL_OVER_GRACE_MS` after.
+   */
   rollOverMs?: number;
   /** How long a write may wait for Google to read, and the last finals after `end`. */
   drainTimeoutMs?: number;
   log?: (message: string) => void;
 }
 
-/** Google's limit is about 305 seconds a stream; four minutes leaves room for a slow start. */
+/**
+ * A stream rolls over at its first final after four minutes of audio, so the cut falls between
+ * utterances, and at the latest after this many more: Google's limit is about 305 seconds.
+ */
 const ROLL_OVER_MS = 240_000;
+const ROLL_OVER_GRACE_MS = 50_000;
 /** A held token is renewed beside the call once fewer than this many milliseconds are left. */
 const RENEW_WITHIN_MS = 300_000;
 /** A held token no longer serves once fewer than this many milliseconds are left. */
@@ -126,12 +133,18 @@ const statusError = (status: string | undefined) =>
       );
 
 /** One channel's place: its stream, where the stream's audio began, and how far the channel has gone. */
-interface Lane {
-  stream: ClientHttp2Stream | null;
+/** One stream of a channel: where it started, what it was sent, and where its last final ended. */
+interface Stream {
+  stream: ClientHttp2Stream;
   baseMs: number;
   sentBytes: number;
-  positionMs: number;
+  /** Its own, so a final the stream before sends late moves no other stream's clock. */
   lastEndMs: number;
+}
+
+interface Lane {
+  current: Stream | null;
+  positionMs: number;
 }
 
 /**
@@ -169,7 +182,10 @@ function googleSession(
   const drainMs = o.drainTimeoutMs ?? 30_000;
   const lanes = new Map<CaptureChannel, Lane>();
   const open: Promise<void>[] = [];
+  const rollOverMs = o.rollOverMs ?? ROLL_OVER_MS;
+  /** The session new streams open on; one Google sent a GOAWAY is left to drain. */
   let client: ClientHttp2Session | undefined;
+  const sessions = new Set<ClientHttp2Session>();
   let state: "open" | "ending" | "closed" = "open";
   let failure: PortError | null = null;
 
@@ -178,17 +194,35 @@ function googleSession(
     failure = error;
     state = "closed";
     events.fail(error);
-    client?.destroy();
+    for (const s of sessions) s.destroy();
   };
+  /**
+   * The session to open a stream on: a new one once the last has closed, or Google asked with a
+   * GOAWAY for a new connection, which is a graceful signal, not a failure; the old session's
+   * streams finish on it as it drains.
+   */
   const session = () => {
-    if (!client || client.destroyed) {
-      client = connect(o.url ?? `https://${CHIRP.host}`);
-      client.on("error", () => fail(failed("could not be reached")));
+    if (!client || client.closed || client.destroyed) {
+      const opened = connect(o.url ?? `https://${CHIRP.host}`);
+      opened.on("error", () => fail(failed("could not be reached")));
+      opened.on("goaway", () => {
+        if (client === opened) client = undefined;
+      });
+      opened.on("close", () => sessions.delete(opened));
+      sessions.add(opened);
+      client = opened;
     }
     return client;
   };
 
-  const heard = (channel: CaptureChannel, lane: Lane, baseMs: number) => (m: Uint8Array) => {
+  /** Past its roll-over mark, a stream ends between utterances, at a final; the next write starts one. */
+  const rollAtFinal = (lane: Lane, s: Stream) => {
+    if (lane.current !== s || s.sentBytes / AUDIO_BYTES_PER_MS < rollOverMs) return;
+    lane.current = null;
+    s.stream.end();
+  };
+
+  const heard = (channel: CaptureChannel, lane: Lane, s: Stream) => (m: Uint8Array) => {
     for (const r of resultsOf(m)) {
       const said = r.transcript.trim();
       if (!said) continue;
@@ -196,9 +230,9 @@ function googleSession(
         events.push({ kind: "interim", channel, text: said });
         continue;
       }
-      const endsMs = baseMs + r.endMs;
+      const endsMs = s.baseMs + r.endMs;
       const segment: FinalSegment = {
-        startsMs: Math.min(Math.max(lane.lastEndMs, baseMs), endsMs),
+        startsMs: Math.min(Math.max(s.lastEndMs, s.baseMs), endsMs),
         endsMs,
         text: said,
         channel,
@@ -206,8 +240,9 @@ function googleSession(
         speakerSource: "channel",
         model: description.model,
       };
-      lane.lastEndMs = endsMs;
+      s.lastEndMs = endsMs;
       events.push({ kind: "final", segment });
+      rollAtFinal(lane, s);
     }
   };
 
@@ -222,9 +257,9 @@ function googleSession(
       "x-goog-request-params": `recognizer=${encodeURIComponent(recognizerOf(o.project))}`,
     };
     const stream = session().request(headers);
-    const baseMs = lane.positionMs;
-    Object.assign(lane, { stream, baseMs, sentBytes: 0 });
-    const read = frames(heard(channel, lane, baseMs));
+    const s: Stream = { stream, baseMs: lane.positionMs, sentBytes: 0, lastEndMs: lane.positionMs };
+    lane.current = s;
+    const read = frames(heard(channel, lane, s));
     stream.write(frame(configRequest(o.project, language)));
     const done = new Promise<void>((resolve, reject) => {
       let status: string | undefined;
@@ -254,8 +289,7 @@ function googleSession(
   const laneOf = (channel: CaptureChannel): Lane => {
     let lane = lanes.get(channel);
     if (!lane) {
-      const at = offsetMs[channel] ?? 0;
-      lane = { stream: null, baseMs: at, sentBytes: 0, positionMs: at, lastEndMs: at };
+      lane = { current: null, positionMs: offsetMs[channel] ?? 0 };
       lanes.set(channel, lane);
     }
     return lane;
@@ -265,10 +299,12 @@ function googleSession(
   const drained = (stream: ClientHttp2Stream) =>
     new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(late("read the audio")), drainMs);
-      stream.once("drain", () => {
-        clearTimeout(timer);
-        resolve();
-      });
+      // A stream ended at a final while it waited has taken all it will.
+      for (const event of ["drain", "finish", "close"])
+        stream.once(event, () => {
+          clearTimeout(timer);
+          resolve();
+        });
     });
 
   const settle = async () => {
@@ -285,13 +321,17 @@ function googleSession(
       refuseInput(transcriptionInputProblems("audio", input));
       if (input.kind !== "audio") return;
       const lane = laneOf(input.channel);
-      const rollOver = o.rollOverMs ?? ROLL_OVER_MS;
-      if (lane.stream && lane.sentBytes / AUDIO_BYTES_PER_MS >= rollOver) lane.stream.end();
-      if (!lane.stream || lane.stream.writableEnded) await start(input.channel, lane);
-      const stream = lane.stream as ClientHttp2Stream;
-      lane.sentBytes += input.pcm.length;
+      const held = lane.current;
+      // No final came since the roll-over mark: the stream ends before Google's limit regardless.
+      if (held && held.sentBytes / AUDIO_BYTES_PER_MS >= rollOverMs + ROLL_OVER_GRACE_MS) {
+        lane.current = null;
+        held.stream.end();
+      }
+      if (!lane.current || lane.current.stream.writableEnded) await start(input.channel, lane);
+      const s = lane.current as Stream;
+      s.sentBytes += input.pcm.length;
       lane.positionMs += Math.floor(input.pcm.length / AUDIO_BYTES_PER_MS);
-      if (!stream.write(frame(audioRequest(input.pcm)))) await drained(stream);
+      if (!s.stream.write(frame(audioRequest(input.pcm)))) await drained(s.stream);
       if (failure) throw failure;
     },
     async end() {
@@ -300,7 +340,7 @@ function googleSession(
         return;
       }
       state = "ending";
-      for (const lane of lanes.values()) lane.stream?.end();
+      for (const lane of lanes.values()) lane.current?.stream.end();
       try {
         await settle();
       } catch (error) {
@@ -309,12 +349,12 @@ function googleSession(
       if (failure) throw failure;
       state = "closed";
       events.close();
-      client?.close();
+      for (const s of sessions) s.close();
     },
     abort() {
       state = "closed";
       events.drop();
-      client?.destroy();
+      for (const s of sessions) s.destroy();
     },
   };
 }
