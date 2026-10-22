@@ -47,7 +47,7 @@ const meta = {
   title: "Shell/Shortcut help",
   component: GlobalKeys,
   parameters: { layout: "fullscreen" },
-  args: { project: purchasing, session: session() },
+  args: { project: purchasing, projects: [purchasing], session: session() },
   render: (args) => (
     <>
       <GlobalKeys {...args} />

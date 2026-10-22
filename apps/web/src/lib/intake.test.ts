@@ -1,6 +1,15 @@
 import type { FormField } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { fieldOfAttribute, fieldOfForm, formValues, newCaseSearch, processToStart } from "./intake";
+import {
+  fieldOfAttribute,
+  fieldOfForm,
+  formValues,
+  matchingProcesses,
+  newCaseSearch,
+  onlyProcess,
+  processToStart,
+  startableAcross,
+} from "./intake";
 import type { Attribute } from "./tables";
 
 const options = [
@@ -210,5 +219,88 @@ describe("the process the new case page starts under", () => {
     });
     expect(newCaseSearch({ process: "" })).toEqual({ process: undefined });
     expect(newCaseSearch({ process: 3 })).toEqual({ process: undefined });
+  });
+});
+
+describe("what the reader may start across the projects (CMP-8)", () => {
+  const project = (id: string, name: string, archived = false) => ({
+    id,
+    name,
+    slug: name.toLowerCase(),
+    archived_at: archived ? "2026-10-01T00:00:00.000Z" : null,
+  });
+  const process = (
+    id: string,
+    project_id: string,
+    name: string,
+    { current = true, archived = false } = {},
+  ) => ({
+    id,
+    project_id,
+    name,
+    slug: name.toLowerCase().replaceAll(" ", "-"),
+    current_version_id: current ? `${id}-v1` : null,
+    archived_at: archived ? "2026-10-01T00:00:00.000Z" : null,
+  });
+  const purchasing = project("p1", "Purchasing");
+  const grants = project("p2", "Grants");
+  const old = project("p3", "Archive", true);
+  const processes = [
+    process("a", "p1", "Purchase request"),
+    process("b", "p2", "Subaward monitoring"),
+    process("c", "p2", "Single audit follow-up"),
+    process("d", "p2", "Draft process", { current: false }),
+    process("e", "p2", "Retired", { archived: true }),
+    process("f", "p3", "Old request"),
+  ];
+  const mayStart = (p: { archived_at: string | null }) => p.archived_at === null;
+
+  it("lists each project the reader may start in, in order, with its startable processes by name", () => {
+    expect(startableAcross([purchasing, grants, old], processes, mayStart)).toEqual([
+      {
+        project: { id: "p1", name: "Purchasing", slug: "purchasing" },
+        processes: [{ id: "a", name: "Purchase request", slug: "purchase-request" }],
+      },
+      {
+        project: { id: "p2", name: "Grants", slug: "grants" },
+        processes: [
+          { id: "c", name: "Single audit follow-up", slug: "single-audit-follow-up" },
+          { id: "b", name: "Subaward monitoring", slug: "subaward-monitoring" },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves out a project the reader may not start in, and one with nothing to start", () => {
+    expect(startableAcross([purchasing, grants], processes, (p) => p !== grants)).toHaveLength(1);
+    expect(startableAcross([project("p9", "Empty")], processes, mayStart)).toEqual([]);
+  });
+
+  it("finds by a process's name, or keeps a project's every process by its name", () => {
+    const groups = startableAcross([purchasing, grants], processes, mayStart);
+    expect(matchingProcesses(groups, "AUDIT").map((g) => g.processes.map((p) => p.id))).toEqual([
+      ["c"],
+    ]);
+    expect(matchingProcesses(groups, "grants").map((g) => g.processes.length)).toEqual([2]);
+    expect(matchingProcesses(groups, "  ")).toEqual(groups);
+    expect(matchingProcesses(groups, "nothing")).toEqual([]);
+  });
+
+  it("opens the one process at once only when there is exactly one", () => {
+    const one = startableAcross([purchasing], processes, mayStart);
+    expect(onlyProcess(one)).toEqual({
+      projectSlug: "purchasing",
+      process: { id: "a", name: "Purchase request", slug: "purchase-request" },
+    });
+    expect(onlyProcess(startableAcross([purchasing, grants], processes, mayStart))).toBeUndefined();
+    expect(onlyProcess([])).toBeUndefined();
+  });
+
+  it("reads New case as where the form's choice came from", () => {
+    expect(newCaseSearch({ process: "purchase-request", from: "new" })).toEqual({
+      process: "purchase-request",
+      from: "new",
+    });
+    expect(newCaseSearch({ from: "elsewhere" })).toEqual({ process: undefined });
   });
 });
