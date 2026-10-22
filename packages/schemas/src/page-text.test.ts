@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { commentMarkdown } from "./comment-markdown.ts";
 import { PageDocument } from "./page.ts";
 import {
   blockTexts,
@@ -7,6 +8,7 @@ import {
   citationsIn,
   citeLink,
   findMentions,
+  isAllowedLink,
   type PageDoc,
   pageChanges,
   parseCiteLink,
@@ -319,6 +321,34 @@ describe("the content schema", () => {
         ],
       }).success,
     ).toBe(false);
+  });
+});
+
+// One rule for where a link may go (schemas B-8): the page schema and the comment reader agree.
+describe("an allowed link", () => {
+  const linked = (href: string) =>
+    PageDocument.safeParse({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { id: "x" },
+          content: [{ type: "text", text: "a", marks: [{ type: "link", attrs: { href } }] }],
+        },
+      ],
+    }).success;
+  it.each([
+    ["https://example.com", true],
+    ["HTTP://example.com", true],
+    ["mailto:ada@example.com", true],
+    ["javascript:alert(1)", false],
+    ["data:text/html,x", false],
+    ["vbscript:x", false],
+    ["ftp://example.com", false],
+  ])("%s: %s, in a page and a comment alike", (href, allowed) => {
+    expect(isAllowedLink(href)).toBe(allowed);
+    expect(linked(href)).toBe(allowed);
+    expect(commentMarkdown.validateLink(href)).toBe(allowed);
   });
 });
 

@@ -8,6 +8,14 @@
 
 import { UUID } from "./uuid.ts";
 
+/**
+ * The addresses a link in a page or a Comment may go to: http, https, and mailto, never a script
+ * (OWASP's allow-list of URL schemes). One rule, which page.ts's schema, the comment reader, and the
+ * editors read.
+ */
+export const ALLOWED_LINK = /^(https?:|mailto:)/i;
+export const isAllowedLink = (url: string): boolean => ALLOWED_LINK.test(url);
+
 export const pageKinds = ["minutes", "determination", "memo", "analysis"] as const;
 export type PageKind = (typeof pageKinds)[number];
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { LANDING_HREF } from "./citation-landing.ts";
 import { rowId } from "./inputs.ts";
 import {
+  ALLOWED_LINK,
   type PageDoc,
   pageKinds,
   referenceSourceKinds,
@@ -36,7 +37,7 @@ const Mark = z.union([
       href: z
         .string()
         .max(2_000)
-        .regex(/^(https?:|mailto:)/i, "A link goes to an http, https, or mailto address."),
+        .regex(ALLOWED_LINK, "A link goes to an http, https, or mailto address."),
     }),
   }),
 ]);
