@@ -360,7 +360,7 @@ async function reportFor(
  * Locks the Case, computes the report, and writes every difference it names, then tells people
  * about open work (DECISIONS.md, notifications). Assignments it creates are announced to everyone
  * they ask. Open pool Assignments are announced too, since someone may have become eligible since
- * they opened (a Member who signed in for the first time, a new Role grant); the check below for an
+ * they opened (a Member who signed in for the first time, a new Role grant); noticeRepaired's check for an
  * earlier notice of the Assignment means people already told get nothing new, while a person whose
  * only notice was dropped for a lost grant or an inactive membership is told again, under a key
  * that counts their earlier notices. The Actor whose own command opened a pool Assignment is still
@@ -405,57 +405,7 @@ export async function repairProjections(
     );
   }
   const opened = report.assignments.opened;
-  const created = new Set(opened.map((o) => o.id));
-  const pool = (await openPoolAssignments(tx, loaded.row.id)).filter((a) => !created.has(a.id));
-  const earlier = await earlierNotices(tx, scope, [...created, ...pool.map((a) => a.id)]);
-  const roleOf = assignedRoles(loaded);
-  const fallbackRoleOf = assignedRoles(loaded, "fallback");
-  // An open pool on the policy's Role is its own, on the fallback's its fallback's, and on another
-  // its escalation's.
-  const poolVia = (role: string | null, requirementId: string): OpenedAssignment["via"] =>
-    role === roleOf.get(requirementId)
-      ? "created"
-      : role === fallbackRoleOf.get(requirementId)
-        ? "fallback"
-        : "escalated";
-  // The Actor who opened a pool Assignment stays unnamed unless granted, since it opened, a Role
-  // that covers this Project and, when the Requirement names a Role, is that Role.
-  const quiet = new Map(
-    pool
-      .filter((a) => {
-        const role = roleOf.get(a.requirement_id);
-        return role ? !a.creator_roles_since.includes(role) : a.creator_roles_since.length === 0;
-      })
-      .map((a) => [a.id, a.created_by_actor_id]),
-  );
-  await noticeOpenedAssignments(tx, scope, {
-    projectId: loaded.row.project_id,
-    caseId: loaded.row.id,
-    opened: [
-      ...opened,
-      ...pool.map(
-        (a): OpenedAssignment => ({
-          id: a.id,
-          requirementId: a.requirement_id,
-          assigneeActorId: null,
-          via: poolVia(a.assignee_role, a.requirement_id),
-        }),
-      ),
-    ],
-    state: loaded.state,
-    after: evaluation,
-    skipActorId: options.skipActorId,
-    skipRecipient: (assignmentId, actorId) =>
-      earlier.get(`${assignmentId}:${actorId}`)?.told === true ||
-      quiet.get(assignmentId) === actorId,
-    keyOf: (kind, assignmentId, actorId) =>
-      noticeKey.repaired(
-        kind,
-        assignmentId,
-        actorId,
-        earlier.get(`${assignmentId}:${actorId}`)?.count ?? 0,
-      ),
-  });
+  await noticeRepaired(tx, scope, { loaded, reconcile, evaluation, opened }, options.skipActorId);
   await scheduleReminders(ctx, rowsAt, {
     caseId: loaded.row.id,
     projectId: loaded.row.project_id,
@@ -481,14 +431,78 @@ export async function repairProjections(
   return report;
 }
 
+/**
+ * Tells people about the open work a repair leaves: every Assignment it created, and every open
+ * pool, as `repairProjections` says. A pool's `via` is the engine's, from the desired Assignment
+ * the row matches, so an escalation naming its policy's Role is still an escalation.
+ */
+async function noticeRepaired(
+  tx: Tx,
+  scope: Scope,
+  repaired: {
+    loaded: LoadedCase;
+    reconcile: ReconcileInput;
+    evaluation: Evaluation;
+    opened: OpenedAssignment[];
+  },
+  skipActorId: string | undefined,
+) {
+  const { loaded, reconcile, evaluation, opened } = repaired;
+  const created = new Set(opened.map((o) => o.id));
+  const pool = (await openPoolAssignments(tx, loaded.row.id)).filter((a) => !created.has(a.id));
+  const earlier = await earlierNotices(tx, scope, [...created, ...pool.map((a) => a.id)]);
+  const roleOf = assignedRoles(loaded);
+  const viaOf = new Map<string, OpenedAssignment["via"]>(
+    reconcile.desired.map((a) => [
+      assigneeKey(a.requirementId, a.assigneeActorId, a.assigneeRole ?? null),
+      a.via ?? "created",
+    ]),
+  );
+  // The Actor who opened a pool Assignment stays unnamed unless granted, since it opened, a Role
+  // that covers this Project and, when the Requirement names a Role, is that Role.
+  const quiet = new Map(
+    pool
+      .filter((a) => {
+        const role = roleOf.get(a.requirement_id);
+        return role ? !a.creator_roles_since.includes(role) : a.creator_roles_since.length === 0;
+      })
+      .map((a) => [a.id, a.created_by_actor_id]),
+  );
+  await noticeOpenedAssignments(tx, scope, {
+    projectId: loaded.row.project_id,
+    caseId: loaded.row.id,
+    opened: [
+      ...opened,
+      ...pool.map(
+        (a): OpenedAssignment => ({
+          id: a.id,
+          requirementId: a.requirement_id,
+          assigneeActorId: null,
+          via: viaOf.get(assigneeKey(a.requirement_id, null, a.assignee_role)) ?? "created",
+        }),
+      ),
+    ],
+    state: loaded.state,
+    after: evaluation,
+    skipActorId,
+    skipRecipient: (assignmentId, actorId) =>
+      earlier.get(`${assignmentId}:${actorId}`)?.told === true ||
+      quiet.get(assignmentId) === actorId,
+    keyOf: (kind, assignmentId, actorId) =>
+      noticeKey.repaired(
+        kind,
+        assignmentId,
+        actorId,
+        earlier.get(`${assignmentId}:${actorId}`)?.count ?? 0,
+      ),
+  });
+}
+
 /** The Role each Requirement's assignment policy names, where it names one. */
-function assignedRoles(
-  loaded: LoadedCase,
-  which: "assignment" | "fallback" = "assignment",
-): Map<string, string> {
+function assignedRoles(loaded: LoadedCase): Map<string, string> {
   const roles = new Map<string, string>();
   for (const r of RequirementCatalog.of(loaded.definition, loaded.state.changes).all()) {
-    const policy = which === "fallback" ? r.fallback : r.assignment;
+    const policy = r.assignment;
     if (policy && "role" in policy) roles.set(r.id, policy.role);
   }
   return roles;
