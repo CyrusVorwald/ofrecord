@@ -4,7 +4,6 @@ import {
   type BriefSection,
   basisKey,
   briefDoc,
-  caseBriefSections,
   NOTHING_RECORDED,
   readBrief,
 } from "./brief.ts";
@@ -88,6 +87,22 @@ describe("readBrief", () => {
     ]);
   });
 
+  it("reads a heading and a list marker only at the start of a line", () => {
+    const { text, citations } = answer([
+      "## Needs",
+      "Pay 30 - 40 dollars. @context:2",
+      "- See item # 2 of the quote. @context:2",
+      "Not a heading ## Said @context:2",
+    ]);
+    const read = readBrief(text, citations, sections, textOf);
+    expect(read.sections[0]?.lines.map((l) => l.text)).toEqual([
+      "Pay 30 - 40 dollars.",
+      "See item # 2 of the quote.",
+      "Not a heading ## Said",
+    ]);
+    expect(read.sections[2]?.lines).toEqual([]);
+  });
+
   it("reads an empty answer as nothing recorded under every section", () => {
     const read = readBrief("", [], sections, textOf);
     expect(read.sections.every((s) => s.lines.length === 0)).toBe(true);
@@ -118,16 +133,35 @@ describe("briefDoc", () => {
       ],
       cite,
     );
-    expect(doc.content.map((b) => b.type)).toEqual([
-      "heading",
-      "bulletList",
-      "heading",
-      "paragraph",
-    ]);
-    const item = doc.content[1];
-    expect(JSON.stringify(item)).toContain('"target_id":"x"');
-    expect(JSON.stringify(item)).not.toContain("gone");
-    expect(JSON.stringify(doc.content[3])).toContain(NOTHING_RECORDED);
+    expect(doc).toEqual({
+      type: "doc",
+      content: [
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Needs" }] },
+        {
+          type: "bulletList",
+          attrs: {},
+          content: [
+            {
+              type: "listItem",
+              attrs: {},
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: {},
+                  content: [
+                    { type: "text", text: "A line." },
+                    { type: "text", text: " " },
+                    { type: "reference", attrs: cite("x") },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Conflicts" }] },
+        { type: "paragraph", attrs: {}, content: [{ type: "text", text: NOTHING_RECORDED }] },
+      ],
+    });
   });
 
   it("drops a line none of whose sources can be cited", () => {
@@ -136,16 +170,6 @@ describe("briefDoc", () => {
       cite,
     );
     expect(doc.content.map((b) => b.type)).toEqual(["heading", "paragraph"]);
-  });
-});
-
-describe("caseBriefSections", () => {
-  it("asks what each open requirement needs, what conflicts, and what was said or decided", () => {
-    expect(caseBriefSections.map((s) => s.heading)).toEqual([
-      "What each open requirement needs",
-      "What conflicts",
-      "What was said or decided",
-    ]);
   });
 });
 
