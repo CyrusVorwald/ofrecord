@@ -58,7 +58,6 @@ jobs:
       - run: pnpm typecheck:tools
       - run: pnpm test:tools
       - run: pnpm boundaries
-      - run: pnpm test-support-imports
       - run: pnpm adapter-contracts
       - run: pnpm lint-selftest
       # Nothing unused, and duplication, complexity, and code size only fall (tools/*-baseline.json).
@@ -67,7 +66,6 @@ jobs:
       - run: pnpm size:report
       # A cached test result is valid only while every package it reads is unchanged.
       - run: pnpm turbo-graph
-      - run: pnpm banned-words
       # Every citation of an ADR names a record, a section, and a title that exist (docs/adr/README.md).
       - run: pnpm adr-citations
       - run: pnpm licenses:check

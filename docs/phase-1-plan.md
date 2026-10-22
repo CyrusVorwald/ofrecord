@@ -60,7 +60,7 @@ The consolidation left three items that wait on scale or a second team: unread c
 | 10 | An `as_of` report is deterministic and reflects Policy versions in force | 2 | run twice; byte-equal |
 | 11 | A Filing cannot be sent without completing its Process | 3 | |
 | 12 | Importing a tracker produces a runnable Process and closed Cases queryable `as_of` | 3 | |
-| 13 | No user-facing string, API field, or generated document uses a word the glossary bans | 1 | `pnpm banned-words` over the literals every such string begins as and the property names in `packages/schemas`, with its match proved by `pnpm lint-selftest` |
+| 13 | No user-facing string, API field, or generated document uses a word the glossary bans | 1 | the banned-word plugins in `pnpm check` (`tools/biome`) over the literals every such string begins as and the property names in `packages/schemas`, with their match proved by `tools/biome-config.test.ts` |
 | Exit | A new Organization enables the purchase request template, submits a request, approves it from a phone, and downloads the Audit package without an engineer | 1 | Proven by the browser tests apart, since Phase 1 closed (the walk that chained them, `phase-1-exit.spec.ts`, went in the consolidation): `organization-setup.spec.ts` (the operator's `create-organization`, the Admin's invitation email, New project from the first screen, enabling the template, inviting and granting Roles), `start-case.spec.ts`, `case-page.spec.ts`, `email-approve.spec.ts` (Approval from the emailed link at 390 px with JavaScript disabled, recorded on the email channel), and `audit-package.spec.ts` (the package generated from the History tab, its JSON's Decisions by channel) |
 
 ## Not in Phase 1

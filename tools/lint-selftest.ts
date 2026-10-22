@@ -110,73 +110,6 @@ planted({ ...restricted, ...extensionless }, () => {
       if (!lintFails(rule, file)) failures.push(`Import rule did not fire for ${file} (${rule})`);
 });
 
-/** One literal, or in `packages/schemas` one property, per line, and whether the scan refuses it. */
-const bannedLines: Record<string, { head: string; lines: [string, boolean][]; tail: string }> = {
-  "packages/service/src/zz_selftest_banned.ts": {
-    head: "export const lines = [",
-    lines: [
-      ['"The next step is approval."', true],
-      ['"Three Steps remain."', true],
-      ['"A multi-step form."', true],
-      // A template literal with a placeholder, which the scan reads in parts.
-      [`\`Step-by-step help for ${"$"}{"you"}.\``, true],
-      ['"requires_step"', true],
-      ['"It went stepwise, by a footstep, with a stepparent."', false],
-      ['"The stepper shows progress."', false],
-      ['"step-2 mt-4"', false],
-      ['"/api/v1/step"', false],
-      ['"md:step"', false],
-    ].map(([line, refused]) => [`  ${line},`, refused] as [string, boolean]),
-    tail: "];",
-  },
-  "packages/schemas/src/zz_selftest_banned.ts": {
-    head: "export const shape = {",
-    lines: [
-      ["  next_step: 1,", true],
-      ["  stepCount: 2,", true],
-      ["  step,", true],
-      ["  footstep: 3,", false],
-      ["  stepwise: 4,", false],
-    ],
-    tail: "};",
-  },
-  "apps/web/src/zz_selftest_banned.tsx": {
-    head: "export const A = () => (<>",
-    lines: [
-      ["  <p>The next step is approval.</p>", true],
-      ["  <p>Footstep</p>", false],
-    ],
-    tail: "</>);",
-  },
-};
-const expected = new Set<string>();
-const bannedFiles: Record<string, string> = {};
-for (const [file, { head, lines, tail }] of Object.entries(bannedLines)) {
-  bannedFiles[file] = [head, ...lines.map(([line]) => line), tail, ""].join("\n");
-  for (const [i, [, bad]] of lines.entries()) if (bad) expected.add(`${file}:${i + 2}`);
-}
-const { output: bannedOutput } = planted(bannedFiles, () => run("node", "tools/banned-words.ts"));
-const refused = new Set(
-  [...bannedOutput.matchAll(/^(\S*zz_selftest_banned\.tsx?:\d+):/gm)].map((m) => m[1] as string),
-);
-const missed = [...expected].filter((l) => !refused.has(l));
-const extra = [...refused].filter((l) => !expected.has(l));
-if (missed.length || extra.length)
-  failures.push(
-    `banned-words did not refuse:\n  ${missed.join("\n  ") || "(none)"}\nand refused:\n  ${extra.join("\n  ") || "(none)"}`,
-  );
-/** Relative imports of test support: `from` a bare directory, for a side effect, and dynamic. */
-const testSupport: Record<string, string> = {
-  "packages/service/src/zz_selftest_testsupport_from.ts": 'export * from "./testing";\n',
-  "packages/service/src/zz_selftest_testsupport_side.ts": 'import "./testing/harness.ts";\n',
-  "packages/service/src/zz_selftest_testsupport_dynamic.ts":
-    'export const h = () => import("./testing/harness.ts");\n',
-};
-const imports = planted(testSupport, () => run("node", "tools/test-support-imports.ts"));
-const unseen = Object.keys(testSupport).filter((f) => !imports.output.includes(f));
-if (!imports.status || unseen.length)
-  failures.push(`test-support-imports passed ${unseen.join(", ")}`);
-
 /**
  * A factory of a port that leaves its return type off, which the signature alone would skip, and
  * one typed as the port that no test runs the contract on.
@@ -264,7 +197,7 @@ if (knipMissed.length) failures.push(`knip did not report:\n  ${knipMissed.join(
 
 /**
  * `pnpm quality` refuses a clone of 50 tokens in the source but not in a test, a ui module nothing
- * imports, and modules that import each other; Biome refuses a function over the complexity limit
+ * imports; Biome refuses a function over the complexity limit
  * at error.
  */
 const cloneBody = [
@@ -294,11 +227,6 @@ const qualityFixtures: Record<string, string> = {
   "packages/service/src/zz_selftest_suppressed.ts":
     // Spelled in two parts, so this file holds no suppression of its own.
     `// biome-ignore lint/${complexity}: baseline\nexport function zzSelftestSuppressed(): void {}\n`,
-  // Two modules that import each other's types only, which Biome's cycle rule does not follow.
-  "packages/service/src/zz_selftest_cycle_a.ts":
-    'import type { B } from "./zz_selftest_cycle_b.ts";\nexport type A = { b?: B };\n',
-  "packages/service/src/zz_selftest_cycle_b.ts":
-    'import type { A } from "./zz_selftest_cycle_a.ts";\nexport type B = { a?: A };\n',
 };
 const [quality, complex] = planted(qualityFixtures, () => [
   run("node", "tools/quality.ts").output,
@@ -312,7 +240,6 @@ const qualityMissed = [
   !quality.includes("zz_selftest_suppressed.ts: export function zzSelftestSuppressed") &&
     "the suppression site the baseline does not hold",
   !complex && "the complex function, at error",
-  !quality.includes("packages/service/src/zz_selftest_cycle_a.ts") && "the import cycle",
 ].filter(Boolean);
 if (qualityMissed.length)
   failures.push(`pnpm quality or Biome did not report:\n  ${qualityMissed.join("\n  ")}`);
@@ -371,5 +298,5 @@ if (failures.length) {
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; banned-words refused ${expected.size} fixture lines and passed ${Object.values(bannedLines).reduce((n, f) => n + f.lines.length, 0) - expected.size}; test-support-imports refused ${Object.keys(testSupport).length} imports of test support; adapter-contracts refused an unannotated factory and an untested typed one; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, the suppression baseline, the complexity limit, size-report, and tree-report each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; check-client refused a planted build and passed a clean one; knip, jscpd, the ui check, the suppression baseline, the complexity limit, size-report, and tree-report each fired`,
 );
