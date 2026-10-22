@@ -1,0 +1,87 @@
+import { auditText } from "@ofrecord/engine";
+import { type SQL, sql } from "drizzle-orm";
+
+/** What the audit log is filtered by (`list-audit-events`, `export-audit-log`; wave 7, SA-3). */
+export interface AuditFilter {
+  kind?: string | undefined;
+  from?: Date | undefined;
+  until?: Date | undefined;
+  actor_id?: string | undefined;
+  affected_actor_id?: string | undefined;
+  own?: boolean | undefined;
+  q?: string | undefined;
+}
+
+/** A filter as it is recorded with a read or an export: what was asked, instants as ISO text. */
+export const recordedFilter = (f: AuditFilter): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(f)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]),
+  );
+
+const UUID = "^[0-9a-fA-F-]{36}$";
+/** A uuid in the detail, or null when the field holds anything else, so a cast never fails. */
+const detailId = (field: string) =>
+  sql`CASE WHEN e.detail->>${field} ~ ${UUID} THEN (e.detail->>${field})::uuid END`;
+
+/**
+ * The events and the names their sentences need, under the reader's own row-level security: who
+ * acted and whom it was done to by their names, a grant's role and project, and a project or app
+ * an event is about. The filter's words match the kind, those names, and the detail, as typed.
+ */
+export const auditFrom = (f: AuditFilter): { from: SQL; where: SQL } => {
+  const q = f.q ? `%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  return {
+    from: sql`audit_events e
+      LEFT JOIN actors ac ON ac.id = e.actor_id
+      LEFT JOIN actors af ON af.id = e.affected_actor_id
+      LEFT JOIN roles r ON r.id = ${detailId("role_id")}
+      LEFT JOIN projects p ON p.id = COALESCE(${detailId("project_id")}, CASE WHEN e.subject_kind = 'project' THEN e.subject_id END)
+      LEFT JOIN installations i ON e.subject_kind = 'installation' AND i.id = e.subject_id`,
+    where: sql`(${f.kind ?? null}::text IS NULL OR e.kind = ${f.kind ?? null}::text)
+      AND (${f.from ?? null}::timestamptz IS NULL OR e.occurred_at >= ${f.from ?? null}::timestamptz)
+      AND (${f.until ?? null}::timestamptz IS NULL OR e.occurred_at < ${f.until ?? null}::timestamptz)
+      AND (${f.actor_id ?? null}::uuid IS NULL OR e.actor_id = ${f.actor_id ?? null}::uuid)
+      AND (${f.affected_actor_id ?? null}::uuid IS NULL OR e.affected_actor_id = ${f.affected_actor_id ?? null}::uuid)
+      AND (${f.own === true} = false OR e.affected_actor_id = e.actor_id)
+      AND (${q}::text IS NULL OR e.kind ILIKE ${q} OR ac.display_name ILIKE ${q} OR af.display_name ILIKE ${q} OR e.detail::text ILIKE ${q})`,
+  };
+};
+
+/** The columns a listed event is read with. */
+export const auditColumns = sql`e.id, e.kind, e.actor_id, e.channel, e.subject_kind, e.subject_id, e.affected_actor_id, e.detail, e.occurred_at,
+  ac.display_name AS actor_name, af.display_name AS affected_name, r.name AS role_name, p.name AS project_name, i.name AS app_name`;
+
+export interface ReadEvent {
+  id: string;
+  kind: string;
+  actor_id: string | null;
+  channel: string;
+  subject_kind: string | null;
+  subject_id: string | null;
+  affected_actor_id: string | null;
+  detail: Record<string, unknown>;
+  /** A Date as read; answered as its instant. */
+  occurred_at: string;
+  actor_name: string | null;
+  affected_name: string | null;
+  role_name: string | null;
+  project_name: string | null;
+  app_name: string | null;
+}
+
+/** The event's sentence, from the names read with it. */
+export const textOf = (e: ReadEvent): string =>
+  auditText(e.kind, e.detail, {
+    affected: e.affected_name ?? undefined,
+    role: e.role_name ?? undefined,
+    project: e.project_name ?? undefined,
+    subject: e.app_name ?? e.project_name ?? undefined,
+  });
+
+/** An event as `list-audit-events` answers it: its row, without the names, and its sentence. */
+export function listed(e: ReadEvent) {
+  const { actor_name, affected_name, role_name, project_name, app_name, ...row } = e;
+  return { ...row, text: textOf(e) };
+}

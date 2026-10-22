@@ -122,6 +122,11 @@ const register: Record<string, Path> = {
     verdict: "not material",
     why: "Bytes stored by a package that rolled back.",
   },
+  "exports/assemble.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "An export's file 7 days after it is ready: a copy, whose records stay where retention and legal holds keep them.",
+  },
   "email/add-evidence.ts": {
     sites: 1,
     verdict: "not material",

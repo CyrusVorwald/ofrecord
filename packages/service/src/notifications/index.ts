@@ -48,6 +48,7 @@ import {
   type CommentNotice,
   type DecisionNotice,
   type DigestNotice,
+  type ExportNotice,
   type InvitationNotice,
   type MeetingInvitationNotice,
   type NoticeCase,
@@ -850,16 +851,23 @@ const meetingDrop = async (ctx: OperationContext, notice: NoticeRow) => {
 
 /**
  * A notice to an Organization's Member about no Case, which opens through sign-in: an invitation,
- * from whoever sent it; or the raised check ceiling, opening the Organization's settings (A).
+ * from whoever sent it; the raised check ceiling, opening the Organization's settings (A); or an
+ * export ready, opening the exports (wave 7).
  */
 async function organizationContent(
   ctx: OperationContext,
   notice: NoticeRow,
   recipient: Recipient,
   addressed: Addressed,
-): Promise<InvitationNotice | CeilingNotice | MeetingInvitationNotice | undefined> {
+): Promise<InvitationNotice | CeilingNotice | MeetingInvitationNotice | ExportNotice | undefined> {
   if (notice.kind === "meeting_invited")
     return meetingInvitationContent(ctx, notice, recipient, addressed);
+  if (notice.kind === "export_ready") {
+    // Through sign-in to the exports page, never the file: only the requester's session downloads it.
+    const url = signInLink(ctx.publicUrl, recipient, "/settings/exports");
+    const { what, until } = notice.detail as { what: ExportNotice["what"]; until: string };
+    return { kind: notice.kind, ...addressed, what, until: new Date(until), link: { url } };
+  }
   if (notice.kind === "checks_ceiling_raised") {
     const { from, to } = notice.detail as Pick<CeilingNotice, "from" | "to">;
     const url = signInLink(ctx.publicUrl, recipient, "/settings/organization");

@@ -4,7 +4,7 @@ import { audit } from "../audit/log.ts";
 import { notFound } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one, rows } from "../session/index.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 import { memberColumns, record } from "./admin.ts";
 
 /** A CSV field: quoted when it holds a comma, a quote, or a line break, its quotes doubled. */
@@ -26,51 +26,60 @@ interface Exported {
 }
 
 /**
+ * The members as CSV, filtered as the table is, with their roles in force by name and where, and
+ * when they joined and were last seen: the members export's, and the organization export's.
+ */
+export async function exportedMembers(
+  tx: Tx,
+  now: Date,
+  input: { q?: string | undefined; status?: string | undefined },
+): Promise<{ csv: string; count: number }> {
+  const q = input.q ? `%${input.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  const found = await rows<Exported>(
+    tx,
+    sql`SELECT x.display_name, x.email, x.status, x.joined_at, x.last_seen_at,
+               (SELECT array_agg(r.name || COALESCE(' in ' || p.name, ' across the organization') ORDER BY r.name, p.name)
+                  FROM role_grants g JOIN roles r ON r.id = g.role_id LEFT JOIN projects p ON p.id = g.project_id
+                 WHERE g.member_id = x.id AND g.revoked_at IS NULL) AS roles
+          FROM (SELECT ${memberColumns(now)} FROM members m JOIN actors a ON a.id = m.actor_id) x
+         WHERE (${input.status ?? null}::text IS NULL OR x.status = ${input.status ?? null})
+           AND (${q}::text IS NULL OR x.display_name ILIKE ${q} OR x.email ILIKE ${q})
+         ORDER BY lower(x.display_name), x.id`,
+  );
+  const header = ["Name", "Email", "Status", "Roles", "Joined", "Last seen"];
+  const lines = found.map((m) =>
+    [
+      m.display_name,
+      m.email,
+      m.status,
+      (m.roles ?? []).join("; "),
+      day(m.joined_at),
+      day(m.last_seen_at),
+    ]
+      .map((v) => csvField(safe(v)))
+      .join(","),
+  );
+  return { csv: `${[header.join(","), ...lines].join("\r\n")}\r\n`, count: found.length };
+}
+
+/**
  * The members as CSV (wave 7, SA-2), as Linear's Export CSV: those the table shows, filtered as it
- * is, with their roles in force by name and where, and when they joined and were last seen. The
- * export itself is in the audit log, with who made it and what it held (FLOWS.md, Export data).
+ * is. The export itself is in the audit log, with who made it and what it held (FLOWS.md, Export
+ * data).
  */
 const exportMembers = implement(contracts.exportMembers, {
   scope: "organization",
   async handler(ctx, input) {
-    const q = input.q ? `%${input.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
-    const found = await rows<Exported>(
-      ctx.tx,
-      sql`SELECT x.display_name, x.email, x.status, x.joined_at, x.last_seen_at,
-                 (SELECT array_agg(r.name || COALESCE(' in ' || p.name, ' across the organization') ORDER BY r.name, p.name)
-                    FROM role_grants g JOIN roles r ON r.id = g.role_id LEFT JOIN projects p ON p.id = g.project_id
-                   WHERE g.member_id = x.id AND g.revoked_at IS NULL) AS roles
-            FROM (SELECT ${memberColumns(ctx.now)} FROM members m JOIN actors a ON a.id = m.actor_id) x
-           WHERE (${input.status ?? null}::text IS NULL OR x.status = ${input.status ?? null})
-             AND (${q}::text IS NULL OR x.display_name ILIKE ${q} OR x.email ILIKE ${q})
-           ORDER BY lower(x.display_name), x.id`,
-    );
-    const header = ["Name", "Email", "Status", "Roles", "Joined", "Last seen"];
-    const lines = found.map((m) =>
-      [
-        m.display_name,
-        m.email,
-        m.status,
-        (m.roles ?? []).join("; "),
-        day(m.joined_at),
-        day(m.last_seen_at),
-      ]
-        .map((v) => csvField(safe(v)))
-        .join(","),
-    );
+    const { csv, count } = await exportedMembers(ctx.tx, ctx.now, input);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "members.exported",
       actorId: ctx.actor.id,
       channel: ctx.channel,
       subjectKind: "organization",
       subjectId: ctx.session.organizationId,
-      detail: { count: found.length, q: input.q ?? null, status: input.status ?? null },
+      detail: { count, q: input.q ?? null, status: input.status ?? null },
     });
-    return {
-      filename: `members-${day(ctx.now)}.csv`,
-      csv: `${[header.join(","), ...lines].join("\r\n")}\r\n`,
-      count: found.length,
-    };
+    return { filename: `members-${day(ctx.now)}.csv`, csv, count };
   },
 });
 

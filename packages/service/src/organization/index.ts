@@ -15,6 +15,7 @@ import { memberExportOperations } from "./members-export.ts";
 import { metaOperations } from "./meta.ts";
 import { microsoftTenantOperations } from "./microsoft-tenant.ts";
 import { settingsOperations } from "./settings.ts";
+import { signInOperations } from "./sign-in.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
 const whoami = implement(contracts.whoami, {
@@ -116,5 +117,6 @@ export const organizationOperations = [
   ...settingsOperations,
   ...microsoftTenantOperations,
   ...auditWatchOperations,
+  ...signInOperations,
   ...metaOperations,
 ];

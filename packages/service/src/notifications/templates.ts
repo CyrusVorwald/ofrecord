@@ -4,6 +4,7 @@ import {
   caseSubject,
   commentNotice,
   deliveryFailure,
+  formatDate,
   inboxReason,
   jobFailure,
   meetingInvitation,
@@ -47,6 +48,7 @@ export interface AssignmentNotice extends Addressed {
     | "meeting_invited"
     | "view_matched"
     | "no_one_able"
+    | "export_ready"
   >;
   case: NoticeCase;
   requirement: {
@@ -115,6 +117,18 @@ export interface FailureNotice extends Addressed {
 export interface InvitationNotice extends Addressed {
   kind: "invited";
   inviterName: string | null;
+  link: { url: string };
+}
+
+/**
+ * An export the recipient asked for is ready (wave 7, SET-X6), as GitHub emails a link to an
+ * export: what it holds, until when, and a link through sign-in to the exports page, never to
+ * the file itself, which only the requester's own session downloads.
+ */
+export interface ExportNotice extends Addressed {
+  kind: "export_ready";
+  what: "organization" | "audit_log";
+  until: Date;
   link: { url: string };
 }
 
@@ -219,6 +233,7 @@ export type NoticeContent =
   | ParticipantNotice
   | FailureNotice
   | InvitationNotice
+  | ExportNotice
   | CommentNotice
   | DecisionNotice
   | ViewMatchedNotice
@@ -405,6 +420,23 @@ function invitationParts(c: InvitationNotice, footer: string[]): NoticeParts {
   };
 }
 
+/** An export's parts: what is ready, until when, and the way to it through sign-in. */
+const exportParts = (c: ExportNotice, footer: string[]): NoticeParts => ({
+  subject:
+    c.what === "organization"
+      ? `Your export of ${c.organizationName} is ready`
+      : `Your audit log export of ${c.organizationName} is ready`,
+  lead: [
+    c.what === "organization"
+      ? `Your export of everything ${c.organizationName} holds is ready.`
+      : "The audit log you asked for is ready as CSV.",
+    `Sign in to download it until ${formatDate(c.until)}. Then its file is removed.`,
+  ],
+  facts: [],
+  action: { label: "Open exports", url: c.link.url },
+  footer,
+});
+
 /**
  * A decision's parts: the engine's sentence for it, as the inbox words its row ("Rowan Reviewer
  * chose Approve on Legal review."), under the case, and a button to the Requirement on it.
@@ -483,6 +515,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
   if ("participant" in c) return participantParts(c, footer);
   if (c.kind === "digest") return digestParts(c, footer);
   if (c.kind === "invited") return invitationParts(c, footer);
+  if (c.kind === "export_ready") return exportParts(c, footer);
   if (c.kind === "checks_ceiling_raised") {
     return {
       subject: `Checks can do more in ${c.organizationName}`,

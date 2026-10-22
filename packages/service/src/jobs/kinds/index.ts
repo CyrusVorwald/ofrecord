@@ -9,6 +9,7 @@ import { versionChecks } from "../../checks/upload-job.ts";
 import { readCaseMailbox } from "../../context/mailbox.ts";
 import { documentProcessing } from "../../documents/processing.ts";
 import { checkSourceVersions } from "../../documents/source-check.ts";
+import { exportJobKinds } from "../../exports/assemble.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
 import { teamsJobKinds } from "../../meetings/teams.ts";
 import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/delivery.ts";
@@ -30,7 +31,7 @@ import { reminder } from "./reminder.ts";
  * projections rebuild on request and after a role change, a Record's change re-evaluates its open
  * cases, a document version is processed after
  * its bytes are confirmed, sources are polled for changes, an Audit package is generated, a file added
- * to a case is checked, a requirement a check may decide is checked and decided, a notice is sent, a snoozed inbox group comes back, each hour the daily summaries due are sent, and each day a Project that watches single audits reads the FAC. Each but the
+ * to a case is checked, a requirement a check may decide is checked and decided, a notice is sent, a snoozed inbox group comes back, each hour the daily summaries due are sent, and each day a Project that watches single audits reads the FAC, and an export is assembled once its packages are ready and expires after 7 days. Each but the
  * notice, the snooze, the summary, and the approval card's jobs (ADR 0014), whose card says it, says what it was for, so a job that runs out of attempts is raised to a person; a notice
  * that did not reach its person is recorded and raised (delivery.ts), and a link sent is checked for opening when it expires; a failing
  * mailer is only audited, never raised, so it cannot cause more mail. Recording a failure is built
@@ -66,5 +67,6 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     caseBriefAfterTranscript,
     ...chatWorkspaceJobKinds,
     ...teamsJobKinds,
+    ...exportJobKinds,
   ].map((kind) => [kind.name, kind]),
 );

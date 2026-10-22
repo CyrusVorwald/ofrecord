@@ -70,6 +70,7 @@ import {
   participantView,
 } from "./email/landing.ts";
 import { eventsAfter, newestEventSequence, resumable } from "./events.ts";
+import { exportOperations } from "./exports/operations.ts";
 import { formOperations } from "./forms/index.ts";
 import { inboxOperations } from "./inbox/index.ts";
 import { insightOperations } from "./insights/index.ts";
@@ -194,6 +195,7 @@ export const operations = [
   ...auditOperations,
   ...auditPackageOperations,
   ...openOperations,
+  ...exportOperations,
   ...checkOperations,
   ...syncOperations,
   ...chatIdentityOperations,

@@ -190,6 +190,8 @@ describe("profile loader", () => {
     expect(profile.name).toBe("dev");
     expect(profile.defaults).toEqual({
       require_sign_in_for_decisions: false,
+      // The dev profile's Keycloak, as its default OIDC_ISSUER names it.
+      sign_in: { provider: "oidc", issuer_host: "localhost:8080" },
       mcp_tier4_enabled: true,
       checks_ceiling: "decide",
       checks_timeout_ms: 2000,

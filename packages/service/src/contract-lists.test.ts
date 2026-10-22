@@ -39,6 +39,8 @@ const bindings: Record<string, () => void> = {
   },
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
+  exportKinds: same(schemas.exportKinds, stored.exportKinds),
+  exportStatuses: same(schemas.exportStatuses, stored.exportStatuses),
   chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
   identificationMethods: same(schemas.identificationMethods, stored.identificationMethods),
   signInFactors: same(schemas.signInFactors, stored.signInFactors),
@@ -146,6 +148,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  signInProviders:
+    "The identity adapters a deployment profile may select, as apps/api's profile file names them; nothing stores one.",
   contextOrigins:
     "Where a row of the Case's context lives, written only by the view case_context in its SQL; no column lists it.",
   captureRuleActions:
@@ -165,8 +169,6 @@ const schemasOwned: Record<string, string> = {
     "The deadline groups list-assignments filters by, derived from a deadline on read; nothing stores them.",
   inboxNoticeKinds:
     "The notice kinds list-inbox lists and filters by; a subset of the stored kinds, which heldNoticeKinds and atOnceNoticeKinds bind.",
-  authorities:
-    "Written by the engine and read back as history; the column is free text the engine alone fills.",
   caseGroups: "How list-cases groups its rows; a View stores it as JSON under its own schema.",
   caseSorts: "The orders list-cases offers; a View stores one as JSON under its own schema.",
   caseStates: "finalStates, which is bound, with active first.",
