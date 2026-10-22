@@ -1,7 +1,15 @@
+import { MAX_EXPORTED_EVENTS } from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { exportLimits } from "../exports/limits.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotPermitted,
+  refusedWith,
+} from "../testing/harness.ts";
 
 type Event = {
   id: string;
@@ -97,24 +105,34 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
     ).rejects.toThrow("That cursor is not valid.");
   });
 
-  it("records each reader's read of it once in ten minutes, with the filters, before anything is read", async () => {
+  it("records each reader's read with its filters, once a sitting, before anything is read", async () => {
     await h.grantRole("reviewer", "Admin", null);
     const before = (await reads()).length;
     await list({ kind: "role.granted" }, "reviewer");
-    await list({ q: "again" }, "reviewer");
-    const first = await list({ limit: 1 }, "reviewer");
-    // Paging on records nothing more.
-    await list({ limit: 1, cursor: first.next_cursor }, "reviewer");
-    const recorded = (await reads()).slice(before);
-    expect(recorded).toEqual([
-      { actor_id: h.people.reviewer.id, detail: { filters: { kind: "role.granted" } } },
+    // The same filters again, and their next page, are the same sitting.
+    const first = await list({ kind: "role.granted", limit: 1 }, "reviewer");
+    await list({ kind: "role.granted", limit: 1, cursor: first.next_cursor }, "reviewer");
+    // Other filters are a read of their own, cursor or not.
+    await list({ q: "again", cursor: first.next_cursor }, "reviewer");
+    expect((await reads()).slice(before).map((r) => [r.actor_id, r.detail.filters])).toEqual([
+      [h.people.reviewer.id, { kind: "role.granted" }],
+      [h.people.reviewer.id, { q: "again" }],
     ]);
     h.clock.advance(10 * 60_000 + 1);
-    await list({ q: "later" }, "reviewer");
-    expect((await reads()).slice(before).map((r) => r.detail.filters)).toEqual([
-      { kind: "role.granted" },
-      { q: "later" },
-    ]);
+    await list({ q: "again" }, "reviewer");
+    expect((await reads()).slice(before)).toHaveLength(3);
+  });
+
+  it("records a read that comes with a forged cursor and no read before it", async () => {
+    const forged = Buffer.from(
+      JSON.stringify({ s: "list-audit-events:desc", k: ["ffffffff-ffff-7fff-bfff-ffffffffffff"] }),
+    ).toString("base64url");
+    const before = (await reads()).filter((r) => r.actor_id === h.people.admin.id).length;
+    h.clock.advance(10 * 60_000 + 1);
+    await list({ direction: "desc", cursor: forged, actor_id: h.people.approver.id });
+    const mine = (await reads()).filter((r) => r.actor_id === h.people.admin.id);
+    expect(mine).toHaveLength(before + 1);
+    expect(mine.at(-1)?.detail.filters).toEqual({ actor_id: h.people.approver.id });
   });
 
   it("export-audit-log records the export with its filters and count, then builds it in the background", async () => {
@@ -136,5 +154,22 @@ describe.skipIf(!hasDatabase())("the audit log", () => {
     );
     expect(ready).toMatchObject({ status: "ready", counts: { events: asked.count } });
     await expect(h.run("export-audit-log", "requester", {})).rejects.toSatisfy(isNotPermitted);
+  });
+
+  it("export-audit-log refuses past its limit of events, before recording anything", async () => {
+    const recorded = () =>
+      h.sql("system", (tx) =>
+        rows(tx, sql`SELECT id FROM audit_events WHERE kind = 'audit_log.exported'`),
+      );
+    const before = (await recorded()).length;
+    exportLimits.events = 1;
+    try {
+      await expect(h.run("export-audit-log", "admin", {})).rejects.toSatisfy(
+        refusedWith("export-too-large"),
+      );
+    } finally {
+      exportLimits.events = MAX_EXPORTED_EVENTS;
+    }
+    expect(await recorded()).toHaveLength(before);
   });
 });

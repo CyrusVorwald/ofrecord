@@ -3,7 +3,6 @@ import {
   EXPORT_DAYS,
   EXPORT_LIMIT_TEXT,
   type ExportKind,
-  MAX_EXPORT_BYTES,
 } from "@ofrecord/schemas/contracts/exports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -22,7 +21,14 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { auditLogCsv, type LeftOut, NEVER_EXPORTED, organizationFiles } from "./contents.ts";
+import {
+  auditLogCsv,
+  type LeftOut,
+  NEVER_EXPORTED,
+  organizationFiles,
+  TooLarge,
+} from "./contents.ts";
+import { exportLimits } from "./limits.ts";
 import { ASSEMBLE_EXPORT_JOB, assembleKey } from "./names.ts";
 
 /** The manifest's version of what an export holds and how it is laid out. */
@@ -59,16 +65,32 @@ interface Package {
   package_hash: string | null;
   storage_key: string | null;
   sha256: string | null;
+  size_bytes: number | null;
   first_case: number | null;
   last_case: number | null;
 }
 
-/** Fails an export still being built, once, with a plain reason; the error stays in the audit log. */
-async function markFailed(ctx: OperationContext, id: string, reason: string) {
-  await ctx.tx.execute(
+/**
+ * Fails an export still being built, once, with a plain reason, and tells whoever asked for it,
+ * since they were told they would be emailed: the failed-job notice, saying the reason whole. A
+ * job that ran out of attempts is told by the job's own failure hook, so it does not tell again.
+ */
+async function markFailed(ctx: OperationContext, id: string, reason: string, tell = true) {
+  const [failed] = await rows<{ created_by_actor_id: string }>(
+    ctx.tx,
     sql`UPDATE exports SET status = 'failed', failure_reason = ${reason}
-         WHERE id = ${id} AND status IN ('queued', 'building')`,
+         WHERE id = ${id} AND status IN ('queued', 'building') RETURNING created_by_actor_id`,
   );
+  if (!(failed && tell)) return;
+  await createNotice(ctx.tx, scopeOf(ctx), {
+    kind: "job_failed",
+    key: `export_failed:${id}`,
+    actorId: failed.created_by_actor_id,
+    projectId: null,
+    caseId: null,
+    assignmentId: null,
+    detail: { export_id: id, said: `Your export could not be built. ${reason}` },
+  });
 }
 
 /** The audit log's filters as recorded with the export, its instants read back. */
@@ -111,7 +133,7 @@ async function begin(ctx: OperationContext, id: string) {
       ? await rows<Package>(
           ctx.tx,
           sql`SELECT a.id, a.status, a.failure_reason, p.slug, p.name AS project, a.case_numbers, a.package_hash,
-                     f.storage_key, f.sha256,
+                     f.storage_key, f.sha256, f.size_bytes::float8 AS size_bytes,
                      COALESCE(c.number, (SELECT min(c2.number) FROM audit_package_cases n JOIN cases c2 ON c2.id = n.case_id WHERE n.audit_package_id = a.id)) AS first_case,
                      COALESCE(c.number, (SELECT max(c2.number) FROM audit_package_cases n JOIN cases c2 ON c2.id = n.case_id WHERE n.audit_package_id = a.id)) AS last_case
                 FROM audit_packages a JOIN projects p ON p.id = a.project_id
@@ -121,6 +143,12 @@ async function begin(ctx: OperationContext, id: string) {
       : [];
   // The last package to settle queues the assembly again.
   if (packages.some((p) => p.status === "queued")) return null;
+  // The packages' bytes are summed before any is read, so an export over the limit fails at once.
+  const packageBytes = packages.reduce((n, p) => n + (p.size_bytes ?? 0), 0);
+  if (packageBytes > exportLimits.bytes) {
+    await markFailed(ctx, id, tooLarge);
+    return null;
+  }
   const { display_name } = await exactlyOne<{ display_name: string }>(
     ctx.tx,
     sql`SELECT display_name FROM actors WHERE id = ${row.created_by_actor_id}`,
@@ -135,6 +163,8 @@ async function begin(ctx: OperationContext, id: string) {
     row,
     permissions,
     packages,
+    packageBytes,
+    readAt: ctx.now,
     requester: display_name,
     organization,
     storage: ctx.ports.storage,
@@ -186,6 +216,11 @@ export function assembleZip(input: {
   organization: { id: string; name: string; slug: string };
   requestedBy: { actor_id: string; display_name: string };
   filters: Record<string, unknown>;
+  /**
+   * When the organization's own name, settings, and members' standing were read, which is when
+   * the assembly ran; everything else is as of `asOf`. Absent for an audit log, all as of `asOf`.
+   */
+  readAt?: Date | undefined;
   entries: ZipEntry[];
   counts: Record<string, number>;
   leftOut: LeftOut[];
@@ -206,6 +241,7 @@ export function assembleZip(input: {
     generator_version: EXPORT_GENERATOR_VERSION,
     organization: input.organization,
     as_of: input.asOf.toISOString(),
+    ...(input.readAt ? { read_at: input.readAt.toISOString() } : {}),
     requested_by: input.requestedBy,
     filters: input.filters,
     counts: input.counts,
@@ -240,9 +276,11 @@ async function contents(
     displayName: read.requester,
   };
   if (row.kind === "audit_log") {
-    const log = await worker.actingAs(requester, (ctx) => auditLogCsv(ctx.tx, filterOf(row)));
+    const log = await worker.actingAs(requester, (ctx) =>
+      auditLogCsv(ctx.tx, filterOf(row), exportLimits.bytes),
+    );
     return {
-      entries: [{ path: "audit-log.csv", data: new TextEncoder().encode(log.csv) }],
+      entries: [{ path: "audit-log.csv", data: log.data }],
       counts: { events: log.count },
       leftOut: [],
       packages: undefined,
@@ -254,6 +292,7 @@ async function contents(
       asOf: row.as_of,
       permissions: permissions as EffectivePermissions,
       everyProject,
+      budget: exportLimits.bytes - read.packageBytes,
     }),
   );
   const packed = await packageEntries(read.storage, read.packages);
@@ -285,7 +324,14 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
   const read = await worker.transaction((ctx) => begin(ctx, id));
   if (!read) return;
   const { row } = read;
-  const parts = await contents(worker, read);
+  let parts: Awaited<ReturnType<typeof contents>>;
+  try {
+    parts = await contents(worker, read);
+  } catch (error) {
+    if (!(error instanceof TooLarge)) throw error;
+    await worker.transaction((ctx) => markFailed(ctx, id, tooLarge));
+    return;
+  }
   const assembled = assembleZip({
     exportId: row.id,
     kind: row.kind,
@@ -293,9 +339,10 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     organization: read.organization,
     requestedBy: { actor_id: row.created_by_actor_id, display_name: read.requester },
     filters: row.filters,
+    ...(row.kind === "organization" ? { readAt: read.readAt } : {}),
     ...parts,
   });
-  if (assembled.zip.byteLength > MAX_EXPORT_BYTES) {
+  if (assembled.zip.byteLength > exportLimits.bytes) {
     await worker.transaction((ctx) => markFailed(ctx, id, tooLarge));
     return;
   }
@@ -322,7 +369,9 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     );
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "export.ready",
-      actorId: row.created_by_actor_id,
+      // The System built it; whoever asked is the person it was built for.
+      actorId: null,
+      affected: { actorId: row.created_by_actor_id },
       channel: "system",
       subjectKind: "export",
       subjectId: id,
@@ -361,7 +410,7 @@ export const assembleExport = defineJobKind({
   },
   /** An export that ran out of attempts is failed with a plain reason, so it never stays building. */
   async onFailed(ctx, job) {
-    await markFailed(ctx, job.payload.export_id, EXPORT_FAILED_REASON);
+    await markFailed(ctx, job.payload.export_id, EXPORT_FAILED_REASON, false);
   },
   /** Raised to the requester by notice. */
   async failure(ctx, job) {
@@ -413,6 +462,9 @@ const expireExport = defineJobKind({
            WHERE x.id = ${job.payload.export_id} FOR UPDATE OF x`,
     );
     if (row?.status !== "ready" || !row.expires_at || row.expires_at > ctx.now) return;
+    // The bytes go first: a delete that fails fails this attempt, which is tried again and, at
+    // the last, told to the requester, so the row never says a file was removed that is still kept.
+    if (row.storage_key) await ctx.ports.storage.delete(row.storage_key);
     await ctx.tx.execute(
       sql`UPDATE exports SET status = 'expired' WHERE id = ${job.payload.export_id}`,
     );
@@ -423,9 +475,41 @@ const expireExport = defineJobKind({
       subjectKind: "export",
       subjectId: job.payload.export_id,
     });
-    const key = row.storage_key;
-    if (key) ctx.afterCommit(() => ctx.ports.storage.delete(key));
   },
 });
 
-export const exportJobKinds = [assembleExport, expireExport];
+/** How long an organization export may wait for its packages before it is failed. */
+export const EXPORT_DEADLINE_MS = 24 * 60 * 60 * 1000;
+const STALLED_REASON = "Its audit packages were not all ready within a day. Ask for a new one.";
+
+/**
+ * An organization export still waiting a day after it was asked for is failed and its requester
+ * told (wave 7), so a stalled worker never holds the one export at a time open for ever.
+ */
+export const exportDeadline = defineJobKind({
+  name: "export-deadline",
+  payload: z.object({ export_id: z.string() }),
+  key: (p) => `export-deadline:${p.export_id}`,
+  maxAttempts: 5,
+  leaseSeconds: 60,
+  /** A deadline that could not be kept is told to the person who asked for the export. */
+  async failure(ctx, job) {
+    const row = await one<{ created_by_actor_id: string }>(
+      ctx.tx,
+      sql`SELECT created_by_actor_id FROM exports WHERE id = ${job.payload.export_id}`,
+    );
+    return row
+      ? {
+          title: jobFailure.name("Export deadline"),
+          what: "end an export whose audit packages were not ready within a day",
+          ownerActorIds: [row.created_by_actor_id],
+          projectId: null,
+        }
+      : null;
+  },
+  async handler(ctx, job) {
+    await markFailed(ctx, job.payload.export_id, STALLED_REASON);
+  },
+});
+
+export const exportJobKinds = [assembleExport, expireExport, exportDeadline];

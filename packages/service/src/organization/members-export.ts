@@ -32,7 +32,7 @@ interface Exported {
 export async function exportedMembers(
   tx: Tx,
   now: Date,
-  input: { q?: string | undefined; status?: string | undefined },
+  input: { q?: string | undefined; status?: string | undefined; createdBy?: Date | undefined },
 ): Promise<{ csv: string; count: number }> {
   const q = input.q ? `%${input.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   const found = await rows<Exported>(
@@ -44,6 +44,7 @@ export async function exportedMembers(
           FROM (SELECT ${memberColumns(now)} FROM members m JOIN actors a ON a.id = m.actor_id) x
          WHERE (${input.status ?? null}::text IS NULL OR x.status = ${input.status ?? null})
            AND (${q}::text IS NULL OR x.display_name ILIKE ${q} OR x.email ILIKE ${q})
+           AND (${input.createdBy ?? null}::timestamptz IS NULL OR x.created_at <= ${input.createdBy ?? null}::timestamptz)
          ORDER BY lower(x.display_name), x.id`,
   );
   const header = ["Name", "Email", "Status", "Roles", "Joined", "Last seen"];

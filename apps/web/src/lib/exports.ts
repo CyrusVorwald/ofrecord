@@ -1,3 +1,4 @@
+import { auditKindNames } from "./audit-log";
 import { formatDate } from "./format";
 import type { ExportRow } from "./tables";
 
@@ -10,14 +11,22 @@ export function sizeText(bytes: number): string {
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 }
 
-/** What an export holds, as its row names it. */
-export function exportTitle(e: Pick<ExportRow, "kind" | "filters">): string {
+/**
+ * What an export holds, as its row names it: an audit log by its filters in words, the kind by its
+ * name, the person by theirs, and the window by its first day, so two exports read apart.
+ */
+export function exportTitle(
+  e: Pick<ExportRow, "kind" | "filters">,
+  nameOf: (id: string) => string | null = () => null,
+): string {
   if (e.kind === "organization") return "Everything the organization holds";
   const f = e.filters;
   const parts = [
-    typeof f.kind === "string" ? f.kind : null,
+    typeof f.kind === "string" ? (auditKindNames[f.kind] ?? f.kind) : null,
+    typeof f.actor_id === "string" ? `by ${nameOf(f.actor_id) ?? "someone"}` : null,
     typeof f.q === "string" ? `"${f.q}"` : null,
     f.own === true ? "acts on their own item" : null,
+    typeof f.from === "string" ? `from ${formatDate(f.from)}` : null,
   ].filter(Boolean);
   return parts.length ? `Audit log: ${parts.join(", ")}` : "Audit log";
 }

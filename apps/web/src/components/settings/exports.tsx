@@ -116,7 +116,7 @@ function ExportItem({
           <span
             className={`min-w-0 flex-1 font-medium ${done && row.status === "expired" ? "text-muted-foreground" : ""}`}
           >
-            {exportTitle(row)}
+            {exportTitle(row, nameOf)}
           </span>
           {mine && row.status === "ready" && (
             <CommandButton

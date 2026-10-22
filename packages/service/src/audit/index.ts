@@ -1,8 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { canonical } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import { refused } from "../errors.ts";
 import { assembleExport } from "../exports/assemble.ts";
+import { exportLimits } from "../exports/limits.ts";
+import { sha256Hex } from "../hash.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -18,30 +21,38 @@ import {
   recordedFilter,
 } from "./read.ts";
 
-/** A sitting: one reader's reads of the audit log within it are recorded once. */
+/** A sitting: one reader's reads of the audit log with the same filters within it are recorded once. */
 const SITTING_MS = 10 * 60 * 1000;
 
 /**
  * Seeing the audit log is itself recorded (wave 7, SA-3), before anything is read, as an opening of
- * a Draft for audit is: the first page of a read writes `audit_log.read` with its filters, once per
- * reader in ten minutes, so a reader refining a search does not fill the log with themselves.
+ * a Draft for audit is: a read writes `audit_log.read` with its filters and their hash unless this
+ * reader's last recorded read, within ten minutes, had the same filters. Whether a page carries a
+ * cursor decides nothing, since a cursor is the caller's to send: paging on, or refining nothing,
+ * is one sitting; any other filters, on any channel, are a read of their own.
  */
 async function recordRead(ctx: OperationContext, filter: AuditFilter) {
-  const since = new Date(ctx.now.getTime() - SITTING_MS);
-  const recent = await one(
+  const filters = recordedFilter(filter);
+  const hash = sha256Hex(canonical(filters));
+  const last = await one<{ occurred_at: Date; hash: string | null }>(
     ctx.tx,
-    sql`SELECT 1 FROM audit_events
+    sql`SELECT occurred_at, detail->>'filters_hash' AS hash FROM audit_events
          WHERE organization_id = ${ctx.session.organizationId} AND actor_id = ${ctx.actor.id}
-           AND kind = 'audit_log.read' AND occurred_at > ${since} LIMIT 1`,
+           AND kind = 'audit_log.read'
+         ORDER BY occurred_at DESC, id DESC LIMIT 1`,
   );
-  if (recent) return;
+  const sameSitting =
+    last !== undefined &&
+    last.hash === hash &&
+    ctx.now.getTime() - last.occurred_at.getTime() < SITTING_MS;
+  if (sameSitting) return;
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "audit_log.read",
     actorId: ctx.actor.id,
     channel: ctx.channel,
     subjectKind: "organization",
     subjectId: ctx.session.organizationId,
-    detail: { filters: recordedFilter(filter) },
+    detail: { filters, filters_hash: hash },
   });
 }
 
@@ -49,7 +60,7 @@ const listAuditEvents = implement(contracts.listAuditEvents, {
   scope: "organization",
   async handler(ctx, { direction, limit, cursor, ...filter }) {
     ctx.require("org.audit.read", null);
-    if (cursor === undefined) await recordRead(ctx, filter);
+    await recordRead(ctx, filter);
     const { from, where } = auditFrom(filter);
     const page = await pagedRowsBy<ReadEvent>(
       ctx.tx,
@@ -76,13 +87,13 @@ const exportAuditLog = implement(contracts.exportAuditLog, {
     const { from, where } = auditFrom(filter);
     const { count } = await exactlyOne<{ count: number }>(
       ctx.tx,
-      sql`SELECT count(*)::int AS count FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${contracts.MAX_EXPORTED_EVENTS + 1}) x`,
+      sql`SELECT count(*)::int AS count FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${exportLimits.events + 1}) x`,
       "count",
     );
-    if (count > contracts.MAX_EXPORTED_EVENTS)
+    if (count > exportLimits.events)
       throw refused({
         code: "export-too-large",
-        message: `An export holds at most ${contracts.MAX_EXPORTED_EVENTS.toLocaleString("en-US")} events. Narrow the time range.`,
+        message: `An export holds at most ${exportLimits.events.toLocaleString("en-US")} events. Narrow the time range.`,
       });
     const id = uuidv7();
     const filters = recordedFilter(filter);

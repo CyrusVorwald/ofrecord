@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { auditFilter, channelText, narrowed, validateAuditSearch, whoActed } from "./audit-log";
+import {
+  auditFilter,
+  channelText,
+  narrowed,
+  onWhat,
+  validateAuditSearch,
+  whoActed,
+} from "./audit-log";
 
 describe("the audit log's search (SA-3)", () => {
   it("keeps what it knows from the address and drops the rest", () => {
@@ -34,5 +41,12 @@ describe("the audit log's search (SA-3)", () => {
     expect(whoActed("a", () => "Avery Admin")).toBe("Avery Admin");
     expect(channelText("mcp:claude-code")).toBe("MCP client claude-code");
     expect(channelText("web")).toBe("Web");
+  });
+
+  it("names what an event is about, and links where it is managed", () => {
+    expect(onWhat("webhook", "w1")).toEqual({ label: "Webhook", to: "/settings/webhooks/w1" });
+    expect(onWhat("case", "c1")).toEqual({ label: "Case" });
+    expect(onWhat("meeting_thing", "x")).toEqual({ label: "meeting thing" });
+    expect(onWhat(null, null)).toBeNull();
   });
 });

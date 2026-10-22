@@ -115,7 +115,7 @@ type Story = StoryObj<typeof meta>;
 export const List: Story = {
   play: async ({ canvas }) => {
     const list = within(canvas.getByRole("list", { name: "Exports" }));
-    await expect(list.getByText("Audit log: role.granted")).toBeVisible();
+    await expect(list.getByText("Audit log: Roles granted")).toBeVisible();
     await expect(
       list.getAllByText(/Being built\. You are emailed when it is ready\./),
     ).toHaveLength(1);

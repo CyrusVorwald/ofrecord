@@ -14,7 +14,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { assembleExport } from "./assemble.ts";
+import { assembleExport, EXPORT_DEADLINE_MS, exportDeadline } from "./assemble.ts";
 
 /** An export's columns, as `ExportRow` answers them. */
 const columns = sql`id, kind, filters, status, failure_reason, as_of, counts, left_out, size_bytes::float8 AS size_bytes, sha256, ready_at, expires_at, created_by_actor_id AS requested_by_actor_id, created_at`;
@@ -93,6 +93,13 @@ const exportOrganization = implement(contracts.exportOrganization, {
     }
     await ctx.tx.execute(
       sql`UPDATE exports SET left_out = ${jsonb(leftOut)}, counts = ${jsonb({ packages })} WHERE id = ${id}`,
+    );
+    // A stalled export is failed after a day, so it never holds the one export at a time open.
+    await exportDeadline.enqueue(
+      ctx.tx,
+      scopeOf(ctx),
+      { export_id: id },
+      { runAt: new Date(ctx.now.getTime() + EXPORT_DEADLINE_MS) },
     );
     // With no package to wait for, the assembly runs at once.
     if (packages === 0) await assembleExport.enqueue(ctx.tx, scopeOf(ctx), { export_id: id });

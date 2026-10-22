@@ -1,7 +1,7 @@
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { Pending } from "@/components/error-message";
@@ -20,6 +20,7 @@ import {
   auditWindows,
   channelText,
   narrowed,
+  onWhat,
   whoActed,
 } from "@/lib/audit-log";
 import { formatAgo, formatInstant } from "@/lib/format";
@@ -45,9 +46,10 @@ const rowId = (id: string) => `audit-${id}`;
 const columns = "md:flex md:flex-row md:flex-nowrap md:items-baseline md:gap-3";
 const col = {
   when: "md:w-24 md:shrink-0",
-  who: "md:w-36 md:shrink-0 md:truncate",
+  who: "md:w-32 md:shrink-0 md:truncate",
   what: "max-md:order-last max-md:basis-full md:min-w-0 md:flex-1",
-  how: "max-md:ml-auto md:w-24 md:shrink-0 md:text-right",
+  on: "max-md:hidden md:w-28 md:shrink-0 md:truncate",
+  how: "max-md:ml-auto md:w-20 md:shrink-0 md:text-right",
 };
 
 /** Now to the minute, so a window's start stays one key while the page shows. */
@@ -181,6 +183,7 @@ export function AuditLogPage() {
             <span className={col.when}>When</span>
             <span className={col.who}>Who</span>
             <span className={col.what}>What</span>
+            <span className={col.on}>On what</span>
             <span className={col.how}>How</span>
           </div>
           <ListGroup name="Audit events" layout="plain">
@@ -217,6 +220,7 @@ function EventRow({
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 }) {
   const own = event.affected_actor_id !== null && event.affected_actor_id === event.actor_id;
+  const on = onWhat(event.subject_kind, event.subject_id);
   return (
     <li className="flex flex-col">
       <ListRow
@@ -242,6 +246,7 @@ function EventRow({
             </Badge>
           )}
         </span>
+        <span className={`text-sm text-muted-foreground ${col.on}`}>{on?.label}</span>
         <span className={`text-sm text-muted-foreground ${col.how}`}>
           {channelText(event.channel)}
         </span>
@@ -267,6 +272,11 @@ function EventRow({
             </div>
           ))}
         </dl>
+      )}
+      {open && on?.to && (
+        <Link to={on.to} className="mb-2 w-fit text-xs underline underline-offset-4">
+          Open the {on.label.toLowerCase()} in settings
+        </Link>
       )}
     </li>
   );

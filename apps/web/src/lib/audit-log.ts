@@ -103,3 +103,33 @@ export function channelText(channel: string): string {
   };
   return named[channel] ?? channel;
 }
+
+/** What an event is about, by its subject's kind: its name, and the settings page it is on. */
+const subjects: Record<string, { label: string; to?: (id: string) => string }> = {
+  member: { label: "Member", to: () => "/settings/members" },
+  role_grant: { label: "Role grant", to: () => "/settings/members" },
+  delegation: { label: "Delegation", to: () => "/settings/delegations" },
+  project: { label: "Project", to: () => "/settings/projects" },
+  organization: { label: "Organization", to: () => "/settings/organization" },
+  webhook: { label: "Webhook", to: (id) => `/settings/webhooks/${id}` },
+  installation: { label: "App", to: (id) => `/settings/apps/${id}` },
+  export: { label: "Export", to: () => "/settings/exports" },
+  legal_hold: { label: "Legal hold", to: () => "/settings/holds" },
+  chat_workspace: { label: "Slack workspace", to: () => "/settings/organization" },
+  oauth_client: { label: "Client", to: () => "/settings/connections" },
+  case: { label: "Case" },
+  draft: { label: "Draft" },
+};
+
+/** The "On what" of a row: the subject's name and, where it has one, a link to its settings. */
+export function onWhat(
+  subjectKind: string | null,
+  subjectId: string | null,
+): { label: string; to?: string } | null {
+  if (!subjectKind) return null;
+  const known = subjects[subjectKind];
+  if (!known) return { label: subjectKind.replaceAll("_", " ") };
+  return known.to && subjectId
+    ? { label: known.label, to: known.to(subjectId) }
+    : { label: known.label };
+}

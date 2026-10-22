@@ -118,8 +118,8 @@ export const listAuditEvents = contract({
 
 /**
  * The audit log as CSV, filtered as listed (wave 7, SA-3), built in the background and linked by
- * email, as GitHub exports its audit log: recorded with who, when, the filters, and the count before
- * anything is read, and never undone.
+ * email, as GitHub exports its audit log: refused past the limit once counted, then recorded with
+ * who, when, the filters, and the count before the events themselves are read, and never undone.
  */
 export const exportAuditLog = contract({
   name: "export-audit-log",
@@ -138,7 +138,7 @@ export const exportAuditLog = contract({
   errors: ["export-too-large"],
   archived: "allowed",
   confirmation: "Export the audit log as CSV.",
-  description: `Asks for the audit log as CSV, filtered as list-audit-events filters it, at most ${MAX_EXPORTED_EVENTS.toLocaleString("en-US")} events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Recorded in the audit log.`,
+  description: `Asks for the audit log as CSV, filtered as list-audit-events filters it, at most ${MAX_EXPORTED_EVENTS.toLocaleString("en-US")} events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Refused past the limit once the events are counted; then recorded in the audit log with the filters and the count before the events themselves are read.`,
 });
 
 export const generateAuditPackage = contract({

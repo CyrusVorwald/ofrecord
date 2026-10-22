@@ -45,7 +45,7 @@ export const auditFrom = (f: AuditFilter): { from: SQL; where: SQL } => {
       AND (${f.actor_id ?? null}::uuid IS NULL OR e.actor_id = ${f.actor_id ?? null}::uuid)
       AND (${f.affected_actor_id ?? null}::uuid IS NULL OR e.affected_actor_id = ${f.affected_actor_id ?? null}::uuid)
       AND (${f.own === true} = false OR e.affected_actor_id = e.actor_id)
-      AND (${q}::text IS NULL OR e.kind ILIKE ${q} OR ac.display_name ILIKE ${q} OR af.display_name ILIKE ${q} OR e.detail::text ILIKE ${q})`,
+      AND (${q}::text IS NULL OR e.kind ILIKE ${q} OR ac.display_name ILIKE ${q} OR af.display_name ILIKE ${q} OR (e.kind <> 'audit_log.read' AND e.detail::text ILIKE ${q}))`,
   };
 };
 
