@@ -12,8 +12,9 @@ import { migrate } from "../migrate.ts";
  * hide the two ways this design fails closed in production: FORCE ROW LEVEL SECURITY binds the
  * owner, and a definer-rights function owned by a plain role sees nothing. Roles are cluster-wide
  * and are never dropped. A reaper drops the clones finished files closed to connections
- * (`database.ts`) as the run goes, together, since each drop waits on a checkpoint of the whole
- * cluster; teardown stops it and drops the template and every clone left, a cut-off file's too.
+ * (`database.ts`) as the run goes, any run's, together, since each drop waits on a checkpoint of the
+ * whole cluster; teardown stops it and drops the template and every clone of this run left, a
+ * cut-off file's too.
  */
 const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
@@ -58,17 +59,30 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   ownerUrl.username = OWNER_ROLE;
   ownerUrl.password = OWNER_PASSWORD;
   ownerUrl.pathname = `/${databaseName}`;
-  const clones = (onlyClosed: boolean) =>
+  /** This run's clones, each its template's name and an underscore, then 8 hex characters. */
+  const clones = () =>
     asAdmin(adminUrl, (client) =>
       client.query<{ datname: string }>(
-        `SELECT datname FROM pg_database WHERE datname LIKE $1 || '\\_%'${onlyClosed ? " AND NOT datallowconn" : ""}`,
+        "SELECT datname FROM pg_database WHERE starts_with(datname, $1 || '_')",
         [databaseName],
       ),
     ).then((r) => r.rows.map((row) => row.datname));
-  const reaper = reap(adminUrl, () => clones(true));
+  /**
+   * Every closed clone, this run's or any other's: a file closes its clone only once done with it,
+   * and nothing opens a closed one again, so a run killed before its teardown leaves nothing it
+   * closed behind. Only a test clone's name, `ofrecord_test_<8 hex>_<8 hex>`, matches; a template,
+   * an open clone, and every other database stay.
+   */
+  const closedClones = () =>
+    asAdmin(adminUrl, (client) =>
+      client.query<{ datname: string }>(
+        "SELECT datname FROM pg_database WHERE datname ~ '^ofrecord_test_[0-9a-f]{8}_[0-9a-f]{8}$' AND NOT datallowconn",
+      ),
+    ).then((r) => r.rows.map((row) => row.datname));
+  const reaper = reap(adminUrl, closedClones);
   const teardown = async () => {
     await reaper.stop();
-    await dropAll(adminUrl, [databaseName, ...(await clones(false))]);
+    await dropAll(adminUrl, [databaseName, ...(await clones())]);
   };
   try {
     await migrate(ownerUrl.href);
