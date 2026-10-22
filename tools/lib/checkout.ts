@@ -33,14 +33,3 @@ export function cleanCheckout(root: string, parent = tmpdir()): { dir: string; s
   git(dir, "checkout", "--quiet", "--detach", sha);
   return { dir, sha };
 }
-
-/**
- * What the setup action does on a runner, here: the Node major `.node-version` pins, and the frozen
- * install, which fails on a lockfile that does not match the manifests.
- */
-export const SETUP_COMMAND = [
-  'required="v$(cut -d. -f1 .node-version)"',
-  'running="$(node --version | cut -d. -f1)"',
-  '[ "$running" = "$required" ] || { echo "Node $running runs here; .node-version pins $required."; exit 1; }',
-  "pnpm install --frozen-lockfile --prefer-offline",
-].join("\n");

@@ -4,9 +4,11 @@
  * (tools/lib/checkout.ts), as `actions/checkout` gives a runner: a file never added, a change not
  * committed, and `.env` are left out, and the setup action's frozen install runs there, so a
  * lockfile that does not match fails here as it does in CI. Only the slot's database and ports, and
- * the test-worker cap, come from `.env`. The checks job runs against the slot's database; the
- * browser tests against `<db>_e2e`, dropped and created again first, then migrated and seeded by
- * the workflow's own steps. Runner-only steps are skipped and listed with the reason; the oracle
+ * the test-worker cap, come from `.env`. The checks job runs against the workflow's own
+ * `DATABASE_URL`, as CI does: its tests use it only to reach the cluster and each makes a database
+ * of its own, so the test results hash the same in every worktree. The browser tests run against
+ * the slot's `<db>_e2e`, dropped and created again first, then migrated and seeded by the
+ * workflow's own steps. Runner-only steps are skipped and listed with the reason; the oracle
  * job runs when `go` is installed. A failed step runs once more on its own, and the summary marks
  * each step pass, fail, flaky (failed, then passed alone), or skipped. Exits 1 on any failure that
  * is not flaky. The checkout is removed when every step passed, and kept, with its path printed,
@@ -15,8 +17,8 @@
  * Turbo's cache is one folder outside every checkout, `~/.cache/ofrecord/turbo`
  * (`OFRECORD_TURBO_CACHE` moves it, a relative path read from where ci:local starts), which every
  * step's turbo uses through `TURBO_CACHE_DIR`, so a typecheck or build whose inputs are unchanged
- * replays its result in any worktree's gate run; a test result replays only in its own worktree,
- * since the test task hashes the slot's `DATABASE_URL`. Only ci:local uses this folder: a
+ * replays its result in any worktree's gate run, a test's too, since every worktree's checks job
+ * hashes the same `DATABASE_URL`. Only ci:local uses this folder: a
  * worktree's own `pnpm turbo` uses turbo's default, the main worktree's `.turbo/cache`, and so does
  * `--here`, which never writes the gate's cache, since turbo does not hash a working copy's
  * `node_modules` or ignored files. Turbo itself keeps the
@@ -37,29 +39,30 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { parseEnv } from "node:util";
+import { parseArgs, parseEnv } from "node:util";
 import { cleanCheckout, uncommitted } from "./lib/checkout.ts";
-import { stepEnv, turboCacheDir, turboEnv } from "./lib/step-env.ts";
+import { turboCacheDir } from "./lib/step-env.ts";
 import {
   type PlannedStep,
-  planWorkflow,
+  planLocal,
   type Result,
   rerunCommand,
   resultOf,
-  resumeFrom,
+  skipAfterFailure,
   withDatabase,
 } from "./lib/workflow.ts";
 
 const WORKFLOW = ".github/workflows/ci.yml";
-const SETUP_ACTION = "./.github/actions/setup";
-const args = process.argv.slice(2);
-const flag = (name: string) => args.includes(name);
-const fromAt = args.indexOf("--from");
-const from = fromAt === -1 ? undefined : args[fromAt + 1];
-if (fromAt !== -1 && !from) {
-  console.error("--from needs a step id or text: --from checks.12, or --from knip");
-  process.exit(1);
-}
+const { values: flags } = parseArgs({
+  options: {
+    from: { type: "string" },
+    "skip-e2e": { type: "boolean" },
+    list: { type: "boolean" },
+    here: { type: "boolean" },
+    keep: { type: "boolean" },
+    "no-cache": { type: "boolean" },
+  },
+});
 
 const root = resolve(".");
 const dotenv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
@@ -72,11 +75,9 @@ const slot = Object.fromEntries(
     dotenv[k] === undefined ? [] : [[k, dotenv[k] as string]],
   ),
 );
-const checksDb = dotenv.DATABASE_URL ?? "postgres://ofrecord:ofrecord@localhost:5432/ofrecord";
-const e2eName = `${new URL(checksDb).pathname.slice(1)}_e2e`;
-/** Turbo's cache, shared by the gate's runs in every worktree (tools/lib/step-env.ts). */
-const turboCache = turboCacheDir(process.env, homedir());
-const turbo = turboEnv({ cacheDir: turboCache, here: flag("--here"), noCache: flag("--no-cache") });
+/** The slot's database, which names the browser tests' own, `<db>_e2e`. */
+const slotDb = dotenv.DATABASE_URL ?? "postgres://ofrecord:ofrecord@localhost:5432/ofrecord";
+const e2eName = `${new URL(slotDb).pathname.slice(1)}_e2e`;
 /**
  * What the chromium-shell action sets on a runner: CHROMIUM_PATH, the newest headless shell
  * Playwright installed (`pnpm --filter @ofrecord/adapter-chromium exec playwright-core install
@@ -104,65 +105,41 @@ function chromiumPath(): string | undefined {
 }
 const chromium = chromiumPath();
 
-const hasGo = spawnSync("go", ["version"], { stdio: "ignore" }).status === 0;
+const steps = planLocal(
+  readFileSync(WORKFLOW, "utf8"),
+  (action) => readFileSync(join(action, "action.yml"), "utf8"),
+  {
+    databases: { e2e: withDatabase(slotDb, e2eName) },
+    e2eName,
+    root,
+    ...(flags.from !== undefined && { from: flags.from }),
+    skipE2e: flags["skip-e2e"] === true,
+    here: flags.here === true,
+    noCache: flags["no-cache"] === true,
+    /** Turbo's cache, shared by the gate's runs in every worktree (tools/lib/step-env.ts). */
+    cacheDir: turboCacheDir(process.env, homedir()),
+    hasGo: spawnSync("go", ["version"], { stdio: "ignore" }).status === 0,
+  },
+);
 
-const recreateE2e: PlannedStep = {
-  id: "e2e.0",
-  job: "e2e",
-  needs: ["checks"],
-  label: `recreate ${e2eName} (ci:local)`,
-  // The worktree's compose project, which a checkout elsewhere would name differently.
-  cwd: root,
-  command: [
-    "docker compose exec -T postgres psql -U ofrecord -d postgres -v ON_ERROR_STOP=1",
-    `-c 'DROP DATABASE IF EXISTS "${e2eName}" WITH (FORCE)' -c 'CREATE DATABASE "${e2eName}"'`,
-  ].join(" "),
-  env: {},
-};
-
-/** One workflow step as this run treats it: as planned, or skipped by a flag or what is installed. */
-function localStep(s: PlannedStep): PlannedStep {
-  if (s.skip) return s;
-  if (s.job === "e2e" && flag("--skip-e2e")) return { ...s, skip: "--skip-e2e" };
-  if (s.job === "oracle" && !hasGo) return { ...s, skip: "go is not installed" };
-  return s;
-}
-
-function plan(): PlannedStep[] {
-  const steps = planWorkflow(readFileSync(WORKFLOW, "utf8"), ["checks", "e2e", "oracle"], {
-    checks: checksDb,
-    e2e: withDatabase(checksDb, e2eName),
-  });
-  const firstE2e = steps.findIndex((s) => s.job === "e2e");
-  steps.splice(firstE2e, 0, recreateE2e);
-  const planned = steps.map(localStep);
-  if (!from) return planned;
-  // A fresh checkout has no install: the setup runs whatever step the run resumes at.
-  return resumeFrom(planned, from).map((s) => {
-    if (flag("--here") || !s.label.startsWith(SETUP_ACTION) || !s.skip?.startsWith("before"))
-      return s;
-    const { skip: _skipped, ...unskipped } = s;
-    return unskipped;
-  });
-}
-
-/** Runs one command in `base` as a GitHub runner's bash does: errexit and pipefail. */
+/** Runs one command in `base` in the bash GitHub would give the step. */
 function run(base: string, step: PlannedStep, command: string): boolean {
   console.log(`\n▶ ${step.id}  ${command}${step.cwd ? `  (in ${step.cwd})` : ""}`);
   const cwd = step.cwd && isAbsolute(step.cwd) ? step.cwd : join(base, step.cwd ?? ".");
-  const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
+  const result = spawnSync("bash", [...step.bash, "-c", command], {
     cwd,
-    env: stepEnv(process.env, slot, chromium ? { CHROMIUM_PATH: chromium } : {}, turbo, step.env),
+    // The process's, the slot's, what the run adds, then the step's own (turbo's under the workflow's).
+    env: { ...process.env, ...slot, ...(chromium && { CHROMIUM_PATH: chromium }), ...step.env },
     stdio: "inherit",
   });
   return result.status === 0;
 }
 
-const steps = plan();
+const cacheDir = steps.find((s) => s.env.TURBO_CACHE_DIR)?.env.TURBO_CACHE_DIR;
 console.log(
-  `Turbo's cache: ${turbo.TURBO_CACHE_DIR ?? "turbo's default (--here never writes the gate's shared cache)"}${flag("--no-cache") ? ", not read (--no-cache), so every task runs" : ""}.`,
+  `Turbo's cache: ${cacheDir ?? "turbo's default (--here never writes the gate's shared cache)"}${flags["no-cache"] ? ", not read (--no-cache), so every task runs" : ""}.`,
 );
-if (flag("--list")) {
+if (flags.list) {
   for (const s of steps)
     console.log(`${s.id.padEnd(10)} ${s.skip ? `skip (${s.skip})` : "run "}  ${s.label}`);
   process.exit(0);
@@ -171,7 +148,7 @@ if (flag("--list")) {
 /** Where the steps run: a clean checkout of HEAD; with `--here`, the worktree itself. */
 function workspace(): { base: string; sha?: string } {
   const left = uncommitted(root);
-  if (flag("--here")) {
+  if (flags.here) {
     if (left.length > 0)
       console.warn(
         `Note: --here runs ${left.length} uncommitted path(s) CI would not see. Without --here, ci:local runs the commit alone.`,
@@ -197,8 +174,8 @@ console.log(
 const results: { step: PlannedStep; result: Result; seconds: number }[] = [];
 const failedJobs = () => new Set(results.filter((r) => r.result === "fail").map((r) => r.step.job));
 for (const step of steps) {
-  const waitsOn = step.needs.find((job) => failedJobs().has(job));
-  if (waitsOn && !step.skip) step.skip = `needs ${waitsOn}, which failed`;
+  const afterFailure = step.skip ? undefined : skipAfterFailure(step, failedJobs());
+  if (afterFailure) step.skip = afterFailure;
   if (step.skip || !step.command) {
     results.push({ step, result: "skipped", seconds: 0 });
     continue;
@@ -223,7 +200,7 @@ console.log(
   `\n${count("pass")} passed, ${count("flaky")} flaky, ${count("fail")} failed, ${count("skipped")} skipped${sha ? ` at ${sha.slice(0, 12)}` : ""}`,
 );
 if (sha) {
-  if (count("fail") > 0 || flag("--keep"))
+  if (count("fail") > 0 || flags.keep)
     console.log(`The checkout is kept at ${base}. Once read, remove it: rm -rf ${base}`);
   else rmSync(base, { recursive: true, force: true });
 }

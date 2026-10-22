@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { cleanCheckout, SETUP_COMMAND, uncommitted } from "./checkout.ts";
+import { cleanCheckout, uncommitted } from "./checkout.ts";
 
 const git = (cwd: string, ...args: string[]) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -54,28 +54,5 @@ describe("cleanCheckout", () => {
     // The worktree is as it was.
     assert.equal(readFileSync(join(root, "committed.ts"), "utf8"), "export const a = 2;\n");
     assert.equal(uncommitted(root).length, 4);
-  });
-});
-
-describe("the setup action here", () => {
-  it("checks the pinned Node major and installs from the lockfile, frozen", () => {
-    assert.match(SETUP_COMMAND, /\.node-version/);
-    assert.match(SETUP_COMMAND, /pnpm install --frozen-lockfile/);
-  });
-
-  it("refuses a Node major other than the pinned one", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ofrecord-setup-test-"));
-    try {
-      writeFileSync(join(dir, ".node-version"), "1\n");
-      const check = SETUP_COMMAND.split("\n").slice(0, 3).join("\n");
-      const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", check], {
-        cwd: dir,
-        encoding: "utf8",
-      });
-      assert.notEqual(result.status, 0);
-      assert.match(result.stdout, /\.node-version pins v1/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
