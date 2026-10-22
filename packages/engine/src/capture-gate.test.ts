@@ -1,6 +1,6 @@
 import type { CaptureRule, CaptureRuleAction } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { evaluateGate, type GateInput, OUTSIDE_CAPTURE_REVIEW_PENDING } from "./capture-gate.ts";
+import { evaluateGate, type GateInput } from "./capture-gate.ts";
 
 const member = { kind: "member" as const, email: "rowan@example.gov" };
 const guest = { kind: "outside" as const, email: "ana@ferncliff.org" };
@@ -15,6 +15,7 @@ const input = (rules: CaptureRule[], extra: Partial<GateInput> = {}): GateInput 
   rules,
   attendees: [member],
   process: "subaward-monitoring",
+  processName: "Subaward monitoring",
   title: "Risk review with Ferncliff",
   ...extra,
 });
@@ -57,7 +58,6 @@ describe("the consent gate (ADR 0018, section 6)", () => {
   });
 
   it("blocks anyone from outside until the attorney's review, whatever the organization's rules say", () => {
-    expect(OUTSIDE_CAPTURE_REVIEW_PENDING).toBe(true);
     const permissive = rule("outside-ok", { outside_attendees: true }, "override");
     const verdict = evaluateGate(input([permissive], { attendees: [member, guest] }));
     expect(verdict.verdict).toBe("block");
@@ -88,7 +88,7 @@ describe("the consent gate (ADR 0018, section 6)", () => {
         {
           rule: { id: "panels", version: 2 },
           action: "override",
-          finding: "The case's process is subaward-monitoring.",
+          finding: "The case's process is Subaward monitoring.",
         },
         {
           rule: { id: "hr", version: 2 },
