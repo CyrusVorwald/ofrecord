@@ -195,8 +195,8 @@ const drawnCitations = (body: string) =>
 /**
  * The citations a Comment's reader draws, each with its place and label in the body: the cite links
  * the text holds (`citationsIn`) that the Markdown draws as citations, not as code or text. The
- * reader keeps no place for an inline token, so each link is tried by breaking it alone and seeing
- * whether one citation fewer is drawn. Null when the reader draws a citation the text form does not
+ * reader keeps no place for an inline token, so each link is tried by breaking its address alone
+ * and seeing whether one citation fewer is drawn. Null when the reader draws a citation the text form does not
  * hold (a label over two lines or over 500 characters, a title, an address in angle brackets), which
  * would otherwise be drawn with no reference and no read check; the editor never writes one.
  */
@@ -204,7 +204,9 @@ export function commentCitations(body: string): WrittenCitation[] | null {
   const all = drawnCitations(body);
   const written = citationsIn(body);
   const drawn = written.filter((c) => {
-    const at = body.indexOf("](cite:", c.start) + 2;
+    // Its own link: a cite link's address holds no `](`, so the last one in the match is its own,
+    // whatever its label holds.
+    const at = body.lastIndexOf("](", c.end - 1) + 2;
     return drawnCitations(`${body.slice(0, at)}x${body.slice(at)}`) === all - 1;
   });
   return drawn.length === all ? drawn : null;

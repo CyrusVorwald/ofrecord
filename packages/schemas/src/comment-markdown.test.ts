@@ -8,6 +8,7 @@ import {
   mentionIds,
 } from "./comment-markdown.ts";
 import { mentionMarkdown } from "./comment-text.ts";
+import { type CiteTarget, parseCiteLink, writeCitation } from "./page-text.ts";
 
 const ADA = "0190a000-0000-7000-8000-0000000000a1";
 const ROWAN = "0190a000-0000-7000-8000-0000000000a2";
@@ -210,6 +211,11 @@ describe("a comment's citations", () => {
     expect(drawn(body)).toBe(1);
     expect(commentCitations(body)).toBeNull();
     expect(commentCitations(`${cite} and ${body}`)).toBeNull();
+  });
+
+  it("records a citation whose label holds what looks like a link", () => {
+    const body = `${writeCitation("see ](cite:x) here", parseCiteLink(`cite:policy_version/${POLICY}`) as CiteTarget)} and ${cite}`;
+    expect(commentCitations(body)?.map((c) => c.label)).toEqual(["see ](cite:x) here", "Policy"]);
   });
 
   it("keeps each citation's place in the text", () => {
