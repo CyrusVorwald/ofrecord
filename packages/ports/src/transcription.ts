@@ -18,7 +18,7 @@ export interface TranscriptionPort {
 
 /** How a segment's speaker is known (ADR 0018, section 5). Never by a voiceprint. */
 export const speakerSources = ["channel", "platform", "confirmed"] as const;
-export type SpeakerSource = (typeof speakerSources)[number];
+type SpeakerSource = (typeof speakerSources)[number];
 
 /**
  * A capture's channels: 0 is the capturing person's microphone ("you"), 1 is the rest of the
@@ -28,12 +28,12 @@ export type CaptureChannel = 0 | 1;
 export const captureChannels: readonly CaptureChannel[] = [0, 1];
 
 /** The audio every capture sends: 16-bit little-endian PCM, one channel per frame, at 16 kHz. */
-export const CAPTURE_AUDIO = { encoding: "linear16", sampleRateHertz: 16_000 } as const;
+const CAPTURE_AUDIO = { encoding: "linear16", sampleRateHertz: 16_000 } as const;
 /** Bytes of capture audio in one millisecond: 16 samples of two bytes. */
 export const AUDIO_BYTES_PER_MS = (CAPTURE_AUDIO.sampleRateHertz / 1000) * 2;
 
 /** The most text one segment holds, and one input frame of audio. */
-export const SEGMENT_MAX_CHARACTERS = 10_000;
+const SEGMENT_MAX_CHARACTERS = 10_000;
 export const AUDIO_FRAME_MAX_BYTES = 64_000;
 /** The largest transcript file a platform session reads. */
 export const TRANSCRIPT_MAX_BYTES = 5_000_000;
@@ -47,7 +47,7 @@ export interface TranscriptionDescription {
   takes: "audio" | "text" | "transcript";
 }
 
-export interface OpenTranscription {
+interface OpenTranscription {
   /** BCP 47, such as `en-US`. */
   language: string;
   /**
@@ -174,8 +174,6 @@ function deviceProblems(s: DeviceSegment): string[] {
     : ["The channel is not 0 or 1.", ...problems];
 }
 
-/** Milliseconds of capture audio in `bytes`. */
-export const audioMs = (bytes: number) => Math.floor(bytes / AUDIO_BYTES_PER_MS);
 
 /**
  * An ordered event stream an adapter pushes to and its session's caller reads: `push` queues an
@@ -254,7 +252,7 @@ export interface VttCue {
 
 const TIMING = /^(\S+)\s+-->\s+(\S+)/;
 /** The most cues one transcript yields, so a hostile file cannot make the reader work forever. */
-export const VTT_MAX_CUES = 50_000;
+const VTT_MAX_CUES = 50_000;
 
 /**
  * The cues of a WebVTT transcript, as Microsoft Teams, Zoom, and Google Meet write one: a block per

@@ -19,10 +19,3 @@ export function mailSenderAuthenticated(
   if (!results) return false;
   return /(^|[;\s])(dmarc|compauth)\s*=\s*pass\b/i.test(results);
 }
-
-/**
- * Amazon SES's receipt verdicts for a mail it received (`receipt.dmarcVerdict` and the rest): the
- * same rule, DMARC passing.
- */
-export const sesSenderAuthenticated = (receipt: { dmarcVerdict?: { status?: string } }) =>
-  receipt.dmarcVerdict?.status?.toUpperCase() === "PASS";

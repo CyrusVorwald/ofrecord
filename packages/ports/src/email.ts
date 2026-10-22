@@ -31,7 +31,7 @@ export interface OutboundEmail {
  * take mail (`bounced`), the receiving server or the provider refused it (`blocked`), or the
  * person marked it as spam (`complained`). A temporary failure the provider retries is none.
  */
-export const deliveryFailures = ["bounced", "blocked", "complained"] as const;
+const deliveryFailures = ["bounced", "blocked", "complained"] as const;
 export type DeliveryFailure = (typeof deliveryFailures)[number];
 
 /** What `send` answers: the provider took the message, or refused it at once, which is a report. */
@@ -81,7 +81,7 @@ export interface EmailPort {
  * reserved `.test`) is refused with that failure and never sent, so a person, a test, or the demo
  * can watch a failure raised (docs/deployment-profiles.md, Email).
  */
-export const simulatedFailureDomains: Record<
+const simulatedFailureDomains: Record<
   string,
   { failure: DeliveryFailure; permanent: boolean }
 > = {

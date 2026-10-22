@@ -133,7 +133,7 @@ export function issue(options: IssueOptions): TestCertificate {
   };
 }
 
-export const sha256 = (b: Uint8Array): Uint8Array =>
+const sha256 = (b: Uint8Array): Uint8Array =>
   new Uint8Array(createHash("sha256").update(b).digest());
 
 /** A root, a timestamping CA under it, and a timestamp signer under that, as DigiCert's chain is. */

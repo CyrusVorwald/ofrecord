@@ -14,12 +14,12 @@ export interface SourceItem {
   modifiedAt?: Date;
 }
 
-export interface SourceListing {
+interface SourceListing {
   items: SourceItem[];
   nextCursor?: string;
 }
 
-export interface SourceFetch {
+interface SourceFetch {
   body: ReadableStream<Uint8Array>;
   name: string;
   contentType: string;
