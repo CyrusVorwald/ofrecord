@@ -30,8 +30,8 @@ test("an administrator creates an object, then adds a choice with two options, r
     const rows = page.getByRole("list", { name: "Attributes" });
     const row = (name: string) => rows.getByRole("button", { name: new RegExp(`^${name}`) });
     // Each row says what uses it, as the Archive below is then not offered (OR-10).
-    await expect(row("Amount")).toHaveText(
-      "AmountCurrencyUSDRequiredUsed by Purchase request, the form Purchase request",
+    await expect(row("Amount")).toHaveAccessibleName(
+      "Amount Currency USD Required Used by Purchase request, the form Purchase request",
     );
 
     await page.getByRole("button", { name: "Add attribute" }).click();
