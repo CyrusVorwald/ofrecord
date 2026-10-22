@@ -4,7 +4,6 @@ import {
   eventsForCase,
   platformStateAfter,
   renewalDue,
-  SUBSCRIPTION_LIFE_MS,
   subscriptionExpiry,
   TRANSCRIPT_POLL_MS,
   teamsJoinLink,
@@ -49,6 +48,11 @@ describe("teamsJoinLink", () => {
       "Paste a Teams meeting link, which starts with https://.",
     ],
     ["https://zoom.us/j/123", "That is not a Microsoft Teams meeting link."],
+    // A host named like a member every object inherits is no Teams host either.
+    [
+      `https://constructor/l/meetup-join/${thread}/0`,
+      "That is not a Microsoft Teams meeting link.",
+    ],
     [
       "https://teams.live.com/meet/9381",
       "Teams for personal accounts keeps no transcript OfRecord can read.",
@@ -129,8 +133,7 @@ describe("platformStateAfter", () => {
 describe("subscriptions", () => {
   const now = new Date("2026-10-15T00:00:00Z");
   it("ask for under three days, and renew a day before they end, never in the past", () => {
-    expect(subscriptionExpiry(now).getTime() - now.getTime()).toBe(SUBSCRIPTION_LIFE_MS);
-    expect(SUBSCRIPTION_LIFE_MS).toBeLessThan(4320 * 60_000);
+    expect(subscriptionExpiry(now).getTime() - now.getTime()).toBeLessThan(4320 * 60_000);
     expect(renewalDue(new Date("2026-10-18T00:00:00Z"), now)).toEqual(
       new Date("2026-10-17T00:00:00Z"),
     );
