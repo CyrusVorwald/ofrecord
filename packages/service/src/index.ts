@@ -167,7 +167,7 @@ export {
 } from "./meetings/relay.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
-export type { SignUpOutcome, SignUpRefusal } from "./organization/sign-up.ts";
+export type { SignUpRefusal } from "./organization/sign-up.ts";
 export type {
   CallerContext,
   ServiceDefaults,
