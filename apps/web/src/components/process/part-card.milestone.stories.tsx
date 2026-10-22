@@ -104,6 +104,7 @@ export const FindingOpens: Story = {
             outcomes: sentinelOutcomes(waiting),
             changes: [],
             checks_unavailable: null,
+            role_holders: {},
           }),
       ],
     ],

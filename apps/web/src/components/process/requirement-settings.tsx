@@ -136,7 +136,10 @@ export function PolicyField<P extends Policy>({
         {none && <NativeSelectOption value="">{none}</NativeSelectOption>}
         {!none && !chosen && <NativeSelectOption value="">Choose a role</NativeSelectOption>}
         {selectOptions([
-          ...roles.map((r): [string, string] => [r, held ? roleWithPeople(r, held[r]) : r]),
+          ...roles.map((r): [string, string] => [
+            r,
+            held && r in held ? roleWithPeople(r, held[r]) : r,
+          ]),
           ...keptChoice(role, roles),
           ...kinds
             .filter((k) => k !== "role")
@@ -175,7 +178,7 @@ export function AskedNow({
   policy: Policy | undefined;
   holders: Record<string, string[]> | undefined;
 }) {
-  if (!policy || !("role" in policy) || !holders || !policy.role) return null;
+  if (!policy || !("role" in policy) || !holders || !(policy.role in holders)) return null;
   const people = holders[policy.role] ?? [];
   return (
     <p className="text-xs text-muted-foreground">

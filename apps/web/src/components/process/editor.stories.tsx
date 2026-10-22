@@ -34,6 +34,7 @@ const answer = (fields: object = {}) => ({
   outcomes: sentinelOutcomes(changed),
   changes: [],
   checks_unavailable: null,
+  role_holders: {},
   ...fields,
 });
 const checking = /POST .*\/process-check$/;

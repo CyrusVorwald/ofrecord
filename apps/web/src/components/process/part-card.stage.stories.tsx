@@ -120,6 +120,7 @@ export const AddStage: Story = {
                 outcomes: sentinelOutcomes(staged),
                 changes: [],
                 checks_unavailable: null,
+                role_holders: {},
               }),
       ],
     ],

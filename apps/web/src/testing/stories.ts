@@ -1475,6 +1475,7 @@ export const editorApi =
             outcomes: sentinelOutcomes(body.definition as ProcessDefinition),
             changes: ["Sentinel the draft changes."],
             checks_unavailable: null,
+            role_holders: {},
           }),
       ],
     ]);

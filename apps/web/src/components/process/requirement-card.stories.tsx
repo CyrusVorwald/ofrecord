@@ -187,6 +187,7 @@ const checking = api(
           outcomes: sentinelOutcomes(definition),
           changes: [],
           checks_unavailable: null,
+          role_holders: {},
         });
       },
     ],
@@ -712,6 +713,7 @@ export const AccessCodeForAParty: Story = {
             outcomes: sentinelOutcomes(byParty),
             changes: [],
             checks_unavailable: null,
+            role_holders: {},
           });
         },
       ],
