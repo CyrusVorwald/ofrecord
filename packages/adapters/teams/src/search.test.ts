@@ -9,7 +9,7 @@ import { graphSearch } from "./search.ts";
 import { graphTeamsMessages } from "./teams-messages.ts";
 
 /**
- * Microsoft 365 search as the person, against the fake Teams' recorded Graph (`recorded-graph/`):
+ * Microsoft 365 search as the person, against the fake Teams' drafted Graph (`drafted-graph/`):
  * no tenant is signed in to and no one's mail is read.
  */
 const APP_ID = "00000000-0000-4000-8000-0000000000aa";

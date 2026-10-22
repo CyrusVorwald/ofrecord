@@ -15,8 +15,8 @@ import { teamsChat } from "./teams.ts";
 /**
  * The Teams adapter against Microsoft's side of the wire played locally: the fake Teams for the
  * Bot Connector and the bot's token, and this test's own key service, so it can sign with a key
- * Teams publishes and forge with one it does not. The requests are the recorded fixtures under
- * src/fixtures: real-shaped activities from Microsoft's documentation and the Teams SDK's models
+ * Teams publishes and forge with one it does not. The requests are the drafted fixtures under
+ * src/fixtures (its README names their sources): activities shaped from Microsoft's documentation and the Teams SDK's models
  * (an `adaptiveCard/action` press and refresh, an `installationUpdate`, a message), with made-up
  * ids; no live tenant was used.
  */

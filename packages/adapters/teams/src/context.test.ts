@@ -10,7 +10,7 @@ import { graphTeamsMessages, plainText, teamsKeyPlace, teamsLinkPlace } from "./
 
 /**
  * Outlook mail threads and Teams messages through Graph against the fake Teams, which answers from
- * `recorded-graph/mail.json` and `teams-messages.json`; no tenant is signed in to and no one's mail
+ * `drafted-graph/mail.json` and `teams-messages.json`; no tenant is signed in to and no one's mail
  * is read.
  */
 const APP_ID = "00000000-0000-4000-8000-0000000000aa";

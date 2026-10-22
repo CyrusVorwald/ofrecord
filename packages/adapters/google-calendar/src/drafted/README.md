@@ -1,0 +1,1 @@
+Drafted, not recorded: no Google account was read. `events.json` is one `events.list` page in the shape of Google Calendar API v3 (developers.google.com/calendar/api/v3/reference/events/list), with invented events. The fake Google (`../fake.ts`) serves it to the adapter's contract test and to the dev profile.

@@ -4,7 +4,7 @@ import { calendarContract, serve } from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fakeGoogle, googleCalendar } from "./index.ts";
 
-/** The Google calendar against the fake, which answers the recorded `events.list` page. */
+/** The Google calendar against the fake, which answers an `events.list` page drafted from Google's reference. */
 let server: Server;
 let origin = "";
 let fake: ReturnType<typeof fakeGoogle>;
