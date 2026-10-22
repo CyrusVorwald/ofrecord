@@ -89,6 +89,10 @@ export function textCompletionContract(
   { calls = true }: { calls?: boolean } = {},
 ) {
   describe(`${name} text completion contract`, { timeout: 10_000 }, () => {
+    it("gives the requests it sent exactly when run as an adapter that calls out", async () => {
+      expect((await make()).sent !== undefined).toBe(calls);
+    });
+
     it("describes its model the same way each time", async () => {
       const { model } = await make();
       const d = model.describe();
