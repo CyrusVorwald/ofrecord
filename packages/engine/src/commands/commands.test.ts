@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeRequirement } from "../definition.ts";
 import { definitionSentences } from "../definition-sentences.ts";
 import { consequence, difference } from "../difference.ts";
+import { commandPermissions } from "../evaluate/actions.ts";
 import { delegationStanding } from "../evaluate/delegations.ts";
 import { asks, evaluate } from "../evaluate/index.ts";
 import { check, checkActor, withChecks } from "../fixtures/checks.ts";
@@ -3285,6 +3286,14 @@ describe("delegation", () => {
 });
 
 describe("a command's contract", () => {
+  it("lists the permission the engine rests each gated command on", () => {
+    const declared = new Map<string, readonly string[]>(
+      commandContracts.map((c) => [c.name, c.permissions]),
+    );
+    for (const [command, [permission] = []] of Object.entries(commandPermissions))
+      expect(declared.get(command), command).toContain(permission);
+  });
+
   it("lists requirement-removed on reconfirm: a decision on an addition the new version drops", () => {
     const security: Requirement = {
       id: "security",

@@ -17,7 +17,7 @@ import {
   reassignment,
 } from "./fixtures/state.ts";
 import { addFileRefusal } from "./index.ts";
-import type { CaseState } from "./state.ts";
+import type { Actor, CaseState } from "./state.ts";
 
 /** Behaviours a mutation of the engine once changed with no test failing (Stryker). */
 
@@ -42,7 +42,7 @@ describe("what a mutation once passed unseen", () => {
     const readOnly = {
       ...actors.ana,
       permissions: ["project.read", "project.assignments.complete"],
-    };
+    } satisfies Actor;
     const r = run(
       caseWith(),
       {
@@ -356,7 +356,7 @@ describe("what a mutation once passed unseen", () => {
     const readOnly = {
       ...actors.ana,
       permissions: ["project.read", "project.assignments.complete"],
-    };
+    } satisfies Actor;
     expect(addFileRefusal(caseWith(), "documents", readOnly, now)?.code).toBe("not-permitted");
   });
 

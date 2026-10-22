@@ -9,6 +9,7 @@ import type {
   FormField,
   HistoryChange,
   OutcomeEffect,
+  PermissionName,
   ProcessDefinition,
   Requirement,
 } from "@ofrecord/schemas";
@@ -162,7 +163,7 @@ export interface Actor {
   id: string;
   /** `check`: the Actor every Check of the Organization decides as (docs/assisted-submission.md, Deciding). */
   kind: ActorKind;
-  permissions: string[];
+  permissions: PermissionName[];
 }
 
 /** What `verify` needs to know exists (docs/process-definition.md, `unknown-reference`). */

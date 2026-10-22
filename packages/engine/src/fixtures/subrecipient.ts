@@ -674,7 +674,7 @@ export const subrecipientReferences: References = {
   ],
 };
 
-const contributor = [
+const contributor: Actor["permissions"] = [
   "project.read",
   "project.cases.read_all",
   "project.write",
