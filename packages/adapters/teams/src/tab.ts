@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
 import {
-  boundedFetch,
+  type Answered,
   type ChatCard,
   type ChatPort,
   type ChatTab,
   type Clock,
   PortError,
+  type PortErrorCode,
+  vendorClient,
 } from "@ofrecord/ports";
 import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from "jose";
 import type { TeamsCloud } from "./cloud.ts";
-import { appToken } from "./token.ts";
+import { appToken, withToken } from "./token.ts";
 
 /**
  * OfRecord as a tab in Teams, for a boundary Teams cannot reach (ADR 0014, Boundary installs): a
@@ -34,6 +36,13 @@ export interface TeamsTabOptions {
 
 const TIMEOUT_MS = 5000;
 const KEYS_TTL_MS = 24 * 60 * 60 * 1000;
+/** The tenant's published keys; a refusal of them is `provider_error`, never a sign-in that does not hold. */
+const signInKeys = vendorClient({
+  who: "Microsoft sign-in service",
+  timeoutMs: TIMEOUT_MS,
+  refusal: () => "provider_error",
+});
+
 /** The static tab every deep link opens, as the app package names it. */
 export const WORK_TAB = "work";
 
@@ -72,14 +81,15 @@ export function tabSignIn(options: Omit<TeamsTabOptions, "appSecret">): ChatTab 
   async function keys() {
     const now = clock.now().getTime();
     if (held && now - held.at < KEYS_TTL_MS) return held.set;
-    const read = JSON.parse(
-      await boundedFetch(
-        `${cloud.loginEndpoint}/${encodeURIComponent(tenantId)}/discovery/v2.0/keys`,
-        { method: "GET" },
-        { who: "Microsoft sign-in service", timeoutMs: TIMEOUT_MS },
-      ),
-    ) as JSONWebKeySet;
-    held = { set: createLocalJWKSet(read), at: now };
+    const url = `${cloud.loginEndpoint}/${encodeURIComponent(tenantId)}/discovery/v2.0/keys`;
+    const read = (await signInKeys.ok(url)).json() as unknown as JSONWebKeySet;
+    try {
+      held = { set: createLocalJWKSet(read), at: now };
+    } catch (cause) {
+      throw new PortError("provider_error", "The Microsoft sign-in service answered no key set.", {
+        cause,
+      });
+    }
     return held.set;
   }
   return {
@@ -87,9 +97,11 @@ export function tabSignIn(options: Omit<TeamsTabOptions, "appSecret">): ChatTab 
       const refused = (why: string, cause?: unknown) =>
         new PortError("invalid_token", `The Teams sign-in was refused: ${why}.`, { cause });
       if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) throw refused("it is not a signed token");
+      // The keys first, outside the refusal below, so a key service that is away is never a bad sign-in.
+      const set = await keys();
       let payload: Record<string, unknown>;
       try {
-        ({ payload } = await jwtVerify(token, await keys(), {
+        ({ payload } = await jwtVerify(token, set, {
           algorithms: ["RS256"],
           issuer,
           audience,
@@ -97,7 +109,6 @@ export function tabSignIn(options: Omit<TeamsTabOptions, "appSecret">): ChatTab 
           currentDate: clock.now(),
         }));
       } catch (error) {
-        if (error instanceof PortError) throw error;
         throw refused("its token does not hold", error);
       }
       const why = claimsRefusal(payload, tenantId);
@@ -129,12 +140,17 @@ function tabLink(cloud: TeamsCloud, appId: string, url: string): string {
 }
 
 /** Graph's refusals: the app not installed for the person, or the person gone, is `gone`. */
-function refusalOf({ status }: { status: number }) {
-  const said = `Microsoft Graph answered ${status}.`;
-  if (status === 403 || status === 404) return new PortError("gone", said);
-  if (status === 429) return new PortError("rate_limited", said);
-  return new PortError("provider_error", said);
-}
+const refusalOf = ({ status }: Answered): PortErrorCode => {
+  if (status === 403 || status === 404) return "gone";
+  return status === 429 ? "rate_limited" : "provider_error";
+};
+
+/** Graph's activity feed. */
+const feed = vendorClient({
+  who: "Microsoft Graph API",
+  timeoutMs: TIMEOUT_MS,
+  refusal: refusalOf,
+});
 
 /** The activity feed entry a card becomes: what it asks, and the tab at its page. */
 function notificationOf(cloud: TeamsCloud, appId: string, card: ChatCard) {
@@ -153,7 +169,7 @@ function notificationOf(cloud: TeamsCloud, appId: string, card: ChatCard) {
 
 export function teamsTab(options: TeamsTabOptions): ChatPort {
   const { cloud, appId } = options;
-  const graphToken = appToken({ ...options, scope: `${cloud.graph}/.default` }).get;
+  const graphToken = appToken({ ...options, scope: `${cloud.graph}/.default` });
 
   return {
     platform: "teams",
@@ -172,17 +188,15 @@ export function teamsTab(options: TeamsTabOptions): ChatPort {
     answer: () => ({ status: 404, body: null }),
 
     async post(to, card) {
-      await boundedFetch(
-        `${cloud.graph}/v1.0/users/${encodeURIComponent(to.user.userId)}/teamwork/sendActivityNotification`,
-        {
+      const url = `${cloud.graph}/v1.0/users/${encodeURIComponent(to.user.userId)}/teamwork/sendActivityNotification`;
+      const body = JSON.stringify(notificationOf(cloud, appId, card));
+      // A 401 asks for a new token once, as every Graph call of the Teams package does.
+      await withToken(graphToken, (bearer) =>
+        feed.ok(url, {
           method: "POST",
-          body: JSON.stringify(notificationOf(cloud, appId, card)),
-          headers: {
-            authorization: `Bearer ${await graphToken()}`,
-            "content-type": "application/json",
-          },
-        },
-        { who: "Microsoft Graph", timeoutMs: TIMEOUT_MS, refusal: refusalOf },
+          body,
+          headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+        }),
       );
       // An activity feed entry has no id Graph answers, and is never rewritten.
       return {

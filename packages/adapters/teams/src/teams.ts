@@ -1,5 +1,5 @@
 import {
-  boundedFetch,
+  type Answered,
   type ChatCard,
   type ChatConversation,
   type ChatInbound,
@@ -7,13 +7,16 @@ import {
   type ChatPort,
   type ChatUser,
   type Clock,
+  jsonAt,
   PortError,
+  type PortErrorCode,
+  vendorClient,
 } from "@ofrecord/ports";
 import { activityOf, fromTeams, inboundOf, serviceUrlOf } from "./activity.ts";
 import { adaptiveCard, CARD_TYPE, messageOf } from "./cards.ts";
 import type { TeamsCloud } from "./cloud.ts";
 import { appLink, tabSignIn } from "./tab.ts";
-import { appToken } from "./token.ts";
+import { appToken, withToken } from "./token.ts";
 import { sameServiceUrl, verifier } from "./verify.ts";
 
 /**
@@ -63,40 +66,15 @@ const TIMEOUT_MS = 5000;
 /** The longest wait Teams may name for a call tried again in place; a longer one is the job's to wait. */
 const MAX_WAIT_MS = 5000;
 
-/** A refusal by the Bot Connector, with what trying again needs to know. */
-class ConnectorRefusal extends PortError {
-  readonly status: number;
-  /** For a 429 or 412, how long to wait before the one more try, when short enough to wait here. */
-  readonly retryAfterMs: number | undefined;
-  constructor(
-    code: "gone" | "rate_limited" | "provider_error",
-    message: string,
-    status: number,
-    retryAfterMs?: number,
-  ) {
-    super(code, message);
-    this.status = status;
-    this.retryAfterMs = retryAfterMs;
-  }
-}
-
-/** Seconds, or an HTTP date, as `Retry-After` names them; a second when it names neither. */
-function waitOf(headers: Headers): number {
-  const named = headers.get("retry-after");
-  const seconds = Number(named);
-  if (named && Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
-  const at = named ? Date.parse(named) : Number.NaN;
-  return Number.isNaN(at) ? 1000 : Math.max(0, at - Date.now());
-}
-
 /** Microsoft's error code in a refusal's body (`{ error: { code } }`), never its message. */
-function errorCodeOf(body: string): string | undefined {
+function errorCodeOf(answered: Answered): string | undefined {
+  let code: unknown;
   try {
-    const code = (JSON.parse(body) as { error?: { code?: unknown } }).error?.code;
-    return typeof code === "string" && /^[A-Za-z]{1,64}$/.test(code) ? code : undefined;
+    code = jsonAt(answered.json(), "error", "code");
   } catch {
     return undefined;
   }
+  return typeof code === "string" && /^[A-Za-z]{1,64}$/.test(code) ? code : undefined;
 }
 
 /**
@@ -104,24 +82,28 @@ function errorCodeOf(body: string): string | undefined {
  * (https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit): 403
  * (`MessageWritesBlocked`, `BotNotInConversationRoster`, the app not added) and 404 (the
  * conversation gone) are `gone`, which trying again will not change; 429 and 412 are
- * `rate_limited`, tried once more after the wait Teams names when it is short; 401 drops the held
- * token for one more try; the rest are `provider_error`, which the job tries again.
+ * `rate_limited`, tried once more in place after the wait Teams names when it is short; the rest
+ * are `provider_error`, which the job tries again. A 401 drops the held token for one more try.
  */
-function refusalOf({ status, headers, body }: { status: number; headers: Headers; body: string }) {
-  const code = errorCodeOf(body);
-  const said = `Teams answered ${status}${code ? ` ${code}` : ""}.`;
-  if (status === 403 || status === 404) return new ConnectorRefusal("gone", said, status);
-  if (status === 429 || status === 412) {
-    const wait = waitOf(headers);
-    return new ConnectorRefusal(
-      "rate_limited",
-      said,
-      status,
-      wait <= MAX_WAIT_MS ? wait : undefined,
-    );
-  }
-  return new ConnectorRefusal("provider_error", said, status);
+function refusalOf(answered: Answered) {
+  const { status } = answered;
+  const vendorCode = errorCodeOf(answered);
+  const code: PortErrorCode =
+    status === 403 || status === 404
+      ? "gone"
+      : status === 429 || status === 412
+        ? "rate_limited"
+        : "provider_error";
+  return vendorCode ? { code, vendorCode } : code;
 }
+
+/** The Bot Connector, which a person's press waits on, so a short wait is waited here. */
+const connectorClient = vendorClient({
+  who: "Teams Bot Connector",
+  timeoutMs: TIMEOUT_MS,
+  refusal: refusalOf,
+  waitOnce: { maxWaitMs: MAX_WAIT_MS },
+});
 
 const join = (serviceUrl: string, path: string) =>
   `${serviceUrl.endsWith("/") ? serviceUrl : `${serviceUrl}/`}${path}`;
@@ -130,41 +112,21 @@ export function teamsChat(options: TeamsOptions): ChatPort {
   const { cloud, appId, clock } = options;
   const checker = verifier({ cloud, appId, clock, log: options.log ?? console.error });
   const token = appToken({ ...options, scope: cloud.botScope });
-  const botToken = token.get;
-
-  /** One try at the Bot Connector with the bot's token, its refusals told apart by `refusalOf`. */
-  async function call(method: "POST" | "PUT", url: string, body: unknown) {
-    const answered = await boundedFetch(
-      url,
-      {
-        method,
-        body: JSON.stringify(body),
-        headers: {
-          authorization: `Bearer ${await botToken()}`,
-          "content-type": "application/json",
-        },
-      },
-      { who: "Teams", timeoutMs: TIMEOUT_MS, refusal: refusalOf },
-    );
-    return (answered ? JSON.parse(answered) : {}) as { id?: unknown };
-  }
 
   /**
-   * One call to the Bot Connector, answering its JSON, tried once more when that can help: after
-   * a 401 with a new token, since the held one may have been revoked; after a 429 or 412 once the
-   * wait Teams names has passed, when it is short.
+   * One call to the Bot Connector with the bot's token, answering its JSON, tried once more when
+   * that can help, and only once: after a 401 with a new token, since the held one may have been
+   * revoked (`withToken`), or after a 429 or 412 once the short wait Teams names has passed.
    */
-  async function connector(method: "POST" | "PUT", url: string, body: unknown) {
-    try {
-      return await call(method, url, body);
-    } catch (error) {
-      if (!(error instanceof ConnectorRefusal)) throw error;
-      if (error.status === 401) token.drop();
-      else if (error.retryAfterMs === undefined) throw error;
-      else await new Promise((done) => setTimeout(done, error.retryAfterMs));
-    }
-    return call(method, url, body);
-  }
+  const connector = (method: "POST" | "PUT", url: string, body: unknown) =>
+    withToken(token, async (bearer, again) => {
+      const init = {
+        method,
+        body: JSON.stringify(body),
+        headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+      };
+      return (await connectorClient.ok(url, init, again ? { waitOnce: false } : {})).json();
+    });
 
   /** Opens the person's conversation with the app, which Teams allows once the app is added for them. */
   async function opened(user: ChatUser): Promise<ChatConversation> {
