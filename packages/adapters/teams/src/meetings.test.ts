@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Server } from "node:http";
-import { PortError } from "@ofrecord/ports";
+import { type PlatformNotice, PortError } from "@ofrecord/ports";
 import { calendarContract, meetingPlatformContract, serve } from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { microsoftCalendar } from "./calendar.ts";
@@ -66,6 +66,33 @@ const port = () =>
     clock,
   });
 
+/** A post Graph makes to OfRecord's notification address. */
+const graphPost = (body: string, query = "") =>
+  new Request(`https://ofrecord.test/platforms/teams/notifications/o${query}`, {
+    method: "POST",
+    body,
+  });
+
+/**
+ * A notice as Graph posts it (graph-rest-1.0 changeNotification, and the lifecycle events of
+ * change-notifications-lifecycle-events): a change carries `changeType` and its resource, a
+ * lifecycle event `lifecycleEvent` and none.
+ */
+const graphNotification = (n: PlatformNotice) => {
+  const said = { subscriptionId: n.subscriptionId, clientState: n.secret };
+  if (n.event === "transcript_ready")
+    return {
+      ...said,
+      changeType: "created",
+      resource: "communications/onlineMeetings('m')/transcripts('t')",
+    };
+  const lifecycle = {
+    renew_soon: "reauthorizationRequired",
+    ended: "subscriptionRemoved",
+  } as const;
+  return { ...said, lifecycleEvent: n.event === "missed" ? "missed" : lifecycle[n.event] };
+};
+
 meetingPlatformContract("graph meetings on the recording", () => ({
   port: port(),
   meetings: {
@@ -78,18 +105,18 @@ meetingPlatformContract("graph meetings on the recording", () => ({
       organizerId: "0f0f0f0f-0000-4000-8000-000000000404",
     },
   },
-  receiver: {
-    notificationUrl: `${receiver.origin}/notify`,
-    lifecycleUrl: `${receiver.origin}/lifecycle`,
-  },
-  notificationRequest: (body, query) =>
-    new Request(
-      `https://ofrecord.test/platforms/teams/notifications/o${query ? `?${query}` : ""}`,
-      {
-        method: "POST",
-        body,
-      },
-    ),
+  deliverTo: `${receiver.origin}/notify`,
+  // Graph's own challenge: a validationToken query, echoed as plain text.
+  challenge: () => ({
+    request: graphPost("", "?validationToken=Validation%3A%20Testing%20client%20application"),
+    reply: { status: 200, type: "text/plain", body: "Validation: Testing client application" },
+  }),
+  notification: (notices) => graphPost(JSON.stringify({ value: notices.map(graphNotification) })),
+  malformed: () => [
+    graphPost("{}"),
+    graphPost("not json"),
+    graphPost(JSON.stringify({ value: [{ clientState: "x", changeType: "created" }] })),
+  ],
 }));
 
 const verifier = "a-verifier-of-at-least-forty-three-characters-long-xyz";
@@ -182,15 +209,14 @@ describe("graph meetings", () => {
     const listener = await serve((r) => listen(r));
     listen = async (request) => {
       const read = await graph.notifications(request);
-      if ("validation" in read) return new Response(read.validation);
-      for (const n of read.items) heard.push(`${n.event}:${n.clientState}`);
+      if ("reply" in read) return read.reply;
+      for (const n of read.notices) heard.push(`${n.event}:${n.secret}`);
       return new Response(null, { status: 202 });
     };
     try {
       await graph.subscribe(m, {
-        notificationUrl: `${listener.origin}/notify`,
-        lifecycleUrl: `${listener.origin}/lifecycle`,
-        clientState: "state-1",
+        deliverTo: `${listener.origin}/notify`,
+        secret: "state-1",
         expiresAt: new Date(Date.now() + 86_400_000),
       });
       const made = await fetch(`${origin}${FAKE_TEAMS_PATH}/graph-control/transcribe`, {
@@ -198,7 +224,7 @@ describe("graph meetings", () => {
         body: JSON.stringify({ meeting: "untranscribed" }),
       });
       expect(((await made.json()) as { told: number[] }).told).toEqual([202]);
-      expect(heard).toEqual(["created:state-1"]);
+      expect(heard).toEqual(["transcript_ready:state-1"]);
       expect(await graph.transcripts(m)).toHaveLength(1);
     } finally {
       await new Promise<void>((done) => listener.server.close(() => done()));

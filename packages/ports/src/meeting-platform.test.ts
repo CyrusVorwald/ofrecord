@@ -3,6 +3,7 @@ import {
   meetingPlatformContract,
   memoryCalendarFixture,
   memoryPlatformFixture,
+  memoryPlatformPost,
 } from "./testing/index.ts";
 
 /** The in-memory platform and calendar the service's tests use meet the ports' contracts. */
@@ -55,12 +56,17 @@ meetingPlatformContract("memory platform", () => {
       blocked: link(blocked, "19:meeting_d@thread.v2"),
       unknown: link(tenant, "19:meeting_z@thread.v2"),
     },
-    receiver: {
-      notificationUrl: "https://ofrecord.test/n",
-      lifecycleUrl: "https://ofrecord.test/l",
-    },
-    notificationRequest: (body, query) =>
-      new Request(`https://ofrecord.test/n${query ? `?${query}` : ""}`, { method: "POST", body }),
+    deliverTo: "https://ofrecord.test/platforms/teams/notifications/o",
+    challenge: () => ({
+      request: memoryPlatformPost("", "?challenge=c-1"),
+      reply: { status: 200, type: "text/plain", body: "c-1" },
+    }),
+    notification: (notices) => memoryPlatformPost(JSON.stringify({ notices })),
+    malformed: () => [
+      memoryPlatformPost("{}"),
+      memoryPlatformPost("not json"),
+      memoryPlatformPost(JSON.stringify({ notices: [{ subscriptionId: "s", event: "created" }] })),
+    ],
   };
 });
 

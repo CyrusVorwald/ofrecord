@@ -5,6 +5,7 @@ import {
   jsonAt,
   type MeetingPlatformPort,
   PLATFORM_TRANSCRIPT_MAX_BYTES,
+  type PlatformEvent,
   type PlatformMeeting,
   type PlatformMeetingRef,
   type PlatformNotifications,
@@ -121,6 +122,14 @@ function summaryOf(insight: Json): PlatformSummary {
   };
 }
 
+/** Graph's change type and lifecycle events in the port's words; an unknown one makes the caller ask. */
+const GRAPH_EVENTS: Record<string, PlatformEvent> = {
+  created: "transcript_ready",
+  reauthorizationRequired: "renew_soon",
+  subscriptionRemoved: "ended",
+  missed: "missed",
+};
+
 /** Each notification of a Graph post, by its subscription, secret, and change or lifecycle event. */
 export function graphNotifications(body: string): PlatformNotifications {
   let parsed: unknown;
@@ -132,15 +141,16 @@ export function graphNotifications(body: string): PlatformNotifications {
   const value = jsonAt(parsed, "value");
   if (!Array.isArray(value)) throw new PortError("invalid_input", "The notification has no value.");
   return {
-    items: value.map((v) => {
+    notices: value.map((v) => {
       const n = isJsonObject(v) ? v : {};
       const subscriptionId = text(n.subscriptionId);
       if (!subscriptionId)
         throw new PortError("invalid_input", "A notification names no subscription.");
+      const word = text(n.lifecycleEvent) ?? text(n.changeType) ?? "";
       return {
         subscriptionId,
-        clientState: text(n.clientState),
-        event: text(n.lifecycleEvent) ?? text(n.changeType) ?? "unknown",
+        secret: text(n.clientState),
+        event: Object.hasOwn(GRAPH_EVENTS, word) ? (GRAPH_EVENTS[word] as PlatformEvent) : "missed",
       };
     }),
   };
@@ -257,16 +267,16 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
         method: "POST",
         body: JSON.stringify({
           changeType: "created",
-          notificationUrl: to.notificationUrl,
-          lifecycleNotificationUrl: to.lifecycleUrl,
+          // Graph posts its lifecycle events to the same address, which its documentation allows.
+          notificationUrl: to.deliverTo,
+          lifecycleNotificationUrl: to.deliverTo,
           resource: `communications/onlineMeetings/${ref.meetingId}/transcripts`,
           expirationDateTime: to.expiresAt.toISOString(),
-          clientState: to.clientState,
+          clientState: to.secret,
         }),
       });
       return {
         id: String(made.id),
-        resource: String(made.resource),
         expiresAt: new Date(String(made.expirationDateTime)),
       };
     },
@@ -290,8 +300,15 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
     },
 
     async notifications(request) {
+      // Graph's challenge: the token echoed as plain text within ten seconds.
       const token = new URL(request.url).searchParams.get("validationToken");
-      if (token !== null) return { validation: token };
+      if (token !== null)
+        return {
+          reply: new Response(token, {
+            status: 200,
+            headers: { "content-type": "text/plain; charset=utf-8" },
+          }),
+        };
       return graphNotifications(await request.text());
     },
   };

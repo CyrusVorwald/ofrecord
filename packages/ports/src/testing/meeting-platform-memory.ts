@@ -3,15 +3,20 @@ import type { CalendarEvent, CalendarPort } from "../calendar.ts";
 import { PortError } from "../errors.ts";
 import type {
   MeetingPlatformPort,
+  PlatformEvent,
   PlatformJoinLink,
   PlatformMeeting,
+  PlatformNotice,
   PlatformSummary,
 } from "../meeting-platform.ts";
 
 /**
  * A meeting platform held in memory, for the service's tests: meetings by tenant, organizer, and
  * thread, transcripts made when the test says, tenants that withhold names or transcripts, and the
- * subscriptions asked for. It meets the meeting platform contract (memory.test.ts).
+ * subscriptions asked for. It meets the meeting platform contract (meeting-platform.test.ts).
+ * Its posts are its own, not Graph's: a challenge is `?challenge=<token>`, answered with the token
+ * as plain text, and notices are `{ "notices": [...] }` in the port's own words, so a service test
+ * on it shows the service reads no platform's wire.
  */
 export interface MemoryMeeting {
   tenantId: string;
@@ -45,13 +50,39 @@ const threadOf = (joinUrl: string) => {
   }
 };
 
+const EVENTS: readonly string[] = [
+  "transcript_ready",
+  "renew_soon",
+  "ended",
+  "missed",
+] satisfies PlatformEvent[];
+
+/** A notice read from the memory platform's post, or null when it is not one. */
+function noticeOf(v: unknown): PlatformNotice | null {
+  if (typeof v !== "object" || v === null) return null;
+  const n = v as Record<string, unknown>;
+  if (typeof n.subscriptionId !== "string" || !EVENTS.includes(String(n.event))) return null;
+  return {
+    subscriptionId: n.subscriptionId,
+    secret: typeof n.secret === "string" ? n.secret : null,
+    event: n.event as PlatformEvent,
+  };
+}
+
+/** A post the memory platform sends to `deliverTo`. */
+export const memoryPlatformPost = (body: string, query = "") =>
+  new Request(`https://ofrecord.test/platforms/teams/notifications/o${query}`, {
+    method: "POST",
+    body,
+  });
+
 const idOf = (m: MemoryMeeting) => `meeting:${m.tenantId}:${m.threadId}`;
 const unattributed = (body: string) => body.replace(/<v [^>]*>|<\/v>/g, "");
 
 export function memoryPlatformFixture(setup: MemoryPlatformSetup) {
   const subscriptions = new Map<
     string,
-    { tenantId: string; meetingId: string; clientState: string; expiresAt: Date }
+    { tenantId: string; meetingId: string; secret: string; expiresAt: Date }
   >();
   const calls: string[] = [];
   const meetingOf = (tenantId: string, meetingId: string) => {
@@ -110,14 +141,10 @@ export function memoryPlatformFixture(setup: MemoryPlatformSetup) {
       subscriptions.set(id, {
         tenantId: ref.tenantId,
         meetingId: ref.meetingId,
-        clientState: to.clientState,
+        secret: to.secret,
         expiresAt: to.expiresAt,
       });
-      return {
-        id,
-        resource: `communications/onlineMeetings/${ref.meetingId}/transcripts`,
-        expiresAt: to.expiresAt,
-      };
+      return { id, expiresAt: to.expiresAt };
     },
     async renew(tenantId, id, expiresAt) {
       const s = subscriptions.get(id);
@@ -129,22 +156,20 @@ export function memoryPlatformFixture(setup: MemoryPlatformSetup) {
       subscriptions.delete(id);
     },
     async notifications(request) {
-      const token = new URL(request.url).searchParams.get("validationToken");
-      if (token !== null) return { validation: token };
-      let body: { value?: unknown };
+      const token = new URL(request.url).searchParams.get("challenge");
+      if (token !== null)
+        return { reply: new Response(token, { headers: { "content-type": "text/plain" } }) };
+      let body: unknown;
       try {
-        body = JSON.parse(await request.text()) as { value?: unknown };
+        body = JSON.parse(await request.text());
       } catch {
         throw new PortError("invalid_input", "Not JSON.");
       }
-      if (!Array.isArray(body.value)) throw new PortError("invalid_input", "No value.");
-      return {
-        items: body.value.map((v: Record<string, unknown>) => ({
-          subscriptionId: String(v.subscriptionId),
-          clientState: typeof v.clientState === "string" ? v.clientState : null,
-          event: String(v.lifecycleEvent ?? v.changeType ?? "unknown"),
-        })),
-      };
+      const listed = (body as { notices?: unknown } | null)?.notices;
+      if (!Array.isArray(listed)) throw new PortError("invalid_input", "No notices.");
+      const notices = listed.map(noticeOf);
+      if (notices.some((n) => n === null)) throw new PortError("invalid_input", "Not a notice.");
+      return { notices: notices as PlatformNotice[] };
     },
   };
 
@@ -161,17 +186,13 @@ export function memoryPlatformFixture(setup: MemoryPlatformSetup) {
         { id: `t-${(m.transcripts ?? []).length + 1}`, body },
       ];
     },
-    /** The notification Graph would post for the meeting's subscriptions. */
-    notification(threadId: string): string {
+    /** The post the platform would send for the meeting's subscriptions, each telling `event`. */
+    notification(threadId: string, event: PlatformEvent = "transcript_ready"): string {
       const m = setup.meetings.find((x) => x.threadId === threadId);
-      const value = [...subscriptions.entries()]
+      const notices = [...subscriptions.entries()]
         .filter(([, s]) => m && s.meetingId === idOf(m))
-        .map(([id, s]) => ({
-          subscriptionId: id,
-          clientState: s.clientState,
-          changeType: "created",
-        }));
-      return JSON.stringify({ value });
+        .map(([id, s]): PlatformNotice => ({ subscriptionId: id, secret: s.secret, event }));
+      return JSON.stringify({ notices });
     },
   };
 }

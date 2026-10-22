@@ -10,6 +10,7 @@ import {
   isPortError,
   type MeetingPlatformPort,
   type PlatformMeetingRef,
+  type PlatformNotice,
   type PlatformSummary,
 } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
@@ -293,13 +294,9 @@ const fetchTranscript = defineJobKind({
 // ---------------------------------------------------------------------------------------------
 // Subscriptions (dev and SaaS)
 
-const notificationPaths = (publicUrl: string, organizationId: string) => {
-  const origin = new URL(publicUrl).origin;
-  return {
-    notificationUrl: `${origin}/platforms/teams/notifications/${organizationId}`,
-    lifecycleUrl: `${origin}/platforms/teams/lifecycle/${organizationId}`,
-  };
-};
+/** Where the platform posts what it tells about the Organization's meetings. */
+const deliverTo = (publicUrl: string, organizationId: string) =>
+  `${new URL(publicUrl).origin}/platforms/teams/notifications/${organizationId}`;
 
 /** Asks Graph to tell OfRecord when the meeting's transcript is made, and renews it in time. */
 const subscribeMeeting = defineJobKind({
@@ -315,17 +312,19 @@ const subscribeMeeting = defineJobKind({
     const secret = randomBytes(32).toString("base64url");
     const now = worker.deps.clock.now();
     const made = await port.subscribe(refOf(m.platform_meeting), {
-      ...notificationPaths(worker.deps.publicUrl, job.organization_id),
-      clientState: secret,
+      deliverTo: deliverTo(worker.deps.publicUrl, job.organization_id),
+      secret,
       expiresAt: subscriptionExpiry(now),
     });
     await worker.transaction(async (ctx) => {
       const id = uuidv7();
+      // `resource` holds the platform's id of the meeting watched, until the baseline drops the
+      // column: the port names no platform resource.
       await ctx.tx.execute(
         sql`INSERT INTO platform_subscriptions (id, organization_id, project_id, platform, meeting_id,
               subscription_id, resource, expires_at, client_state_hash, created_by_actor_id)
             VALUES (${id}, ${ctx.session.organizationId}, ${m.project_id}, 'teams', ${m.id}, ${made.id},
-              ${made.resource}, ${made.expiresAt}, ${sha256(secret)}, ${ctx.actor.id})`,
+              ${refOf(m.platform_meeting).meetingId}, ${made.expiresAt}, ${sha256(secret)}, ${ctx.actor.id})`,
       );
       const at = renewalDue(made.expiresAt, ctx.now);
       await renewSubscription.enqueue(
@@ -420,11 +419,8 @@ function secretMatches(given: string | null, hash: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** One notification, as the System of the Organization its address names: what it asks done. */
-async function onNotification(
-  ctx: Ctx,
-  item: { subscriptionId: string; clientState: string | null; event: string },
-): Promise<void> {
+/** One notice, as the System of the Organization its address names: what it asks done. */
+async function onNotice(ctx: Ctx, item: PlatformNotice): Promise<void> {
   const s = await one<SubscriptionRow & { client_state_hash: string }>(
     ctx.tx,
     sql`SELECT s.id, s.subscription_id, s.meeting_id, s.expires_at, s.ended_at, s.client_state_hash,
@@ -432,7 +428,7 @@ async function onNotification(
           FROM platform_subscriptions s JOIN meetings m ON m.id = s.meeting_id
          WHERE s.platform = 'teams' AND s.subscription_id = ${item.subscriptionId}`,
   );
-  if (!(s && secretMatches(item.clientState, s.client_state_hash))) {
+  if (!(s && secretMatches(item.secret, s.client_state_hash))) {
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "meeting.notification_refused",
       actorId: ctx.actor.id,
@@ -441,46 +437,55 @@ async function onNotification(
       ...(s ? { subjectId: s.meeting_id } : {}),
       detail: {
         subscription_id: item.subscriptionId.slice(0, 100),
-        event: item.event.slice(0, 50),
+        event: item.event,
       },
     });
     return;
   }
   if (s.ended_at || s.platform_state !== "waiting") return;
   const now = ctx.now.toISOString();
-  if (item.event === "reauthorizationRequired")
-    await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id, at: now });
-  else if (item.event === "subscriptionRemoved")
-    await subscribeMeeting.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id });
-  else await fetchTranscript.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id, at: now });
+  switch (item.event) {
+    case "renew_soon":
+      await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id, at: now });
+      return;
+    case "ended":
+      await subscribeMeeting.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id });
+      return;
+    // A transcript made, or notices missed: either way the System asks the platform itself.
+    case "transcript_ready":
+    case "missed":
+      await fetchTranscript.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id, at: now });
+  }
 }
 
+const answer = (status: number) => new Response(null, { status });
+
 /**
- * What a post to `/platforms/teams/notifications/<organization>` answers: the validation challenge
- * echoed, or 202 once each notification is checked and its fetch queued. Answers 404 where the
- * deployment takes no notifications or the Organization is not one, and 400 for a body that is not
- * Graph's.
+ * What a post to `/platforms/teams/notifications/<organization>` answers: the platform's
+ * challenge answered as the adapter built the reply, or 202 once each notice is checked and its
+ * work queued. Answers 404 where the deployment takes no notifications or the Organization is not
+ * one, and 400 for a body that is not the platform's.
  */
 export async function receiveTeamsNotification(
   deps: ServiceDeps,
   organizationId: string,
   request: Request,
-): Promise<{ status: number; body: string }> {
+): Promise<Response> {
   const port = teamsOf(deps);
-  if (!(port && deps.defaults.platform_notifications)) return { status: 404, body: "" };
+  if (!(port && deps.defaults.platform_notifications)) return answer(404);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(organizationId))
-    return { status: 404, body: "" };
+    return answer(404);
   const system = await withSession(deps.db, { organizationId }, (tx) =>
     systemActorOf(tx, organizationId),
   );
-  if (!system) return { status: 404, body: "" };
+  if (!system) return answer(404);
   const read = await port.notifications(request).catch((error: unknown) => {
     // A notification Graph sent that could not be read is said in the log, not dropped unseen (A8).
     console.warn("A Teams notification could not be read.", cleanError(error));
     return null;
   });
-  if (!read) return { status: 400, body: "" };
-  if ("validation" in read) return { status: 200, body: read.validation };
+  if (!read) return answer(400);
+  if ("reply" in read) return read.reply;
   const caller = {
     session: { organizationId, actorId: system.id },
     actor: { id: system.id, kind: "system" as const, displayName: system.displayName },
@@ -494,10 +499,10 @@ export async function receiveTeamsNotification(
       auditSubject: { kind: "job", detail: { platform: "teams" } },
     },
     async (ctx) => {
-      for (const item of read.items.slice(0, 100)) await onNotification(ctx, item);
+      for (const notice of read.notices.slice(0, 100)) await onNotice(ctx, notice);
     },
   );
-  return { status: 202, body: "" };
+  return answer(202);
 }
 
 export const teamsJobKinds = [fetchTranscript, subscribeMeeting, renewSubscription];
