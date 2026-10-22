@@ -56,8 +56,17 @@ const parse = (data: unknown): Message | null => {
   }
 };
 
+/**
+ * Node's WebSocket, undici's, which takes `headers` in its init (undici's `WebSocketInit`) beyond
+ * the WHATWG constructor's protocols. The bearer goes there, so this adapter needs Node's
+ * WebSocket; the contract test proves the header arrives.
+ */
+type NodeWebSocket = new (url: string, init: { headers: Record<string, string> }) => WebSocket;
+
 const connect = (o: EndpointTranscriptionOptions) =>
-  new WebSocket(o.url, { headers: { Authorization: `Bearer ${o.key}` } } as never);
+  new (WebSocket as unknown as NodeWebSocket)(o.url, {
+    headers: { Authorization: `Bearer ${o.key}` },
+  });
 
 /** Asks the endpoint which model it runs, once at startup; refuses when it cannot say. */
 async function describeEndpoint(o: EndpointTranscriptionOptions): Promise<ModelName> {
