@@ -60,7 +60,7 @@ describe("ses credentials", () => {
     });
   });
 
-  it("reads again five minutes before they end, and keeps those still in force when a read fails", async () => {
+  it("reads again beside the call five minutes before they end, and waits in the last minute", async () => {
     let now = new Date("2026-10-12T12:00:00Z");
     let n = 0;
     let failing = false;
@@ -74,16 +74,37 @@ describe("ses credentials", () => {
       };
     };
     const credentials = refreshing(source, () => now);
+    const tick = () => new Promise((done) => setTimeout(done, 0));
     expect((await credentials()).accessKeyId).toBe("K1");
     now = new Date("2026-10-12T12:50:00Z");
     expect((await credentials()).accessKeyId).toBe("K1");
     now = new Date("2026-10-12T12:56:00Z");
+    expect((await credentials()).accessKeyId).toBe("K1");
+    await tick();
     expect((await credentials()).accessKeyId).toBe("K2");
-    // The role cannot be read, but K2 is in force until 13:56.
+    // The role cannot be read, but K2 serves until a minute before 13:56.
     failing = true;
     now = new Date("2026-10-12T13:52:00Z");
     expect((await credentials()).accessKeyId).toBe("K2");
-    now = new Date("2026-10-12T13:57:00Z");
+    await tick();
+    expect((await credentials()).accessKeyId).toBe("K2");
+    now = new Date("2026-10-12T13:55:30Z");
     await expect(credentials()).rejects.toThrow("away");
+  });
+
+  it("names the endpoint that could not be read, and a time limit as timeout", async () => {
+    const down = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
+    const env = { AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "/v2/credentials/abc" };
+    await expect(roleCredentials({ env, fetch: down })()).rejects.toMatchObject({
+      code: "provider_error",
+      message: "The mail service's credentials could not be read: 169.254.170.2 answered 500.",
+    });
+    const stalled = ((_: string, init: RequestInit) =>
+      new Promise((_, reject) =>
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+      )) as unknown as typeof fetch;
+    await expect(roleCredentials({ env, fetch: stalled })()).rejects.toMatchObject({
+      code: "timeout",
+    });
   });
 });
