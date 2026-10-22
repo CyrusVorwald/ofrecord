@@ -1,6 +1,6 @@
 {
   "date": "2026-10-22",
-  "reason": "@anthropic-ai/sdk for the claude adapter (ADR 0007 reason 3, ADR 0009 section 1; owner-approved 2026-10-21; its DECISIONS.md entry waits on the held file)",
+  "reason": "Names only: versions are pnpm-lock.yaml's and pnpm audit's, so a patch release needs no baseline change (tools A-12). Last change: @anthropic-ai/sdk for the claude adapter (ADR 0007 reason 3, ADR 0009 section 1; owner-approved 2026-10-21; its DECISIONS.md entry waits on the held file)",
   "apps": {
     "@ofrecord/api": [
       "@anthropic-ai/sdk",
