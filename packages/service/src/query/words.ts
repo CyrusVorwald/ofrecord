@@ -14,6 +14,7 @@ import {
   timelinessWords,
 } from "@ofrecord/schemas/query";
 import { conditionWords, type QueryWhen } from "@ofrecord/schemas/query-check";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { actorNames } from "../members.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
@@ -35,8 +36,6 @@ const stateWords: Record<string, string> = {
   closed: "Closed",
   rejected: "Rejected",
 };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Named = "process" | "person" | "record" | "part" | "policy_version";
 const parts = ["stage", "open_requirement", "milestone", "requirement"];
@@ -115,7 +114,7 @@ async function namesFor(
     ctx.tx,
     sql`SELECT v.id::text, p.name || ', version ' || v.version_number AS name
           FROM policy_versions v JOIN policies p ON p.id = v.policy_id
-         WHERE v.id = ANY(${uuidArray([...ids.policy_version].filter((v) => UUID.test(v)))})`,
+         WHERE v.id = ANY(${uuidArray([...ids.policy_version].filter(isRowId))})`,
   );
   for (const v of versions) names.set(v.id, v.name);
   for (const a of catalog.attributes) for (const o of optionsOf(a.config)) names.set(o.id, o.label);

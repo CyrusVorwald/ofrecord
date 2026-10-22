@@ -17,6 +17,7 @@ import {
   resolveRelative,
   valuelessOperators,
 } from "./query.ts";
+import { isRowId } from "./uuid.ts";
 import { isDayText, isInstantText } from "./wall-time.ts";
 
 /**
@@ -41,8 +42,6 @@ export interface QueryScope {
   fieldOf(subject: QuerySubject, key: string): QueryField | undefined | "ambiguous" | "defer";
   asOf: boolean;
 }
-
-const ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const isDate = (v: unknown) => typeof v === "string" && (isRelative(v) || isDayText(v));
 const isInstant = (v: unknown) => typeof v === "string" && (isRelative(v) || isInstantText(v));
@@ -120,8 +119,8 @@ function listProblem(field: QueryField, said: string, value: QueryValue) {
     return `${said} needs a list of 1 to ${QUERY_LIMITS.values} values.`;
   const fits = (v: unknown) => {
     if (typeof v !== "string" || v.length === 0 || v.length > QUERY_LIMITS.text) return false;
-    if (field.kind === "person") return v === "me" || ROW_ID.test(v);
-    if (field.kind === "reference") return ROW_ID.test(v);
+    if (field.kind === "person") return v === "me" || isRowId(v);
+    if (field.kind === "reference") return isRowId(v);
     return true;
   };
   const bad = list.find((v) => !fits(v));

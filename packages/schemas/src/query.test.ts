@@ -108,6 +108,15 @@ describe("the case query refuses an illegal filter with a sentence", () => {
     );
   });
 
+  it("refuses a reference that holds an id with text around it", () => {
+    const id = "0192f0a0-0000-7000-8000-000000000001";
+    const record = (value: string): Filter => ({ field: "record", op: "any_of", value: [value] });
+    expect(refusal(record(id))).toBeUndefined();
+    expect(refusal(record(id.toUpperCase()))).toBeUndefined();
+    expect(refusal(record(`x${id}`))).toMatch(/needs/);
+    expect(refusal(record(`${id}x`))).toMatch(/needs/);
+  });
+
   it("checks a Requirement's case filter as a case filter", () => {
     const filter: Filter = {
       field: "case",

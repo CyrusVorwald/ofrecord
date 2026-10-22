@@ -1,6 +1,7 @@
 import MarkdownIt, { type Token } from "markdown-it";
 import { MENTION_SCHEME } from "./comment-text.ts";
 import { parseCiteLink } from "./page-text.ts";
+import { UUID } from "./uuid.ts";
 
 /**
  * The one markdown configuration a comment is read by (docs/api-surface.md, Collaboration): the
@@ -26,10 +27,7 @@ export const commentMarkdown = new MarkdownIt("zero", { linkify: true }).enable(
 ]);
 commentMarkdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 
-const MENTION = new RegExp(
-  `^${MENTION_SCHEME}:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`,
-  "i",
-);
+const MENTION = new RegExp(`^${MENTION_SCHEME}:(${UUID})$`, "i");
 export const isCommentLink = (url: string) => /^(https?|mailto):/i.test(url);
 commentMarkdown.validateLink = (url) =>
   isCommentLink(url) || MENTION.test(url) || parseCiteLink(url) !== null;

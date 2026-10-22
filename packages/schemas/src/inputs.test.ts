@@ -3,7 +3,6 @@ import {
   clientId,
   instant,
   isoDate,
-  isRowId,
   named,
   optionalInstant,
   queryBoolean,
@@ -120,11 +119,6 @@ describe("a boolean in a query string", () => {
 
 describe("an id", () => {
   const v7 = "0190f5a4-7c1e-7d3a-9b2f-1a2b3c4d5e6f";
-
-  it("is a row's id only when it is a UUID", () => {
-    expect(isRowId(v7)).toBe(true);
-    expect(isRowId("budget")).toBe(false);
-  });
 
   it("says in plain words when it is not an id, and reads one in lower case", () => {
     for (const value of ["not-an-id", undefined, null]) {
