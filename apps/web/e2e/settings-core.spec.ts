@@ -58,7 +58,7 @@ test("a delegation planned ahead waits, and one in force today sets the reader a
     const delegate = async (starts: string | undefined, until: string) => {
       await page.goto("/settings/delegations");
       return delegateApprovals(page, {
-        projectName,
+        projectNames: [projectName],
         ...(starts ? { starts } : {}),
         until,
         reason: "Leave",
@@ -84,5 +84,51 @@ test("a delegation planned ahead waits, and one in force today sets the reader a
     if (ahead)
       await api(admin.ctx).post(`/api/v1/projects/${project.id}/delegations/${ahead}/revoke`, {});
     await cleanUp(admin.ctx, undefined, project.slug);
+  }
+});
+
+/**
+ * Wave 7, SA-6 (review S9): a leave across two projects, planned from tomorrow, is one row naming
+ * both, waiting to start; revoking it ends both, and Undo makes them again together.
+ */
+test("a leave across two projects is one row, and revoking it ends both", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  const run = marker();
+  const admin = await person("admin");
+  const names = [`Leave A ${run}`, `Leave B ${run}`];
+  const projects = [];
+  for (const name of names) projects.push(await projectWithTemplate(admin.ctx, name));
+  let group: string | undefined;
+  try {
+    for (const p of projects) {
+      await grantRole(admin.ctx, "requester@example.com", "Approver", p.id);
+      await grantRole(admin.ctx, "reviewer@example.com", "Finance", p.id);
+    }
+    await signedIn("requester");
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    await page.goto("/settings/delegations");
+    group = await delegateApprovals(page, { projectNames: names, starts: day(2), until: day(6) });
+    const row = page.locator(`#delegation-${group}-row`);
+    await expect(row).toContainText(/from \d{1,2} \w+ \d{4} until/);
+    await expect(row).toContainText(names[0] as string);
+    await expect(row).toContainText(names[1] as string);
+    const listed = async () =>
+      (
+        await api(admin.ctx).get<{ items: { group_id: string | null; standing: string }[] }>(
+          "/api/v1/delegations?limit=200",
+        )
+      ).items
+        .filter((d) => d.group_id === group)
+        .map((d) => d.standing);
+    expect(await listed()).toEqual(["scheduled", "scheduled"]);
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: /^Revoke your delegation/ }).click();
+    await expect.poll(listed).toEqual(["revoked", "revoked"]);
+  } finally {
+    for (const p of projects) await cleanUp(admin.ctx, undefined, p.slug);
   }
 });

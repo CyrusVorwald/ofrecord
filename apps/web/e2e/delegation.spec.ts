@@ -57,7 +57,7 @@ test("an approver delegates approvals in settings, and the delegate decides for 
         .click();
       await expect(page).toHaveURL(/\/settings\/delegations$/);
       const ends = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-      delegationId = await delegateApprovals(page, { projectName, until: ends });
+      delegationId = await delegateApprovals(page, { projectNames: [projectName], until: ends });
       const row = page.locator(`#delegation-${delegationId}-row`);
       await expect(row).toBeFocused();
       await expect(row).toContainText(

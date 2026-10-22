@@ -126,8 +126,11 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await grant.getByRole("button", { name: "Grant" }).click();
     await expect(row).toContainText("Approver in Purchasing");
 
-    // Revoke is made at once and said in a toast whose Undo grants it again (SA-1).
+    // Revoke opens with an optional reason, is made at once, and is said in a toast whose Undo
+    // grants it again and puts focus back on the row (SA-1).
     await choose("Revoke Approver in Purchasing");
+    await row.getByRole("textbox", { name: "Reason (optional)" }).fill("Covered by Rowan");
+    await row.getByRole("button", { name: "Revoke Approver in Purchasing" }).click();
     const toast = page
       .getByRole("region", { name: "Notifications" })
       .getByText("Revoked Approver in Purchasing from Ines Invitee");
@@ -136,6 +139,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await expect(row).toContainText("Requester in Purchasing");
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(row).toContainText("Approver in Purchasing");
+    await expect(row.locator("> *").first()).toBeFocused();
 
     await choose("Cancel invitation");
     await row.getByRole("button", { name: "Cancel invitation" }).click();

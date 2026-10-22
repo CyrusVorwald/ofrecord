@@ -3,23 +3,31 @@ import { expect } from "./fixtures.ts";
 
 /**
  * Delegates approvals to Rowan Reviewer in Settings, Delegations, where the page is open: in
- * `projectName` where the form asks, from `starts` when given, through `until`, with `reason`;
- * answers the delegation's id once the server made it.
+ * `projectNames` alone where the form lists the reader's projects, from `starts` when given,
+ * through `until`, with `reason`; answers the delegation's id, or its group's for several, once
+ * the server made it.
  */
 export async function delegateApprovals(
   page: Page,
   {
-    projectName,
+    projectNames,
     starts,
     until,
     reason,
-  }: { projectName: string; starts?: string; until: string; reason?: string },
+  }: { projectNames: string[]; starts?: string; until: string; reason?: string },
 ): Promise<string> {
   await page.getByRole("button", { name: "Delegate", expanded: false }).click();
   const form = page.getByRole("form", { name: "Delegate decisions" });
-  const projects = form.getByRole("combobox", { name: "Project" });
-  if (await projects.count()) await projects.selectOption({ label: projectName });
   await form.getByRole("combobox", { name: "To" }).selectOption({ label: "Rowan Reviewer" });
+  const projects = form.getByRole("group", { name: "Projects" });
+  if (await projects.count())
+    for (const box of await projects.getByRole("checkbox").all()) {
+      // The project's name leads its field's text; why a delegate cannot act there follows it.
+      const label = await box.evaluate((el) => el.closest("[data-slot=field]")?.textContent ?? "");
+      const wanted = projectNames.some((p) => label.startsWith(p));
+      if (wanted) await box.check();
+      else if ((await box.getAttribute("aria-disabled")) !== "true") await box.uncheck();
+    }
   await form.getByRole("checkbox", { name: "Approvals" }).check();
   if (starts) await form.getByLabel("Starting").fill(starts);
   await form.getByLabel("Until").fill(until);
@@ -31,5 +39,6 @@ export async function delegateApprovals(
     form.getByRole("button", { name: "Delegate" }).click(),
   ]);
   expect(answer.status()).toBe(201);
-  return ((await answer.json()) as { id: string }).id;
+  const made = (await answer.json()) as { id?: string; items?: { group_id: string | null }[] };
+  return made.id ?? made.items?.[0]?.group_id ?? "";
 }
