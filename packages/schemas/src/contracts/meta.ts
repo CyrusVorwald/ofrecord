@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { contract } from "../registry.ts";
 
 const apiVersion = z.string().meta({ description: "An API version: the date of its release." });
@@ -58,6 +59,11 @@ const MetaOutput = z
        * in every deployment unless its profile turns them on (wave 6, slice C).
        */
       native_meetings: z.boolean(),
+      /**
+       * Where a person adds the deployment's own Teams app in Teams, its deep link in the profile's
+       * Teams cloud (wave 7, SA-5); null where approval cards are not drawn in Teams.
+       */
+      teams_app_url: since(z.string().nullable(), "2026-10-21"),
     }),
     toolsets: z.array(z.object({ name: z.string(), operations: z.array(z.string()) })),
   })

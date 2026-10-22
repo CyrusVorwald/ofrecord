@@ -277,6 +277,8 @@ export const atOnceNoticeKinds = [
   "meeting_invited",
   /** An open requirement no one is able to act on, told to who manages assignments (wave 7). */
   "no_one_able",
+  /** An export the person asked for is ready to download (wave 7, SET-X6). */
+  "export_ready",
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**

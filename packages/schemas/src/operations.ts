@@ -207,6 +207,12 @@ export const operations = {
     confirmation: "Change how this project watches single audits.",
     sensitive: true,
   },
+  "get-sign-in-settings": {
+    method: "GET",
+    path: "/sign-in-settings",
+    pathFields: [],
+    permissions: ["org.manage"],
+  },
   "get-meta": {
     method: "GET",
     path: "/meta",
@@ -1078,6 +1084,14 @@ export const operations = {
     pathFields: [],
     permissions: ["org.audit.read"],
   },
+  "export-audit-log": {
+    method: "POST",
+    path: "/audit-events/export",
+    pathFields: [],
+    permissions: ["org.audit.read"],
+    confirmation: "Export the audit log as CSV.",
+    sensitive: true,
+  },
   "generate-audit-package": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/audit-packages",
@@ -1107,6 +1121,33 @@ export const operations = {
     path: "/projects/{project_id}/cases/{case_id}/opens",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
+  },
+  "export-organization": {
+    method: "POST",
+    path: "/exports/organization",
+    pathFields: [],
+    permissions: ["org.manage", "org.audit.read"],
+    confirmation:
+      "Export everything the organization holds. It is built in the background, you are emailed a link, and the export is recorded.",
+    sensitive: true,
+  },
+  "list-exports": {
+    method: "GET",
+    path: "/exports",
+    pathFields: [],
+    permissions: ["org.audit.read"],
+  },
+  "get-export": {
+    method: "GET",
+    path: "/exports/{export_id}",
+    pathFields: ["export_id"],
+    permissions: ["org.audit.read"],
+  },
+  "download-export": {
+    method: "POST",
+    path: "/exports/{export_id}/download",
+    pathFields: ["export_id"],
+    permissions: ["org.audit.read"],
   },
   "run-checks": {
     method: "POST",

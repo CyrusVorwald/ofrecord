@@ -12,7 +12,7 @@ import {
 import { activityOf, fromTeams, inboundOf, serviceUrlOf } from "./activity.ts";
 import { adaptiveCard, CARD_TYPE, messageOf } from "./cards.ts";
 import type { TeamsCloud } from "./cloud.ts";
-import { tabSignIn } from "./tab.ts";
+import { appLink, tabSignIn } from "./tab.ts";
 import { appToken } from "./token.ts";
 import { sameServiceUrl, verifier } from "./verify.ts";
 
@@ -187,6 +187,7 @@ export function teamsChat(options: TeamsOptions): ChatPort {
   return {
     platform: "teams",
     inbound: true,
+    appUrl: appLink(cloud, appId),
     ...(options.publicUrl ? { tab: tabSignIn({ ...options, publicUrl: options.publicUrl }) } : {}),
 
     async receive({ headers, body }) {

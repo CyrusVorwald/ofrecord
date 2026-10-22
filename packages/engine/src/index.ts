@@ -20,6 +20,7 @@ import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
 export { attributeUses } from "./attribute-references.ts";
+export { type AuditTextNames, auditText } from "./audit-text.ts";
 export * from "./brief.ts";
 export { usFederalHolidays, type WorkingCalendar } from "./calendar.ts";
 export { evaluateGate, type GateInput, type Matched as GateMatch } from "./capture-gate.ts";
