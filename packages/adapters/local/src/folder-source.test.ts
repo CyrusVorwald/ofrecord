@@ -156,7 +156,10 @@ describe("local folder source", () => {
     const source = localFolderSource({ root, maxBytes: MAX_BYTES });
     await expect(
       source.fetch({ account: "local", itemId: "quote.pdf", version: "v" }),
-    ).rejects.toSatisfy((e) => isPortError(e, "invalid_item"));
+    ).rejects.toMatchObject({
+      code: "invalid_item",
+      message: "That file is larger than 64 MB, the most an upload may be.",
+    });
   });
 
   it("returns the bytes of the version it checked, though the file changes before they are read", async () => {
