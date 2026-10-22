@@ -30,7 +30,7 @@ Four small changes stood on their own and are done: the ISO 4217 minor-unit tabl
 
 Two follow-ups to package 10 (a read-only diagram and `simulate-process`), one to package 11 (a preview of what a record change does to each case), and package 11's web gaps wait outside Phase 1, each on the [backlog](backlog.md) with what brings it forward.
 
-Mutation (Stryker): since 2026-10-10 a hand tool on the engine alone, out of CI, with the engine's `thresholds.break` at 90 and no run on the schemas (DECISIONS.md); the engine scored 94.96 on 2026-10-12 (consolidation pass E). Its survivors left are defaults no reader sees (an empty evaluation's arrays, the history entry's empty lists), optional chains on values the definition guarantees, and equivalent mutants in graph walks and sorts.
+Mutation testing: none since 2026-10-21 (owner); tests are judged by reading and by the normal suite. From 2026-10-10 it was a hand tool on the engine alone (DECISIONS.md).
 
 3 and 4 may run alongside 2. 9 to 11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 

@@ -12,6 +12,4 @@ test-results/
 .env
 .env.*
 !.env.example
-.stryker-tmp/
-packages/*/reports/
 .quality-scores/
