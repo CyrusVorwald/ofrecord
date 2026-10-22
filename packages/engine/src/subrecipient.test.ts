@@ -212,7 +212,7 @@ describe("subaward monitoring", () => {
   });
 
   it("withhold payments blocks closed out until the finance director verifies the corrective action, and terminate still closes out", () => {
-    const review = (outcome: string, more: object = {}) =>
+    const review = (outcome: string, more: Parameters<typeof decide>[2] = {}) =>
       chain(awarded().state, [
         [{ command: "add-requirement", requirementId: "enforcement", reason: "Match." }, ada],
         [decide("enforcement", outcome, more), ada],

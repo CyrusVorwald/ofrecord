@@ -101,16 +101,16 @@ export const setFact: Handler<Input<"set-fact">> = {
   },
 };
 
-/**
- * Recorded only when a Record Attribute change alters applicability, affects a Decision, or moves a
- * deadline or an opening day (docs/case-model.md), or a Requirement opens (2).
- */
 /** The state counting its deadlines in `calendar`, or with null in UTC, every day. */
 function onCalendar(state: CaseState, calendar: WorkingCalendar | null): CaseState {
   const { calendar: _, ...rest } = state;
   return calendar ? { ...rest, calendar } : rest;
 }
 
+/**
+ * Recorded only when a Record Attribute change alters applicability, affects a Decision, or moves a
+ * deadline or an opening day (docs/case-model.md), or a Requirement opens (2).
+ */
 export const reevaluate: Handler<Input<"reevaluate">> = {
   check() {
     return null;

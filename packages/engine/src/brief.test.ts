@@ -1,12 +1,6 @@
 import type { PageDoc, ReferenceAttrs } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import {
-  type BriefSection,
-  basisKey,
-  briefDoc,
-  NOTHING_RECORDED,
-  readBrief,
-} from "./brief.ts";
+import { type BriefSection, basisKey, briefDoc, NOTHING_RECORDED, readBrief } from "./brief.ts";
 
 /** The case brief's pure rules (ADR 0018, section 4; DECISIONS.md, the case brief). */
 const sections: BriefSection[] = [

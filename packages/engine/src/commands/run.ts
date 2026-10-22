@@ -514,7 +514,6 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     // Its starter submits it (docs/process-definition.md, `distinctFromSubmitter`): the Member an
     // App filed it for, else the Actor starting it, as a reload reads it.
     submitterId: requestedFor ?? actor.id,
-    ...(input.calendar ? { calendar: input.calendar } : {}),
   };
   // A Case whose final Milestone needs nothing at all ends as it starts; the end is recorded here.
   const started = settle(

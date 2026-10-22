@@ -22,11 +22,11 @@ export const refusals = {
     ),
   checkStale: () => refusal("check-stale", "This changed after it was checked. Check it again."),
   /** The single audit watch starting cases of a Process past whose intake Checks only a person submits (2). */
-  intakeCheckRequired: (): Refusal => ({
-    code: "intake-check-required",
-    message:
+  intakeCheckRequired: () =>
+    refusal(
+      "intake-check-required",
       "Only a person can start a case of this process, since its intake form has a check set to require.",
-  }),
+    ),
   ended: (state: string, at: Date) =>
     refusal("case-ended", `This case ended on ${formatDate(at)} as ${state}.`),
   notEnded: () => refusal("not-ended", "This case has not ended, so it cannot be reopened."),
