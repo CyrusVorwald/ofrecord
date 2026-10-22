@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { eventsForCase, teamsJoinLink } from "@ofrecord/engine";
 import {
   CALENDAR_DAYS_AHEAD,
@@ -23,6 +22,7 @@ import {
 } from "../connections/grants.ts";
 import { organizationTenant } from "../context/access.ts";
 import { refused } from "../errors.ts";
+import { sha256Hex } from "../hash.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -175,8 +175,6 @@ async function readConnection(ctx: Ctx, c: ConnectionRow, from: Date, to: Date):
   }
 }
 
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-
 /** The case's number, its Record's name, and its linked Teams meetings by their join link's hash. */
 async function caseNames(ctx: Ctx, input: { project_id: string; case_id: string }) {
   const found = await caseIn(ctx.tx, input);
@@ -209,7 +207,7 @@ const listCalendarEvents = implement(contracts.listCalendarEvents, {
         ? r.events.map((e) => {
             const link = e.joinUrl ? teamsJoinLink(e.joinUrl) : null;
             const canonical = link && "joinUrl" in link ? link.joinUrl : null;
-            const meetingId = canonical ? (byHash.get(sha256(canonical)) ?? null) : null;
+            const meetingId = canonical ? (byHash.get(sha256Hex(canonical)) ?? null) : null;
             return { ...e, provider: r.provider, canonical, meetingId };
           })
         : [],

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
   platformStateAfter,
@@ -18,6 +18,7 @@ import { z } from "zod";
 import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { cleanError } from "../errors.ts";
+import { sameBytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
@@ -65,8 +66,6 @@ const refOf = (m: PlatformMeetingJson): PlatformMeetingRef => ({
   organizerId: m.organizer_id,
   meetingId: m.online_meeting_id,
 });
-
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** The Teams adapter, or null where the profile reads no Teams. */
 const teamsOf = (ctx: { ports: Ctx["ports"] }): MeetingPlatformPort | null =>
@@ -234,7 +233,7 @@ async function keepSummary(ctx: Ctx, m: TeamsMeetingRow, summary: PlatformSummar
     sql`INSERT INTO platform_summaries (id, organization_id, project_id, meeting_id, platform, product,
           source_id, content, content_hash, fetched_at, created_by_actor_id)
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${m.project_id}, ${m.id}, 'teams', ${product},
-          ${summary.id}, ${jsonb(content)}, ${sha256(JSON.stringify(content))}, ${ctx.now}, ${ctx.actor.id})
+          ${summary.id}, ${jsonb(content)}, ${sha256Hex(JSON.stringify(content))}, ${ctx.now}, ${ctx.actor.id})
         ON CONFLICT (meeting_id, source_id, content_hash) DO NOTHING`,
   );
 }
@@ -324,7 +323,7 @@ const subscribeMeeting = defineJobKind({
         sql`INSERT INTO platform_subscriptions (id, organization_id, project_id, platform, meeting_id,
               subscription_id, resource, expires_at, client_state_hash, created_by_actor_id)
             VALUES (${id}, ${ctx.session.organizationId}, ${m.project_id}, 'teams', ${m.id}, ${made.id},
-              ${refOf(m.platform_meeting).meetingId}, ${made.expiresAt}, ${sha256(secret)}, ${ctx.actor.id})`,
+              ${refOf(m.platform_meeting).meetingId}, ${made.expiresAt}, ${sha256Hex(secret)}, ${ctx.actor.id})`,
       );
       const at = renewalDue(made.expiresAt, ctx.now);
       await renewSubscription.enqueue(
@@ -414,9 +413,7 @@ const renewSubscription = defineJobKind({
 /** Whether `given` is the secret whose hash is `hash`, compared in constant time. */
 function secretMatches(given: string | null, hash: string): boolean {
   if (!given) return false;
-  const a = Buffer.from(sha256(given), "hex");
-  const b = Buffer.from(hash, "hex");
-  return a.length === b.length && timingSafeEqual(a, b);
+  return sameBytes(Buffer.from(sha256Hex(given), "hex"), Buffer.from(hash, "hex"));
 }
 
 /** One event, as the System of the Organization its address names: what it asks done. */

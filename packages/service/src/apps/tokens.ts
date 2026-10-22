@@ -1,10 +1,11 @@
-import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
+import { createPublicKey, verify } from "node:crypto";
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { databaseCode } from "../errors.ts";
+import { sameBytes } from "../hash.ts";
 import { windowLimiter } from "../limiter.ts";
 import type { ActingActor, AppCaller } from "../registry/definition.ts";
 import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
@@ -67,11 +68,7 @@ const refuse = (error: Refusal["error"], description: string): Refusal => ({
   description,
 });
 
-const sameHash = (a: string, b: string) => {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
+const sameHash = (a: string, b: string) => sameBytes(Buffer.from(a), Buffer.from(b));
 
 const decodeJson = (part: string): Record<string, unknown> | null => {
   try {
