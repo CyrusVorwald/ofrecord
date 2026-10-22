@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./limits.ts";
 import { MAX_SLUG_LENGTH } from "./slug.ts";
-import { fromYearOne, heldOffset } from "./wall-time.ts";
+import { fromYearOne, heldOffset, isInstantText } from "./wall-time.ts";
 
 /** Input fragments the operations share, spelled once. */
 
@@ -77,7 +77,8 @@ export const instantOf = (error: string) =>
   z.iso
     .datetime({ offset: true, error })
     .refine(fromYearOne, "Enter a date from year 1.")
-    .refine(heldOffset, "Enter a time zone offset of at most 15:59 from UTC.");
+    .refine(heldOffset, "Enter a time zone offset of at most 15:59 from UTC.")
+    .refine(isInstantText, { error });
 
 /** An instant, as `instantOf` reads one. */
 export const instant = instantOf("Enter a date and time.");

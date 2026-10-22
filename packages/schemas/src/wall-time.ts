@@ -2,8 +2,11 @@
 // the contracts read one rule: the engine's working calendar, the Delegate form's days at local
 // midnight (wave 7, SA-6), the case query's days, and which days and instants Postgres holds.
 
+const DAY_MS = 86_400_000;
+
 const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+const INSTANT =
+  /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}:[0-5]\d)$/;
 
 /**
  * Whether a day or an instant falls in a year Postgres holds: from year 1, since ISO 8601's year 0
@@ -28,7 +31,12 @@ export const heldOffset = (s: string): boolean => {
 export const isDayText = (v: string): boolean =>
   ISO_DATE.test(v) && fromYearOne(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
-/** An RFC 3339 instant with its offset that Postgres holds as a timestamptz: its day exists too. */
+/**
+ * An RFC 3339 instant with its offset that Postgres holds as a timestamptz: hours 00 to 23, any
+ * fraction, a day that exists. The one rule for an instant: the case query checks with it, and
+ * `instantOf` refines with it. The case query still takes a time without its seconds, which RFC
+ * 3339 and `instantOf` refuse, until its pinned table (query-tables.test.ts) is free to change.
+ */
 export const isInstantText = (v: string): boolean =>
   INSTANT.test(v) && isDayText(v.slice(0, 10)) && heldOffset(v) && !Number.isNaN(Date.parse(v));
 
@@ -67,17 +75,19 @@ export function wallTime(instant: Date, timeZone: string): number {
 }
 
 /**
- * The instant `day` shows `hour` o'clock in `timeZone`. A wall time a clock change skips is the
- * instant just after it, when the new offset begins, as Temporal's "compatible" rule reads it (in
- * Santiago and Havana the spring change skips midnight itself); one it repeats is the first.
+ * The instant `day` shows `hour` o'clock in `timeZone`. A wall time a clock change repeats is the
+ * first; one it skips is read under the offset before the change, as Temporal's "compatible" rule
+ * reads it, so a skipped midnight (Santiago, Havana, Cairo, Beirut) is the new offset's first
+ * instant.
  */
 export function localTime(day: Date, hour: number, timeZone: string): Date {
   const wall = day.getTime() + hour * 3_600_000;
-  // The instant `wall` names under the offset in force then, read once at the wall time taken as
-  // UTC and once again at the instant that gives.
-  const first = wall - (wallTime(new Date(wall), timeZone) - wall);
-  const offset = wallTime(new Date(first), timeZone) - first;
-  const found = new Date(wall - offset);
-  // In a gap neither offset shows the wall time; the second reading is the new offset's first instant.
-  return wallTime(found, timeZone) === wall ? found : new Date(first);
+  // The offsets in force a day either side, which a wall time names at most two instants by.
+  const candidates = [
+    ...new Set([wall - DAY_MS, wall + DAY_MS].map((t) => wallTime(new Date(t), timeZone) - t)),
+  ].map((offset) => wall - offset);
+  const shown = candidates.filter((t) => wallTime(new Date(t), timeZone) === wall);
+  // Shown twice, a change repeats it: the first. Shown never, a change skips it: read under the
+  // offset before the change, the later instant, which is the new offset's first.
+  return new Date(shown.length > 0 ? Math.min(...shown) : Math.max(...candidates));
 }
