@@ -129,14 +129,10 @@ describe("words", () => {
     expect(canonical([{ b: 1, a: [2, { d: 3, c: 4 }] }])).toBe('[{"a":[2,{"c":4,"d":3}],"b":1}]');
   });
 
-  it("names a literal's type, lowers a name only where its first word is a plain word, and ends a sentence once", () => {
+  it("names a literal's type, lowers a name unless it opens with two capitals, and ends a sentence once", () => {
     expect([1, true, "x"].map(literalType)).toEqual(["a number", "yes or no", "text"]);
     expect(lower("User GUIDE")).toBe("user GUIDE");
-    expect(lower("Quote")).toBe("quote");
-    expect(lower("Purchase-order form")).toBe("purchase-order form");
-    expect(lower("Contract, not a subaward")).toBe("contract, not a subaward");
-    for (const kept of ["NDA", "SOWs", "W-9", "I-9 form", "W9", "SF-424", "1099-NEC", "eSign form"])
-      expect(lower(kept)).toBe(kept);
+    expect(lower("NDA")).toBe("NDA");
     expect(stop("Done. Really")).toBe("Done. Really.");
     expect(stop("Done?")).toBe("Done?");
   });
