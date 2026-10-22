@@ -219,6 +219,24 @@ const notices: Record<string, NoticeContent> = {
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
   invited: invitation(),
   checks_ceiling_raised: ceiling(),
+  export_ready: {
+    kind: "export_ready",
+    ...addressed,
+    what: "organization",
+    until: new Date("2026-10-28T21:00:00Z"),
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fsettings%2Fexports",
+    },
+  },
+  "export_ready-audit-log": {
+    kind: "export_ready",
+    ...addressed,
+    what: "audit_log",
+    until: new Date("2026-10-28T21:00:00Z"),
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fsettings%2Fexports",
+    },
+  },
   "checks_ceiling_raised-from-off": ceiling({ from: "off", to: "advise" }),
   mentioned: comment("mentioned", [
     "@Ada Approver can you check the quote (https://example.com/q) before Friday?",
@@ -311,6 +329,7 @@ const htmlShapes = new Set([
   "job_failed-without-case",
   "invited",
   "checks_ceiling_raised",
+  "export_ready",
   "mentioned",
   "decided",
   "meeting_invited",
@@ -347,7 +366,8 @@ describe("notice templates", () => {
       const about =
         content.kind === "invited" ||
         content.kind === "checks_ceiling_raised" ||
-        content.kind === "digest"
+        content.kind === "digest" ||
+        content.kind === "export_ready"
           ? undefined
           : content.case;
       const onCaseFacts = about && "facts" in about ? (about as NoticeCase).facts : [];

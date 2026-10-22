@@ -146,6 +146,16 @@ export const auditKinds = [
   "legal_hold.protection_ended",
   "legal_hold.exported",
   "retention.disposed",
+  /** A reader opened the audit log, once in ten minutes, with the filters of that read (wave 7, SA-3). */
+  "audit_log.read",
+  /** The audit log asked for as CSV, with the filters and how many events, before it is built. */
+  "audit_log.exported",
+  /** The whole organization asked for as a ZIP, before anything is read (wave 7, SET-X6). */
+  "organization.exported",
+  /** An export built, with its file's SHA-256, size, and counts; downloaded; its file removed at expiry. */
+  "export.ready",
+  "export.downloaded",
+  "export.expired",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];
@@ -157,14 +167,28 @@ export interface AuditEntry {
   channel: string;
   subjectKind?: string;
   subjectId?: string;
+  /**
+   * The person the act was done to (wave 7, SA-3), by their Actor, or by their Member row, which
+   * the insert reads; equal to `actorId` when someone acted on their own item.
+   */
+  affected?: { actorId: string } | { memberId: string } | { caseStarterOf: string };
   detail?: Record<string, unknown>;
+}
+
+/** The affected Actor as the insert reads it. */
+function affectedOf(entry: AuditEntry) {
+  const a = entry.affected;
+  if (!a) return sql`NULL::uuid`;
+  if ("actorId" in a) return sql`${a.actorId}::uuid`;
+  if ("memberId" in a) return sql`(SELECT actor_id FROM members WHERE id = ${a.memberId})`;
+  return sql`(SELECT created_by_actor_id FROM cases WHERE id = ${a.caseStarterOf})`;
 }
 
 export async function audit(tx: Tx, scope: Scope, entry: AuditEntry): Promise<string> {
   const id = uuidv7();
   await tx.execute(
-    sql`INSERT INTO audit_events (id, organization_id, kind, actor_id, channel, subject_kind, subject_id, detail, occurred_at, created_by_actor_id)
-        VALUES (${id}, ${scope.organizationId}, ${entry.kind}, ${entry.actorId}, ${entry.channel}, ${entry.subjectKind ?? null}, ${entry.subjectId ?? null}, ${jsonb(entry.detail ?? {})}, ${scope.now}, ${scope.actorId})`,
+    sql`INSERT INTO audit_events (id, organization_id, kind, actor_id, channel, subject_kind, subject_id, affected_actor_id, detail, occurred_at, created_by_actor_id)
+        VALUES (${id}, ${scope.organizationId}, ${entry.kind}, ${entry.actorId}, ${entry.channel}, ${entry.subjectKind ?? null}, ${entry.subjectId ?? null}, ${affectedOf(entry)}, ${jsonb(entry.detail ?? {})}, ${scope.now}, ${scope.actorId})`,
   );
   return id;
 }

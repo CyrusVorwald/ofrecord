@@ -86,8 +86,14 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     ).toEqual(
       [
         "delegate-across-projects",
+        "download-export",
+        "export-audit-log",
         "export-members",
+        "export-organization",
+        "get-export",
+        "get-sign-in-settings",
         "get-start-checklist",
+        "list-exports",
         "list-hold-choices",
         "list-inbox-standings",
         "list-organization-processes",
@@ -103,6 +109,8 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       ].map((name) => ({ name, since: "2026-10-21", deprecation: null })),
     );
     expect(typeof meta.features.model_decisions).toBe("boolean");
+    // The harness draws no cards in Teams, so there is no app to add (wave 7, SA-5).
+    expect(meta.features).toMatchObject({ teams_app_url: null });
     // One MCP toolset per registry group, each naming its operations.
     expect(meta.toolsets).toContainEqual({
       name: "cases",

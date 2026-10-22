@@ -3,7 +3,7 @@ import type { Issue, MemberRow, ProjectRow, RoleGrantRow } from "@ofrecord/schem
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { type AuditKind, audit } from "../audit/log.ts";
+import { type AuditEntry, type AuditKind, audit } from "../audit/log.ts";
 import { revokeIdentitiesOf } from "../chat/identities.ts";
 import { endConnectionsOf } from "../connections/grants.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
@@ -122,6 +122,7 @@ export async function record(
   subjectKind: AdministrationSubject,
   subjectId: string,
   detail: Record<string, unknown>,
+  affected?: AuditEntry["affected"],
 ) {
   const scope = scopeOf(ctx);
   const entry = await audit(ctx.tx, scope, {
@@ -131,6 +132,7 @@ export async function record(
     subjectKind,
     subjectId,
     detail,
+    ...(affected ? { affected } : {}),
   });
   const event = await eventOf(ctx.tx, subjectKind, subjectId, detail);
   ctx.emit([{ type: `${subjectKind}.changed`, subjectId, ...event }]);
@@ -310,11 +312,14 @@ const inviteMember = implement(contracts.inviteMember, {
       sql`SELECT email FROM members WHERE id = ${memberId}`,
       "member",
     );
-    const invitation = await record(ctx, "member.invited", "member", memberId, {
-      email,
-      returning: existing?.status === "removed",
-      grants: input.grants,
-    });
+    const invitation = await record(
+      ctx,
+      "member.invited",
+      "member",
+      memberId,
+      { email, returning: existing?.status === "removed", grants: input.grants },
+      { memberId },
+    );
     const member = await memberRow(ctx, memberId);
     await createNotice(ctx.tx, scope, {
       kind: "invited",
@@ -373,12 +378,19 @@ const removeMember = implement(contracts.removeMember, {
     // A Member change reaches every Project: a `members` policy may name them anywhere.
     if (before.status === "active")
       await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: null }]);
-    await record(ctx, "member.removed", "member", input.member_id, {
-      revoked_grant_ids: revoked.map((g) => g.id),
-      ...(chat ? { revoked_chat_identities: chat } : {}),
-      ...(webhooks.length ? { webhooks_turned_off: webhooks.length } : {}),
-      ...(grants ? { account_connections_ended: grants } : {}),
-    });
+    await record(
+      ctx,
+      "member.removed",
+      "member",
+      input.member_id,
+      {
+        revoked_grant_ids: revoked.map((g) => g.id),
+        ...(chat ? { revoked_chat_identities: chat } : {}),
+        ...(webhooks.length ? { webhooks_turned_off: webhooks.length } : {}),
+        ...(grants ? { account_connections_ended: grants } : {}),
+      },
+      { memberId: input.member_id },
+    );
     return memberRow(ctx, input.member_id);
   },
 });
@@ -417,12 +429,14 @@ const grantRole = implement(contracts.grantRole, {
     ];
     const { member_id, role_id, project_id } = input;
     if (done.added)
-      await record(ctx, "role.granted", "role_grant", done.id, {
-        member_id,
-        role_id,
-        project_id,
-        ...(input.reason ? { reason: input.reason } : {}),
-      });
+      await record(
+        ctx,
+        "role.granted",
+        "role_grant",
+        done.id,
+        { member_id, role_id, project_id, ...(input.reason ? { reason: input.reason } : {}) },
+        { memberId: member_id },
+      );
     return rowOf(ctx.tx, "role_grants", done.id);
   },
 });
@@ -460,10 +474,14 @@ const revokeRole = implement(contracts.revokeRole, {
       await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }], {
         runAt: new Date(ctx.now.getTime() + REVOKE_HOLD_MS),
       });
-    await record(ctx, "role.revoked", "role_grant", input.role_grant_id, {
-      ...detail,
-      ...(input.reason ? { reason: input.reason } : {}),
-    });
+    await record(
+      ctx,
+      "role.revoked",
+      "role_grant",
+      input.role_grant_id,
+      { ...detail, ...(input.reason ? { reason: input.reason } : {}) },
+      { memberId: grant.member_id },
+    );
     return rowOf(ctx.tx, "role_grants", input.role_grant_id);
   },
 });

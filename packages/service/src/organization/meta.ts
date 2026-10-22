@@ -47,6 +47,7 @@ export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
     chat_teams: ports.chat?.teams?.inbound === true,
     chat_slack: ports.chat?.slack !== undefined,
     native_meetings: defaults.native_meetings,
+    teams_app_url: ports.chat?.teams?.appUrl ?? null,
   },
   toolsets: toolsets(everyContract as readonly OperationDefinition[]),
 });

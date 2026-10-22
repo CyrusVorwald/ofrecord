@@ -24,6 +24,11 @@ export interface ActingActor {
 /** What every profile hands the service (docs/deployment-profiles.md, defaults). */
 export interface ServiceDefaults {
   require_sign_in_for_decisions: boolean;
+  /**
+   * How members sign in (wave 7, SA-14): the identity adapter the profile selects and the host of
+   * its issuer, which "How people sign in" states and nothing configures.
+   */
+  sign_in: { provider: "oidc" | "workos"; issuer_host: string };
   mcp_tier4_enabled: boolean;
   /** The highest setting any Check may have in force (A). */
   checks_ceiling: ChecksCeiling;

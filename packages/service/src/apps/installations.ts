@@ -187,11 +187,11 @@ function installationRow(row: Read): InstallationRow {
 const reread = async (ctx: Pick<OperationContext, "tx" | "session" | "permissions">, id: string) =>
   installationRow((await readInstallations(ctx, sql`i.id = ${id}`))[0] as Read);
 
-/** The features a manifest may require: what this deployment makes available. */
-const featuresOf = (ctx: OperationContext): Record<string, boolean> => ({
-  ...deploymentMeta(ctx).features,
-  webhooks: true,
-});
+/** The features a manifest may require: what this deployment makes available, each on or off. */
+const featuresOf = (ctx: OperationContext): Record<string, boolean> => {
+  const { teams_app_url: _, ...features } = deploymentMeta(ctx).features;
+  return { ...features, webhooks: true };
+};
 
 /** A public key that is a usable P-256 or RSA verification key, else refused. */
 function checkPublicKey(manifest: AppManifest): void {

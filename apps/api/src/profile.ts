@@ -800,6 +800,10 @@ export async function loadProfile({
     name: spec.profile,
     defaults: {
       ...spec.defaults,
+      sign_in: {
+        provider: spec.adapters.identity,
+        issuer_host: new URL(l.settings.OIDC_ISSUER).host,
+      },
       checks_ceiling: spec.defaults.checks_ceiling ?? shape.checks_ceiling,
       checks_organization_default: shape.organization_default,
       external_participant_links: participantLinks(spec),

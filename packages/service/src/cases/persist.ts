@@ -249,6 +249,7 @@ async function auditChecks(
       kind: "separation.bypassed",
       ...about,
       subjectId: w.caseId,
+      affected: { caseStarterOf: w.caseId },
       detail: {
         command: input.command,
         history_id: w.historyId,

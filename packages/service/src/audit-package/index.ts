@@ -41,7 +41,7 @@ const loadPackage = (ctx: OperationContext, id: string, projectId: string) =>
  * than now and no earlier than any of them started. One Case is that Case's package; several are
  * named by `audit_package_cases`, each at its position, with the filter that chose them.
  */
-async function requestPackage(
+export async function requestPackage(
   ctx: OperationContext,
   input: Pick<
     z.infer<typeof contracts.generateAuditPackage.input>,
@@ -49,6 +49,8 @@ async function requestPackage(
   >,
   cases: PackageCase[],
   terms: AuditFilterTerm[] | null,
+  /** The organization export the package is made for, which it tells once it settles. */
+  exportId: string | null = null,
 ) {
   const at = input.as_of ?? ctx.now;
   if (at.getTime() > ctx.now.getTime()) throw invalid("Choose a time no later than now.");
@@ -60,9 +62,9 @@ async function requestPackage(
   const row = await exactlyOne<z.input<typeof AuditPackageRow>>(
     ctx.tx,
     // Made now: the instant a filter chose its Cases at, which the package prints.
-    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, include_file_content, created_at, created_by_actor_id)
+    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, include_file_content, export_id, created_at, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${several ? null : (cases[0]?.id ?? null)},
-                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${input.include_file_content ?? true}, ${ctx.now}, ${ctx.actor.id})
+                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${input.include_file_content ?? true}, ${exportId}, ${ctx.now}, ${ctx.actor.id})
         RETURNING ${columns}`,
     "audit package",
   );

@@ -10,9 +10,11 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { reservePendingUpload } from "../documents/files.ts";
+import { ASSEMBLE_EXPORT_JOB, assembleKey } from "../exports/names.ts";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
+import { enqueue } from "../jobs/queue.ts";
 import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
 import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -216,13 +218,29 @@ interface PackageRow {
   include_file_content: boolean;
   status: string;
   generated_by_actor_id: string;
+  /** The organization export it was made for, told once it settles (wave 7, SET-X6). */
+  export_id: string | null;
 }
 
 const loadForUpdate = (ctx: OperationContext, id: string) =>
   one<PackageRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, case_filter, created_at, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, project_id, case_id, case_filter, created_at, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id, export_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
+
+/**
+ * Tells the organization export a package was made for that it settled, so the export assembles
+ * once its last package is ready (wave 7, SET-X6).
+ */
+const tellExport = (ctx: OperationContext, exportId: string | null) =>
+  exportId
+    ? enqueue(ctx.tx, scopeOf(ctx), {
+        kind: ASSEMBLE_EXPORT_JOB,
+        payload: { export_id: exportId },
+        key: assembleKey(exportId),
+        keyMode: "waiting",
+      })
+    : Promise.resolve(null);
 
 /** The Cases a package names, in its order: its one Case, or the rows of a package of several. */
 async function casesOf(ctx: OperationContext, row: PackageRow): Promise<string[]> {
@@ -246,12 +264,17 @@ async function storageKeys(ctx: OperationContext, ids: string[]): Promise<Map<st
 
 /** Fails a package still queued and announces it, as the ready package is announced. */
 async function markFailed(ctx: OperationContext, id: string, reason: string): Promise<void> {
-  const [failed] = await rows<{ project_id: string; case_id: string | null }>(
+  const [failed] = await rows<{
+    project_id: string;
+    case_id: string | null;
+    export_id: string | null;
+  }>(
     ctx.tx,
     sql`UPDATE audit_packages SET status = 'failed', failure_reason = ${reason} WHERE id = ${id} AND status = 'queued'
-        RETURNING project_id, case_id`,
+        RETURNING project_id, case_id, export_id`,
   );
   if (!failed) return;
+  await tellExport(ctx, failed.export_id);
   ctx.emit([
     {
       type: "audit_package.failed",
@@ -411,6 +434,7 @@ async function generateAuditPackageJob(
       signing_key_id: assembled.manifest.signing?.key_id ?? null,
       timestamped_at: assembled.manifest.signing?.timestamp?.at ?? null,
     };
+    await tellExport(ctx, row.export_id);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "audit_package.generated",
       actorId: row.generated_by_actor_id,

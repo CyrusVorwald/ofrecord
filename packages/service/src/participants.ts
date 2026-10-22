@@ -75,6 +75,7 @@ async function recorded(
     channel: ctx.channel,
     subjectKind: "external_participant",
     subjectId: row.actor_id,
+    affected: { actorId: row.actor_id },
     detail: { party_record_id: row.party_record_id, ...detail },
   });
   ctx.emit([

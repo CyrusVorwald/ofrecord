@@ -33,6 +33,14 @@ const emitsNothing: Record<string, string> = {
     "As allow-oauth-client: the list is not replicated, and revoking ends the tokens on the next request.",
   "operation:export-members":
     "An export changes no row a client holds; its answer carries the file, and the audit log records it (wave 7, SA-2).",
+  "operation:export-audit-log":
+    "An export is read through list-exports and get-export alone, which the exports page reads again while one is built; no client store holds it, and the audit log records it (wave 7, SA-3).",
+  "operation:export-organization": "As export-audit-log (wave 7, SET-X6).",
+  "operation:download-export":
+    "A download records itself in the audit log and changes no row a client holds.",
+  "job:assemble-export":
+    "As export-audit-log: the exports page reads the export again while it is built, and its requester is emailed when it is ready.",
+  "job:expire-export": "As assemble-export: the list reads the expired export again when shown.",
   "operation:audit-draft":
     "It records an opening in the audit log and changes no row a client holds.",
   "operation:save-permission-rule":
