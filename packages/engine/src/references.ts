@@ -1,5 +1,4 @@
 import type { CiteTarget } from "@ofrecord/schemas";
-import type { Resolution } from "./pages.ts";
 
 /**
  * Reference resolution and the quote check (ADR 0016, section 2), pure: the one rule every place a
@@ -17,6 +16,11 @@ export interface Target {
   text: string | null;
 }
 
+/** How a reference stands when a page is frozen, as the service resolved it under the freezer. */
+export type Resolution =
+  | { resolves: true; label: string; spanHash: string | null }
+  | { resolves: false; label: string | null };
+
 /** Whether a target is the one cited: found, and at the version the citation pins. */
 export const resolvesAt = (target: Target | undefined, version: number | null): boolean =>
   target !== undefined && (target.version === null || target.version === version);
@@ -25,7 +29,7 @@ export const resolvesAt = (target: Target | undefined, version: number | null): 
  * The cited span's text, or null when the citation names no span or the span is not within the
  * target's text. Offsets count UTF-16 code units, as the editor and the picker count them.
  */
-export function spanOf(
+function spanOf(
   target: Pick<Target, "text">,
   cite: Pick<CiteTarget, "target_start" | "target_end">,
 ): string | null {

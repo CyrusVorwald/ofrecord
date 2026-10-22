@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { quoteHolds, resolutionOf, resolvesAt, spanOf, standingOf } from "./references.ts";
+import { quoteHolds, resolutionOf, resolvesAt, standingOf } from "./references.ts";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const policy = {
@@ -14,6 +14,11 @@ const cite = (start: number | null, end: number | null, version: number | null =
   target_start: start,
   target_end: end,
 });
+/** The span a citation reads, through resolutionOf with the span itself as its hash. */
+const spanOf = (target: { text: string | null }, c: ReturnType<typeof cite>) => {
+  const r = resolutionOf(c, { label: "Source", version: c.target_version, ...target }, (t) => t);
+  return r.resolves ? r.spanHash : null;
+};
 
 describe("reference resolution", () => {
   it("resolves at the version cited, and an unversioned target at any", () => {
@@ -35,7 +40,7 @@ describe("reference resolution", () => {
   });
 
   it("holds a quote exactly when it equals the span (property)", () => {
-    const run = fc.check(
+    fc.assert(
       fc.property(
         fc.string({ maxLength: 40 }),
         fc.nat(40),
@@ -51,7 +56,6 @@ describe("reference resolution", () => {
       ),
       { numRuns: 3_000 },
     );
-    expect(run.failed, fc.defaultReportMessage(run) ?? "").toBe(false);
   });
 });
 
