@@ -1,16 +1,25 @@
 /**
- * What the built web app ships to the browser (docs/security.md, docs/client-architecture.md): no
- * zod and no contract text, since the client reads operations from a plain table and types the rest
- * away; no address of another origin but those named below, by http, https, ws, wss, or a
- * protocol-relative `//`, since the app contacts no outside origin; and cmdk's licence, which its
- * ported scoring must carry. Runs over the built client after every web build.
+ * What the built web app ships to the browser (docs/security.md, docs/client-architecture.md), run
+ * over the built client after every web build:
  *
- *   node tools/check-client.ts apps/web/dist/client/assets
+ * - no zod and no contract text, since the client reads operations from a plain table and types
+ *   the rest away;
+ * - no address of another origin but those named below, by http, https, ws, wss, or a
+ *   protocol-relative `//`, since the app contacts no outside origin;
+ * - cmdk's licence, which its ported scoring must carry;
+ * - and the load budget below, read from Vite's build manifest (`build.manifest`), when the build
+ *   wrote one: each route's first load, any one lazy chunk, and the PDF engine, each as Brotli at
+ *   the quality tools/precompress.ts serves.
+ *
+ *   node tools/check-client.ts apps/web/dist/client
+ *
+ * Every file under the directory is read, those `public/` puts beside the assets included. The
+ * manifest is read and then deleted, since the server serves the directory and the manifest names
+ * the paths the build read.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { builtAssets } from "./lib/assets.ts";
-import { files } from "./lib/files.ts";
+import { builtAssets, compressedSize } from "./lib/assets.ts";
 
 /**
  * The origins the built client names, each with why it is never contacted. EmbedPDF's fallback
@@ -37,19 +46,123 @@ const named: Record<string, string> = {
     "the Teams SDK's list of Teams' origins, which connect-src refuses; it falls back to the list it ships, which names the government clouds",
 };
 
-const dir = process.argv[2];
-if (!dir) throw new Error("Name the built assets directory to check.");
-const contracts = join(import.meta.dirname, "../packages/schemas/src/contracts");
-const contractText = [...files(contracts)].flatMap((path) =>
-  [...readFileSync(path, "utf8").matchAll(/description:\s*"([^"]{20,})"/g)].map((m) => m[1] ?? ""),
-);
-if (contractText.length < 20) throw new Error("Found too few contract descriptions to check.");
+const KiB = 1024;
+/**
+ * The load budget, in Brotli bytes, held at what the client weighs today so it can only fall
+ * (owner, 2026-10-21), each lowered in the commit that shrinks it. The goal is Alex Russell's 2024
+ * line for a JavaScript-heavy page to be interactive in 3 seconds on a budget Android phone at the
+ * 75th percentile, about 365 KiB of compressed JavaScript
+ * (https://infrequently.org/2024/01/performance-inequality-gap-2024/); his 5 second line is about
+ * 650 KiB. Measured on 2026-10-22 (main 88820943): the heaviest first load is a page of a case,
+ * 608 KiB with its stylesheets (588 KiB of it JavaScript, the editor's chunk included), and a
+ * draft's is about the same; the inbox's is 539 KiB and the median route's 481 KiB. The largest
+ * lazy chunk is the editor's, 90 KiB, and the PDF engine is 1,749 KiB.
+ */
+export const budget = {
+  goal: 365 * KiB,
+  /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
+  route: 608 * KiB,
+  /** Any one chunk loaded later, the PDF viewer's aside. */
+  lazyChunk: 90 * KiB,
+  /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */
+  pdfEngine: 1749 * KiB,
+};
 
-const problems: string[] = [];
-const assets = readdirSync(dir).filter((name) => builtAssets.test(name));
-let licensed = false;
-for (const name of assets) {
-  const text = readFileSync(join(dir, name), "utf8");
+/** One file the build wrote, as Vite's manifest lists it (vite.dev/guide/backend-integration). */
+interface Chunk {
+  file: string;
+  src?: string;
+  isEntry?: boolean;
+  imports?: string[];
+  css?: string[];
+}
+
+/** A route's first load: the files it fetches before it renders. */
+export interface Load {
+  route: string;
+  files: string[];
+}
+
+/** Every route component's first load, as TanStack Router's file routes name them. */
+export function firstLoads(manifest: Record<string, Chunk>): Load[] {
+  const entries = Object.keys(manifest).filter((k) => manifest[k]?.isEntry);
+  if (entries.length !== 1)
+    throw new Error(`The manifest names ${entries.length} entries; the budget reads one.`);
+  /** A chunk, everything it imports statically, and their stylesheets. */
+  const closure = (key: string, into = new Set<string>()): Set<string> => {
+    const chunk = manifest[key];
+    if (!chunk || into.has(chunk.file)) return into;
+    into.add(chunk.file);
+    for (const css of chunk.css ?? []) into.add(css);
+    for (const imported of chunk.imports ?? []) closure(imported, into);
+    return into;
+  };
+  const root = closure(entries[0] as string);
+  for (const [key, chunk] of Object.entries(manifest))
+    if (key.endsWith("/styles/globals.css")) root.add(chunk.file);
+  const component = (route: string) => `src/routes/${route}.tsx?tsr-split=component`;
+  const routes = Object.keys(manifest).flatMap((k) => {
+    const m = /^src\/routes\/(.+)\.tsx\?tsr-split=component$/.exec(k);
+    return m?.[1] ? [m[1]] : [];
+  });
+  return routes.sort().map((route) => {
+    const files = new Set(root);
+    // Its layouts: each dotted prefix that is a route, unless a segment's `_` leaves it.
+    const segments = route.split(".");
+    for (let i = 1; i < segments.length; i++) {
+      if (segments[i - 1]?.endsWith("_")) continue;
+      closure(component(segments.slice(0, i).join(".")), files);
+    }
+    closure(component(route), files);
+    return { route, files: [...files].sort() };
+  });
+}
+
+/** The budget's failures for a build at `dir` described by `manifest`, with what it measured. */
+export function overBudget(
+  dir: string,
+  manifest: Record<string, Chunk>,
+  limits = budget,
+): { failures: string[]; report: string } {
+  const sizes = new Map<string, number>();
+  const size = (file: string) => {
+    if (!sizes.has(file)) sizes.set(file, compressedSize(join(dir, file)));
+    return sizes.get(file) as number;
+  };
+  const kib = (bytes: number) => `${Math.ceil(bytes / KiB)} KiB`;
+  const failures: string[] = [];
+  const loads = firstLoads(manifest).map((l) => ({
+    ...l,
+    bytes: l.files.reduce((sum, f) => sum + size(f), 0),
+  }));
+  for (const l of loads)
+    if (l.bytes > limits.route)
+      failures.push(`${l.route} loads ${kib(l.bytes)} first, over its ${kib(limits.route)}.`);
+  const entry = Object.values(manifest).find((c) => c.isEntry)?.file;
+  const pdf = Object.values(manifest).filter(
+    (c) => c.file.endsWith(".wasm") || c.src === "src/components/case/pdf-viewer.tsx",
+  );
+  const pdfBytes = pdf.reduce((sum, c) => sum + size(c.file), 0);
+  if (pdf.length !== 2) failures.push("The manifest names no PDF engine and viewer chunk.");
+  else if (pdfBytes > limits.pdfEngine)
+    failures.push(`The PDF engine is ${kib(pdfBytes)}, over its ${kib(limits.pdfEngine)}.`);
+  const lazy = Object.values(manifest)
+    .map((c) => c.file)
+    .filter((f) => f.endsWith(".js") && f !== entry && !pdf.some((c) => c.file === f))
+    .map((f) => ({ file: f, bytes: size(f) }))
+    .sort((a, b) => b.bytes - a.bytes);
+  for (const c of lazy.filter((c) => c.bytes > limits.lazyChunk))
+    failures.push(
+      `${c.file} is ${kib(c.bytes)}, over the ${kib(limits.lazyChunk)} a chunk may be.`,
+    );
+  const worst = [...loads].sort((a, b) => b.bytes - a.bytes)[0];
+  const report = `heaviest first load ${worst?.route} ${kib(worst?.bytes ?? 0)} (goal ${kib(limits.goal)}), largest chunk ${kib(lazy[0]?.bytes ?? 0)}, PDF engine ${kib(pdfBytes)}`;
+  return { failures, report };
+}
+
+/** What one built file must never carry: zod, contract text, or an origin not named. */
+function problemsIn(name: string, text: string, contractText: string[]): string[] {
+  const problems: string[] = [];
   if (text.includes("ZodError")) problems.push(`${name} ships zod.`);
   const quoted = contractText.find((description) => text.includes(description));
   if (quoted) problems.push(`${name} ships contract text: "${quoted}"`);
@@ -60,15 +173,54 @@ for (const name of assets) {
   for (const [, host] of text.matchAll(/["'`(]\/\/((?:[a-z0-9-]+\.)+[a-z]{2,})/gi)) {
     if (!(`https://${host}` in named)) problems.push(`${name} names //${host}.`);
   }
-  licensed ||=
-    text.includes("Copyright (c) 2022 Paco Coursey") &&
-    text.includes("The above copyright notice and this permission notice shall be included");
+  return problems;
 }
-if (!licensed) problems.push("No built file carries cmdk's licence, which command-score.ts ports.");
-if (problems.length) {
-  console.error([...new Set(problems)].join("\n"));
-  process.exit(1);
+
+/** What the built client must never carry, file by file, and the licence one file must. */
+function contentProblems(dir: string, paths: string[]): string[] {
+  const contracts = join(import.meta.dirname, "../packages/schemas/src/contracts");
+  const contractText = readdirSync(contracts, { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith(".ts"))
+    .flatMap((f) =>
+      [...readFileSync(join(contracts, f), "utf8").matchAll(/description:\s*"([^"]{20,})"/g)].map(
+        (m) => m[1] ?? "",
+      ),
+    );
+  if (contractText.length < 20) throw new Error("Found too few contract descriptions to check.");
+  const texts = paths.map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
+  const problems = texts.flatMap(({ name, text }) => problemsIn(name, text, contractText));
+  const licensed = texts.some(
+    ({ text }) =>
+      text.includes("Copyright (c) 2022 Paco Coursey") &&
+      text.includes("The above copyright notice and this permission notice shall be included"),
+  );
+  if (!licensed)
+    problems.push("No built file carries cmdk's licence, which command-score.ts ports.");
+  return [...new Set(problems)];
 }
-console.log(
-  `Checked ${assets.length} built files: no zod, no contract text, no outside origin, cmdk's licence.`,
-);
+
+if (import.meta.main) {
+  const dir = process.argv[2];
+  if (!dir) throw new Error("Name the built client directory to check.");
+  const manifestPath = join(dir, ".vite/manifest.json");
+  const paths = readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((f) => builtAssets.test(f) && !f.startsWith(".vite"));
+  const problems = contentProblems(dir, paths);
+  let measured = "the build wrote no Vite manifest, so the load budget was not checked";
+  if (existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, Chunk>;
+    rmSync(join(dir, ".vite"), { recursive: true, force: true });
+    const { failures, report } = overBudget(dir, manifest);
+    problems.push(...failures);
+    measured = report;
+  }
+  if (problems.length) {
+    console.error(problems.join("\n"));
+    process.exit(1);
+  }
+  console.log(
+    `Checked ${paths.length} built files: no zod, no contract text, no outside origin, cmdk's licence; ${measured}.`,
+  );
+}
