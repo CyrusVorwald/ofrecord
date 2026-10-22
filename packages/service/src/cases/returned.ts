@@ -1,5 +1,5 @@
 import { asks, requirementSpecOf } from "@ofrecord/engine";
-import * as contracts from "@ofrecord/schemas/contracts/index";
+import * as contracts from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { implement } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";

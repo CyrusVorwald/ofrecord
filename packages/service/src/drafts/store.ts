@@ -7,8 +7,8 @@ import type {
   OutputOf,
   PermissionDecision,
 } from "@ofrecord/schemas";
+import { contracts } from "@ofrecord/schemas";
 import type { listDrafts } from "@ofrecord/schemas/contracts/drafts";
-import { contracts } from "@ofrecord/schemas/contracts/index";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notFound, ServiceError } from "../errors.ts";

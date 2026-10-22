@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
+  contracts as all,
   assistantOf,
   type ChannelKind,
   type ChannelMode,
@@ -10,7 +11,6 @@ import {
   type RuleLayer,
   recordedLayers,
 } from "@ofrecord/schemas";
-import { contracts as all } from "@ofrecord/schemas/contracts/index";
 import * as contracts from "@ofrecord/schemas/contracts/permissions";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
