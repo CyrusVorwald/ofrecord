@@ -1,4 +1,9 @@
-import { memoryCalendarFixture, memoryPlatformFixture } from "@ofrecord/ports/testing";
+import type { PlatformEvent } from "@ofrecord/ports";
+import {
+  memoryCalendarFixture,
+  memoryPlatformFixture,
+  memoryPlatformPost,
+} from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
@@ -89,6 +94,7 @@ function platformFor(when: () => Date) {
     meetings: [
       meeting(TENANT, "19:meeting_UmlzayBSZXZpZXc@thread.v2", "Risk review with Ferncliff"),
       meeting(TENANT, "19:meeting_S2lja29mZldpdGg@thread.v2", "Kickoff"),
+      meeting(TENANT, "19:meeting_UmVuZXdTb29u@thread.v2", "Budget check-in"),
       meeting(BLOCKED, "19:meeting_QmxvY2tlZEJ5@thread.v2", "Monitoring visit"),
     ],
     blocked: [BLOCKED],
@@ -222,26 +228,25 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     const post = (body: string, query = "") =>
       h.service.meetingPlatforms.teamsNotification(
         h.organization.organizationId,
-        new Request(`https://ofrecord.test/platforms/teams/notifications/x${query}`, {
-          method: "POST",
-          body,
-        }),
+        memoryPlatformPost(body, query),
       );
-    expect(await post("", "?validationToken=hello%20there")).toEqual({
-      status: 200,
-      body: "hello there",
-    });
+    // The adapter's answer to the platform's challenge is sent as it built it.
+    const challenged = await post("", "?challenge=hello%20there");
+    expect(challenged.status).toBe(200);
+    expect(await challenged.text()).toBe("hello there");
     const [subscription] = [...platform.subscriptions.keys()].slice(-1);
     const forged = JSON.stringify({
-      value: [{ subscriptionId: subscription, clientState: "guess", changeType: "created" }],
+      notices: [{ subscriptionId: subscription, secret: "guess", event: "transcript_ready" }],
     });
     expect((await post(forged)).status).toBe(202);
-    expect(await h.auditDetails("meeting.notification_refused", m.id)).toHaveLength(1);
+    expect(await h.auditDetails("meeting.notification_refused", m.id)).toEqual([
+      expect.objectContaining({ event: "transcript_ready" }),
+    ]);
     expect(
       (
         await h.service.meetingPlatforms.teamsNotification(
           "00000000-0000-4000-8000-000000000999",
-          new Request("https://ofrecord.test/n", { method: "POST", body: forged }),
+          memoryPlatformPost(forged),
         )
       ).status,
     ).toBe(404);
@@ -252,6 +257,37 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     await h.drain();
     expect((await h.run<Meeting>("get-meeting", "requester", on(m))).platform_state).toBe(
       "fetched",
+    );
+  });
+
+  it("renews a subscription the platform says will lapse, and subscribes again to one it ended", async () => {
+    const thread = "19:meeting_UmVuZXdTb29u@thread.v2";
+    const m = await link("requester", joinUrl(TENANT, thread));
+    await h.drain();
+    const [first] = [...platform.subscriptions.entries()].filter(
+      ([, s]) => s.meetingId === `meeting:${TENANT}:${thread}`,
+    );
+    if (!first) throw new Error("The meeting was not subscribed.");
+    const [id, held] = first;
+    const notify = (event: PlatformEvent) =>
+      h.service.meetingPlatforms.teamsNotification(
+        h.organization.organizationId,
+        memoryPlatformPost(platform.notification(thread, event)),
+      );
+    const later = new Date(h.clock.now().getTime() + 60_000);
+    held.expiresAt = later;
+    expect((await notify("renew_soon")).status).toBe(202);
+    await h.drain();
+    expect(platform.subscriptions.get(id)?.expiresAt.getTime()).toBeGreaterThan(later.getTime());
+    expect((await notify("ended")).status).toBe(202);
+    platform.subscriptions.delete(id);
+    await h.drain();
+    const now = [...platform.subscriptions.values()].filter(
+      (s) => s.meetingId === `meeting:${TENANT}:${thread}`,
+    );
+    expect(now).toHaveLength(1);
+    expect((await h.run<Meeting>("get-meeting", "requester", on(m))).platform_state).toBe(
+      "waiting",
     );
   });
 
@@ -424,7 +460,7 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
       (
         await h.service.meetingPlatforms.teamsNotification(
           h.organization.organizationId,
-          new Request("https://ofrecord.test/n?validationToken=x", { method: "POST" }),
+          memoryPlatformPost("", "?challenge=x"),
         )
       ).status,
     ).toBe(404);

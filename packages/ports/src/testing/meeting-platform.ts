@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { CalendarPort } from "../calendar.ts";
 import { isPortError, type PortErrorCode } from "../errors.ts";
-import type { MeetingPlatformPort, PlatformJoinLink } from "../meeting-platform.ts";
+import type {
+  MeetingPlatformPort,
+  PlatformJoinLink,
+  PlatformNotice,
+  PlatformNotifications,
+} from "../meeting-platform.ts";
 import { readWebVtt } from "../transcription.ts";
 
 /**
  * What the meeting platform contract runs against: the adapter pointed at a stand-in for the
- * platform that answers recorded responses, and the join links of the meetings the recording holds.
+ * platform, the join links of the meetings the stand-in holds, and the requests the platform posts
+ * to OfRecord's address, each built in the platform's own form (Graph's `validationToken` and
+ * `value[]`, Zoom's `endpoint.url_validation`), so the contract itself writes no platform's wire.
  */
 export interface MeetingPlatformFixture {
   port: MeetingPlatformPort;
@@ -22,10 +29,17 @@ export interface MeetingPlatformFixture {
     /** A link to no meeting the platform knows. */
     unknown: PlatformJoinLink;
   };
-  /** A request the platform would post to the notification address with `body` and `query`. */
-  notificationRequest(body: string, query?: string): Request;
-  /** Addresses that answer the platform's validation challenge, for a subscription to name. */
-  receiver: { notificationUrl: string; lifecycleUrl: string };
+  /** An address that answers the platform's challenge, for a subscription to name. */
+  deliverTo: string;
+  /**
+   * The platform's challenge to an address it is told to post to, and the reply it takes: its
+   * status, media type, and body.
+   */
+  challenge(): { request: Request; reply: { status: number; type: string; body: string } };
+  /** A post of these notices, in the platform's words and form. */
+  notification(notices: PlatformNotice[]): Request;
+  /** Posts the platform never sends: a body not of its shape, and one that is not JSON. */
+  malformed(): Request[];
   close?(): Promise<void>;
 }
 
@@ -107,12 +121,11 @@ export function meetingPlatformContract(
         const ref = await resolved(f, f.meetings.untranscribed);
         const expiresAt = new Date(Date.now() + 2 * 86_400_000);
         const sub = await f.port.subscribe(ref, {
-          ...f.receiver,
-          clientState: "s3cret-state",
+          deliverTo: f.deliverTo,
+          secret: "s3cret-state",
           expiresAt,
         });
         expect(sub.id).not.toBe("");
-        expect(sub.resource).toContain(ref.meetingId);
         expect(Math.abs(sub.expiresAt.getTime() - expiresAt.getTime())).toBeLessThan(60_000);
         const later = new Date(expiresAt.getTime() + 86_400_000);
         expect((await f.port.renew(ref.tenantId, sub.id, later)).expiresAt.getTime()).toBe(
@@ -125,35 +138,32 @@ export function meetingPlatformContract(
     );
 
     it(
-      "reads the validation challenge and the notifications, each with its secret, and refuses another shape",
+      "answers the platform's challenge as it asks, and reads each notice in the product's words with its secret",
       withFixture(async (f) => {
-        const challenge = await f.port.notifications(
-          f.notificationRequest("", "validationToken=Validation%3A%20Testing"),
-        );
-        expect(challenge).toEqual({ validation: "Validation: Testing" });
-        const body = JSON.stringify({
-          value: [
-            {
-              subscriptionId: "sub-1",
-              clientState: "s3cret-state",
-              changeType: "created",
-              resource: "communications/onlineMeetings('m')/transcripts('t')",
-            },
-            { subscriptionId: "sub-2", clientState: null, lifecycleEvent: "subscriptionRemoved" },
-          ],
-        });
-        expect(await f.port.notifications(f.notificationRequest(body))).toEqual({
-          items: [
-            { subscriptionId: "sub-1", clientState: "s3cret-state", event: "created" },
-            { subscriptionId: "sub-2", clientState: null, event: "subscriptionRemoved" },
-          ],
-        });
-        expect(await refusal(f.port.notifications(f.notificationRequest("{}")))).toBe(
-          "invalid_input",
-        );
-        expect(await refusal(f.port.notifications(f.notificationRequest("not json")))).toBe(
-          "invalid_input",
-        );
+        const { request, reply } = f.challenge();
+        const answered = await f.port.notifications(request);
+        if (!("reply" in answered)) throw new Error("The challenge was read as notices.");
+        expect(answered.reply.status).toBe(reply.status);
+        expect(answered.reply.headers.get("content-type")).toContain(reply.type);
+        expect(await answered.reply.text()).toBe(reply.body);
+        const notices: PlatformNotice[] = [
+          { subscriptionId: "sub-1", secret: "s3cret-state", event: "transcript_ready" },
+          { subscriptionId: "sub-2", secret: null, event: "ended" },
+          { subscriptionId: "sub-3", secret: "s3cret-state", event: "renew_soon" },
+          { subscriptionId: "sub-4", secret: "s3cret-state", event: "missed" },
+        ];
+        const read: PlatformNotifications = await f.port.notifications(f.notification(notices));
+        expect(read).toEqual({ notices });
+      }),
+    );
+
+    it(
+      "refuses a post that is not the platform's shape",
+      withFixture(async (f) => {
+        const posts = f.malformed();
+        expect(posts.length).toBeGreaterThan(0);
+        for (const post of posts)
+          expect(await refusal(f.port.notifications(post))).toBe("invalid_input");
       }),
     );
   });

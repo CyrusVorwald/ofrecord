@@ -33,9 +33,9 @@ export interface MeetingPlatformPort {
   /** Ends a subscription; one already gone is ended. */
   unsubscribe(tenantId: string, subscriptionId: string): Promise<void>;
   /**
-   * Reads one request the platform posted to the notification address: the validation challenge
-   * to answer as it was given, or the notifications it carries, each with the secret it must carry.
-   * Refuses `invalid_input` for a body that is not the platform's shape.
+   * Reads one request the platform posted to `deliverTo`: its challenge, answered, or the notices
+   * it carries, each with the secret it came with. Refuses `invalid_input` for a body that is not
+   * the platform's shape.
    */
   notifications(request: Request): Promise<PlatformNotifications>;
 }
@@ -57,7 +57,7 @@ export interface MeetingPlatformDescription {
 export interface PlatformJoinLink {
   tenantId: string;
   organizerId: string;
-  /** The join link as `teamsJoinLink` canonicalised it. */
+  /** The join link, canonicalised as the platform writes it (Teams: `teamsJoinLink`). */
   joinUrl: string;
 }
 
@@ -98,29 +98,39 @@ export interface PlatformSummary {
 }
 
 export interface SubscriptionTarget {
-  notificationUrl: string;
-  lifecycleUrl: string;
-  /** A secret every notification carries back, so a forged one is told apart. */
-  clientState: string;
+  /** Where the platform posts what it tells, its challenge included: OfRecord's own address. */
+  deliverTo: string;
+  /** A secret every notice carries back, so a forged one is told apart. */
+  secret: string;
   expiresAt: Date;
 }
 
 export interface PlatformSubscription {
   id: string;
-  resource: string;
   expiresAt: Date;
 }
 
-export type PlatformNotifications =
-  | { validation: string }
-  | {
-      items: {
-        subscriptionId: string;
-        clientState: string | null;
-        /** `created` for a new transcript; a lifecycle event (`reauthorizationRequired`, `subscriptionRemoved`, `missed`). */
-        event: string;
-      }[];
-    };
+/**
+ * What a notice tells, in the product's words: a transcript was made; the subscription must be
+ * renewed soon or it lapses; the platform ended it; or notices were missed, so what they would
+ * have said must be asked. The adapter maps the platform's own words onto these, and a word it does
+ * not know onto `missed`, which makes the caller ask.
+ */
+export type PlatformEvent = "transcript_ready" | "renew_soon" | "ended" | "missed";
+
+export interface PlatformNotice {
+  subscriptionId: string;
+  /** The secret the notice carried, null when it carried none. */
+  secret: string | null;
+  event: PlatformEvent;
+}
+
+/**
+ * One post to the address read: the answer to the platform's challenge, built as the platform
+ * asks (Graph echoes a token as plain text; Zoom answers JSON with a keyed hash), to send as it is;
+ * or the notices it carries.
+ */
+export type PlatformNotifications = { reply: Response } | { notices: PlatformNotice[] };
 
 /** The most text a transcript may hold, as the transcription port reads it. */
 export const PLATFORM_TRANSCRIPT_MAX_BYTES = 5_000_000;

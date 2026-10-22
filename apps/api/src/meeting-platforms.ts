@@ -5,19 +5,16 @@ import { callerFrom } from "./caller.ts";
 
 /**
  * Meeting platforms' and calendars' own paths (wave 6, slice C; docs/api-surface.md, Workspace and
- * meetings). Microsoft Graph posts "transcript available" and lifecycle notifications for an
- * Organization's Teams meetings to `/platforms/teams/{notifications,lifecycle}/<organization>`:
- * the adapter reads them, the service checks each one's secret and only then asks Graph itself, so
- * a forged post changes nothing. Graph validates the address by posting a `validationToken`, which
- * is echoed as plain text within its ten seconds. A deployment that takes no notifications (a
- * boundary) answers 404. A calendar provider sends the person's browser back to `/calendar/connected`,
+ * meetings). Microsoft Graph posts "transcript available" and its lifecycle notifications for an
+ * Organization's Teams meetings to `/platforms/teams/notifications/<organization>`: the adapter
+ * reads them, the service checks each one's secret and only then asks Graph itself, so a forged
+ * post changes nothing. Graph validates the address with a challenge, which the adapter answers as
+ * Graph asks (the token echoed as plain text within its ten seconds), and the route sends that
+ * answer as it is. A deployment that takes no notifications (a boundary) answers 404. A calendar provider sends the person's browser back to `/calendar/connected`,
  * and a context app's provider (a person's Outlook mail) to `/accounts/connected`, with a code and the
  * state OfRecord sealed, under their own session cookie.
  */
-const TEAMS_NOTIFICATIONS_PATHS = [
-  "/platforms/teams/notifications/:organization",
-  "/platforms/teams/lifecycle/:organization",
-] as const;
+const TEAMS_NOTIFICATIONS_PATH = "/platforms/teams/notifications/:organization";
 const CALENDAR_RETURN_PATH = "/calendar/connected";
 const ACCOUNT_RETURN_PATH = "/accounts/connected";
 const ACCOUNT_SETTINGS = "/settings/accounts";
@@ -30,20 +27,12 @@ const NOTIFICATION_LIMIT = 1024 * 1024;
 const CALENDAR_SETTINGS = "/settings/calendar";
 
 export function bindMeetingPlatforms(app: Hono<Env>, deps: { service: Service }): void {
-  for (const path of TEAMS_NOTIFICATIONS_PATHS)
-    app.post(
-      path,
-      bodyLimit({ maxSize: NOTIFICATION_LIMIT, onError: (c) => c.body(null, 413) }),
-      async (c) => {
-        const answer = await deps.service.meetingPlatforms.teamsNotification(
-          c.req.param("organization") ?? "",
-          c.req.raw,
-        );
-        if (answer.status === 200)
-          return c.body(answer.body, 200, { "content-type": "text/plain; charset=utf-8" });
-        return c.body(null, answer.status as 202 | 400 | 404);
-      },
-    );
+  app.post(
+    TEAMS_NOTIFICATIONS_PATH,
+    bodyLimit({ maxSize: NOTIFICATION_LIMIT, onError: (c) => c.body(null, 413) }),
+    (c) =>
+      deps.service.meetingPlatforms.teamsNotification(c.req.param("organization") ?? "", c.req.raw),
+  );
 
   /**
    * A provider's return to the person who began connecting: under their own session, the code
