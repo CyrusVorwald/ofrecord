@@ -141,8 +141,7 @@ export function transcriptionInputProblems(
   takes: TranscriptionDescription["takes"],
   input: TranscriptionInput,
 ): string[] {
-  const kinds = { audio: "audio", text: "text", transcript: "transcript" } as const;
-  if (input?.kind !== kinds[takes]) return [`This adapter takes ${takes}, not ${input?.kind}.`];
+  if (input.kind !== takes) return [`This adapter takes ${takes}, not ${input.kind}.`];
   if (input.kind === "audio") return audioProblems(input);
   if (input.kind === "text") return deviceProblems(input.segment);
   if (input.format !== "webvtt") return ["Only WebVTT transcripts are read."];
@@ -159,21 +158,22 @@ function audioProblems(input: { channel: CaptureChannel; pcm: Uint8Array }): str
   return [];
 }
 
+/**
+ * Why a device's segment, whose fields come from the client unchecked, is not one: a segment's
+ * problems, and a channel of none, which a segment may have but a device's may not.
+ */
 function deviceProblems(s: DeviceSegment): string[] {
   const problems = segmentProblems({
-    startsMs: s?.startsMs,
-    endsMs: s?.endsMs,
-    text: s?.text,
-    channel: s?.channel,
+    startsMs: s.startsMs,
+    endsMs: s.endsMs,
+    text: s.text,
+    channel: s.channel,
     speakerLabel: null,
     speakerSource: "channel",
-    model: s?.model ?? { name: "device", version: "1" },
+    model: s.model ?? { name: "device", version: "1" },
   });
-  return s?.channel === 0 || s?.channel === 1
-    ? problems
-    : ["The channel is not 0 or 1.", ...problems];
+  return (s.channel as unknown) === null ? ["The channel is not 0 or 1.", ...problems] : problems;
 }
-
 
 /**
  * An ordered event stream an adapter pushes to and its session's caller reads: `push` queues an
