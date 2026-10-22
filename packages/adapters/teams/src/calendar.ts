@@ -7,7 +7,7 @@ import {
   textOf,
   vendorClient,
 } from "@ofrecord/ports";
-import { listOf } from "./graph.ts";
+import { graphInstant, listOf } from "./graph.ts";
 import { type MicrosoftSignInOptions, microsoftSignIn } from "./signin.ts";
 
 /**
@@ -20,12 +20,6 @@ export type MicrosoftCalendarOptions = MicrosoftSignInOptions;
 
 const SCOPES = ["openid", "email", "offline_access", "Calendars.Read"] as const;
 
-/** A Graph instant in UTC, as `Prefer: outlook.timezone="UTC"` answers it, to ISO 8601. */
-const utc = (v: unknown) => {
-  const at = textOf(jsonAt(v, "dateTime"));
-  return at ? new Date(at.endsWith("Z") ? at : `${at}Z`).toISOString() : "";
-};
-
 const graph = vendorClient({
   who: "Microsoft Graph API",
   timeoutMs: 10_000,
@@ -36,8 +30,8 @@ function eventOf(e: Record<string, unknown>): CalendarEvent {
   return {
     id: String(e.id),
     title: textOf(e.subject) ?? "",
-    startsAt: utc(e.start),
-    endsAt: utc(e.end),
+    startsAt: graphInstant(e.start)?.toISOString() ?? "",
+    endsAt: graphInstant(e.end)?.toISOString() ?? "",
     joinUrl: textOf(jsonAt(e, "onlineMeeting", "joinUrl")) ?? null,
     attendees: listOf(e.attendees).flatMap((a) => {
       const email = textOf(jsonAt(a, "emailAddress", "address"));
