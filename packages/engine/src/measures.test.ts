@@ -8,6 +8,7 @@ import {
   measuresOf,
   type ScanEntry,
   type ScanVersion,
+  satisfySpans,
 } from "./measures.ts";
 
 /**
@@ -288,6 +289,51 @@ describe("measures", () => {
         discarded: 0,
         hours_to_resolve: { median: null, p90: null },
       },
+    });
+  });
+});
+
+describe("satisfySpans", () => {
+  const spans = (...entries: ScanEntry[]) => satisfySpans(entries, "budget");
+  const opened = (hours: number, from: RequirementStatus = "blocked") =>
+    entry(hours, { budget: from }, { budget: "open" });
+  const to = (hours: number, from: RequirementStatus, status: RequirementStatus) =>
+    entry(hours, { budget: from }, { budget: status });
+
+  it("counts from when it opened to when it was satisfied", () => {
+    expect(spans(opened(1), to(5, "open", "satisfied"))).toEqual({
+      closed: [4 * HOUR],
+      open: null,
+    });
+  });
+
+  it("keeps the first start when it reopens while a span is open", () => {
+    const again = to(2, "open", "needs_reconfirmation");
+    expect(spans(opened(1), again, to(6, "needs_reconfirmation", "satisfied"))).toEqual({
+      closed: [5 * HOUR],
+      open: null,
+    });
+  });
+
+  it("drops a span that is waived, and starts again when it opens after", () => {
+    const waived = to(3, "open", "waived");
+    expect(spans(opened(1), waived, opened(4, "waived"), to(6, "open", "satisfied"))).toEqual({
+      closed: [2 * HOUR],
+      open: null,
+    });
+  });
+
+  it("says when the span still open last opened, by the instant the entry records", () => {
+    const recorded = entry(
+      2,
+      { budget: "blocked" },
+      { budget: "open" },
+      { detail: { changes: [], opened: [{ requirement_id: "budget", at: at(1).toISOString() }] } },
+    );
+    expect(spans(recorded)).toEqual({ closed: [], open: at(1).getTime() });
+    expect(spans(opened(1), to(3, "open", "satisfied"), opened(4, "satisfied"))).toEqual({
+      closed: [2 * HOUR],
+      open: at(4).getTime(),
     });
   });
 });
