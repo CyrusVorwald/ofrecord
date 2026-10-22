@@ -1,0 +1,61 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+/**
+ * The modules a browser imports as plain data: each promises to ship no zod, so it imports only
+ * other plain modules (a type alone may come from anywhere, since it ships nothing). The comment
+ * reader also takes markdown-it, which the web draws Comments with.
+ */
+const plain: Record<string, readonly string[]> = {
+  "citation-landing": [],
+  "comment-markdown": ["markdown-it"],
+  "comment-text": [],
+  context: [],
+  currency: [],
+  "email-addresses": [],
+  events: [],
+  "hold-scope": [],
+  http: [],
+  identification: [],
+  insights: [],
+  limits: [],
+  lists: [],
+  operations: [],
+  "page-text": [],
+  "permission-text": [],
+  provenance: [],
+  query: [],
+  "query-check": [],
+  "query-match": [],
+  slug: [],
+  uuid: [],
+  "wall-time": [],
+};
+
+/** What a module imports at run time: every `import ... from` but `import type`, and `import()`. */
+const runtimeImports = (source: string) => [
+  ...[...source.matchAll(/^import\s+(?!type\s)[^;]*?from\s+"([^"]+)"/gms)].map((m) => m[1]),
+  ...[...source.matchAll(/^import\s+"([^"]+)"/gm)].map((m) => m[1]),
+  ...[...source.matchAll(/\bimport\(\s*"([^"]+)"/g)].map((m) => m[1]),
+];
+
+describe("the modules a browser reads as plain data", () => {
+  it.each(Object.keys(plain))("%s imports only plain modules, so it ships no zod", (name) => {
+    const source = readFileSync(new URL(`./${name}.ts`, import.meta.url), "utf8");
+    const imports = runtimeImports(source);
+    const unplain = imports.filter(
+      (path) =>
+        !(path?.startsWith("./") && path.slice(2, -3) in plain) &&
+        !plain[name]?.includes(path ?? ""),
+    );
+    expect(unplain).toEqual([]);
+  });
+
+  it("finds a run-time import, and lets a type alone through", () => {
+    expect(
+      runtimeImports(
+        'import { z } from "zod";\nimport type { X } from "./x.ts";\nimport {\n  a,\n} from "./lists.ts";\n',
+      ),
+    ).toEqual(["zod", "./lists.ts"]);
+  });
+});
