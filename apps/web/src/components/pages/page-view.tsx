@@ -8,12 +8,9 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
-import { CheckIcon } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { PageSelectionActions } from "@/components/assistant/page-selection";
-import { requirementSearch } from "@/components/case/requirement-detail";
 import { Section } from "@/components/section";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useCaseDetail } from "@/lib/case";
@@ -354,46 +351,14 @@ function Suggestions({ at, page, onDone }: { at: OnPage; page: PageDetail; onDon
   );
 }
 
-/**
- * A state, not an act: a muted mark that the frozen page is Evidence, linking to the requirement it
- * was added to, where one is named (CP-9).
- */
-function AddedAsEvidence({
-  caseId,
-  requirementId,
-}: {
-  caseId: string;
-  requirementId: string | null;
-}) {
-  const { projectSlug } = useParams({ strict: false }) as { projectSlug?: string };
-  const label = (
-    <>
-      <CheckIcon aria-hidden className="size-4 text-success" />
-      Added as evidence
-    </>
-  );
-  const quiet = "inline-flex items-center gap-1.5 self-center text-sm text-muted-foreground";
-  if (!requirementId || !projectSlug) return <span className={quiet}>{label}</span>;
-  return (
-    <Link
-      to="/projects/$projectSlug/cases/$caseId"
-      params={{ projectSlug, caseId }}
-      search={requirementSearch(requirementId)({})}
-      className={`${quiet} rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50`}
-    >
-      {label}
-    </Link>
-  );
-}
-
 /** "Add to" a requirement: the frozen Version as Evidence, by `add-evidence`, a command. */
 function AddToRequirement({ at, page }: { at: OnPage; page: PageDetail }) {
   const detail = useCaseDetail(at.project_id, at.case_id);
   const add = useCommand("add-evidence", { projectId: at.project_id, caseId: at.case_id });
   const versionId = page.frozen_version_id;
   if (!versionId || !frozenHere(page)) return null;
-  const added = detail.evidence.find((e) => e.document_version_id === versionId);
-  if (added) return <AddedAsEvidence caseId={at.case_id} requirementId={added.requirement_id} />;
+  if (detail.evidence.some((e) => e.document_version_id === versionId))
+    return <span className="self-center">Added as evidence</span>;
   const open = detail.evaluation.requirements.filter((r) => r.status === "open");
   return (
     <DropdownMenu>
