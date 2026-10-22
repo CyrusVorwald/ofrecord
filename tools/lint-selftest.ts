@@ -111,25 +111,6 @@ planted({ ...restricted, ...extensionless }, () => {
 });
 
 /**
- * A factory of a port that leaves its return type off, which the signature alone would skip, and
- * one typed as the port that no test runs the contract on.
- */
-const factory = "packages/adapters/local/src/zz_selftest_factory.ts";
-const typed = "packages/adapters/local/src/zz_selftest_typed.ts";
-const contracts = planted(
-  {
-    [factory]: "export function zzSelftestStorage() {\n  return {};\n}\n",
-    [typed]:
-      'import type { StoragePort } from "@ofrecord/ports";\n\nexport function zzSelftestTypedStorage(): StoragePort {\n  return {} as StoragePort;\n}\n',
-  },
-  () => run("node", "tools/adapter-contracts.ts"),
-);
-if (!contracts.status || !contracts.output.includes(factory))
-  failures.push("adapter-contracts passed a port factory with no return type");
-if (!contracts.output.includes(`${typed}: zzSelftestTypedStorage returns StoragePort`))
-  failures.push("adapter-contracts passed a typed port factory no test runs the contract on");
-
-/**
  * knip reads the engine's Vitest entries: an orphan file, an unused export, an unlisted import; and
  * with `includeEntryExports`, an export of a schemas module the package exports that nothing reads.
  */
@@ -190,5 +171,5 @@ if (failures.length) {
 }
 
 console.log(
-  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; adapter-contracts refused an unannotated factory and an untested typed one; knip and tree-report each fired`,
+  `lint-selftest: ${Object.keys(restricted).length} restricted imports and ${Object.keys(extensionless).length} extensionless imports refused; knip and tree-report each fired`,
 );

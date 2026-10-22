@@ -1,18 +1,18 @@
 /**
  * Every adapter that implements a port with a contract suite runs that suite (ADR 0006: ports are
  * designed to the least-capable provider, and the suite is what says an adapter meets the port).
- * A function declaration or arrow const under packages/adapters/<name>/src, or a fake under
- * packages/<name>/src/testing, whose return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort,
- * PdfRendererPort, ModelPort, TextCompletionPort, AuditFilingsPort, ChatPort, EmailPort, TimestampPort, TranscriptionPort, ContextSourcePort, MeetingPlatformPort, or CalendarPort (or a Promise of one, or one joined with more fields) must run the
- * matching contract in a test in the same package: one test file calls both. An exported function
- * named like a factory of one (`localStorage`, `memorySource`) must declare that return type, so
- * leaving the annotation off cannot drop it from the check.
+ * The type checker decides what implements a port, not a name or an annotation: every export of a
+ * module under `packages/adapters/<name>/src`, or of a fake under `packages/<name>/src/testing`,
+ * whose value, instance, or call's awaited return, null aside, is assignable to a port in `contracts` must run
+ * that port's contract in a test in the same package: one test file names both. A class, a
+ * `satisfies`, and a factory with its return type left off are each checked like an annotated one.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { files } from "./lib/files.ts";
+import { join, resolve } from "node:path";
+import ts from "typescript";
 
-const contracts: Record<string, string> = {
+/** Each port with a contract suite, and the suite's function in `@ofrecord/ports/testing`. */
+export const contracts: Record<string, string> = {
   StoragePort: "storageContract",
   KmsPort: "kmsContract",
   DocumentSourcePort: "documentSourceContract",
@@ -39,76 +39,156 @@ const exempt: Record<string, string> = {
   memoryKms: "encrypts to the plaintext, so the service tests can read what they stored",
   recordingChat:
     "records the cards the chat core sends and reads a request's body as the inbound itself, so the service tests drive the core without a platform",
+  answersOnTerms:
+    "a scriptedModel (packages/ports/src/testing/model.ts), which runs the contract, given the checks' answers",
+  scriptedText:
+    "follows its script like a careless or a hijacked model, citing what it is told to, which the injection tests need and the contract refuses",
 };
 
-const ports = Object.keys(contracts).join("|");
-/**
- * `function name(...)` or `const name = (...)` typed `: Port`, `: Promise<Port>`, or `: Port & {...}`,
- * within one declaration: never across another `function`, `const`, or `let`.
- */
-const signature = new RegExp(
-  `(?:function\\s+(\\w+)|(?:const|let)\\s+(\\w+)\\s*=\\s*(?:async\\s*)?)\\s*(?:<[^>]*>)?\\s*\\(((?!\\b(?:function|const|let)\\b)[\\s\\S])*?\\)\\s*:\\s*(?:Promise<\\s*)?(${ports})\\b`,
-  "g",
-);
+const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+const isTest = (file: string) => /\.test\.tsx?$/.test(file);
+/** Every `.ts` file under `dir`, by path from the repository root. */
+const sources = (dir: string) =>
+  readdirSync(dir, { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith(".ts"))
+    .map((f) => join(dir, f));
 
-/** An exported function or const whose name ends in a port's name, as every factory's does. */
-const factoryName = new RegExp(
-  `export\\s+(?:(?:async\\s+)?function\\s+|const\\s+)(\\w+(?:${Object.keys(contracts)
-    .map((p) => p.replace(/Port$/, ""))
-    .join("|")}))\\b`,
-  "g",
-);
+/** A package's root, whose tests may run the contract, and the modules that may implement a port. */
+interface Package {
+  root: string;
+  modules: string[];
+}
 
-type Package = { root: string; sources: string[] };
-
-function* packages(): Generator<Package> {
+function packages(): Package[] {
+  const out: Package[] = [];
   for (const adapter of readdirSync("packages/adapters")) {
     const src = join("packages/adapters", adapter, "src");
-    if (!isDir(src)) continue;
-    yield { root: src, sources: [...files(src, { match: /\.ts$/ })] };
+    if (isDir(src)) out.push({ root: src, modules: sources(src).filter((f) => !isTest(f)) });
   }
   for (const name of readdirSync("packages")) {
     const testing = join("packages", name, "src", "testing");
-    if (!isDir(testing)) continue;
-    yield { root: join("packages", name, "src"), sources: [...files(testing, { match: /\.ts$/ })] };
+    if (isDir(testing))
+      out.push({
+        root: join("packages", name, "src"),
+        modules: sources(testing).filter((f) => !isTest(f)),
+      });
   }
+  return out;
 }
 
-function isDir(path: string): boolean {
-  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
-}
-
-const failures: string[] = [];
-const covered: string[] = [];
-for (const { root, sources } of packages()) {
-  const tests = [...files(root, { match: /\.test\.tsx?$/ })].map((f) => readFileSync(f, "utf8"));
-  for (const file of sources.filter((f) => !/\.test\.tsx?$/.test(f))) {
-    const text = readFileSync(file, "utf8");
-    const typed = new Set([...text.matchAll(signature)].map((m) => m[1] ?? m[2]));
-    for (const [, name] of text.matchAll(factoryName)) {
-      if (!typed.has(name) && !((name as string) in exempt))
-        failures.push(`${file}: ${name} is named like a port factory but declares no port type`);
-    }
-    for (const match of text.matchAll(signature)) {
-      const name = (match[1] ?? match[2]) as string;
-      const port = match[4] as string;
-      if (name in exempt) continue;
-      const contract = contracts[port] as string;
-      // One test file both runs the contract and builds this function's port.
-      const runs = (t: string) => t.includes(`${contract}(`) && new RegExp(`\\b${name}\\(`).test(t);
-      if (tests.some(runs)) covered.push(name);
-      else failures.push(`${file}: ${name} returns ${port} but no test runs ${contract}(...)`);
-    }
+/** The types an export may implement a port as: itself, a class's instance, a call's result. */
+function candidates(checker: ts.TypeChecker, symbol: ts.Symbol, at: ts.Node): ts.Type[] {
+  const type = checker.getTypeOfSymbolAtLocation(symbol, at);
+  const out = [type];
+  if (symbol.flags & ts.SymbolFlags.Class) out.push(checker.getDeclaredTypeOfSymbol(symbol));
+  for (const signature of type.getCallSignatures()) {
+    const returned = signature.getReturnType();
+    // A factory may answer null when its provider is not configured.
+    out.push(checker.getNonNullableType(checker.getAwaitedType(returned) ?? returned));
   }
-}
-if (failures.length || !covered.length) {
-  console.error(
-    failures.length
-      ? `Adapters without their contract suite:\n  ${failures.join("\n  ")}`
-      : "Found no function returning a port; the signature pattern no longer matches.",
+  return out.filter(
+    (t) => !(t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)),
   );
-  process.exit(1);
 }
-console.log(
-  `adapter-contracts: ${covered.length} adapters and fakes run their contract suites: ${covered.sort().join(", ")}`,
-);
+
+/**
+ * Whether `type` implements `port`: assignable to it, and sharing one of its members, since a
+ * port whose members are all optional (`ModelPort`) takes any object, a record of strings included.
+ */
+function implementsPort(checker: ts.TypeChecker, type: ts.Type, port: ts.Type): boolean {
+  const members = new Set(checker.getPropertiesOfType(port).map((p) => p.name));
+  return (
+    checker.getPropertiesOfType(type).some((p) => members.has(p.name)) &&
+    checker.isTypeAssignableTo(type, port)
+  );
+}
+
+interface Port {
+  name: string;
+  type: ts.Type;
+}
+
+/** The ports in `contracts`, as `@ofrecord/ports` declares them. */
+function portsIn(program: ts.Program, checker: ts.TypeChecker): Port[] {
+  const file = program.getSourceFile("packages/ports/src/index.ts");
+  const module = file && checker.getSymbolAtLocation(file);
+  if (!module) throw new Error("packages/ports/src/index.ts did not load.");
+  const exported = new Map(checker.getExportsOfModule(module).map((s) => [s.name, s]));
+  return Object.keys(contracts).map((name) => {
+    const symbol = exported.get(name);
+    if (!symbol) throw new Error(`@ofrecord/ports exports no ${name}; update contracts.`);
+    const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    return { name, type: checker.getDeclaredTypeOfSymbol(target) };
+  });
+}
+
+/** Each export a module declares, but the exempt fakes, and the ports it implements. */
+function implementations(checker: ts.TypeChecker, source: ts.SourceFile, ports: Port[]) {
+  const module = checker.getSymbolAtLocation(source);
+  return (module ? checker.getExportsOfModule(module) : []).flatMap((symbol) => {
+    const declaration = symbol.declarations?.[0];
+    // A re-export is checked where it is declared.
+    if (!declaration || declaration.getSourceFile() !== source || symbol.name in exempt) return [];
+    const types = candidates(checker, symbol, declaration);
+    return ports
+      .filter((p) => types.some((t) => implementsPort(checker, t, p.type)))
+      .map((port) => ({ name: symbol.name, port: port.name }));
+  });
+}
+
+/** Each export that implements a port no test in its package runs the contract on. */
+export function uncovered(): { failures: string[]; covered: string[] } {
+  const all = packages();
+  const program = ts.createProgram({
+    rootNames: ["packages/ports/src/index.ts", ...all.flatMap((p) => p.modules)],
+    options: {
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      allowImportingTsExtensions: true,
+      resolveJsonModule: true,
+      paths: { "@ofrecord/ports": [resolve("packages/ports/src/index.ts")] },
+    },
+  });
+  const checker = program.getTypeChecker();
+  const ports = portsIn(program, checker);
+  const failures: string[] = [];
+  const covered: string[] = [];
+  for (const { root, modules } of all) {
+    const tests = sources(root)
+      .filter(isTest)
+      .map((f) => readFileSync(f, "utf8"));
+    for (const file of modules) {
+      const source = program.getSourceFile(file);
+      for (const { name, port } of source ? implementations(checker, source, ports) : []) {
+        const contract = contracts[port] as string;
+        const named = new RegExp(`\\b${name}\\b`);
+        if (tests.some((t) => t.includes(`${contract}(`) && named.test(t))) covered.push(name);
+        else
+          failures.push(
+            `${file}: ${name} implements ${port} but no test runs ${contract}(...) on it`,
+          );
+      }
+    }
+  }
+  return { failures, covered: [...new Set(covered)].sort() };
+}
+
+if (import.meta.main) {
+  const { failures, covered } = uncovered();
+  if (failures.length || !covered.length) {
+    console.error(
+      failures.length
+        ? `Adapters without their contract suite:\n  ${failures.join("\n  ")}`
+        : "Found nothing that implements a port; the program no longer loads the adapters.",
+    );
+    process.exit(1);
+  }
+  console.log(
+    `adapter-contracts: ${covered.length} adapters and fakes run their contract suites: ${covered.join(", ")}`,
+  );
+}

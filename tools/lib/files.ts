@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 
 /**
  * The repository's tracked and new files that are not ignored, as CI's checkout holds them, by
@@ -13,20 +12,4 @@ export function trackedFiles(...pathspecs: string[]): string[] {
     maxBuffer: 64 * 1024 * 1024,
   });
   return [...new Set(listed.split("\n"))].filter((f) => f && existsSync(f));
-}
-
-/** Every file under `dir` whose name matches, skipping the named directories. */
-export function* files(
-  dir: string,
-  {
-    match = /\.tsx?$/,
-    skip = ["node_modules", "dist", ".output"],
-  }: { match?: RegExp; skip?: string[] } = {},
-): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (skip.includes(entry.name)) continue;
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* files(path, { match, skip });
-    else if (match.test(entry.name)) yield path;
-  }
 }
