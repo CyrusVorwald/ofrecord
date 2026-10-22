@@ -80,9 +80,23 @@ export function formatDate(date: Date, timeZone?: string): string {
 
 const two = (n: number): string => String(n).padStart(2, "0");
 
-/** "3 May 2026, 14:05 UTC": the date, then the 24-hour time in UTC, seconds dropped. */
-export function formatDateTime(date: Date): string {
-  return `${formatDate(date)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())} UTC`;
+/**
+ * "3 May 2026, 14:05 UTC": the date, then the 24-hour time, seconds dropped, in UTC or in
+ * `timeZone` with its short name, "3 May 2026, 10:05 EDT".
+ */
+export function formatDateTime(date: Date, timeZone?: string): string {
+  const d = inZone(date, timeZone);
+  return `${formatDate(date, timeZone)}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} ${zoneName(date, timeZone)}`;
+}
+
+/** A zone's short name at an instant, "EDT", or "UTC" with none, as the United States writes it. */
+function zoneName(date: Date, timeZone?: string): string {
+  if (!timeZone || timeZone === "UTC") return "UTC";
+  return (
+    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+      .formatToParts(date)
+      .find((part) => part.type === "timeZoneName")?.value ?? timeZone
+  );
 }
 
 /**

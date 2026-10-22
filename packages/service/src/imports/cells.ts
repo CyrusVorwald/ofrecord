@@ -23,6 +23,9 @@ export interface CellLookups {
 
 export type Cell = { value: unknown } | { problem: string } | { blank: true };
 
+/** A person's choice for a value in the review (Attio's override): a value, or the cell left blank. */
+export type Override = { value: unknown } | { skip: true };
+
 /** Why a type cannot be imported from a cell, or null where it can. */
 export function notImportable(type: string): string | null {
   return type === "location" ? "An address cannot be imported from a spreadsheet yet." : null;
@@ -109,7 +112,14 @@ const element: Reader = (a, text, lookups) =>
  * among them) the cell split at semicolons. Each element is read by its type; the first
  * that cannot be is the cell's problem.
  */
-export function cellValue(a: ImportAttribute, cell: string, lookups: CellLookups): Cell {
+export function cellValue(
+  a: ImportAttribute,
+  cell: string,
+  lookups: CellLookups,
+  override?: Override,
+): Cell {
+  // A choice made in the review wins over the reading, for every row holding the cell.
+  if (override) return "skip" in override ? { blank: true } : { value: override.value };
   const text = cell.trim();
   if (text === "") return { blank: true };
   const why = notImportable(a.type);
@@ -128,4 +138,25 @@ export function cellValue(a: ImportAttribute, cell: string, lookups: CellLookups
     values.push(read.value);
   }
   return { value: several ? values : values[0] };
+}
+
+/** Whether the review lists a column's values: those a lookup reads, or whose cells it cannot read. */
+export const reviewed = (type: string) =>
+  ["select", "multi_select", "record_reference", "actor_reference", "date", "checkbox"].includes(
+    type,
+  );
+
+/** What a read value imports as, in words, beside its cell in the review. */
+export function readsAs(a: ImportAttribute, value: unknown, raw: string): string {
+  const one = (v: unknown): string => {
+    if (v && typeof v === "object" && "option_id" in v)
+      return (
+        optionsOf(a.config).find((o) => o.id === (v as { option_id: string }).option_id)?.label ??
+        raw
+      );
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (v && typeof v === "object") return raw;
+    return String(v);
+  };
+  return Array.isArray(value) ? value.map(one).join(", ") : one(value);
 }

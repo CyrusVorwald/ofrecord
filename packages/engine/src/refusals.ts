@@ -27,8 +27,9 @@ export const refusals = {
       "intake-check-required",
       "Only a person can start a case of this process, since its intake form has a check set to require.",
     ),
-  ended: (state: string, at: Date) =>
-    refusal("case-ended", `This case ended on ${formatDate(at)} as ${state}.`),
+  /** The day it ended in `timeZone`, the case calendar's, else UTC (wave 7, CMP-3). */
+  ended: (state: string, at: Date, timeZone?: string) =>
+    refusal("case-ended", `This case ended on ${formatDate(at, timeZone)} as ${state}.`),
   notEnded: () => refusal("not-ended", "This case has not ended, so it cannot be reopened."),
   permission: (actor: string, verb: string) =>
     refusal("not-permitted", `${capitalize(actor)} does not have permission to ${verb}.`),
@@ -86,10 +87,10 @@ export const refusals = {
       "type-not-needed",
       `${requirement} asks for no ${type ? lower(type) : "document of that kind"}.`,
     ),
-  removedRequirement: (requirement: string, at: Date) =>
+  removedRequirement: (requirement: string, at: Date, timeZone?: string) =>
     refusal(
       "requirement-removed",
-      `${requirement} was removed from this case on ${formatDate(at)}.`,
+      `${requirement} was removed from this case on ${formatDate(at, timeZone)}.`,
     ),
   notOpen: (requirement: string, verb: string, status: string) =>
     refusal("not-open", `${requirement} cannot be ${verb} because it ${status}.`),

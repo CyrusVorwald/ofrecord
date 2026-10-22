@@ -28,11 +28,21 @@ export const importJobs = pgTable(
     fileName: text("file_name").notNull(),
     /** The header row's names, in the file's order. */
     columns: jsonb("columns").notNull(),
-    /** Every row after the header, each an array of its cells as text. */
+    /**
+     * Every row after the header, each an array of its cells as text; emptied once a draft is
+     * abandoned or an applied import can no longer be undone, as the records keep the values.
+     */
     rows: jsonb("rows").notNull(),
+    /** Each row's number in the spreadsheet, the header being 1, blank rows counted (N1). */
+    lineNumbers: jsonb("line_numbers").notNull().default(sql`'[]'::jsonb`),
     rowCount: integer("row_count").notNull(),
     /** Each column's Attribute key, or null for a column not imported, in the file's order. */
     mapping: jsonb("mapping").notNull(),
+    /**
+     * What a person chose for a column's value in the review: `{ [column]: { [raw cell]: { value }
+     * | { skip: true } } }`, which every row holding that cell takes.
+     */
+    overrides: jsonb("overrides").notNull().default(emptyObject),
     /** Once applied, each row's outcome and its Record, and what each updated Record held before. */
     outcome: jsonb("outcome").notNull().default(emptyObject),
     status: text("status", { enum: importStatuses }).notNull().default("draft"),
@@ -41,8 +51,6 @@ export const importJobs = pgTable(
     undoUntil: timestamptz("undo_until"),
     undoneByActorId: uuid("undone_by_actor_id"),
     undoneAt: timestamptz("undone_at"),
-    /** When the held events were written and the cases re-evaluated; null until then. */
-    settledAt: timestamptz("settled_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),

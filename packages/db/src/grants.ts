@@ -102,7 +102,7 @@ export const tableGrants = {
   /**
    * A Record is locked `FOR UPDATE` and `FOR SHARE`, which needs UPDATE on one column; the trigger
    * sets `updated_at` whatever is written. `archived_at` is set only by an import's Undo (wave 7,
-   * OR-7), which archives the records the import created.
+   * OR-7), on a record an import created, and never cleared: a trigger holds both (S9).
    */
   records: { policy: "nullable_project", update: ["updated_at", "archived_at"], delete: false },
   attribute_values: {
@@ -113,13 +113,16 @@ export const tableGrants = {
     freeze: ["enforced_unique"],
   },
   /**
-   * A spreadsheet's import (wave 7, OR-7): mapped while a draft, then applied, undone, or settled
-   * once; never deleted, so who imported what stays.
+   * A spreadsheet's import (wave 7, OR-7): mapped and reviewed while a draft, then applied and
+   * undone; an applied one is kept, its rows emptied once its Undo is over, so who imported what
+   * stays, and a draft untouched for 30 days goes.
    */
   import_jobs: {
     policy: "nullable_project",
     update: [
+      "rows",
       "mapping",
+      "overrides",
       "outcome",
       "status",
       "applied_by_actor_id",
@@ -127,10 +130,10 @@ export const tableGrants = {
       "undo_until",
       "undone_by_actor_id",
       "undone_at",
-      "settled_at",
       "updated_at",
     ],
-    delete: false,
+    // The worker deletes a draft untouched for 30 days (S7).
+    delete: true,
   },
   processes: { policy: "project", update: ["current_version_id"], delete: false },
   process_versions: { policy: "project", update: [], delete: false },

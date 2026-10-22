@@ -1,3 +1,4 @@
+import { IMPORT_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { UploadIcon } from "lucide-react";
@@ -6,6 +7,7 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt } from "@/components/fields";
 import { focusShown } from "@/lib/focus";
+import { decodeSpreadsheet } from "@/lib/imports";
 import { keys } from "@/lib/keys";
 import type { DataObject, Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
@@ -25,8 +27,12 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
   const [over, setOver] = useState(false);
   const create = useWrite("create-import", { invalidates: [keys.lists("imports")] });
   useEffect(() => focusShown(document.getElementById(CHOOSE_FILE)), []);
+  const [tooLarge, setTooLarge] = useState(false);
   const send = async (file: File) => {
-    const text = await file.text();
+    // A file over the import's size is said before it is read into memory (review S6).
+    setTooLarge(file.size > IMPORT_MAX_BYTES);
+    if (file.size > IMPORT_MAX_BYTES) return;
+    const text = decodeSpreadsheet(await file.arrayBuffer());
     create.mutate(
       { object_id: object.id, file_name: file.name, text },
       {
@@ -44,7 +50,9 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
     const file = event.dataTransfer.files[0];
     if (file && !create.isPending) void send(file);
   };
-  const problem = problemAt(create.error, "text");
+  const problem = tooLarge
+    ? "A file to import is at most 2 MB. Split it and import each part."
+    : problemAt(create.error, "text");
   return (
     <section
       aria-labelledby={`${id}-heading`}
@@ -88,7 +96,7 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
         Choose a CSV file
       </CommandButton>
       <p id={`${id}-limits`} className="max-w-prose text-sm text-pretty text-muted-foreground">
-        The first row names the columns. Up to 5,000 rows and 3 MB. Save a spreadsheet as CSV to
+        The first row names the columns. Up to 5,000 rows and 2 MB. Save a spreadsheet as CSV to
         import it.
       </p>
       {problem ? (
@@ -96,7 +104,7 @@ export function ImportUpload({ project, object }: { project: Project; object: Da
           {problem}
         </p>
       ) : (
-        create.error && <ErrorMessage error={create.error} />
+        create.error && !tooLarge && <ErrorMessage error={create.error} />
       )}
     </section>
   );

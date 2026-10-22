@@ -1,0 +1,221 @@
+import type { Fact } from "@ofrecord/engine";
+import * as contracts from "@ofrecord/schemas/contracts/imports";
+import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import { notFound, refused, ServiceError } from "../errors.ts";
+import { windowLimiter } from "../limiter.ts";
+import { refuseArchived } from "../projects.ts";
+import { type AttributeDef, attributesOfObject } from "../records/values.ts";
+import type { OperationContext } from "../registry/definition.ts";
+import { one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+import { notImportable, type Override } from "./cells.ts";
+import { distinctValues, type PlannedRow, planRows } from "./plan.ts";
+
+/** How many rows a plan shows before the skipped ones, as Airtable's and Attio's previews do. */
+const PREVIEW_ROWS = 20;
+/** The most skipped rows an answer lists; `counts.skip` says how many there are (review N6). */
+const SKIPPED_SHOWN = 200;
+
+/** What became of each row once applied, and what an Undo needs to put it back. */
+export interface Outcome {
+  match: string | null;
+  rows: Omit<PlannedRow, "cells" | "values">[];
+  /** Each updated Record's values before, as stored, by Attribute key, for an Undo to put back. */
+  before: Record<string, Record<string, unknown>>;
+  /** Each updated Record's changed Attributes and their literals before, for its cases. */
+  changed: Record<string, Record<string, Fact>>;
+  kept?: z.infer<typeof contracts.ImportJob>["kept"];
+}
+
+export interface JobRow {
+  id: string;
+  project_id: string | null;
+  object_id: string;
+  file_name: string;
+  status: "draft" | "applied" | "undone";
+  row_count: number;
+  columns: string[];
+  rows: string[][];
+  line_numbers: number[];
+  mapping: (string | null)[];
+  overrides: Record<string, Record<string, Override>>;
+  outcome: Outcome | Record<string, never>;
+  created_at: Date;
+  created_by_actor_id: string;
+  applied_at: Date | null;
+  applied_by_actor_id: string | null;
+  undo_until: Date | null;
+  undone_at: Date | null;
+  undone_by_actor_id: string | null;
+}
+
+/** An import the caller may read (its importer, or who may import and reads every record), locked if asked. */
+export async function loadJob(ctx: OperationContext, id: string, lock = sql``) {
+  const job = await one<JobRow>(
+    ctx.tx,
+    sql`SELECT id, project_id, object_id, file_name, status, row_count, columns, rows, line_numbers, mapping,
+               overrides, outcome, created_at, created_by_actor_id, applied_at, applied_by_actor_id,
+               undo_until, undone_at, undone_by_actor_id
+          FROM import_jobs WHERE id = ${id} ${lock}`,
+  );
+  if (!job) throw notFound("That import was not found.");
+  return job;
+}
+
+export const live = (attributes: readonly AttributeDef[]) =>
+  attributes.filter((a) => !a.archived_at);
+
+/** The plan's input as the job holds it. */
+export const planInput = (job: JobRow) => ({
+  mapping: job.mapping,
+  rows: job.rows,
+  lines: job.line_numbers,
+  overrides: job.overrides,
+});
+
+/**
+ * Each person's plans in a minute (review S3): a plan reads every unique value of a file against
+ * the Organization's records, so no one plans without limit; 60 a minute is a person working.
+ */
+const planning = windowLimiter(60, 60_000);
+export function limitPlans(ctx: OperationContext) {
+  if (planning.slowed(ctx.actor.id, ctx.now))
+    throw new ServiceError(
+      "unavailable",
+      "Imports are being planned faster than OfRecord reads them. Try again in a minute.",
+    );
+  planning.count(ctx.actor.id, ctx.now);
+}
+
+/** The Object's Attributes, once the caller may write its records in an open Project. */
+export async function writable(ctx: OperationContext, objectId: string, projectId: string | null) {
+  ctx.require("project.write", projectId);
+  await refuseArchived(ctx.tx, projectId);
+  return attributesOfObject(ctx.tx, objectId);
+}
+
+/** Refuses a change to an import already applied or undone: its rows are what they did. */
+function requireDraft(job: JobRow) {
+  if (job.status !== "draft")
+    throw refused({
+      code: "import-done",
+      message:
+        job.status === "applied"
+          ? "This import was applied. Start a new import to change its rows."
+          : "This import was undone. Start a new import to import the file again.",
+    });
+}
+
+/** A draft import, locked, and its Object's Attributes, once the caller may write its records. */
+export async function draftOf(ctx: OperationContext, importId: string) {
+  const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
+  const attributes = await writable(ctx, job.object_id, job.project_id);
+  requireDraft(job);
+  return { job, attributes };
+}
+
+export const countsOf = (planned: readonly { outcome: PlannedRow["outcome"] }[]) => ({
+  create: planned.filter((r) => r.outcome === "create").length,
+  update: planned.filter((r) => r.outcome === "update").length,
+  skip: planned.filter((r) => r.outcome === "skip").length,
+});
+
+/** The first rows, then the skipped rows after them, at most `SKIPPED_SHOWN`, in the file's order. */
+function shown<T extends { outcome: string }>(planned: readonly T[]) {
+  let skipped = 0;
+  return planned.filter((r, i) => {
+    if (i < PREVIEW_ROWS) return true;
+    if (r.outcome !== "skip" || skipped >= SKIPPED_SHOWN) return false;
+    skipped += 1;
+    return true;
+  });
+}
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+/** The records among `ids` the caller reads, so an answer names none they cannot (review B4). */
+async function readableRecords(ctx: OperationContext, ids: readonly (string | null)[]) {
+  const named = ids.filter((id): id is string => !!id);
+  if (!named.length) return new Set<string>();
+  const found = await rows<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM records WHERE id = ANY(${uuidArray(named)})`,
+  );
+  return new Set(found.map((r) => r.id));
+}
+
+/** The job's rows, its plan while a draft, else what it did, with its cells while it keeps them. */
+async function plannedOf(ctx: OperationContext, job: JobRow, attributes: readonly AttributeDef[]) {
+  if (job.status === "draft") {
+    const plan = await planRows(ctx, job.object_id, attributes, planInput(job));
+    return { match: plan.match?.slug ?? null, planned: plan.rows };
+  }
+  const outcome = job.outcome as Outcome;
+  const at = new Map(job.line_numbers.map((line, i) => [line, i]));
+  return {
+    match: outcome.match,
+    planned: outcome.rows.map((r) => ({ ...r, cells: job.rows[at.get(r.row) ?? -1] ?? [] })),
+  };
+}
+
+/** The job as the contracts answer it: its plan and its review while a draft, else what it did. */
+export async function jobOut(
+  ctx: OperationContext,
+  job: JobRow,
+  attributes: readonly AttributeDef[],
+): Promise<z.input<typeof contracts.ImportJob>> {
+  const { match, planned } = await plannedOf(ctx, job, attributes);
+  const listed = shown(planned);
+  const readable = await readableRecords(
+    ctx,
+    listed.map((r) => r.record_id),
+  );
+  const review =
+    job.status === "draft"
+      ? await distinctValues(ctx.tx, attributes, planInput(job), contracts.IMPORT_REVIEW_VALUES)
+      : { values: [], totals: [] };
+  return {
+    id: job.id,
+    project_id: job.project_id,
+    object_id: job.object_id,
+    file_name: job.file_name,
+    status: job.status,
+    row_count: job.row_count,
+    columns: job.columns.map((name, n) => ({
+      name,
+      samples: job.rows
+        .map((r) => r[n] ?? "")
+        .filter((c) => c !== "")
+        .slice(0, 3),
+      attribute: job.mapping[n] ?? null,
+    })),
+    attributes: live(attributes).map((a) => ({
+      slug: a.slug,
+      name: a.name,
+      type: a.type as never,
+      is_required: a.is_required,
+      is_unique: a.is_unique,
+      not_importable: notImportable(a.type),
+    })),
+    match_attribute: match,
+    counts: countsOf(planned),
+    rows: listed.map(({ row, outcome, record_id, cells, problems }) => ({
+      row,
+      outcome,
+      record_id: record_id && readable.has(record_id) ? record_id : null,
+      cells,
+      problems,
+    })),
+    values: review.values,
+    value_totals: review.totals,
+    created_at: job.created_at.toISOString(),
+    created_by_actor_id: job.created_by_actor_id,
+    applied_at: iso(job.applied_at),
+    applied_by_actor_id: job.applied_by_actor_id,
+    undo_until: iso(job.undo_until),
+    undone_at: iso(job.undone_at),
+    undone_by_actor_id: job.undone_by_actor_id,
+    kept: job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null,
+  };
+}

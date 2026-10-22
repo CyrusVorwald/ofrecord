@@ -105,9 +105,11 @@ type Story = StoryObj<typeof meta>;
 export const InTheReadersZone: Story = {
   parameters: { timeZone: "America/New_York" },
   play: async ({ canvas }) => {
-    await expect(
-      (await canvas.findAllByTitle("26 September 2026, 10:05 EDT"))[0],
-    ).toHaveTextContent("26 September 2026");
+    const times = await canvas.findAllByText("26 September 2026", {
+      exact: false,
+      selector: "time",
+    });
+    await expect(times.map((t) => t.textContent)).toContain("26 September 2026, 10:05 EDT");
   },
 };
 
@@ -122,8 +124,8 @@ export const Entries: Story = {
       await expect(await canvas.findByText(text, { exact: true })).toBeVisible();
     }
     // Each row's time as Linear's feed says it, the exact instant on hover and in its datetime.
-    const when = canvas.getAllByTitle("26 September 2026, 14:05 UTC")[0];
-    await expect(when).toHaveTextContent("26 September 2026");
+    const times = canvas.getAllByText("26 September 2026", { exact: false, selector: "time" });
+    const when = times.find((t) => t.textContent === "26 September 2026, 14:05 UTC");
     await expect(when).toHaveAttribute("datetime", expect.stringContaining("2026-09-26T14:05"));
     await expect(canvas.queryByText("81234")).toBeNull();
     // No line of identifiers under each row: they are one press away, in the row's menu.

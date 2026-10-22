@@ -258,6 +258,7 @@ export async function caseDetail(
           at: new Date(d.occurred_at),
         },
         reader,
+        state.calendar?.timeZone,
       ),
       policy_versions: d.policy_version_ids.flatMap((id) => cited.get(id) ?? []),
     })),

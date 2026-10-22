@@ -21,7 +21,7 @@ export const Ready: Story = {
     const choose = canvas.getByRole("button", { name: "Choose a CSV file" });
     await expect(choose).toHaveFocus();
     await expect(choose).toHaveAccessibleDescription(
-      "The first row names the columns. Up to 5,000 rows and 3 MB. Save a spreadsheet as CSV to import it.",
+      "The first row names the columns. Up to 5,000 rows and 2 MB. Save a spreadsheet as CSV to import it.",
     );
   },
 };

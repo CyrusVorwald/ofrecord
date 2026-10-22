@@ -3,8 +3,10 @@ import { expect, waitFor, within } from "storybook/test";
 import type { ImportJob } from "@/lib/imports";
 import { importOptions } from "@/lib/imports";
 import { keys } from "@/lib/keys";
+import { attributeList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
+  attributeRow,
   caseQueries,
   commenter,
   mockApi,
@@ -83,14 +85,29 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   undo_until: null,
   undone_at: null,
   undone_by_actor_id: null,
+  values: [],
+  value_totals: [],
   kept: null,
   ...patch,
 });
 
+const tier = attributeRow(4, "tier", "select", {
+  options: [
+    { id: "gold", label: "Gold" },
+    { id: "silver", label: "Silver" },
+  ],
+});
 const seeded = (shown: ImportJob) => [
   ...caseQueries(),
   [keys.session(), commenter()],
   [importOptions(ID).queryKey, shown],
+  [
+    attributeList({ object_id: object.id }).queryKey,
+    {
+      items: [attributeRow(1, "name", "text"), attributeRow(2, "code", "text"), tier],
+      next_cursor: null,
+    },
+  ],
 ];
 
 const meta = {
@@ -186,14 +203,16 @@ export const Applied: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Imported 2 vendors")).toBeVisible();
     await expect(canvas.getByText(/confirmed it/)).toHaveTextContent(
-      `${people.ada.name} confirmed it 1 minute ago · 1 created · 1 updated · 1 skipped`,
+      new RegExp(
+        `^${people.ada.name} confirmed it 1 minute ago, .* · 1 created · 1 updated · 1 skipped$`,
+      ),
     );
     await expect(canvas.getByRole("link", { name: "Created" })).toHaveAttribute(
       "href",
       "/projects/purchasing/objects/vendor/records/r2",
     );
     await expect(canvas.getByRole("button", { name: "Undo import" })).toBeEnabled();
-    await expect(canvas.getByText(/^Until \d{2}:\d{2}\./)).toBeVisible();
+    await expect(canvas.getByText(/^You can undo it until .*, \d{2}:\d{2} \S+\.$/)).toBeVisible();
   },
 };
 
@@ -217,7 +236,7 @@ export const Undone: Story = {
         undo_until: "2026-10-22T12:10:00.000Z",
         undone_at: "2026-10-22T12:05:00.000Z",
         undone_by_actor_id: people.ada.id,
-        kept: { records: 1, values: 0 },
+        kept: { records: 1, values: 0, problems: [] },
       }),
     ),
   },
@@ -227,5 +246,64 @@ export const Undone: Story = {
       canvas.getByText("1 vendor was kept, since someone changed it or a case names it."),
     ).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Undo import" })).toBeNull();
+  },
+};
+
+/**
+ * The review of values in place (Attio's Review values): a choice the attribute lacks, with how
+ * many rows hold it and why it cannot be read, opened for a choice that every such row takes.
+ */
+const tierColumns: ImportJob["columns"] = [
+  { name: "Vendor name", samples: ["Acme"], attribute: "name" },
+  { name: "Tier", samples: ["Gold", "Bronze"], attribute: "tier" },
+];
+const bronze = (override: ImportJob["values"][number]["override"]) => ({
+  column: 1,
+  raw: "Bronze",
+  rows: 3,
+  reads_as: null,
+  problem: "Tier has no option Bronze. Its options are Gold, Silver.",
+  override,
+});
+
+export const Values: Story = {
+  parameters: {
+    queries: seeded(
+      job({
+        columns: tierColumns,
+        value_totals: [{ column: 1, distinct: 2 }],
+        values: [
+          bronze(null),
+          { column: 1, raw: "Gold", rows: 12, reads_as: "Gold", problem: null, override: null },
+        ],
+      }),
+    ),
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST .*\/imports\/.*\/values$/,
+        (_request, body) =>
+          json(
+            200,
+            job({
+              columns: tierColumns,
+              value_totals: [{ column: 1, distinct: 2 }],
+              values: [bronze({ value: (body as { value: unknown }).value })],
+            }),
+          ),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const values = within(canvas.getByRole("region", { name: "Values" }));
+    await expect(values.getByText("3 rows")).toBeVisible();
+    await expect(
+      values.getByText("Tier has no option Bronze. Its options are Gold, Silver."),
+    ).toBeVisible();
+    await userEvent.click(values.getAllByRole("button", { name: "Choose" })[0] as HTMLElement);
+    const form = within(values.getByRole("form", { name: "What Bronze imports as" }));
+    await userEvent.selectOptions(form.getByRole("combobox"), "silver");
+    await userEvent.click(form.getByRole("button", { name: "Import as this" }));
+    await expect(await values.findByText("Imports as Silver")).toBeVisible();
   },
 };

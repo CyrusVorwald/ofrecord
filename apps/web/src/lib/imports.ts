@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
+import { formatDateTime } from "./format";
 import { keys } from "./keys";
 
 /** An import of a spreadsheet into an Object's records, as `get-import` answers it (wave 7, OR-7). */
@@ -61,6 +62,10 @@ export function matchSentence(job: ImportJob, names: Names) {
 export const applyLabel = (counts: ImportJob["counts"], names: Names) =>
   `Import ${countOf(counts.create + counts.update, names)}`;
 
+/** "You can undo it until 23 October 2026, 14:32 EDT.", in the reader's zone. */
+export const undoUntilSentence = (job: ImportJob) =>
+  job.undo_until ? `You can undo it until ${formatDateTime(job.undo_until)}.` : null;
+
 /** Whether an applied import may still be undone at `now`. */
 export const mayUndo = (job: ImportJob, now: Date) =>
   job.status === "applied" && !!job.undo_until && new Date(job.undo_until) > now;
@@ -77,4 +82,20 @@ export function missingRequired(job: ImportJob, names: Names): string | null {
     missing.map((a) => a.name),
   );
   return `Choose a column for ${list}. Every new ${names.one.toLowerCase()} needs ${missing.length === 1 ? "one" : "each"}.`;
+}
+
+/**
+ * A spreadsheet's bytes as text, in the encoding they were saved in (review S6): UTF-16 by its byte
+ * order mark, UTF-8 when the bytes are valid UTF-8, else Windows-1252, as Excel on Windows saves
+ * "CSV (Comma delimited)", so "Café" is never imported as "Caf\uFFFD".
+ */
+export function decodeSpreadsheet(bytes: ArrayBuffer): string {
+  const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
+  if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (head[0] === 0xfe && head[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
 }

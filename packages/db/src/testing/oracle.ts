@@ -65,6 +65,38 @@ export function expectedVisible(
         ),
     );
   const ownCase = (r: SeededRow) => own.has(value(r, "case_id"));
+  /** Whether the session holds `permission` in Project `projectId`, by a grant there or with none. */
+  const holdsIn = (permission: string, projectId: string) =>
+    of("members").some(
+      (m) =>
+        value(m, "actor_id") === me &&
+        value(m, "status") === "active" &&
+        of("role_grants").some(
+          (g) =>
+            value(g, "member_id") === m.id &&
+            g.organizationId === session.organizationId &&
+            (value(g, "project_id") == null || value(g, "project_id") === projectId) &&
+            value(g, "revoked_at") == null &&
+            (
+              (of("roles").find((role) => role.id === value(g, "role_id"))?.values.permissions ??
+                []) as string[]
+            ).includes(permission),
+        ),
+    );
+  /**
+   * An import (wave 7, review B4): its importer's, the System Actor's, and theirs who may import and
+   * read every record, in its Project or, for an Organization's object, across the Organization.
+   */
+  const importReader = (r: SeededRow) =>
+    r.projectId === null
+      ? home(r) &&
+        (created(r) ||
+          me === systemActorId ||
+          (holdsOrganization("project.write") && holdsOrganization("project.cases.read_all")))
+      : inProject(r) &&
+        (created(r) ||
+          (me === systemActorId && home(r)) ||
+          (readAll(r) && holdsIn("project.write", r.projectId)));
 
   const memo = new Map<SeededRow, boolean>();
   /** Whether some visible row of `t` has `column` equal to `id`. */
@@ -179,6 +211,8 @@ export function expectedVisible(
         return home(r) && draftsAndRules(r);
       case "records":
         return ownedNullable(r, () => created(r) || named("cases", "record_id", r.id));
+      case "import_jobs":
+        return importReader(r);
       case "attribute_values":
       case "comments":
       case "comment_versions":

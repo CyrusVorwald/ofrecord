@@ -7,39 +7,42 @@ import { cleanUp } from "./support/projects.ts";
 // the empty list offers Import; the file is read and its columns matched; the plan names the row it
 // skips and why; Import writes the rest; Undo takes them back as one batch.
 
-test("an administrator imports vendors from a CSV file, reads the plan, imports, and undoes it", async ({
-  page,
-  signedIn,
-}) => {
+/**
+ * The administrator signed in, and a project of the test's own with a Vendor object holding
+ * `attributes`, made through the API; `run` marks what the test makes.
+ */
+async function vendorProject(
+  signedIn: (username: string) => Promise<{ ctx: Parameters<typeof api>[0] }>,
+  name: string,
+  attributes: Record<string, unknown>[],
+) {
   test.setTimeout(90_000);
   const admin = await signedIn("admin");
   const calls = api(admin.ctx);
   const run = marker();
   const project = await calls.post<{ id: string; slug: string }>("/api/v1/projects", {
-    name: `Imports ${run}`,
+    name: `${name} ${run}`,
   });
-  try {
-    const vendor = await calls.post<{ id: string }>("/api/v1/objects", {
-      project_id: project.id,
-      name: "Vendor",
-      plural_name: "Vendors",
-      slug: "vendor",
-    });
-    await calls.post("/api/v1/attributes", {
-      object_id: vendor.id,
-      name: "Name",
-      slug: "name",
-      type: "text",
-      is_required: true,
-    });
-    await calls.post("/api/v1/attributes", {
-      object_id: vendor.id,
-      name: "Code",
-      slug: "code",
-      type: "text",
-      is_unique: true,
-    });
+  const vendor = await calls.post<{ id: string }>("/api/v1/objects", {
+    project_id: project.id,
+    name: "Vendor",
+    plural_name: "Vendors",
+    slug: "vendor",
+  });
+  for (const attribute of attributes)
+    await calls.post("/api/v1/attributes", { object_id: vendor.id, ...attribute });
+  return { admin, project, run };
+}
 
+test("an administrator imports vendors from a CSV file, reads the plan, imports, and undoes it", async ({
+  page,
+  signedIn,
+}) => {
+  const { admin, project, run } = await vendorProject(signedIn, "Imports", [
+    { name: "Name", slug: "name", type: "text", is_required: true },
+    { name: "Code", slug: "code", type: "text", is_unique: true },
+  ]);
+  try {
     await page.goto(`/projects/${project.slug}/objects/vendor`);
     await expect(page.getByText("No vendors yet")).toBeVisible();
     await page.getByRole("link", { name: "Import from a spreadsheet" }).click();
@@ -77,6 +80,50 @@ test("an administrator imports vendors from a CSV file, reads the plan, imports,
     await expect(page.getByText("Undone", { exact: true })).toBeVisible();
     await page.goto(`/projects/${project.slug}/objects/vendor`);
     await expect(page.getByText("No vendors yet")).toBeVisible();
+  } finally {
+    await cleanUp(admin.ctx, undefined, project.slug);
+  }
+});
+
+test("an administrator fixes a value the file names that the attribute lacks, in place, and the plan counts it", async ({
+  page,
+  signedIn,
+}) => {
+  const { admin, project, run } = await vendorProject(signedIn, "Review", [
+    { name: "Name", slug: "name", type: "text" },
+    {
+      name: "Tier",
+      slug: "tier",
+      type: "select",
+      config: {
+        options: [
+          { id: "gold", label: "Gold" },
+          { id: "silver", label: "Silver" },
+        ],
+      },
+    },
+  ]);
+  try {
+    await page.goto(`/projects/${project.slug}/objects/vendor/import`);
+    await page.getByLabel("CSV file", { exact: true }).setInputFiles({
+      name: "tiers.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(`Name,Tier\nAcme ${run},Gold\nBeta ${run},Bronze\nCedar ${run},Bronze\n`),
+    });
+    await expect(
+      page.getByText("1 vendor will be created · 2 will be skipped", { exact: true }),
+    ).toBeVisible();
+    const values = page.getByRole("region", { name: "Values" });
+    await expect(values.getByText("2 rows")).toBeVisible();
+    await values.getByRole("button", { name: "Choose" }).first().click();
+    const form = values.getByRole("form", { name: "What Bronze imports as" });
+    await form.getByRole("combobox").selectOption("silver");
+    expect(await axe(page)).toEqual([]);
+    await form.getByRole("button", { name: "Import as this" }).click();
+    await expect(values.getByText("Imports as Silver")).toBeVisible();
+    await expect(page.getByText("3 vendors will be created", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Import 3 vendors" }).click();
+    await expect(page.getByRole("button", { name: "Undo import" })).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }

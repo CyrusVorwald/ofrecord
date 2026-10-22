@@ -1040,6 +1040,7 @@ export async function emailUsedLink(
                 at: new Date(decided.occurred_at),
               },
               actorId,
+              loaded.state.calendar?.timeZone,
             ),
           }
         : {}),
@@ -1072,10 +1073,11 @@ async function participantUsedLink(
       display_name: string;
       outcome: string | null;
       occurred_at: Date | null;
+      zone: string | null;
     }>(
       tx,
-      sql`SELECT a.case_id, x.display_name, d.outcome, d.occurred_at FROM magic_links l
-            JOIN assignments a ON a.id = l.assignment_id JOIN actors x ON x.id = l.actor_id
+      sql`SELECT a.case_id, x.display_name, d.outcome, d.occurred_at, k.calendar->>'timeZone' AS zone FROM magic_links l
+            JOIN assignments a ON a.id = l.assignment_id JOIN actors x ON x.id = l.actor_id JOIN cases k ON k.id = a.case_id
             LEFT JOIN LATERAL (SELECT outcome, occurred_at FROM decisions
                 WHERE case_requirement_id = a.case_requirement_id AND actor_id = l.actor_id AND occurred_at >= l.used_at
                 ORDER BY occurred_at, id LIMIT 1) d ON true
@@ -1094,6 +1096,7 @@ async function participantUsedLink(
               {},
               { actorId: used.actorId, deciderId: used.actorId, outcome, at: new Date(at) },
               used.actorId,
+              target.zone ?? undefined,
             ),
           }
         : {}),

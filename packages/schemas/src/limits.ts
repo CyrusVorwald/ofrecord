@@ -53,3 +53,9 @@ export function fileName(raw: string): string {
     .replace(/[\uD800-\uDBFF]$/, "")
     .trimEnd()}${extension}`;
 }
+
+/**
+ * The largest spreadsheet an import reads, in bytes of UTF-8 (wave 7, OR-7): its text sent as JSON
+ * at most doubles, so it always fits the API's body, and the import names its own limit.
+ */
+export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;

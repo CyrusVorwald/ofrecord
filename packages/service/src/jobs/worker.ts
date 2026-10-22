@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { startRenewals } from "../audit-package/renewal.ts";
 import { purgeAbandonedUploads } from "../documents/files.ts";
 import { cleanError } from "../errors.ts";
+import { purgeImports } from "../imports/purge.ts";
 import { startDigests } from "../notifications/digest.ts";
 import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
@@ -67,7 +68,7 @@ export interface Worker {
   runOnce(): Promise<number>;
   /**
    * Reclaims expired leases per kind, deletes old succeeded jobs, expired idempotency keys,
-   * sessions, emailed links, unsent words untouched for 30 days, webhook deliveries last tried 30 days ago, removes expired uploads with the bytes of those never confirmed,
+   * sessions, emailed links, unsent words and import drafts untouched for 30 days, applied imports' file copies once their Undo is over, webhook deliveries last tried 30 days ago, removes expired uploads with the bytes of those never confirmed,
    * tells each Organization of a changed profile ceiling (A), starts the hourly daily-summary
    * run in each Organization with none waiting, and queues the renewal of each Audit package's
    * archive timestamp that is due (audit-package/renewal.ts). One instance at a time.
@@ -83,6 +84,8 @@ export interface Worker {
     /** Webhook deliveries settled and last tried 30 days ago, with their tries (wave 5). */
     deliveries: number;
     uploads: number;
+    /** Import drafts untouched for 30 days, and applied imports' file copies once their Undo is over (wave 7). */
+    imports: number;
     ceilings: number;
     digests: number;
     /** Audit packages whose archive timestamp is due for renewal, queued (wave 5 fix phase). */
@@ -345,6 +348,7 @@ export function createWorker(options: WorkerOptions): Worker {
       const appTokens = await purgeExpired(tx, "installation_tokens", 30);
       const deliveries = await purgeDeliveryLog(tx);
       const uploads = await purgeAbandonedUploads(tx, options.ports.storage);
+      const imports = await purgeImports(tx);
       return {
         reclaimed,
         deleted,
@@ -354,6 +358,7 @@ export function createWorker(options: WorkerOptions): Worker {
         appTokens,
         deliveries,
         uploads,
+        imports,
       };
     });
     const told = (error: unknown) => options.onError?.("worker: ceiling", error);

@@ -25,7 +25,10 @@ type NamedEntry = Parameters<typeof historyNameFields>[2] & {
 };
 
 /** What a caller already holds of the Case: its state, under the version that state runs. */
-type Known = { versionId: string; state: Pick<CaseState, "definition" | "changes" | "names"> };
+type Known = {
+  versionId: string;
+  state: Pick<CaseState, "definition" | "changes" | "names" | "calendar">;
+};
 
 /**
  * Each entry's catalog: the definition of its own version and the specs added by it or before,
@@ -191,6 +194,16 @@ async function sentenceNames(
              WHERE a.slug = ANY(${textArray(slugs)}) AND (a.process_id = p.id OR a.object_id = p.object_id)`,
       )
     : [];
+  // The case calendar's zone, which a moved deadline's time is named in (wave 7, CMP-3).
+  const zone =
+    known?.state.calendar?.timeZone ??
+    (
+      await rows<{ zone: string | null }>(
+        tx,
+        sql`SELECT calendar->>'timeZone' AS zone FROM cases WHERE id = ${caseId}`,
+      )
+    )[0]?.zone ??
+    undefined;
   const versions = await rows<{ id: string; name: string; version_number: number }>(
     tx,
     sql`SELECT pv.id, p.name, pv.version_number FROM process_versions pv JOIN processes p ON p.id = pv.process_id
@@ -212,6 +225,7 @@ async function sentenceNames(
     processVersions: Object.fromEntries(
       versions.map((v) => [v.id, historyLabels.version(v.name, v.version_number)]),
     ),
+    ...(zone ? { timeZone: zone } : {}),
   };
 }
 

@@ -107,6 +107,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "mark-case-unread",
         "mark-work-seen",
         "remind",
+        "review-import",
         "search-cases",
         "search-records",
         "set-access-code",

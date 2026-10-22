@@ -73,11 +73,13 @@ export function decisionSentence(
   actors: Record<string, string>,
   d: Pick<Decision, "actorId" | "deciderId" | "outcome" | "at"> & Partial<Pick<Decision, "kind">>,
   reader?: string,
+  /** The case calendar's zone, which the day is named in; UTC when absent. */
+  timeZone?: string,
 ): string {
   const by = capitalize(actorName(actors, d.actorId, reader));
   const act = d.kind === "reconfirm" ? "reconfirmed the decision" : `chose ${d.outcome}`;
   const behalf = d.deciderId === d.actorId ? "" : ` for ${actorName(actors, d.deciderId, reader)}`;
-  return `${by} ${act}${behalf} on ${formatDate(d.at)}.`;
+  return `${by} ${act}${behalf} on ${formatDate(d.at, timeZone)}.`;
 }
 
 /** Why a Requirement applies, does not apply, was added, or was removed. */
@@ -126,7 +128,7 @@ export function conditionWords(
   const { id, decision, blocks } = a.condition as ConditionLink;
   const by = capitalize(actorName(state.names.actors, decision.deciderId, reader));
   const on = requirementName(analysis, decision.requirementId);
-  const set = `${by} set a condition on ${on} on ${formatDate(decision.at)}: ${stop(requirementName(analysis, provideOf(id)))}`;
+  const set = `${by} set a condition on ${on} on ${formatDate(decision.at, state.calendar?.timeZone)}: ${stop(requirementName(analysis, provideOf(id)))}`;
   const what =
     "closure" in blocks
       ? "the end of the case"
@@ -139,7 +141,7 @@ export function conditionWords(
     set,
     blocks: blocking,
     withdrawn: at
-      ? `was withdrawn on ${formatDate(at)}, when the decision that set it was superseded`
+      ? `was withdrawn on ${formatDate(at, state.calendar?.timeZone)}, when the decision that set it was superseded`
       : `is withdrawn while ${on} does not apply`,
     why: a.id === provideOf(id) ? owners.filter(Boolean).join(" ") : set,
   };
@@ -224,7 +226,7 @@ export function triggerSentence(
   state: CaseState,
   reader?: string,
 ): string {
-  const after = `after ${actorName(state.names.actors, d.deciderId, reader)} decided ${a.spec.name} on ${formatDate(d.at)}`;
+  const after = `after ${actorName(state.names.actors, d.deciderId, reader)} decided ${a.spec.name} on ${formatDate(d.at, state.calendar?.timeZone)}`;
   switch (t.kind) {
     case "evidence": {
       const item = analysis.evidence.byId.get(t.evidenceId);
@@ -439,7 +441,7 @@ export function whyYouMayAct(
       : "This requirement was reassigned to you.";
   }
   if (a.escalated?.actorIds.includes(reader))
-    return `This requirement was escalated to you on ${formatDate(a.escalated.at)}.`;
+    return `This requirement was escalated to you on ${formatDate(a.escalated.at, state.calendar?.timeZone)}.`;
   if (a.fallback?.actorIds.includes(reader))
     return "You are asked because separation of duties leaves no one else to decide this.";
   const policy = a.spec.assignment;
@@ -554,7 +556,7 @@ function blockedSentences(
       const who = decision
         ? capitalize(actorName(state.names.actors, decision.deciderId, reader))
         : name;
-      return `${who} returned ${requirementName(analysis, r.requirementId)} on ${formatDate(r.at)}, and ${name} waits for it to be resubmitted.`;
+      return `${who} returned ${requirementName(analysis, r.requirementId)} on ${formatDate(r.at, state.calendar?.timeZone)}, and ${name} waits for it to be resubmitted.`;
     }),
   ];
 }
@@ -597,7 +599,9 @@ function statusSentences(
         : [];
     case "satisfied":
       return [
-        ...satisfyingDecisions(a.decisions).map((d) => decisionSentence(actors, d, reader)),
+        ...satisfyingDecisions(a.decisions).map((d) =>
+          decisionSentence(actors, d, reader, state.calendar?.timeZone),
+        ),
         ...reconfirmationSentences(a, analysis, state, reader),
       ];
     case "needs_reconfirmation":
@@ -879,7 +883,10 @@ export function conditionEvaluations(
     const [status, where] = !provide.applies
       ? (["withdrawn", `It ${w.withdrawn}.`] as const)
       : isMet(verify)
-        ? (["met", `It was met on ${formatDate(metAt as Date)}.`] as const)
+        ? ([
+            "met",
+            `It was met on ${formatDate(metAt as Date, state.calendar?.timeZone)}.`,
+          ] as const)
         : analysis.ended
           ? (["ended", "It ended with the case."] as const)
           : (["open", w.blocks] as const);
@@ -910,7 +917,10 @@ export function blockers(
   now: Date,
   reader?: string,
 ): string[] {
-  if (analysis.ended) return [refusals.ended(analysis.ended.state, analysis.ended.at).message];
+  if (analysis.ended)
+    return [
+      refusals.ended(analysis.ended.state, analysis.ended.at, state.calendar?.timeZone).message,
+    ];
   const out: string[] = [];
   const seen = new Set<string>();
   /** What a blocked Requirement's own blockers wait on, each once. */

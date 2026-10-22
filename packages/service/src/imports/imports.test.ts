@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
+import { asOwner, createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
 
 interface Job {
   id: string;
@@ -19,13 +19,26 @@ interface Job {
     cells: string[];
     problems: { column: number | null; message: string }[];
   }[];
+  values: {
+    column: number;
+    raw: string;
+    rows: number;
+    reads_as: string | null;
+    problem: string | null;
+    override: unknown;
+  }[];
   applied_by_actor_id: string | null;
   undo_until: string | null;
-  kept: { records: number; values: number } | null;
+  kept: {
+    records: number;
+    values: number;
+    problems: { record_id: string; attribute: string; message: string }[];
+  } | null;
 }
 
-// Wave 7, OR-7: a spreadsheet imported into an Object's Records as one job, planned, applied, and
-// undone as one batch while its outside effects wait.
+// Wave 7, OR-7: a spreadsheet imported into an Object's Records as one job: planned, its values
+// reviewed in place, applied as create-record and update-record write, and undone for a day as one
+// compensating change.
 describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
   let h: Harness;
   let objectId: string;
@@ -58,9 +71,10 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     await attribute({ name: "Active", slug: "active", type: "checkbox" });
     await attribute({ name: "Since", slug: "since", type: "date" });
     await attribute({ name: "Site", slug: "site", type: "location" });
+    await attribute({ name: "Tax id", slug: "tax", type: "text", is_unique: true });
     const acme = await h.run<{ id: string }>("create-record", "admin", {
       object_id: objectId,
-      values: { name: "Acme", code: "A-1", spend: 10 },
+      values: { name: "Acme", code: "A-1", spend: 10, tax: "T-1" },
     });
     acmeId = acme.id;
   });
@@ -73,17 +87,30 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     'Acme Corp,A-1,"1,250",Gold,yes,10/21/2026,existing',
     "Beta,B-2,300,silver,no,2026-01-05,",
     "Gamma,B-2,7,Bronze,maybe,someday,",
+    "",
     ",C-3,,,,,no name",
     ",,,,,,only a note",
   ].join("\n");
-  const start = () =>
-    h.run<Job>("create-import", "reviewer", {
-      object_id: objectId,
-      file_name: "vendors.csv",
-      text: csv,
+  const start = (text = csv, person: "reviewer" | "requester" | "admin" = "reviewer") =>
+    h.run<Job>("create-import", person, { object_id: objectId, file_name: "vendors.csv", text });
+  const events = (ids: string[]) =>
+    h.sql("system", (tx) =>
+      rows<{ type: string; subject_id: string }>(
+        tx,
+        sql`SELECT type, subject_id FROM events WHERE subject_id = ANY(${uuidArray(ids)}) AND type LIKE 'record.%' ORDER BY sequence`,
+      ),
+    );
+  /** Applies as the preview counted, then moves the clock on, so what follows is after it. */
+  const apply = async (job: Job, person: "reviewer" | "requester" | "admin" = "reviewer") => {
+    const applied = await h.run<Job>("apply-import", person, {
+      import_id: job.id,
+      expected: job.counts,
     });
+    h.clock.advance(1000);
+    return applied;
+  };
 
-  it("reads the file, matches columns by name, and plans each row with every reason it is skipped", async () => {
+  it("reads the file, matches columns by name, numbers rows as the spreadsheet does, and gives every reason a row is skipped", async () => {
     const job = await start();
     expect(job.status).toBe("draft");
     expect(job.columns.map((c) => c.attribute)).toEqual([
@@ -102,17 +129,29 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect(job.match_attribute).toBe("code");
     expect(job.counts).toEqual({ create: 1, update: 1, skip: 3 });
     const [acme, beta, gamma, nameless, empty] = job.rows;
-    expect(acme).toMatchObject({ outcome: "update", record_id: acmeId });
-    expect(beta).toMatchObject({ outcome: "create", record_id: null });
+    expect(acme).toMatchObject({ row: 2, outcome: "update", record_id: acmeId });
+    expect(beta).toMatchObject({ row: 3, outcome: "create", record_id: null });
     expect(gamma?.problems).toEqual([
       { column: 3, message: "Tier has no option Bronze. Its options are Gold, Silver." },
       { column: 4, message: "Active must be yes or no." },
       { column: 5, message: "Since must be a date, such as 2026-10-21 or 10/21/2026." },
       { column: 1, message: "Row 3 has the same Code, and it must be unique." },
     ]);
-    expect(nameless?.problems).toEqual([{ column: 0, message: "Name is required." }]);
-    expect(empty?.problems).toEqual([
-      { column: null, message: "This row has no value in a column being imported." },
+    // The blank row 5 is counted, as the spreadsheet counts it.
+    expect(nameless).toMatchObject({
+      row: 6,
+      problems: [{ column: 0, message: "Name is required." }],
+    });
+    expect(empty).toMatchObject({
+      row: 7,
+      problems: [{ column: null, message: "This row has no value in a column being imported." }],
+    });
+    // The review lists what a lookup reads and what cannot be read, the unreadable first.
+    const tier = job.values.filter((v) => v.column === 3);
+    expect(tier.map((v) => [v.raw, v.reads_as, v.problem])).toEqual([
+      ["Bronze", null, "Tier has no option Bronze. Its options are Gold, Silver."],
+      ["Gold", "Gold", null],
+      ["silver", "Silver", null],
     ]);
   });
 
@@ -140,7 +179,6 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       { path: ["mapping", 2], message: "An address cannot be imported from a spreadsheet yet." },
       { path: ["mapping", 3], message: "There is no attribute nope on this object." },
     ]);
-    // Without the unique column, nothing is matched and every named row creates a record.
     const unmatched = await h.run<Job>("map-import", "reviewer", {
       import_id: job.id,
       mapping: ["name", null, "spend", null, null, null, null],
@@ -149,12 +187,55 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     expect(unmatched.counts).toEqual({ create: 3, update: 0, skip: 2 });
   });
 
-  it("applies the plan on channel import, holds its events, and settles them once no Undo can come", async () => {
+  it("imports a value as the review chooses for every row holding it, checked as create-record checks it", async () => {
     const job = await start();
-    const applied = await h.run<Job>("apply-import", "reviewer", { import_id: job.id });
+    const bronze = { import_id: job.id, column: 3, raw: "Bronze" };
+    const wrong = await failure(
+      h.run("review-import", "reviewer", { ...bronze, value: { option_id: "platinum" } }),
+    );
+    expect((wrong as ServiceError).details.issues).toEqual([
+      { path: ["value"], message: "Tier must be one of its options." },
+    ]);
+    const chosen = await h.run<Job>("review-import", "reviewer", {
+      ...bronze,
+      value: { option_id: "silver" },
+    });
+    expect(chosen.values.find((v) => v.raw === "Bronze")?.override).toEqual({
+      value: { option_id: "silver" },
+    });
+    expect(chosen.rows[2]?.problems.map((p) => p.column)).toEqual([4, 5, 1]);
+    // A skipped value imports as blank.
+    const skipped = await h.run<Job>("review-import", "reviewer", {
+      import_id: job.id,
+      column: 4,
+      raw: "maybe",
+      skip: true,
+    });
+    expect(skipped.rows[2]?.problems.map((p) => p.column)).toEqual([5, 1]);
+    const cleared = await h.run<Job>("review-import", "reviewer", bronze);
+    expect(cleared.values.find((v) => v.raw === "Bronze")?.override).toBeNull();
+  });
+
+  it("refuses an apply whose plan moved since the preview, naming what moved", async () => {
+    const job = await start("Name,Code\nAcme,A-1\nNew,N-1");
+    expect(job.counts).toEqual({ create: 1, update: 1, skip: 0 });
+    await h.run("update-record", "admin", { record_id: acmeId, values: { code: "A-9" } });
+    const moved = await failure(apply(job));
+    expect(moved).toMatchObject({ code: "conflict" });
+    expect(moved?.message).toBe(
+      "The records changed since the preview: 2 rows now create a record (1 before), and 0 rows now update one (1 before). Look over the plan and import again.",
+    );
+    await h.run("update-record", "admin", { record_id: acmeId, values: { code: "A-1" } });
+  });
+
+  it("applies the plan on channel import, sending its events at once and evaluating its cases", async () => {
+    const job = await start();
+    const applied = await apply(job);
     expect(applied.status).toBe("applied");
     expect(applied.applied_by_actor_id).toBe(h.people.reviewer.id);
-    expect(applied.counts).toEqual({ create: 1, update: 1, skip: 3 });
+    expect(new Date(applied.undo_until as string).getTime()).toBe(
+      h.clock.now().getTime() - 1000 + 24 * 60 * 60_000,
+    );
     const betaId = applied.rows[1]?.record_id as string;
     const values = await h.sql("system", (tx) =>
       rows<{ slug: string; value: unknown; channel: string }>(
@@ -171,79 +252,136 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       { slug: "spend", value: 300, channel: "import" },
       { slug: "tier", value: { option_id: "silver" }, channel: "import" },
     ]);
-    const events = () =>
-      h.sql("system", (tx) =>
-        rows<{ type: string; subject_id: string }>(
-          tx,
-          sql`SELECT type, subject_id FROM events WHERE subject_id = ANY(${uuidArray([betaId, acmeId])}) AND type LIKE 'record.%' ORDER BY type`,
-        ),
-      );
-    const before = (await events()).length;
-    await h.drain();
-    expect((await events()).length).toBe(before);
-    // A second apply, or a change of its mapping, is refused.
-    expect(await failure(h.run("apply-import", "reviewer", { import_id: job.id }))).toMatchObject({
+    expect(await events([betaId, acmeId])).toEqual(
+      expect.arrayContaining([
+        { type: "record.created", subject_id: betaId },
+        { type: "record.updated", subject_id: acmeId },
+      ]),
+    );
+    expect(await failure(apply(job))).toMatchObject({
       details: { refusal: { code: "import-done" } },
     });
-    h.clock.advance(10 * 60_000);
-    await h.drain();
-    expect((await events()).slice(before)).toEqual([
-      { type: "record.created", subject_id: betaId },
-      { type: "record.updated", subject_id: acmeId },
-    ]);
-    expect(await failure(h.run("undo-import", "reviewer", { import_id: job.id }))).toMatchObject({
-      details: { refusal: { code: "undo-closed" } },
-    });
-    const read = await h.run<Job>("get-import", "approver", { import_id: job.id });
+    const read = await h.run<Job>("get-import", "admin", { import_id: job.id });
     expect(read.counts).toEqual({ create: 1, update: 1, skip: 3 });
   });
 
-  it("undoes as one batch: archives what it created, puts back what it changed, and keeps what changed since", async () => {
-    const text = ["Name,Code,Spend", "Delta,D-4,5", "Echo,E-5,6", "Acme,A-1,99"].join("\n");
-    const job = await h.run<Job>("create-import", "reviewer", {
-      object_id: objectId,
-      file_name: "more.csv",
-      text,
-    });
-    const applied = await h.run<Job>("apply-import", "reviewer", { import_id: job.id });
-    const [delta, echo] = applied.rows.map((r) => r.record_id as string);
-    // Someone changes Echo within the window: it is kept.
+  it("undoes as one compensating change: archives what it made, puts back what it changed, keeps what changed or was cleared since, and names what cannot go back", async () => {
+    const text = ["Name,Code,Spend,Tax id", "Delta,D-4,5,", "Echo,E-5,6,", "Acme,A-1,99,T-2"].join(
+      "\n",
+    );
+    const job = await start(text);
+    const applied = await apply(job);
+    const [delta, echo] = applied.rows.map((r) => r.record_id as string) as [string, string];
+    // In the window: Echo is changed, Acme's spend is cleared, and another record takes T-1.
     await h.run("update-record", "admin", { record_id: echo, values: { spend: 7 } });
+    await h.run("update-record", "admin", { record_id: acmeId, values: { spend: null } });
+    await h.run("create-record", "admin", {
+      object_id: objectId,
+      values: { name: "Holder", code: "H-1", tax: "T-1" },
+    });
     const undone = await h.run<Job>("undo-import", "reviewer", { import_id: job.id });
     expect(undone.status).toBe("undone");
-    expect(undone.kept).toEqual({ records: 1, values: 0 });
-    const state = await h.sql("system", (tx) =>
+    expect(undone.kept).toEqual({
+      records: 1,
+      values: 2,
+      problems: [
+        { record_id: acmeId, attribute: "Tax id", message: "Another record has this Tax id." },
+      ],
+    });
+    const archived = await h.sql("system", (tx) =>
       rows<{ id: string; archived: boolean }>(
         tx,
-        sql`SELECT id, archived_at IS NOT NULL AS archived FROM records WHERE id = ANY(${uuidArray([delta as string, echo as string])}) ORDER BY id`,
+        sql`SELECT id, archived_at IS NOT NULL AS archived FROM records WHERE id = ANY(${uuidArray([delta, echo])})`,
       ),
     );
-    expect(Object.fromEntries(state.map((r) => [r.id, r.archived]))).toEqual({
-      [delta as string]: true,
-      [echo as string]: false,
+    expect(Object.fromEntries(archived.map((r) => [r.id, r.archived]))).toEqual({
+      [delta]: true,
+      [echo]: false,
     });
-    // An archived record leaves its object's list.
-    const listed = await h.run<{ items: { id: string }[] }>("list-records", "admin", {
-      object_id: objectId,
-      limit: 100,
-    });
-    expect(listed.items.map((r) => r.id)).not.toContain(delta);
-    expect(listed.items.map((r) => r.id)).toContain(echo);
+    expect((await events([delta])).map((e) => e.type)).toEqual([
+      "record.created",
+      "record.archived",
+    ]);
     const acme = await h.run<{ items: { values: Record<string, unknown> }[] }>(
       "get-records-by-ids",
       "admin",
       { ids: [acmeId] },
     );
-    expect(acme.items[0]?.values.spend).toBe(1250);
-    // Undone in time, it sent nothing.
-    h.clock.advance(10 * 60_000);
-    await h.drain();
-    const sent = await h.sql("system", (tx) =>
-      rows(tx, sql`SELECT 1 FROM events WHERE subject_id = ${delta}`),
+    // The cleared spend stays cleared; the tax id another record took stays the import's.
+    expect(acme.items[0]?.values).toMatchObject({ tax: "T-2" });
+    expect(acme.items[0]?.values.spend ?? null).toBeNull();
+    const listed = await h.run<{ items: { id: string }[] }>("list-records", "admin", {
+      object_id: objectId,
+      limit: 100,
+    });
+    expect(listed.items.map((r) => r.id)).not.toContain(delta);
+    expect(await failure(h.run("undo-import", "reviewer", { import_id: job.id }))).toMatchObject({
+      details: { refusal: { code: "import-done" } },
+    });
+  });
+
+  it("puts back a value the import changed, with its event", async () => {
+    const job = await start("Name,Code,Spend\nAcme,A-1,42");
+    await apply(job);
+    await h.run("update-record", "admin", { record_id: acmeId, values: { spend: 10 } });
+    const before = (await events([acmeId])).length;
+    const again = await start("Name,Code,Spend\nAcme,A-1,43");
+    await apply(again);
+    await h.run<Job>("undo-import", "reviewer", { import_id: again.id });
+    const acme = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "admin",
+      { ids: [acmeId] },
     );
-    expect(sent).toEqual([]);
-    const again = await failure(h.run("undo-import", "reviewer", { import_id: job.id }));
-    expect(isServiceError(again, "refused")).toBe(true);
+    expect(acme.items[0]?.values.spend).toBe(10);
+    expect((await events([acmeId])).slice(before).map((e) => e.type)).toEqual([
+      "record.updated",
+      "record.updated",
+    ]);
+  });
+
+  it("keeps, on a requester's Undo, a record something they cannot see now names", async () => {
+    await h.run("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Parent",
+      slug: "parent",
+      type: "record_reference",
+      config: { object_id: objectId },
+    });
+    const job = await start("Name,Code\nChild Co,K-1", "requester");
+    const applied = await apply(job, "requester");
+    const child = applied.rows[0]?.record_id as string;
+    await h.run("create-record", "reviewer", {
+      object_id: objectId,
+      values: { name: "Contract", code: "K-2", parent: { record_id: child } },
+    });
+    const undone = await h.run<Job>("undo-import", "requester", { import_id: job.id });
+    expect(undone.kept?.records).toBe(1);
+  });
+
+  it("skips a value a record the importer cannot read holds, as already in use, and never names it", async () => {
+    const job = await start("Name,Code\nSecret twin,A-1\nFresh,F-1", "requester");
+    expect(job.counts).toEqual({ create: 1, update: 0, skip: 1 });
+    expect(job.rows[0]?.problems).toEqual([{ column: 1, message: "This Code is already in use." }]);
+    const applied = await apply(job, "requester");
+    expect(applied.counts).toEqual({ create: 1, update: 0, skip: 1 });
+  });
+
+  it("shows an import only to its importer and to who may import and read every record", async () => {
+    const job = await start("Name,Code\nPrivate,P-1\n", "admin");
+    expect(await failure(h.run("get-import", "requester", { import_id: job.id }))).toMatchObject({
+      code: "not_found",
+    });
+    expect((await h.run<Job>("get-import", "reviewer", { import_id: job.id })).id).toBe(job.id);
+  });
+
+  it("refuses an Undo once its day has passed", async () => {
+    const job = await start("Name,Code\nLate,L-1");
+    await apply(job);
+    h.clock.advance(24 * 60 * 60_000);
+    expect(await failure(h.run("undo-import", "reviewer", { import_id: job.id }))).toMatchObject({
+      details: { refusal: { code: "undo-closed" } },
+    });
   });
 
   it("refuses an import with nothing to write, and a reader without write", async () => {
@@ -252,17 +390,48 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       file_name: "none.csv",
       text: "Notes\nhello",
     });
-    expect(await failure(h.run("apply-import", "reviewer", { import_id: job.id }))).toMatchObject({
+    expect(await failure(apply(job))).toMatchObject({
       details: { refusal: { code: "import-empty" } },
     });
     expect(
       await failure(
-        h.run("create-import", "reviewer", {
+        h.run("create-import", "requester", {
           object_id: h.organization.partyObjectId,
           file_name: "parties.csv",
           text: "Name\nAda",
         }),
       ),
     ).toMatchObject({ code: "not_permitted" });
+  });
+
+  it("lets only an import's Undo archive a record, once", async () => {
+    const tried = await h
+      .sql("admin", (tx) =>
+        tx.execute(sql`UPDATE records SET archived_at = now() WHERE id = ${acmeId}`),
+      )
+      .catch((error: unknown) => error);
+    expect(String((tried as Error).cause ?? tried)).toContain(
+      "Only an import's Undo archives a record",
+    );
+  });
+
+  it("empties an applied import's copy of its file once its Undo is over, and deletes an abandoned draft", async () => {
+    const applied = await apply(await start("Name,Code\nOld,O-1"));
+    const draft = await start("Name\nNever");
+    await asOwner(
+      h,
+      ["import_jobs"],
+      sql.raw(
+        `ALTER TABLE import_jobs DISABLE TRIGGER import_jobs_set_updated_at;
+         UPDATE import_jobs SET undo_until = now() - interval '1 minute' WHERE id = '${applied.id}';
+         UPDATE import_jobs SET updated_at = now() - interval '31 days' WHERE id = '${draft.id}';
+         ALTER TABLE import_jobs ENABLE TRIGGER import_jobs_set_updated_at;`,
+      ),
+    );
+    expect((await h.worker.maintenance())?.imports).toBeGreaterThanOrEqual(2);
+    const read = await h.run<Job>("get-import", "reviewer", { import_id: applied.id });
+    expect(read.rows[0]).toMatchObject({ outcome: "create", cells: [] });
+    const gone = await failure(h.run("get-import", "reviewer", { import_id: draft.id }));
+    expect(isServiceError(gone, "not_found")).toBe(true);
   });
 });

@@ -202,7 +202,8 @@ function context<I extends CommandInput>(
 
 function check(ctx: Context): Refusal | null {
   const { ended } = ctx.analysis;
-  if (ended && ctx.input.command !== "reopen-case") return refusals.ended(ended.state, ended.at);
+  if (ended && ctx.input.command !== "reopen-case")
+    return refusals.ended(ended.state, ended.at, ctx.state.calendar?.timeZone);
   return (
     commandAuthority(ctx, ctx.input.command) ?? (handlers[ctx.input.command] as Handler).check(ctx)
   );

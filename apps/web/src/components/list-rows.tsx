@@ -5,19 +5,14 @@ import {
   ItemDescription,
   ItemTitle,
 } from "@ofrecord/ui/components/item";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ofrecord/ui/components/tooltip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps, MouseEvent, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactElement, ReactNode } from "react";
 import { Overdue } from "@/components/status";
+import { useCalendarZone } from "@/hooks/use-calendar-zone";
 import { useNow } from "@/hooks/use-now";
-import {
-  calendarZone,
-  formatAge,
-  formatAgo,
-  formatDate,
-  formatDateTime,
-  formatShortDate,
-} from "@/lib/format";
+import { formatAge, formatAgo, formatDateTime, formatShortDate } from "@/lib/format";
 
 // The parts the lists of rows share: My work's and a Project's cases, the records, and the Inbox.
 
@@ -285,8 +280,9 @@ export function RowAge({
       )}
     >
       <span aria-hidden>{formatAge(at, now)}</span>
+      {/* The exact time, as a screen reader hears it, since a title is the pointer's alone. */}
       <span className="sr-only">
-        {label} {formatDate(at)}
+        {label} {formatDateTime(at)}
       </span>
     </time>
   );
@@ -294,14 +290,40 @@ export function RowAge({
 
 /**
  * When an activity row's act happened, as Linear's feed says it: "2 hours ago", from a week back
- * its date, with the exact time in the reader's zone on hover and in `<time datetime>`.
+ * its date; the exact time in the reader's zone in `<time datetime>`, in a tooltip on hover or
+ * focus, and to a screen reader (review S5). `inside` a control that takes focus itself, such as a
+ * comment's permalink, it is not a stop of its own, and that control carries `TimeTip`.
  */
-export function RelativeTime({ at, className }: { at: string; className?: string }) {
+export function RelativeTime({
+  at,
+  className,
+  inside = false,
+}: {
+  at: string;
+  className?: string;
+  inside?: boolean;
+}) {
   const now = useNow();
-  return (
-    <time dateTime={at} title={formatDateTime(at)} className={className}>
-      {formatAgo(at, now)}
+  const ago = formatAgo(at, now);
+  const exact = formatDateTime(at);
+  // A screen reader hears the exact time; past a week the row already says its day, so only the time.
+  const heard = exact.startsWith(`${ago},`) ? exact.slice(ago.length) : `, ${exact}`;
+  const time = (
+    <time dateTime={at} tabIndex={inside ? undefined : 0} className={className}>
+      {ago}
+      <span className="sr-only">{heard}</span>
     </time>
+  );
+  return inside ? time : <TimeTip at={at}>{time}</TimeTip>;
+}
+
+/** The exact time of `at` in a tooltip over `children`, which shows on hover or focus. */
+export function TimeTip({ at, children }: { at: string; children: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent side="bottom">{formatDateTime(at)}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -324,13 +346,14 @@ export function DueCell({
   sentence: string | null;
   className?: string;
 }) {
+  const zone = useCalendarZone();
   let shown: ReactNode = null;
   if (overdue) shown = <Overdue />;
   else if (dueOn) shown = formatShortDate(dueOn);
-  else if (dueAt) shown = formatShortDate(dueAt, calendarZone());
+  else if (dueAt) shown = formatShortDate(dueAt, zone);
   return (
     <span
-      title={!overdue && (dueOn || dueAt) ? `Deadlines count in ${calendarZone()}` : undefined}
+      title={!overdue && (dueOn || dueAt) ? `Deadlines count in ${zone}` : undefined}
       className={cn("shrink-0 whitespace-nowrap text-muted-foreground tabular-nums", className)}
     >
       {shown && <span aria-hidden={sentence ? true : undefined}>{shown}</span>}

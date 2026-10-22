@@ -11,6 +11,7 @@ describe("reading a CSV file to import", () => {
         ["Acme", "1 Main St, Suite 2", 'Said "yes"\nthen left'],
         ["Beta", "", "x"],
       ],
+      lines: [2, 3],
     });
   });
 
@@ -22,6 +23,8 @@ describe("reading a CSV file to import", () => {
         ["Ada", "ada@example.org"],
         ["Bo", ""],
       ],
+      // Numbered as the spreadsheet numbers them, the blank rows counted.
+      lines: [3, 5],
     });
   });
 
@@ -29,7 +32,21 @@ describe("reading a CSV file to import", () => {
     expect(readSheet("Name,\nAda,1,extra")).toEqual({
       header: ["Name", "Column 2"],
       rows: [["Ada", "1", "extra"]],
+      lines: [2],
     });
+  });
+
+  it("reads Excel's semicolons, and a formula an export guarded as its text", () => {
+    expect(readSheet("Name;Amount\nAda;1,5\n'=SUM(A1);'-3")).toEqual({
+      header: ["Name", "Amount"],
+      rows: [
+        ["Ada", "1,5"],
+        ["=SUM(A1)", "-3"],
+      ],
+      lines: [2, 3],
+    });
+    // A comma in the header keeps commas, whatever semicolons follow.
+    expect(readSheet("Name,Note\nAda,a;b").rows).toEqual([["Ada", "a;b"]]);
   });
 
   it("says why a file cannot be imported", () => {
@@ -43,6 +60,9 @@ describe("reading a CSV file to import", () => {
       return null;
     };
     expect(problem("")).toBe("The file is empty.");
+    expect(problem("Name\nCaf\uFFFD")).toBe(
+      "Some characters in this file could not be read. In Excel, save it as CSV UTF-8 and import it again.",
+    );
     expect(problem("Name\n")).toBe("The file has a header row and no rows under it.");
     expect(problem('Name\n"Ada')).toBe("A quoted value is never closed. Check the file's quotes.");
     expect(problem(`${Array.from({ length: 101 }, (_, n) => `c${n}`).join(",")}\nx`)).toBe(

@@ -5,15 +5,16 @@ import { useForm } from "@tanstack/react-form";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, Select } from "@/components/fields";
+import { ValueReview } from "@/components/imports/value-review";
 import { RelativeTime } from "@/components/list-rows";
 import { useNow } from "@/hooks/use-now";
 import { inGroup, useActions } from "@/lib/actions";
-import { formatTime } from "@/lib/format";
+import { ApiError } from "@/lib/api";
 import {
   applyLabel,
   countOf,
@@ -24,8 +25,10 @@ import {
   mayUndo,
   missingRequired,
   planSentence,
+  undoUntilSentence,
 } from "@/lib/imports";
 import { keys } from "@/lib/keys";
+import { mayRun, useSession } from "@/lib/session";
 import type { DataObject, Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { sendWrite, useWrite } from "@/lib/writes";
@@ -75,6 +78,7 @@ function DraftImport({
   names: Names;
   records: { projectSlug: string; objectSlug: string };
 }) {
+  const mayAddOption = mayRun(useSession(), "update-attribute", job.project_id ?? undefined);
   const id = useId();
   const queryClient = useQueryClient();
   const previewed = job.columns.map((c) => c.attribute ?? "");
@@ -82,18 +86,25 @@ function DraftImport({
   const apply = useWrite("apply-import", reads(job.id));
   const form = useForm({
     defaultValues: { mapping: previewed },
-    onSubmit: async ({ value }) => {
-      const planned = await map.mutateAsync({
-        import_id: job.id,
-        mapping: value.mapping.map((slug) => slug || null),
-      });
-      queryClient.setQueryData(importOptions(job.id).queryKey, planned);
-    },
+    // A refused mapping shows at its columns from `map.error`; nothing else waits on the answer.
+    onSubmit: ({ value }) =>
+      map.mutate(
+        { import_id: job.id, mapping: value.mapping.map((slug) => slug || null) },
+        {
+          onSuccess: (planned) => queryClient.setQueryData(importOptions(job.id).queryKey, planned),
+        },
+      ),
   });
   const run = () =>
     apply.mutate(
-      { import_id: job.id },
+      { import_id: job.id, expected: job.counts },
       {
+        // A plan that moved since the preview answers 409 with the plan as it is now (review S2).
+        onError: (error) => {
+          const current = error instanceof ApiError && (error.current as unknown as ImportJob);
+          if (current && "counts" in current)
+            queryClient.setQueryData(importOptions(job.id).queryKey, current);
+        },
         onSuccess: (applied) => {
           queryClient.setQueryData(importOptions(job.id).queryKey, applied);
           say(`Imported ${countOf(applied.counts.create + applied.counts.update, names)}`, {
@@ -104,15 +115,17 @@ function DraftImport({
     );
   const writes = job.counts.create + job.counts.update;
   return (
-    <form
-      noValidate
-      className="flex min-w-0 flex-col gap-8"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <section aria-labelledby={`${id}-columns`} className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-8">
+      {/* The columns are the form; the review's own forms sit beside it, never inside. */}
+      <form
+        noValidate
+        aria-labelledby={`${id}-columns`}
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
         <h2 id={`${id}-columns`} className="font-medium">
           Columns
         </h2>
@@ -159,7 +172,8 @@ function DraftImport({
         {problemAt(map.error, "mapping") && (
           <p className="text-sm text-destructive">{problemAt(map.error, "mapping")}</p>
         )}
-      </section>
+      </form>
+      <ValueReview job={job} objectId={job.object_id} mayAddOption={mayAddOption} />
       {/* A string, so a change to any one column reaches it whatever the array's identity. */}
       <form.Subscribe selector={(state) => state.values.mapping.join("\n")}>
         {(mapping) => {
@@ -175,11 +189,11 @@ function DraftImport({
                     The preview is for the columns as they were.
                   </p>
                   <CommandButton
-                    type="submit"
                     size="sm"
                     variant="outline"
                     touch
                     pending={map.isPending}
+                    onClick={() => void form.handleSubmit()}
                   >
                     Update preview
                   </CommandButton>
@@ -215,7 +229,7 @@ function DraftImport({
           );
         }}
       </form.Subscribe>
-    </form>
+    </div>
   );
 }
 
@@ -266,7 +280,7 @@ function Plan({ job, names }: { job: ImportJob; names: Names }) {
       <p className="text-sm text-muted-foreground">{matchSentence(job, names)}</p>
       {missing && <p className="text-sm text-destructive">{missing}</p>}
       <RowsTable job={job} />
-      <Skipped rows={job.rows.filter((r) => r.outcome === "skip")} />
+      <Skipped job={job} />
     </>
   );
 }
@@ -360,17 +374,24 @@ function OutcomeCell({
  * Every skipped row with every reason, as one list; its heading under the plan's, or of the page's
  * own rank once applied, where nothing else heads it.
  */
-function Skipped({ rows, level = 3 }: { rows: Row[]; level?: 2 | 3 }) {
+function Skipped({ job, level = 3 }: { job: ImportJob; level?: 2 | 3 }) {
   const id = useId();
+  const rows = job.rows.filter((r) => r.outcome === "skip");
+  const total = job.counts.skip;
   if (rows.length === 0) return null;
   const Heading = level === 2 ? "h2" : "h3";
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
       <Heading id={id} className="text-sm font-medium">
-        {rows.length === 1
-          ? "1 row is skipped"
-          : `${rows.length.toLocaleString("en-GB")} rows are skipped`}
+        {total === 1 ? "1 row is skipped" : `${total.toLocaleString("en-GB")} rows are skipped`}
       </Heading>
+      {/* Every skipped row is not drawn: the answer lists the first 200 (review N6). */}
+      {rows.length < total && (
+        <p className="text-sm text-muted-foreground">
+          The first {rows.length.toLocaleString("en-GB")} are listed. Fix them, and the plan shows
+          the next.
+        </p>
+      )}
       <ul className="flex flex-col gap-1 text-sm">
         {rows.map((r) => (
           <li key={r.row} className="flex gap-3">
@@ -393,10 +414,9 @@ function DoneImport({
   names: Names;
   records: { projectSlug: string; objectSlug: string };
 }) {
-  const now = useNow();
   const queryClient = useQueryClient();
   const undo = useWrite("undo-import", reads(job.id));
-  const open = mayUndo(job, now);
+  const open = useUndoOpen(job);
   const send = () =>
     undo.mutate(
       { import_id: job.id },
@@ -427,22 +447,19 @@ function DoneImport({
           <CommandButton id={UNDO} variant="outline" touch pending={undo.isPending} onClick={send}>
             Undo import
           </CommandButton>
-          <p className="text-sm text-muted-foreground">
-            Until {formatTime(job.undo_until as string)}. Other systems hear of these{" "}
-            {names.many.toLowerCase()} once it passes.
-          </p>
+          <p className="text-sm text-muted-foreground">{undoUntilSentence(job)}</p>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          Its {names.many.toLowerCase()} are shared with the organization's other systems. Change or
-          archive them one by one.
+          The day to undo it has passed. Change or archive its {names.many.toLowerCase()} one by
+          one.
         </p>
       )}
       {undo.error && <ErrorMessage error={undo.error} />}
       {job.status === "applied" && (
         <>
           <RowsTable job={job} records={records} />
-          <Skipped rows={job.rows.filter((r) => r.outcome === "skip")} level={2} />
+          <Skipped job={job} level={2} />
         </>
       )}
     </div>
@@ -450,7 +467,7 @@ function DoneImport({
 }
 
 function Undone({ job, names }: { job: ImportJob; names: Names }) {
-  const kept = job.kept ?? { records: 0, values: 0 };
+  const kept = job.kept ?? { records: 0, values: 0, problems: [] };
   const many = names.many.toLowerCase();
   return (
     <div className="flex flex-col gap-1 text-sm">
@@ -465,9 +482,36 @@ function Undone({ job, names }: { job: ImportJob; names: Names }) {
       {kept.values > 0 && (
         <p className="text-muted-foreground">
           {kept.values === 1 ? "1 value was" : `${kept.values} values were`} kept, since someone
-          changed {kept.values === 1 ? "it" : "them"} after the import.
+          changed {kept.values === 1 ? "it" : "them"} after the import, or{" "}
+          {kept.values === 1 ? "it" : "they"} could not be put back.
         </p>
+      )}
+      {kept.problems.length > 0 && (
+        <ul className="flex flex-col gap-1 text-muted-foreground">
+          {kept.problems.map((p) => (
+            <li key={`${p.record_id}-${p.attribute}`}>
+              {p.attribute}: {p.message}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
+}
+
+/**
+ * Whether the import may still be undone, drawn again the moment its day ends rather than at the
+ * next minute's tick (review N8).
+ */
+function useUndoOpen(job: ImportJob): boolean {
+  const now = useNow();
+  const [, ended] = useState(0);
+  const until = job.undo_until ? new Date(job.undo_until).getTime() : 0;
+  useEffect(() => {
+    const left = until - Date.now();
+    if (job.status !== "applied" || left <= 0 || left > 2 ** 31 - 1) return;
+    const timer = setTimeout(() => ended((n) => n + 1), left);
+    return () => clearTimeout(timer);
+  }, [until, job.status]);
+  return mayUndo(job, new Date(Math.max(now.getTime(), Date.now())));
 }
