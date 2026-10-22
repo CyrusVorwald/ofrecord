@@ -1,32 +1,17 @@
-import type { Db } from "@ofrecord/db";
-import { type BoundSession, type Session, sessionSettings } from "@ofrecord/db/session";
-import { sql } from "drizzle-orm";
+import type { Tx } from "@ofrecord/db";
+import type { BoundSession, Session } from "@ofrecord/db/session";
+import type { sql } from "drizzle-orm";
 import { types } from "pg";
 
+export { withSession } from "@ofrecord/db";
 /**
  * The session the database binds a request or job to (docs/tenancy-and-authorization.md, Row-level
  * security). Every transaction runs as `ofrecord_app` with these settings set transaction-locally, so
  * a pooled connection carries nothing over and a deployment's login role gains nothing by itself.
- * The settings themselves are defined once in the db package, which the schema suite shares.
+ * The settings and the transaction that binds them are defined once in the db package, which the
+ * schema suite shares.
  */
-export type { BoundSession, Session };
-
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
-/** Runs `fn` in one transaction as `ofrecord_app` with the session applied; commits on return, rolls back on throw. */
-export async function withSession<T>(
-  db: Db,
-  session: Session,
-  fn: (tx: Tx) => Promise<T>,
-): Promise<T> {
-  return db.transaction(async (tx) => {
-    const settings = [["role", "ofrecord_app"], ...sessionSettings(session)];
-    await tx.execute(
-      sql`SELECT set_config(n, v, true) FROM unnest(${sql.param(settings.map(([n]) => n))}::text[], ${sql.param(settings.map(([, v]) => v))}::text[]) AS s(n, v)`,
-    );
-    return fn(tx);
-  });
-}
+export type { BoundSession, Session, Tx };
 
 /**
  * Rows of a query, typed by the caller. `tx.execute` returns snake_case columns, which is the wire

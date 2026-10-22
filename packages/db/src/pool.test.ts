@@ -1,5 +1,7 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createDb, serverPoolLimits } from "./index.ts";
+import { createDb, serverPoolLimits, withSession } from "./index.ts";
 import { databaseUrl } from "./testing/connect.ts";
 
 /**
@@ -50,6 +52,53 @@ describe.skipIf(!databaseUrl())("the server's database pool", () => {
       await expect(pool.connect()).rejects.toThrow(/timeout/i);
     } finally {
       busy.release();
+      await pool.end();
+    }
+  });
+
+  /**
+   * Quality sweep (db B-1, B-2): a client Postgres ends while a transaction holds it emitted
+   * 'error' with no listener, which ends the process, and drizzle's failed rollback hid the
+   * server's code, so a transaction idle past its limit answered 500, not 503.
+   */
+  it("survives a session Postgres ends while a transaction holds it, and hands the caller the server's error", async () => {
+    const { db, pool } = createDb(databaseUrl() as string);
+    try {
+      const ended = withSession(db, {}, async (tx) => {
+        const [row] = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows;
+        // This file's own clone and the backend this transaction holds, nothing else.
+        await pool.query("SELECT pg_terminate_backend($1)", [row?.pid]);
+        for (let i = 0; i < 50; i++) {
+          const { rows } = await pool.query("SELECT 1 FROM pg_stat_activity WHERE pid = $1", [
+            row?.pid,
+          ]);
+          if (rows.length === 0) break;
+          await sleep(100);
+        }
+        await sleep(200);
+        await tx.execute(sql`SELECT 2`);
+      });
+      await expect(ended).rejects.toMatchObject({ code: "57P01" });
+      expect((await pool.query("SELECT 1 AS one")).rows).toEqual([{ one: 1 }]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("answers a transaction idle past the limit with idle_in_transaction_session_timeout, and the pool goes on", async () => {
+    const { db, pool } = createDb(databaseUrl() as string, { idleInTransactionMs: 500 });
+    try {
+      const idle = withSession(db, {}, async (tx) => {
+        await tx.execute(sql`SELECT 1`);
+        await sleep(2000);
+        await tx.execute(sql`SELECT 2`);
+      });
+      await expect(idle).rejects.toMatchObject({ code: "25P03" });
+      const after = await withSession(db, {}, (tx) =>
+        tx.execute<{ one: number }>(sql`SELECT 1 AS one`),
+      );
+      expect(after.rows).toEqual([{ one: 1 }]);
+    } finally {
       await pool.end();
     }
   });
