@@ -6,8 +6,10 @@ import {
   jsonAt,
   textOf,
   vendorClient,
+  vendorShape,
 } from "@ofrecord/ports";
-import { graphInstant, listOf } from "./graph.ts";
+import { z } from "zod";
+import { graphInstant, listOf, pages } from "./graph.ts";
 import { type MicrosoftSignInOptions, microsoftSignIn } from "./signin.ts";
 
 /**
@@ -19,6 +21,8 @@ import { type MicrosoftSignInOptions, microsoftSignIn } from "./signin.ts";
 export type MicrosoftCalendarOptions = MicrosoftSignInOptions;
 
 const SCOPES = ["openid", "email", "offline_access", "Calendars.Read"] as const;
+/** A calendar's view is read to 10 pages of 100, far past what 14 days hold. */
+const CALENDAR_PAGES = 10;
 
 const graph = vendorClient({
   who: "Microsoft Graph API",
@@ -26,9 +30,12 @@ const graph = vendorClient({
   refusal: calendarRefusal,
 });
 
+/** What the adapter relies on in an event: its id. */
+const Event = z.looseObject({ id: z.string().min(1) });
+
 function eventOf(e: Record<string, unknown>): CalendarEvent {
   return {
-    id: String(e.id),
+    id: vendorShape(Event, e, "Microsoft Graph API").id,
     title: textOf(e.subject) ?? "",
     startsAt: graphInstant(e.start)?.toISOString() ?? "",
     endsAt: graphInstant(e.end)?.toISOString() ?? "",
@@ -55,17 +62,17 @@ export function microsoftCalendar(options: MicrosoftCalendarOptions): CalendarPo
         $orderby: "start/dateTime",
         $top: "100",
       });
-      const read = (
-        await graph.ok(view, {
-          headers: {
-            authorization: `Bearer ${granted.accessToken}`,
-            prefer: 'outlook.timezone="UTC"',
-          },
-        })
-      ).json();
-      const events = listOf(jsonAt(read, "value"))
-        .map(eventOf)
-        .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+      const headers = {
+        authorization: `Bearer ${granted.accessToken}`,
+        prefer: 'outlook.timezone="UTC"',
+      };
+      const listed = await pages(
+        async (link) => (await graph.ok(link, { headers })).json(),
+        `${cloud.graph}/v1.0/`,
+        view,
+        CALENDAR_PAGES,
+      );
+      const events = listed.map(eventOf).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
       return { events, refreshToken: granted.refreshToken };
     },
   };

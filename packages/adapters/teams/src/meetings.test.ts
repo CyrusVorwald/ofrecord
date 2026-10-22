@@ -31,8 +31,9 @@ let receiver: Awaited<ReturnType<typeof serve>>;
 /** How many Graph reads are answered 401 before the fake answers, and how often a token was asked. */
 let graphRefusals = 0;
 let tokenAsks = 0;
-/** One Graph answer given in place of the fake's, for the refusal-wording test. */
-let graphAnswer: Response | undefined;
+/** Graph answers given in place of the fake's, in order, and the Graph paths asked meanwhile. */
+let graphAnswers: Response[] = [];
+let graphAsked: string[] = [];
 
 beforeAll(async () => {
   receiver = await serve(async (request) => {
@@ -47,10 +48,9 @@ beforeAll(async () => {
   handle = async (request) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith("/oauth2/v2.0/token")) tokenAsks += 1;
-    else if (path.includes("/v1.0/") && graphAnswer) {
-      const answer = graphAnswer;
-      graphAnswer = undefined;
-      return answer;
+    else if (path.includes("/v1.0/") && graphAnswers.length) {
+      graphAsked.push(`${path}${new URL(request.url).search}`);
+      return graphAnswers.shift() as Response;
     } else if (path.includes("/v1.0/") && graphRefusals > 0) {
       graphRefusals -= 1;
       return new Response(null, { status: 401 });
@@ -143,6 +143,45 @@ calendarContract("outlook calendar on the recording", async () => {
     redirectUri,
     revokedRefreshToken: REVOKED_REFRESH_TOKEN,
   };
+});
+
+describe("the outlook calendar", () => {
+  it("reads every page of a calendar view Graph pages, following its next link on Graph's host alone", async () => {
+    const calendar = microsoftCalendar({ cloud: fake.cloud, appId: APP_ID, appSecret: "secret" });
+    const redirectUri = `${origin}/api/v1/calendar/callback`;
+    const signedIn = await fetch(calendar.authorizeUrl({ state: "s", challenge, redirectUri }), {
+      redirect: "manual",
+    });
+    const code = new URL(signedIn.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const { refreshToken } = await calendar.exchange({ code, verifier, redirectUri });
+    const event = (id: string, hour: number) => ({
+      id,
+      subject: id,
+      start: { dateTime: `2026-10-23T${hour}:00:00.0000000`, timeZone: "UTC" },
+      end: { dateTime: `2026-10-23T${hour}:30:00.0000000`, timeZone: "UTC" },
+    });
+    const next = `${fake.cloud.graph}/v1.0/me/calendarView?$skiptoken=page-2`;
+    graphAnswers = [
+      Response.json({ value: [event("first-page", 10)], "@odata.nextLink": next }),
+      Response.json({ value: [event("second-page", 11)] }),
+    ];
+    graphAsked = [];
+    const range = { from: new Date("2026-10-23T00:00:00Z"), to: new Date("2026-10-24T00:00:00Z") };
+    const read = await calendar.events({ refreshToken, ...range });
+    expect(read.events.map((e) => e.id)).toEqual(["first-page", "second-page"]);
+    expect(graphAsked.at(-1)).toBe(`${new URL(next).pathname}?$skiptoken=page-2`);
+    graphAnswers = [
+      Response.json({
+        value: [],
+        "@odata.nextLink": "https://elsewhere.example/v1.0/me/calendarView",
+      }),
+    ];
+    await expect(
+      calendar.events({ refreshToken: read.refreshToken, ...range }),
+    ).rejects.toMatchObject({
+      code: "provider_error",
+    });
+  });
 });
 
 describe("graph meetings", () => {
@@ -250,7 +289,7 @@ describe("graph meetings", () => {
   });
 
   it("names Graph's refusal by its status alone, never by the words it sent", async () => {
-    graphAnswer = new Response('{"error":{"message":"secret words MARK-77"}}', { status: 403 });
+    graphAnswers = [new Response('{"error":{"message":"secret words MARK-77"}}', { status: 403 })];
     const error = await port()
       .resolve(fake.graph.joinUrl("transcribed"))
       .catch((e) => e);
@@ -261,23 +300,25 @@ describe("graph meetings", () => {
   it("reads the newest Copilot insight by when it was made, whatever order Graph lists them in", async () => {
     const graph = port();
     const m = await graph.resolve(fake.graph.joinUrl("transcribed"));
-    graphAnswer = Response.json({
-      value: [
-        { id: "aiinsight-earlier", createdDateTime: "2026-10-15T09:00:00Z" },
-        { id: "aiinsight-ferncliff-1", createdDateTime: "2026-10-15T14:42:10Z" },
-        { id: "aiinsight-earliest", createdDateTime: "2026-10-14T09:00:00Z" },
-      ],
-    });
+    graphAnswers = [
+      Response.json({
+        value: [
+          { id: "aiinsight-earlier", createdDateTime: "2026-10-15T09:00:00Z" },
+          { id: "aiinsight-ferncliff-1", createdDateTime: "2026-10-15T14:42:10Z" },
+          { id: "aiinsight-earliest", createdDateTime: "2026-10-14T09:00:00Z" },
+        ],
+      }),
+    ];
     expect((await graph.summary?.(m))?.id).toBe("aiinsight-ferncliff-1");
   });
 
   it("refuses an answer that lacks a field the adapter relies on as provider_error, never as an Invalid Date", async () => {
     const graph = port();
     const m = await graph.resolve(fake.graph.joinUrl("transcribed"));
-    graphAnswer = Response.json({ id: "subscription-1" }, { status: 201 });
+    graphAnswers = [Response.json({ id: "subscription-1" }, { status: 201 })];
     const to = { deliverTo: "https://ofrecord.test/n", secret: "s", expiresAt: new Date() };
     await expect(graph.subscribe(m, to)).rejects.toMatchObject({ code: "provider_error" });
-    graphAnswer = Response.json({ value: [{ subject: "No id" }] });
+    graphAnswers = [Response.json({ value: [{ subject: "No id" }] })];
     await expect(graph.resolve(fake.graph.joinUrl("transcribed"))).rejects.toMatchObject({
       code: "provider_error",
       message: "The Microsoft Graph API answered a body OfRecord cannot read.",

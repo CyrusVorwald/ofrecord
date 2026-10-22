@@ -93,11 +93,34 @@ export function graphReader(options: GraphReaderOptions) {
       body,
     );
 
-  return { get, query };
+  return { get, query, root };
 }
 
 export const listOf = (v: unknown): JsonObject[] =>
   Array.isArray(v) ? v.filter(isJsonObject) : [];
+
+/**
+ * Every item of a Graph list from `first`, following `@odata.nextLink` for at most `max` pages, as
+ * Graph pages every list it may cut; past the last page read, the rest is not read. A next link to
+ * a host outside `root` (the cloud's `v1.0/`) is `provider_error`, never followed.
+ */
+export async function pages(
+  get: (link: string) => Promise<JsonObject>,
+  root: string,
+  first: string,
+  max: number,
+): Promise<JsonObject[]> {
+  const items: JsonObject[] = [];
+  let link: string | undefined = first;
+  for (let page = 0; link && page < max; page += 1) {
+    const read = await get(link);
+    items.push(...listOf(read.value));
+    link = textOf(read["@odata.nextLink"]);
+    if (link && !link.startsWith(root))
+      throw new PortError("provider_error", `The ${WHO} gave a link to another host.`);
+  }
+  return items;
+}
 
 /**
  * A Graph `dateTimeTimeZone` as its instant: `dateTime` in UTC, as `Prefer: outlook.timezone="UTC"`
