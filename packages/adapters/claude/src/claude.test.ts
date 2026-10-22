@@ -7,7 +7,7 @@
  * limits, is held per version by a digest in `fingerprints.json`: a change to it fails until the
  * adapter's version is raised and the new version's digest is added (ADR 0009, section 3).
  */
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { inspect } from "node:util";
 import { type AnswerInput, isPortError, type ModelPort, type Question } from "@ofrecord/ports";
@@ -58,6 +58,19 @@ function answered(scenario: string): [number, string] | null {
   return [200, JSON.stringify(replies[scenario] ?? replies.clear)];
 }
 
+const padding = "x".repeat(2 * 1024 * 1024);
+const json = { "content-type": "application/json" };
+/** The scenarios a stub answers in a way of its own: past the caps, by a redirect, or slowly. */
+const answeredOwnWay: Record<string, (res: ServerResponse) => void> = {
+  huge: (res) => res.writeHead(200, json).end(JSON.stringify({ ...replies.clear, padding })),
+  "huge-500": (res) => res.writeHead(500, json).end(JSON.stringify({ error: padding })),
+  moved: (res) => res.writeHead(307, { location: "/v1/messages" }).end(),
+  drip: (res) => {
+    res.writeHead(200).write("{");
+    setTimeout(() => res.end("}"), 1000);
+  },
+};
+
 const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -66,29 +79,17 @@ const server = createServer(async (req, res) => {
   const [, scenario = "", route = ""] =
     /^(?:\/([a-z0-9-]+))?(\/(?:v1|computeMetadata)\/.*)$/.exec(path) ?? [];
   requests.push({ method: req.method ?? "", url: route, headers: req.headers, body });
-  if (scenario === "huge")
-    return void res
-      .writeHead(200, { "content-type": "application/json" })
-      .end(JSON.stringify({ ...replies.clear, padding: "x".repeat(2 * 1024 * 1024) }));
-  if (scenario === "huge-500")
-    return void res
-      .writeHead(500, { "content-type": "application/json" })
-      .end(JSON.stringify({ error: "x".repeat(2 * 1024 * 1024) }));
-  if (scenario === "moved") return void res.writeHead(307, { location: "/v1/messages" }).end();
-  if (scenario === "drip") {
-    res.writeHead(200).write("{");
-    return void setTimeout(() => res.end("}"), 1000);
-  }
+  const special = answeredOwnWay[scenario];
+  if (special) return special(res);
   const reply = route.startsWith("/computeMetadata/")
     ? [scenario === "meta-404" ? 404 : 200, JWT]
     : route === "/v1/oauth/token"
       ? exchanged(scenario)
       : answered(scenario);
   // The Messages API answers JSON, as Anthropic labels it.
-  const json: Record<string, string> =
-    route === "/v1/messages" ? { "content-type": "application/json" } : {};
-  if (route === "/v1/messages" && scenario === "status-429") json["retry-after"] = "7";
-  if (reply) res.writeHead(reply[0] as number, json).end(reply[1]);
+  const headers: Record<string, string> = route === "/v1/messages" ? { ...json } : {};
+  if (route === "/v1/messages" && scenario === "status-429") headers["retry-after"] = "7";
+  if (reply) res.writeHead(reply[0] as number, headers).end(reply[1]);
 });
 
 let base = "";
