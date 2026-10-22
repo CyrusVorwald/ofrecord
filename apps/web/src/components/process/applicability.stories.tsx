@@ -36,6 +36,7 @@ const recording = (draft: ProcessDefinition, findings: object[] = []) =>
             outcomes: sentinelOutcomes(definition),
             changes: [],
             checks_unavailable: null,
+            role_holders: {},
           });
         },
       ],

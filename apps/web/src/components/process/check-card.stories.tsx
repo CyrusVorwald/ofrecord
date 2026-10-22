@@ -92,6 +92,7 @@ const answer = (findings: object[] = []) =>
     outcomes: sentinelOutcomes(checked),
     changes: [],
     checks_unavailable: null,
+    role_holders: {},
   });
 /** A 400 naming `message` at `path` under the definition. */
 const refused = (path: (string | number)[], message: string) => () =>
