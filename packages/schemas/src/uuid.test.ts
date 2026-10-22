@@ -13,6 +13,16 @@ describe("isRowId", () => {
     );
   });
 
+  // RFC 9562's Nil and Max UUIDs, which fc.uuid() never makes.
+  it.each([
+    "00000000-0000-0000-0000-000000000000",
+    "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF",
+    "00000000-0000-0000-0000-00000000000",
+  ])("reads %s as rowId does", (text) => {
+    expect(isRowId(text)).toBe(rowId.safeParse(text).success);
+  });
+
   it("refuses text around a UUID, and one with no version or variant", () => {
     const id = "0192f0a0-0000-7000-8000-000000000001";
     expect(isRowId(id)).toBe(true);
