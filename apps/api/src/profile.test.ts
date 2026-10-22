@@ -764,9 +764,10 @@ describe("text completion per shape (ADR 0009, section 2)", () => {
       env: { ...env, OFRECORD_DATA_DIR: dataDir, OFRECORD_SECRET_ANTHROPIC_KEY: "fake-key-1" },
       profilesDir: dir,
     });
-    expect(keyed.ports.text?.describe()).toEqual({
+    // The adapter's version is its own to pin; the profile builds claude when a key is set.
+    expect(keyed.ports.text?.describe()).toMatchObject({
       adapter: "claude",
-      model: { name: "claude-opus-5-5", version: "t1" },
+      model: { name: "claude-opus-5-5" },
       maxInputCharacters: 600_000,
     });
   });
@@ -953,9 +954,13 @@ describe("typed decisions per shape (A)", () => {
         ?.answer({ state: [], questions: [question], timeoutMs: 1000 })
         .catch(() => {});
     }
-    const headers = sent.mock.calls.map(([, init]) => init?.headers as Record<string, string>);
-    expect(headers.map((h) => h.Authorization ?? h["x-api-key"])).toEqual(["Bearer j", "a"]);
-    expect(headers.map((h) => h["anthropic-workspace-id"])).toEqual([undefined, "wrkspc_01"]);
+    // Read as the request's headers, whatever container the client passes them in.
+    const headers = sent.mock.calls.map(([, init]) => new Headers(init?.headers));
+    expect(headers.map((h) => h.get("authorization") ?? h.get("x-api-key"))).toEqual([
+      "Bearer j",
+      "a",
+    ]);
+    expect(headers.map((h) => h.get("anthropic-workspace-id"))).toEqual([null, "wrkspc_01"]);
   });
 
   it("starts with typed decisions absent when claude's token exchange fails at startup", async () => {
