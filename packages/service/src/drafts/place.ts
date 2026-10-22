@@ -30,6 +30,7 @@ export const subjectTables: Readonly<Record<string, SQL>> = {
   delivery_failure_id: sql.raw("delivery_failures"),
   meeting_id: sql.raw("meetings"),
   query_run_id: sql.raw("query_runs"),
+  import_id: sql.raw("import_jobs"),
 };
 
 /**

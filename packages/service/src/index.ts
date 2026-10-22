@@ -184,8 +184,8 @@ export type {
 export const operations = [
   ...organizationOperations,
   ...dataOperations,
-  ...importOperations,
   ...recordValueCountOperations,
+  ...importOperations,
   ...processOperations,
   startCase,
   ...commandOperations,
