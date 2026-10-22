@@ -4,6 +4,7 @@ import {
   type ContextSource,
   contextSourceWords,
 } from "@ofrecord/schemas/context";
+import { DAY_MS } from "./dates.ts";
 import { joinNames } from "./text.ts";
 
 /**
@@ -71,7 +72,7 @@ export function candidateProblems(
   const L = CONTEXT_LIMITS;
   if (!(kinds as readonly string[]).includes(c.kind)) add("kind", "That app gives no such kind.");
   if (!within(c.externalId, L.externalId)) add("externalId", "An item needs its app's own id.");
-  if (c.url !== null && (c.url.length > L.url || !httpsUrl(c.url)))
+  if (c.url !== null && linkBack(c.url) === null)
     add("url", "A link back must be an https address.");
   if (!within(c.title, L.title)) add("title", `A title is 1 to ${L.title} characters.`);
   if (c.text !== null && c.text.length > L.text)
@@ -158,8 +159,11 @@ export function caseMailboxAddress(
   return `${local}+${projectSlug}-${number}-${token}@${domain}`;
 }
 
-/** A Case's mailbox token: 16 lowercase hexadecimal characters, 64 random bits. */
-const TOKEN = /^([a-z0-9][a-z0-9-]*)-([1-9]\d{0,8})-([0-9a-f]{16})$/;
+/**
+ * The plus part of an address at a Case's mailbox: the Project's slug, the Case's number, and its
+ * token, 16 lowercase hexadecimal characters (64 random bits).
+ */
+const PLUS_PART = /^([a-z0-9][a-z0-9-]*)-([1-9]\d{0,8})-([0-9a-f]{16})$/;
 
 /**
  * The Cases an item's addresses name at the mailbox, each once, by Project slug, number, and
@@ -175,7 +179,7 @@ export function casesAddressed(
   for (const address of addresses) {
     const [user = "", at = ""] = address.trim().toLowerCase().split("@");
     if (at !== domain || !user.startsWith(`${local}+`)) continue;
-    const named = TOKEN.exec(user.slice(local.length + 1));
+    const named = PLUS_PART.exec(user.slice(local.length + 1));
     if (!named?.[1] || !named[2] || !named[3]) continue;
     found.set(`${named[1]}-${named[2]}`, {
       projectSlug: named[1],
@@ -253,7 +257,7 @@ export function rankLeads<T extends RankedLead>(leads: readonly T[], q: string, 
     const have = new Set(wordsOf(text));
     return terms.filter((t) => have.has(t)).length / terms.length;
   };
-  const yearMs = 365 * 86_400_000;
+  const yearMs = 365 * DAY_MS;
   const score = (lead: T) =>
     2 * share(lead.title) +
     share(lead.excerpt) -

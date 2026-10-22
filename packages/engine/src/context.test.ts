@@ -82,6 +82,59 @@ describe("candidateProblems", () => {
     expect(paths(thread({ occurredAt: new Date("nope") }))).toEqual(["occurredAt"]);
   });
 
+  it("accepts each field at its limit and refuses it one past, saying why", () => {
+    const L = CONTEXT_LIMITS;
+    const https = (n: number) => `https://a.example/${"x".repeat(n - "https://a.example/".length)}`;
+    const at = (n: number) => "x".repeat(n);
+    const cases: [
+      Partial<ContextCandidateShape>,
+      Partial<ContextCandidateShape>,
+      string,
+      string,
+    ][] = [
+      [
+        { externalId: at(L.externalId) },
+        { externalId: at(L.externalId + 1) },
+        "externalId",
+        "An item needs its app's own id.",
+      ],
+      [
+        { url: https(L.url) },
+        { url: https(L.url + 1) },
+        "url",
+        "A link back must be an https address.",
+      ],
+      [
+        { title: at(L.title) },
+        { title: at(L.title + 1) },
+        "title",
+        `A title is 1 to ${L.title} characters.`,
+      ],
+      [
+        { text: at(L.text) },
+        { text: at(L.text + 1) },
+        "text",
+        `The text is at most ${L.text} characters.`,
+      ],
+      [
+        { author: { name: at(L.name), address: null } },
+        { author: { name: at(L.name + 1), address: null } },
+        "author.name",
+        "An item needs its author's name.",
+      ],
+      [
+        { author: { name: "Rowan", address: at(L.address) } },
+        { author: { name: "Rowan", address: at(L.address + 1) } },
+        "author.address",
+        "That address is too long.",
+      ],
+    ];
+    for (const [limit, past, path, message] of cases) {
+      expect(candidateProblems(thread(limit), ["chat_thread"])).toEqual([]);
+      expect(candidateProblems(thread(past), ["chat_thread"])).toEqual([{ path, message }]);
+    }
+  });
+
   it("never throws, whatever the strings", () => {
     fc.assert(
       fc.property(fc.string(), fc.string(), fc.option(fc.string()), (id, title, url) => {
@@ -97,6 +150,9 @@ describe("excerptOf", () => {
     expect(excerptOf(null)).toBeNull();
     expect(excerptOf(" \n ")).toBeNull();
     expect(excerptOf("alpha beta gamma delta", 12)).toBe("alpha beta…");
+    // Cut at the last word past half the limit, else mid-word.
+    expect(excerptOf("alphabet gamma delta", 12)).toBe("alphabet…");
+    expect(excerptOf("ab cdefghijklmnop", 12)).toBe("ab cdefghij…");
   });
 
   it("is never longer than its limit", () => {
