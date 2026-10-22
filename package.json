@@ -28,6 +28,7 @@
     "ci:local": "node tools/ci-local.ts",
     "api:compat": "node tools/api-compat.ts",
     "adapter-contracts": "node tools/adapter-contracts.ts",
+    "zizmor": "node tools/zizmor.ts",
     "turbo-graph": "node tools/turbo-graph.ts",
     "knip": "knip",
     "quality": "node tools/quality.ts",

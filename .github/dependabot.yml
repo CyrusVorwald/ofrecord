@@ -1,0 +1,12 @@
+# Raises the commit each action is pinned to, and its version in the comment beside it, to a
+# release at least two weeks old.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
