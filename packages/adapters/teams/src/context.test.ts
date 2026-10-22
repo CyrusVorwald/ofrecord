@@ -514,6 +514,9 @@ describe("teams messages", () => {
     expect(plainText("<p>A &amp; B<br>C</p>")).toBe("A & B\nC");
     // Numeric references, decimal and hex, read as their characters; an escaped one stays escaped.
     expect(plainText("It&#8217;s Dana&#x27;s &amp;#39;")).toBe("It\u2019s Dana's &#39;");
+    // Each reference is read once: what one decodes to is never read as another.
+    expect(plainText("a &#38;lt;b&#38;gt; c")).toBe("a &lt;b&gt; c");
+    expect(plainText("&#x26;amp;")).toBe("&amp;");
   });
 });
 
