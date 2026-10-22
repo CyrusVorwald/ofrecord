@@ -11,10 +11,15 @@ import { type ActingAs, actingAs, type Row } from "./testing/session.ts";
 const DENIED = "42501";
 const REFUSED = "23514";
 
-/** Written out, so granting an update or delete on one of these edits a reviewed line. */
-it("holds the append-only tables to the reviewed list", () => {
+/**
+ * Written out, so granting an update or delete on one of these edits a reviewed line. Only the
+ * removal is held: the per-table refusals below and the grant comparison both follow tableGrants,
+ * so nothing else would see one of these become updatable. A table newly made append-only passes
+ * (quality sweep, db T-5).
+ */
+it("keeps every reviewed append-only table append-only", () => {
   // `organizations` left the list in wave 7 (SA-8): whoever manages one renames it, its name alone.
-  expect(appendOnlyTables).toEqual([
+  const reviewed: TableName[] = [
     "roles",
     "process_versions",
     "case_participants",
@@ -50,7 +55,8 @@ it("holds the append-only tables to the reviewed list", () => {
     "platform_summaries",
     "disposals",
     "held_copies",
-  ]);
+  ];
+  expect(reviewed.filter((t) => !appendOnlyTables.includes(t))).toEqual([]);
 });
 
 /** The immutability test in docs/security.md, first in the suite. */
