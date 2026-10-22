@@ -8,8 +8,8 @@ import {
   jsonAt,
   type OutboundEmail,
   PortError,
-  statusRefusal,
   type SendResult,
+  statusRefusal,
   vendorClient,
 } from "@ofrecord/ports";
 import { type CredentialSource, refreshing } from "./credentials.ts";
