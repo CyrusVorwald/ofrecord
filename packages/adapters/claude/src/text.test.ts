@@ -16,8 +16,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CLAUDE_TEXT, claudeText } from "./text.ts";
 
 const KEY = "fake-anthropic-key-5b0e";
+// With caching on, input_tokens is only the part neither written to nor read from the cache.
 const usage = {
-  input_tokens: 2140,
+  input_tokens: 200,
+  cache_creation_input_tokens: 40,
   cache_read_input_tokens: 1900,
   output_tokens: 88,
   inference_geo: "us",
