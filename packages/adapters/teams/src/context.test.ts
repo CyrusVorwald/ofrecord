@@ -68,38 +68,67 @@ async function grantFor(account: string) {
   return { outlook, grant, granted };
 }
 
-contextSourceContract("outlook mail on the recording", async () => {
-  fresh();
-  const { outlook, grant } = await grantFor("reviewer@example.com");
-  return {
-    source: outlook,
-    account: null,
-    access: { grant },
-    item: { url: fake.graph.outlookLink("AAMkAGreviewer-cedar-1"), externalId: ROOT },
-    missingUrl: fake.graph.outlookLink("AAMkAGnot-there"),
-    foreignUrl: "https://example.com/mail/inbox/id/AAMkAGreviewer-cedar-1",
-    remove: async () => fake.graph.removeMail("reviewer@example.com", ROOT),
-  };
-});
+contextSourceContract(
+  "outlook mail on the recording",
+  async () => {
+    fresh();
+    const { outlook, grant } = await grantFor("reviewer@example.com");
+    return {
+      source: outlook,
+      account: null,
+      access: { grant },
+      item: { url: fake.graph.outlookLink("AAMkAGreviewer-cedar-1"), externalId: ROOT },
+      missingUrl: fake.graph.outlookLink("AAMkAGnot-there"),
+      foreignUrl: "https://example.com/mail/inbox/id/AAMkAGreviewer-cedar-1",
+      remove: async () => fake.graph.removeMail("reviewer@example.com", ROOT),
+      inbox: {
+        access: { tenantId: fake.graph.teamsTenantId, mailbox: "cases@example.com" },
+        since: new Date("2026-10-01T00:00:00Z"),
+        async deliver() {
+          fake.graph.deliverMail("cases@example.com", {
+            id: "AAMkAGcases-contract-1",
+            conversationId: "AAQkAGcases-conv-contract",
+            internetMessageId: "<contract-1@example.com>",
+            subject: "Delivered",
+            from: { emailAddress: { name: "Ada Approver", address: "approver@example.com" } },
+            toRecipients: [
+              { emailAddress: { address: "cases+purchasing-3-0123456789abcdef@example.com" } },
+            ],
+            receivedDateTime: "2026-10-05T10:00:00Z",
+            uniqueBody: { contentType: "text", content: "Delivered now." },
+          });
+          return "<contract-1@example.com>";
+        },
+      },
+    };
+  },
+  { optional: ["signIn", "attachment", "inbox"] },
+);
 
-contextSourceContract("teams messages on the recording", async () => {
-  fresh();
-  return {
-    source: graphTeamsMessages(options()),
-    account: null,
-    access: {
-      tenantId: fake.graph.teamsTenantId,
-      member: fake.graph.oidOf("reviewer@example.com"),
-    },
-    item: {
-      url: fake.graph.teamsLink("1760000000101"),
-      externalId: `thread/channel/6f3a2b1c-0d9e-4f8a-b7c6-5d4e3f2a1b0c/${encodeURIComponent("19:procurement@thread.tacv2")}/1760000000101`,
-    },
-    missingUrl: `${fake.cloud.teamsWeb}/l/message/${encodeURIComponent("19:procurement@thread.tacv2")}/1760000000999?groupId=6f3a2b1c-0d9e-4f8a-b7c6-5d4e3f2a1b0c`,
-    foreignUrl: "https://example.com/l/message/19%3Ax/1",
-    remove: async () => fake.graph.removeTeamsMessage("1760000000101"),
-  };
-});
+contextSourceContract(
+  "teams messages on the recording",
+  async () => {
+    fresh();
+    return {
+      source: graphTeamsMessages(options()),
+      account: null,
+      access: {
+        tenantId: fake.graph.teamsTenantId,
+        member: fake.graph.oidOf("reviewer@example.com"),
+      },
+      item: {
+        url: fake.graph.teamsLink("1760000000101"),
+        externalId: `thread/channel/6f3a2b1c-0d9e-4f8a-b7c6-5d4e3f2a1b0c/${encodeURIComponent("19:procurement@thread.tacv2")}/1760000000101`,
+      },
+      missingUrl: `${fake.cloud.teamsWeb}/l/message/${encodeURIComponent("19:procurement@thread.tacv2")}/1760000000999?groupId=6f3a2b1c-0d9e-4f8a-b7c6-5d4e3f2a1b0c`,
+      foreignUrl: "https://example.com/l/message/19%3Ax/1",
+      remove: async () => fake.graph.removeTeamsMessage("1760000000101"),
+      // Someone in the tenant who is not among the team's members.
+      nonMember: fake.graph.oidOf("stranger@example.com"),
+    };
+  },
+  { optional: ["checksMember"] },
+);
 
 describe("outlook mail", () => {
   it("asks each app's scopes only when it is connected, and says which apps a grant serves (N-scopes)", async () => {

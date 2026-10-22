@@ -8,12 +8,14 @@
 import type { DelegatedSignIn } from "./calendar.ts";
 
 /** The kinds an item may be; equal to `@ofrecord/schemas` context.ts `contextKinds`. */
-export type ContextCandidateKind =
-  | "meeting"
-  | "mail_thread"
-  | "chat_thread"
-  | "document"
-  | "request";
+export const contextCandidateKinds = [
+  "meeting",
+  "mail_thread",
+  "chat_thread",
+  "document",
+  "request",
+] as const;
+export type ContextCandidateKind = (typeof contextCandidateKinds)[number];
 
 export interface ContextCandidate {
   kind: ContextCandidateKind;

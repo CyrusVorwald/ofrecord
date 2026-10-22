@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ContextSearchPort } from "../context-search.ts";
-import type { ContextCandidate, ContextGrant } from "../context-source.ts";
+import {
+  type ContextCandidate,
+  type ContextGrant,
+  contextCandidateKinds,
+} from "../context-source.ts";
 import { isPortError, PortError } from "../errors.ts";
+import { expectCandidate } from "./context-source.ts";
 
 export interface ContextSearchFixture {
   port: ContextSearchPort;
@@ -14,17 +19,6 @@ export interface ContextSearchFixture {
   ended: ContextGrant;
   /** Deletes everything `query` finds in the app. */
   remove(): Promise<void>;
-}
-
-const kinds = ["meeting", "mail_thread", "chat_thread", "document", "request"];
-
-function wellFormedCandidate(c: ContextCandidate) {
-  expect(kinds).toContain(c.kind);
-  expect(c.externalId.length).toBeGreaterThan(0);
-  expect(c.externalId.length).toBeLessThanOrEqual(500);
-  if (c.url !== null) expect(new URL(c.url).protocol).toBe("https:");
-  expect(c.title.trim().length).toBeGreaterThan(0);
-  expect(typeof c.outside).toBe("boolean");
 }
 
 /** Behaviour every federated search provider must show (ADR 0014, section 7). */
@@ -46,7 +40,7 @@ export function contextSearchContract(name: string, make: () => Promise<ContextS
       expect(found.leads.some((l) => l.source === source)).toBe(true);
       for (const l of found.leads) {
         expect(port.covers).toContain(l.source);
-        expect(kinds).toContain(l.kind);
+        expect(contextCandidateKinds).toContain(l.kind);
         expect(l.ref.length).toBeGreaterThan(0);
         expect(l.ref.length).toBeLessThanOrEqual(1000);
         if (l.url !== null) expect(new URL(l.url).protocol).toBe("https:");
@@ -75,7 +69,7 @@ export function contextSearchContract(name: string, make: () => Promise<ContextS
       const first = await port.read({ grant, ref: lead.ref });
       const again = await port.read({ grant, ref: lead.ref });
       if (!first) throw new Error("The lead could not be read.");
-      wellFormedCandidate(first);
+      expectCandidate(first);
       expect(first.source).toBe(lead.source);
       expect(again?.externalId).toBe(first.externalId);
       await remove();
