@@ -2,8 +2,9 @@ import { type Session, sessionSettings } from "./session.ts";
 
 /**
  * Binds `session` transaction-locally on `client`, which must be inside a transaction: the role
- * (none when `role` is null) and every setting in one statement. The service's transactions and the schema suite both run
- * this, so the suite proves the policies under the binding production uses.
+ * (none when `role` is null) and every setting of `session.ts` in one statement. `withSession` and
+ * the schema suite both run this, so the suite proves the policies under the binding production
+ * uses.
  */
 export async function bindSession(
   client: { query(text: string, values: unknown[]): Promise<unknown> },
