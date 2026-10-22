@@ -257,7 +257,7 @@ export const WaitingOnYou: Story = {
     await expect(shown(canvas.getAllByText("Waiting on you"))).toHaveLength(1);
     // The short form shows; the engine's sentence is the row's to a screen reader.
     await expect(canvas.getByRole("link")).toHaveAccessibleName(
-      /sentinel waiting on you and Sam Lee/,
+      /sentinel waiting on you or Sam Lee/,
     );
   },
 };
