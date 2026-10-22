@@ -1,6 +1,6 @@
 import MarkdownIt, { type Token } from "markdown-it";
 import { MENTION_SCHEME } from "./comment-text.ts";
-import { parseCiteLink } from "./page-text.ts";
+import { isAllowedLink, parseCiteLink } from "./page-text.ts";
 import { UUID } from "./uuid.ts";
 
 /**
@@ -28,9 +28,10 @@ export const commentMarkdown = new MarkdownIt("zero", { linkify: true }).enable(
 commentMarkdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 
 const MENTION = new RegExp(`^${MENTION_SCHEME}:(${UUID})$`, "i");
-export const isCommentLink = (url: string) => /^(https?|mailto):/i.test(url);
+/** `isAllowedLink`, under the name the web's comment editor reads. */
+export const isCommentLink = isAllowedLink;
 commentMarkdown.validateLink = (url) =>
-  isCommentLink(url) || MENTION.test(url) || parseCiteLink(url) !== null;
+  isAllowedLink(url) || MENTION.test(url) || parseCiteLink(url) !== null;
 
 /** The Actor a `mention` token names. */
 export const mentionId = (t: Token): string => (t.meta as { id: string }).id;
