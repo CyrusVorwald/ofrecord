@@ -176,7 +176,11 @@ export function CommentFeed({
         id={item.comment.id}
         resolver={item.comment.resolved_by_actor_id ?? null}
         comments={1 + item.replies.length}
-        onOpen={() => open(item.comment.id, true)}
+        onOpen={() => {
+          open(item.comment.id, true);
+          // The line leaves for the thread; focus goes to its first comment, which takes its id.
+          requestAnimationFrame(() => focusShown(document.getElementById(rowId(item.comment.id))));
+        }}
       />
     </li>
   );
