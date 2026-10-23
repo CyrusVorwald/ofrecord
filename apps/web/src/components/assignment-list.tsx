@@ -96,12 +96,12 @@ export const workRowId = (id: string) => `work-${id}`;
 /**
  * From 1280 px, the row chosen to show beside the list: a row's link chooses it in place of the
  * address; `selected` is the chosen row's id, `onMove` hears each key that moves the cursor, and
- * `onOpen` each Enter.
+ * `onOpen` each Enter, and D with `decide`, which alone puts focus on the decision.
  */
 export interface Selection {
   selected: string | undefined;
   onMove: (id: string) => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, decide?: boolean) => void;
 }
 
 /**
@@ -220,7 +220,7 @@ export function AssignmentList({
       rank: 1,
       kind: "focus",
       element: () => document.getElementById(workRowId(row.id)),
-      run: () => (selection ? selection.onOpen(row.id) : openCase(row).then(focusDecision)),
+      run: () => (selection ? selection.onOpen(row.id, true) : openCase(row).then(focusDecision)),
     },
     {
       id: "remind",

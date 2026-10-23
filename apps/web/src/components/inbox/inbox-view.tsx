@@ -91,7 +91,14 @@ const caseSearchOf = (row: InboxRow): CaseSearch => {
  */
 const patched = <S extends object>(prev: S, patch: InboxPatch): S =>
   Object.fromEntries(
-    Object.entries({ ...prev, ...patch }).filter(([, value]) => value !== undefined),
+    Object.entries({
+      ...prev,
+      // A document open beside one row closes as another is chosen.
+      ...("group" in patch && patch.group !== (prev as InboxSearch).group
+        ? { file: undefined }
+        : {}),
+      ...patch,
+    }).filter(([, value]) => value !== undefined),
   ) as S;
 
 /**

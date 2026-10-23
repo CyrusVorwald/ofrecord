@@ -247,14 +247,37 @@ export const JMovesTheSelection: Story = {
   },
 };
 
-/** Enter on the row chosen puts focus on the decision's primary outcome. */
-export const EnterGoesToTheDecision: Story = {
-  name: "Enter goes to the decision",
+/** The decisions the Enter story sent, which must stay none. */
+let decides = 0;
+
+/**
+ * Enter on the row chosen puts focus on the requirement's name, never on an Outcome, so a second
+ * Enter decides nothing (the daily walkthrough, D-1); D is the way to the decision.
+ */
+export const EnterGoesToTheRequirement: Story = {
+  name: "Enter goes to the requirement",
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [
+        /^POST .*\/decide$/,
+        () => {
+          decides++;
+          return json(200, commandResult(paneCase(32, { status: "satisfied" })));
+        },
+      ],
+    ]),
   play: async ({ canvas, userEvent }) => {
+    decides = 0;
     await userEvent.keyboard("j");
-    await pane(canvas, 32);
+    const shown = within(await pane(canvas, 32));
+    await shown.findByText("Sentinel confirm Approve.");
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    const name = shown.getByRole("heading", { level: 2, name: "Approval" });
+    await waitFor(() => expect(name).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await expect(name).toHaveFocus();
+    await expect(decides).toBe(0);
   },
 };
 
@@ -380,8 +403,9 @@ export const DKeyFocusesTheDecision: Story = {
 const [quote] = storyCase().evidence as [EvidenceItem];
 
 /**
- * From 1280 px a file in the pane opens there, in the summary's place, with the decision held
- * under it; Escape goes back to the summary, with focus on the file's name.
+ * From 1280 px a file in the pane opens in the list's column beside it, the list kept behind it,
+ * the case and its decision still in the pane (NV-3); Escape goes back to the list, with focus on
+ * the file's name.
  */
 export const EvidenceInThePane: Story = {
   name: "Evidence in the pane",
@@ -395,22 +419,27 @@ export const EvidenceInThePane: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     const shown = within(await pane(canvas, 32));
+    const row = links(canvas)[0] as HTMLElement;
     const file = await shown.findByRole("link", { name: "Laptop quote" });
     await expect(file.getAttribute("href")).toMatch(/^\/\?case=.*&file=/);
     await userEvent.click(file);
     const viewer = await screen.findByRole("region", { name: "Laptop quote" });
     await expect(within(viewer).getByRole("heading", { name: "Laptop quote" })).toHaveFocus();
-    // The summary gives the document its place; the decision stays in view under it.
-    await expect(shown.getByText("Sentinel case title 32")).not.toBeVisible();
+    // The document takes the list's place, left of the pane, whose decision stays in view.
+    await waitFor(() => expect(row).not.toBeVisible());
     const approve = shown.getByRole("button", { name: "Approve" });
     await expect(approve).toBeVisible();
-    await expect(approve.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
-    await expect(shown.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+    await expect(viewer.getBoundingClientRect().right).toBeLessThanOrEqual(
+      approve.getBoundingClientRect().left,
+    );
+    await waitFor(() =>
+      expect(approve.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight),
+    );
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Laptop quote" })).toBeNull());
-    await expect(shown.getByText("Sentinel case title 32")).toBeVisible();
     await waitFor(() => expect(shown.getByRole("link", { name: "Laptop quote" })).toHaveFocus());
-    // The row stays chosen.
+    // The list is back, its row still chosen.
+    await expect(links(canvas)[0]).toBeVisible();
     await expect(links(canvas)[0]).toHaveAttribute("aria-current", "page");
   },
 };

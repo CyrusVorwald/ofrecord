@@ -73,6 +73,9 @@ export function say(
   return id;
 }
 
+/** Closes a toast `say` opened, Undo and all, as one whose change the server refused. */
+export const unsay = (id: string) => toast.close(id);
+
 /** Presses the newest toast's Undo, if one is open. */
 export const undoLatest = () => undoable.at(-1)?.undo();
 

@@ -1,6 +1,6 @@
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef } from "react";
+import { createContext, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Announcement } from "@/components/announcement";
 import { type Action, bind, ESCAPE_RANK } from "@/lib/actions";
 import { caseOptions } from "@/lib/case";
@@ -9,6 +9,17 @@ import { around } from "@/lib/work";
 
 // My work and the Inbox from 1280 px: the list in a column of its own and the row chosen beside it,
 // as Linear's Inbox (docs/client-architecture.md, My work and The Inbox).
+
+/**
+ * Where a document opened from the pane shows: the list's column, which it takes while open, the
+ * list kept mounted behind it so its row is there on Escape, and the pane narrowed to the list's
+ * width beside it as the case page's rail; the shell is left as the reader left it (ST-6; the owner,
+ * 22 October). Null outside a split view.
+ */
+export const DocumentColumn = createContext<{
+  slot: HTMLElement | null;
+  setOpen: (open: boolean) => void;
+} | null>(null);
 
 /**
  * The list beside the row chosen. The pane is keyed by the row, so a row newly chosen opens at its
@@ -27,6 +38,10 @@ export function SplitView({
   paneKey: string;
   split?: boolean;
 }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [document, setDocument] = useState(false);
+  const column = useMemo(() => ({ slot, setOpen: setDocument }), [slot]);
+  const open = split && document;
   return (
     <div className="flex flex-col md:min-h-0 md:flex-1 xl:flex-row xl:overflow-hidden">
       {/* Outside both columns, so it speaks while either is hidden. */}
@@ -34,17 +49,22 @@ export function SplitView({
       <div
         className={cn(
           "flex flex-col md:min-h-0 md:flex-1",
-          split && "xl:w-list xl:flex-none xl:border-r",
+          split && !open && "xl:w-list xl:flex-none xl:border-r",
+          open && "xl:min-w-0 xl:border-r",
         )}
       >
-        {list}
+        <div className={cn("flex flex-col md:min-h-0 md:flex-1", open && "xl:hidden")}>{list}</div>
+        <div ref={setSlot} className={cn("hidden", open && "xl:flex xl:min-h-0 xl:flex-1")} />
       </div>
       {split && (
         <div
           key={paneKey}
-          className="max-xl:hidden xl:flex xl:min-w-0 xl:flex-1 xl:flex-col xl:overflow-y-auto"
+          className={cn(
+            "max-xl:hidden xl:flex xl:min-w-0 xl:flex-col xl:overflow-y-auto",
+            open ? "xl:w-list xl:flex-none" : "xl:flex-1",
+          )}
         >
-          {pane}
+          <DocumentColumn.Provider value={column}>{pane}</DocumentColumn.Provider>
         </div>
       )}
     </div>

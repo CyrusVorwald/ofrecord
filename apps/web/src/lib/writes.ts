@@ -12,7 +12,7 @@ import { uuidv7 } from "./ids";
 import { replicaOf } from "./replica";
 import { type DataOf, scopeOf } from "./store";
 import { ECHO_MS } from "./sync";
-import { say } from "./toasts";
+import { say, unsay } from "./toasts";
 
 // A soft write (docs/client-architecture.md, Write paths): for a replicated model, applied in the
 // store before the server answers, and undone there if the server refuses it.
@@ -291,26 +291,34 @@ const runUndo = (revert: () => unknown) => async () => {
   }
 };
 
+/** What a toast said as its write is sent offers: its title, and the undo once the answer is in. */
+export interface UndoAtOnce<N extends OperationName> {
+  title: string;
+  revert: (send: Send, output: Output<N>) => unknown;
+}
+
 /**
  * A soft write that, once applied, says so in a toast with Undo (Linear, Gmail): `undo` names what
  * it says and the write that reverts it, from the write, its answer, and what it changed as it was
- * sent (the store's rows before it), or nothing for no toast. A new soft
- * write opts in here.
+ * sent (the store's rows before it), or nothing for no toast. A new soft write opts in here.
+ * `sendSaying` says its toast as the write is sent instead, as Linear's Done says "Notification
+ * deleted · Undo" at once: an Undo, or Z, pressed before the answer waits for it and reverts, so it
+ * still cancels the change; a refusal closes the toast as the store puts the row back.
  */
 export function useUndoableWrite<N extends OperationName>(
   operation: N,
   options: Omit<WriteOptions<N>, "onSuccess"> & {
-    undo: (input: Input<N>, output: Output<N>, context: Applied) => Undo | undefined;
+    undo?: (input: Input<N>, output: Output<N>, context: Applied) => Undo | undefined;
   },
 ) {
   const queryClient = useQueryClient();
   const { undo, ...rest } = options;
   const send: Send = (next, input) =>
     sendWrite(queryClient, next, input, { invalidates: rest.invalidates, unechoed: rest.unechoed });
-  return useWrite(operation, {
+  const write = useWrite(operation, {
     ...rest,
     onSuccess: (output, input, context) => {
-      const toast = undo(input, output, context);
+      const toast = undo?.(input, output, context);
       if (!toast) return;
       const { revert, subject } = toast;
       say(toast.title, {
@@ -319,6 +327,14 @@ export function useUndoableWrite<N extends OperationName>(
       });
     },
   });
+  const sendSaying = (input: Input<N>, toast: UndoAtOnce<N>) => {
+    const answered = write.mutateAsync(input);
+    const id = say(toast.title, {
+      undo: runUndo(async () => toast.revert(send, await answered)),
+    });
+    answered.catch(() => unsay(id));
+  };
+  return { ...write, sendSaying };
 }
 
 // Held writes: sent only once their toast closes, as Gmail's Undo send holds a message, so Undo

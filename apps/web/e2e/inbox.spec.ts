@@ -298,3 +298,108 @@ test("to a reader in two projects, a row and its pane name the case's project by
     await cleanUp(admin.ctx, undefined, slug);
   }
 });
+
+test("J, Enter, Enter opens the row and decides nothing: focus is on the requirement's name", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  const decided: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/decide$|\/drafts\/[^/]+\/send$/.test(request.url()))
+      decided.push(request.url());
+  });
+  await onlyInboxOn(page, atApproval.caseId);
+  await page.goto("/inbox");
+  const row = noticeRow(page, atApproval.caseNumber);
+  await expect(row).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Enter");
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  const approve = pane.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toHaveAccessibleDescription(/\S/);
+  await expect(pane.locator("#requirement-heading")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(pane.locator("#requirement-heading")).toBeFocused();
+  // No Outcome holds focus, and nothing was sent.
+  const onOutcome = await page.evaluate(
+    () => document.activeElement?.closest("#decision") !== null,
+  );
+  expect(onOutcome).toBe(false);
+  await expect(approve).toBeVisible();
+  expect(decided).toEqual([]);
+  // D is the way to the decision.
+  await page.keyboard.press("d");
+  await expect(approve).toBeFocused();
+});
+
+test("a quote pressed in the pane opens beside the decision there, and the sidebar stays as it was", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sidebar = page.locator('[data-slot="sidebar"][data-state]');
+  await onlyInboxOn(page, atApproval.caseId);
+  await page.goto("/inbox");
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  const width = async () => (await sidebar.boundingBox())?.width;
+  const before = await width();
+  await noticeRow(page, atApproval.caseNumber).click();
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  const name = `Quote ${atApproval.run}`;
+  const file = pane.getByRole("link", { name, exact: true });
+  await expect(file).toBeVisible();
+  // Choosing the case changed nothing in the shell.
+  expect(await width()).toBe(before);
+  await file.click();
+  await expect(page).toHaveURL(/\/inbox\?group=case%3A.*&file=/);
+  const viewer = page.getByRole("region", { name, exact: true });
+  await expect(viewer.getByRole("heading", { name })).toBeFocused();
+  // The file in the list's column, beside the case and its decision (NV-3), the shell as it was
+  // (ST-6), and the list behind it.
+  const approve = pane.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeInViewport();
+  const [shown, decision] = [await viewer.boundingBox(), await approve.boundingBox()];
+  expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(decision?.x ?? 0);
+  await expect(noticeRow(page, atApproval.caseNumber)).toBeHidden();
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  expect(await width()).toBe(before);
+  expect(await axe(page)).toEqual([]);
+  // Escape closes it, focus back on the file's link.
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(page).not.toHaveURL(/file=/);
+  await expect(file).toBeFocused();
+  await expect(noticeRow(page, atApproval.caseNumber)).toBeVisible();
+  expect(await width()).toBe(before);
+});
+
+test("Done says so at once, and z pressed before the server answers keeps the row", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  // The server is slow to answer Done, as the walkthrough measured (2 s).
+  let release: () => void = () => {};
+  const answered = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/api\/v1\/inbox\/done$/, async (route) => {
+    await answered;
+    await route.continue();
+  });
+  const row = await chooseInboxRow(page, atApproval);
+  await page.keyboard.press("e");
+  await expect(row).toHaveCount(0);
+  // The toast is there before any answer.
+  await expect(toast(page, `Done for Case ${atApproval.caseNumber}`)).toBeVisible();
+  await page.keyboard.press("z");
+  release();
+  await expect(row).toBeVisible();
+  await expect(toast(page, `Undone: Done for Case ${atApproval.caseNumber}`)).toBeVisible();
+  // Read again, the row is still in the Inbox: the Done was taken back on the server too.
+  await page.reload();
+  await expect(noticeRow(page, atApproval.caseNumber)).toBeVisible();
+});

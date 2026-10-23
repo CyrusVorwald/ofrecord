@@ -4,10 +4,11 @@ import { Tip } from "@ofrecord/ui/components/tip";
 import { type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
 import type { Action, ActionKey } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
+import { focusShown } from "@/lib/focus";
 import { focusAddFile } from "./add-file";
 import { claimKeys, focusClaim } from "./claim-button";
 import { DECIDE_KEY, focusDecision } from "./decision-panel";
-import { openRequirement } from "./requirement-detail";
+import { openRequirement, REQUIREMENT_HEADING } from "./requirement-detail";
 
 /**
  * The decision the reader may make on requirement `id`, while it waits on them or on a delegator
@@ -98,9 +99,8 @@ function decideTarget(evaluation: Evaluation, navigate: UseNavigateResult<string
 }
 
 /**
- * Where a case the reader just started opens: the first requirement it waits on them for, and the
- * control its first turn leads to, Choose file while its documents are missing (wave 7, CP-5), as
- * the header's lead turn would open it.
+ * Where a case the reader just started opens: the first requirement it waits on them for, with
+ * focus on Choose file while its documents are missing (wave 7, CP-5), else on its name.
  */
 export function landingTurn(
   evaluation: Evaluation,
@@ -112,7 +112,12 @@ export function landingTurn(
   );
   return {
     requirementId: r.id,
-    focus: adds && r.evidence.missing.length ? focusAddFile : focusDecision,
+    // Choose file while documents are missing; else the requirement's name, never Submit, so the
+    // Enter that started the case submits nothing.
+    focus:
+      adds && r.evidence.missing.length
+        ? focusAddFile
+        : () => focusShown(document.getElementById(REQUIREMENT_HEADING)),
   };
 }
 

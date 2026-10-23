@@ -2,7 +2,6 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Tip } from "@ofrecord/ui/components/tip";
-import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
@@ -84,9 +83,7 @@ export function closeRequirement(navigate: UseNavigateResult<string>, id: string
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
  * deadline, the evidence a decision cites, adding a file, `facts`, `context` (whom the case waits
- * on and its latest comments), whose it is with Take or Release (2), the decision. With
- * `decisionOnly`, as under a document open in My work's pane, it shows its name and the decision
- * alone, the rest kept, hidden, with what was typed in it.
+ * on and its latest comments), whose it is with Take or Release (2), the decision.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  * Shown away from the case page, as My work shows it: `onDecided` hears a decision in place of
@@ -102,7 +99,6 @@ export function RequirementDetail({
   onDecided,
   onClose,
   menu = true,
-  decisionOnly = false,
   ownership = true,
   next,
 }: {
@@ -111,8 +107,6 @@ export function RequirementDetail({
   facts?: ReactNode;
   /** Whom the case waits on and its latest comments, above whose it is and the decision. */
   context?: ReactNode;
-  /** Its name and decision alone, the rest hidden. */
-  decisionOnly?: boolean;
   /** The route command's form open on the requirement. */
   act?: Act | undefined;
   onDecided?: ((result: CaseDetail) => void) | undefined;
@@ -180,7 +174,6 @@ export function RequirementDetail({
   };
   const { decided, following } = useNextAfter(next, detail, deciding, announce);
   const close = closeRequirement(navigate, requirement.id);
-  const hide = decisionOnly ? "hidden" : undefined;
   const onKeyDown = onEscape(onClose, close);
   // On the case page, Escape closes it from anywhere on the page, after a document open over it.
   useActions(onClose ? [] : [closeAction(close)]);
@@ -189,7 +182,7 @@ export function RequirementDetail({
     <section
       aria-labelledby={REQUIREMENT_HEADING}
       onKeyDown={onKeyDown}
-      className={cn("flex flex-col", decisionOnly ? "gap-4" : "gap-6")}
+      className="flex flex-col gap-6"
     >
       <div className="flex flex-col gap-2">
         <RequirementHeading
@@ -202,7 +195,6 @@ export function RequirementDetail({
         <Where
           detail={detail}
           requirement={requirement}
-          className={hide}
           deadlineBelow={conditionsSayDeadline(requirement, deciding, barredReader)}
           whoBelow={deciding && !barredReader}
           setCode={act === "set-code"}
@@ -211,7 +203,7 @@ export function RequirementDetail({
         <NextLine next={following} />
       </div>
 
-      <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
+      <div className="flex flex-col gap-6 empty:hidden">
         <RequirementCommand
           key={act}
           detail={detail}
@@ -266,14 +258,13 @@ export function RequirementDetail({
         requirement={requirement}
         barred={barredReader?.reason}
         deciding={deciding}
-        conditionsClassName={hide}
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? decided}
         quietReason={aboutNotice}
       />
 
-      <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
+      <div className="flex flex-col gap-6 empty:hidden">
         {decisions.length > 0 && (
           <Section title="Decisions" level={3}>
             <ul className="flex flex-col divide-y">
@@ -448,14 +439,12 @@ function DeliveryFailed({
 function Where({
   detail,
   requirement,
-  className,
   deadlineBelow,
   whoBelow,
   setCode,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
-  className: string | undefined;
   deadlineBelow: boolean;
   /** Whether who decides is said above the conditions, where the reader decides, not here. */
   whoBelow: boolean;
@@ -465,7 +454,7 @@ function Where({
   // A task to set a code is about its participant, and opens on their field (wave 7).
   const task = requirement.completedBy?.setAccessCode;
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className="flex flex-col gap-2">
       <Explanation detail={detail} requirement={requirement} />
       {/* To anyone the requirement waits on someone for, who decides it (review S4). */}
       {!whoBelow && requirement.waitingOn.length > 0 && <WhoDecides requirement={requirement} />}
@@ -516,15 +505,12 @@ const conditionsSayDeadline = (
 function Decision({
   barred,
   deciding,
-  conditionsClassName,
   ...panel
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   barred: string | undefined;
   deciding: boolean;
-  /** Hides the conditions beside an open document, where the decision stands alone. */
-  conditionsClassName: string | undefined;
   fileLeads: boolean;
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
@@ -548,7 +534,7 @@ function Decision({
   };
   return (
     <div className="flex flex-col gap-4">
-      <div className={cn("flex flex-col gap-3 empty:hidden", conditionsClassName)}>
+      <div className="flex flex-col gap-3 empty:hidden">
         <WhoDecides requirement={panel.requirement} />
         <DecisionConditions
           lines={panel.requirement.checklist}

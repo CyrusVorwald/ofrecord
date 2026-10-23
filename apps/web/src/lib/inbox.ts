@@ -23,6 +23,8 @@ export interface InboxFilters {
  */
 export interface InboxSearch extends InboxFilters {
   group?: string;
+  /** The document open in the pane, beside the row chosen. */
+  file?: string;
   unread?: true;
   oldest?: true;
   snoozed?: true;
@@ -41,6 +43,7 @@ export function validateInboxSearch(search: Record<string, unknown>): InboxSearc
   const { group, kind, from, process } = search;
   return {
     ...(named(group) && GROUP.test(group) ? { group } : {}),
+    ...(named(group) && GROUP.test(group) && named(search.file) ? { file: search.file } : {}),
     ...(inboxNoticeKinds.includes(kind as InboxNoticeKind)
       ? { kind: kind as InboxNoticeKind }
       : {}),

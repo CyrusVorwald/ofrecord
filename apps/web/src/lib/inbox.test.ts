@@ -79,6 +79,12 @@ describe("the Inbox's search", () => {
     expect(validateInboxSearch({ group: "nope", kind: "digest" })).toEqual({});
   });
 
+  it("keeps a document open only beside a row chosen", () => {
+    expect(validateInboxSearch({ group: GROUP, file: "e1" })).toEqual({ group: GROUP, file: "e1" });
+    expect(validateInboxSearch({ file: "e1" })).toEqual({});
+    expect(validateInboxSearch({ group: GROUP, file: "" })).toEqual({ group: GROUP });
+  });
+
   it("reads the server's list from it, and the same list for the same choices", () => {
     expect(inboxParams({ unread: true, oldest: true, snoozed: true, kind: "decided" })).toEqual({
       unread_only: true,
