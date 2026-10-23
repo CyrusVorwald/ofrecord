@@ -1,5 +1,4 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -22,6 +21,7 @@ import { useUnsentText } from "@/lib/unsent";
 import { HeldChecks } from "./held-checks";
 import { ReturnAsks } from "./return-asks";
 import { Unattended } from "./route-command";
+import { DraftConflict } from "./your-draft";
 
 type Outcome = RequirementEvaluation["outcomes"][number];
 
@@ -296,6 +296,13 @@ export function DecisionPanel({
     onDecided(result);
   };
 
+  // The conflict cleared, the reason kept, and focus on the drafted Outcome to press again.
+  const reviewAgain = (outcome: string) => {
+    command.reset();
+    const shown = [...(buttons.current?.querySelectorAll("button") ?? [])];
+    focusShown(shown.find((b) => b.textContent === outcome) ?? null);
+  };
+
   const ids = {
     confirm: `${id}-confirm`,
     confirmOther: `${id}-confirm-other`,
@@ -395,21 +402,12 @@ export function DecisionPanel({
           Decide for <ActorName id={onBehalfOf} />
         </p>
       )}
-      {conflict ? (
-        <Alert role="status">
-          <AlertTitle>{conflict.message}</AlertTitle>
-          <AlertDescription>
-            {conflict.changes?.map((sentence) => (
-              <p key={sentence}>{sentence}</p>
-            ))}
-          </AlertDescription>
-        </Alert>
-      ) : (
+      <DraftConflict conflict={conflict} draft={draft} onReviewAgain={reviewAgain} />
+      {!conflict &&
         error &&
         !missingReason &&
         !missingCondition &&
-        error.message !== primaryLine && <ErrorMessage error={error} />
-      )}
+        error.message !== primaryLine && <ErrorMessage error={error} />}
       <HeldChecks
         id={id}
         submit={held}

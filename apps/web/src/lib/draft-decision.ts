@@ -1,3 +1,4 @@
+import { sameReviewedInput } from "@ofrecord/schemas/draft-input";
 import {
   notifyManager,
   type QueryClient,
@@ -39,14 +40,9 @@ const heldInput = (draft: DraftDetail) =>
   (draft.amended_input ?? draft.input) as Record<string, unknown>;
 
 /** The Outcome a decide Draft proposes, and its reason, as the panel prefills them. */
-const draftedOutcome = (draft: DraftDetail): string => String(heldInput(draft).outcome ?? "");
+export const draftedOutcome = (draft: DraftDetail): string =>
+  String(heldInput(draft).outcome ?? "");
 const draftedReason = (draft: DraftDetail): string => String(heldInput(draft).rationale ?? "");
-
-/** The same input as the Draft's, its version left out, which a send never compares. */
-const comparable = (input: Record<string, unknown>) => {
-  const { expected_version: _version, ...rest } = input;
-  return JSON.stringify(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)));
-};
 
 /**
  * Sends the Draft with `input`, the decision as the panel shows it: the reader's changes kept on
@@ -64,7 +60,8 @@ async function sendDrafted(
     expected_version?: number;
   };
   try {
-    if (comparable(shown) !== comparable(heldInput(draft))) {
+    // Compared as the server compares it, so what it holds as unchanged is sent as the drafter's.
+    if (!sameReviewedInput(shown, heldInput(draft))) {
       const before = draftedReason(draft);
       const spans = draft.provenance.find((p) => p.field === "rationale")?.spans ?? [];
       const after = String(shown.rationale ?? "");
