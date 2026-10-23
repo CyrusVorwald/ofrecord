@@ -444,13 +444,21 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       type: "text",
       is_unique: true,
     });
-    // A Party made before its name was required: a record with no values, then a code.
-    const nameless = await asOwnerReturning(
-      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_by_actor_id)
-            VALUES (gen_random_uuid(), ${h.organization.organizationId}, NULL, ${party}, ${h.people.admin.id})
-          RETURNING id`,
-    );
-    await h.run("update-record", "admin", { record_id: nameless, values: { import_code: "N-1" } });
+    // A Party made before its name was required: its Name not required while it is made.
+    const nameRequired = (on: boolean) =>
+      h.sql("admin", (tx) =>
+        tx.execute(
+          sql`UPDATE attributes SET is_required = ${on} WHERE object_id = ${party} AND slug = 'name' AND is_builtin`,
+        ),
+      );
+    await nameRequired(false);
+    const nameless = (
+      await h.run<{ id: string }>("create-record", "admin", {
+        object_id: party,
+        values: { import_code: "N-1" },
+      })
+    ).id;
+    await nameRequired(true);
     const job = await h.run<Job>("create-import", "admin", {
       object_id: party,
       file_name: "parties.csv",
@@ -471,16 +479,4 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     );
     expect(named.items[0]?.title).toBe("Now named");
   });
-
-  /** One id a statement answers, run as the database's owner past row security. */
-  const asOwnerReturning = async (query: ReturnType<typeof sql>) => {
-    let id = "";
-    await h.db.transaction(async (tx) => {
-      await tx.execute(sql.raw(`ALTER TABLE "records" NO FORCE ROW LEVEL SECURITY`));
-      const answered = await tx.execute(query);
-      id = (answered.rows[0] as { id: string }).id;
-      await tx.execute(sql.raw(`ALTER TABLE "records" FORCE ROW LEVEL SECURITY`));
-    });
-    return id;
-  };
 });
