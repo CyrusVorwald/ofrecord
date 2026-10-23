@@ -25,6 +25,7 @@ import {
   sentinelSentences,
   session,
   purchaseV2 as v2,
+  withToaster,
 } from "@/testing/stories";
 
 const v3 = processVersion(3, { definition: purchaseDefinition, sentences: purchaseSentences });
@@ -509,6 +510,30 @@ export const MovedWithNoChanges: Story = {
   play: async ({ canvas }) => {
     await expect(save(canvas, 4)).toHaveAccessibleDescription(/No changes to save\.$/);
     await expect(canvas.queryByText(/is now current/)).toBeNull();
+  },
+};
+
+/** Version 3 holds exactly the draft, as when this person saved it in another tab. */
+const v3Saved = processVersion(3, { definition: changed, sentences: sentinelSentences(changed) });
+
+/**
+ * A newer version that is the draft itself is no conflict with oneself (IN-3): the draft moves onto
+ * it, says it was saved, and the button names the next number (the authoring walkthrough, A29).
+ */
+export const SavedInAnotherTab: Story = {
+  name: "Saved in another tab",
+  decorators: [withToaster],
+  parameters: { queries: queries({ versions: [v3Saved, v2] }) },
+  beforeEach: api([], { draft: changed }),
+  play: async ({ canvas }) => {
+    await expect(save(canvas, 4)).toHaveAccessibleDescription(/No changes to save\.$/);
+    await expect(canvas.queryByText(/is now current/)).toBeNull();
+    await expect(canvas.queryByText(/was saved after the version you edited/)).toBeNull();
+    await expect(
+      await within(document.body).findByRole("dialog", {
+        name: "Your changes were saved as version 3.",
+      }),
+    ).toBeVisible();
   },
 };
 

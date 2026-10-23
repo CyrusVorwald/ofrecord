@@ -223,6 +223,48 @@ describe("unsent words", () => {
     ]);
   });
 
+  it("never hears this tab's own saves echoed back as another's, typing on through each (IN-3)", async () => {
+    // The server keeps each save, and every read answers what it keeps, as each save's event
+    // reads the place again in this tab.
+    let kept = "";
+    vi.mocked(apiFetch).mockImplementation(async (name, input) => {
+      if (name === "save-unsent-text") kept = (input as { body: string }).body;
+      return name === "list-unsent-texts"
+        ? ({
+            items: kept
+              ? [{ ...subject, record_id: null, place: "version", body: kept, updated_at: "x" }]
+              : [],
+          } as never)
+        : ({} as never);
+    });
+    const arrived: string[] = [];
+    const { result } = render("version", (body) => arrived.push(body));
+    await act(async () => vi.runAllTimersAsync());
+    const echo = () => client.invalidateQueries({ queryKey: unsentList(subject).queryKey });
+    let typed = "";
+    for (const word of ["one", " two", " three", " four"]) {
+      typed += word;
+      act(() => result.current.keep(typed));
+      // Saved a second later, and its echo read while the next word is typed.
+      await act(async () => vi.advanceTimersByTimeAsync(UNSENT_DELAY_MS));
+      const read = echo();
+      act(() => result.current.keep(`${typed}.`));
+      act(() => result.current.keep(typed));
+      await act(async () => {
+        await read;
+        await vi.advanceTimersByTimeAsync(10);
+      });
+    }
+    await act(async () => {
+      await vi.runAllTimersAsync();
+      await echo();
+      await vi.runAllTimersAsync();
+    });
+    expect(kept).toBe("one two three four");
+    expect(result.current.text).toBe("one two three four");
+    expect(arrived).toEqual([]);
+  });
+
   it("keeps what is being typed here over a read that arrives meanwhile", async () => {
     vi.mocked(apiFetch).mockImplementation(async (name) =>
       name === "list-unsent-texts"
