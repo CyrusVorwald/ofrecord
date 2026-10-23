@@ -88,3 +88,76 @@ test("a draft changed on another device is taken into an editor that changed not
     await cleanUp(admin.ctx, undefined, slug);
   }
 });
+
+test("typing on while each kept save echoes back shows no change from another device (IN-3)", async ({
+  page,
+  signedIn,
+}) => {
+  test.slow();
+  const admin = await signedIn("admin");
+  const { slug } = await projectWithTemplate(admin.ctx, `Echoes ${marker()}`);
+  const subject = async () => `process_id=${await processIdOf(admin.ctx, slug)}`;
+  try {
+    await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    await expect(page.locator("#editor-heading")).toBeVisible();
+    const description = page.getByLabel("Description").first();
+    await description.click();
+    await page.keyboard.press("End");
+    // About ten seconds of typing, each pause past the second a save waits for, so every save is
+    // kept and its event comes back to this tab while it goes on typing.
+    for (const word of [" one", " two", " three", " four", " five", " six", " seven", " eight"]) {
+      await page.keyboard.type(word, { delay: 40 });
+      await page.waitForTimeout(1_150);
+      await expect(page.getByText("This draft changed on another device.")).toHaveCount(0);
+    }
+    await untilKept(admin.ctx, await subject());
+    await expect
+      .poll(async () => (await keptDraft(admin.ctx, await subject())) ?? "", { timeout: 15_000 })
+      .toContain("seven eight");
+    await page.waitForTimeout(1_500);
+    await expect(page.getByText("This draft changed on another device.")).toHaveCount(0);
+    await expect(description).toHaveValue(/one two three four five six seven eight$/);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});
+
+test("a version saved in one tab is no conflict in the other that held the same draft (IN-3)", async ({
+  page,
+  signedIn,
+  browser,
+}) => {
+  test.slow();
+  const admin = await signedIn("admin");
+  const { slug } = await projectWithTemplate(admin.ctx, `Two tabs ${marker()}`);
+  const subject = async () => `process_id=${await processIdOf(admin.ctx, slug)}`;
+  try {
+    const edit = `/projects/${slug}/processes/purchase-request/edit`;
+    const other = await anotherDevice(browser, admin.ctx);
+    await page.goto(edit);
+    await other.goto(edit);
+    await expect(other.locator("#editor-heading")).toBeVisible();
+    await page.getByLabel("Description").first().fill("Saved from the first tab.");
+    await untilKept(admin.ctx, await subject());
+    // The other tab, untouched, takes the same draft in.
+    await expect(other.getByLabel("Description").first()).toHaveValue("Saved from the first tab.", {
+      timeout: 15_000,
+    });
+    const saveIn = (p: BrowserPage) => p.getByRole("button", { name: /^Save as version \d+$/ });
+    await expect(saveIn(page)).toHaveAccessibleName("Save as version 2");
+    await saveIn(page).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${slug}/processes/purchase-request$`));
+    // The other tab is told it was saved, with no conflict, and its button names the next number.
+    await expect(
+      other.getByText(/is now current|was saved after the version you edited/),
+    ).toHaveCount(0);
+    await expect(saveIn(other)).toHaveAccessibleName("Save as version 3", { timeout: 15_000 });
+    await expect(
+      other.getByText(/is now current|was saved after the version you edited/),
+    ).toHaveCount(0);
+    await expect(other.getByText("This draft changed on another device.")).toHaveCount(0);
+    await other.context().close();
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});

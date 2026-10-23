@@ -189,6 +189,8 @@ export function useVersionDraft<K extends Kind>(
   const ended = useRef(false);
   useEffect(() => {
     const open = closers.current;
+    // Mounted again, as React's development mode mounts twice, editing has not ended.
+    ended.current = false;
     return () => {
       ended.current = true;
       for (const close of [...open]) close();
@@ -315,12 +317,17 @@ export function useVersionDraft<K extends Kind>(
     base !== current && !save.isPending && !save.isSuccess
       ? versions.find((v) => v.id === current)
       : undefined;
-  if (newer && !changed) {
+  // The draft as it stands is the newer version, as when this person saved it in another tab: it
+  // moves onto it and says so, never as a conflict with themselves (IN-3).
+  const savedElsewhere = newer !== undefined && changed && sameDefinition(value, read(newer.id));
+  if (newer && (!changed || savedElsewhere)) {
     restored.current = undefined;
     setBase(newer.id);
     // Ids go on from the last, and any open act's toast closes, so no Undo meets a later step (S4).
     setState({ value: structuredClone(read(newer.id)), history: emptyHistory(history.next) });
     queueMicrotask(closeAll);
+    if (savedElsewhere)
+      queueMicrotask(() => say(`Your changes were saved as version ${newer.version_number}.`));
   }
   const keep = () => {
     if (!newer) return;

@@ -1,5 +1,6 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
+import { StrictMode } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { attributeList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -666,6 +667,32 @@ export const RemoveThenUndo: Story = {
     await expect(
       await notices.findByRole("dialog", { name: "Undone: Removed Sentinel legal review" }),
     ).toBeVisible();
+  },
+};
+
+/**
+ * Under React's StrictMode, which mounts the editor twice as development does, Undo still undoes:
+ * the second mount clears the first's "editing has ended" (the authoring walkthrough, problem 1).
+ */
+export const RemoveThenUndoStrict: Story = {
+  name: "Remove then undo, in StrictMode",
+  decorators: [
+    withShell,
+    withToaster,
+    (Story) => (
+      <StrictMode>
+        <Story />
+      </StrictMode>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await openLegal(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    const notices = within(document.body);
+    const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
+    await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+    await expect(await canvas.findByRole("group", { name: "Sentinel legal review" })).toBeVisible();
+    await expect(notices.queryByText(/Not undone/)).toBeNull();
   },
 };
 
