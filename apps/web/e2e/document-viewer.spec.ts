@@ -78,9 +78,9 @@ test("a PDF opens beside the decision", async ({ page, atApproval, person, isMob
   if (isMobile) {
     await expect(viewer.getByRole("button", { name: "Decide on Approval" })).toBeVisible();
   } else {
-    // The decision stays beside the document, and the sidebar folds away.
+    // The decision stays beside the document, and the sidebar as the reader left it (ST-6).
     await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
-    await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+    await expect(sidebar).toHaveAttribute("data-state", "expanded");
     await expect(viewer.getByRole("textbox", { name: "Page" })).toHaveValue("1");
   }
 
@@ -210,7 +210,7 @@ test("with a document open, the session's end is said in view until a read succe
   await expect(page.getByText("Your session ended.")).toHaveCount(0);
 });
 
-test("the sidebar opened beside a document stays as J moves on, and folded it takes no focus", async ({
+test("the sidebar stays as the reader leaves it as a document opens and J moves on, and folded it takes no focus", async ({
   page,
   atApproval,
   person,
@@ -225,11 +225,18 @@ test("the sidebar opened beside a document stays as J moves on, and folded it ta
   const sidebar = page.locator('[data-slot="sidebar"][data-state]');
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto(casePage(atApproval.caseId, "tab=evidence"));
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  const width = async () => (await sidebar.boundingBox())?.width;
+  const before = await width();
   await page.getByRole("link", { name: first, exact: true }).click();
   await drawn(page, first);
-  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+  // Opening a document leaves the shell alone (ST-6).
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  expect(await width()).toBe(before);
 
-  // Folded, none of its links takes focus from the keyboard.
+  // Folded by the reader, it stays folded, and none of its links takes focus from the keyboard.
+  await page.getByRole("button", { name: "Toggle sidebar" }).click();
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await page.getByRole("region", { name: first }).getByRole("heading", { name: first }).focus();
   for (let n = 0; n < 25; n++) {
     await page.keyboard.press("Tab");
@@ -238,18 +245,19 @@ test("the sidebar opened beside a document stays as J moves on, and folded it ta
     ).toBeNull();
   }
 
-  await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  await expect(sidebar).toHaveAttribute("data-state", "expanded");
   const viewer = page.getByRole("region", { name: first });
   await viewer.getByRole("heading", { name: first }).focus();
   // J, or K where the first is the last document a decision cites, and back again.
   const last = await viewer.getByRole("button", { name: "Next document" }).isDisabled();
   await page.keyboard.press(last ? "k" : "j");
   await expect(viewer).toHaveCount(0);
-  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
   await page.keyboard.press(last ? "j" : "k");
   await expect(viewer).toBeVisible();
-  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
 });
 
 test("a reason typed is kept while a document opens, closes, and the case crosses its two-column width", async ({
@@ -260,8 +268,8 @@ test("a reason typed is kept while a document opens, closes, and the case crosse
 }) => {
   const name = `Kept quote ${atApproval.run}`;
   await addQuote(await person("requester"), origin, atApproval, name);
-  // One column below 64rem of the case's own width (with the sidebar folded beside a document,
-  // under about 1070 px of window), two beside each other from there.
+  // One column below 64rem of the case's own width (beside the open sidebar, under about 1250 px
+  // of window), two beside each other from there.
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto(casePage(atApproval.caseId, "requirement=approval"));
   const reason = page.getByRole("textbox", { name: "Reason" });
@@ -285,7 +293,7 @@ test("a reason typed is kept while a document opens, closes, and the case crosse
   await expect(reason).toHaveValue("Checked against the quote.");
 });
 
-test("an open document keeps its view and its engine across 768 px, and the sidebar comes back", async ({
+test("an open document keeps its view and its engine across 768 px, beside the sidebar as it was", async ({
   page,
   atApproval,
   person,
@@ -300,7 +308,7 @@ test("an open document keeps its view and its engine across 768 px, and the side
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
   await page.getByRole("link", { name, exact: true }).click();
   await drawn(page, name);
-  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
   const viewer = page.getByRole("region", { name });
   await viewer.getByRole("tab", { name: "Text" }).click();
   await expect(viewer.getByRole("region", { name: /^Text of/ })).toBeVisible();

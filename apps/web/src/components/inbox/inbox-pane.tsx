@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BellIcon, BellOffIcon, CheckIcon, ClockIcon, InboxIcon } from "lucide-react";
 import { useRef, useState } from "react";
+import { PaneDocument, useOpenDocument } from "@/components/case/case-document-pane";
 import { Comments } from "@/components/case/comments";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
 import { CaseNumber, caseLabel } from "@/components/case-number";
@@ -51,6 +52,7 @@ import {
 } from "@/lib/inbox";
 import { inboxRemindersQuery, useStandings } from "@/lib/inbox-standings";
 import { keys } from "@/lib/keys";
+import { useRecordOpen } from "@/lib/opens";
 import type { ProjectKey } from "@/lib/project-key";
 import { useSeenIdle } from "@/lib/read-marker";
 import type { Project } from "@/lib/tables";
@@ -265,8 +267,8 @@ function PaneCase({
     detail?.evaluation.requirements.find((r) => r.id === requirementId) ??
     detail?.evaluation.requirements.find((r) => detail.evaluation.waitingOnYou.includes(r.id));
   const section = useRef<HTMLElement>(null);
-  const [comments, setComments] = useState<HTMLElement | null>(null);
-  const seen = useSeenIdle(comments);
+  const { file, close: closeFile } = useOpenDocument(detail);
+  useRecordOpen(row.case.project_id, row.case.id, file?.id, undefined, shown);
   useDecisionInView(shown && !anchor, section);
   useFocusTurn(focusTurn, shown, onFocused);
   const caseLink = {
@@ -304,40 +306,88 @@ function PaneCase({
           className="md:px-6"
         />
       ) : (
-        <div className="flex max-w-2xl flex-col gap-6 px-6 py-6">
-          <PaneHeading title={detail?.title ?? row.case.title} detail={detail} />
-          <OwedLink row={row} detail={detail} />
-          {detail && settled && requirement && (
-            <div className="border-t pt-6">
-              <RequirementDetail
-                key={requirement.id}
-                detail={detail}
-                requirement={requirement}
-                menu={false}
-                onDecided={onDecided}
-                onClose={() => focusShown(document.getElementById(REQUIREMENT_HEADING))}
-              />
-            </div>
-          )}
-          {detail && settled && (
-            <section
-              ref={setComments}
-              aria-labelledby="inbox-comments"
-              className="flex flex-col gap-2 border-t pt-6"
-            >
-              <h2 id="inbox-comments" className="text-sm font-medium">
-                Comments
-              </h2>
-              <Comments
-                place={{ subject: { case_id: row.case.id }, projectId: row.case.project_id }}
-                outlined={anchor}
-                seen={seen}
-              />
-            </section>
-          )}
-        </div>
+        <PaneBody
+          row={row}
+          detail={settled ? detail : undefined}
+          title={detail?.title ?? row.case.title}
+          shownDetail={detail}
+          requirement={requirement}
+          file={file}
+          closeFile={closeFile}
+          onDecided={onDecided}
+        />
       )}
     </section>
+  );
+}
+
+/**
+ * The pane's case below its header: its heading, what it still owes, its requirement with the
+ * decision, and its comments. A document open (`file`) takes the list's column beside it, as from
+ * My work's pane (`PaneDocument`), and Escape in the decision closes it.
+ */
+function PaneBody({
+  row,
+  detail,
+  shownDetail,
+  title,
+  requirement,
+  file,
+  closeFile,
+  onDecided,
+}: {
+  row: CaseRow;
+  /** The case once settled, which the requirement and comments wait for. */
+  detail: CaseDetail | undefined;
+  /** The case as read so far, which the heading shows at once. */
+  shownDetail: CaseDetail | undefined;
+  title: string;
+  requirement: CaseDetail["evaluation"]["requirements"][number] | undefined;
+  file: ReturnType<typeof useOpenDocument>["file"];
+  closeFile: () => void;
+  onDecided: (result: CaseDetail) => void;
+}) {
+  const anchor = anchorOf(row);
+  const [comments, setComments] = useState<HTMLElement | null>(null);
+  const seen = useSeenIdle(comments);
+  return (
+    <div className="flex max-w-2xl flex-col gap-6 px-6 py-6">
+      {file && shownDetail && <PaneDocument detail={shownDetail} file={file} />}
+      <div className="flex flex-col gap-6">
+        <PaneHeading title={title} detail={shownDetail} />
+        <OwedLink row={row} detail={shownDetail} />
+      </div>
+      {detail && requirement && (
+        <div className="border-t pt-6">
+          <RequirementDetail
+            key={requirement.id}
+            detail={detail}
+            requirement={requirement}
+            menu={false}
+            onDecided={onDecided}
+            onClose={
+              file ? closeFile : () => focusShown(document.getElementById(REQUIREMENT_HEADING))
+            }
+          />
+        </div>
+      )}
+      {detail && (
+        <section
+          ref={setComments}
+          aria-labelledby="inbox-comments"
+          className="flex flex-col gap-2 border-t pt-6"
+        >
+          <h2 id="inbox-comments" className="text-sm font-medium">
+            Comments
+          </h2>
+          <Comments
+            place={{ subject: { case_id: row.case.id }, projectId: row.case.project_id }}
+            outlined={anchor}
+            seen={seen}
+          />
+        </section>
+      )}
+    </div>
   );
 }
 

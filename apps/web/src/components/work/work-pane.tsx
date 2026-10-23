@@ -1,20 +1,18 @@
 import type { AssignmentListItem, CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
-import { cn } from "@ofrecord/ui/lib/utils";
 import { hashKey, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ListChecksIcon } from "lucide-react";
 import {
-  lazy,
   type ReactNode,
   type RefObject,
-  Suspense,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { PaneDocument, useOpenDocument } from "@/components/case/case-document-pane";
 import { HEADING_FACTS } from "@/components/case/case-view";
 import { OwnershipLine } from "@/components/case/claim-button";
 import { DecisionContext } from "@/components/case/decision-context";
@@ -27,15 +25,9 @@ import { Facts } from "@/components/facts";
 import { PaneHeader } from "@/components/pane-header";
 import { textLink } from "@/components/tab-link";
 import { caseOptions } from "@/lib/case";
-import { canOpen } from "@/lib/files";
 import { focusShown, keepInView } from "@/lib/focus";
 import { useRecordOpen } from "@/lib/opens";
 import type { ProjectKey } from "@/lib/project-key";
-
-// Loaded when a document first opens in the pane, as on the case page.
-const DocumentViewer = lazy(() =>
-  import("@/components/case/document-viewer").then((m) => ({ default: m.DocumentViewer })),
-);
 
 /** What the pane is asked to show of the row chosen. */
 export interface PaneRow {
@@ -53,10 +45,10 @@ export interface PaneRow {
  * Take or Release (2) and the way to the case; then its title, the heading's facts, and its
  * requirement with the decision, as the case page shows it, whom the case waits on and its latest
  * comments above the decision. Once shown, the pane scrolls the decision into view, what the row
- * was chosen for. A document of its evidence opens in the pane in the summary's place, with the
- * decision held under it. Read when chosen, each case afresh; while it is read, its outline. A row
- * gone from the list says so, with `onNext` to go on. `focusTurn` puts focus on the decision, or on
- * the requirement's name when there is none, once it shows, then calls `onFocused`. With nothing
+ * was chosen for. A document of its evidence opens in the list's column beside it, the case and
+ * its decision kept here. Read when chosen, each case afresh; while it is read, its outline. A row
+ * gone from the list says so, with `onNext` to go on. `focusTurn` puts focus on the requirement's
+ * name once it shows, never on the decision, then calls `onFocused`. With nothing
  * chosen, it says in its centre how many wait, `waiting`.
  */
 export function WorkPane({
@@ -75,7 +67,7 @@ export function WorkPane({
   onNext: (() => void) | undefined;
   onDecided: (result: CaseDetail) => void;
   onClose: () => void;
-  focusTurn: boolean;
+  focusTurn: boolean | "decide";
   onFocused: () => void;
   waiting: number;
 }) {
@@ -124,7 +116,7 @@ type CaseProps = {
   notice: ReactNode;
   onDecided: (result: CaseDetail) => void;
   onClose: () => void;
-  focusTurn: boolean;
+  focusTurn: boolean | "decide";
   onFocused: () => void;
 };
 
@@ -171,14 +163,15 @@ export function useSettledCase(projectId: string, caseId: string) {
 }
 
 /**
- * Once the case is `shown` and `focusTurn` asks, puts focus on the decision, or on the
- * requirement's name when there is none, then calls `onFocused`.
+ * Once the case is `shown` and `focusTurn` asks, puts focus on the requirement's name, never on a
+ * decision control, so an Enter that opened the row presses nothing more; `"decide"`, asked by D
+ * alone (DECIDE_KEY), puts it on the decision. Then calls `onFocused`.
  */
-export function useFocusTurn(focusTurn: boolean, shown: boolean, onFocused: () => void) {
+export function useFocusTurn(focusTurn: boolean | "decide", shown: boolean, onFocused: () => void) {
   useEffect(() => {
     if (!focusTurn || !shown) return;
     onFocused();
-    if (document.getElementById(DECISION)) focusDecision();
+    if (focusTurn === "decide" && document.getElementById(DECISION)) focusDecision();
     else focusShown(document.getElementById(REQUIREMENT_HEADING));
   }, [focusTurn, shown, onFocused]);
 }
@@ -226,8 +219,8 @@ function useCachedState<T>(queryKey: QueryKey) {
 
 /**
  * The case as `detail` has it, its outline while there is none; its decision once `live`. A
- * document open (`file` in the address) takes the summary's place, the requirement kept under it
- * with its name and decision alone, so what was typed stays; Escape there closes the document.
+ * document open (`file` in the address) takes the list's column beside the pane (`PaneDocument`),
+ * the case and its decision kept here; Escape in the decision closes the document.
  */
 function PaneBody({
   chosen,
@@ -240,13 +233,9 @@ function PaneBody({
   live,
 }: CaseProps & { detail: CaseDetail | undefined; live: boolean }) {
   const { row, projectSlug } = chosen;
-  const navigate = useNavigate();
   const requirement = detail?.evaluation.requirements.find((r) => r.id === row.requirement_id);
   const shown = live && detail !== undefined;
-  const fileId = useSearch({ strict: false, select: (search) => search.file });
-  const found = detail?.evidence.find((item) => item.id === fileId);
-  const file = found && canOpen(found) ? found : undefined;
-  const closeFile = () => void navigate({ to: ".", search: ({ file: _file, ...prev }) => prev });
+  const { file, close: closeFile } = useOpenDocument(detail);
   useRecordOpen(row.project_id, row.case_id, file?.id, undefined, shown);
   useFocusTurn(focusTurn, shown, onFocused);
   const section = useRef<HTMLElement>(null);
@@ -256,36 +245,27 @@ function PaneBody({
     <section
       ref={section}
       aria-label={caseLabel(row.case_number, chosen.project)}
-      className={cn("flex flex-col", file && "min-h-0 flex-1")}
+      className="flex flex-col"
     >
       <WorkPaneHeader
         chosen={chosen}
         detail={detail}
         requirement={live ? requirement : undefined}
       />
-      <div className={cn("flex flex-col", file ? "min-h-0 flex-1" : "max-w-2xl gap-6 px-6 py-6")}>
-        {file && detail && (
-          <Suspense fallback={null}>
-            <DocumentViewer detail={detail} item={file} />
-          </Suspense>
-        )}
-        <div className={cn("flex flex-col gap-6", file && "hidden")}>
+      {file && detail && <PaneDocument detail={detail} file={file} />}
+      <div className="flex max-w-2xl flex-col gap-6 px-6 py-6">
+        <div className="flex flex-col gap-6">
           {notice}
           <PaneHeading title={detail?.title ?? row.case_title} detail={detail} />
         </div>
         {detail && live && requirement && (
-          <div
-            className={
-              file ? "max-h-1/2 shrink-0 overflow-y-auto border-t px-6 py-4" : "border-t pt-6"
-            }
-          >
+          <div className="border-t pt-6">
             <RequirementDetail
               key={requirement.id}
               detail={detail}
               requirement={requirement}
               menu={false}
               ownership={false}
-              decisionOnly={!!file}
               context={
                 <DecisionContext
                   detail={detail}

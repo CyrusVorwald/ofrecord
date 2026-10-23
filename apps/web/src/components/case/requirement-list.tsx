@@ -108,7 +108,8 @@ function RequirementItem({
         onClick={(event: MouseEvent) => {
           if (!turn || !plainClick(event)) return;
           event.preventDefault();
-          void turn.run();
+          // Its name takes focus, never the decision, so a press after the click decides nothing.
+          void openRequirement(navigate, requirement.id);
         }}
         {...item}
       />

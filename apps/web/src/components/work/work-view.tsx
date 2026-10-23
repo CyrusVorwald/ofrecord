@@ -97,7 +97,8 @@ export function WorkView({
   const following = nextAfter(before, chosen?.id ?? "", shown);
   const { held, listed } = useHeld(shown, chosen, selected, before);
   const [announcement, setAnnouncement] = useState<string[]>([]);
-  const [turn, setTurn] = useState<string | null>(null);
+  // The row an Enter or D opened, and whether D asked for its decision.
+  const [turn, setTurn] = useState<{ id: string; decide: boolean } | null>(null);
   const turned = useCallback(() => setTurn(null), []);
   usePrefetch(wide ? shown : [], selected, (row) => ({
     project_id: row.project_id,
@@ -122,11 +123,11 @@ export function WorkView({
       const row = listed.find((r) => r.id === id);
       if (row || search.case) void choose(row);
     },
-    onOpen: (id) => {
+    onOpen: (id, decide = false) => {
       const row = shown.find((r) => r.id === id);
       if (!row) return document.getElementById(workRowId(id))?.click();
       if (!isSelected(row, search)) void choose(row);
-      setTurn(row.id);
+      setTurn({ id: row.id, decide });
     },
   };
   const onDecided = (result: CaseDetail) => {
@@ -213,7 +214,7 @@ export function WorkView({
           onDecided={onDecided}
           onClose={() => focusShown(chosen && document.getElementById(workRowId(chosen.id)))}
           waiting={total}
-          focusTurn={turn !== null && turn === chosen?.id}
+          focusTurn={turn !== null && turn.id === chosen?.id && (turn.decide ? "decide" : true)}
           onFocused={turned}
         />
       }

@@ -72,9 +72,13 @@ test("Enter on a row opens it with focus on the page", async ({ page, atApproval
     await expect(page.locator("#requirement-heading")).toBeFocused();
     await page.goBack();
   } else {
-    // Beside the list, Enter goes to the decision.
+    // Beside the list, Enter goes to the requirement's name, never the decision, so a second
+    // Enter decides nothing (the daily walkthrough, D-1); D goes on to the decision.
     await expect(page).toHaveURL(/\/work\?/);
-    await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeFocused();
+    await expect(page.locator("#requirement-heading")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+    await expect(page.getByText(/^You chose /)).toHaveCount(0);
   }
   // A followed case's comments opened by Enter are the Inbox's (inbox.spec.ts).
 });
@@ -111,8 +115,11 @@ test("j from the page chooses a row beside the list, and a decision there goes o
   const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
   await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
 
-  // Enter goes to the decision; once the server confirms it, the next row is chosen.
+  // Enter opens it at the requirement's name; D goes to the decision, and once the server confirms
+  // it, the next row is chosen.
   await page.keyboard.press("Enter");
+  await expect(pane.locator("#requirement-heading")).toBeFocused();
+  await page.keyboard.press("d");
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeFocused();
   await expect(approve).toHaveAccessibleDescription(/\S/);
@@ -227,7 +234,8 @@ test("a file opened in the pane shows beside the decision, and Escape goes back"
   );
   const viewer = page.getByRole("region", { name });
   await expect(viewer.getByRole("heading", { name })).toBeFocused();
-  await expect(inboxRow(page, atApproval.caseNumber)).toHaveAttribute("aria-current", "page");
+  // It takes the list's column, the list kept behind it, the sidebar as it was (ST-6).
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeHidden();
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeInViewport();
   await expect(approve).toHaveAccessibleDescription(/\S/);
@@ -235,7 +243,8 @@ test("a file opened in the pane shows beside the decision, and Escape goes back"
   await expect(viewer).toHaveCount(0);
   await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
   await expect(file).toBeFocused();
-  // The summary is back.
+  // The list is back, its row still chosen.
+  await expect(inboxRow(page, atApproval.caseNumber)).toHaveAttribute("aria-current", "page");
   await expect(pane.getByRole("link", { name: "Open case" })).toBeVisible();
 });
 

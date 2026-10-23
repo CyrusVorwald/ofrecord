@@ -124,16 +124,10 @@ export function useInboxWrites({
     },
   });
   const undone = (groups: Groups) => () => onUndone?.(groups.map((g) => g.group_key));
+  // Said as it is sent, so Z pressed at once undoes it (Linear's Done).
   const markDone = useUndoableWrite("mark-inbox-done", {
     ...reads,
     store: { model: "inbox", edit: each(groupsOf, () => doneRow) },
-    undo: (input, output, { before }) => ({
-      title: doneTitle(before, input.group_keys, stillOwed),
-      revert: async (send) => {
-        await send("undo-inbox-done", restoreDone(output.groups));
-        undone(output.groups)();
-      },
-    }),
   });
   const markReadDone = useUndoableWrite("mark-read-inbox-done", {
     ...reads,
@@ -212,7 +206,17 @@ export function useInboxWrites({
       if (!rows.length) return;
       nudge(queryClient, -unreadIn(rows));
       const through = rows.map(newestOf).sort().at(-1);
-      markDone.mutate({ group_keys: keysOf(rows), ...(through ? { through } : {}) });
+      const before = new Map<string, unknown>(rows.map((row) => [row.id, row]));
+      markDone.sendSaying(
+        { group_keys: keysOf(rows), ...(through ? { through } : {}) },
+        {
+          title: doneTitle(before, keysOf(rows), stillOwed),
+          revert: async (send, output) => {
+            await send("undo-inbox-done", restoreDone(output.groups));
+            undone(output.groups)();
+          },
+        },
+      );
     },
     /** Every read group Done, `held` the rows the store holds, the read ones leaving at once. */
     readDone: (held: InboxRow[]) => {

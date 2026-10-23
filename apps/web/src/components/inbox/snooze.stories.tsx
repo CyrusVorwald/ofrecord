@@ -115,3 +115,24 @@ export const Typed: Story = {
     ).toHaveLength(1);
   },
 };
+
+/**
+ * A time typed, then the dialog's own button pressed rather than Enter: it sets the time typed,
+ * not the day and time below it (the daily walkthrough, D-4), for Snooze and Remind me alike.
+ */
+export const TypedThenButton: Story = {
+  name: "A time typed, then the button",
+  args: { presets: true, purpose: "remind" },
+  play: async ({ args, userEvent }) => {
+    const shown = within(screen.getByRole("dialog", { name: "Remind me at" }));
+    const field = shown.getByRole("textbox", { name: "Remind me at…" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.type(field, "in 2 hours");
+    await expect(shown.getByRole("button", { name: /^In 2 hours/ })).toBeVisible();
+    const before = Date.now();
+    await userEvent.click(shown.getByRole("button", { name: "Remind me" }));
+    await waitFor(() => expect(args.onSnooze).toHaveBeenCalledOnce());
+    const until = (args.onSnooze as unknown as { mock: { calls: [Date][] } }).mock.calls[0]?.[0];
+    expect(Math.abs((until?.getTime() ?? 0) - before - 2 * 3_600_000)).toBeLessThan(10_000);
+  },
+};

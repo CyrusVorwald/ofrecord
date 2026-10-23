@@ -141,9 +141,11 @@ function SnoozeForm({
   );
   const first = firstSnoozeDay(now);
   const latest = latestSnooze(now);
+  // The time typed, while it reads as one and its line shows, is what the button sets; else the
+  // day and time chosen below (the daily walkthrough, D-4). The form takes each render's options.
   const form = useForm({
     defaultValues: { day: first, time: "09:00" },
-    onSubmit: ({ value }) => onChoose(snoozeUntil(value.day, value.time)),
+    onSubmit: ({ value }) => onChoose(typedWhen?.until ?? snoozeUntil(value.day, value.time)),
   });
   const problem = ({
     value,

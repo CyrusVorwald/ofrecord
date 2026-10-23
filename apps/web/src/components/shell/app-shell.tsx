@@ -33,7 +33,7 @@ import {
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -76,8 +76,8 @@ export type Connection = "live" | "reconnecting" | "offline" | "unreachable" | "
  * The signed-in frame: the Organization, the Project and its screens, who is signed in, and
  * whether what is shown is live, with the command palette over it and the toasts at its corner
  * (`Toaster`). On a phone the sidebar is a sheet the page header opens. From 768 px the frame is
- * the screen's height and each page scrolls within it, and the sidebar folds away while a document
- * is open (`file` in the page's search) unless the reader opens it beside the documents.
+ * the screen's height and each page scrolls within it; the sidebar folds only when the reader folds
+ * it, a document open or not.
  */
 export function AppShell({
   session,
@@ -99,21 +99,16 @@ export function AppShell({
   connection: Connection;
   children: ReactNode;
 }) {
-  const file = useSearch({ strict: false, select: (search: { file?: string }) => search.file });
-  // Folded or not as the reader last left it, read before the first paint (`_app` renders here).
+  // Folded or not as the reader last left it, read before the first paint (`_app` renders here),
+  // and changed by the reader alone: opening a document leaves it as it is (ST-6, as Linear's).
   const [open, setOpen] = useState(() => recall(session, "folded") !== true);
-  // Opened beside a document, it stays open as the reader moves between documents, and folds away
-  // again with the next document opened after the last one closes.
-  const [openBeside, setOpenBeside] = useState(false);
-  if (!file && openBeside) setOpenBeside(false);
   return (
     <SidebarProvider
       className="md:h-svh"
       // 224 px, as Linear's sidebar is about 222, so the list and its pane have the room.
       style={{ "--sidebar-width": "14rem" } as CSSProperties}
-      open={file ? openBeside : open}
+      open={open}
       onOpenChange={(next) => {
-        if (file) return setOpenBeside(next);
         setOpen(next);
         remember(session, "folded", !next);
       }}

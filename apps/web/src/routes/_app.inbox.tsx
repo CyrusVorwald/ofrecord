@@ -19,7 +19,7 @@ import { inboxGroups } from "@/lib/tables";
  */
 export const Route = createFileRoute("/_app/inbox")({
   validateSearch: validateInboxSearch,
-  loaderDeps: ({ search: { group: _group, ...list } }) => list,
+  loaderDeps: ({ search: { group: _group, file: _file, ...list } }) => list,
   loader: async ({ context: { queryClient }, deps, location }) => {
     const read = await queryClient.ensureInfiniteQueryData(
       inboxGroups.infiniteListOptions(inboxParams(deps)),
@@ -50,7 +50,7 @@ const unfiltered = ({ kind: _k, from: _f, process: _p, ...rest }: InboxSearch): 
 
 function InboxPage() {
   const search = Route.useSearch();
-  const { group: _group, ...list } = search;
+  const { group: _group, file: _file, ...list } = search;
   const params = useSame(inboxParams(list));
   const read = useSuspenseInfiniteQuery(inboxGroups.infiniteListOptions(params));
   // The store keeps each row current and brings a new group in as its notice arrives.
