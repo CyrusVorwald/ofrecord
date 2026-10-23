@@ -1,4 +1,4 @@
-import type { TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
 import { closed, opened } from "./support/editor.ts";
@@ -11,6 +11,22 @@ import type { SignedIn } from "./support/session.ts";
 // compare versions, rename, archive with Undo, duplicate, who is asked, and Try it. Each test in a
 // project of its own, so the shared Purchasing process never changes under parallel workers.
 
+/**
+ * Waits for a write's answer and then the list read it sets off, both registered before `act`, so
+ * the page is asserted on once it has the server's state, however slow the machine.
+ */
+async function written(page: Page, write: RegExp, act: () => Promise<void>) {
+  const answered = page.waitForResponse(
+    (r) => r.request().method() !== "GET" && write.test(r.url()),
+  );
+  const listed = page.waitForResponse(
+    (r) => r.request().method() === "GET" && /\/processes(\?|$)/.test(r.url()),
+  );
+  await act();
+  await answered;
+  await listed;
+}
+
 /** Runs `walk` as the admin in a project of its own with the purchase request, on the desktop. */
 async function inOwnProject(
   signedIn: (username: string) => Promise<SignedIn>,
@@ -19,6 +35,8 @@ async function inOwnProject(
   walk: (admin: SignedIn, slug: string) => Promise<void>,
 ) {
   test.skip(testInfo.project.name !== "desktop", "The authoring pages are walked on the desktop.");
+  // Each walks several pages and writes, as the editor's own specs do.
+  test.slow();
   const admin = await signedIn("admin");
   const { slug } = await projectWithTemplate(admin.ctx, name);
   try {
@@ -65,7 +83,7 @@ test.describe("a process's lifecycle", () => {
       await expect(page.getByText("Restored from version 1.")).toBeVisible();
       const save = page.getByRole("button", { name: "Save as version 3" });
       await expect(save).not.toHaveAttribute("aria-disabled", "true");
-      await save.click();
+      await written(page, /\/processes\/[^/]+\/versions$/, () => save.click());
       await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
       await page
         .getByRole("navigation", { name: "Process" })
@@ -98,11 +116,13 @@ test.describe("a process's lifecycle", () => {
           .filter({ hasText: /^Archived by Avery Admin on .*No new case starts under it/ }),
       ).toBeVisible();
       // The archive's own toast, beside the rename's, each with its Undo.
-      await page
-        .getByText(`Archived Purchases ${run}`, { exact: true })
-        .locator("xpath=ancestor::*[.//button[normalize-space()='Undo']][1]")
-        .getByRole("button", { name: "Undo" })
-        .click();
+      await written(page, /\/restore$/, () =>
+        page
+          .getByText(`Archived Purchases ${run}`, { exact: true })
+          .locator("xpath=ancestor::*[.//button[normalize-space()='Undo']][1]")
+          .getByRole("button", { name: "Undo" })
+          .click(),
+      );
       await expect(page.getByRole("status").filter({ hasText: /^Archived by / })).toHaveCount(0);
 
       await more.click();
@@ -112,14 +132,21 @@ test.describe("a process's lifecycle", () => {
       const processes = page.getByRole("region", { name: "Processes" });
       await processes.getByRole("button", { name: "Archived (1)" }).click();
       await processes.getByRole("link", { name: new RegExp(`Purchases ${run}`) }).click();
-      await page.getByRole("button", { name: "Restore" }).click();
+      // The banner's own Restore: the sidebar's projects are buttons too, and a run's project may
+      // be named "Restore …", so the name alone could match one before the banner has loaded.
+      const banner = page.getByRole("status").filter({ hasText: /^Archived by / });
+      await written(page, /\/restore$/, () =>
+        banner.getByRole("button", { name: "Restore", exact: true }).click(),
+      );
       await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeVisible();
 
       await page.getByRole("button", { name: /^More actions for / }).click();
       await page.getByRole("menuitem", { name: "Duplicate" }).click();
       const form = page.getByRole("form", { name: /^Duplicate / });
       await form.getByRole("textbox", { name: "Name" }).fill(`Travel ${run}`);
-      await form.getByRole("button", { name: "Duplicate" }).click();
+      await written(page, /\/duplicate$/, () =>
+        form.getByRole("button", { name: "Duplicate" }).click(),
+      );
       await expect(page).toHaveURL(`/projects/${slug}/processes/travel-${run}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Travel ${run}`);
       await expect(page.getByRole("region", { name: "Version 1" })).toBeVisible();
