@@ -104,7 +104,9 @@ describe.skipIf(!hasDatabase())("unsent words", () => {
     ).rejects.toMatchObject({
       details: {
         issues: [
-          expect.objectContaining({ message: "Name one case, record, process, form, or policy." }),
+          expect.objectContaining({
+            message: "Name one case, record, process, form, policy, or object.",
+          }),
         ],
       },
     });
