@@ -1,3 +1,4 @@
+import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -13,7 +14,9 @@ import {
   draftLink,
   draftOptions,
 } from "@/lib/act-drafts";
+import type { ApiError } from "@/lib/api";
 import type { CaseSearch } from "@/lib/case";
+import { draftedOutcome } from "@/lib/draft-decision";
 import { keys } from "@/lib/keys";
 import { useWrite } from "@/lib/writes";
 
@@ -95,5 +98,54 @@ export function DraftedHeader({ draft }: { draft: DraftDetail }) {
         Discard draft
       </Button>
     </div>
+  );
+}
+
+/**
+ * A send of the decision the panel opened with that the server refused as a conflict: its
+ * sentence and what changed, and, while the Draft can still be sent, Review again, which keeps the
+ * reason as typed and puts focus on the drafted Outcome, whose confirmation is now for the case as
+ * it stands (ADR 0013, section 5). The notice keeps its place once reviewed, so nothing moves.
+ */
+export function DraftConflict({
+  conflict,
+  draft,
+  onReviewAgain,
+}: {
+  conflict: ApiError | undefined;
+  draft: DraftDetail | undefined;
+  onReviewAgain: (outcome: string) => void;
+}) {
+  const [reviewed, setReviewed] = useState<string[] | null>(null);
+  const shown = conflict?.changes ?? reviewed;
+  if (!conflict && !reviewed) return null;
+  const outcome = draft ? draftedOutcome(draft) : "";
+  const again = conflict && draft && draft.status !== "superseded";
+  return (
+    <Alert role="status">
+      <AlertTitle>
+        {conflict ? conflict.message : `Reviewed again. Press ${outcome} to send it.`}
+      </AlertTitle>
+      <AlertDescription>
+        {shown?.map((sentence) => (
+          <p key={sentence}>{sentence}</p>
+        ))}
+        {again && (
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              touch
+              onClick={() => {
+                setReviewed(conflict.changes ?? []);
+                onReviewAgain(outcome);
+              }}
+            >
+              Review again
+            </Button>
+          </div>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }

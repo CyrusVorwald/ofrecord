@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import type { DraftDetail } from "@/lib/act-drafts";
 import { unsentList } from "@/lib/unsent";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   asked,
+  CASE_ID,
   caseQueries,
   checkRun,
   commandApi,
@@ -12,6 +14,7 @@ import {
   mockApi,
   never,
   offline,
+  PROJECT_ID,
   people,
   posted,
   preview,
@@ -439,6 +442,103 @@ export const Conflict: Story = {
     await expect(canvas.queryByText(/Reference/)).toBeNull();
     await expect(reason).toHaveValue("Within budget.");
     await waitFor(() => expect(confirmed).toHaveLength(2));
+  },
+};
+
+/** A decide Draft on Budget review, as the assistant drafts it: its input holds the case's version. */
+const drafted = (): DraftDetail => ({
+  id: "0190a000-0000-7000-8000-0000000000d1",
+  operation: "decide",
+  status: "open",
+  confirmation: "Sentinel approve Budget review.",
+  why: ["judgement"],
+  drafted_via: "assistant",
+  drafted_by: "the assistant",
+  edited: false,
+  project_id: PROJECT_ID,
+  case_id: CASE_ID,
+  url: "http://localhost/drafts/0190a000-0000-7000-8000-0000000000d1",
+  created_at: "2026-10-14T09:00:00.000Z",
+  subject: null,
+  changes: [],
+  audience: [],
+  decision: {
+    effect: "draft",
+    why: ["judgement"],
+    rule: { kind: "builtin", layer: "builtin", id: "judgement", version: 1, effect: "draft" },
+    matched: [],
+  },
+  base_version: detail.case.version,
+  case_version: detail.case.version,
+  stale_changes: null,
+  input: {
+    project_id: PROJECT_ID,
+    case_id: CASE_ID,
+    requirement_id: "budget",
+    outcome: "Approve",
+    rationale: "Sentinel drafted reason.",
+    expected_version: detail.case.version,
+  },
+  amended_input: null,
+  fields: [],
+  provenance: [{ field: "rationale", spans: [{ start: 0, end: 24, by: "model" }] }],
+  discard_reason: null,
+  resolved_at: null,
+  result: null,
+});
+
+/** What the drafted send posted, in order. */
+const draftCalls: string[] = [];
+
+/**
+ * The drafted Outcome refused because the case moved meanwhile: what changed, and Review again,
+ * which keeps the drafted reason and puts focus on Approve, the notice keeping its place. An
+ * unchanged reason is sent as the drafter's, with no update first.
+ */
+export const DraftConflict: Story = {
+  name: "Draft conflict, reviewed again",
+  args: { draft: drafted() },
+  beforeEach: () => {
+    draftCalls.length = 0;
+    return mockApi([
+      previews,
+      [
+        /PATCH .*\/drafts\/[^/]+$/,
+        () => {
+          draftCalls.push("update");
+          return json(200, drafted());
+        },
+      ],
+      [
+        /POST .*\/drafts\/[^/]+\/send$/,
+        () => {
+          draftCalls.push("send");
+          return json(
+            409,
+            failure("conflict", "Sentinel the case changed since the draft was made.", {
+              current: storyCase(),
+              changes: ["Sentinel Sam Lee added a comment."],
+            }),
+          );
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const reason = canvas.getByRole("textbox", { name: "Reason" });
+    await expect(reason).toHaveValue("Sentinel drafted reason.");
+    await approve({ canvas, userEvent } as Parameters<typeof approve>[0]);
+    await canvas.findByText("Sentinel the case changed since the draft was made.");
+    await expect(draftCalls).toEqual(["send"]);
+    const again = canvas.getByRole("button", { name: "Review again" });
+    await userEvent.click(again);
+    await expect(
+      await canvas.findByText("Reviewed again. Press Approve to send it."),
+    ).toBeVisible();
+    await expect(canvas.getByText("Sentinel Sam Lee added a comment.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Review again" })).toBeNull();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await expect(reason).toHaveValue("Sentinel drafted reason.");
   },
 };
 

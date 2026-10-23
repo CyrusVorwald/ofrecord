@@ -38,28 +38,29 @@ export function DraftMyReason({
   if (!available || outcomes.length === 0) return null;
   const draft = (outcome: string) => {
     setNothing(null);
-    ask.mutate(
-      {
+    // Its answer is followed by its promise, not the call's callbacks: the Draft's own event can
+    // reach the page first and put "Your draft" in this control's place, and a call's callbacks
+    // never run once it has gone, so the panel would not open with the Draft.
+    ask
+      .mutateAsync({
         text: `Draft my reason for ${outcome}.`,
         task: "draft_reason",
         requirement_id: requirement.id,
         outcome,
-      },
-      {
-        onSuccess: (asked) => {
-          const answer = asked.turns.at(-1);
-          const made = answer?.drafts.find((d) => d.operation === "decide");
-          if (!made) {
-            const refused = answer?.work_log.find((e) => e.outcome === "refused");
-            return setNothing(refused?.sentence ?? "The assistant drafted no reason.");
-          }
-          void navigate({
-            to: ".",
-            search: (prev: CaseSearch): CaseSearch => ({ ...prev, draft: made.id }),
-          });
-        },
-      },
-    );
+      })
+      .then((asked) => {
+        const answer = asked.turns.at(-1);
+        const made = answer?.drafts.find((d) => d.operation === "decide");
+        if (!made) {
+          const refused = answer?.work_log.find((e) => e.outcome === "refused");
+          return setNothing(refused?.sentence ?? "The assistant drafted no reason.");
+        }
+        void navigate({
+          to: ".",
+          search: (prev: CaseSearch): CaseSearch => ({ ...prev, draft: made.id }),
+        });
+      })
+      .catch(() => undefined);
   };
   return (
     <div className="flex flex-col gap-1">
