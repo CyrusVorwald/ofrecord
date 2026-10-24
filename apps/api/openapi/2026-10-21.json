@@ -23378,7 +23378,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-settings on main after authoring-fixes: profile, sessions, participants, project counts, joining by domain, audit views, a calendar change by its parts",
+      "reason": "wave 7 p2-settings: the organization's operations in the service's order",
       "date": "2026-10-24"
     }
   },
