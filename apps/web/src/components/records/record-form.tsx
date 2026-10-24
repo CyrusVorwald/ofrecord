@@ -72,9 +72,9 @@ export function RecordForm({
   // Create more is the reader's choice for this opening of the form, not a value it sends.
   const [creatingMore, setCreatingMore] = useState(false);
   const shownDraft = round === 0 ? kept : draft;
-  // One key for each round of the form, so a second press or a retry is the same write (S5).
+  // One key for each round of the form, so a second press or a retry is the same write, which
+  // the server answers once: a double press makes one record (review S5).
   const roundKey = useRef(uuidv7());
-  const sending = useRef(false);
   const [made, setMade] = useState<{ id: string; name: string } | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [foldOpen, setFoldOpen] = useState(() => more.some((f) => kept[f.slug] !== undefined));
@@ -93,34 +93,34 @@ export function RecordForm({
   const form = useForm({
     // One object for the form's life: TanStack Form resets to a new default object it is given.
     defaultValues,
-    onSubmit: ({ value }) => {
-      // One send at a time: a second Enter before the first answers sends nothing (S5).
-      if (sending.current) return;
-      sending.current = true;
-      setSent(value.values);
-      setMade(null);
-      create.mutate(
-        { object_id: object.id, values: value.values },
-        {
-          // The server's answer is final for this round's values; the next send is a new write.
-          onError: () => {
-            sending.current = false;
-            roundKey.current = uuidv7();
-          },
-          onSuccess: (row) => {
-            sending.current = false;
-            if (!creatingMore) {
-              unsent.clear();
-              return onDone(row.id);
-            }
-            setMade({ id: row.id, name: row.title ?? object.name });
-            empty();
-          },
-        },
-        roundKey.current,
-      );
-    },
   });
+  /**
+   * Sends the round's values as the form's state holds them, with the round's one key. The
+   * server's contract checks them; nothing is checked here, so the send is never held back.
+   */
+  const send = () => {
+    const values = read();
+    setSent(values);
+    setMade(null);
+    create.mutate(
+      { object_id: object.id, values },
+      {
+        // The server's answer is final for this round's values; the next send is a new write.
+        onError: () => {
+          roundKey.current = uuidv7();
+        },
+        onSuccess: (row) => {
+          if (!creatingMore) {
+            unsent.clear();
+            return onDone(row.id);
+          }
+          setMade({ id: row.id, name: row.title ?? object.name });
+          empty();
+        },
+      },
+      roundKey.current,
+    );
+  };
   /** The fields' values as they stand, into the form's state, and kept unsent on the server. */
   const read = () => {
     const values = element.current ? formValues(fields, new FormData(element.current)) : {};
@@ -167,8 +167,7 @@ export function RecordForm({
       aria-label={`New ${object.name.toLowerCase()}`}
       onSubmit={(event) => {
         event.preventDefault();
-        read();
-        void form.handleSubmit();
+        send();
       }}
       onInput={() => {
         typed.current = true;
