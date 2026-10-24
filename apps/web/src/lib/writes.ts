@@ -330,7 +330,15 @@ export function useUndoableWrite<N extends OperationName>(
   const sendSaying = (input: Input<N>, toast: UndoAtOnce<N>) => {
     const answered = write.mutateAsync(input);
     const id = say(toast.title, {
-      undo: runUndo(async () => toast.revert(send, await answered)),
+      undo: async () => {
+        // Refused, the store already put the row back, and the refusal is not the undo's to say.
+        const output = await answered.then(
+          (out) => ({ out }),
+          () => undefined,
+        );
+        if (!output) return false;
+        return runUndo(() => toast.revert(send, output.out))();
+      },
     });
     answered.catch(() => unsay(id));
   };

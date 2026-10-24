@@ -68,7 +68,11 @@ export interface SentDraft {
 
 export const draftColumns = sql`id, project_id, case_id, owner_actor_id, operation, input, input_hash, amended_input, provenance, base_version, drafted_via, why, decision, confirmation, changes, status, discard_reason, resolved_at, result, created_at`;
 
-/** The hash the record keeps of a Draft's original input, in place of its text. */
+/**
+ * The hash the record keeps of a Draft's original input, in place of its text, which `draft.sent`
+ * audit rows and the decision's record carry: of the input less `expected_version`, as the person
+ * reviews it (`reviewedInput`), so the same proposal after the case moved hashes the same.
+ */
 export const inputHashOf = (operation: string, input: Record<string, unknown>) =>
   sha256Hex(canonical({ operation, input: reviewedInput(input) }));
 

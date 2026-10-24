@@ -172,6 +172,8 @@ export function useVersionDraft<K extends Kind>(
   // The earlier version the draft was restored from, until it is saved or the draft is cleared.
   const restored = useRef(stored?.restored_from_version_id);
   const [tooLong, setTooLong] = useState(false);
+  // The version this draft was saved as elsewhere, once it moved onto it.
+  const [savedAs, setSavedAs] = useState<number>();
   const focusFirst = useFocusFirst();
   // Read as they are now by a toast's Undo, pressed after this render.
   const latest = useRef({ ...state, base });
@@ -326,9 +328,15 @@ export function useVersionDraft<K extends Kind>(
     // Ids go on from the last, and any open act's toast closes, so no Undo meets a later step (S4).
     setState({ value: structuredClone(read(newer.id)), history: emptyHistory(history.next) });
     queueMicrotask(closeAll);
-    if (savedElsewhere)
-      queueMicrotask(() => say(`Your changes were saved as version ${newer.version_number}.`));
+    if (savedElsewhere) setSavedAs(newer.version_number);
   }
+  // Said once per version moved to, after the page has drawn it: StrictMode's repeated effect
+  // cancels the first before it is said.
+  useEffect(() => {
+    if (savedAs === undefined) return;
+    const later = setTimeout(() => say(`Your changes were saved as version ${savedAs}.`));
+    return () => clearTimeout(later);
+  }, [savedAs]);
   const keep = () => {
     if (!newer) return;
     setBase(newer.id);

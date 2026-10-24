@@ -20,7 +20,14 @@ import { freeTextPaths, reachesOutside } from "./findings.ts";
 import { placeOf } from "./place.ts";
 import { policyFor } from "./policy.ts";
 import { type Act, channelKindOf, decide, decidedBy, effectRecord, whySentence } from "./rules.ts";
-import { asDrafted, findRetry, inputHashOf, insertDraft, standingOf } from "./store.ts";
+import {
+  asDrafted,
+  type DraftRow,
+  findRetry,
+  inputHashOf,
+  insertDraft,
+  standingOf,
+} from "./store.ts";
 import { namedConfirmation } from "./target.ts";
 import {
   confirmationOf,
@@ -268,6 +275,15 @@ export async function gateway(
 }
 
 /**
+ * Whether a Draft found by the same call's hash answers this call: an open one always (it is the
+ * same proposal, stale or not), a resolved one only for the very call that made it, at the same
+ * case version. The same act proposed again after the case moved, once the first was sent or
+ * discarded, is a new proposal and makes a new Draft for the person to decide.
+ */
+const isRetryOf = (found: DraftRow, input: Record<string, unknown>) =>
+  found.status === "open" || found.input.expected_version === input.expected_version;
+
+/**
  * Holds a write as a Draft for its person (ADR 0013, section 4): the same call within a day answers
  * the same Draft and its fate; otherwise the operation's own checks run now, as sending would run
  * them, so a Draft the person could not send is refused with the operation's own refusal, and the
@@ -292,7 +308,9 @@ async function hold(
       hash,
       now,
     });
-    return found ? asDrafted(found, deps.publicUrl, await standingOf(tx, found)) : null;
+    return found && isRetryOf(found, input)
+      ? asDrafted(found, deps.publicUrl, await standingOf(tx, found))
+      : null;
   });
   if (retry) return retry;
   const answer = (

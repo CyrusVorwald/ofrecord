@@ -25,6 +25,8 @@ export interface InboxSearch extends InboxFilters {
   group?: string;
   /** The document open in the pane, beside the row chosen. */
   file?: string;
+  /** The Draft the pane's decision opened with, beside the row chosen ("Draft my reason"). */
+  draft?: string;
   unread?: true;
   oldest?: true;
   snoozed?: true;
@@ -44,6 +46,7 @@ export function validateInboxSearch(search: Record<string, unknown>): InboxSearc
   return {
     ...(named(group) && GROUP.test(group) ? { group } : {}),
     ...(named(group) && GROUP.test(group) && named(search.file) ? { file: search.file } : {}),
+    ...(named(group) && GROUP.test(group) && named(search.draft) ? { draft: search.draft } : {}),
     ...(inboxNoticeKinds.includes(kind as InboxNoticeKind)
       ? { kind: kind as InboxNoticeKind }
       : {}),

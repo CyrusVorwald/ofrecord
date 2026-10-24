@@ -192,6 +192,8 @@ export function DecisionPanel({
   const unsentAsks = useUnsentText({ case_id: theCase.id }, `asks:${requirement.id}`);
   const [condition, setCondition] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
+  // Each press, so a notice from the press before ("Reviewed again") goes with it.
+  const [sends, setSends] = useState(0);
   // The body a dry run was asked for on intent.
   const [intent, setIntent] = useState<Body<"decide"> | null>(null);
 
@@ -286,6 +288,7 @@ export function DecisionPanel({
     if (confirms(outcome) && awaitsConfirmation(askedFor(outcome), ask)) return early.mark(outcome);
     early.clear();
     setChosen(outcome);
+    setSends((n) => n + 1);
     const result = await command.send(body(outcome, reason), { expectedVersion: theCase.version });
     setChosen(null);
     if (!result) return;
@@ -402,7 +405,12 @@ export function DecisionPanel({
           Decide for <ActorName id={onBehalfOf} />
         </p>
       )}
-      <DraftConflict conflict={conflict} draft={draft} onReviewAgain={reviewAgain} />
+      <DraftConflict
+        key={sends}
+        conflict={conflict}
+        draft={command.viaDraft ? draft : undefined}
+        onReviewAgain={reviewAgain}
+      />
       {!conflict &&
         error &&
         !missingReason &&

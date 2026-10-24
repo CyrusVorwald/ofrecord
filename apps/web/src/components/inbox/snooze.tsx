@@ -230,6 +230,8 @@ function SnoozeForm({
                 defaultMonth={field.state.value}
                 onSelect={(day: Date) => {
                   field.handleChange(day);
+                  // The last one chosen wins: a day picked after typing replaces the typed time.
+                  setTyped("");
                   setDayOpen(false);
                 }}
                 disabled={{ before: first, after: latest }}
@@ -285,7 +287,10 @@ function SnoozeForm({
                 type="time"
                 data-touch
                 value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
+                onChange={(event) => {
+                  field.handleChange(event.target.value);
+                  setTyped("");
+                }}
                 onBlur={field.handleBlur}
                 aria-invalid={field.state.meta.errors.length > 0 || undefined}
                 aria-describedby={field.state.meta.errors.length > 0 ? `${id}-problem` : undefined}
