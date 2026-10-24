@@ -1,6 +1,6 @@
 import type { Refusal } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
@@ -86,6 +86,12 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     await h.run("update-organization-settings", "admin", {
       reminders: { first_after_days: 5, every_days: 5, warn_before_days: 0, max: 1 },
     });
+    // The settings the other tests here start from, put back however this one ends.
+    onTestFinished(async () => {
+      await h.run("update-organization-settings", "admin", {
+        reminders: { first_after_days: 1, every_days: 1, warn_before_days: 0, max: 2 },
+      });
+    });
     const c = await h.submittedPurchase();
     const body = { project_id: h.organization.projectId, case_id: c.id, requirement_id: "budget" };
     // The dry run names the pool by its Role, never its members, and writes nothing.
@@ -150,10 +156,6 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     await h.run("remind", "admin", body);
     h.clock.advance(25 * HOUR);
     await h.run("remind", "requester", body);
-    // The settings the other tests here start from.
-    await h.run("update-organization-settings", "admin", {
-      reminders: { first_after_days: 1, every_days: 1, warn_before_days: 0, max: 2 },
-    });
   });
 
   it("records exactly whom it tells, never the person reminding, and refuses reminding only yourself (CL-3)", async () => {
