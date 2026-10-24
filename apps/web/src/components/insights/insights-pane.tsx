@@ -1,10 +1,16 @@
-import { insightBuckets, measures } from "@ofrecord/schemas/insights";
+import { CHOOSE_A_STAGE, insightBuckets, measures } from "@ofrecord/schemas/insights";
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { XIcon } from "lucide-react";
+import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { LoadError } from "@/components/error-message";
@@ -22,6 +28,7 @@ import {
   shownSegment,
   shownSlice,
   useInsight,
+  useStageChoices,
 } from "@/lib/insights";
 import type { ListField } from "@/lib/query-fields";
 import { BarChart } from "./bar-chart";
@@ -57,12 +64,24 @@ export interface InsightsPaneProps {
 
 export function InsightsPane(props: InsightsPaneProps) {
   const { reading, onReading } = props;
-  const query = useInsight(props.input(reading));
+  const input = props.input(reading);
+  // Time in stage reads only once a stage is chosen; until then the pane says so (CMP-9).
+  const unstaged = measures[reading.measure].stages === true && !reading.stages?.length;
+  const query = useInsight(input, !unstaged);
+  const stages = useStageChoices(input.project_id, true);
   const [mark, setMark] = useState<Mark | null>(null);
-  const insight = query.data;
+  const insight = unstaged ? undefined : query.data;
   const change = (part: Partial<Reading>) => {
     setMark(null);
-    onReading(changeReading(reading, part));
+    const first = stages[0]?.key;
+    onReading(
+      changeReading(
+        reading,
+        part.measure && measures[part.measure].stages && first
+          ? { stages: [first], ...part }
+          : part,
+      ),
+    );
   };
   return (
     <section aria-labelledby="insights-title" className="flex min-h-0 flex-1 flex-col">
@@ -87,12 +106,19 @@ export function InsightsPane(props: InsightsPaneProps) {
           props.fullscreen && "mx-auto w-full max-w-4xl px-8 py-6",
         )}
       >
-        <Choices reading={reading} attributes={props.attributes} onChange={change} />
+        <Choices
+          reading={reading}
+          attributes={props.attributes}
+          stages={stages}
+          onChange={change}
+        />
         <div
           aria-busy={query.isPlaceholderData || undefined}
           className="flex flex-col gap-3 transition-opacity aria-busy:opacity-60"
         >
-          {insight ? (
+          {unstaged ? (
+            <p className="text-sm">{CHOOSE_A_STAGE}</p>
+          ) : insight ? (
             <ReadingView
               insight={insight}
               display={reading.display ?? "graph"}
@@ -128,10 +154,13 @@ const same = (a: Mark | null, b: Mark) => a?.group === b.group && a.segment === 
 function Choices({
   reading,
   attributes,
+  stages,
   onChange,
 }: {
   reading: Reading;
   attributes: ListField[];
+  /** The stages time in stage may read. */
+  stages: Choice[];
   onChange: (part: Partial<Reading>) => void;
 }) {
   const m = measures[reading.measure];
@@ -148,6 +177,13 @@ function Choices({
         choices={Object.entries(measures).map(([key, d]) => ({ key, name: d.name }))}
         onChange={(measure) => onChange({ measure: measure as Reading["measure"] })}
       />
+      {m.stages && (
+        <StagesChoice
+          stages={stages}
+          chosen={reading.stages ?? []}
+          onChange={(chosen) => onChange({ stages: chosen })}
+        />
+      )}
       {slices.length > 0 && (
         <Select
           label="Slice"
@@ -223,6 +259,61 @@ function Select({
           </NativeSelectOption>
         ))}
       </NativeSelect>
+    </div>
+  );
+}
+
+/**
+ * The stages time in stage reads, as Linear's Time in status takes its statuses: a menu of the
+ * Project's stages to tick, which stays open while ticking, its button naming those chosen.
+ */
+function StagesChoice({
+  stages,
+  chosen,
+  onChange,
+}: {
+  stages: Choice[];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}) {
+  const id = useId();
+  const names = stages.filter((st) => chosen.includes(st.key)).map((st) => st.name);
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span id={id} className="w-20 shrink-0 text-muted-foreground">
+        Stages
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              touch
+              aria-labelledby={`${id} ${id}-chosen`}
+              className="min-w-0 flex-1 justify-between font-normal"
+            />
+          }
+        >
+          <span id={`${id}-chosen`} className="truncate">
+            {names.length ? names.join(", ") : "None chosen"}
+          </span>
+          <ChevronDownIcon aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-52">
+          {stages.map((st) => (
+            <DropdownMenuCheckboxItem
+              key={st.key}
+              checked={chosen.includes(st.key)}
+              onCheckedChange={(on) =>
+                onChange(on ? [...chosen, st.key] : chosen.filter((k) => k !== st.key))
+              }
+            >
+              {st.name}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

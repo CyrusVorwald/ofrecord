@@ -68,6 +68,7 @@ function listOf(input: InsightInput) {
     bucket: _b,
     percentiles: _ps,
     since: _since,
+    stages: _stages,
     drill: _d,
     ...list
   } = input;
@@ -128,7 +129,16 @@ async function measured(
 ): Promise<Measured> {
   const caseIds = [...new Set(rows.map((r) => r.case_id))];
   const window = { from: input.since ? input.since.getTime() : -Infinity, to: at.getTime() };
-  const empty = { runs: new Map(), kindOf: () => undefined, window, at, fates: [] };
+  const stages = input.stages ?? [];
+  const empty = {
+    runs: new Map(),
+    kindOf: () => undefined,
+    versions: new Map(),
+    stages,
+    window,
+    at,
+    fates: [],
+  };
   if (!caseIds.length) return empty;
   if (input.measure === "draft_outcomes")
     return { ...empty, fates: await draftFates(ctx.tx, caseIds, at) };
@@ -139,6 +149,7 @@ async function measured(
     ...empty,
     runs: new Map(runs.map((r) => [r.entries[0]?.case_id as string, r])),
     kindOf: kindsOf(scan.versions),
+    versions: scan.versions,
   };
 }
 
@@ -205,7 +216,9 @@ function emptyNote(p: Prepared, measure: InsightInput["measure"], total: number)
   if (p.m.chart === "dots")
     return measure === "time_open"
       ? "No requirement of these cases is open, so nothing has a time open."
-      : "No person has decided a review or an approval on these cases, so there is no time to decide.";
+      : measure === "time_in_stage"
+        ? "None of these cases was in the stages chosen."
+        : "No person has decided a review or an approval on these cases, so there is no time to decide.";
   return null;
 }
 
@@ -358,5 +371,7 @@ function specOf(query: InsightInput, p: Prepared, ps: number[]) {
     percentiles: p.m.chart === "dots" ? ps : [],
     since: query.since ? query.since.toISOString() : null,
     drill: query.drill ? (p.own.filters.at(-1) ?? null) : null,
+    // Only time in stage reads stages, so every other spec hashes as it did before (CMP-9).
+    ...(query.stages?.length ? { stages: [...query.stages].sort() } : {}),
   };
 }

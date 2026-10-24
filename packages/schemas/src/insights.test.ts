@@ -11,6 +11,22 @@ const refusal = (spec: InsightSpec) => specRefusal(spec, fieldOf);
 describe("an Insight's spec", () => {
   it.each<[string, InsightSpec, ReturnType<typeof specRefusal>]>([
     ["its measure's slice", { measure: "cases" }, null],
+    ["time in one stage", { measure: "time_in_stage", stages: ["review"] }, null],
+    [
+      "time in stage with no stage",
+      { measure: "time_in_stage" },
+      { path: "stages", message: "Choose at least one stage." },
+    ],
+    [
+      "time in stage with none chosen",
+      { measure: "time_in_stage", stages: [] },
+      { path: "stages", message: "Choose at least one stage." },
+    ],
+    [
+      "stages on a measure that reads none",
+      { measure: "time_open", stages: ["review"] },
+      { path: "stages", message: "Time open is not read by stage." },
+    ],
     ["no slice", { measure: "cases", slice: NO_SLICE }, null],
     ["a date slice by month", { measure: "cases", slice: "started", bucket: "month" }, null],
     ["an Attribute's date by week", { measure: "cases", slice: due.key, bucket: "week" }, null],
