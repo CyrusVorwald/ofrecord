@@ -218,6 +218,109 @@ describe("subaward monitoring", () => {
     });
   });
 
+  describe("only a file not toward the reports at the Return answers its ask (S1, S5)", () => {
+    const missing = "A new performance report is missing, since the last one was sent back.";
+    /** A Version of the performance report's one Document, its bytes named by `sha`. */
+    const version = (
+      id: string,
+      sha: string,
+      current = id,
+    ): Extract<CommandInput, { command: "add-evidence" }> => ({
+      ...upload("q1-reports", "performance-report", `e-${id}`),
+      documentId: "doc-perf",
+      documentVersionId: id,
+      documentCurrentVersionId: current,
+      fileSha256: sha,
+    });
+    const missingOf = (state: CaseState) =>
+      requirementOf(state, "q1-reports", "2026-10-02")?.evidence.missing;
+    /** Q1 sent with the performance report's V2 and returned for it. */
+    const returned = (patch: Partial<CaseState> = {}) =>
+      chain({ ...awarded().state, ...patch }, [
+        [upload("q1-reports", "financial-report"), dana],
+        [version("v2", "sha-v2"), dana],
+        [decide("q1-reports", "Submit"), dana],
+        [
+          decide("q1-review", "Return", {
+            rationale: "July only.",
+            asks: [{ document: "performance-report" }],
+          }),
+          rowan,
+        ],
+      ]).state;
+
+    it("is not answered by an older Version bound and then the returned one bound again", () => {
+      const state = returned();
+      // V1 is a file never toward the reports: binding it answers the ask, as a new file does.
+      const older = chain(state, [[version("v1", "sha-v1", "v2"), dana]]).state;
+      expect(missingOf(older)).toEqual([]);
+      // Binding the returned V2 again over it leaves the ask unanswered, and Submit refused.
+      const back = chain(older, [[{ ...version("v2", "sha-v2"), evidenceId: "e-v2-again" }, dana]]);
+      expect(missingOf(back.state)).toEqual([missing]);
+      expect(refusal(back.state, decide("q1-reports", "Submit"), dana)).toBe(
+        `Quarter 1 reports is not ready for Submit. ${missing}`,
+      );
+    });
+
+    it("is not answered by the same bytes uploaded again as a new Version", () => {
+      const same = chain(returned(), [[version("v3", "sha-v2"), dana]]).state;
+      expect(missingOf(same)).toEqual([missing]);
+      const fresh = chain(returned(), [[version("v3", "sha-v3"), dana]]).state;
+      expect(missingOf(fresh)).toEqual([]);
+    });
+
+    it("leaves an entry in another role alone", () => {
+      const roled = subawardMonitoring.requirements.map((r) =>
+        r.id === "q1-reports"
+          ? {
+              ...r,
+              requires: {
+                documents: [
+                  { type: "financial-report" },
+                  { type: "performance-report", role: "Signed" },
+                ],
+              },
+            }
+          : r,
+      );
+      const state = chain(
+        awarded(subrecipientCase({ ...subawardMonitoring, requirements: roled }, low)).state,
+        [
+          [upload("q1-reports", "financial-report"), dana],
+          [{ ...upload("q1-reports", "performance-report"), role: "Signed" }, dana],
+          [decide("q1-reports", "Submit"), dana],
+          [
+            decide("q1-review", "Return", {
+              rationale: "July only.",
+              asks: [{ document: "performance-report" }],
+            }),
+            rowan,
+          ],
+        ],
+      ).state;
+      expect(missingOf(state)).toEqual([]);
+    });
+
+    it("is ruled by the last Return", () => {
+      const first = returned();
+      const answered = chain(first, [
+        [version("v3", "sha-v3"), dana],
+        [decide("q1-reports", "Submit"), dana],
+        [
+          decide("q1-review", "Return", {
+            rationale: "The financial report too.",
+            asks: [{ document: "financial-report" }],
+          }),
+          rowan,
+        ],
+      ]).state;
+      // The second Return asks for the financial report alone.
+      expect(missingOf(answered)).toEqual([
+        "A new financial report is missing, since the last one was sent back.",
+      ]);
+    });
+  });
+
   describe("an ask held for its access code waits on whoever sets it (O15)", () => {
     const asking = subawardMonitoring.requirements.map((r) =>
       r.id === "q1-reports" ? { ...r, requireAccessCode: true } : r,
@@ -232,13 +335,13 @@ describe("subaward monitoring", () => {
     const read = (state: CaseState, reader: string) =>
       evaluate({ ...state, withoutCode: ["dana"] }, when("2026-10-02"), rowan, reader);
 
-    it("names the person who started the case while no task asks anyone", () => {
+    it("names no one before a task asks someone, since only the service knows who may set it", () => {
       const e = read(held(), "avery");
       expect(e.headline).toBe(
-        "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
+        "Waiting on someone to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
       );
       expect(e.requirements.find((r) => r.id === "q1-reports")?.explanation).toContain(
-        "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs.",
+        "Waiting on someone to set the access code Dana Reyes of Ferncliff Housing Alliance needs.",
       );
       // Once her code is set she is asked, as before.
       expect(evaluate(held(), when("2026-10-02"), rowan, "avery").headline).toContain(
@@ -246,23 +349,29 @@ describe("subaward monitoring", () => {
       );
     });
 
-    it("names the task's people and says the task through the ask it holds", () => {
-      const task = {
-        id: "access-code-needed-dana",
-        name: "Set Dana Reyes's access code",
-        kind: "acknowledgement" as const,
-        satisfiedBy: { any: true as const },
-        assignment: { members: ["rowan@example.org"] },
-        nudge: true,
-        completedBy: { setAccessCode: "dana" },
-      };
-      const system: Actor = {
-        id: "system",
-        kind: "system",
-        permissions: ["project.read", "project.route", "project.assignments.complete"],
-      };
-      const base = held();
-      const raised = ok(
+    const task = {
+      id: "access-code-needed-dana",
+      name: "Set Dana Reyes's access code",
+      kind: "acknowledgement" as const,
+      satisfiedBy: { any: true as const },
+      assignment: { members: ["rowan@example.org"] },
+      nudge: true,
+      completedBy: { setAccessCode: "dana" },
+      outcomes: [{ name: "Code set", effect: "satisfies" as const }],
+    };
+    const system: Actor = {
+      id: "system",
+      kind: "system",
+      permissions: [
+        "project.read",
+        "project.route",
+        "project.waive",
+        "project.assignments.complete",
+      ],
+    };
+    /** The task raised by the System on `base`, asking Rowan Reviewer. */
+    const raise = (base: CaseState) =>
+      ok(
         { ...base, eligibility: { ...base.eligibility, [task.id]: ["rowan"] } },
         {
           command: "add-requirement",
@@ -272,12 +381,54 @@ describe("subaward monitoring", () => {
         },
         system,
       ).state;
+    const taskOf = (state: CaseState) => requirementOf(state, task.id, "2026-10-02");
+
+    it("names the task's people and says the task through the ask it holds", () => {
+      const raised = raise(held());
       expect(read(raised, "rowan").headline).toBe(
         "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
       );
       expect(read(raised, "ada").headline).toBe(
         "Waiting on Rowan Reviewer to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
       );
+    });
+
+    it("is waived, removed or decided by no one but the System, which records it done (S2, N4)", () => {
+      const raised = raise(held());
+      const member = {
+        ...rowan,
+        permissions: [...rowan.permissions, "project.waive" as const, "project.route" as const],
+      };
+      const done = `${task.name} is done by setting the access code.`;
+      for (const input of [
+        { command: "waive-requirement", requirementId: task.id, reason: "Set it by phone." },
+        { command: "remove-requirement", requirementId: task.id, reason: "Not needed." },
+        decide(task.id, "Code set"),
+      ] as CommandInput[])
+        expect(refusal(raised, input, member)).toBe(done);
+      const completed = ok(
+        raised,
+        decide(task.id, "Code set", { rationale: "The access code was set, so the email went." }),
+        system,
+      ).state;
+      expect(taskOf(completed)?.status).toBe("satisfied");
+    });
+
+    it("no longer applies once no ask is held for the code: answered, waived, or not asking for one (S2)", () => {
+      const raised = raise(held());
+      expect(taskOf(raised)?.status).toBe("open");
+      const sent = chain(raised, reported("q1").slice(0, 3));
+      expect(taskOf(sent.state)?.status).toBe("withdrawn");
+      const waived = ok(
+        raised,
+        { command: "waive-requirement", requirementId: "q1-reports", reason: "Sent by post." },
+        { ...ada, permissions: [...ada.permissions, "project.waive"] },
+      ).state;
+      expect(taskOf(waived)?.status).toBe("withdrawn");
+      const unasked = raise(
+        awarded(subrecipientCase(subawardMonitoring, low, { submitterId: "avery" })).state,
+      );
+      expect(taskOf(unasked)?.status).toBe("withdrawn");
     });
   });
 

@@ -20,18 +20,20 @@ import {
 } from "../cases/access-codes.ts";
 import { loadRequirementSpec } from "../cases/catalog.ts";
 import { loadCase } from "../cases/load-state.ts";
+import { starterIdOf } from "../cases/starter.ts";
 import { notFound, notPermitted } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { windowLimiter } from "../limiter.ts";
 import { inviterOf } from "../members.ts";
 import {
+  type AckCase,
   ackAssignees,
   ackCase,
+  completeTask,
   raiseAcknowledgement,
-  withdrawAcknowledgement,
 } from "../notifications/acknowledge.ts";
 import { createNotice, type NoticeKind } from "../notifications/index.ts";
-import { asSystem as asSystemTx } from "../permissions.ts";
+import { asSystem as asSystemTx, holds } from "../permissions.ts";
 import { refuseArchived } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";
@@ -218,6 +220,11 @@ export async function tryAccessCode(
   });
 }
 
+/** Whether `actorId` may set a code on the case: the person it is for, or a manager of its assignments. */
+const maySet = async (ctx: OperationContext, c: AckCase, actorId: string) =>
+  actorId === starterIdOf(c) ||
+  (await holds(ctx.tx, actorId, "project.assignments.manage", c.project_id));
+
 /**
  * Tells of a lock at once, as a delivery failure is told: a task on the case to set a new code,
  * which only a new code completes, to whoever set the code while they can complete it, else the
@@ -232,7 +239,12 @@ async function raiseLocked(ctx: OperationContext, link: ResolvedLink, row: CodeR
     name: accessCode.lockedTitle(person),
     description: `${accessCode.lockedSentence(person)} ${accessCode.heldAgain(person)}`,
     reason: accessCode.lockedSentence(person),
-    to: await ackAssignees(ctx, c, { first: row.created_by_actor_id }),
+    // Whoever set it is asked first only while they may still set one (`maySetCode`).
+    to: await ackAssignees(
+      ctx,
+      c,
+      (await maySet(ctx, c, row.created_by_actor_id)) ? { first: row.created_by_actor_id } : {},
+    ),
     completedBy: { setAccessCode: link.actor.id },
   });
 }
@@ -361,13 +373,12 @@ const setAccessCode = implement(contracts.setAccessCode, {
       subjectId: id,
       detail: { case_id: c.id, recipient_actor_id: input.actor_id, replaced: before !== undefined },
     });
-    // What waited for the code goes now, and the ask for the code is withdrawn.
+    // What waited for the code goes now.
     await releaseHeld(ctx, c.id, input.actor_id);
     // The task that asked for this code is done, and so is a locked code's.
     const ack = await ackCase(ctx, c.id);
     for (const done of [codeNeededId(input.actor_id), ...(before ? [codeLockedId(before.id)] : [])])
-      if (ack)
-        await withdrawAcknowledgement(ctx, ack, { id: done, reason: accessCode.setSentence });
+      if (ack) await completeTask(ctx, ack, { id: done, reason: accessCode.setSentence });
     const now = (await accessCodeStates(ctx, await loadCase(ctx, { caseId: c.id }))).find(
       (s) => s.actor_id === input.actor_id,
     );

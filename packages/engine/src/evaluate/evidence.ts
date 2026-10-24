@@ -127,12 +127,50 @@ interface ReturnedDocument {
   type: string;
   role: string | undefined;
   after: number;
+  /** The files toward the Requirement by the Return, by `fileIdentity`, none of which answers it. */
+  before: Set<string>;
+}
+
+/**
+ * Which file an item binds: its bytes' SHA-256, so the same bytes uploaded again are the same file,
+ * else its Version.
+ */
+const fileIdentity = (e: EvidenceItem): string => e.fileSha256 ?? e.documentVersionId ?? e.id;
+
+/**
+ * Whether the Requirement that returned it is satisfied again since the Return: as many people as
+ * its rule needs chose an Outcome that satisfies after the Return (`any` one, `atLeast` n, `all`
+ * everyone eligible).
+ */
+function satisfiedSince(state: CaseState, requirementId: string, sequence: number): boolean {
+  const added = state.changes.findLast(
+    (c) => c.kind === "added" && c.requirementId === requirementId,
+  );
+  const spec =
+    state.definition.requirements.find((r) => r.id === requirementId) ??
+    (added?.kind === "added" ? added.spec : undefined);
+  const rule = spec?.satisfiedBy ?? { any: true as const };
+  const needed =
+    "any" in rule
+      ? 1
+      : "atLeast" in rule
+        ? rule.atLeast
+        : Math.max(1, state.eligibility[requirementId]?.length ?? 1);
+  const deciders = new Set(
+    state.decisions
+      .filter(
+        (d) => d.requirementId === requirementId && d.sequence > sequence && isSatisfying(d.effect),
+      )
+      .map((d) => d.deciderId),
+  );
+  return deciders.size >= needed;
 }
 
 /**
  * The document asks of the Return still in force on a Requirement it reopened (docs/assisted-
  * submission.md, Return asks): the last Return that reopened it, until the Requirement that returned
- * it is satisfied again, each ask about a document entry the Requirement asks for, by type and role.
+ * it is satisfied again by its rule, each ask about a document entry the Requirement asks for, by
+ * type and role, with the files already toward it at the Return.
  */
 function returnedDocuments(
   requirement: NormalizedRequirement,
@@ -144,25 +182,24 @@ function returnedDocuments(
   if (change?.kind !== "returned") return [];
   const ret = state.decisions.find((d) => d.id === change.decisionId);
   if (!ret?.asks?.length) return [];
-  const answered = state.decisions.some(
-    (d) =>
-      d.requirementId === change.byRequirementId &&
-      d.sequence > ret.sequence &&
-      isSatisfying(d.effect),
-  );
-  if (answered) return [];
+  if (satisfiedSince(state, change.byRequirementId, ret.sequence)) return [];
   const entries = requirement.requires?.documents ?? [];
+  const before = new Set(
+    state.evidence
+      .filter((e) => e.requirementId === requirement.id && e.sequence < ret.sequence)
+      .map(fileIdentity),
+  );
   return ret.asks.flatMap((about) =>
     "document" in about && entries.some((e) => e.type === about.document && e.role === about.role)
-      ? [{ type: about.document, role: about.role, after: ret.sequence }]
+      ? [{ type: about.document, role: about.role, after: ret.sequence, before }]
       : [],
   );
 }
 
 /**
  * What a document entry still lacks: fewer current items than it asks for, or, under a Return that
- * asks for it again, no current item added after that Return, since the one sent back cannot
- * answer its own ask. Null when nothing is lacking.
+ * asks for it again, no current file added after that Return that was not already toward the
+ * Requirement then, since the one sent back cannot answer its own ask. Null when nothing is lacking.
  */
 function documentGap(
   entry: DocumentEntry,
@@ -181,7 +218,11 @@ function documentGap(
     };
   }
   const ask = asked.find((a) => a.type === entry.type && a.role === entry.role);
-  if (!ask || matching(entry, current).some((e) => e.sequence > ask.after)) return null;
+  // A file answers only when it was not toward the Requirement at the Return: not the one sent
+  // back, not an earlier Version bound again, and not the same bytes uploaded again.
+  if (!ask) return null;
+  const answers = (e: EvidenceItem) => e.sequence > ask.after && !ask.before.has(fileIdentity(e));
+  if (matching(entry, current).some(answers)) return null;
   return {
     what: `a new ${label}`,
     sentence: `A new ${label} is missing, since the last one was sent back.`,

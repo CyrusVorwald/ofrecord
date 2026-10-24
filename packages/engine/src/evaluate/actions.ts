@@ -122,7 +122,7 @@ function personRefusal(
   return placed ? refusals.alreadyDecided(who(placed), a.spec.name) : null;
 }
 
-/** `personRefusal`, after a task an operation completes, which takes no Decision from anyone (wave 7). */
+/** `personRefusal`, after a task an operation completes, which takes a Decision from the System alone (wave 7). */
 export const decideRefusal = (
   a: RequirementAnalysis,
   actor: Actor,
@@ -132,8 +132,15 @@ export const decideRefusal = (
   onBehalfOf?: string,
 ): Refusal | null =>
   a.spec.completedBy
-    ? refusals.completedByOperation(a.spec.name)
+    ? operationRefusal(a, actor)
     : personRefusal(a, actor, state, analysis, now, onBehalfOf);
+
+/**
+ * A task only an operation completes (wave 7): the System records its end, completing it once the
+ * operation is done; no one else decides, waives, or removes it.
+ */
+const operationRefusal = (a: RequirementAnalysis, actor: Actor): Refusal | null =>
+  actor.kind === "system" ? null : refusals.completedByOperation(a.spec.name);
 
 /** The authority a Decision rests on: a Check's own (A), a delegation (2), else eligibility. */
 export const decisionAuthority = (byCheck: boolean, onBehalfOf?: string): Authority =>
@@ -223,6 +230,7 @@ export function waiveRefusal(
   actor: Actor,
   state: CaseState,
 ): Refusal | null {
+  if (a.spec.completedBy && actor.kind !== "system") return operationRefusal(a, actor);
   if (a.spec.enforcement === "strict") return refusals.mandatory(a.spec.name, "strict", "waived");
   if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
   const held = heldBy(analysis, a);
@@ -243,6 +251,7 @@ export function removeRefusal(
   state: CaseState,
 ): Refusal | null {
   const { enforcement } = a.spec;
+  if (a.spec.completedBy && actor.kind !== "system") return operationRefusal(a, actor);
   if (enforcement !== "standard") return refusals.mandatory(a.spec.name, enforcement, "removed");
   if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
   const held = heldBy(analysis, a);

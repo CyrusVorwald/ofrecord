@@ -16,13 +16,16 @@ import { caseRecipients } from "./raise.ts";
  * locked or still to set, each a task setting the code completes (`completedBy`), and a person who
  * cannot do what they were asked. Each is added through
  * `add-requirement` as the System, a nudge that holds nothing, as a delivery failure's is, so its
- * notice is sent at once and it waits in My work until ticked; and each is withdrawn the same way
- * once what it asks is done. In a savepoint, so an ended or archived case, a requirement already
+ * notice is sent at once and it waits in My work until ticked; a task to set a code is completed
+ * by the System once the code is set (`completeTask`). In a savepoint, so an ended or archived case, a requirement already
  * there, or no one to ask leaves the caller's work standing.
  */
 
+/** The Outcome by which the System records a task to set an access code done. */
+const CODE_SET = "Code set";
+
 /** A case as an acknowledgement on it reads it: its Project, who it is for, and whether it ended. */
-interface AckCase {
+export interface AckCase {
   id: string;
   project_id: string;
   created_by_actor_id: string;
@@ -113,7 +116,10 @@ export async function raiseAcknowledgement(
     assignment: { members: ack.to.map((r) => r.email) },
     enforcement: "standard",
     nudge: true,
-    ...(ack.completedBy ? { completedBy: ack.completedBy } : {}),
+    // A task an operation completes ends as the System records it done, by this Outcome alone.
+    ...(ack.completedBy
+      ? { completedBy: ack.completedBy, outcomes: [{ name: CODE_SET, effect: "satisfies" }] }
+      : {}),
   };
   try {
     await asTheSystem(ctx, (system) =>
@@ -133,25 +139,28 @@ export async function raiseAcknowledgement(
   }
 }
 
-/** Withdraws an open acknowledgement OfRecord raised once what it asked is done; nothing if none is open. */
-export async function withdrawAcknowledgement(
+/**
+ * Records a task an operation completes as done, as the System, once the operation is done: the
+ * history says it was completed, with `reason`, not withdrawn; nothing if it is not open.
+ */
+export async function completeTask(
   ctx: OperationContext,
   c: AckCase,
-  ack: { id: string; reason: string },
+  task: { id: string; reason: string },
 ): Promise<void> {
   const open = await rows<{ id: string }>(
     ctx.tx,
-    sql`SELECT id FROM case_requirements WHERE case_id = ${c.id} AND requirement_id = ${ack.id}
+    sql`SELECT id FROM case_requirements WHERE case_id = ${c.id} AND requirement_id = ${task.id}
           AND status IN ('open', 'blocked')`,
   );
   if (!open.length || c.final_state) return;
   try {
     await asTheSystem(ctx, (system) =>
       inSavepoint(system, (inner) =>
-        runCaseCommand(inner, caseCommands["remove-requirement"], {
+        runCaseCommand(inner, caseCommands.decide, {
           projectId: c.project_id,
           caseId: c.id,
-          body: { requirement_id: ack.id, reason: ack.reason },
+          body: { requirement_id: task.id, outcome: CODE_SET, rationale: task.reason },
         }),
       ),
     );

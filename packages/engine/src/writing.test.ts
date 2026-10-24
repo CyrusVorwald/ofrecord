@@ -890,7 +890,7 @@ describe("how the engine writes", () => {
       ],
       ["not-ended", "This case has not ended, so it cannot be reopened."],
       ["not-permitted", `${name.actor} does not have permission to close this case.`],
-      ["completed-by-operation", `${r} is done by setting the access code, not by a decision.`],
+      ["completed-by-operation", `${r} is done by setting the access code.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot decide ${r}.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot override the veto on ${r}.`],
       [

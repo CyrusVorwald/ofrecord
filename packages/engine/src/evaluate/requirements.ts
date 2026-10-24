@@ -18,6 +18,7 @@ import type { CaseState, Change, Reassignment } from "../state.ts";
 import { isHeld, isPending, isWorkable } from "../status.ts";
 import { byCodeUnit } from "../text.ts";
 import { applies } from "./applicability.ts";
+import { withdrawCodeTasks } from "./code-tasks.ts";
 import {
   type ConditionLink,
   conditionHolds,
@@ -536,6 +537,7 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
     ]),
   );
   withdrawConditions(unblocked, state);
+  withdrawCodeTasks(unblocked, state);
   const milestones = analyzeMilestones(n, unblocked);
   const ended = endOf(state.changes);
   const requirements = new Map(

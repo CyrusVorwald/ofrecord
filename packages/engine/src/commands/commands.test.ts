@@ -3656,10 +3656,12 @@ describe("a task an operation completes (wave 7)", () => {
     expect(refused(s, raise, actors.kim).code).toBe("not-permitted");
     const raised = ok(s, raise, system);
     const shown = requirement(evaluate(raised.state, now, actors.ana, "ana"), task.id);
+    // No ask on this case is held for Dana's code, so the task no longer applies (subrecipient.test.ts
+    // has it open while one is).
     expect(shown).toMatchObject({
       outcomes: [],
       completedBy: { setAccessCode: "dana" },
-      waitingOn: ["ana"],
+      status: "withdrawn",
     });
     expect(
       refused(

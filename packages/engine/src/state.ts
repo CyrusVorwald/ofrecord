@@ -41,6 +41,8 @@ export interface EvidenceItem {
   /** The Form's slug, which `requires.forms` names (2). */
   formSlug?: string;
   formResponseId?: string;
+  /** The SHA-256 of the bound Version's bytes, by which the same file bound again is known (A). */
+  fileSha256?: string;
 }
 
 export interface Decision {
