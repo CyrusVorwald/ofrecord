@@ -261,8 +261,12 @@ export const NewRecordDraft: Story = {
       "Sentinel draft",
     );
     await userEvent.click(form.getByRole("button", { name: "Discard" }));
-    const asked = within(form.getByRole("group", { name: "Discard" }));
-    await expect(asked.getByText(/Discard this purchase request\?/)).toBeVisible();
+    // Asked in a dialog over New record's.
+    const asked = within(
+      await within(document.body).findByRole("alertdialog", {
+        name: "Discard this purchase request?",
+      }),
+    );
     await userEvent.click(asked.getByRole("button", { name: "Discard" }));
     await waitFor(() =>
       expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveValue(""),
@@ -356,7 +360,13 @@ export const NewRecordAfterARefusal: Story = {
     await userEvent.type(vendor, "Sentinel thrown");
     await userEvent.click(form.getByRole("button", { name: "Discard" }));
     await userEvent.click(
-      within(form.getByRole("group", { name: "Discard" })).getByRole("button", { name: "Discard" }),
+      within(await within(document.body).findByRole("alertdialog")).getByRole("button", {
+        name: "Discard",
+      }),
+    );
+    await waitFor(() => expect(within(document.body).queryByRole("alertdialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="alert-dialog-content"]')).toBeNull(),
     );
     await userEvent.click(form.getByRole("checkbox", { name: "Create more" }));
     await userEvent.type(form.getByRole("textbox", { name: "Sentinel vendor" }), "Sentinel one");
