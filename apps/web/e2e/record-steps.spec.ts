@@ -192,10 +192,7 @@ test("New record leads with the name, keeps a draft on Escape, makes several wit
 
     // Discard asks first, then empties the form.
     await form.getByRole("button", { name: "Discard" }).click();
-    await form
-      .getByRole("group", { name: "Discard" })
-      .getByRole("button", { name: "Discard" })
-      .click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
     await expect(name).toHaveValue("");
 
     // Create more keeps the form open, empty, folded fields too (N10), and says which was made.

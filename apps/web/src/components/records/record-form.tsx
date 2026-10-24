@@ -6,10 +6,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
 import { focusShown } from "@/lib/focus";
@@ -204,54 +204,54 @@ export function RecordForm({
           </Link>
         </p>
       )}
-      {discarding ? (
-        <InlineConfirm
-          text={`Discard this ${object.name.toLowerCase()}? What you typed is not kept.`}
-          action="Discard"
-          onConfirm={() => {
-            empty();
-            setDiscarding(false);
-          }}
-          onCancel={() => {
-            setDiscarding(false);
-            focusShown(document.getElementById(`${id}-discard`));
-          }}
-        />
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <CommandButton
-            id={`${id}-save`}
-            type="submit"
-            aria-keyshortcuts={SEND_KEYS}
+      {/* Over the New record dialog: Escape closes this question alone. */}
+      <ConfirmDialog
+        open={discarding}
+        title={`Discard this ${object.name.toLowerCase()}?`}
+        text="What you typed is not kept."
+        action="Discard"
+        finalFocus={() =>
+          document.getElementById(`${id}-discard`) ?? document.getElementById(first)
+        }
+        onConfirm={() => {
+          empty();
+          setDiscarding(false);
+        }}
+        onCancel={() => setDiscarding(false)}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <CommandButton
+          id={`${id}-save`}
+          type="submit"
+          aria-keyshortcuts={SEND_KEYS}
+          touch
+          pending={create.isPending}
+        >
+          Create record
+        </CommandButton>
+        <Button variant="ghost" touch aria-keyshortcuts="Escape" onClick={close}>
+          Cancel
+        </Button>
+        {holds && (
+          <Button
+            id={`${id}-discard`}
+            variant="ghost"
             touch
-            pending={create.isPending}
+            className="text-destructive"
+            onClick={() => setDiscarding(true)}
           >
-            Create record
-          </CommandButton>
-          <Button variant="ghost" touch aria-keyshortcuts="Escape" onClick={close}>
-            Cancel
+            Discard
           </Button>
-          {holds && (
-            <Button
-              id={`${id}-discard`}
-              variant="ghost"
-              touch
-              className="text-destructive"
-              onClick={() => setDiscarding(true)}
-            >
-              Discard
-            </Button>
-          )}
-          <div className="max-md:basis-full md:ml-auto">
-            <Check
-              id={`${id}-more`}
-              label="Create more"
-              checked={creatingMore}
-              onChange={setCreatingMore}
-            />
-          </div>
+        )}
+        <div className="max-md:basis-full md:ml-auto">
+          <Check
+            id={`${id}-more`}
+            label="Create more"
+            checked={creatingMore}
+            onChange={setCreatingMore}
+          />
         </div>
-      )}
+      </div>
     </form>
   );
 }
