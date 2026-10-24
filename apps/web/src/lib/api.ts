@@ -90,9 +90,9 @@ let checks: Promise<ReadonlyMap<string, RequestCheck>> | undefined;
  * Every operation's contract, as the server parses its input with, and the wording it answers in
  * (`@ofrecord/schemas/contract-issues`): loaded once, in a chunk of its own, never in a page's first
  * load (owner, 24 October; docs/client-architecture.md, Checking a form). The build leaves out the
- * text the contracts document themselves with (tools/lib/schema-text.ts).
+ * text the contracts document themselves with (apps/web/schema-text.ts).
  */
-export function loadChecks(): Promise<ReadonlyMap<string, RequestCheck>> {
+function loadChecks(): Promise<ReadonlyMap<string, RequestCheck>> {
   checks ??= Promise.all([
     import("@ofrecord/schemas/contracts/index"),
     import("@ofrecord/schemas/contract-issues"),
@@ -198,6 +198,16 @@ export async function refuseInvalid(name: string, input: unknown, problems: read
   throw refused;
 }
 
+/**
+ * A write the contract refuses is refused before it is sent, the server asked in the same moment
+ * for what only it can find (owner, 24 October); a read, a dry run, or a request its caller
+ * checked already goes as it is.
+ */
+async function checkedFirst(name: string, method: string, input: unknown, options: FetchOptions) {
+  if (method === "GET" || options.dryRun || options.unchecked) return;
+  await refuseInvalid(name, input, options.problems);
+}
+
 /** The server's dry run of a request the browser refused, merged into that refusal. */
 async function askServer(name: string, input: unknown, refused: ApiError) {
   try {
@@ -245,10 +255,7 @@ export async function apiFetch<N extends OperationName>(
 ): Promise<Output<N>> {
   if (typeof window === "undefined") throw new Error("The API is called from the browser only.");
   const { method, path: template, pathFields } = operations[name];
-  // A write the contract refuses is refused here at once, the server asked in the same moment for
-  // what only it can find (owner, 24 October; src/lib/form-check.ts).
-  if (method !== "GET" && !options.dryRun && !options.unchecked)
-    await refuseInvalid(name, input, options.problems);
+  await checkedFirst(name, method, input, options);
   const rest: Record<string, unknown> = { ...(input as Record<string, unknown>) };
   let path: string = template;
   for (const field of pathFields) {

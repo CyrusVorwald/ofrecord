@@ -1,7 +1,7 @@
+import { editDistance, fieldsAt, nearestField } from "@ofrecord/schemas/field-names";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { invalidRequest, plainParse } from "./errors.ts";
-import { editDistance, fieldsAt, nearestField } from "@ofrecord/schemas/field-names";
 
 const refusal = (schema: z.ZodType, input: unknown) => {
   const parsed = schema.safeParse(input, plainParse);
