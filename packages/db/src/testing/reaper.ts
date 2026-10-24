@@ -208,16 +208,18 @@ export function createReaper(maintenanceUrl: string, template: string, run: stri
           '-infinity') < now() - interval '${UNUSED_FOR}'`,
       [templates, USED_AT],
     );
-  /** A template of older migrations: unused for a day, held by no run, and nothing left of it. */
-  const staleTemplates = async (c: Client, templates: string[]) => {
-    const stale: string[] = [];
+  /**
+   * Drops each template of older migrations: unused for a day, held by no run, and nothing left of
+   * it. Each goes inside its own lock, one at a time, so a run that starts on it meanwhile waits on
+   * its shared lock until the drop ends and then makes it again; stale templates are rare.
+   */
+  const dropStaleTemplates = async (c: Client, templates: string[]) => {
     for (const t of await unused(templates)) {
       await ifFree(c, `${TEMPLATE_LOCK}, ${await hashOf(c, t)}`, async () => {
         const left = await clonesOf(`${t}_`, false);
-        if (left.length === 0 && !(await busy(c, t))) stale.push(t);
+        if (left.length === 0 && !(await busy(c, t))) await drop([t]);
       });
     }
-    return stale;
   };
   const sweep = async () => {
     const c = await client();
@@ -233,7 +235,7 @@ export function createReaper(maintenanceUrl: string, template: string, run: stri
         gone.push(...(await leftBy(c, prefix, ours.has(prefix.slice(0, -9)))));
       await drop(gone);
       ours.delete(template);
-      await drop(await staleTemplates(c, [...ours]));
+      await dropStaleTemplates(c, [...ours]);
     });
   };
   /**
