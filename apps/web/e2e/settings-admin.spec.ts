@@ -69,7 +69,7 @@ test("roles, integrations, and sign-in read for an administrator", async ({ page
   await page.goto("/settings/integrations");
   const list = page.getByRole("list", { name: "Integrations" });
   await expect(list.getByText("Microsoft Teams")).toBeVisible();
-  await expect(list.getByText("Webhooks")).toBeVisible();
+  await expect(list.getByText("Webhooks", { exact: true })).toBeVisible();
   await expect(list.getByText("Checking")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
   await list.getByRole("link", { name: /Webhooks$/ }).click();
