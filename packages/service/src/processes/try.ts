@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { actorFor } from "../cases/actor.ts";
 import { engineContext, type LoadedCase, loadCase, loadCases } from "../cases/load-state.ts";
-import { invalidFields, notFound } from "../errors.ts";
+import { caseNotFound, invalidFields, notFound } from "../errors.ts";
 import { limitEngineReads } from "../limiter.ts";
 import { calendarOf } from "../organization/calendar.ts";
 import {
@@ -96,7 +96,7 @@ async function caseState(
   if (!input.process_id)
     throw invalidFields([{ path: ["process_id"], message: "Name the process the case is of." }]);
   const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
-  if (loaded.row.process_id !== input.process_id) throw notFound("That case was not found.");
+  if (loaded.row.process_id !== input.process_id) throw caseNotFound();
   const { state } = loaded;
   const context = await engineContext(
     ctx.tx,

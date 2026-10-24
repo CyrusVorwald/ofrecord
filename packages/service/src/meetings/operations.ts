@@ -8,6 +8,7 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
 import { type AuditKind, audit } from "../audit/log.ts";
+import { caseIn } from "../cases/rows.ts";
 import { invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { createNotices, noticeKey } from "../notifications/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -287,20 +288,10 @@ export async function attendeeOf(ctx: Ctx, given: AttendeeInput) {
   return { actorId: null, name: given.name, email: given.email ?? null, kind: "outside" as const };
 }
 
-/** The Case a meeting is about, read as the caller reads it, or not found. */
-export async function requireCase(ctx: Ctx, input: { project_id: string; case_id: string }) {
-  const [found] = await rows<{ id: string; number: number; title: string | null }>(
-    ctx.tx,
-    sql`SELECT id, number, title FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-  );
-  if (!found) throw notFound("That case was not found.");
-  return found;
-}
-
 const createMeeting = implement(contracts.createMeeting, {
   scope: "project",
   async handler(ctx, input) {
-    await requireCase(ctx, input);
+    await caseIn(ctx.tx, input);
     const startsAt = new Date(input.starts_at);
     const endsAt = input.ends_at ? new Date(input.ends_at) : null;
     if (endsAt && endsAt < startsAt) throw invalid("A meeting ends after it starts.");

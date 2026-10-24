@@ -6,7 +6,7 @@ import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseReaders } from "../cases/eligibility.ts";
-import { idTaken, invalidFields, notFound } from "../errors.ts";
+import { caseNotFound, idTaken, invalidFields, notFound } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
 import { actorNames } from "../members.ts";
 import { followedCases, noticeCommented } from "../notifications/follow.ts";
@@ -47,7 +47,7 @@ async function subjectProject(
       ctx.tx,
       sql`SELECT project_id FROM cases WHERE id = ${input.case_id}`,
     );
-    if (!c) throw notFound("That case was not found.");
+    if (!c) throw caseNotFound();
     return c.project_id;
   }
   const r = await one<{ project_id: string | null }>(

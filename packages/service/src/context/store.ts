@@ -17,7 +17,7 @@ import type {
 } from "@ofrecord/schemas/context";
 import { type SQL, sql } from "drizzle-orm";
 import { type AuditKind, audit } from "../audit/log.ts";
-import { invalid, notFound } from "../errors.ts";
+import { caseNotFound, invalid } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
 import { sha256Hex } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -286,7 +286,7 @@ export async function recordContext(
     w.tx,
     sql`SELECT id FROM cases WHERE id = ANY(${uuidArray([...t.caseIds])}) AND project_id = ${t.projectId}`,
   );
-  if (readable.length !== new Set(t.caseIds).size) throw notFound("That case was not found.");
+  if (readable.length !== new Set(t.caseIds).size) throw caseNotFound();
   const recorded: Recorded[] = [];
   for (const c of mergeCandidates(t.source, candidates)) {
     const id = contextItemId(w.session.organizationId, t.projectId, t.source, c.externalId);

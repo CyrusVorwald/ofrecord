@@ -9,6 +9,7 @@ import { blockTexts, type PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { type SQL, sql } from "drizzle-orm";
 import { caseTitleSearch } from "../cases/reads.ts";
+import { caseIn } from "../cases/rows.ts";
 import { starterOf } from "../cases/starter.ts";
 import { notFound, refused } from "../errors.ts";
 import { resolveTargets, targetKey } from "../pages/targets.ts";
@@ -23,7 +24,6 @@ import {
   keepAttachments,
   releaseOnRollback,
 } from "./attachments.ts";
-import { caseIn } from "./operations.ts";
 import { contextItemOf, contextOfCases, recordContext } from "./store.ts";
 
 /**
@@ -114,9 +114,7 @@ async function federate(
   input: { project_id: string; case_id: string; q: string; within?: string | undefined },
 ): Promise<Federated> {
   // The case is read as the caller first, so no app is asked for one they cannot read.
-  await runAs(deps, caller, "search-context", (ctx) =>
-    caseIn(ctx, input.project_id, input.case_id),
-  );
+  await runAs(deps, caller, "search-context", (ctx) => caseIn(ctx.tx, input));
   const out: Federated = { asked: [], notConnected: [] };
   if (input.within === "ofrecord") return out;
   for (const port of Object.values(deps.ports.contextSearch ?? {})) {
@@ -295,7 +293,7 @@ const searchContext = implement(contracts.searchContext, {
   scope: "project",
   prepare: (deps, caller, input) => federate(deps, caller, input),
   async handler(ctx, input, prepared) {
-    await caseIn(ctx, input.project_id, input.case_id);
+    await caseIn(ctx.tx, input);
     const fed = prepared as Federated;
     for (const a of fed.asked) await a.kept(ctx);
     const records = input.within === "connected" ? [] : await searchRecords(ctx, input.q);
@@ -381,7 +379,7 @@ async function readLead(
   caller: CallerContext,
   input: { project_id: string; case_id: string; provider: string; ref: string },
 ): Promise<Read> {
-  await runAs(deps, caller, "attach-lead", (ctx) => caseIn(ctx, input.project_id, input.case_id));
+  await runAs(deps, caller, "attach-lead", (ctx) => caseIn(ctx.tx, input));
   const port = Object.values(deps.ports.contextSearch ?? {}).find(
     (p) => p.provider === input.provider,
   );
@@ -422,7 +420,7 @@ const attachLead = implement(contracts.attachLead, {
   scope: "project",
   prepare: (deps, caller, input) => readLead(deps, caller, input),
   async handler(ctx, input, prepared) {
-    await caseIn(ctx, input.project_id, input.case_id);
+    await caseIn(ctx.tx, input);
     const read = prepared as Read;
     releaseOnRollback(ctx, read.files);
     await read.kept(ctx);

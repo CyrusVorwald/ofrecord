@@ -5,7 +5,7 @@ import { caseListFilter } from "@ofrecord/schemas/contracts/cases";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseListWhere, stateNames } from "../cases/reads.ts";
-import { invalid, notFound } from "../errors.ts";
+import { caseNotFound, invalid } from "../errors.ts";
 import { actorNames } from "../members.ts";
 import type { QueryCatalog } from "../query/index.ts";
 import { filterSentence } from "../query/words.ts";
@@ -117,7 +117,7 @@ export async function packageCases(
       ctx.tx,
       sql`SELECT ${columns} FROM cases c WHERE c.project_id = ${input.project_id} AND c.id = ANY(${uuidArray(ids)}) ORDER BY c.id`,
     );
-    if (cases.length < ids.length) throw notFound("That case was not found.");
+    if (cases.length < ids.length) throw caseNotFound();
     return { cases, terms: null };
   }
   const { where, catalog, filters } = await caseListWhere(ctx, input.project_id, input.filter);

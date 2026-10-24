@@ -56,6 +56,9 @@ export class ServiceError extends Error {
 }
 
 export const notFound = (what = "That was not found.") => new ServiceError("not_found", what);
+
+/** A Case the caller cannot read, or that is not where they name it. */
+export const caseNotFound = () => notFound("That case was not found.");
 export const invalid = (message: string, issues?: readonly Issue[]) =>
   new ServiceError("invalid", message, issues === undefined ? {} : { issues });
 type IssuePath = (string | number)[];
