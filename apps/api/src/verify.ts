@@ -25,7 +25,7 @@ const TITLE = "Check an audit package";
  * The most a chosen package.json may hold. It is hashed as it arrives and nothing of it is kept; a
  * larger one is checked by its hash, computed by the reader.
  */
-export const VERIFY_FILE_LIMIT = 32 * 1024 * 1024;
+const VERIFY_FILE_LIMIT = 32 * 1024 * 1024;
 
 const FILE_PROBLEM = "verify-file-problem";
 
