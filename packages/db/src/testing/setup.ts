@@ -1,10 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Client } from "pg";
 import type { TestProject } from "vitest/node";
 import { migrate } from "../migrate.ts";
-import { createReaper } from "./reaper.ts";
+import { createReaper, MIGRATED, USED_AT } from "./reaper.ts";
 
 /**
  * Vitest global setup. `DATABASE_URL` must point at a disposable cluster: the owner role persists
@@ -15,11 +14,12 @@ import { createReaper } from "./reaper.ts";
  * (`database.ts`), the run's own id, which names this run's clones, and the database's clock to
  * start the tests' clock at. A superuser owner would hide the two ways this design fails closed in
  * production: FORCE ROW LEVEL SECURITY binds the owner, and a definer-rights function owned by a
- * plain role sees nothing. Roles are cluster-wide
- * and are never dropped. A reaper drops the clones finished files closed to connections
- * (`database.ts`) as the run goes, any run's, together, since each drop waits on a checkpoint of the
- * whole cluster; teardown stops it and drops every clone of this run left, a cut-off file's too,
- * and keeps the template for the next run.
+ * plain role sees nothing. Roles are cluster-wide and are never dropped. Every statement as the
+ * administrator runs on the maintenance database, `postgres`, on the first of the two connections
+ * the reaper (`reaper.ts`) holds for the run, which holds the run's locks before the run uses the
+ * template. The reaper drops this run's clones finished files closed as the run goes, sweeps once
+ * for what dead runs left, older templates among it, and at teardown drops every clone of this run
+ * left, a cut-off file's too, and keeps the template for the next run.
  */
 const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
@@ -37,67 +37,77 @@ function templateName(): string {
   return `ofrecord_test_${hash.digest("hex").slice(0, 8)}`;
 }
 
-/** What a template's comment says once its migrations ran to the end. */
-const MIGRATED = "migrated";
-
 export async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const adminUrl = process.env.DATABASE_URL;
-  if (!adminUrl) {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
     if (process.env.CI) throw new Error("DATABASE_URL is required in CI");
     return async () => {};
   }
+  const maintenance = new URL(databaseUrl);
+  maintenance.pathname = "/postgres";
+  const adminUrl = maintenance.href;
   const databaseName = templateName();
   /** This run's id, the first half of each of its clones' suffix (`database.ts`). */
   const run = randomBytes(4).toString("hex");
+  const reaper = createReaper(adminUrl, databaseName, run);
   let databaseNow = "";
-  const admin = new Client({ connectionString: adminUrl });
-  await admin.connect();
   try {
+    const admin = await reaper.client();
     // Created here, not by the migration, because a role is created once per cluster. Setups run
-    // in parallel, and concurrent GRANTs of one role collide, so each takes the lock in turn; it is
-    // released when the client ends. The superuser grants the owner the two roles, which the
-    // migration cannot without the admin option, and tests need SET ROLE.
+    // in parallel, across worktrees too, and concurrent GRANTs of one role collide, so each takes
+    // the lock in turn, on the maintenance database, since an advisory lock is one database's. The
+    // superuser grants the owner the two roles, which the migration cannot without the admin
+    // option, and tests need SET ROLE.
     await admin.query("SELECT pg_advisory_lock(hashtext('ofrecord_test_roles'))");
-    for (const spec of [
-      `${OWNER_ROLE} LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`,
-      "ofrecord_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
-      "ofrecord_sql NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
-      "ofrecord_records NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
-    ]) {
-      await admin.query(
-        `DO $do$ BEGIN CREATE ROLE ${spec}; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $do$`,
-      );
+    try {
+      for (const spec of [
+        `${OWNER_ROLE} LOGIN CREATEDB CREATEROLE NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`,
+        "ofrecord_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
+        "ofrecord_sql NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
+        "ofrecord_records NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT",
+      ]) {
+        await admin.query(
+          `DO $do$ BEGIN CREATE ROLE ${spec}; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $do$`,
+        );
+      }
+      await admin.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
+      // The owner gives the records functions to the records role, so it may become it, but never
+      // holds its policies itself (migration 0114).
+      await admin.query(`GRANT ofrecord_records TO ${OWNER_ROLE} WITH INHERIT FALSE, SET TRUE`);
+    } finally {
+      await admin.query("SELECT pg_advisory_unlock(hashtext('ofrecord_test_roles'))");
     }
-    await admin.query(`GRANT ofrecord_app, ofrecord_sql TO ${OWNER_ROLE}`);
-    // The owner gives the records functions to the records role, so it may become it, but never
-    // holds its policies itself (migration 0114).
-    await admin.query(`GRANT ofrecord_records TO ${OWNER_ROLE} WITH INHERIT FALSE, SET TRUE`);
     const { rows } = await admin.query<{ now: Date }>("SELECT now()");
     databaseNow = (rows[0] as { now: Date }).now.toISOString();
     // Runs that share the template take turns making it; one that finds it migrated uses it.
     await admin.query("SELECT pg_advisory_lock(hashtext($1))", [databaseName]);
-    const found = await admin.query<{ note: string | null }>(
-      "SELECT shobj_description(oid, 'pg_database') AS note FROM pg_database WHERE datname = $1",
-      [databaseName],
-    );
-    if (found.rows[0]?.note !== MIGRATED) {
-      // A template a run left half made is made again.
-      await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
-      await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
-      await migrate(ownerUrlOf(adminUrl, databaseName).href);
-      await admin.query(`COMMENT ON DATABASE ${databaseName} IS '${MIGRATED}'`);
+    try {
+      const found = await admin.query<{ note: string | null }>(
+        "SELECT shobj_description(oid, 'pg_database') AS note FROM pg_database WHERE datname = $1",
+        [databaseName],
+      );
+      if (found.rows[0]?.note !== MIGRATED) {
+        // A template a run left half made is made again.
+        await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+        await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
+        await migrate(ownerUrlOf(databaseUrl, databaseName).href);
+        await admin.query(`COMMENT ON DATABASE ${databaseName} IS '${MIGRATED}'`);
+      }
+      await admin.query(`ALTER DATABASE ${databaseName} SET ${USED_AT} = '${databaseNow}'`);
+    } finally {
+      await admin.query("SELECT pg_advisory_unlock(hashtext($1))", [databaseName]);
     }
-  } finally {
-    await admin.end();
+  } catch (error) {
+    await reaper.end();
+    throw error;
   }
-  const ownerUrl = ownerUrlOf(adminUrl, databaseName);
-  const reaper = createReaper(adminUrl, databaseName, run);
   const reaping = reaper.start();
   const teardown = async () => {
     await reaping.stop();
     await reaper.dropRun();
+    await reaper.end();
   };
-  project.provide("templateUrl", ownerUrl.href);
+  project.provide("templateUrl", ownerUrlOf(databaseUrl, databaseName).href);
   project.provide("testRun", run);
   project.provide("adminUrl", adminUrl);
   project.provide("databaseNow", databaseNow);
