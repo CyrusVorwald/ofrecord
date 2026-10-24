@@ -42,7 +42,6 @@ const mayPin = (ctx: OperationContext, projectId: string) => {
 };
 const pinRefusal = "Pinning a view as a tab needs write access to the project.";
 
-/** The page a tab is pinned to is one of the Project's Processes, or a Record the caller reads. */
 /**
  * Holds the page's tabs until the transaction ends, so a pin's position and a move's new order are
  * each read and written whole: a page is a Process's or a Record's.
@@ -50,6 +49,7 @@ const pinRefusal = "Pinning a view as a tab needs write access to the project.";
 const lockPage = (ctx: OperationContext, page: Parameters<typeof onPage>[0]) =>
   lockTx(ctx.tx, "view-tabs", page.process_id ?? page.record_id ?? "");
 
+/** The page a tab is pinned to is one of the Project's Processes, or a Record the caller reads. */
 async function requirePage(
   ctx: OperationContext,
   projectId: string,
