@@ -4,10 +4,12 @@ import { PortError, ProviderRefusal } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { notFound, ServiceError } from "../errors.ts";
-import { rows, withSession } from "../session/index.ts";
+import { rows, type Tx, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { jobById } from "../testing/jobs.ts";
+import { DISPATCH_JOB, queueDispatch } from "../webhooks/dispatch-queue.ts";
 import type { JobKind } from "./kind.ts";
+import { rebuildProjections } from "./kinds/rebuild-projections.ts";
 import { claim, complete, enqueue, fail, lapsedBefore, lapsedLeases, renew } from "./queue.ts";
 import { createWorker, ENDED, type WorkerOptions } from "./worker.ts";
 
@@ -110,23 +112,27 @@ describe.skipIf(!hasDatabase())("job queue", () => {
 
   // Runtime audit R1-1: a merge into a job not yet claimed must hold it until the writer commits,
   // or a worker claims it, reads the world without the write, and nothing is left to read it.
-  it("holds a waiting job a write merged into until the write commits, so its run reads the write", async () => {
-    const key = "merge-race";
-    const kind = "test-merge-race";
-    const marker = "test-merge-marker";
-    const first = await h.sql("admin", (tx) =>
-      enqueue(tx, scope(), { kind, payload: {}, key, keyMode: "waiting" }),
+  // Driven through the queue, a projection rebuild's key, and the webhooks dispatch's key.
+  const mergeRace = async (kind: string, enqueueIt: (tx: Tx) => Promise<unknown>) => {
+    const marker = `test-merge-marker-${kind}`;
+    await h.sql("admin", (tx) => enqueueIt(tx));
+    const [first] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM jobs WHERE kind = ${kind} AND completed_at IS NULL AND locked_at IS NULL`,
+      ),
     );
-    const merged = Promise.withResolvers<string | null>();
+    const merged = Promise.withResolvers<void>();
     const gate = Promise.withResolvers<void>();
     const writer = withSession(h.db, h.caller("admin").session, async (tx) => {
-      merged.resolve(await enqueue(tx, scope(), { kind, payload: {}, key, keyMode: "waiting" }));
+      await enqueueIt(tx);
       await tx.execute(sql`INSERT INTO jobs (id, organization_id, kind, payload, created_by_actor_id)
                            VALUES (${uuidv7()}, ${h.organization.organizationId}, ${marker}, '{}', ${h.people.admin.id})`);
+      merged.resolve();
       await gate.promise;
     });
     try {
-      expect(await merged.promise).toBeNull();
+      await merged.promise;
       // While the write is open the merged job is passed by, not claimed without the write.
       const during = await withSession(h.db, workerSession, (tx) =>
         claim(tx, { workerId: "w", now: h.clock.now(), limit: 5, kinds: [kind] }),
@@ -140,8 +146,49 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       claimed: await claim(tx, { workerId: "w", now: h.clock.now(), limit: 5, kinds: [kind] }),
       seen: await rows(tx, sql`SELECT id FROM jobs WHERE kind = ${marker}`),
     }));
-    expect(after.claimed.map((j) => j.id)).toEqual([first]);
+    expect(after.claimed.map((j) => j.id)).toEqual([first?.id]);
     expect(after.seen).toHaveLength(1);
+    // Nothing of the race is left for other tests' workers to run.
+    await withSession(h.db, workerSession, (tx) =>
+      tx.execute(
+        sql`UPDATE jobs SET completed_at = ${h.clock.now()}, locked_at = NULL, locked_by = NULL
+             WHERE kind IN (${kind}, ${marker}) AND completed_at IS NULL`,
+      ),
+    );
+  };
+
+  it("holds a waiting job a write merged into until the write commits, so its run reads the write", async () => {
+    await mergeRace("test-merge-race", (tx) =>
+      enqueue(tx, scope(), {
+        kind: "test-merge-race",
+        payload: {},
+        key: "merge-race",
+        keyMode: "waiting",
+      }),
+    );
+  });
+
+  it("holds a projection rebuild a grant's change merged into until the change commits", async () => {
+    const caseId = uuidv7();
+    await mergeRace(rebuildProjections.name, (tx) =>
+      rebuildProjections.enqueue(tx, scope(), { case_id: caseId }),
+    );
+  });
+
+  it("holds the webhooks dispatch a write merged into until the write commits", async () => {
+    const made = await h.run<{ id: string }>("create-webhook", "admin", {
+      url: "http://127.0.0.1:9/hook",
+    });
+    try {
+      await withSession(h.db, workerSession, (tx) =>
+        tx.execute(
+          sql`UPDATE jobs SET completed_at = ${h.clock.now()} WHERE kind = ${DISPATCH_JOB} AND completed_at IS NULL`,
+        ),
+      );
+      await mergeRace(DISPATCH_JOB, (tx) => queueDispatch(tx, scope(), []));
+    } finally {
+      await h.run("delete-webhook", "admin", { webhook_id: made.id });
+    }
   });
 
   it("claims due work by priority first, then by time", async () => {
