@@ -135,6 +135,8 @@ export function useDecideOrDraft(
       return drafted.mutateAsync({ input, key: uuidv7() }).catch(() => null);
     },
     isPending: plain.isPending || drafted.isPending,
+    /** Whether the last press sent the Draft itself, not the reader's own decision. */
+    viaDraft: via === "draft",
     isSuccess: shown ? drafted.isSuccess : plain.isSuccess,
     error: shown ? drafted.error : plain.error,
     sent: shown ? drafted.variables?.input : plain.sent,

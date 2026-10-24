@@ -93,9 +93,9 @@ const patched = <S extends object>(prev: S, patch: InboxPatch): S =>
   Object.fromEntries(
     Object.entries({
       ...prev,
-      // A document open beside one row closes as another is chosen.
+      // A document or Draft open beside one row closes as another is chosen.
       ...("group" in patch && patch.group !== (prev as InboxSearch).group
-        ? { file: undefined }
+        ? { file: undefined, draft: undefined }
         : {}),
       ...patch,
     }).filter(([, value]) => value !== undefined),

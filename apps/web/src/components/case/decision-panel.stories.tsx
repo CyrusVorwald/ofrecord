@@ -520,6 +520,42 @@ export const DraftConflict: Story = {
   },
 };
 
+/**
+ * With a Draft open, the reader's own other Outcome refused as a conflict says so with no Review
+ * again: that would put them on the Draft's Outcome, which they did not choose.
+ */
+export const OwnDecisionConflictBesideADraft: Story = {
+  name: "Own decision's conflict beside a Draft",
+  args: { draft: drafted() },
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [
+        /POST .*\/decide$/,
+        () =>
+          json(
+            409,
+            failure("conflict", "Sentinel the case changed since you last saw it.", {
+              current: storyCase(),
+              changes: ["Sentinel Sam Lee added a comment."],
+            }),
+          ),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const reason = canvas.getByRole("textbox", { name: "Reason" });
+    await userEvent.clear(reason);
+    await userEvent.type(reason, "Over budget.");
+    const reject = canvas.getByRole("button", { name: "Reject" });
+    // Its confirmation shows on intent, before the press sends it.
+    await userEvent.hover(reject);
+    await canvas.findByText("Sentinel confirm Reject.");
+    await userEvent.click(reject);
+    await canvas.findByText("Sentinel the case changed since you last saw it.");
+    await expect(canvas.queryByRole("button", { name: "Review again" })).toBeNull();
+  },
+};
+
 /** The session ended: a sign-in beside the control, and the reason kept to send again. */
 export const SessionEnded: Story = {
   name: "Session ended",

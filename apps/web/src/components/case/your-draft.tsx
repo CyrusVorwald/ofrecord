@@ -102,8 +102,8 @@ export function DraftedHeader({ draft }: { draft: DraftDetail }) {
 }
 
 /**
- * A send of the decision the panel opened with that the server refused as a conflict: its
- * sentence and what changed, and, while the Draft can still be sent, Review again, which keeps the
+ * A conflict the server answered a press with: its sentence and what changed, and, for a send of
+ * the Draft the panel opened with (`draft`) while it can still be sent, Review again, which keeps the
  * reason as typed and puts focus on the drafted Outcome, whose confirmation is now for the case as
  * it stands (ADR 0013, section 5). The notice keeps its place once reviewed, so nothing moves.
  */
@@ -120,7 +120,9 @@ export function DraftConflict({
   const shown = conflict?.changes ?? reviewed;
   if (!conflict && !reviewed) return null;
   const outcome = draft ? draftedOutcome(draft) : "";
-  const again = conflict && draft && draft.status !== "superseded";
+  // Only for a refused send of the Draft itself (`draft` is given only then), while it can still be
+  // sent: a plain decision's conflict, or a Draft sent or discarded elsewhere, offers nothing.
+  const again = conflict && draft && (draft.status === "open" || draft.status === "stale");
   return (
     <Alert role="status">
       <AlertTitle>

@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
@@ -29,6 +29,7 @@ export function DraftMyReason({
 }) {
   const available = useAssistantAvailable();
   const navigate = useNavigate();
+  const router = useRouter();
   const ask = useAsk({ kind: "case", project_id: detail.case.project_id, case_id: detail.case.id });
   const [nothing, setNothing] = useState<string | null>(null);
   const allowed = detail.evaluation.actions.find(
@@ -38,6 +39,9 @@ export function DraftMyReason({
   if (!available || outcomes.length === 0) return null;
   const draft = (outcome: string) => {
     setNothing(null);
+    // Where the reader asked from: the Draft opens there only if they are still there.
+    const asked =
+      router.state.location.pathname + JSON.stringify(withoutDraft(router.state.location.search));
     // Its answer is followed by its promise, not the call's callbacks: the Draft's own event can
     // reach the page first and put "Your draft" in this control's place, and a call's callbacks
     // never run once it has gone, so the panel would not open with the Draft.
@@ -48,13 +52,15 @@ export function DraftMyReason({
         requirement_id: requirement.id,
         outcome,
       })
-      .then((asked) => {
-        const answer = asked.turns.at(-1);
+      .then((answered) => {
+        const answer = answered.turns.at(-1);
         const made = answer?.drafts.find((d) => d.operation === "decide");
         if (!made) {
           const refused = answer?.work_log.find((e) => e.outcome === "refused");
           return setNothing(refused?.sentence ?? "The assistant drafted no reason.");
         }
+        const here = router.state.location;
+        if (here.pathname + JSON.stringify(withoutDraft(here.search)) !== asked) return;
         void navigate({
           to: ".",
           search: (prev: CaseSearch): CaseSearch => ({ ...prev, draft: made.id }),
@@ -93,3 +99,9 @@ export function DraftMyReason({
     </div>
   );
 }
+
+/** An address's search less the Draft it opened with, which a new Draft replaces. */
+const withoutDraft = (search: object) => {
+  const { draft: _draft, ...rest } = search as { draft?: unknown };
+  return rest;
+};

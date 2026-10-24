@@ -233,6 +233,93 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     expect(redrafted.body.draft).toMatchObject({ id: first.body.draft.id, status: "stale" });
   });
 
+  it("makes a new Draft when the same act is proposed again after the first was sent and the case was returned", async () => {
+    const c = await h.purchaseToApproval();
+    const decide = {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      requirement_id: "approval",
+      outcome: "Return",
+      rationale: "Fine.",
+    };
+    const at = (c.case as { version: number }).version;
+    const first = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: at },
+      mcp,
+    );
+    const shown = await h.run<Detail>("get-draft", "approver", { draft_id: first.body.draft.id });
+    await h.run(
+      "send-draft",
+      "approver",
+      { draft_id: first.body.draft.id, input: decide, base_version: shown.base_version },
+      web,
+    );
+    // The requester submits again and the reviewers approve, so Approval waits once more.
+    await h.decide("requester", c.case.id, "documents", "Submit");
+    await h.decide("reviewer", c.case.id, "budget", "Approve");
+    const later = await h.decide<{ case: { version: number } }>(
+      "reviewer",
+      c.case.id,
+      "legal",
+      "Approve",
+    );
+    // The same retry, at the same version, still answers the sent Draft and its fate.
+    const retry = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: at },
+      mcp,
+    );
+    expect(retry.body.draft).toMatchObject({ id: first.body.draft.id, status: "sent" });
+    // Proposed again at the case's new version, it is a new Draft for the person to decide.
+    const again = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: later.case.version },
+      mcp,
+    );
+    expect(again.body.draft.id).not.toBe(first.body.draft.id);
+    expect(again.body.draft.status).toBe("open");
+  });
+
+  it("makes a new Draft when the same act is proposed again after the first was discarded and the case moved", async () => {
+    const c = await h.purchaseToApproval();
+    const decide = {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      requirement_id: "approval",
+      outcome: "Approve",
+    };
+    const at = (c.case as { version: number }).version;
+    const first = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: at },
+      mcp,
+    );
+    await h.run("discard-draft", "approver", { draft_id: first.body.draft.id }, web);
+    await h.run(
+      "claim-assignment",
+      "approver",
+      { project_id: h.organization.projectId, case_id: c.case.id, requirement_id: "approval" },
+      web,
+    );
+    const moved = await h.run<{ case: { version: number } }>("get-case", "approver", {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+    });
+    const again = await h.runFull<Drafted>(
+      "decide",
+      "approver",
+      { ...decide, expected_version: moved.case.version },
+      mcp,
+    );
+    expect(again.body.draft.id).not.toBe(first.body.draft.id);
+    expect(again.body.draft.status).toBe("open");
+  });
+
   it("tells the owner's open pages, in the same transaction, when a Draft is sent or superseded", async () => {
     const changes = (draftId: string) =>
       h

@@ -142,3 +142,22 @@ export const TypedThenButton: Story = {
     expect(Math.abs((until?.getTime() ?? 0) - before - 2 * 3_600_000)).toBeLessThan(10_000);
   },
 };
+
+/** A time typed, then a time chosen below it: the last one chosen is what the button sets. */
+export const TypedThenChosen: Story = {
+  name: "A time typed, then one chosen",
+  play: async ({ args, userEvent }) => {
+    const shown = dialog();
+    const field = shown.getByRole("textbox", { name: "Snooze until…" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.type(field, "in 2 hours");
+    const time = shown.getByLabelText("Time");
+    await userEvent.clear(time);
+    await userEvent.type(time, "14:30");
+    await expect(field).toHaveValue("");
+    await userEvent.click(shown.getByRole("button", { name: "Snooze" }));
+    const target = firstSnoozeDay(new Date());
+    target.setHours(14, 30, 0, 0);
+    await waitFor(() => expect(args.onSnooze).toHaveBeenCalledWith(target));
+  },
+};

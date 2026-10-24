@@ -403,3 +403,19 @@ test("Done says so at once, and z pressed before the server answers keeps the ro
   await page.reload();
   await expect(noticeRow(page, atApproval.caseNumber)).toBeVisible();
 });
+
+test("Draft my reason in the pane opens the decision there with the Draft", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  await chooseInboxRow(page, atApproval);
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  await pane.getByRole("button", { name: "Draft my reason" }).click();
+  await page.getByRole("menuitem", { name: "For Approve" }).click();
+  await expect(page).toHaveURL(/\/inbox\?.*draft=/, { timeout: 20_000 });
+  await expect(pane.getByRole("textbox", { name: "Reason" })).toHaveValue(
+    /The evidence on file supports this outcome\./,
+  );
+  await expect(pane.getByText(/Drafted by the assistant/).first()).toBeVisible();
+});

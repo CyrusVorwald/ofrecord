@@ -85,6 +85,14 @@ describe("the Inbox's search", () => {
     expect(validateInboxSearch({ group: GROUP, file: "" })).toEqual({ group: GROUP });
   });
 
+  it("keeps the Draft the pane's decision opened with only beside a row chosen", () => {
+    expect(validateInboxSearch({ group: GROUP, draft: "d1" })).toEqual({
+      group: GROUP,
+      draft: "d1",
+    });
+    expect(validateInboxSearch({ draft: "d1" })).toEqual({});
+  });
+
   it("reads the server's list from it, and the same list for the same choices", () => {
     expect(inboxParams({ unread: true, oldest: true, snoozed: true, kind: "decided" })).toEqual({
       unread_only: true,
