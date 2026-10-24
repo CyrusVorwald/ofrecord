@@ -5,6 +5,7 @@ import {
   fakeClock,
   pdfRendererContract,
   storageContract,
+  textCompletionContract,
   timestampsContract,
   utf8,
 } from "@ofrecord/ports/testing";
@@ -16,6 +17,7 @@ import {
   recordingEmail,
   staticPdfRenderer,
 } from "./ports.ts";
+import { scriptedText } from "./text.ts";
 
 /** The service tests' fakes meet the ports they stand in for. */
 pdfRendererContract("static", () => staticPdfRenderer());
@@ -35,6 +37,7 @@ emailContract("recording", () => ({
 }));
 
 documentProcessingContract("fake", async () => fakeDocumentProcessing());
+
 
 storageContract("memory", async () => {
   const clock = fakeClock(new Date(0));
@@ -71,3 +74,15 @@ documentSourceContract("memory", async () => {
     },
   };
 });
+
+// The assistant's scripted model meets the port with its default script; the injection tests'
+// scripts, which cite what a hijacked model would, are kept out of it.
+textCompletionContract(
+  "scripted",
+  () => ({
+    model: scriptedText(),
+    stalled: scriptedText(undefined, { latencyMs: 60_000 }),
+    asksTool: scriptedText(() => ({ calls: [{ name: "get-case", input: { case_id: "c1" } }] })),
+  }),
+  { calls: false },
+);

@@ -6,9 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { notFound, ServiceError } from "../errors.ts";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { enqueue, jobById } from "../testing/jobs.ts";
+import { jobById } from "../testing/jobs.ts";
 import type { JobKind } from "./kind.ts";
-import { claim, complete, fail, lapsedBefore, lapsedLeases, renew } from "./queue.ts";
+import { claim, complete, enqueue, fail, lapsedBefore, lapsedLeases, renew } from "./queue.ts";
 import { createWorker, ENDED, type WorkerOptions } from "./worker.ts";
 
 /** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */

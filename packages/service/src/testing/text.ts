@@ -2,7 +2,10 @@ import {
   type CompletionInput,
   type CompletionOutput,
   type CompletionSource,
+  completionInputProblems,
+  deadlineSignal,
   PortError,
+  refuseInput,
   type TextCompletionPort,
   type ToolCall,
 } from "@ofrecord/ports";
@@ -11,7 +14,9 @@ import {
  * A text completion port the service tests script round by round: `respond` reads the conversation
  * and answers text with citations by source id, or tool calls. It keeps every input, so a test can
  * read what the model was shown. Like a careless or a hijacked model, it follows whatever its
- * script says, which is what the injection tests need.
+ * script says, which is what the injection tests need. What it is sent it holds to the port as an
+ * adapter does: input outside the port's limits is refused, and a round ends at its time limit or
+ * its caller's stop, so it meets the text completion contract (service T2M-3).
  */
 export interface ScriptedText extends TextCompletionPort {
   inputs: CompletionInput[];
@@ -40,8 +45,27 @@ export function citeEachSource(input: CompletionInput): Reply {
   return { text: text.trim() || "Nothing was read.", cite };
 }
 
+const MAX_INPUT_CHARACTERS = 1_000_000;
+
+/** Waits `ms`, refused with `timeout` once `deadline` ends first. */
+const answerAfter = (ms: number, deadline: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(new PortError("timeout", "The round ended before the script answered."));
+    };
+    const timer = setTimeout(() => {
+      deadline.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    if (deadline.aborted) stop();
+    else deadline.addEventListener("abort", stop, { once: true });
+  });
+
+/** `latencyMs` is how long each round takes to answer; its time limit still applies. */
 export function scriptedText(
   respond: (input: CompletionInput) => Reply = citeEachSource,
+  { latencyMs = 0 }: { latencyMs?: number } = {},
 ): ScriptedText {
   const inputs: CompletionInput[] = [];
   return {
@@ -49,11 +73,12 @@ export function scriptedText(
     describe: () => ({
       adapter: "scripted",
       model: { name: "scripted", version: "1" },
-      maxInputCharacters: 1_000_000,
+      maxInputCharacters: MAX_INPUT_CHARACTERS,
     }),
     async complete(input, follow = {}): Promise<CompletionOutput> {
+      refuseInput(completionInputProblems(input, MAX_INPUT_CHARACTERS));
       inputs.push(input);
-      if (follow.signal?.aborted) throw new PortError("timeout", "The caller stopped following.");
+      await answerAfter(latencyMs, deadlineSignal(input.timeoutMs, follow.signal));
       const reply = respond(input);
       const base = {
         model: { name: "scripted", version: "1" },

@@ -5,11 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentProcessing, PROCESS_VERSION_JOB } from "../documents/processing.ts";
 import type { JobKind } from "../jobs/kind.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
+import { enqueue } from "../jobs/queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../jobs/record-failure.ts";
 import type { Worker } from "../jobs/worker.ts";
 import { one, rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { enqueue } from "../testing/jobs.ts";
 import { SEND_NOTIFICATION_JOB, sendNotification } from "./index.ts";
 
 const broken = (kind: JobKind): JobKind => ({
@@ -60,6 +60,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
         payload: {
           case_id: caseId,
           case_requirement_id: row?.id,
+          kind: "due",
           due_at: h.clock.now().toISOString(),
         },
         key: `test-deadline:${uuidv7()}`,
@@ -310,7 +311,12 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
       job_kind: "deadline",
       attempts: 3,
       error: "The disk is full.",
-      payload: { case_id: c.id, case_requirement_id: budget?.id, due_at: h.clock.now() },
+      payload: {
+        case_id: c.id,
+        case_requirement_id: budget?.id,
+        kind: "due",
+        due_at: h.clock.now(),
+      },
     };
     for (const n of [1, 2]) {
       await h.sql("admin", (tx) =>

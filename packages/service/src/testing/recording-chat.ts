@@ -1,13 +1,13 @@
-import type {
-  ChatAccess,
-  ChatCard,
-  ChatConversation,
-  ChatInbound,
-  ChatMessageRef,
-  ChatOAuth,
-  ChatPlatform,
-  ChatPort,
-  ChatUnfurl,
+import {
+  type ChatAccess,
+  type ChatCard,
+  type ChatConversation,
+  type ChatInbound,
+  type ChatMessageRef,
+  type ChatOAuth,
+  type ChatPlatform,
+  type ChatPort,
+  type ChatUnfurl,
   PortError,
 } from "@ofrecord/ports";
 
@@ -88,7 +88,8 @@ export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAut
       const refused = updateRefusals.shift();
       if (refused) throw refused;
       const found = sent.find((s) => s.messageId === at.messageId);
-      if (!found) throw new Error(`no message ${at.messageId}`);
+      // A message the platform no longer has is gone, as Teams and Slack answer it.
+      if (!found) throw new PortError("gone", `There is no message ${at.messageId}.`);
       found.cards.push(card);
       found.access.push(access);
     },

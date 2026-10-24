@@ -5,9 +5,10 @@ import { systemActorOf } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
-import { enqueue, jobById } from "../testing/jobs.ts";
+import { jobById } from "../testing/jobs.ts";
 import { defineJobKind } from "./define.ts";
 import type { JobKind } from "./kind.ts";
+import { enqueue } from "./queue.ts";
 import { recordFailureOnce, recordJobFailureKey } from "./record-failure.ts";
 import { createWorker, ENDED, type WorkerOptions } from "./worker.ts";
 
