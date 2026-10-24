@@ -2550,9 +2550,13 @@
               "final_state",
               "stage",
               "timeliness",
-              "attribute"
+              "attribute",
+              "waiting_on"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            }
           },
           "group_attribute": {
             "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
@@ -2579,9 +2583,13 @@
               "final_state",
               "stage",
               "timeliness",
-              "attribute"
+              "attribute",
+              "waiting_on"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            }
           },
           "sub_group_attribute": {
             "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
@@ -2627,9 +2635,13 @@
               "stage",
               "timeliness",
               "attribute",
+              "waiting_on",
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "group_attribute": {
@@ -2660,9 +2672,13 @@
               "stage",
               "timeliness",
               "attribute",
+              "waiting_on",
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "sub_group_attribute": {
@@ -3123,9 +3139,13 @@
               "final_state",
               "stage",
               "timeliness",
-              "attribute"
+              "attribute",
+              "waiting_on"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            }
           },
           "group_attribute": {
             "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
@@ -3155,9 +3175,13 @@
               "final_state",
               "stage",
               "timeliness",
-              "attribute"
+              "attribute",
+              "waiting_on"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            }
           },
           "sub_group_attribute": {
             "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
@@ -3211,9 +3235,13 @@
               "stage",
               "timeliness",
               "attribute",
+              "waiting_on",
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "group_attribute": {
@@ -3247,9 +3275,13 @@
               "stage",
               "timeliness",
               "attribute",
+              "waiting_on",
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "waiting_on": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "sub_group_attribute": {
@@ -4910,6 +4942,20 @@
               "string",
               "null"
             ]
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "resolved_by_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -6496,6 +6542,10 @@
       },
       "Draft": {
         "properties": {
+          "act": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "amended_input": {
             "additionalProperties": {},
             "type": [
@@ -6615,6 +6665,10 @@
           },
           "subject": {
             "$ref": "#/components/schemas/DraftSubject"
+          },
+          "title": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
           },
           "url": {
             "type": "string"
@@ -6884,6 +6938,10 @@
       },
       "DraftSummary": {
         "properties": {
+          "act": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "case_id": {
             "type": [
               "string",
@@ -6931,6 +6989,10 @@
           },
           "subject": {
             "$ref": "#/components/schemas/DraftSubject"
+          },
+          "title": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
           },
           "url": {
             "type": "string"
@@ -7206,6 +7268,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "whereItStands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -18956,6 +19025,10 @@
             ],
             "type": "object"
           },
+          "whoDecides": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "whyRequired": {
             "type": "string"
           },
@@ -20325,6 +20398,8 @@
               "comment.created",
               "comment.updated",
               "comment.deleted",
+              "comment.resolved",
+              "comment.unresolved",
               "view.created",
               "view.updated",
               "view.deleted",
@@ -20352,6 +20427,8 @@
             "type": "string",
             "x-ofrecord-enum-since": {
               "case.requirement_unattended": "2026-10-21",
+              "comment.resolved": "2026-10-21",
+              "comment.unresolved": "2026-10-21",
               "record.archived": "2026-10-21"
             },
             "x-ofrecord-open-enum": true
@@ -22891,8 +22968,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 authoring-lifecycle after p2-inbox",
-      "date": "2026-10-22"
+      "reason": "wave 7 p2-case: resolve-comment and the comment row's resolution, the comment.resolved and comment.unresolved events, whoDecides and whereItStands, the waiting_on grouping, a Draft's title and act, before 2026-10-21 is released",
+      "date": "2026-10-24"
     }
   },
   "openapi": "3.1.0",
@@ -27918,6 +27995,210 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/comments/{comment_id}/resolve": {
+      "post": {
+        "description": "Resolves a comment thread, or reopens it, on the thread's first comment, a deleted one included. A thread already in that state changes nothing, however many ask at once. Each resolve and reopen is kept with who did it and when, and a reply on a resolved thread reopens it.",
+        "operationId": "resolve-comment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "resolved": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "resolved"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CommentRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
+      }
+    },
     "/api/v1/comments/{comment_id}/versions": {
       "get": {
         "description": "Every body a comment has had, newest first, or those by a time. A comment deleted by then has none.",
@@ -32900,6 +33181,10 @@
                   "allOf": [
                     {
                       "properties": {
+                        "act": {
+                          "type": "string",
+                          "x-ofrecord-since": "2026-10-21"
+                        },
                         "amended_input": {
                           "additionalProperties": {},
                           "type": [
@@ -33055,6 +33340,10 @@
                         },
                         "subject": {
                           "$ref": "#/components/schemas/DraftSubject"
+                        },
+                        "title": {
+                          "type": "string",
+                          "x-ofrecord-since": "2026-10-21"
                         },
                         "url": {
                           "type": "string"
@@ -51676,9 +51965,13 @@
                 "final_state",
                 "stage",
                 "timeliness",
-                "attribute"
+                "attribute",
+                "waiting_on"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-enum-since": {
+                "waiting_on": "2026-10-21"
+              }
             }
           },
           {
@@ -51701,9 +51994,13 @@
                 "final_state",
                 "stage",
                 "timeliness",
-                "attribute"
+                "attribute",
+                "waiting_on"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-enum-since": {
+                "waiting_on": "2026-10-21"
+              }
             }
           },
           {
@@ -86172,6 +86469,8 @@
                         "comment.created",
                         "comment.updated",
                         "comment.deleted",
+                        "comment.resolved",
+                        "comment.unresolved",
                         "view.created",
                         "view.updated",
                         "view.deleted",
@@ -86194,10 +86493,12 @@
                       "type": "string",
                       "x-ofrecord-enum-since": {
                         "case.requirement_unattended": "2026-10-21",
+                        "comment.resolved": "2026-10-21",
+                        "comment.unresolved": "2026-10-21",
                         "record.archived": "2026-10-21"
                       }
                     },
-                    "maxItems": 49,
+                    "maxItems": 51,
                     "type": "array"
                   },
                   "url": {
@@ -86728,6 +87029,8 @@
                         "comment.created",
                         "comment.updated",
                         "comment.deleted",
+                        "comment.resolved",
+                        "comment.unresolved",
                         "view.created",
                         "view.updated",
                         "view.deleted",
@@ -86750,10 +87053,12 @@
                       "type": "string",
                       "x-ofrecord-enum-since": {
                         "case.requirement_unattended": "2026-10-21",
+                        "comment.resolved": "2026-10-21",
+                        "comment.unresolved": "2026-10-21",
                         "record.archived": "2026-10-21"
                       }
                     },
-                    "maxItems": 49,
+                    "maxItems": 51,
                     "type": "array"
                   },
                   "url": {

@@ -6542,6 +6542,10 @@
       },
       "Draft": {
         "properties": {
+          "act": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "amended_input": {
             "additionalProperties": {},
             "type": [
@@ -6661,6 +6665,10 @@
           },
           "subject": {
             "$ref": "#/components/schemas/DraftSubject"
+          },
+          "title": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
           },
           "url": {
             "type": "string"
@@ -6930,6 +6938,10 @@
       },
       "DraftSummary": {
         "properties": {
+          "act": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "case_id": {
             "type": [
               "string",
@@ -6977,6 +6989,10 @@
           },
           "subject": {
             "$ref": "#/components/schemas/DraftSubject"
+          },
+          "title": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
           },
           "url": {
             "type": "string"
@@ -27977,7 +27993,7 @@
     },
     "/api/v1/comments/{comment_id}/resolve": {
       "post": {
-        "description": "Resolves a comment thread, or reopens it, on the thread's first comment. A thread already in that state changes nothing. Each resolve and reopen is kept with who did it and when.",
+        "description": "Resolves a comment thread, or reopens it, on the thread's first comment, a deleted one included. A thread already in that state changes nothing, however many ask at once. Each resolve and reopen is kept with who did it and when, and a reply on a resolved thread reopens it.",
         "operationId": "resolve-comment",
         "parameters": [
           {
@@ -33161,6 +33177,10 @@
                   "allOf": [
                     {
                       "properties": {
+                        "act": {
+                          "type": "string",
+                          "x-ofrecord-since": "2026-10-21"
+                        },
                         "amended_input": {
                           "additionalProperties": {},
                           "type": [
@@ -33316,6 +33336,10 @@
                         },
                         "subject": {
                           "$ref": "#/components/schemas/DraftSubject"
+                        },
+                        "title": {
+                          "type": "string",
+                          "x-ofrecord-since": "2026-10-21"
                         },
                         "url": {
                           "type": "string"
