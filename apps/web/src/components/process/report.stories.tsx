@@ -53,8 +53,12 @@ export const ButtonFindingMarker: StoryObj = {
     const button = canvas.getByRole("button", { name: "Sentinel a finding to act on." });
     const item = canvas.getByRole("listitem");
     await expect(getComputedStyle(item).display).toBe("flex");
-    const marker = getComputedStyle(item, "::before");
-    await expect(marker.content).not.toBe("none");
+    const mark = item.firstElementChild as HTMLElement;
+    await expect(mark.getBoundingClientRect().width).toBeGreaterThan(0);
+    // The mark is on the button's first line, not above it.
+    await expect(mark.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      button.getBoundingClientRect().top,
+    );
     // Marker and button share the item's one row, so the item is no taller than the button.
     await expect(item.getBoundingClientRect().height).toBe(button.getBoundingClientRect().height);
   },

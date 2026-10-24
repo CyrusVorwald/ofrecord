@@ -47,10 +47,9 @@ export function Findings<F extends { message: string }>({
       {findings.map((f, i) => {
         const action = actionOf?.(f);
         return (
-          <li
-            key={i}
-            className="flex items-baseline gap-2 before:size-1 before:shrink-0 before:translate-y-[-0.2em] before:rounded-full before:bg-current before:content-['']"
-          >
+          <li key={i} className="flex items-baseline gap-2">
+            {/* An empty mark on the first line's baseline, raised to the middle of its letters. */}
+            <span aria-hidden className="mb-1 size-1 shrink-0 rounded-full bg-current" />
             {action ? (
               <button
                 type="button"

@@ -141,7 +141,7 @@ export function DescriptionLine({
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? "process-description-problem" : undefined}
-        className="-mx-1 min-h-0 resize-none border-transparent bg-transparent px-1 py-1 shadow-none [field-sizing:content] hover:border-input focus-visible:border-input dark:bg-transparent"
+        className="-mx-1 min-h-0 resize-none border-transparent bg-transparent px-1 py-1 shadow-none field-sizing-content hover:border-input focus-visible:border-input dark:bg-transparent"
       />
       {problem && (
         <p id="process-description-problem" className="text-destructive">
