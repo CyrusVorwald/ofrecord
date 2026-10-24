@@ -27,7 +27,7 @@ describe.skipIf(!hasDatabase())("unsent words", () => {
     caseId = (await h.submittedPurchase()).id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const list = async (person: "reviewer" | "requester" | "admin") =>

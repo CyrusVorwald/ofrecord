@@ -75,7 +75,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     }
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("filters list-cases by an Attribute of each kind, by id or by slug", async () => {

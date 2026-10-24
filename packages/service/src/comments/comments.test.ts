@@ -19,7 +19,7 @@ describe.skipIf(!hasDatabase())("comments", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("shows a record's comments to whoever reads the record, and leaves an organization's to their authors", async () => {

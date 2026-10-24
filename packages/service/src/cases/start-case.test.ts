@@ -23,7 +23,7 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
     purchase = await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const start = (intake_values: Record<string, unknown>) =>
