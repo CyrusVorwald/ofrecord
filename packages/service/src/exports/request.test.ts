@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
 
 /**
  * Asking for an organization export (runtime audit R2-10): the request recorded a package, its job
@@ -106,5 +106,53 @@ describe.skipIf(!hasDatabase())("asking for an organization export", () => {
       ),
     );
     expect(jobs?.n).toBe(3);
+  });
+  it("holds every case a start commits while the request waits for the project", async () => {
+    // A start that has numbered its case holds the project row; the request waits for it, then
+    // must count the case it committed, or that case is in no package.
+    await h.sql("system", (tx) =>
+      tx.execute(sql`UPDATE exports SET status = 'failed', failure_reason = 'Counted.'
+                      WHERE status IN ('queued', 'building')`),
+    );
+    const columns = await h.sql("admin", async (tx) =>
+      (
+        await rows<{ column_name: string }>(
+          tx,
+          sql`SELECT column_name FROM information_schema.columns
+               WHERE table_name = 'cases' AND is_generated = 'NEVER' ORDER BY ordinal_position`,
+        )
+      ).map((c) => `"${c.column_name}"`),
+    );
+    const locked = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const starting = h.sql("admin", async (tx) => {
+      await tx.execute(
+        sql`UPDATE projects SET next_case_number = next_case_number + 1 WHERE id = ${h.organization.projectId}`,
+      );
+      await tx.execute(
+        sql`INSERT INTO cases (${sql.raw(columns.join(", "))})
+            SELECT ${sql.raw(columns.map((c) => `r.${c}`).join(", "))}
+              FROM (SELECT * FROM cases ORDER BY number LIMIT 1) c,
+                   jsonb_populate_record(NULL::cases, to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'number', 5000)) r`,
+      );
+      locked.resolve();
+      await held.promise;
+    });
+    await locked.promise;
+    const asking = h.run<{ id: string }>("export-organization", "admin", {});
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`, 1);
+    held.resolve();
+    await starting;
+    const asked = await asking;
+    const [all] = await h.sql("admin", (tx) =>
+      rows<{ cases: number; packaged: number }>(
+        tx,
+        sql`SELECT (SELECT count(*)::int FROM cases) AS cases,
+                   (SELECT count(*)::int FROM audit_package_cases n JOIN audit_packages a ON a.id = n.audit_package_id
+                     WHERE a.export_id = ${asked.id})
+                   + (SELECT count(*)::int FROM audit_packages WHERE export_id = ${asked.id} AND case_id IS NOT NULL) AS packaged`,
+      ),
+    );
+    expect(all?.packaged).toBe(all?.cases);
   });
 });
