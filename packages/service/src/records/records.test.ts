@@ -1393,4 +1393,40 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     });
     expect(chosen.title).toBe("Payee 201");
   });
+  it("names an object's records by its first text attribute from the start, saved as the choice", async () => {
+    const object = await h.run<{ id: string; title_attribute_id: string | null }>(
+      "create-object",
+      "admin",
+      {
+        project_id: h.organization.projectId,
+        name: "Depot",
+        plural_name: "Depots",
+        slug: "named-depot",
+      },
+    );
+    expect(object.title_attribute_id).toBeNull();
+    const attribute = (name: string, type: string, extra: Record<string, unknown> = {}) =>
+      h.run<{ id: string }>("create-attribute", "admin", {
+        object_id: object.id,
+        name,
+        slug: name.toLowerCase().replaceAll(" ", "_"),
+        type,
+        ...extra,
+      });
+    const naming = async () =>
+      (
+        await h.run<{ items: { id: string; title_attribute_id: string | null }[] }>(
+          "list-objects",
+          "admin",
+          { project_id: h.organization.projectId },
+        )
+      ).items.find((o) => o.id === object.id)?.title_attribute_id;
+    await attribute("Capacity", "number");
+    await attribute("Aliases", "text", { is_multi_value: true });
+    expect(await naming()).toBeNull();
+    const name = await attribute("Depot name", "text");
+    expect(await naming()).toBe(name.id);
+    await attribute("Code", "text");
+    expect(await naming()).toBe(name.id);
+  });
 });

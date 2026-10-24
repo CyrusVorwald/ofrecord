@@ -25,9 +25,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The current version, read-only: its fields as cards that do not open beside the form as a
- * requester sees it, each under the version, then every version newest first, the current one
- * marked and the facts said there alone; Edit for whoever may save one.
+ * The current version, read-only, on the Fields tab: its fields as cards that do not open beside
+ * the form as a requester sees it, each under the version; Versions is the tab beside it (A25), and
+ * Edit is there for whoever may save one.
  */
 export const Current: Story = {
   play: async ({ canvas }) => {
@@ -35,26 +35,23 @@ export const Current: Story = {
     await expect(canvas.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "Fields",
       "Preview",
-      "Versions",
     ]);
-    await expect(canvas.getAllByText("Published by")).toHaveLength(2);
+    const tabs = within(canvas.getByRole("navigation", { name: "Form" }));
+    await expect(tabs.getByRole("link", { name: "Fields" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "Versions" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/forms/purchase-request/versions",
+    );
     const fields = within(canvas.getByRole("list", { name: "Fields" }));
     await expect(fields.getAllByRole("listitem").map((f) => f.textContent)).toEqual([
-      "Sentinel reason · Text · Required",
-      "Sentinel amount · Currency · Saves to Sentinel amount",
-      "Sentinel category · Choice",
+      "Sentinel reason · Short answer · Required · Only on this form",
+      "Sentinel amount · Money · Saves to Sentinel amount",
+      "Sentinel category · One choice · Only on this form",
     ]);
     await expect(fields.queryByRole("button")).toBeNull();
     const preview = within(canvas.getByRole("region", { name: "Preview" }));
     await expect(preview.getByRole("textbox", { name: "Sentinel reason" })).toBeVisible();
-    const versions = within(canvas.getByRole("list", { name: "Versions" }));
-    const [current] = versions.getAllByRole("listitem");
-    // Each version says what it changed (AU-10).
-    await expect(current).toHaveTextContent(/^Version 2Current.*Sentinel notes added, text\.$/);
-    await expect(versions.getByRole("link", { name: "Version 1" })).toHaveAttribute(
-      "href",
-      "/projects/purchasing/forms/purchase-request/versions/1",
-    );
+    await expect(canvas.queryByRole("list", { name: "Versions" })).toBeNull();
     // Where it is used, each process a link (AU-10).
     await expect(canvas.getByRole("link", { name: "Purchase request" })).toHaveAttribute(
       "href",
@@ -63,6 +60,27 @@ export const Current: Story = {
     await expect(canvas.getByRole("link", { name: "Edit" })).toHaveAttribute(
       "href",
       "/projects/purchasing/forms/purchase-request/edit",
+    );
+  },
+};
+
+/** The Versions tab: every version newest first, the current one marked, each saying what it changed. */
+export const Versions: Story = {
+  args: { tab: "versions" },
+  play: async ({ canvas }) => {
+    const tabs = within(canvas.getByRole("navigation", { name: "Form" }));
+    await expect(tabs.getByRole("link", { name: "Versions" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(canvas.queryByRole("list", { name: "Fields" })).toBeNull();
+    const versions = within(canvas.getByRole("list", { name: "Versions" }));
+    const [current] = versions.getAllByRole("listitem");
+    // Each version says what it changed (AU-10).
+    await expect(current).toHaveTextContent(/^Version 2Current.*Sentinel notes added, text\.$/);
+    await expect(versions.getByRole("link", { name: "Version 1" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/forms/purchase-request/versions/1",
     );
   },
 };
@@ -89,6 +107,7 @@ export const ContinueEditing: Story = {
 
 /** A reader who may not save its versions reads the form with no Edit. */
 export const Reader: Story = {
+  args: { tab: "versions" },
   parameters: { queries: formQueries({ reader: session() }) },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("list", { name: "Versions" })).toBeVisible();

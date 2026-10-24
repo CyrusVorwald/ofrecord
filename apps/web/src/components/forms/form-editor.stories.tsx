@@ -69,6 +69,11 @@ const preview = (canvas: ReturnType<typeof within>) =>
   within(canvas.getByRole("region", { name: "Preview" }));
 const fields = (canvas: ReturnType<typeof within>) =>
   within(canvas.getByRole("list", { name: "Fields" }));
+/** Add field, then the kind of question `kind` from its menu. */
+const addField = async (canvas: ReturnType<typeof within>, kind: string) => {
+  await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: kind }));
+};
 
 /**
  * The current version as it was saved: a card per field with its type, Required, and where it
@@ -82,9 +87,9 @@ export const PurchaseRequest: Story = {
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
     await expect(save(canvas)).toHaveAccessibleDescription("No changes to publish.");
     const [reason, amount, category] = fields(canvas).getAllByRole("button");
-    await expect(reason).toHaveTextContent("Sentinel reason · Text · Required");
-    await expect(amount).toHaveTextContent("Sentinel amount · Currency · Saves to Sentinel amount");
-    await expect(category).toHaveTextContent("Sentinel category · Choice");
+    await expect(reason).toHaveTextContent("Sentinel reason · Short answer · Required");
+    await expect(amount).toHaveTextContent("Sentinel amount · Money · Saves to Sentinel amount");
+    await expect(category).toHaveTextContent("Sentinel category · One choice · Only on this form");
     await expect(preview(canvas).getByRole("textbox", { name: "Sentinel reason" })).toBeVisible();
     await expect(
       preview(canvas).getByRole("combobox", { name: "Sentinel category (optional)" }),
@@ -103,7 +108,7 @@ export const PurchaseRequest: Story = {
 };
 
 /**
- * A form with no version starts with no field and no preview: Add field opens a new card with focus
+ * A form with no version starts with no field and no preview: Add field, then a kind, opens a new card with focus
  * on its label, the preview follows what is typed, and Save makes version 1.
  */
 export const Fresh: Story = {
@@ -113,7 +118,7 @@ export const Fresh: Story = {
     await expect(canvas.getByText("No fields yet.")).toBeVisible();
     await expect(canvas.queryByRole("region", { name: "Preview" })).toBeNull();
     await expect(save(canvas, 1)).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    await addField(canvas, "Short answer");
     const card = within(canvas.getByRole("group", { name: "Unnamed field" }));
     const label = card.getByRole("textbox", { name: "Label" });
     await expect(label).toHaveFocus();
@@ -127,6 +132,44 @@ export const Fresh: Story = {
 };
 
 /**
+ * The keyboard alone adds a paragraph: Enter opens Add field's kinds, an arrow reaches Paragraph,
+ * Enter adds it with focus on its label, and the preview asks it as a paragraph.
+ */
+export const AddByKeys: Story = {
+  play: async ({ canvas }) => {
+    canvas.getByRole("button", { name: "Add field" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("menuitem", { name: "Short answer" })).toHaveFocus(),
+    );
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(screen.getByRole("menuitem", { name: "Paragraph" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const card = within(await canvas.findByRole("group", { name: "Unnamed field" }));
+    await waitFor(() => expect(card.getByRole("textbox", { name: "Label" })).toHaveFocus());
+    await expect(card.getByRole("combobox", { name: "Type" })).toHaveDisplayValue("Paragraph");
+    await userEvent.keyboard("Details");
+    const asked = preview(canvas).getByRole("textbox", { name: "Details (optional)" });
+    await expect(asked.tagName).toBe("TEXTAREA");
+  },
+};
+
+/** Required is one press beside a closed card, which then says so, as the preview does. */
+export const RequiredBesideTheCard: Story = {
+  play: async ({ canvas }) => {
+    const required = canvas.getByRole("checkbox", { name: "Required for Sentinel amount" });
+    await expect(required).not.toBeChecked();
+    await userEvent.click(required);
+    await expect(required).toBeChecked();
+    await expect(fields(canvas).getByRole("button", { name: /Sentinel amount/ })).toHaveTextContent(
+      "Sentinel amount · Money · Required · Saves to Sentinel amount",
+    );
+    await expect(preview(canvas).getByRole("textbox", { name: "Sentinel amount" })).toBeVisible();
+    await expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+/**
  * A saved field's card opens in place with focus on its label: its type fixed and read-only,
  * Required, Description, its currency, and Saves to; Escape closes it, focus back on its card.
  */
@@ -136,7 +179,7 @@ export const OpenCard: Story = {
     const card = within(canvas.getByRole("group", { name: "Sentinel amount" }));
     await expect(card.getByRole("textbox", { name: "Label" })).toHaveFocus();
     await expect(card.getByRole("textbox", { name: "Type" })).toHaveAttribute("readonly");
-    await expect(card.getByRole("textbox", { name: "Type" })).toHaveValue("Currency");
+    await expect(card.getByRole("textbox", { name: "Type" })).toHaveValue("Money");
     await expect(card.getByRole("textbox", { name: "Currency" })).toHaveValue("USD");
     await expect(card.getByRole("combobox", { name: "Saves to" })).toHaveValue("amount");
     await expect(card.getByRole("checkbox", { name: "Required" })).not.toBeChecked();
@@ -146,15 +189,15 @@ export const OpenCard: Story = {
 };
 
 /**
- * A new field's type is chosen in its card; a choice's options are typed there and drawn in the
+ * A new field's kind is chosen first, from Add field's menu; a choice's options are typed there and drawn in the
  * preview, and it saves to no choice whose options do not hold its own.
  */
 export const ChoiceWithOptions: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    await addField(canvas, "One choice");
     await userEvent.keyboard("Urgency");
     const card = within(canvas.getByRole("group", { name: "Urgency" }));
-    await userEvent.selectOptions(card.getByRole("combobox", { name: "Type" }), "select");
+    await expect(card.getByRole("combobox", { name: "Type" })).toHaveDisplayValue("One choice");
     await userEvent.click(card.getByRole("button", { name: "Add option" }));
     await expect(card.getByRole("textbox", { name: "Option 1" })).toHaveFocus();
     await userEvent.keyboard("Today{Enter}This week");
@@ -203,13 +246,13 @@ export const SavesTo: Story = {
     await userEvent.click(fields(canvas).getByRole("button", { name: /Sentinel amount/ }));
     const amount = within(canvas.getByRole("group", { name: "Sentinel amount" }));
     await expect(amount.getByRole("combobox", { name: "Saves to" })).toHaveValue("amount");
-    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    await addField(canvas, "Short answer");
     const added = within(canvas.getByRole("group", { name: "Unnamed field" }));
     await expect(
       within(added.getByRole("combobox", { name: "Saves to" }))
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Nowhere"]);
+    ).toEqual(["Only on this form"]);
   },
 };
 
@@ -228,16 +271,14 @@ export const RecordField: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    await addField(canvas, "Record");
     await userEvent.keyboard("Payee");
     const card = within(canvas.getByRole("group", { name: "Payee" }));
-    await userEvent.selectOptions(card.getByRole("combobox", { name: "Type" }), "record_reference");
     await expect(card.getByRole("combobox", { name: "Type" })).toHaveDisplayValue("Record");
     await userEvent.selectOptions(card.getByRole("combobox", { name: "Saves to" }), "payee");
     await userEvent.click(preview(canvas).getByRole("combobox", { name: "Payee (optional)" }));
-    await expect(
-      await within(document.body).findByRole("option", { name: "Sentinel Globex" }),
-    ).toBeVisible();
+    const globex = await within(document.body).findByRole("option", { name: "Sentinel Globex" });
+    await waitFor(() => expect(globex).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
   },

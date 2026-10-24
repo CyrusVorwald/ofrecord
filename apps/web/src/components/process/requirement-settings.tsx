@@ -2,7 +2,7 @@ import type { ImpactPolicy, Requirement } from "@ofrecord/schemas";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { fieldId } from "@/components/card-stack";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
@@ -50,9 +50,11 @@ export function Setting({
   const [open, setOpen] = useState(opened);
   // Opened when a problem or a finding arrives in it, so the field it names is in view; never
   // closed but by the reader.
-  useEffect(() => {
+  const [was, setWas] = useState(opened);
+  if (opened !== was) {
+    setWas(opened);
     if (opened) setOpen(true);
-  }, [opened]);
+  }
   return (
     <Collapsible
       open={open}
@@ -61,8 +63,8 @@ export function Setting({
     >
       <DisclosureTrigger>
         <span id={id} className="text-left text-sm">
-          <span className="font-medium text-foreground">{title}</span>
-          <span className="text-muted-foreground"> · {summary}</span>
+          <span className="font-medium text-foreground">{title}</span>{" "}
+          <span className="text-muted-foreground">· {summary}</span>
         </span>
       </DisclosureTrigger>
       <CollapsibleContent className="grid gap-4 md:grid-cols-2">{children}</CollapsibleContent>
