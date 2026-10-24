@@ -108,6 +108,42 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(running?.locked_by).toBe("w");
   });
 
+  // Runtime audit R1-1: a merge into a job not yet claimed must hold it until the writer commits,
+  // or a worker claims it, reads the world without the write, and nothing is left to read it.
+  it("holds a waiting job a write merged into until the write commits, so its run reads the write", async () => {
+    const key = "merge-race";
+    const kind = "test-merge-race";
+    const marker = "test-merge-marker";
+    const first = await h.sql("admin", (tx) =>
+      enqueue(tx, scope(), { kind, payload: {}, key, keyMode: "waiting" }),
+    );
+    const merged = Promise.withResolvers<string | null>();
+    const gate = Promise.withResolvers<void>();
+    const writer = withSession(h.db, h.caller("admin").session, async (tx) => {
+      merged.resolve(await enqueue(tx, scope(), { kind, payload: {}, key, keyMode: "waiting" }));
+      await tx.execute(sql`INSERT INTO jobs (id, organization_id, kind, payload, created_by_actor_id)
+                           VALUES (${uuidv7()}, ${h.organization.organizationId}, ${marker}, '{}', ${h.people.admin.id})`);
+      await gate.promise;
+    });
+    try {
+      expect(await merged.promise).toBeNull();
+      // While the write is open the merged job is passed by, not claimed without the write.
+      const during = await withSession(h.db, workerSession, (tx) =>
+        claim(tx, { workerId: "w", now: h.clock.now(), limit: 5, kinds: [kind] }),
+      );
+      expect(during).toEqual([]);
+    } finally {
+      gate.resolve();
+      await writer;
+    }
+    const after = await withSession(h.db, workerSession, async (tx) => ({
+      claimed: await claim(tx, { workerId: "w", now: h.clock.now(), limit: 5, kinds: [kind] }),
+      seen: await rows(tx, sql`SELECT id FROM jobs WHERE kind = ${marker}`),
+    }));
+    expect(after.claimed.map((j) => j.id)).toEqual([first]);
+    expect(after.seen).toHaveLength(1);
+  });
+
   it("claims due work by priority first, then by time", async () => {
     const earlier = new Date(h.clock.now().getTime() - 60_000);
     const background = await h.sql("admin", (tx) =>
