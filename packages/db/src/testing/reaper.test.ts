@@ -4,10 +4,10 @@ import { afterAll, afterEach, describe, expect, inject, it, vi } from "vitest";
 import { databaseUrl } from "./connect.ts";
 import {
   createReaper,
-  MIGRATED,
   type Reaper,
   RUN_LOCK,
   SWEEP_LOCK,
+  TEMPLATE_FORMAT,
   TEMPLATE_LOCK,
   USED_AT,
 } from "./reaper.ts";
@@ -46,7 +46,7 @@ describe.skipIf(!databaseUrl())("the test database reaper", () => {
     await sql(`CREATE DATABASE ${name} TEMPLATE template0`);
     if (how === "closed") await sql(`ALTER DATABASE ${name} ALLOW_CONNECTIONS false`);
     if (how === "template") {
-      await sql(`COMMENT ON DATABASE ${name} IS '${MIGRATED}'`);
+      await sql(`COMMENT ON DATABASE ${name} IS '${TEMPLATE_FORMAT}'`);
       await sql(`ALTER DATABASE ${name} SET ${USED_AT} = '${usedAt}'`);
     }
     return name;
@@ -90,7 +90,7 @@ describe.skipIf(!databaseUrl())("the test database reaper", () => {
       await sql(
         /_[0-9a-f]{16}$/.test(name)
           ? `ALTER DATABASE ${name} ALLOW_CONNECTIONS false`
-          : `COMMENT ON DATABASE ${name} IS '${MIGRATED}'`,
+          : `COMMENT ON DATABASE ${name} IS '${TEMPLATE_FORMAT}'`,
       );
     }
     await admin?.end();
@@ -195,6 +195,21 @@ describe.skipIf(!databaseUrl())("the test database reaper", () => {
         await sql(`SELECT pg_advisory_unlock_shared(${TEMPLATE_LOCK}, hashtext($1))`, [held]);
         await sql(`SELECT pg_advisory_unlock(${RUN_LOCK}, hashtext($1))`, [left.slice(0, -8)]);
       }
+    },
+  );
+  it(
+    "never sweeps a template of another format, or a clone of it no session is on",
+    slow,
+    async () => {
+      // A run on code from before the run locks marks its template so and takes no lock.
+      const other = await database(template(), "open");
+      await sql(`COMMENT ON DATABASE ${other} IS 'migrated'`);
+      const live = await clone(`${other}_${hex()}`, "open");
+      const dropped = drops();
+      await sweepNow(reaperFor(template(), hex()));
+      expect(dropped()).not.toContain(dropOf(live));
+      expect(dropped()).not.toContain(dropOf(other));
+      expect(await existing([other, live])).toEqual([other, live].sort());
     },
   );
 });

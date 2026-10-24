@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { TestProject } from "vitest/node";
 import { migrate } from "../migrate.ts";
-import { createReaper, MIGRATED, USED_AT } from "./reaper.ts";
+import { createReaper, TEMPLATE_FORMAT, USED_AT } from "./reaper.ts";
 
 /**
  * Vitest global setup. `DATABASE_URL` must point at a disposable cluster: the owner role persists
@@ -34,6 +34,8 @@ function templateName(): string {
     .sort();
   for (const file of files) hash.update(file).update(readFileSync(join(migrations, file)));
   hash.update(readFileSync(resolve(import.meta.dirname, "../migrate.ts")));
+  // A template of another format, made by code that takes other locks, is never this one.
+  hash.update(TEMPLATE_FORMAT);
   return `ofrecord_test_${hash.digest("hex").slice(0, 8)}`;
 }
 
@@ -86,12 +88,12 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
         "SELECT shobj_description(oid, 'pg_database') AS note FROM pg_database WHERE datname = $1",
         [databaseName],
       );
-      if (found.rows[0]?.note !== MIGRATED) {
+      if (found.rows[0]?.note !== TEMPLATE_FORMAT) {
         // A template a run left half made is made again.
         await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
         await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
         await migrate(ownerUrlOf(databaseUrl, databaseName).href);
-        await admin.query(`COMMENT ON DATABASE ${databaseName} IS '${MIGRATED}'`);
+        await admin.query(`COMMENT ON DATABASE ${databaseName} IS '${TEMPLATE_FORMAT}'`);
       }
       await admin.query(`ALTER DATABASE ${databaseName} SET ${USED_AT} = '${databaseNow}'`);
     } finally {
