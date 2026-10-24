@@ -222,6 +222,13 @@ interface SeededDocument {
   versionIds: string[];
 }
 
+/**
+ * A job's last error that says the database turned the attempt away, not that the job failed: the
+ * service's own `busyDatabase` sentence and the pool's and server's refusals under load.
+ */
+const BUSY_DATABASE =
+  "OfRecord is busy|too many clients|remaining connection slots|timeout exceeded when trying to connect|connection terminated due to connection timeout|canceling statement due to (lock|statement) timeout|terminating connection";
+
 /** The shape every command answers with. */
 export type StartedCase = z.infer<typeof CommandResult>;
 
@@ -681,10 +688,28 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   };
   const drain: Harness["drain"] = async (other = worker) => {
     let ran = 0;
-    for (let i = 0; i < 20; i++) {
-      const n = await other.runOnce();
-      ran += n;
-      if (n === 0) break;
+    const rounds = 4;
+    for (let round = 0; round < rounds; round++) {
+      for (let i = 0; i < 20; i++) {
+        const n = await other.runOnce();
+        ran += n;
+        if (n === 0) break;
+      }
+      // An attempt the loaded database turned away is retried after a backoff the frozen clock never
+      // reaches, so the test would see no runs or no email and not why: make it due again at once.
+      // A job that failed for its own reason keeps its backoff, which some tests read. A Drizzle-wrapped
+      // failure stores only "Failed query: …" and is not recognised; the last round makes nothing due it
+      // would not run.
+      if (round === rounds - 1) break;
+      const due = await withSession(db, { worker: true }, (tx) =>
+        tx.execute(
+          sql`UPDATE jobs SET run_at = ${clock.now()}
+               WHERE completed_at IS NULL AND locked_at IS NULL AND run_at > ${clock.now()}
+                 AND last_error ~* ${BUSY_DATABASE}
+              RETURNING id`,
+        ),
+      );
+      if (due.rows.length === 0) break;
     }
     return ran;
   };
