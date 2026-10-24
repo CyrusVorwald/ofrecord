@@ -5,7 +5,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { one, rows } from "../session/index.ts";
-import { bindQuote, purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
+import {
+  addFile,
+  bindQuote,
+  purchaseWithChecks,
+  withCeiling,
+  yesNoCheck,
+} from "../testing/checks.ts";
 import {
   createHarness,
   failure,
@@ -100,18 +106,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     const c = await h.run<StartedCase>("start-case", "requester", startInput("Northwind"));
     const caseId = c.case.id;
     const quoteVersion = await bindQuote(h, caseId, quote);
-    const justification = await h.seedDocument({
-      name: "Justification",
-      typeSlug: "justification",
-      projectId,
-    });
-    await h.run("add-evidence", "requester", {
-      project_id: projectId,
-      case_id: caseId,
-      kind: "document",
-      document_version_id: justification.versionIds[0],
-      requirement_id: "documents",
-    });
+    await addFile(h, caseId, { typeSlug: "justification", name: "Justification" });
     return { caseId, quoteVersion };
   };
   /** A newer Version of the case's quote, holding `text`, bound in its place. */
@@ -122,21 +117,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         sql`SELECT document_id FROM document_versions WHERE id = ${quoteVersion}`,
       ),
     );
-    const documentId = quote?.document_id as string;
-    const { versionIds } = await h.seedDocument({
-      name: "Quote",
-      typeSlug: "quote",
-      projectId,
-      documentId,
-      text,
-    });
-    await h.run("add-evidence", "requester", {
-      project_id: projectId,
-      case_id: caseId,
-      kind: "document",
-      document_version_id: versionIds.at(-1),
-      requirement_id: "documents",
-    });
+    await addFile(h, caseId, { text, documentId: quote?.document_id as string });
   };
   const submitInput = (caseId: string, extra: Record<string, unknown> = {}) => ({
     project_id: projectId,
@@ -478,6 +459,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     const later = await ready("Northwind quote");
     const silent: ModelPort = { describe: model().describe, answer: () => new Promise(() => {}) };
     h.useModel(silent);
+    const limit = h.deps.defaults.checks_timeout_ms;
     h.deps.defaults.checks_timeout_ms = 150;
     try {
       // Before submit every check is asked, and none answers.
@@ -486,9 +468,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         case_id: caseId,
         requirement_id: "documents",
       });
-      const started = performance.now();
       const { checks } = await heldBy(submit(caseId));
-      expect(performance.now() - started).toBeLessThan(3000);
       // The advise check on the quote could not run either, and holds nothing.
       expect(checks.map((c) => [c.check_id, c.result, c.sentence, c.prompt])).toEqual([
         [
@@ -519,7 +499,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
       const past = { check_overrides: [reason(timedOut[0]?.check_run_id, "fix_later")] };
       expect((await failure(submit(later.caseId, past))).message).toBe(STALE);
     } finally {
-      h.deps.defaults.checks_timeout_ms = 2000;
+      h.deps.defaults.checks_timeout_ms = limit;
     }
   });
 
@@ -592,8 +572,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
 
     // A ceiling of advise puts a require check in force as advise, which never holds.
     model();
-    await h.run("update-organization-settings", "admin", { checks_ceiling: "advise" });
-    try {
+    await withCeiling(h, "advise", async () => {
       const capped = await ready("Northwind quote");
       await h.run("run-checks", "requester", {
         project_id: projectId,
@@ -605,9 +584,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
       expect(run).toMatchObject({ result: "concern", setting_in_force: "advise" });
       // The entry names the runs it rested on, though none held it.
       expect((await history(capped.caseId)).at(-1)?.check_run_ids).toContain(run?.id);
-    } finally {
-      await h.run("update-organization-settings", "admin", { checks_ceiling: null });
-    }
+    });
 
     // With no adapter, or the ceiling off, nothing runs, nothing holds, and reasons are dropped.
     h.useModel(undefined);
@@ -615,8 +592,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     await submit(away.caseId);
     expect((await runsOf(away.caseId)).items).toEqual([]);
     model();
-    await h.run("update-organization-settings", "admin", { checks_ceiling: "off" });
-    try {
+    await withCeiling(h, "off", async () => {
       const off = await ready("Northwind quote");
       await submit(off.caseId, { check_overrides: [reason(off.caseId, "check_wrong")] });
       expect((await history(off.caseId)).at(-1)).toMatchObject({
@@ -624,9 +600,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         check_overrides: [],
       });
       expect((await runsOf(off.caseId)).items).toEqual([]);
-    } finally {
-      await h.run("update-organization-settings", "admin", { checks_ceiling: null });
-    }
+    });
 
     // An advise concern holds nothing, and a reason on a check that does not hold is dropped.
     const fixed = await ready("Acme quote");

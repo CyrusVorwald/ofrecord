@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { one } from "../session/index.ts";
-import { purchaseWithChecks, sampledText, terms, yesNoCheck } from "../testing/checks.ts";
+import { addFile, purchaseWithChecks, sampledText, terms, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
   failure,
@@ -72,20 +72,8 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
   /** A case `by` started with `text` on its quote and a justification, its quote checked. */
   const ready = async (text: string, by: Person = "requester") => {
     const caseId = (await h.startPurchase({ amount: "100", by })).case.id;
-    const files = [
-      { name: "Quote", typeSlug: "quote", text },
-      { name: "Justification", typeSlug: "justification" },
-    ];
-    for (const file of files) {
-      const { versionIds } = await h.seedDocument({ ...file, projectId, by });
-      await h.run("add-evidence", by, {
-        project_id: projectId,
-        case_id: caseId,
-        kind: "document",
-        document_version_id: versionIds[0],
-        requirement_id: "documents",
-      });
-    }
+    await addFile(h, caseId, { text, by, projectId });
+    await addFile(h, caseId, { typeSlug: "justification", name: "Justification", by, projectId });
     await h.drain();
     return caseId;
   };

@@ -1,11 +1,12 @@
 import { canonical } from "@ofrecord/engine";
 import { scriptedModel } from "@ofrecord/ports/testing";
-import type { Check, ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import type { Check, ChecksCeiling, ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { provingChecks } from "../checks/accuracy.ts";
 import { selected } from "../checks/sample.ts";
 import { sha256Hex } from "../hash.ts";
+import type { CallerContext } from "../registry/definition.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
-import type { Harness, PurchaseRequest } from "./harness.ts";
+import type { Harness, Person, PurchaseRequest } from "./harness.ts";
 
 /** A yes or no Check that advises, reading `reads`, with `patch` over it. */
 export const yesNoCheck = (
@@ -86,24 +87,75 @@ export async function purchaseWithChecks(
   return { ...installed, processVersionId: saved.id };
 }
 
-/** A quote holding `text`, added by the requester toward Quote and justification; its Version. */
-export async function bindQuote(h: Harness, caseId: string, text: string): Promise<string> {
-  const projectId = h.organization.projectId;
-  const { versionIds } = await h.seedDocument({
-    name: "Quote",
-    typeSlug: "quote",
-    projectId,
+/**
+ * A document holding `text`, new or a Version of `documentId`, seeded and added by `by` toward
+ * `requirementId` on the case, as the Check tests set up a file (service T1-k4). Answers the
+ * document and the Version added.
+ */
+export async function addFile(
+  h: Harness,
+  caseId: string,
+  {
     text,
+    requirementId = "documents",
+    typeSlug = "quote",
+    name = typeSlug === "quote" ? "Quote" : typeSlug,
+    by = "requester",
+    documentId,
+    projectId = h.organization.projectId,
+    extra,
+  }: {
+    text?: string;
+    projectId?: string;
+    requirementId?: string;
+    typeSlug?: string;
+    name?: string;
+    by?: Person;
+    documentId?: string;
+    /** How the file is added, as the emailed page adds one (`{ channel: "email" }`). */
+    extra?: Partial<CallerContext>;
+  } = {},
+): Promise<{ documentId: string; versionId: string }> {
+  const seeded = await h.seedDocument({
+    name,
+    typeSlug,
+    projectId,
+    by,
+    ...(text === undefined ? {} : { text }),
+    ...(documentId ? { documentId } : {}),
   });
-  const versionId = versionIds[0] as string;
-  await h.run("add-evidence", "requester", {
-    project_id: projectId,
-    case_id: caseId,
-    kind: "document",
-    document_version_id: versionId,
-    requirement_id: "documents",
-  });
-  return versionId;
+  const versionId = seeded.versionIds.at(-1) as string;
+  await h.run(
+    "add-evidence",
+    by,
+    {
+      project_id: projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: versionId,
+      requirement_id: requirementId,
+    },
+    extra,
+  );
+  return { documentId: seeded.documentId, versionId };
+}
+
+/** A quote holding `text`, added by the requester toward Quote and justification; its Version. */
+export const bindQuote = async (h: Harness, caseId: string, text: string): Promise<string> =>
+  (await addFile(h, caseId, { text })).versionId;
+
+/** Runs `fn` under the Organization's checks ceiling `ceiling`, then puts the ceiling back to none. */
+export async function withCeiling<T>(
+  h: Harness,
+  ceiling: ChecksCeiling,
+  fn: () => Promise<T>,
+): Promise<T> {
+  await h.run("update-organization-settings", "admin", { checks_ceiling: ceiling });
+  try {
+    return await fn();
+  } finally {
+    await h.run("update-organization-settings", "admin", { checks_ceiling: null });
+  }
 }
 
 /** A Check of the quote choosing yes or no, as an adapter without yes or no can answer it. */

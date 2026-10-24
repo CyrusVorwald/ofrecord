@@ -13,11 +13,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scopeOf } from "../scope.ts";
 import { one, rows, withSession } from "../session/index.ts";
 import {
+  addFile,
   answersOnTerms,
   docsSigned,
   purchaseWithChecks,
   sampledText,
   terms,
+  withCeiling,
 } from "../testing/checks.ts";
 import { createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
 import { decideChecks } from "./decide.ts";
@@ -43,24 +45,18 @@ function reader(h: () => Harness, projectId: () => string, checkActorId: () => s
         typeSlug = "quote",
         documentId,
       }: { by?: Person; typeSlug?: string; documentId?: string } = {},
-    ) => {
-      const seeded = await h().seedDocument({
-        name: typeSlug,
-        typeSlug,
-        projectId: projectId(),
-        text,
-        by,
-        ...(documentId ? { documentId } : {}),
-      });
-      await h().run("add-evidence", by, {
-        project_id: projectId(),
-        case_id: caseId,
-        kind: "document",
-        document_version_id: seeded.versionIds[0],
-        requirement_id: requirementId,
-      });
-      return seeded.documentId;
-    },
+    ) =>
+      (
+        await addFile(h(), caseId, {
+          text,
+          requirementId,
+          typeSlug,
+          name: typeSlug,
+          by,
+          projectId: projectId(),
+          ...(documentId ? { documentId } : {}),
+        })
+      ).documentId,
     checkDecisions: (caseId: string, requirementId = "terms") =>
       admin<{ id: string; rationale: string; check_run_ids: string[]; authority: string }>(
         sql`SELECT d.id, d.rationale, d.check_run_ids, d.authority FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
@@ -390,17 +386,14 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
 
   it("decides nothing while the ceiling holds checks below decide", async () => {
     model();
-    await h.run("update-organization-settings", "admin", { checks_ceiling: "require" });
-    try {
+    await withCeiling(h, "require", async () => {
       const { caseId } = await checked();
       expect(await checkDecisions(caseId)).toEqual([]);
       const jobs = await admin(
         sql`SELECT id FROM jobs WHERE kind = 'decide-checks' AND payload->>'case_id' = ${caseId}`,
       );
       expect(jobs).toEqual([]);
-    } finally {
-      await h.run("update-organization-settings", "admin", { checks_ceiling: null });
-    }
+    });
   });
 
   it("reads through its grant only the cases a decide run joined", async () => {

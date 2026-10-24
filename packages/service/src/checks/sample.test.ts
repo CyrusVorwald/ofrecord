@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import {
+  addFile,
   answersOnTerms,
   hashOf,
   provingAt,
@@ -18,6 +19,7 @@ import {
   type RunAt,
   sampledText,
   terms,
+  withCeiling,
 } from "../testing/checks.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { provingChecks } from "./accuracy.ts";
@@ -50,24 +52,16 @@ describe.skipIf(!hasDatabase())("sampling", () => {
   let projectId: string;
   const admin = <T>(query: ReturnType<typeof sql>) => h.sql("admin", (tx) => rows<T>(tx, query));
   /** A quote holding `text`, new or a Version of `documentId`, added toward Terms acknowledged. */
-  const bindTerms = async (caseId: string, text: string, documentId?: string) => {
-    const seeded = await h.seedDocument({
-      name: "Quote",
-      typeSlug: "quote",
-      projectId,
-      text,
-      by: "admin",
-      ...(documentId ? { documentId } : {}),
-    });
-    await h.run("add-evidence", "admin", {
-      project_id: projectId,
-      case_id: caseId,
-      kind: "document",
-      document_version_id: seeded.versionIds[0],
-      requirement_id: "terms",
-    });
-    return seeded.documentId;
-  };
+  const bindTerms = async (caseId: string, text: string, documentId?: string) =>
+    (
+      await addFile(h, caseId, {
+        text,
+        requirementId: "terms",
+        by: "admin",
+        projectId,
+        ...(documentId ? { documentId } : {}),
+      })
+    ).documentId;
   /** A case whose quote, in the sample or out of it, was added toward Terms acknowledged and checked. */
   const checked = async (sampled: boolean) => {
     const caseId = (await h.startPurchase({ amount: "100" })).case.id;
@@ -155,14 +149,15 @@ describe.skipIf(!hasDatabase())("sampling", () => {
 
   it("A12: shows a sampled run, and an older twin, without its result in every read until the person decides", async () => {
     // An older run of the same Check over the same quote, asked while the ceiling held it at require.
-    await h.run("update-organization-settings", "admin", { checks_ceiling: "require" });
-    const { caseId } = await checked(true);
-    await h.run("run-checks", "admin", {
-      project_id: projectId,
-      case_id: caseId,
-      requirement_id: "terms",
+    const { caseId } = await withCeiling(h, "require", async () => {
+      const older = await checked(true);
+      await h.run("run-checks", "admin", {
+        project_id: projectId,
+        case_id: older.caseId,
+        requirement_id: "terms",
+      });
+      return older;
     });
-    await h.run("update-organization-settings", "admin", { checks_ceiling: null });
     await h.inContext("admin", (ctx) =>
       decideChecks.enqueue(ctx.tx, scopeOf(ctx), {
         project_id: projectId,
@@ -301,19 +296,11 @@ describe.skipIf(!hasDatabase())("proving", () => {
   /** A case whose quote, added toward Terms acknowledged, holds `text` chosen by `pick`. */
   const checked = async (pick: (caseId: string) => string) => {
     const caseId = (await h.startPurchase({ amount: "100" })).case.id;
-    const seeded = await h.seedDocument({
-      name: "Quote",
-      typeSlug: "quote",
-      projectId,
+    await addFile(h, caseId, {
       text: pick(caseId),
+      requirementId: "terms",
       by: "admin",
-    });
-    await h.run("add-evidence", "admin", {
-      project_id: projectId,
-      case_id: caseId,
-      kind: "document",
-      document_version_id: seeded.versionIds[0],
-      requirement_id: "terms",
+      projectId,
     });
     await h.drain();
     return caseId;
