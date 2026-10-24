@@ -29,6 +29,7 @@ jobs:
   checks:
     env:
       DATABASE_URL: postgres://ofrecord:ofrecord@localhost:5432/ofrecord
+      TEST_DATABASE_URL: postgres://ofrecord:ofrecord@127.0.0.1:5433/postgres
       OIDC_CLIENT_ID: ofrecord-web
     steps:
       - uses: actions/checkout@v7
@@ -122,6 +123,13 @@ describe("planWorkflow", () => {
     assert.equal(
       byLabel(steps, "pnpm --filter @ofrecord/web exec playwright test").env.DATABASE_URL,
       databases.e2e,
+    );
+  });
+
+  it("keeps the workflow's test cluster, which every worktree shares, under a slot", () => {
+    assert.equal(
+      steps[2]?.env.TEST_DATABASE_URL,
+      "postgres://ofrecord:ofrecord@127.0.0.1:5433/postgres",
     );
   });
 

@@ -24,18 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     # Twenty-one and twenty-six minutes measured on ubuntu-latest with nothing cached.
     timeout-minutes: 40
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ofrecord
-          POSTGRES_PASSWORD: ofrecord
-          POSTGRES_DB: ofrecord
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     env:
-      DATABASE_URL: postgres://ofrecord:ofrecord@localhost:5432/ofrecord
+      # The suites' own Postgres, postgres-test from compose.yaml, as on a laptop and under ci:local.
+      TEST_DATABASE_URL: postgres://ofrecord:ofrecord@127.0.0.1:5433/postgres
       # The dev adapter set runs against real Keycloak and Mailpit (ADR 0006).
       OIDC_ISSUER: http://localhost:8080/realms/ofrecord
       OIDC_CLIENT_ID: ofrecord-web
@@ -44,8 +35,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Keycloak needs a command the service-container syntax cannot give it, so both come from compose.
-      - run: docker compose up -d --wait keycloak mailpit
+      # The test Postgres, Keycloak, and Mailpit come from compose.yaml, so one definition of each,
+      # settings included, serves a laptop, ci:local, and CI.
+      - run: docker compose up -d --wait keycloak mailpit postgres-test
       - uses: $/.github/actions/setup
       # Turbo's own cache folder, kept within the repository's 10 GB by turbo.json's cacheMaxSize.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -84,7 +76,7 @@ jobs:
       - run: pnpm api:compat
       - run: pnpm tree:report
       - if: failure()
-        run: docker compose logs keycloak mailpit
+        run: docker compose logs keycloak mailpit postgres-test
 
   # The browser tests run on main and by hand, not on every pull request: they are the longest job,
   # a pull request's `checks` already runs every unit, story, service, and API test, and a
@@ -95,18 +87,10 @@ jobs:
     # Fourteen and nineteen minutes measured, most of them the browser tests on one worker.
     timeout-minutes: 30
     needs: checks
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ofrecord
-          POSTGRES_PASSWORD: ofrecord
-          POSTGRES_DB: ofrecord
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     env:
-      DATABASE_URL: postgres://ofrecord:ofrecord@localhost:5432/ofrecord
+      # A runner has one throwaway cluster, so the app's database is on postgres-test too; ci:local
+      # points this at the slot's own <db>_e2e on the dev cluster.
+      DATABASE_URL: postgres://ofrecord:ofrecord@127.0.0.1:5433/ofrecord
       OIDC_ISSUER: http://localhost:8080/realms/ofrecord
       OIDC_CLIENT_ID: ofrecord-web
       MAILPIT_URL: http://localhost:8025
@@ -114,7 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker compose up -d --wait keycloak mailpit
+      - run: docker compose up -d --wait keycloak mailpit postgres-test
       - uses: $/.github/actions/setup
       # Chromium runs the browser tests; the production process renders Audit package PDFs in the headless shell.
       - uses: $/.github/actions/chromium-shell
@@ -125,7 +109,7 @@ jobs:
       # Playwright starts the production process, the API serving the built web app, and stops it.
       - run: pnpm --filter @ofrecord/web exec playwright test
       - if: failure()
-        run: docker compose logs keycloak mailpit
+        run: docker compose logs keycloak mailpit postgres-test
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
