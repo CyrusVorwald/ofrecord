@@ -121,7 +121,7 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     projectId = h.organization.projectId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const inCase = {
@@ -438,7 +438,7 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
     caseId = (await h.submittedPurchase()).id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("never subscribes, says a tenant's policy blocks transcripts plainly, and gives up a day after the end", async () => {
@@ -561,7 +561,7 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
     );
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const connect = async (person: Person) => {

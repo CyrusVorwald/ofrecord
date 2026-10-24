@@ -46,7 +46,7 @@ describe.skipIf(!hasDatabase())("checks when the model is away", () => {
       });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const silent: ModelPort = {

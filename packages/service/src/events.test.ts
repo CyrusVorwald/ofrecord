@@ -48,7 +48,7 @@ describe.skipIf(!hasDatabase())("events carry their Project", () => {
     projectId = h.organization.projectId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const HOUR = 3_600_000;
@@ -303,7 +303,7 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("reads an event committed after one with a higher id after it, whatever the ids say", async () => {
@@ -371,7 +371,7 @@ describe.skipIf(!hasDatabase())("the events lock", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("lets an event name a Case whose command waits for the lock, with no deadlock", async () => {

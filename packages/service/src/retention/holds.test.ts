@@ -64,7 +64,7 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
     projectId = h.organization.projectId;
     caseId = (await h.submittedPurchase()).id;
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
   const place = (input: Record<string, unknown>, person: Person = "admin") =>
     h.run<Hold>("place-legal-hold", person, {
       name: "Ferncliff claim",

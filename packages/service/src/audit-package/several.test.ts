@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     await h.drain();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("packages two cases by id, read in id order, under a combined cover and index, with no raw id in its text", async () => {

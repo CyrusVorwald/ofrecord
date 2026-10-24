@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabase())("fallback approver", () => {
     await h.noticesAtOnce("admin");
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("asks the fallback, says why, and lets them decide", async () => {

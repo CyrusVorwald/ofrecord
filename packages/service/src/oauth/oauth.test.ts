@@ -145,7 +145,7 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
     clientId = r.client.clientId;
     await h.run("allow-oauth-client", "admin", { client_id: clientId });
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const session = () => h.caller("approver").session;
   const code = async () => {

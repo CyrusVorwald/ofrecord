@@ -37,7 +37,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const scope = () => ({

@@ -30,7 +30,7 @@ describe.skipIf(!hasDatabase())("archiving an attribute a current version uses",
     template = current_version.definition;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const processIds = () => ({ project_id: purchase.projectId, process_id: purchase.processId });

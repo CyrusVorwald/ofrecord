@@ -30,7 +30,7 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
     await h.noticesAtOnce();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const at = (

@@ -98,7 +98,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
     end = h.clock.now();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("times decisions with slice M's spans, as process health does, by requirement with the median and the 90th", async () => {

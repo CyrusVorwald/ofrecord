@@ -70,7 +70,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("creates, versions, lists, and answers a form", async () => {

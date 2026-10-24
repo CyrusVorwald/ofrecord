@@ -90,7 +90,7 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("decide with a condition: refused without its text, confirmed, recorded, and the owner asked", async () => {

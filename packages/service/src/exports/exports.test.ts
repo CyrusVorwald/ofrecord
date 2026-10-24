@@ -88,7 +88,7 @@ describe.skipIf(!hasDatabase())("organization export", () => {
     await h.drain();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("records the request, makes each project's packages, waits for them, and assembles one ZIP", async () => {

@@ -23,7 +23,7 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
     s = await auditScenario(h);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const history = (asOf?: Date) =>

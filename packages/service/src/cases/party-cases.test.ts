@@ -40,7 +40,7 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   async function party(name: string) {

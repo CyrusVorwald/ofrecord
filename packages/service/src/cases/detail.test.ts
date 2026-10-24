@@ -47,7 +47,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     projectId = (await h.installPurchaseRequest()).projectId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("answers start-case and get-case with the same Case: title, process, facts, named Assignments, and Evidence", async () => {

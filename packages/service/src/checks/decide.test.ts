@@ -135,7 +135,7 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
     checkActorId = await checkActorIdOf(h);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("A6: satisfies the acknowledgement at its threshold, as the check actor on its own session", async () => {
@@ -505,7 +505,7 @@ describe.skipIf(!hasDatabase())("a check that decides a submission", () => {
     checkActorId = await checkActorIdOf(h);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("checks a file while its requirement waits, and holds only the notice a check could decide now", async () => {

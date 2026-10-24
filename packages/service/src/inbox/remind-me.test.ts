@@ -20,7 +20,7 @@ describe.skipIf(!hasDatabase())("remind me", () => {
     caseId = (await h.submittedPurchase({ vendor: "Reminded" })).id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   type Page = { items: InboxRow[]; next_cursor: string | null };

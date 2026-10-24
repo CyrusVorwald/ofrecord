@@ -19,7 +19,7 @@ describe.skipIf(!hasDatabase())("findings about a client's write", () => {
   beforeAll(async () => {
     h = await createHarness();
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   it("holds a Record's change to its Project's read only mode, though the input names no Project (A1)", async () => {
     const started = await h.startPurchase({ amount: "500", vendor: "Placed" });

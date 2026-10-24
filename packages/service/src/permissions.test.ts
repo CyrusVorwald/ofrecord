@@ -58,7 +58,7 @@ describe.skipIf(!hasDatabase())("an actor grant", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("gives the check actor its one permission in a project with a deciding version, and no other project", async () => {

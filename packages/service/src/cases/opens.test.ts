@@ -18,7 +18,7 @@ describe.skipIf(!hasDatabase())("first opens and identification", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const project_id = () => h.organization.projectId;

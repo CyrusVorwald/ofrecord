@@ -41,7 +41,7 @@ describe.skipIf(!hasDatabase())("connecting the organization's Microsoft tenant"
       channel: "api",
     };
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   /** The browser's trip: the consent page, then the sign-in to the tenant it named. */
   async function connect(caller: CallerContext, account = "admin@agency.example", tenant = TENANT) {

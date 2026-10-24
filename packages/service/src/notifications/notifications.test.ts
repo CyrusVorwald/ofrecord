@@ -44,7 +44,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     await h.noticesAtOnce();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const projectId = () => h.organization.projectId;
@@ -733,7 +733,7 @@ describe.skipIf(!hasDatabase())("an External Participant's notices", () => {
     dana = await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("tells them what is asked, with a link and nothing else", async () => {

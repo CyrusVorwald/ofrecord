@@ -26,7 +26,7 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const budgetOf = async (caseId: string) =>

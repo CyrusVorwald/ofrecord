@@ -54,7 +54,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("enqueues inside the caller's transaction, so a rolled-back transaction leaves no job", async () => {

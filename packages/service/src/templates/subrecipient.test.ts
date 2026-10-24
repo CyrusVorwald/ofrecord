@@ -183,7 +183,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     party = created.id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("enabling both templates in one project installs two processes and forms and shares their roles, policies, and document types", async () => {

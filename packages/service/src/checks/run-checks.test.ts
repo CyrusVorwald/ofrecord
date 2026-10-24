@@ -49,7 +49,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     projectId = installed.projectId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const draft = (values: Record<string, unknown>, by: "requester" | "reviewer" = "requester") =>
@@ -473,7 +473,7 @@ describe.skipIf(!hasDatabase())("how many runs one request asks", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   /** A Case with `quotes` quotes bound, each its own text, and the runs a submit asks of it. */

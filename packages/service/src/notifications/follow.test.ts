@@ -17,7 +17,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   type Notice = {

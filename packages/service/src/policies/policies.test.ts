@@ -8,7 +8,7 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("creates a policy, saves versions with effective dates, and reads the version in force", async () => {

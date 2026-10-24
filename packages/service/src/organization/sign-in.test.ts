@@ -7,7 +7,7 @@ describe.skipIf(!hasDatabase())("how people sign in (SA-14)", () => {
     h = await createHarness({ defaults: { require_sign_in_for_decisions: true } });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("states the deployment profile's rules, and changes nothing", async () => {

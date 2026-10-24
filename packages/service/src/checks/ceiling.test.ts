@@ -21,7 +21,7 @@ describe.skipIf(!hasDatabase())("the check ceiling in force", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const models = {
@@ -107,7 +107,7 @@ describe.skipIf(!hasDatabase())("the ceiling on each run (A7)", () => {
       });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
   const setting = (checks_ceiling: ChecksCeiling | null) =>
     h.run("update-organization-settings", "admin", { checks_ceiling });

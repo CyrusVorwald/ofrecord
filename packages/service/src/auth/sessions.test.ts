@@ -18,7 +18,7 @@ describe.skipIf(!hasDatabase())("sessions", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const signIn = () =>

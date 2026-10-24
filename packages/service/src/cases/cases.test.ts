@@ -44,7 +44,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
     processVersionId = installed.processVersionId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("starts a case from inline intake values, creating the record and the intake response", async () => {
