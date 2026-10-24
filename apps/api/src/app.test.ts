@@ -1,6 +1,7 @@
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { createDb } from "@ofrecord/db";
 import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
@@ -10,9 +11,16 @@ import { PERMISSIONS_POLICY, pagePolicy } from "./pages.ts";
 import { loadProfile } from "./profile.ts";
 import { mountWebApp } from "./web-app.ts";
 
-const gzip = { "accept-encoding": "gzip, deflate, br" };
-const gunzip = (response: Response) =>
-  new Response(response.body?.pipeThrough(new DecompressionStream("gzip"))).text();
+/** What a current browser sends. */
+const browser = { "accept-encoding": "gzip, deflate, br, zstd" };
+/** The body as its Content-Encoding says to decode it. */
+const decoded = async (response: Response) => {
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const encoding = response.headers.get("content-encoding");
+  if (encoding === "br") return brotliDecompressSync(bytes).toString("utf8");
+  if (encoding === "gzip") return gunzipSync(bytes).toString("utf8");
+  return bytes.toString("utf8");
+};
 
 describe("api", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
@@ -187,22 +195,40 @@ describe("api", async () => {
     const response = await app.request(`/email/${"x".repeat(43)}/decide`, {
       method: "POST",
       headers: {
-        ...gzip,
+        ...browser,
         origin: "https://elsewhere.example",
         "content-type": "application/x-www-form-urlencoded",
       },
       body: "outcome=Approve",
     });
     expect(response.status).toBe(403);
-    expect(response.headers.get("content-encoding")).toBe("gzip");
+    expect(response.headers.get("content-encoding")).toBe("br");
     expect(response.headers.get("vary")).toMatch(/accept-encoding/i);
-    expect(await gunzip(response)).toContain("Nothing was recorded");
+    expect(await decoded(response)).toContain("Nothing was recorded");
     // Without the header, the same answer goes out as it is.
     const plain = await app.request("/api/v1/openapi.json");
     expect(plain.headers.get("content-encoding")).toBeNull();
-    const json = await app.request("/api/v1/openapi.json", { headers: gzip });
-    expect(json.headers.get("content-encoding")).toBe("gzip");
-    expect(JSON.parse(await gunzip(json))).toMatchObject({ openapi: "3.1.0" });
+    expect(plain.headers.get("vary")).toMatch(/accept-encoding/i);
+  });
+
+  it("answers Brotli where the request accepts it, else gzip, by its q-values (runtime R4-1)", async () => {
+    const path = "/api/v1/openapi.json";
+    for (const [accepted, sent] of [
+      ["gzip, deflate, br, zstd", "br"],
+      ["gzip, deflate", "gzip"],
+      ["br;q=0, gzip", "gzip"],
+      ["gzip;q=0.5, br;q=0.8", "br"],
+      ["br;q=0.1, gzip;q=0.9", "gzip"],
+      ["*", "br"],
+      ["identity", null],
+    ] as const) {
+      const response = await app.request(path, { headers: { "accept-encoding": accepted } });
+      expect(response.headers.get("content-encoding"), accepted).toBe(sent);
+      expect(response.headers.get("vary")).toMatch(/accept-encoding/i);
+      expect(JSON.parse(await decoded(response))).toMatchObject({ openapi: "3.1.0" });
+    }
+    const head = await app.request(path, { method: "HEAD", headers: browser });
+    expect(head.headers.get("content-encoding")).toBeNull();
   });
 
   it("sends the web app's built and rendered responses with every header, and never compresses a rendered page", async () => {
@@ -218,7 +244,7 @@ describe("api", async () => {
       service: web.service,
       publicUrl: profile.publicUrl,
     });
-    const rendered = await web.app.request("/_serverFn/cases", { headers: gzip });
+    const rendered = await web.app.request("/_serverFn/cases", { headers: browser });
     expect(rendered.headers.get("content-type")).toMatch(/^text\/html/);
     expect(rendered.headers.get("content-encoding")).toBeNull();
     expect(await rendered.text()).toBe(page);
