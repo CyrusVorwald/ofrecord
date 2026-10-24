@@ -47,6 +47,8 @@ export async function startDigests(
   deps: Pick<ServiceDeps, "db">,
   now: Date,
   onError: (error: unknown) => void,
+  /** Ends the loop between Organizations once the worker stops (runtime audit R1-15). */
+  signal?: AbortSignal,
 ): Promise<number> {
   const idle = await withSession(deps.db, { worker: true }, (tx) =>
     rows<{ id: string; system_actor_id: string }>(
@@ -58,6 +60,7 @@ export async function startDigests(
     ),
   );
   for (const o of idle) {
+    if (signal?.aborted) break;
     const scope = { organizationId: o.id, actorId: o.system_actor_id, now };
     await withSession(deps.db, scope, (tx) => scheduleDigests(tx, scope)).catch(onError);
   }

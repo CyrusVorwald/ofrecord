@@ -446,6 +446,54 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     expect(stopped).toBe(true);
   });
 
+  it("ends a maintenance run between Organizations once the worker stops, queueing nothing more", async () => {
+    // Runtime audit R1-15: stop() waited for the whole pass, every Organization's digests,
+    // ceilings, renewals and disposals, past its grace.
+    h.clock.advance(3 * 24 * 3_600_000);
+    const day = h.clock.now().toISOString().slice(0, 10);
+    const key = `maintenance-stop-${h.slug}`;
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`INSERT INTO pending_uploads (id, organization_id, storage_key, content_type, size_bytes, expires_at, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${key}, 'text/plain', 1, '2000-01-01', ${h.people.admin.id})`),
+    );
+    const reached = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const storage = h.deps.ports.storage;
+    const worker = workerFor(
+      "stopping-maintenance",
+      {},
+      {
+        maintenanceMs: 5,
+        ports: {
+          ...h.deps.ports,
+          storage: {
+            ...storage,
+            async delete(at: string) {
+              if (at === key) {
+                reached.resolve();
+                await gate.promise;
+              }
+              return storage.delete(at);
+            },
+          },
+        },
+      },
+    );
+    worker.start();
+    await reached.promise;
+    const stopping = worker.stop();
+    gate.resolve();
+    await stopping;
+    const queued = await h.sql("admin", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM jobs WHERE organization_id = ${h.organization.organizationId}
+             AND key = ${`dispose-material:${day}`}`,
+      ),
+    );
+    expect(queued).toEqual([]);
+  });
+
   it("lets an attempt whose lease lapsed settle nothing when it ends late, though its own worker claimed the job again", async () => {
     const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const released = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];

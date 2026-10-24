@@ -200,6 +200,8 @@ export async function startRenewals(
   db: Db,
   now: Date,
   onError: (error: unknown) => void,
+  /** Ends the loop between Organizations once the worker stops (runtime audit R1-15). */
+  signal?: AbortSignal,
 ): Promise<number> {
   const due = await withSession(db, { worker: true }, (tx) =>
     rows<{
@@ -220,6 +222,7 @@ export async function startRenewals(
     ),
   );
   for (const d of due) {
+    if (signal?.aborted) break;
     const scope = { organizationId: d.organization_id, actorId: d.system_actor_id, now };
     const payload = { audit_package_id: d.audit_package_id, sequence: d.sequence };
     const key = renewalKey(payload);

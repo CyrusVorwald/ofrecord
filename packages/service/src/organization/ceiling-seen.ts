@@ -23,6 +23,8 @@ import { record } from "./admin.ts";
 export async function noticeCeilingChanges(
   deps: ServiceDeps,
   onError: (error: unknown) => void,
+  /** Ends the loop between Organizations once the worker stops (runtime audit R1-15). */
+  signal?: AbortSignal,
 ): Promise<number> {
   const unseen = await withSession(deps.db, { worker: true }, (tx) =>
     rows<{ id: string }>(
@@ -31,7 +33,10 @@ export async function noticeCeilingChanges(
            WHERE s.profile_ceiling_seen IS DISTINCT FROM ${offeredCeiling(deps)} ORDER BY o.id`,
     ),
   );
-  for (const { id } of unseen) await noticeCeilingChange(deps, id).catch(onError);
+  for (const { id } of unseen) {
+    if (signal?.aborted) break;
+    await noticeCeilingChange(deps, id).catch(onError);
+  }
   return unseen.length;
 }
 
