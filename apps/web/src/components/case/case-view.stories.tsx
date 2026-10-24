@@ -1931,3 +1931,67 @@ export const NotFound: StoryObj = {
     );
   },
 };
+
+/**
+ * Above the decision, a resolved thread is never left out in silence: "1 resolved thread", which
+ * opens it in place (review S7).
+ */
+export const ResolvedThreadAboveTheDecision: Story = {
+  name: "Resolved thread above the decision",
+  parameters: {
+    url: "/?requirement=budget",
+    queries: [
+      ...caseQueries(),
+      [
+        commentList({ case_id: CASE_ID }).queryKey,
+        {
+          items: [
+            comment(1, {
+              body: "Sentinel is this the only quote?",
+              resolved_at: "2026-09-27T09:00:00.000Z",
+              resolved_by_actor_id: people.ada.id,
+            }),
+            comment(2, { parent_comment_id: comment(1).id, body: "Sentinel yes." }),
+          ],
+          next_cursor: null,
+          read_through: null,
+        },
+      ],
+    ],
+  },
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    const line = await canvas.findByRole("button", { name: "1 resolved thread" });
+    await expect(line).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(line);
+    await expect(await canvas.findByText("Sentinel is this the only quote?")).toBeVisible();
+  },
+};
+
+/**
+ * Who decides shows to a reader who does not decide too, under the requirement's explanation
+ * (review S4).
+ */
+export const WhoDecidesToAReader: Story = {
+  name: "Who decides, to a reader",
+  parameters: { url: "/?requirement=budget" },
+  globals: wide,
+  args: {
+    detail: storyCase({
+      evaluation: {
+        actions: [],
+        requirements: storyCase().evaluation.requirements.map((r) =>
+          r.id === "budget"
+            ? { ...r, whoDecides: "Sentinel any one of Rowan Reviewer or Sam Lee can decide." }
+            : r,
+        ),
+      },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Sentinel any one of Rowan Reviewer or Sam Lee can decide."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Approve" })).toBeNull();
+  },
+};

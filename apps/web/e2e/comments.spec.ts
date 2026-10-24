@@ -458,9 +458,12 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   // Undo in the toast reopens it.
   await toast(page, "Resolved the thread").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText(`Is this the only quote? ${run}`)).toBeVisible();
-  // Resolved again, it stays resolved on a fresh read, and opens in place.
+  // Resolved again and sent once the toast closes, it stays resolved on a fresh read, with no
+  // notice that it changed (review N3), and opens in place.
   await resolveFromMenu();
   await expect(line).toBeVisible();
+  await dismiss(toast(page, "Resolved the thread"));
+  await expect(page.getByText(/changed/i)).toHaveCount(0);
   await expect(async () => {
     await page.reload();
     await expect(line).toBeVisible({ timeout: 2_000 });
@@ -468,4 +471,58 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   await line.click();
   await expect(page.getByText(`Is this the only quote? ${run}`)).toBeVisible();
   expect(await axe(page)).toEqual([]);
+});
+
+test("a resolve in one tab folds the thread in another, and a reopen there opens it here, with no notice (MT-1)", async ({
+  browser,
+  person,
+  signedIn,
+  origin,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const requester = await person("requester");
+  const run = marker();
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  await api(requester.ctx).post("/api/v1/comments", {
+    id: uuidv7(),
+    case_id: driven.caseId,
+    body: `Two tabs ${run}`,
+  });
+  const history = `/projects/purchasing/cases/${driven.caseId}?tab=history`;
+  const admin = (await signedIn("admin")).page;
+  const other = await browser.newContext({
+    baseURL: origin,
+    viewport: page.viewportSize(),
+    reducedMotion: "reduce",
+  });
+  try {
+    await other.addCookies((await requester.ctx.storageState()).cookies);
+    const theirs = await other.newPage();
+    await Promise.all([admin.goto(history), theirs.goto(history)]);
+    const words = (p: typeof admin) => p.getByText(`Two tabs ${run}`);
+    await expect(words(admin)).toBeVisible({ timeout: 15_000 });
+    await expect(words(theirs)).toBeVisible({ timeout: 15_000 });
+    // The admin resolves, and the toast closing sends it.
+    const thread = rowBy(admin, "Riley Requester");
+    if (test.info().project.name === "desktop") await thread.hover();
+    await thread.getByRole("button", { name: /^Actions for the comment/ }).click();
+    await admin.getByRole("menuitem", { name: "Resolve thread" }).click();
+    await dismiss(toast(admin, "Resolved the thread"));
+    // The requester's open tab folds it, with no notice.
+    const folded = theirs.getByRole("button", { name: /^Resolved by Avery Admin/ });
+    await expect(folded).toBeVisible({ timeout: 20_000 });
+    await expect(theirs.getByText(/changed/i)).toHaveCount(0);
+    // The requester opens and reopens it; the admin's tab shows it open, not painted resolved.
+    await folded.click();
+    const theirThread = rowBy(theirs, "Riley Requester");
+    if (test.info().project.name === "desktop") await theirThread.hover();
+    await theirThread.getByRole("button", { name: /^Actions for the comment/ }).click();
+    await theirs.getByRole("menuitem", { name: "Reopen thread" }).click();
+    await dismiss(toast(theirs, "Reopened the thread"));
+    await expect(words(admin)).toBeVisible({ timeout: 20_000 });
+    await expect(admin.getByRole("button", { name: /^Resolved by/ })).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
 });

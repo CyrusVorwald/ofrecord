@@ -610,6 +610,31 @@ describe.skipIf(!hasDatabase())("the case query", () => {
       "role:Legal",
       "role:Requester",
     ]);
+    // Taken from its pool, Budget review names a person, whose group follows the roles (N5).
+    await h.run("claim-assignment", "reviewer", {
+      project_id: projectId,
+      case_id: both.id,
+      requirement_id: "budget",
+    });
+    const named = await h.run<Placed>("list-cases", "admin", input);
+    expect(named.group_totals?.map((g) => [g.key, g.name])).toEqual([
+      ["role:Legal", "Legal role"],
+      ["role:Requester", "Requester role"],
+      [`actor:${h.people.reviewer.id}`, "Rowan Reviewer"],
+    ]);
+    // Paged one placement at a time, each comes once, in the same order.
+    const walked: string[][] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await h.run<Placed & { next_cursor: string | null }>("list-cases", "admin", {
+        ...input,
+        limit: 1,
+        ...(cursor ? { cursor } : {}),
+      });
+      walked.push(...(page.placements ?? []).map((p) => [p.id, p.group_key]));
+      cursor = page.next_cursor ?? undefined;
+    } while (cursor);
+    expect(walked).toEqual(named.placements?.map((p) => [p.id, p.group_key]));
   });
 
   it("says a filter with the names a reader knows, as a package records it", async () => {
