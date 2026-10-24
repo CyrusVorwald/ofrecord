@@ -41,7 +41,6 @@ emailContract("recording", () => ({
 
 documentProcessingContract("fake", async () => fakeDocumentProcessing());
 
-
 storageContract("memory", async () => {
   const clock = fakeClock(new Date(0));
   const storage = memoryStorage(clock);
