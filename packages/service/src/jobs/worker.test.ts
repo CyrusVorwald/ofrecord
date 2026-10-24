@@ -410,6 +410,43 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     expect((await jobRow(id))?.completed_at).not.toBeNull();
   });
 
+  // BullMQ fails a job whose lock was lost: the attempt is told to stop, and it settles nothing.
+  it("stops an attempt whose renewal finds its lease gone, and settles nothing for it", async () => {
+    const entered = Promise.withResolvers<void>();
+    let signal: AbortSignal | undefined;
+    const kinds: Record<string, JobKind> = {
+      "test-lost": {
+        maxAttempts: 3,
+        // A renewal every tenth of a second, and a time limit far past the test.
+        leaseSeconds: 0.3,
+        timeoutSeconds: 60,
+        perform(_job, view) {
+          signal = view.signal;
+          entered.resolve();
+          return new Promise<void>((resolve) =>
+            view.signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+        },
+      },
+    };
+    const worker = workerFor("lost", kinds);
+    const other = workerFor("lost-maintenance", kinds);
+    const id = await add("test-lost");
+    const running = worker.runOnce();
+    await entered.promise;
+    // Another worker settles the lease as lapsed; the next renewal finds it gone.
+    h.clock.advance(1000);
+    await other.maintenance();
+    await running;
+    expect(signal?.aborted).toBe(true);
+    expect(await jobRow(id)).toMatchObject({
+      attempts: 1,
+      completed_at: null,
+      locked_by: null,
+      last_error: ENDED.stopped,
+    });
+  });
+
   it("rolls back what an attempt cut off by its time limit was writing, so its work never commits after it was settled", async () => {
     const ended = Promise.withResolvers<"committed" | "rolled back">();
     const worker = workerFor("cut-commit", {
