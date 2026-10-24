@@ -39,6 +39,12 @@ export interface ChromiumPdfRendererOptions {
   sandbox?: boolean;
   /** Starts the browser; playwright-core's `chromium.launch` unless a test gives its own. */
   launch?: (options: LaunchOptions) => Promise<Browser>;
+  /**
+   * How long the browser stays up with no render before it is closed. Default five minutes: an
+   * idle browser holds about 145 MB in four processes, though a package may come once a day
+   * (runtime audit R3-8); the next render starts it again, which a job's lease allows for.
+   */
+  idleCloseMs?: number;
 }
 
 /**
@@ -72,6 +78,7 @@ const PAGE_MARGINS = { top: "22mm", bottom: "20mm", left: "16mm", right: "16mm" 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_LAUNCH_TIMEOUT_MS = 30_000;
 const DEFAULT_CLOSE_TIMEOUT_MS = 5_000;
+const DEFAULT_IDLE_CLOSE_MS = 5 * 60_000;
 
 /** Settles with `work`, or with `undefined` once `ms` pass; answers whether `work` won. */
 async function within(work: Promise<unknown>, ms: number): Promise<boolean> {
@@ -93,6 +100,7 @@ export function chromiumPdfRenderer(options: ChromiumPdfRendererOptions = {}): P
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const closeTimeoutMs = options.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS;
   const queueTimeoutMs = options.queueTimeoutMs ?? timeoutMs;
+  const idleCloseMs = options.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS;
   const start = options.launch ?? ((o: LaunchOptions) => chromium.launch(o));
   let browser: Promise<Browser> | null = null;
   // Renders and closes take turns, so one browser serves one page at a time. A turn that fails
@@ -225,19 +233,42 @@ export function chromiumPdfRenderer(options: ChromiumPdfRendererOptions = {}): P
     }
   };
 
+  /** Closes the browser in its turn, so a close never races a render. */
+  const closeBrowser = () =>
+    serialized(async () => {
+      const open = browser;
+      browser = null;
+      if (!open) return;
+      const b = await open.catch(() => null);
+      if (b)
+        await within(
+          b.close().catch(() => undefined),
+          closeTimeoutMs,
+        );
+    });
+
+  // Each render asked for counts; the idle close runs only if none was asked for since it was set.
+  let asked = 0;
+  let idle: NodeJS.Timeout | undefined;
+  const closeWhenIdle = () => {
+    clearTimeout(idle);
+    const seen = asked;
+    idle = setTimeout(() => {
+      if (asked === seen) void closeBrowser();
+    }, idleCloseMs).unref();
+  };
+
   return {
-    render: (html, render) => serializedWithin(() => renderOnce(html, render), queueTimeoutMs),
-    close: () =>
-      serialized(async () => {
-        const open = browser;
-        browser = null;
-        if (!open) return;
-        const b = await open.catch(() => null);
-        if (b)
-          await within(
-            b.close().catch(() => undefined),
-            closeTimeoutMs,
-          );
-      }),
+    render: (html, render) => {
+      asked += 1;
+      clearTimeout(idle);
+      return serializedWithin(() => renderOnce(html, render), queueTimeoutMs).finally(
+        closeWhenIdle,
+      );
+    },
+    close: () => {
+      clearTimeout(idle);
+      return closeBrowser();
+    },
   };
 }

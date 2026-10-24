@@ -203,6 +203,30 @@ describe("chromium PDF renderer with a stand-in browser", () => {
     expect(fake.calls.pdf[0]).not.toHaveProperty("footerTemplate");
   });
 
+  it("closes the browser once it has rendered nothing for its idle time, and starts it again for the next render", async () => {
+    // Runtime audit R3-8: once started, the browser stayed up for the process's life.
+    const fake = fakeBrowser(
+      async () => Buffer.from("%PDF-1.7"),
+      async () => undefined,
+    );
+    let launches = 0;
+    const renderer = chromiumPdfRenderer({
+      idleCloseMs: 1000,
+      launch: async () => {
+        launches += 1;
+        return fake.browser;
+      },
+    });
+    await renderer.render(page("<p>x</p>"), { format: "A4" });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fake.calls.closes).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.calls.closes).toBe(1);
+    await renderer.render(page("<p>y</p>"), { format: "A4" });
+    expect(launches).toBe(2);
+    await renderer.close();
+  });
+
   it("launches without the sandbox only when the deployment says it cannot have one", async () => {
     const launched: LaunchOptions[] = [];
     const fake = fakeBrowser(
