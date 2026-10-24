@@ -186,7 +186,8 @@ export interface References {
   policies: { slug: string; name: string }[];
   /**
    * `multiValue`: the Attribute holds several values, which a Check compares as a list; `party`: a
-   * `record_reference` to the built-in Party Object, which `partyAttribute` names (2).
+   * `record_reference` to the built-in Party Object, which `partyAttribute` names (2); `hasDefault`:
+   * a new Record takes a value for it when none is given, so a case starts with it (wave 7).
    */
   attributes: {
     slug: string;
@@ -194,12 +195,16 @@ export interface References {
     type: AttributeTypeName;
     multiValue?: boolean;
     party?: boolean;
+    hasDefault?: boolean;
   }[];
   members: string[];
   documentTypes: { slug: string; name: string }[];
   /** What the Check findings need about the deployment; absent, no Check runs. */
   checks?: CheckEnvironment;
-  /** Each Form's fields, which a Check reads; a Form not listed has its field reads left unverified. */
+  /**
+   * Each Form's fields, which a Check reads, and the intake Form's, which say what a case starts
+   * with; a Form not listed has its field reads, and an intake its facts, left unverified.
+   */
   formFields?: FormReference[];
   /**
    * The parts earlier versions of the Process gave each id of a kind that the version a draft is
@@ -242,8 +247,9 @@ export interface CheckEnvironment {
   figures: Record<string, { hits: number; scored: number }>;
 }
 
+/** A Form's current fields; `attribute`, where a field saves its answer when a response starts a case. */
 export interface FormReference {
   slug: string;
   name: string;
-  fields: Pick<FormField, "slug" | "label" | "type">[];
+  fields: Pick<FormField, "slug" | "label" | "type" | "attribute">[];
 }

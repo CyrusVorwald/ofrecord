@@ -227,6 +227,20 @@ describe("how the engine writes", () => {
       findings.unknownReference(r.name, name.role, "r"),
       findings.unknownCompletion(name.other),
       findings.unsatisfiable(r.name, "no one is asked to decide it", "r"),
+      findings.unsatisfiableParty({ requirement: r, attribute: name.attribute, intake: name.form }),
+      findings.neverApplies(r, `${name.attribute} is more than 1,000`),
+      findings.neverAppliesUnfilled({
+        requirement: r,
+        sentence: `${name.attribute} is more than 1,000`,
+        attributes: [name.attribute],
+        intake: name.form,
+      }),
+      findings.neverAppliesUnfilled({
+        requirement: r,
+        sentence: `${name.attribute} is more than 1,000 and ${name.field} is set`,
+        attributes: [name.attribute, name.field],
+        intake: name.form,
+      }),
       findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "mandatory" }),
       findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "strict" }),
       findings.noFinal(),
@@ -329,8 +343,9 @@ describe("how the engine writes", () => {
     ];
     // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
     // for too few choices, and duplicate-id two, for a reserved id and a retired one; one factory
-    // writes rule-overlap and rule-conflict, and one the fact type of a deadline and of an opening day.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 2);
+    // writes rule-overlap and rule-conflict, and one the fact type of a deadline and of an opening day;
+    // unsatisfiable has a second form, for a party nothing fills, and never-applies two factories.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 4);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -346,6 +361,10 @@ describe("how the engine writes", () => {
       ["unknown-reference", "blocking", ["r"], [], []],
       ["unknown-reference", "blocking", [], [], []],
       ["unsatisfiable", "blocking", ["r"], [], []],
+      ["unsatisfiable", "blocking", ["r"], [], []],
+      ["never-applies", "blocking", ["r"], [], []],
+      ["never-applies", "blocking", ["r"], [], []],
+      ["never-applies", "blocking", ["r"], [], []],
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["no-final", "blocking", [], [], []],

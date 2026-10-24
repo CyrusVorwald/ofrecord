@@ -62,6 +62,26 @@ it("the template's definition is the engine fixture with three Checks and asks, 
   expect(findings.filter((f) => f.level !== "ok" && f.code !== "fallback-missing")).toEqual([]);
 });
 
+it("no template's step is skipped or left with no one by what its intake form leaves out (wave 7, authoring B2)", () => {
+  for (const t of Object.values(templates)) {
+    const { findings } = verify(t.process.definition, {
+      ...references,
+      forms: [t.form.slug],
+      attributes: t.object.attributes.map((a) => ({
+        slug: a.slug,
+        name: a.name,
+        type: a.type,
+        party: a.objectSlug === "party",
+      })),
+      formFields: [{ slug: t.form.slug, name: t.form.name, fields: t.form.schema.fields }],
+    });
+    expect(
+      findings.filter((f) => f.code === "never-applies" || f.code === "unsatisfiable"),
+      t.name,
+    ).toEqual([]);
+  }
+});
+
 /** An installed Attribute, as `get-process` lists it. */
 type Installed = { slug: string; name: string; type: string; is_required: boolean; config: object };
 
@@ -288,6 +308,59 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       definition: unknown,
     });
     expect(unknownReport.findings.map((f) => f.code)).toContain("unknown-reference");
+  });
+
+  it("refuses a step every case would skip once the intake form no longer fills what its condition reads (walkthrough B2)", async () => {
+    const projectId = h.organization.projectId;
+    await h.run("create-form", "admin", {
+      project_id: projectId,
+      name: "Equipment loan request",
+      slug: "equipment-loan-request",
+      schema: { schemaVersion: 1, fields: [{ slug: "item", label: "Item", type: "text" }] },
+    });
+    const manager = {
+      id: "manager",
+      name: "Manager approval",
+      kind: "approval",
+      dependsOn: ["documents"],
+      satisfiedBy: { any: true },
+      assignment: { role: "Approver" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 5,
+      appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">", value: 1000 }] }] },
+    };
+    const loan = { ...purchaseRequest, requirements: [...purchaseRequest.requirements, manager] };
+    const check = (definition: object) =>
+      h.run<{ blocking: boolean; findings: { code: string; level: string; message: string }[] }>(
+        "check-process",
+        "admin",
+        {
+          project_id: projectId,
+          object_id: installed.object_id,
+          process_id: installed.process.id,
+          definition,
+        },
+      );
+    const skips = async (definition: object) =>
+      (await check(definition)).findings.filter((f) => f.code === "never-applies");
+    // The purchase request form saves Amount, so Manager approval can apply.
+    expect(await skips(loan)).toEqual([]);
+    // Switched to a form whose one field saves nowhere, every case would skip it.
+    const switched = { ...loan, intake: "equipment-loan-request" };
+    expect((await check(switched)).blocking).toBe(true);
+    expect((await skips(switched)).map((f) => [f.level, f.message])).toEqual(
+      ["Legal review", "Manager approval"].map((step, i) => [
+        "blocking",
+        `${step} applies when Amount is ${i ? "more than 1,000" : "at least 25,000"}, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips ${step} unless someone sets Amount by hand.`,
+      ]),
+    );
+    await expect(
+      h.run("save-process-version", "admin", {
+        project_id: projectId,
+        process_id: installed.process.id,
+        definition: switched,
+      }),
+    ).rejects.toSatisfy(refusedWith("blocking-findings"));
   });
 
   it("checks a definition only against an object of its project or of the organization", async () => {
