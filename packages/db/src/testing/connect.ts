@@ -8,11 +8,19 @@ declare module "vitest" {
     /** The maintenance database as the role that made the template, which may end any session. */
     adminUrl: string;
     databaseNow: string;
+    /** This run's id, which names its clones and keys what it records (service coverage). */
+    testRun: string;
   }
 }
 
-/** The template global setup migrated, one per run; undefined when DATABASE_URL is unset locally. */
+/**
+ * The template global setup migrated, shared by every run of the same migrations; undefined when
+ * DATABASE_URL is unset locally.
+ */
 export const templateUrl = (): string | undefined => inject("templateUrl");
+
+/** This run's id, apart from every other run's on the same template. */
+export const testRun = (): string | undefined => inject("testRun");
 
 /** The database's clock when global setup ran, an ISO timestamp, where the tests' clock starts. */
 export const databaseNow = (): string => inject("databaseNow");
