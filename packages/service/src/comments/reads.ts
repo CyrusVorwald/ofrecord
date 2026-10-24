@@ -77,3 +77,20 @@ export const commentsNow = (tx: Tx, ids: readonly string[], where: SQL) =>
     tx,
     sql`${commentRowsAt(null, sql`id = ANY(${uuidArray([...ids])}) AND ${where}`)} ORDER BY id`,
   );
+
+/**
+ * Every resolve and reopen of a Case's threads by an instant, in order (wave 7, CMP-6), for the
+ * Audit package, which prints each beside its thread's first comment.
+ */
+export function commentResolutionsAsOf(tx: Tx, caseId: string, at: Date) {
+  return rows<{
+    comment_id: string;
+    resolved: boolean;
+    created_at: Date | string;
+    created_by_actor_id: string;
+  }>(
+    tx,
+    sql`SELECT comment_id, resolved, created_at, created_by_actor_id FROM comment_resolutions
+         WHERE case_id = ${caseId} AND created_at <= ${at} ORDER BY comment_id, created_at, id`,
+  );
+}

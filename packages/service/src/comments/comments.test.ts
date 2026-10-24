@@ -130,6 +130,73 @@ describe.skipIf(!hasDatabase())("comments", () => {
     ]);
   });
 
+  it("reopens a resolved thread on a reply, so no new word is folded away (review B1)", async () => {
+    type Row = { id: string; resolved_at: string | null };
+    const started = await h.startPurchase({ amount: "500", vendor: "Reply reopens" });
+    const first = await h.run<Row>("create-comment", "approver", {
+      id: uuidv7(),
+      case_id: started.case.id,
+      body: "Is this the only quote?",
+    });
+    await h.run("resolve-comment", "reviewer", { comment_id: first.id, resolved: true });
+    h.clock.advance(1_000);
+    await h.run("create-comment", "requester", {
+      id: uuidv7(),
+      case_id: started.case.id,
+      parent_comment_id: first.id,
+      body: "The vendor raised the price.",
+    });
+    const listed = await h.run<{ items: Row[] }>("list-comments", "approver", {
+      case_id: started.case.id,
+    });
+    expect(listed.items.find((c) => c.id === first.id)?.resolved_at).toBeNull();
+    const types = await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`SELECT type FROM events WHERE subject_id = ${first.id} AND type LIKE 'comment.%resolved' ORDER BY sequence`,
+      ),
+    );
+    expect(types.rows.map((r) => (r as { type: string }).type)).toEqual([
+      "comment.resolved",
+      "comment.unresolved",
+    ]);
+  });
+
+  it("writes one resolve and one event when two who are not managers press at once (review S1)", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Resolve race" });
+    const first = await h.run<{ id: string }>("create-comment", "requester", {
+      id: uuidv7(),
+      case_id: started.case.id,
+      body: "Who signs this?",
+    });
+    await Promise.all(
+      (["reviewer", "approver"] as const).map((person) =>
+        h.run("resolve-comment", person, { comment_id: first.id, resolved: true }),
+      ),
+    );
+    const counts = await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`SELECT (SELECT count(*) FROM comment_resolutions WHERE comment_id = ${first.id})::int AS rows,
+                   (SELECT count(*) FROM events WHERE subject_id = ${first.id} AND type = 'comment.resolved')::int AS events`,
+      ),
+    );
+    expect(counts.rows[0]).toEqual({ rows: 1, events: 1 });
+  });
+
+  it("resolves a thread whose first comment was deleted, since it still heads its thread", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Deleted root" });
+    const first = await h.run<{ id: string }>("create-comment", "requester", {
+      id: uuidv7(),
+      case_id: started.case.id,
+      body: "Withdrawn.",
+    });
+    await h.run("delete-comment", "requester", { comment_id: first.id });
+    const resolved = await h.run<{ resolved_at: string | null }>("resolve-comment", "approver", {
+      comment_id: first.id,
+      resolved: true,
+    });
+    expect(resolved.resolved_at).not.toBeNull();
+  });
+
   it("keeps a comment id the client minted, and refuses one already taken", async () => {
     const object = await h.run<{ id: string }>("create-object", "admin", {
       project_id: h.organization.projectId,

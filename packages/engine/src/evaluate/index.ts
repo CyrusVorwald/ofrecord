@@ -271,7 +271,10 @@ export function render(
       remaining: remaining(a),
       ...deadlineOf(a, state, now),
       ...who,
-      ...optional("whoDecides", active ? whoDecides(a, who.eligible, state, reader) : null),
+      ...optional(
+        "whoDecides",
+        active ? whoDecides(a, who.eligible, state, reader, onBehalfOf) : null,
+      ),
       evidence: evidenceOf(a, analysis),
       outcomes,
       reasonHelp: reasonHelp(outcomes),

@@ -423,14 +423,19 @@ export function whoDecides(
   eligible: readonly string[],
   state: CaseState,
   reader?: string,
+  /** The person the reader may decide for, when they may act only under a delegation (2). */
+  onBehalfOf?: string,
 ): string | null {
   const { needed, pending } = remaining(a);
   if (pending === 0) return null;
   const first = (ids: string[]) =>
     [...ids].sort((x, y) => Number(y === reader) - Number(x === reader));
-  const open = first(eligible.filter((id) => !a.decisions.deciders.has(id)));
-  if (open.length === 0) return null;
-  const names = foldNames(open.map((id) => actorName(state.names.actors, id, reader)));
+  // Who holds no place yet: a delegate who decided for someone holds one, as the engine refuses.
+  const open = first(eligible.filter((id) => !a.decisions.placed.has(id)));
+  // Fewer left than decisions needed: no rule can be met, and the explanation says why.
+  if (open.length === 0 || open.length < pending) return null;
+  const name = (id: string) => actorName(state.names.actors, id, reader);
+  const names = foldNames(open.map(name));
   const rule =
     pending === 1
       ? open.length === 1
@@ -439,13 +444,16 @@ export function whoDecides(
       : pending < open.length
         ? `${pending} of ${joinNames(names)} must decide.`
         : `Each of ${joinNames(names)} must decide.`;
-  if (needed === 1) return rule;
-  const decided = first([...a.decisions.deciders]).map((id) =>
-    actorName(state.names.actors, id, reader),
-  );
-  if (decided.length === 0) return rule;
+  const decided = first([...a.decisions.deciders]).map(name);
   const has = decided.length === 1 && decided[0] !== "you" ? "has" : "have";
-  return `${rule} ${capitalize(joinNames(decided))} ${has} decided.`;
+  const done =
+    needed > 1 && decided.length ? ` ${capitalize(joinNames(decided))} ${has} decided.` : "";
+  // A delegate who may decide only for someone is told so, since the rule names the delegator (S3).
+  const forWhom =
+    onBehalfOf && reader && !open.includes(reader)
+      ? ` You can decide for ${name(onBehalfOf)}.`
+      : "";
+  return `${rule}${done}${forWhom}`;
 }
 
 /**

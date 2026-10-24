@@ -17,7 +17,7 @@ import { refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
+import { lockTx, uuidArray } from "../sql.ts";
 import { commentNow, commentRowsAt } from "./reads.ts";
 
 /**
@@ -228,6 +228,12 @@ export const createComment = implement(contracts.createComment, {
     const c = { id, projectId, caseId: input.case_id ?? null, recordId: input.record_id ?? null };
     // The first body is its first version, under the Comment's own id.
     await insertVersion(ctx, c, id, input.body);
+    // A reply on a resolved thread reopens it, so a new word is never folded away (review B1).
+    if (input.parent_comment_id) {
+      await lockThread(ctx, input.parent_comment_id);
+      if (await threadResolved(ctx, input.parent_comment_id))
+        await setThread(ctx, { ...c, id: input.parent_comment_id }, false);
+    }
     const mentioned = mentionIds(input.body);
     await noticeMentions(ctx, c, mentioned, parentAuthorId);
     if (c.caseId && projectId) {
@@ -381,15 +387,42 @@ const deleteComment = implement(contracts.deleteComment, {
 });
 
 /**
- * A thread resolved or reopened (wave 7, CMP-6), by anyone who may write on its subject, as Linear's
- * Resolve thread is anyone's: on its first comment, under the Comment's row lock, appended with who
- * and when so the thread reads as it stood at any instant. A thread already in that state writes
- * nothing.
+ * Whether the thread of first comment `id` stands resolved now, read under its thread lock
+ * (`lockThread`), which every resolve, reopen, and reply takes first.
+ */
+async function threadResolved(ctx: OperationContext, id: string): Promise<boolean> {
+  const row = await one<{ resolved: boolean }>(
+    ctx.tx,
+    sql`SELECT resolved FROM comment_resolutions WHERE comment_id = ${id} ORDER BY created_at DESC, id DESC LIMIT 1`,
+  );
+  return row?.resolved ?? false;
+}
+
+/**
+ * Serializes the writes to one thread's state: an advisory lock every writer can take, since the
+ * comments' row policy lets only its author or a manager lock the row (review S1).
+ */
+const lockThread = (ctx: OperationContext, id: string) => lockTx(ctx.tx, "comment-thread", id);
+
+/** Appends a resolve or reopen of thread `c`, after the last, and tells the change feed and webhooks. */
+async function setThread(ctx: OperationContext, c: Commented, resolved: boolean) {
+  await ctx.tx.execute(
+    sql`INSERT INTO comment_resolutions (id, organization_id, project_id, case_id, record_id, comment_id, resolved, created_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${c.projectId}, ${c.caseId}, ${c.recordId}, ${c.id}, ${resolved},
+                GREATEST(${ctx.now}::timestamptz, (SELECT max(created_at) FROM comment_resolutions WHERE comment_id = ${c.id}) + interval '1 microsecond'), ${ctx.actor.id})`,
+  );
+  ctx.emit([commentEvent(resolved ? "comment.resolved" : "comment.unresolved", c)]);
+}
+
+/**
+ * A thread resolved or reopened (wave 7, CMP-6), by anyone who may comment on its subject, as
+ * Linear's Resolve thread is anyone's: on its first comment, a deleted one included, since it still
+ * heads its thread; under the thread's lock, appended with who and when so the thread reads as it
+ * stood at any instant. A thread already in that state writes nothing, however many press at once.
  */
 const resolveComment = implement(contracts.resolveComment, {
   scope: "handler",
   async handler(ctx, input) {
-    await ctx.tx.execute(sql`SELECT 1 FROM comments WHERE id = ${input.comment_id} FOR UPDATE`);
     const found = await loadComment(ctx, input.comment_id);
     ctx.require("project.write", found.project_id);
     if (found.parent_comment_id)
@@ -397,15 +430,10 @@ const resolveComment = implement(contracts.resolveComment, {
         { path: ["comment_id"], message: "Resolve the first comment of the thread." },
       ]);
     await refuseArchived(ctx.tx, found.project_id);
-    if ((found.resolved_at != null) === input.resolved) return found;
-    const c = commented(found.id, found);
-    await ctx.tx.execute(
-      sql`INSERT INTO comment_resolutions (id, organization_id, project_id, case_id, record_id, comment_id, resolved, created_at, created_by_actor_id)
-          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${c.projectId}, ${c.caseId}, ${c.recordId}, ${c.id}, ${input.resolved},
-                  GREATEST(${ctx.now}::timestamptz, (SELECT max(created_at) FROM comment_resolutions WHERE comment_id = ${c.id}) + interval '1 microsecond'), ${ctx.actor.id})`,
-    );
-    ctx.emit([commentEvent(input.resolved ? "comment.resolved" : "comment.unresolved", c)]);
-    return loadComment(ctx, c.id);
+    await lockThread(ctx, found.id);
+    if ((await threadResolved(ctx, found.id)) === input.resolved) return loadComment(ctx, found.id);
+    await setThread(ctx, commented(found.id, found), input.resolved);
+    return loadComment(ctx, found.id);
   },
 });
 
