@@ -87,11 +87,18 @@ export async function requestProjectPackages(
   ctx: OperationContext,
   input: { projectId: string; includeFileContent: boolean; exportId: string },
 ): Promise<number> {
+  // The lock first, in its own statement: a count in the statement that waited for it would keep
+  // that statement's first snapshot, so a case that start committed meanwhile would be missed
+  // here and then numbered below, in no package.
+  await exactlyOne(
+    ctx.tx,
+    sql`SELECT 1 FROM projects WHERE id = ${input.projectId} FOR SHARE`,
+    "project",
+  );
   const counted = await exactlyOne<{ n: number }>(
     ctx.tx,
-    sql`SELECT (SELECT count(*)::int FROM cases WHERE project_id = p.id) AS n
-          FROM projects p WHERE p.id = ${input.projectId} FOR SHARE OF p`,
-    "project",
+    sql`SELECT count(*)::int AS n FROM cases WHERE project_id = ${input.projectId}`,
+    "count",
   );
   const n = counted.n;
   if (n === 0) return 0;
