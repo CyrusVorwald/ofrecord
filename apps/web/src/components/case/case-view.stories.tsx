@@ -465,6 +465,7 @@ export const FromThePalette: Story = {
       "Open Why we need laptopsSentinel file 2.",
       "Inbox",
       "My work",
+      "Profile",
       "Preferences",
       "Notifications",
       "Webhooks",

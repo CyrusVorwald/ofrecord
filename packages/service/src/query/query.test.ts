@@ -610,7 +610,9 @@ describe.skipIf(!hasDatabase())("the case query", () => {
       "role:Legal",
       "role:Requester",
     ]);
-    // Taken from its pool, Budget review names a person, whose group follows the roles (N5).
+    // Taken from its pool, Budget review names a person, whose group follows the roles (N5). A pool
+    // of the reviewer alone offers no claim (only-you), so the admin joins it first.
+    await h.grantRole("admin", "Finance");
     await h.run("claim-assignment", "reviewer", {
       project_id: projectId,
       case_id: both.id,
