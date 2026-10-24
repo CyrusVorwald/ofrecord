@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
+import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { queryCatalog, queryWhere } from "./index.ts";
 import { filterSentence } from "./words.ts";
@@ -672,6 +673,41 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     expect(said).toBe(
       "Amount more than 10,000, (Category is any of Equipment or Software or not State is any of Active), and Waiting on includes any of Ada Approver or me",
     );
+  });
+
+  it("names a requirement in a filter by its own Project's process, never another's (I-12)", async () => {
+    // Another Project runs the same template with the budget review renamed in a newer version.
+    const other = await h.run<{ id: string }>("create-project", "admin", { name: "Spending" });
+    const enabled = await h.enable("purchase-request", other.id);
+    const definition = purchaseRequestTemplate.process.definition;
+    await h.run("save-process-version", "admin", {
+      project_id: other.id,
+      process_id: enabled.process.id,
+      definition: {
+        ...definition,
+        requirements: definition.requirements.map((r) =>
+          r.id === "budget" ? { ...r, name: "Spend check" } : r,
+        ),
+      },
+    });
+    const said = (place: string) =>
+      h.sql("admin", async (tx) => {
+        const ctx = {
+          tx,
+          actor: { id: h.people.admin.id },
+          session: { organizationId: h.organization.organizationId },
+          now: h.clock.now(),
+        } as unknown as OperationContext;
+        const catalog = await queryCatalog(ctx, { projectId: place });
+        return filterSentence(
+          ctx,
+          { field: "requirement", op: "any_of", value: ["budget"] },
+          catalog,
+          "requirements",
+        );
+      });
+    expect(await said(projectId)).toBe("Requirement is any of Budget review");
+    expect(await said(other.id)).toBe("Requirement is any of Spend check");
   });
 
   it("compiles Requirement and Decision filters, a Case filter nested in each", async () => {
