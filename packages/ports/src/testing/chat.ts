@@ -27,6 +27,16 @@ type ChatSendRefusal = "gone" | "access_revoked" | "rate_limited" | "provider_er
  * refusals when told to; the platform's requests as it sends them, recorded; and the platform's own
  * reading of a card payload.
  */
+/**
+ * What the send half of the chat contract runs against: a post and a rewrite, what the platform
+ * received, and its refusals. A stand-in that records cards rather than meeting a platform, such as
+ * the service tests' recording chat, runs this half alone (`chatSendContract`).
+ */
+export type ChatSendFixture = Pick<
+  ChatFixture,
+  "port" | "problems" | "decisionButtons" | "sent" | "refuse"
+>;
+
 export interface ChatFixture {
   port: ChatPort;
   /** The request the platform would send with `body`, its token or signature in its headers, or a forged one. */
@@ -286,7 +296,16 @@ async function delivered(
   return (await f.sent()).at(-1);
 }
 
-function sends(make: () => ChatFixture | Promise<ChatFixture>, inbound: boolean) {
+/** The send half alone: posts, rewrites, and the refusals the service branches on. */
+export function chatSendContract(
+  name: string,
+  make: () => ChatSendFixture | Promise<ChatSendFixture>,
+  options: { inbound?: boolean } = {},
+) {
+  describe(`${name} chat send contract`, () => sends(make, options.inbound !== false));
+}
+
+function sends(make: () => ChatSendFixture | Promise<ChatSendFixture>, inbound: boolean) {
   it("posts a card to a person, opening their conversation, then rewrites that message", async () => {
     const f = await make();
     const user = { tenantId: "tenant-1", userId: "object-1" };
