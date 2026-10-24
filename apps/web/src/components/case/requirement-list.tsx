@@ -24,8 +24,8 @@ const plainClick = (event: MouseEvent) =>
 
 /**
  * The case's requirements; arrow keys move through them, and Enter opens one into the panel with
- * focus on its name. A click on one the reader decides on opens it with focus on their turn, as the
- * palette and the header do. A right press, or Shift with F10 on the current row, opens its menu:
+ * focus on its name. A click on one the reader decides on opens it with focus on its name too, never
+ * on the decision, so a press after it decides nothing; D goes to the decision. A right press, or Shift with F10 on the current row, opens its menu:
  * open it, take or release it, decide on it, or copy its link.
  */
 export function RequirementList({ detail }: { detail: CaseDetail }) {

@@ -38,10 +38,11 @@ const register: Record<string, Path> = {
     proof: "holds.test.ts: passes a held unsent text over in the maintenance purge",
   },
   "unsent/index.ts": {
-    sites: 3,
+    sites: 4,
     verdict: "kept",
-    why: "A writer clearing or rewriting unsent words, a started case clearing its intake form's words in the start's transaction, and a saved version clearing its saver's editor draft in the save's (AU-11): the trigger unsent_texts_hold_update keeps the earlier words of held ones.",
-    proof: "holds.test.ts: keeps a held writer's cleared unsent words",
+    why: "A writer clearing or rewriting unsent words, a started case clearing its intake form's words in the start's transaction, a saved version clearing its saver's editor draft in the save's (AU-11), and a made record clearing its maker's New record in the create's (OR-9): the trigger unsent_texts_hold_update keeps the earlier words of held ones.",
+    proof:
+      "packages/db holds.test.ts: a held intake form, a held New record, and a held editor's draft each keep their earlier words",
   },
   "meetings/case-meetings.ts": {
     sites: 1,
