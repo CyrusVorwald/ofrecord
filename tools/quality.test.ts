@@ -122,11 +122,11 @@ describe("quality's suppressions", () => {
 
   it("fails a banned word a plugin suppression hides", () => {
     const { status, out } = quality({
-      "packages/service/src/zz.ts":
-        '// biome-ignore lint/plugin: x\nexport const s = "the next step";\n',
+      "packages/schemas/src/zz.ts":
+        "export const s = {\n  // biome-ignore lint/plugin: x\n  next_step: 1,\n};\n",
     });
     assert.equal(status, 1);
-    assert.ok(out.includes('packages/service/src/zz.ts: export const s = "the next step";'), out);
+    assert.ok(out.includes("packages/schemas/src/zz.ts:"), out);
   });
 
   it("fails an override that turns the rule off unless the baseline gives its reason", () => {

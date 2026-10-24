@@ -37,7 +37,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Process version** | One saved, verified snapshot of a definition. A Case always knows which version it runs under. |
 | **Template** | A Process with its Forms, Policies, Roles, and document types, which one action installs. |
 | **Case** | One matter moving toward a defensible outcome: a Record with its facts, Evidence, Requirements, Decisions, and Conditions. |
-| **Requirement** | An obligation the Case must satisfy: a review, approval, submission, or acknowledgement. Applies by facts, depends on other Requirements, and is satisfied by Decisions under its rule. Distinct from who is asked to do it. |
+| **Requirement** | An obligation the Case must satisfy: a review, approval, submission, or acknowledgement. Applies by facts, depends on other Requirements, and is satisfied by Decisions under its rule. Distinct from who is asked to do it. On screen it is a **step** (owner, 23 October 2026): "a process's steps", "A step changed"; "requirement" stays the noun of code, the API, and the model sections of these docs. |
 | **Case Requirement** | One Requirement as it stands on one Case, with its status. |
 | **Enforcement** | How firmly a Requirement binds: mandatory, standard, or strict. |
 | **Stage** | A named group of Requirements that answers "where is this case". Active from its entry Milestone to its completing Milestone; the entry Milestone is a dependency of every Requirement in it. |
@@ -243,10 +243,6 @@ Every sentence a person reads follows one set of rules, the practice of Linear, 
 
 ## Words that never appear on a user-facing surface
 
-The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case; the web app words only identifiers and instants, beside the fixed sentences about the reader's own lists and controls that [Client architecture](client-architecture.md), Design system, quotes. Workflow-tool words for a unit of work are not used. The word below never appears in UI strings, API fields and schemas, MCP tool descriptions, error messages, or generated documents; code, internal storage, and documentation sections marked **internal** may use it. `pnpm banned-words` holds it: every such string begins as a literal or, in `packages/schemas`, a property name in the source, and the scan reads them all.
-
-| Banned | Use instead |
-|---|---|
-| step | command, Decision, Requirement |
+The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case; the web app words only identifiers and instants, beside the fixed sentences about the reader's own lists and controls that [Client architecture](client-architecture.md), Design system, quotes. Workflow-tool words for a unit of work are not used, but for "step", which is what a person calls a process's part on screen (owner, 23 October 2026; Requirement, above). API fields and schemas keep the model's noun: `banned-field.grit` refuses "step" in a property name in `packages/schemas`, since the versioned API names `requirement_*`.
 
 "Decision table" is also avoided, since a Decision is an act on a Requirement by a person, an Agent, or a fixed rule, never a table's output; say "rule table".

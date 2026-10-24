@@ -125,81 +125,35 @@ describe("import cycles", () => {
   });
 });
 
-describe("the banned word", () => {
-  /** Each fixture line, and whether a plugin refuses it. */
-  const lines: Record<string, { head: string; lines: [string, boolean][]; tail: string }> = {
-    "packages/service/src/zz_banned.ts": {
-      head: "export const lines = [",
-      lines: (
-        [
-          ['"The next step is approval."', true],
-          ['"Three Steps remain."', true],
-          ['"A multi-step form."', true],
-          [`\`Step-by-step help for ${"$"}{"you"}.\``, true],
-          ['"requires_step"', true],
-          ['"step-Two"', true],
-          ['"step-A"', true],
-          ['"It went stepwise, by a footstep, with a stepparent."', false],
-          ['"The stepper shows progress."', false],
-          ['"step-2 mt-4"', false],
-          ['"/api/v1/step"', false],
-          ['"md:step"', false],
-        ] as [string, boolean][]
-      ).map(([line, refused]) => [`  ${line},`, refused]),
-      tail: "];",
-    },
-    "packages/service/src/zz_banned_types.ts": {
-      head: "export type Kinds = {",
-      lines: [
-        ['  kind: "steps" | "other";', true],
-        ['  "next step": 1;', true],
-        ["  other: 2;", false],
-      ],
-      tail: "};",
-    },
-    "packages/adapters/teams/src/zz_card.ts": {
-      head: "export const card = [",
-      lines: [['  "Approve the next step",', true]],
-      tail: "];",
-    },
-    "packages/schemas/src/zz_banned.ts": {
-      head: "export const shape = {",
-      lines: [
-        ["  next_step: 1,", true],
-        ["  stepCount: 2,", true],
-        ["  step,", true],
-        ['  "next_step": 5,', true],
-        ["  footstep: 3,", false],
-        ["  stepwise: 4,", false],
-      ],
-      tail: "};",
-    },
-    "apps/web/src/zz_banned.tsx": {
-      head: "export const A = () => (<>",
-      lines: [
-        ["  <p>The next step is approval.</p>", true],
-        ["  <p>Footstep</p>", false],
-      ],
-      tail: "</>);",
-    },
+describe("the banned word in API fields", () => {
+  // On screen a process's parts are "steps" (owner, 23 October 2026); the versioned API's fields
+  // keep the model's noun, so only a property name in packages/schemas is refused.
+  const files: Record<string, string> = {
+    "packages/schemas/src/zz_banned.ts": [
+      "export const shape = {",
+      "  next_step: 1,",
+      "  stepCount: 2,",
+      "  step,",
+      '  "next_step": 5,',
+      "  footstep: 3,",
+      "  stepwise: 4,",
+      "};",
+      "",
+    ].join("\n"),
+    "packages/service/src/zz_allowed.ts": 'export const s = "The next step is approval.";\n',
+    "apps/web/src/zz_allowed.tsx": "export const A = () => <p>Three steps remain.</p>;\n",
   };
 
-  it("refuses exactly the lines that use it, in every package's source, once each", () => {
-    const files: Record<string, string> = {
-      // A test may say it.
-      "packages/service/src/zz_banned.test.ts": 'export const s = "the next step";\n',
-    };
-    const expected: string[] = [];
-    for (const [file, { head, lines: body, tail }] of Object.entries(lines)) {
-      files[file] = [head, ...body.map(([line]) => line), tail, ""].join("\n");
-      body.forEach(([, refused], i) => {
-        if (refused) expected.push(`${file}:${i + 2}`);
-      });
-    }
+  it("refuses the word in a schema's property names, and allows it in sentences", () => {
     const refused = lintCopies(files)
       .diagnostics.filter((d) => d.category === "plugin")
       .map((d) => `${d.path}:${d.line}`);
-    assert.deepEqual(refused.sort(), expected.sort());
+    assert.deepEqual(refused.sort(), [
+      "packages/schemas/src/zz_banned.ts:2",
+      "packages/schemas/src/zz_banned.ts:3",
+      "packages/schemas/src/zz_banned.ts:4",
+      "packages/schemas/src/zz_banned.ts:5",
+    ]);
   });
 });
 
