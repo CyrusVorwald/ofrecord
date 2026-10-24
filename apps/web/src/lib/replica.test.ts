@@ -81,6 +81,11 @@ describe("needsRead", () => {
     expect(needsRead("assignment", {}, { before: undefined, after: others }, false, "me")).toBe(
       false,
     );
+    // A pool of the reader alone offers no claim (only-you), and may still be theirs.
+    const alone = assignmentRow(3, { assignee_role: "Approver", claimable: false });
+    expect(needsRead("assignment", {}, { before: undefined, after: alone }, false, "me")).toBe(
+      true,
+    );
     // Whose it is changed: only the server says whether it is still the reader's.
     const taken = assignmentRow(2, { claimable: true });
     expect(

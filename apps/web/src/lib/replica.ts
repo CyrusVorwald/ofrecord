@@ -159,10 +159,15 @@ const whose = (row: DataOf<"assignment">) =>
     row.on_behalf_of,
   ].join();
 
-/** An open assignment that may be the reader's to act on; the server's predicate decides. */
+/**
+ * An open assignment that may be the reader's to act on; the server's predicate decides. A pool's
+ * row counts whether or not the reader may claim it: a pool of one, the reader alone, offers no
+ * claim (only-you) and is still theirs.
+ */
 const maybeMine = (row: DataOf<"assignment">, me: string | undefined) =>
   row.status === "open" &&
   (row.assignee_actor_id === me ||
+    row.assignee_role !== null ||
     row.claimable ||
     row.claimed_by === me ||
     row.on_behalf_of !== null);
