@@ -3,7 +3,7 @@ import { checksCeilings } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import {
   AddButton,
@@ -34,13 +34,7 @@ import {
 import { answerTypeLabels, ceilingLabels, comparisonLabels, valueKindLabels } from "@/lib/format";
 import { isAt, marked } from "@/lib/process-check";
 import { patched, uniqueId } from "@/lib/process-draft";
-import {
-  attributeList,
-  bySlugProjectFirst,
-  documentTypeList,
-  formList,
-  formVersionList,
-} from "@/lib/tables";
+import { attributeList, documentTypeList, useFormFields } from "@/lib/tables";
 import { type Editing, Marks, partNotes } from "./part-card";
 import type { Option } from "./reference-picker";
 import { ReferencePicker } from "./reference-picker";
@@ -432,15 +426,6 @@ function NumberField({
       }
     />
   );
-}
-
-/** A form's fields, as its current version holds them; none for a form no read has. */
-function useFormFields(projectId: string, slug: string) {
-  const form = bySlugProjectFirst(useSuspenseQuery(formList(projectId)).data.items, slug);
-  const [versions] = useSuspenseQueries({
-    queries: [form].flatMap((f) => (f ? [formVersionList(f.id)] : [])),
-  });
-  return versions?.data.items.find((v) => v.id === form?.current_version_id)?.schema.fields ?? [];
 }
 
 /** An input's options with its kind after each label, where a field and a fact may share one. */

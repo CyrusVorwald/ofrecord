@@ -1,5 +1,10 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
-import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useQuery,
+  useSuspenseQueries,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { notFound, useRouteContext } from "@tanstack/react-router";
 import { apiFetch, type Input, type Output } from "./api";
 import { defineCollection } from "./collections";
@@ -90,6 +95,14 @@ export const bySlugProjectFirst = <R extends { slug: string; project_id: string 
 export const formVersionList = (formId: string) =>
   defineCollection("forms", "list-form-versions").listOptions({ form_id: formId, limit: 200 });
 export type FormVersion = Output<"list-form-versions">["items"][number];
+/** A form's fields, as its current version holds them; none for a form no read has. */
+export function useFormFields(projectId: string, slug: string) {
+  const form = bySlugProjectFirst(useSuspenseQuery(formList(projectId)).data.items, slug);
+  const [versions] = useSuspenseQueries({
+    queries: [form].flatMap((f) => (f ? [formVersionList(f.id)] : [])),
+  });
+  return versions?.data.items.find((v) => v.id === form?.current_version_id)?.schema.fields ?? [];
+}
 export const documentTypeList = defineCollection(
   "document-types",
   "list-document-types",
