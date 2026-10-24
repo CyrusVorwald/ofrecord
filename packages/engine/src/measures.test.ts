@@ -423,6 +423,29 @@ describe("time in stage (CMP-9)", () => {
     expect(inStage(entries, ["review", "decision"])).toEqual({ hours: 10, left: 10 });
   });
 
+  it("reads each entry's stages from its own version, across a migration whose stage ids differ (review N7)", () => {
+    const migrated = new Map(staged);
+    migrated.set("v2", {
+      id: "v2",
+      version_number: 2,
+      definition: {
+        stages: [{ id: "triage", name: "Triage", requirements: [], completesAt: "reviewed" }],
+      } as unknown as ProcessDefinition,
+    });
+    const entries = [
+      reached(0, []),
+      reached(3, [], { process_version_id: "v2" }),
+      reached(8, ["reviewed"], { process_version_id: "v2" }),
+    ];
+    const hoursIn = (ids: string[]) => {
+      const found = stageTime(entries, migrated, ids, at(20));
+      return found && found.ms / HOUR;
+    };
+    expect(hoursIn(["review"])).toBe(3);
+    expect(hoursIn(["triage"])).toBe(5);
+    expect(hoursIn(["review", "triage"])).toBe(8);
+  });
+
   it("stops at the case's end, and counts again once it is reopened", () => {
     expect(inStage([reached(0, []), ended(3, [])], ["review"])).toEqual({ hours: 3, left: 3 });
     const reopened = reached(8, [], {
