@@ -5,7 +5,7 @@ import {
   queryBoolean,
   unwrapped,
 } from "@ofrecord/schemas";
-import { answerAt } from "@ofrecord/schemas/api-changes";
+import { answerAt, requestAt } from "@ofrecord/schemas/api-changes";
 import { type Service, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
@@ -136,14 +136,16 @@ export function bindRegistry(app: Hono<Env>, service: Service): void {
       if (!caller && op.anonymous) return c.json(service.deploymentMeta());
       if (!caller) return errorResponse(c, notSignedIn());
       const { input, run } = await requestInput(c, op);
-      const result = await service.execute(op.name, { ...caller, ...run }, input);
+      // A caller pinned to an earlier API version may send the request it knew (ADR 0015).
+      const version = c.get("apiVersion") ?? newestApiVersion;
+      const result = await service.execute(
+        op.name,
+        { ...caller, ...run },
+        requestAt(op.name, input, version),
+      );
       if (result.replayed) c.header("Idempotent-Replayed", "true");
       // A caller pinned to an earlier API version is answered in the shape it knew (ADR 0015).
-      const body = answerAt(
-        op.name,
-        result.body as Record<string, unknown>,
-        c.get("apiVersion") ?? newestApiVersion,
-      );
+      const body = answerAt(op.name, result.body as Record<string, unknown>, version);
       return c.json({ ...body, meta: meta(c, caller, result.syncId) }, result.status as 200);
     });
   }
