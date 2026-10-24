@@ -102,7 +102,7 @@ describe("registry binding", async () => {
         expect(
           inQuery.map((q) => q.name),
           op.name,
-        ).toEqual(op.kind === "command" ? ["dry_run"] : []);
+        ).toEqual(op.kind === "read" ? [] : ["dry_run"]);
       }
       const success = entry.responses[String(op.status ?? 200)];
       expect(success, `${op.name} answers ${op.status ?? 200}`).toBeTruthy();
