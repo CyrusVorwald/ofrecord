@@ -157,6 +157,8 @@ export function createWorker(options: WorkerOptions): Worker {
   /** Aborted when `stop()`'s grace ran out, ending every attempt still running. */
   let shutDown = new AbortController();
   let maintenanceTimer: NodeJS.Timeout | undefined;
+  /** When this worker last ended expired waits: once an hour is enough (`endExpiredWaits`). */
+  let waitsEndedAt: number | undefined;
 
   const systemActorFor = (organizationId: string) =>
     withSession(options.db, { organizationId }, (tx) => systemActorOf(tx, organizationId));
@@ -487,6 +489,18 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   };
 
+  /**
+   * Ends expired waits once an hour: it opens a transaction per Organization, since the worker
+   * session cannot read callbacks, and an address kept up to an hour past its expiry is still
+   * forgotten once its wait is over (docs/security.md). Answers how many it ended.
+   */
+  const endWaitsHourly = async () => {
+    const now = options.clock.now();
+    if (waitsEndedAt !== undefined && now.getTime() - waitsEndedAt < 3_600_000) return 0;
+    waitsEndedAt = now.getTime();
+    return endExpiredWaits(options.db, now, (error) => options.onError?.("worker: waits", error));
+  };
+
   // The ceilings are told after the purges commit, so no Organization's failure undoes them.
   const maintenance: Worker["maintenance"] = async () => {
     const turn = await withSession(options.db, { worker: true }, async (tx) => {
@@ -512,9 +526,7 @@ export function createWorker(options: WorkerOptions): Worker {
       lapsed: turn.lapsed.length,
       ...turn.purged,
       unsent: await purgeUnsent(options.db),
-      waits: await endExpiredWaits(options.db, options.clock.now(), (error) =>
-        options.onError?.("worker: waits", error),
-      ),
+      waits: await endWaitsHourly(),
       ceilings: await noticeCeilingChanges(options, told),
       digests: await startDigests(options, options.clock.now(), started),
       renewals: await startRenewals(options.db, options.clock.now(), (error) =>
