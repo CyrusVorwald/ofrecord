@@ -14,7 +14,7 @@ describe.skipIf(!hasDatabase())("checks in the dev profile", () => {
     await purchaseWithChecks(t.harness, { documents: [quoteTotal] });
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   it("finds the quote's total with the fixture adapter and compares it with the amount in code", async () => {
