@@ -139,6 +139,14 @@ const field = (
   extra: Partial<Omit<QueryField, "key" | "name" | "kind">> = {},
 ): QueryField => ({ key, name, kind, many: false, ...extra });
 
+/** A Case's state as a reader reads it: in a filter's words, a group heading, or a selection. */
+export const caseStateWords: Record<(typeof caseStates)[number], string> = {
+  active: "Active",
+  approved: "Approved",
+  closed: "Closed",
+  rejected: "Rejected",
+};
+
 /**
  * How a Requirement stands against its due time, derived on read at the query's instant, as
  * Linear derives a service level's status from stored times (design 3.4).

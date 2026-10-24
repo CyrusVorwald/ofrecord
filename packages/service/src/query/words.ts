@@ -1,6 +1,7 @@
 import { joinNames } from "@ofrecord/engine";
 import { contextShapes, contextShapeWords } from "@ofrecord/schemas/context";
 import {
+  caseStateWords,
   conditionsOf,
   evidenceWords,
   isAnd,
@@ -29,13 +30,6 @@ import { type QueryCatalog, queryZone } from "./index.ts";
  * option, a Stage, Requirement, or Milestone of the Project's Processes, a state. What an Audit
  * package records beside the filter it was made with, and what a coverage line can quote.
  */
-
-const stateWords: Record<string, string> = {
-  active: "Active",
-  approved: "Approved",
-  closed: "Closed",
-  rejected: "Rejected",
-};
 
 type Named = "process" | "person" | "record" | "part" | "policy_version";
 const parts = ["stage", "open_requirement", "milestone", "requirement"];
@@ -124,7 +118,7 @@ async function namesFor(
 /** A value as a reader knows it: its name, a state's, a timeliness's, or an evidence state's words. */
 const labelOf = (names: Map<string, string>) => (v: string) =>
   names.get(v) ??
-  stateWords[v] ??
+  caseStateWords[v as keyof typeof caseStateWords] ??
   timelinessWords[v as keyof typeof timelinessWords] ??
   evidenceWords[v as keyof typeof evidenceWords] ??
   (contextShapes.includes(v) ? contextShapeWords(v) : plainKey(v));
