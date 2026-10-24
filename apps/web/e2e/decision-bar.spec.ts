@@ -14,6 +14,14 @@ import { inboxRow } from "./support/work.ts";
 
 const casePage = (caseId: string) => `/projects/purchasing/cases/${caseId}?requirement=approval`;
 const decided = (page: Page) => page.waitForResponse((r) => isDecide(r.url()));
+/** The case's Approval open, Approve confirmed, and Return's layer opened with `reason` written. */
+async function returning(page: Page, caseId: string, reason: string) {
+  await page.goto(casePage(caseId));
+  await confirmed(page);
+  const layer = await openDecision(page, "Return");
+  await layer.getByRole("textbox", { name: "Reason" }).fill(reason);
+  return layer;
+}
 /** The satisfying Outcome once its confirmation is on screen. */
 async function confirmed(page: Page) {
   const approve = page.getByRole("button", { name: "Approve", exact: true });
@@ -83,11 +91,8 @@ test("Return is two presses and its words; an ask in the reviewer's own words is
   page,
   atApproval,
 }) => {
-  await page.goto(casePage(atApproval.caseId));
-  await confirmed(page);
   const presses = await countPresses(page, async () => {
-    const layer = await openDecision(page, "Return");
-    await layer.getByRole("textbox", { name: "Reason" }).fill("The quote is not signed.");
+    const layer = await returning(page, atApproval.caseId, "The quote is not signed.");
     // The reviewer's own ask, in its field: a press to reach it.
     await layer.getByRole("textbox", { name: "Anything else to fix" }).click();
     await page.keyboard.insertText("Sign the second page.");
@@ -111,11 +116,8 @@ test("a ticked candidate ask is one press more, never ticked for the reviewer", 
   page,
   atApproval,
 }) => {
-  await page.goto(casePage(atApproval.caseId));
-  await confirmed(page);
   const presses = await countPresses(page, async () => {
-    const layer = await openDecision(page, "Return");
-    await layer.getByRole("textbox", { name: "Reason" }).fill("Replace the quote.");
+    const layer = await returning(page, atApproval.caseId, "Replace the quote.");
     const asks = layer.getByRole("region", { name: "Asks" });
     await expect(asks.getByRole("checkbox", { checked: true })).toHaveCount(0);
     await asks.getByRole("checkbox", { name: /^Replace the quote\./ }).click();

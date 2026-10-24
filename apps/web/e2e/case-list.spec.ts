@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, openView, phone, stepTwoRows, toast } from "./support/page.ts";
+import { axe, openView, phone, stepTwoRows, tabTo, toast } from "./support/page.ts";
 import { projectId } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -316,13 +316,6 @@ test("the list and the inbox work with the keyboard alone", async ({
   test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto(`${list}?q=${atApproval.run}`);
-  const tabTo = async (matches: () => Promise<boolean>) => {
-    for (let i = 0; i < 60; i++) {
-      await page.keyboard.press("Tab");
-      if (await matches()) return;
-    }
-    throw new Error("Tab never reached the control.");
-  };
   const focused = () =>
     page.evaluate(
       () =>
@@ -334,18 +327,18 @@ test("the list and the inbox work with the keyboard alone", async ({
   // A search from anywhere, then a filter: open it, type, choose.
   await page.keyboard.press("/");
   await expect(page.getByRole("searchbox", { name: "Search cases" })).toBeFocused();
-  await tabTo(async () => (await focused()) === "Filter");
+  await tabTo(page, async () => (await focused()) === "Filter");
   await page.keyboard.press("Enter");
   await page.keyboard.type("Me");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/assignee_actor_id=me/);
-  await tabTo(async () => (await focused()).startsWith(`Case ${atApproval.caseNumber}`));
+  await tabTo(page, async () => (await focused()).startsWith(`Case ${atApproval.caseNumber}`));
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}$`));
 
   await page.goto("/work");
   await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
-  await tabTo(async () => (await focused()).includes("Approval"));
+  await tabTo(page, async () => (await focused()).includes("Approval"));
   // Beside the list, Enter chooses the row and goes to its requirement's name, never the decision.
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);

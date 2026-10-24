@@ -4,6 +4,7 @@ import { api } from "./support/api.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
+import { assignFromMenu } from "./support/work.ts";
 
 /**
  * Acceptance rows C6 and C7 (docs/core-depth-plan.md) in the web app, in a project of the test's
@@ -69,11 +70,7 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       // A pool no one took shows no owner on its row; the row's menu takes it.
       await expect(row.getByRole("img", { name: /^Assigned to/ })).toHaveCount(0);
       await link.click({ button: "right" });
-      const [answer] = await Promise.all([
-        page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-        page.getByRole("menuitem", { name: /^Assign/ }).click(),
-      ]);
-      expect(answer.status()).toBe(200);
+      await assignFromMenu(page);
       // The row keeps its place, says whose it is, and focus returns to it.
       await expect(row.getByRole("img", { name: "Assigned to you" })).toBeVisible();
       await expect(link).toBeFocused();

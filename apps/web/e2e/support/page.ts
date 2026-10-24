@@ -224,3 +224,12 @@ export async function packageDownload(row: Locator, timeout: number): Promise<Lo
   await expect(download).toBeVisible({ timeout });
   return download;
 }
+
+/** Presses Tab until `matches` holds, at most 60 times, for a test of keyboard use alone. */
+export async function tabTo(page: Page, matches: () => Promise<boolean>) {
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press("Tab");
+    if (await matches()) return;
+  }
+  throw new Error("Tab never reached the control.");
+}

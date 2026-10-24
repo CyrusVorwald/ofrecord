@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { onlyInboxOn } from "./fixtures.ts";
 
 /** A row's link on My work by its case's number, in the group the case is in. */
@@ -66,4 +66,13 @@ export async function chooseInboxRow(page: Page, c: { caseId: string; caseNumber
   const row = noticeRow(page, c.caseNumber);
   await row.click();
   return row;
+}
+
+/** Chooses Assign to me in an open row menu, once the server has answered the claim. */
+export async function assignFromMenu(page: Page, menu: Page | Locator = page) {
+  const [answer] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/claim-assignment")),
+    menu.getByRole("menuitem", { name: /^Assign/ }).click(),
+  ]);
+  expect(answer.status()).toBe(200);
 }
