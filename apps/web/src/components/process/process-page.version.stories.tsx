@@ -406,12 +406,16 @@ export const ReplaceDraft: Story = {
     // The kept draft is read before the press asks.
     await new Promise((resolve) => setTimeout(resolve, 200));
     await userEvent.click(canvas.getByRole("button", { name: "Edit from this version" }));
-    await expect(
-      await canvas.findByText(
-        "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
-      ),
-    ).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    // Asked in a dialog over the page, Cancel focused.
+    const asked = await within(document.body).findByRole("alertdialog", {
+      name: "Replace your draft?",
+    });
+    await expect(asked).toHaveAccessibleDescription(
+      "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
+    );
+    await waitFor(() =>
+      expect(within(asked).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+    );
   },
 };
 
