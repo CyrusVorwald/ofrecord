@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import {
+  participantMatches,
+  participantStanding,
+} from "@/components/settings/outside-participants";
+import { countsLine } from "@/components/settings/projects";
 import { administrator } from "@/testing/stories";
-import { participantMatches, participantStanding } from "./outside-participants";
-import { countsLine } from "./projects";
 import { sectionMatches, settingsGroups } from "./settings-nav";
 
 describe("the settings navigation's search", () => {

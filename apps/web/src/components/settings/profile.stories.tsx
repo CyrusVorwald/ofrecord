@@ -4,6 +4,7 @@ import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { zoneLabel } from "@/lib/time-zones";
 import { json } from "@/testing/fixtures";
+import { layerShown } from "@/testing/stability";
 import { mockApi, offline, session, withShell, withToaster } from "@/testing/stories";
 import { ProfilePage } from "./profile";
 
@@ -66,7 +67,9 @@ type Story = StoryObj<typeof meta>;
 export const Defaults: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
-    await expect(canvas.getByText(session().actor.display_name)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue(
+      session().actor.display_name,
+    );
     await expect(canvas.getByText(/You sign in and are emailed at this address/)).toBeVisible();
     await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveValue(
       zoneLabel("Europe/London"),
@@ -75,20 +78,14 @@ export const Defaults: Story = {
   },
 };
 
-/** Change your name: the field in place, saved, and the field closes. */
+/** Your name: an always-on field, as Linear's (review S8: NameSetting), saved on Enter. */
 export const Rename: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Change your name" }));
-    const form = within(canvas.getByRole("form", { name: "Change your name" }));
-    const field = form.getByRole("textbox", { name: "Name" });
+    const field = canvas.getByRole("textbox", { name: "Name" });
     await userEvent.clear(field);
-    await userEvent.type(field, "Riley Quinn");
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await userEvent.type(field, "Riley Quinn{Enter}");
     await waitFor(() =>
       expect(sent).toEqual([{ path: "me", body: { display_name: "Riley Quinn" } }]),
-    );
-    await waitFor(() =>
-      expect(canvas.queryByRole("form", { name: "Change your name" })).toBeNull(),
     );
   },
 };
@@ -122,13 +119,13 @@ export const TimeZoneUnknown: Story = {
 };
 
 /**
- * Sign out of other sessions asks first in place, with the server's sentence, then sends once and
- * says how many it ended; nothing is undone from the toast.
+ * Sign out of other sessions asks first in a dialog, with the server's sentence, then sends once
+ * and says how many it ended; nothing is undone from the toast.
  */
 export const SignOutElsewhere: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Sign out of other sessions" }));
-    const confirm = within(canvas.getByRole("group", { name: "Sign out of other sessions" }));
+    const confirm = await layerShown("alertdialog");
     await expect(
       confirm.getByText(/Anyone signed in as you elsewhere must sign in again/),
     ).toBeVisible();

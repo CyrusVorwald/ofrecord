@@ -3,6 +3,7 @@ import { expect, waitFor } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
+import { layerShown } from "@/testing/stability";
 import { administrator, mockApi, session } from "@/testing/stories";
 import { SlackWorkspacesSection } from "./slack-workspaces";
 
@@ -39,18 +40,19 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The workspace by Slack's name for it; Remove asks in place, by the operation's own sentence. */
+/** The workspace by Slack's name for it; Remove asks first in a dialog, by the operation's own sentence. */
 export const Added: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText("Kettle Basin")).toBeVisible();
     await expect(canvas.getByText("Added on 11 October 2026.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
+    const asked = await layerShown("alertdialog");
     await expect(
-      canvas.getByText(
+      asked.getByText(
         "Remove OfRecord from this Slack workspace. Approval cards stop reaching anyone in it, and cards already sent stop working.",
       ),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Remove from Slack" }));
+    await userEvent.click(asked.getByRole("button", { name: "Remove from Slack" }));
     await waitFor(() => expect(removed).toEqual([kettle.id]));
     await expect(
       await canvas.findByRole("link", { name: "Add to Slack" }, { timeout: 10_000 }),
@@ -103,8 +105,9 @@ export const Refused: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Remove" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Remove from Slack" }));
-    await expect(await canvas.findByText("That workspace was not found.")).toBeVisible();
+    const asked = await layerShown("alertdialog");
+    await userEvent.click(asked.getByRole("button", { name: "Remove from Slack" }));
+    await expect(await asked.findByText("That workspace was not found.")).toBeVisible();
     await expect(canvas.getByText("Kettle Basin")).toBeVisible();
   },
 };

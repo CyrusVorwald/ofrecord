@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { GroupHeading, ListGroup, ListRow } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
 import type { Action } from "@/lib/actions";
@@ -143,31 +143,30 @@ function ParticipantRow({
           />
         )}
       </ListRow>
-      {disabling && p.disabling && (
-        <div className="px-3 pb-3">
-          <InlineConfirm
-            text={
-              p.disabling.confirmation || operations["disable-external-participant"].confirmation
-            }
-            action="Disable"
-            pending={disable.isPending}
-            error={disable.error}
-            describedBy={offline}
-            onConfirm={() =>
-              disable.mutateAsync({ actor_id: p.actor_id }).then(
-                () => {
-                  setDisabling(false);
-                  say(`Disabled ${p.display_name}. Their links no longer work.`);
-                },
-                () => {},
-              )
-            }
-            onCancel={() => {
-              disable.reset();
-              setDisabling(false);
-            }}
-          />
-        </div>
+      {p.disabling && (
+        // Asked first in a dialog over the page, opened from the row's menu (review S8).
+        <ConfirmDialog
+          open={disabling}
+          title={`Disable ${p.display_name}?`}
+          text={p.disabling.confirmation || operations["disable-external-participant"].confirmation}
+          action="Disable"
+          pending={disable.isPending}
+          error={disable.error}
+          describedBy={offline}
+          onConfirm={() =>
+            disable.mutateAsync({ actor_id: p.actor_id }).then(
+              () => {
+                setDisabling(false);
+                say(`Disabled ${p.display_name}. Their links no longer work.`);
+              },
+              () => {},
+            )
+          }
+          onCancel={() => {
+            disable.reset();
+            setDisabling(false);
+          }}
+        />
       )}
     </RowMenu>
   );

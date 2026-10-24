@@ -7,8 +7,9 @@ import { DownloadIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { FormDialog } from "@/components/form-dialog";
 import { GroupHeading, ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { openMenu, RowMenu } from "@/components/row-menu";
@@ -39,7 +40,7 @@ import {
 } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
-import { GrantForm, type InviteAgain, RevokeForm } from "./member-forms";
+import { GrantForm, type InviteAgain, RevokeDialog } from "./member-forms";
 import { OutsideParticipants } from "./outside-participants";
 import {
   SECTION_ACTION_KEY,
@@ -120,7 +121,15 @@ export function MembersPage() {
   const seesLastSeen = session.permissions.organization.includes("org.members.manage");
   const [inviting, setInviting] = useAskedToOpen(grantsHere, "invite");
   const [again, setAgain] = useState<InviteAgain>();
-  const inviteButton = useRef<HTMLButtonElement>(null);
+  // The member an invitation made, whose row takes focus as the dialog closes; else Invite.
+  const landed = useRef<string | null>(null);
+  const landing = () => {
+    const id = landed.current;
+    landed.current = null;
+    return id
+      ? (document.getElementById(rowId(id))?.firstElementChild as HTMLElement | null)
+      : null;
+  };
   const openInvite = (prefill?: InviteAgain) => {
     setAgain(prefill);
     setInviting(true);
@@ -129,7 +138,6 @@ export function MembersPage() {
   const closeInvite = () => {
     setInviting(false);
     setAgain(undefined);
-    inviteButton.current?.focus();
   };
   const [focusing, setFocusing] = useState<string>();
   const ids = groups.flatMap((g) => g.members.map((m) => m.id));
@@ -161,34 +169,36 @@ export function MembersPage() {
         <>
           {mayRun(session, "export-members") && <ExportButton search={search} />}
           {grantsHere && (
-            <Button
-              ref={inviteButton}
-              variant="outline"
-              touch
-              aria-expanded={inviting}
-              aria-keyshortcuts={SECTION_ACTION_KEY.aria}
-              onClick={() => openInvite()}
+            // A layer over the list (review S8), Invite its trigger, which says it is open.
+            <FormDialog
+              open={inviting}
+              onOpenChange={(open) => (open ? openInvite() : closeInvite())}
+              title="Invite people"
+              finalFocus={landing}
+              trigger={
+                <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+                  <PlusIcon aria-hidden />
+                  Invite
+                </Button>
+              }
             >
-              <PlusIcon aria-hidden />
-              Invite
-            </Button>
+              <GrantForm
+                key={again?.email ?? "new"}
+                roles={roles}
+                projects={projects}
+                again={again}
+                onDone={(id) => {
+                  landed.current = id;
+                  setInviting(false);
+                  setAgain(undefined);
+                  focusOn(id);
+                }}
+              />
+            </FormDialog>
           )}
         </>
       }
     >
-      {inviting && (
-        <GrantForm
-          roles={roles}
-          projects={projects}
-          again={again}
-          onDone={(id) => {
-            setInviting(false);
-            setAgain(undefined);
-            focusOn(id);
-          }}
-          onCancel={closeInvite}
-        />
-      )}
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
           label="Search members"
@@ -534,6 +544,9 @@ function MemberRow({
     setMode("idle");
     onDone();
   };
+  // A layer opened from the row's menu hands focus back to the row, whose menu is gone.
+  const backToRow = () =>
+    document.getElementById(rowId(member.id))?.firstElementChild as HTMLElement | null;
   const lines = grants.flatMap((g) => {
     const line = grantLine(g, roles, projects);
     return line ? [{ grant: g, line }] : [];
@@ -628,54 +641,60 @@ function MemberRow({
           <ErrorMessage error={error} />
         </div>
       )}
-      {mode === "granting" && (
-        <div className="px-3 pb-3">
-          <GrantForm
-            member={member}
-            roles={roles}
-            projects={projects}
-            onDone={settle}
-            onCancel={settle}
-          />
-        </div>
+      {mayGrant && (
+        // Opened from the row's menu: focus goes back to the row as it closes (review S8).
+        <FormDialog
+          open={mode === "granting"}
+          onOpenChange={(open) => !open && setMode("idle")}
+          title={`Grant a role to ${member.display_name}`}
+          finalFocus={backToRow}
+        >
+          <GrantForm member={member} roles={roles} projects={projects} onDone={settle} />
+        </FormDialog>
       )}
-      {typeof mode === "object" && (
-        <div className="px-3 pb-3">
-          <RevokeForm
-            line={grantLine(mode.revoking, roles, projects) ?? "role"}
-            own={ownAdministration(mode.revoking)}
-            pending={revoke.isPending || revokeOwn.isPending}
-            error={revoke.error ?? revokeOwn.error}
-            onSubmit={(reason) => sendRevoke(mode.revoking, reason)}
-            onCancel={() => {
-              revoke.reset();
-              revokeOwn.reset();
-              settle();
-            }}
-          />
-        </div>
-      )}
-      {mode === "removing" && (
-        <div className="px-3 pb-3">
-          <InlineConfirm
-            text={operations["remove-member"].confirmation}
-            action={member.status === "invited" ? "Cancel invitation" : "Remove member"}
-            pending={remove.isPending}
-            error={remove.error}
-            describedBy={offline}
-            onConfirm={() =>
-              remove.mutateAsync({ member_id: member.id }).then(
-                () => onDone(true),
-                () => {},
-              )
-            }
-            onCancel={() => {
-              remove.reset();
-              settle();
-            }}
-          />
-        </div>
-      )}
+      <RevokeDialog
+        open={typeof mode === "object"}
+        line={
+          typeof mode === "object" ? (grantLine(mode.revoking, roles, projects) ?? "role") : "role"
+        }
+        own={typeof mode === "object" && ownAdministration(mode.revoking)}
+        pending={revoke.isPending || revokeOwn.isPending}
+        error={revoke.error ?? revokeOwn.error}
+        finalFocus={backToRow}
+        onSubmit={(reason) => typeof mode === "object" && void sendRevoke(mode.revoking, reason)}
+        onCancel={() => {
+          revoke.reset();
+          revokeOwn.reset();
+          setMode("idle");
+        }}
+      />
+      <ConfirmDialog
+        open={mode === "removing"}
+        title={
+          member.status === "invited"
+            ? `Cancel the invitation of ${member.display_name}?`
+            : `Remove ${member.display_name}?`
+        }
+        text={operations["remove-member"].confirmation}
+        action={member.status === "invited" ? "Cancel invitation" : "Remove member"}
+        pending={remove.isPending}
+        error={remove.error}
+        describedBy={offline}
+        finalFocus={backToRow}
+        onConfirm={() =>
+          remove.mutateAsync({ member_id: member.id }).then(
+            () => {
+              setMode("idle");
+              onDone(true);
+            },
+            () => {},
+          )
+        }
+        onCancel={() => {
+          remove.reset();
+          setMode("idle");
+        }}
+      />
     </RowMenu>
   );
 }

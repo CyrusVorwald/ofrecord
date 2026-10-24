@@ -315,8 +315,12 @@ describe("the interaction standard's lints", () => {
     };
     const still: Record<string, RegExp> = {
       "file-input-multiple": /type="file"(?![^>]*\bmultiple\b)/,
-      "settings-confirm": />\s*Confirm\s*</,
     };
+    // Lists emptied: the rule now holds in every file (settings-confirm, p2-settings' calendar).
+    for (const plugin of ["settings-confirm"]) {
+      assert.ok(config.includes(`${plugin}.grit`), `${plugin} still runs`);
+      assert.deepEqual(listed(plugin), [], `${plugin} lists no file`);
+    }
     for (const [plugin, breaks] of Object.entries(still)) {
       const files = listed(plugin);
       assert.ok(files.length > 0, `${plugin} lists the files that still break it`);

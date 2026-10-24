@@ -10,13 +10,14 @@ import {
   MinusIcon,
   PlusIcon,
 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { type Fact, Facts } from "@/components/facts";
 import { Check, TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
@@ -36,7 +37,6 @@ import {
 import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { failingText, lastDeliveryText, lastFailed } from "@/lib/webhook-health";
 import { useWrite } from "@/lib/writes";
-import { FormDialog } from "./form-dialog";
 import { LinkRowMenu } from "./link-row";
 import { SecretOnce } from "./secret-once";
 import {
@@ -75,11 +75,6 @@ export function WebhooksPage() {
   const hooks = useSuspenseQuery(webhookList).data.items;
   const [adding, setAdding] = useAskedToOpen(true);
   useSectionAction("Webhooks", true, () => setAdding(true));
-  const addButton = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setAdding(false);
-    addButton.current?.focus();
-  };
   const { itemProps } = useListNavigation(
     hooks.map((w) => w.id),
     undefined,
@@ -90,26 +85,26 @@ export function WebhooksPage() {
     <SettingsLayout
       section="Webhooks"
       actions={
-        <Button
-          ref={addButton}
-          variant="outline"
-          touch
-          aria-expanded={adding}
-          aria-keyshortcuts={SECTION_ACTION_KEY.aria}
-          onClick={() => setAdding(true)}
+        // A layer over the list (review S8), Add webhook its trigger, which says it is open.
+        <FormDialog
+          open={adding}
+          onOpenChange={setAdding}
+          title="Add webhook"
+          trigger={
+            <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+              <PlusIcon aria-hidden />
+              Add webhook
+            </Button>
+          }
         >
-          <PlusIcon aria-hidden />
-          Add webhook
-        </Button>
+          <AddWebhook />
+        </FormDialog>
       }
     >
       <p className="text-sm text-muted-foreground">
         A webhook sends each change you can read to an address, naming what changed but never its
         content, signed so the receiver can check it came from OfRecord.
       </p>
-      <FormDialog open={adding} title="Add webhook" onClose={close}>
-        <AddWebhook onClose={close} />
-      </FormDialog>
       {hooks.length === 0 && !adding && <NotHere title="No webhooks" level={2} />}
       {hooks.length > 0 && (
         <ListGroup name="Webhooks" layout="plain">
@@ -262,9 +257,8 @@ function EventChoice({
  * Add webhook: its address, a description, and its events, held by TanStack Form (SET-X5), the
  * server's problems at their fields; then its secret, once.
  */
-function AddWebhook({ onClose }: { onClose: () => void }) {
+function AddWebhook() {
   const id = useId();
-  const offline = useOfflineReason();
   const navigate = useNavigate();
   const [made, setMade] = useState<Made | null>(null);
   const create = useWrite("create-webhook", { invalidates });
@@ -297,15 +291,12 @@ function AddWebhook({ onClose }: { onClose: () => void }) {
       />
     );
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-      onKeyDown={(event) => event.key === "Escape" && onClose()}
-      aria-label="Add a webhook"
-      className="flex flex-col gap-4"
+    <DialogForm
+      form={form}
+      label="Add a webhook"
+      act="Add webhook"
+      pending={create.isPending}
+      error={unshown}
     >
       <form.Field name="url">
         {(field) => (
@@ -317,7 +308,6 @@ function AddWebhook({ onClose }: { onClose: () => void }) {
             onChange={(event) => field.handleChange(event.target.value)}
             problem={problems.url}
             aria-required
-            autoFocus
           />
         )}
       </form.Field>
@@ -341,16 +331,7 @@ function AddWebhook({ onClose }: { onClose: () => void }) {
           />
         )}
       </form.Field>
-      {unshown && <ErrorMessage error={unshown} />}
-      <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={create.isPending} aria-describedby={offline}>
-          Add webhook
-        </CommandButton>
-        <Button variant="ghost" touch onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    </DialogForm>
   );
 }
 
@@ -442,28 +423,16 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
         >
           Rotate secret
         </CommandButton>
-        {!deleting && (
-          <Button id={DELETE} variant="ghost" size="sm" touch onClick={() => setDeleting(true)}>
-            Delete
-          </Button>
-        )}
-      </div>
-      {update.error && <ErrorMessage error={update.error} />}
-      {rotate.error && <ErrorMessage error={rotate.error} />}
-      {ping.error && <ErrorMessage error={ping.error} />}
-      {rotated && (
-        <SecretOnce
-          title="The new secret"
-          values={[["Signing secret", rotated]]}
-          onDone={() => {
-            setRotated(null);
-            focusOn(HEADING);
-          }}
-        />
-      )}
-      {deleting && (
-        <InlineConfirm
-          text="Delete this webhook. Nothing more is sent to its address."
+        <ConfirmDialog
+          open={deleting}
+          trigger={
+            <Button id={DELETE} variant="ghost" size="sm" touch>
+              Delete
+            </Button>
+          }
+          onOpen={() => setDeleting(true)}
+          title="Delete this webhook?"
+          text="Nothing more is sent to its address."
           action="Delete"
           pending={remove.isPending}
           error={remove.error}
@@ -475,8 +444,21 @@ function WebhookSettings({ hook }: { hook: Webhook }) {
             )
           }
           onCancel={() => {
+            remove.reset();
             setDeleting(false);
-            focusOn(DELETE);
+          }}
+        />
+      </div>
+      {update.error && <ErrorMessage error={update.error} />}
+      {rotate.error && <ErrorMessage error={rotate.error} />}
+      {ping.error && <ErrorMessage error={ping.error} />}
+      {rotated && (
+        <SecretOnce
+          title="The new secret"
+          values={[["Signing secret", rotated]]}
+          onDone={() => {
+            setRotated(null);
+            focusOn(HEADING);
           }}
         />
       )}

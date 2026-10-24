@@ -1,9 +1,9 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import type { Output } from "@/lib/api";
@@ -12,7 +12,7 @@ import { browserTimeZone, notificationPreferencesOptions } from "@/lib/notificat
 import { useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
-import { RenameRow } from "./rename-row";
+import { NameSetting } from "./name-setting";
 import { SettingRow } from "./setting-row";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
@@ -43,15 +43,17 @@ export function ProfilePage() {
     <SettingsLayout section="Profile">
       <Section title="You">
         <div className="flex flex-col">
-          <RenameRow
-            id="profile-name"
-            name={name}
-            what="Change your name"
-            manages
-            write={rename}
-            field="display_name"
-            send={(typed, done) => rename.mutate({ display_name: typed }, { onSuccess: done })}
-          />
+          <div className="border-b py-3">
+            <NameSetting
+              id="profile-name"
+              name={name}
+              field="display_name"
+              what="As every page, notice, and audit entry names you."
+              manages
+              write={rename}
+              send={(typed) => rename.mutate({ display_name: typed })}
+            />
+          </div>
           {session.member && (
             <SettingRow
               id="profile-email"
@@ -74,18 +76,16 @@ export function ProfilePage() {
 
 /**
  * Sign out of other sessions, as Slack's Account page offers it ("Lost your phone?"): asked first in
- * place, then sent and confirmed by the server, never undone, since a session ended cannot be given
- * back; the toast says how many it ended.
+ * a `ConfirmDialog` (review S8), then sent and confirmed by the server, never undone, since a
+ * session ended cannot be given back; the toast says how many it ended.
  */
 function OtherSessions() {
   const [asking, setAsking] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
   const offline = useOfflineReason();
   const end = useWrite("end-other-sessions", { invalidates: [] });
   const close = () => {
     setAsking(false);
     end.reset();
-    requestAnimationFrame(() => button.current?.focus());
   };
   return (
     <SettingRow
@@ -93,15 +93,14 @@ function OtherSessions() {
       label="Other sessions"
       line="Signed in somewhere you no longer use, such as a shared computer? Sign out of this organization everywhere but here. Connected apps and assistants stay connected."
       control={
-        !asking && (
-          <Button ref={button} variant="outline" touch onClick={() => setAsking(true)}>
-            Sign out of other sessions
-          </Button>
-        )
-      }
-    >
-      {asking && (
-        <InlineConfirm
+        <ConfirmDialog
+          open={asking}
+          trigger={
+            <Button variant="outline" touch>
+              Sign out of other sessions
+            </Button>
+          }
+          onOpen={() => setAsking(true)}
           text={operations["end-other-sessions"].confirmation}
           action="Sign out of other sessions"
           pending={end.isPending}
@@ -124,8 +123,8 @@ function OtherSessions() {
           }
           onCancel={close}
         />
-      )}
-    </SettingRow>
+      }
+    />
   );
 }
 

@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { SettingsIndex } from "@/components/settings/settings-nav";
+import { SettingsIndex } from "@/components/shell/settings-nav";
 import { firstSection } from "@/lib/settings-sections";
 
 /**

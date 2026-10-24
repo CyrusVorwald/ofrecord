@@ -1,6 +1,6 @@
 {
   "date": "2026-10-24",
-  "reason": "Two story scaffolds: the hold stories' placing steps reused by WholeOrganizationEscape, and the organization stories' import block after the merge with main; each story opens its own layer (wave 7, layers-0 review)",
+  "reason": "wave 7 p2-settings on layers-0 (review S8): the DialogForm name-field convention in Save as view, as definitions, permissions and projects write it; the sign-in stories' join mocks; the free-mail list's refresh script, which mirrors the throwaway list's by design; and an import block of two settings stories",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",

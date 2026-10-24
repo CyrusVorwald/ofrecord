@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { type Installation, installationList, projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { layerShown } from "@/testing/stability";
 import {
   directoryQuery,
   mockApi,
@@ -304,7 +305,7 @@ export const Uninstall: Story = {
   beforeEach: api([[/POST \/api\/v1\/installations\/[^/]+\/uninstall$/, () => json(200, gone)]]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Uninstall" }));
-    const confirm = within(canvas.getByRole("group", { name: "Uninstall" }));
+    const confirm = await layerShown("alertdialog");
     await expect(confirm.getByText("Sentinel uninstall confirmation.")).toBeVisible();
     await userEvent.click(confirm.getByRole("button", { name: "Uninstall" }));
     await waitFor(() => expect(sent).toEqual([{}]));
@@ -323,7 +324,7 @@ export const RotateClientSecret: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Not used yet")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Rotate client secret" }));
-    const confirm = within(canvas.getByRole("group", { name: "Rotate" }));
+    const confirm = await layerShown("alertdialog");
     await expect(
       confirm.getByText("Issue a new client secret for Sentinel app 1. The old one stops at once."),
     ).toBeVisible();

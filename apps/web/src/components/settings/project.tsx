@@ -1,4 +1,5 @@
 import { operations } from "@ofrecord/schemas/operations";
+import { Button } from "@ofrecord/ui/components/button";
 import { ItemActions, ItemContent } from "@ofrecord/ui/components/item";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Separator } from "@ofrecord/ui/components/separator";
@@ -10,6 +11,7 @@ import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions } from "@/components/fields";
+import { FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ProcessReport } from "@/components/process/report";
 import { Section } from "@/components/section";
@@ -321,7 +323,6 @@ function People({ project }: { project: Project }) {
   const [choosing, setChoosing] = useState(false);
   const [memberId, setMemberId] = useState("");
   const id = useId();
-  const focusOn = useFocusOn();
   const mayGrantHere = mayRun(session, "grant-role", project.id);
   const here = grants.filter((g) => g.project_id === project.id && g.revoked_at === null);
   const byRole = roles
@@ -337,59 +338,48 @@ function People({ project }: { project: Project }) {
   const close = () => {
     setChoosing(false);
     setMemberId("");
-    focusOn(`${id}-grant`);
   };
   return (
     <Section
       title={`People${people ? ` (${people})` : ""}`}
       actions={
-        mayGrantHere &&
-        !choosing && (
-          <Button
-            id={`${id}-grant`}
-            variant="ghost"
-            size="sm"
-            touch
-            onClick={() => setChoosing(true)}
+        mayGrantHere && (
+          // A layer over the list (review S8): the member first, then the grant fixed to here.
+          <FormDialog
+            open={choosing}
+            onOpenChange={(open) => (open ? setChoosing(true) : close())}
+            title={`Grant a role in ${project.name}`}
+            trigger={
+              <Button variant="ghost" size="sm" touch>
+                <PlusIcon aria-hidden />
+                Grant a role
+              </Button>
+            }
           >
-            <PlusIcon aria-hidden />
-            Grant a role
-          </Button>
+            <div className="flex flex-col gap-4">
+              <Select id={`${id}-member`} label="Member" value={memberId} onChange={setMemberId}>
+                <NativeSelectOption value="">Choose a member</NativeSelectOption>
+                {selectOptions(members.map((m) => [m.id, `${m.display_name} (${m.email})`]))}
+              </Select>
+              {chosen ? (
+                <GrantForm
+                  key={chosen.id}
+                  member={chosen}
+                  project={project}
+                  roles={roles}
+                  projects={[project]}
+                  onDone={close}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Choose a member to grant a role to here.
+                </p>
+              )}
+            </div>
+          </FormDialog>
         )
       }
     >
-      <FormDialog open={choosing} title={`Grant a role in ${project.name}`} onClose={close}>
-        <div className="flex flex-col gap-3">
-          <Select
-            id={`${id}-member`}
-            label="Member"
-            value={memberId}
-            onChange={setMemberId}
-            className="md:w-auto"
-            autoFocus
-          >
-            <NativeSelectOption value="">Choose a member</NativeSelectOption>
-            {selectOptions(members.map((m) => [m.id, `${m.display_name} (${m.email})`]))}
-          </Select>
-          {chosen ? (
-            <GrantForm
-              key={chosen.id}
-              member={chosen}
-              project={project}
-              roles={roles}
-              projects={[project]}
-              onDone={close}
-              onCancel={close}
-            />
-          ) : (
-            <div>
-              <Button variant="ghost" touch onClick={close}>
-                Cancel
-              </Button>
-            </div>
-          )}
-        </div>
-      </FormDialog>
       {byRole.length === 0 ? (
         <p className="text-muted-foreground">
           No one holds a role in {project.name} itself. Roles granted across the organization apply

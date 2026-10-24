@@ -10,27 +10,27 @@ import {
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { BookmarkIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { type AuditSearch, sameDefinition, viewDefinition } from "@/lib/audit-log";
 import { uuidv7 } from "@/lib/ids";
 import { keys } from "@/lib/keys";
 import { type AuditView, auditViewList } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
-import { FormDialog } from "./form-dialog";
-import { SettingsForm, useOfflineReason } from "./settings-layout";
+import { useOfflineReason } from "./settings-layout";
 
 const invalidates = [keys.lists("audit-views")];
 
 /**
  * The audit log's saved views (owner, 22 October), as a case list's Views are: a Views menu that
  * opens one, its filters put in the address; Save as view, private or shared with whoever reads the
- * log; and, while one is open, its name, Save changes when the filters differ, and Delete, asked
- * first in place.
+ * log, in a dialog over the page; and, while one is open, its name, Save changes when the filters
+ * differ, and Delete, asked first in a `ConfirmDialog`.
  */
 export function AuditViews({
   search,
@@ -41,6 +41,7 @@ export function AuditViews({
   open: (definition: Record<string, unknown>, viewId: string | undefined) => void;
 }) {
   const views = useQuery(auditViewList).data?.items ?? [];
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const offline = useOfflineReason();
@@ -53,7 +54,9 @@ export function AuditViews({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" touch />}>
+          <DropdownMenuTrigger
+            render={<Button ref={menuButton} variant="outline" size="sm" touch />}
+          >
             <BookmarkIcon aria-hidden />
             {current ? current.name : "Views"}
           </DropdownMenuTrigger>
@@ -93,44 +96,54 @@ export function AuditViews({
             Save changes
           </CommandButton>
         )}
-        {current?.may_change && !deleting && (
-          <Button variant="ghost" size="sm" touch onClick={() => setDeleting(true)}>
-            Delete view
-          </Button>
+        {current?.may_change && (
+          // Asked first, in a dialog over the page (review S8).
+          <ConfirmDialog
+            open={deleting}
+            trigger={
+              <Button variant="ghost" size="sm" touch>
+                Delete view
+              </Button>
+            }
+            onOpen={() => setDeleting(true)}
+            title={`Delete the view ${current.name}?`}
+            text="Its filters stay shown until you change them."
+            action="Delete view"
+            pending={remove.isPending}
+            error={remove.error}
+            describedBy={offline}
+            onConfirm={() =>
+              remove.mutate(
+                { view_id: current.id },
+                {
+                  onSuccess: () => {
+                    setDeleting(false);
+                    say(`Deleted ${current.name}`);
+                    open(shown, undefined);
+                  },
+                },
+              )
+            }
+            onCancel={() => {
+              remove.reset();
+              setDeleting(false);
+            }}
+          />
         )}
       </div>
       {update.error && <ErrorMessage error={update.error} />}
-      {deleting && current && (
-        <InlineConfirm
-          text={`Delete the view ${current.name}. Its filters stay shown until you change them.`}
-          action="Delete view"
-          pending={remove.isPending}
-          error={remove.error}
-          describedBy={offline}
-          onConfirm={() =>
-            remove.mutate(
-              { view_id: current.id },
-              {
-                onSuccess: () => {
-                  setDeleting(false);
-                  say(`Deleted ${current.name}`);
-                  open(shown, undefined);
-                },
-              },
-            )
-          }
-          onCancel={() => {
-            remove.reset();
-            setDeleting(false);
-          }}
-        />
-      )}
-      <FormDialog open={saving} title="Save as view" onClose={() => setSaving(false)}>
+      {/* Opened from the Views menu, whose trigger takes focus back as it closes. */}
+      <FormDialog
+        open={saving}
+        onOpenChange={setSaving}
+        title="Save as view"
+        finalFocus={menuButton}
+      >
         <SaveView
           definition={shown}
           onDone={(made) => {
             setSaving(false);
-            if (made) open(made.definition, made.id);
+            open(made.definition, made.id);
           }}
         />
       </FormDialog>
@@ -144,7 +157,7 @@ function SaveView({
   onDone,
 }: {
   definition: Record<string, unknown>;
-  onDone: (made?: AuditView) => void;
+  onDone: (made: AuditView) => void;
 }) {
   const id = useId();
   const create = useWrite("create-audit-view", { invalidates });
@@ -163,13 +176,12 @@ function SaveView({
       ),
   });
   return (
-    <SettingsForm
+    <DialogForm
+      form={form}
       label="Save as view"
       act="Save view"
       pending={create.isPending}
-      error={unshown ?? null}
-      onSubmit={() => void form.handleSubmit()}
-      onCancel={() => onDone()}
+      error={unshown}
     >
       <form.Field name="name">
         {(field) => (
@@ -180,7 +192,6 @@ function SaveView({
             onChange={(event) => field.handleChange(event.target.value)}
             problem={problems.name}
             aria-required
-            autoFocus
           />
         )}
       </form.Field>
@@ -194,6 +205,6 @@ function SaveView({
           />
         )}
       </form.Field>
-    </SettingsForm>
+    </DialogForm>
   );
 }

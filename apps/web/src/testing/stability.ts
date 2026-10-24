@@ -1,4 +1,4 @@
-import { expect, screen, userEvent, waitFor } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 // The story version of e2e/support/stability.ts's `expectStill` (interaction standard ST-1). It
 // catches what React's handlers change only: `userEvent` dispatches synthetic events, which never
@@ -46,6 +46,13 @@ export async function expectStill(control: HTMLElement, act: "hover" | "focus" |
 /** Waits for a layer's opening animation to end, so its boxes are measured at their full size. */
 const settled = (layer: Element) =>
   Promise.allSettled(layer.getAnimations({ subtree: true }).map((a) => a.finished));
+
+/** The layer of `role` (and `name`) shown over the page, once its opening has settled. */
+export async function layerShown(role: "dialog" | "alertdialog", name?: string) {
+  const layer = await screen.findByRole(role, name === undefined ? {} : { name });
+  await settled(layer);
+  return within(layer);
+}
 
 /**
  * Presses `opener` and returns the layer it opens, once settled, after asserting it is a bottom
