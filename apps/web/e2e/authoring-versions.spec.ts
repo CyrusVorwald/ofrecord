@@ -9,7 +9,16 @@ import { expectStill } from "./support/stability.ts";
 
 /** Types into `field` and asserts each of `held` keeps its place while the check runs and after. */
 async function expectHeldThroughEdit(page: Page, field: Locator, held: Locator[]) {
-  const boxes = async () => Promise.all(held.map((l) => l.boundingBox()));
+  // Where each sits in the document, so a scroll of the page is not taken for a move.
+  const boxes = async () =>
+    Promise.all(
+      held.map((l) =>
+        l.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          return { x: r.x + window.scrollX, y: r.y + window.scrollY, w: r.width, h: r.height };
+        }),
+      ),
+    );
   const before = await boxes();
   await field.press("End");
   await page.keyboard.type(" x");
