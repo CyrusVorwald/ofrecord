@@ -11,7 +11,7 @@ describe.skipIf(!hasDatabase())("profile", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("update-my-profile renames the caller alone, recorded with the name before and after", async () => {

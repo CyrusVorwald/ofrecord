@@ -19,8 +19,8 @@ describe.skipIf(!hasDatabase())("joining by email domain", () => {
     other = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
-    await other.close();
+    await h?.close();
+    await other?.close();
   });
   type Join = {
     domains: { domain: string; verified_by: string | null; record: string }[];

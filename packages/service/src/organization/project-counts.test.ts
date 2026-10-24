@@ -11,7 +11,7 @@ describe.skipIf(!hasDatabase())("project counts", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
   type Counts = {
     items: { project_id: string; open_cases: number; processes: number; people: number }[];
