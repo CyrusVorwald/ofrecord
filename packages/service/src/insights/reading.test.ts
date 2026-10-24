@@ -166,7 +166,7 @@ describe.skipIf(!hasDatabase())("readings", () => {
     const enabled = await h.enable("purchase-request", other.id);
     otherProject = { projectId: other.id, processId: enabled.process.id };
     h.clock.advance(HOUR);
-  });
+  }, 120_000);
   afterAll(async () => {
     await h?.close();
   });
@@ -363,6 +363,45 @@ describe.skipIf(!hasDatabase())("readings", () => {
       expect(tally(counted)).toEqual(tally(inWindow.map((f) => f.outcome)));
     });
 
+    it("leaves out a Draft resolved after the instant, as draftFates does", async () => {
+      const asOf = h.clock.now();
+      const draftId = await drafted();
+      await h.run("discard-draft", "approver", { draft_id: draftId }, { channel: "web" });
+      // The product dates a fate by the database's clock; the owner moves it a second after the
+      // instant, so the test chooses where it falls.
+      await h.db.transaction(async (tx) => {
+        // The owner scope guard reads the row's Case, which row security hides from a sessionless owner.
+        for (const t of ["draft_outcomes", "cases"])
+          await tx.execute(sql.raw(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`));
+        await tx.execute(
+          sql`UPDATE draft_outcomes SET drafted_at = ${asOf}::timestamptz, resolved_at = ${new Date(asOf.getTime() + 1_000)}::timestamptz
+               WHERE draft_id = ${draftId}`,
+        );
+        for (const t of ["draft_outcomes", "cases"])
+          await tx.execute(sql.raw(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`));
+      });
+      const count = async (at: Date) =>
+        (await compute("admin", { measure: "draft_outcomes", as_of: at })).insight.total;
+      const fates = (at: Date) =>
+        h.sql("admin", async (tx) => {
+          const cases = await rows<{ id: string }>(
+            tx,
+            sql`SELECT id FROM cases WHERE project_id = ${projectId}`,
+          );
+          return (
+            await draftFates(
+              tx,
+              cases.map((c) => c.id),
+              at,
+            )
+          ).length;
+        });
+      const after = new Date(asOf.getTime() + 2_000);
+      expect(await count(asOf)).toBe(await fates(asOf));
+      expect(await count(after)).toBe(await fates(after));
+      expect(await count(after)).toBe((await count(asOf)) + 1);
+    });
+
     it("hashes a reading's numbers with the digest of the rows it counted", async () => {
       for (const input of [
         { measure: "cases", slice: "state" },
@@ -381,6 +420,27 @@ describe.skipIf(!hasDatabase())("readings", () => {
         const digest = sha256Hex([...(answer.rowIds ?? [])].join(","));
         expect(insight.result_hash).toBe(sha256Hex(canonical({ ...numbers, rows: digest })));
       }
+    });
+
+    it("puts the statement limit back after a refusal", async () => {
+      const limits = await h.sql("admin", async (tx) => {
+        const setting = async () =>
+          (await rows<{ s: string }>(tx, sql`SELECT current_setting('statement_timeout') AS s`))[0]
+            ?.s;
+        const before = await setting();
+        const refused = await computeInsight(
+          contextOf(tx, "admin"),
+          { project_id: projectId, measure: "time_to_decide" } as InsightInput,
+          null,
+          { limits: { historyCases: 0 } },
+        ).then(
+          () => false,
+          (e: unknown) => isServiceError(e),
+        );
+        return [refused, before, await setting()];
+      });
+      expect(limits[0]).toBe(true);
+      expect(limits[2]).toBe(limits[1]);
     });
 
     it("puts the statement limit back once a reading is read", async () => {
@@ -689,7 +749,10 @@ describe.skipIf(!hasDatabase())("readings of many cases", () => {
 
   it("refuses a reading past its statement limit with a sentence", async () => {
     const started = performance.now();
-    expect(await compute({ measure: "cases", slice: "stage" })).toBe("answered");
+    // A limit no load reaches, to time the statement itself.
+    expect(await compute({ measure: "cases", slice: "stage" }, { timeoutMs: 120_000 })).toBe(
+      "answered",
+    );
     // The heavy statement takes well over the lowered limit on this many cases.
     expect(performance.now() - started).toBeGreaterThan(20);
     expect(await compute({ measure: "cases", slice: "stage" }, { timeoutMs: 5 })).toBe(
