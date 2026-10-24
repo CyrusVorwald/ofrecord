@@ -34,7 +34,7 @@ beforeAll(async () => {
     return fakeOf().surface.fetch(request);
   };
 });
-afterAll(() => new Promise<void>((done) => server.close(() => done())));
+afterAll(() => new Promise<void>((done) => server?.close(() => done())));
 
 /** A fresh fake per test, so a removal in one is not seen by the next. */
 let current: ReturnType<typeof fakeTeams> | undefined;

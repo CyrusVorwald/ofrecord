@@ -19,7 +19,7 @@ describe("oidc identity", () => {
     provider = await startFakeProvider();
   });
   afterEach(async () => {
-    await provider.close();
+    await provider?.close();
   });
 
   const identity = (at = clock) =>

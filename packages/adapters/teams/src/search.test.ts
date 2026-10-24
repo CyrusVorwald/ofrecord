@@ -26,7 +26,7 @@ beforeAll(async () => {
   server = served.server;
   origin = served.origin;
 });
-afterAll(() => new Promise<void>((done) => server.close(() => done())));
+afterAll(() => new Promise<void>((done) => server?.close(() => done())));
 
 const fresh = () => {
   fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });

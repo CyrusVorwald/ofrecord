@@ -44,7 +44,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  server.close();
+  server?.close();
 });
 
 /** Real time, moved on by `later` so a test can pass the five minutes between key reads. */
