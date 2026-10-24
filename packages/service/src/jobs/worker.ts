@@ -121,7 +121,8 @@ export interface Worker {
   start(): void;
   /**
    * Stops claiming and waits for in-flight jobs, up to its grace; then aborts what still runs and
-   * settles it as a failed attempt. Never rejects.
+   * settles it as a failed attempt. Waits too for a maintenance run in flight, which ends on its
+   * own, so the caller may close the pool once it resolves. Never rejects.
    */
   stop(): Promise<void>;
 }
@@ -166,6 +167,8 @@ export function createWorker(options: WorkerOptions): Worker {
   /** Aborted when `stop()`'s grace ran out, ending every attempt still running. */
   let shutDown = new AbortController();
   let maintenanceTimer: NodeJS.Timeout | undefined;
+  /** The maintenance run in flight, or the last one settled. */
+  let maintaining: Promise<unknown> = Promise.resolve();
   /** When this worker last ended expired waits: once an hour is enough (`endExpiredWaits`). */
   let waitsEndedAt: number | undefined;
 
@@ -557,19 +560,28 @@ export function createWorker(options: WorkerOptions): Worker {
       wake = new AbortController();
       shutDown = new AbortController();
       loops = Array.from({ length: concurrency }, slot);
-      maintenanceTimer = setInterval(
-        () => void maintenance().catch((error) => options.onError?.("worker: maintenance", error)),
-        options.maintenanceMs ?? 60_000,
-      );
+      // Each run is timed from the end of the last, as graphile-worker times its maintenance, so a
+      // slow run never overlaps the next in this process, and `stop()` waits for the one running
+      // (runtime audit R1-15).
+      const every = options.maintenanceMs ?? 60_000;
+      const tick = () => {
+        maintaining = maintenance()
+          .catch((error) => options.onError?.("worker: maintenance", error))
+          .finally(() => {
+            if (running) maintenanceTimer = setTimeout(tick, every);
+          });
+      };
+      maintenanceTimer = setTimeout(tick, every);
     },
     async stop() {
       running = false;
       wake.abort();
-      if (maintenanceTimer) clearInterval(maintenanceTimer);
-      const settled = Promise.all([...loops, ...inFlight]).then(() => true);
+      clearTimeout(maintenanceTimer);
+      const all = () => Promise.all([...loops, ...inFlight, maintaining]);
+      const settled = all().then(() => true);
       const graced = sleep(options.stopGraceMs ?? STOP_GRACE_MS, false, { ref: false });
       if (!(await Promise.race([settled, graced]))) shutDown.abort();
-      await Promise.all([...loops, ...inFlight]);
+      await all();
       loops = [];
     },
   };

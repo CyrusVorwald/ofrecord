@@ -5,6 +5,7 @@ import { jobFailure } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { enqueueOncePerDay } from "../jobs/daily.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { enqueueAll, PRIORITY } from "../jobs/queue.ts";
@@ -221,8 +222,9 @@ export async function startRenewals(
   for (const d of due) {
     const scope = { organizationId: d.organization_id, actorId: d.system_actor_id, now };
     const payload = { audit_package_id: d.audit_package_id, sequence: d.sequence };
-    await withSession(db, scope, (tx) =>
-      enqueueAll(tx, scope, [{ kind: RENEW_AUDIT_PACKAGE_JOB, payload, key: renewalKey(payload) }]),
+    const key = renewalKey(payload);
+    await enqueueOncePerDay(db, scope, key, (tx) =>
+      enqueueAll(tx, scope, [{ kind: RENEW_AUDIT_PACKAGE_JOB, payload, key }]),
     ).catch(onError);
   }
   return due.length;

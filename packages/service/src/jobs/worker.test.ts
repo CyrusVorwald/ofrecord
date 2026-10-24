@@ -1,10 +1,13 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { systemActorOf } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
+import { startDisposals } from "../retention/disposal.ts";
 import { scopeOf } from "../scope.ts";
 import { rows, withSession } from "../session/index.ts";
+import { tryLockTx } from "../sql.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
 import { jobById } from "../testing/jobs.ts";
 import { defineJobKind } from "./define.ts";
@@ -394,6 +397,55 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     expect(await left()).toBe(0);
   });
 
+  it("runs maintenance one run at a time, and stop() waits for the run in flight", async () => {
+    // Runtime audit R1-15: setInterval started a run every tick whatever the last was doing.
+    const key = `maintenance-gate-${h.slug}`;
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`INSERT INTO pending_uploads (id, organization_id, storage_key, content_type, size_bytes, expires_at, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${key}, 'text/plain', 1, '2000-01-01', ${h.people.admin.id})`),
+    );
+    const reached = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const storage = h.deps.ports.storage;
+    const worker = workerFor(
+      "one-maintenance",
+      {},
+      {
+        maintenanceMs: 5,
+        ports: {
+          ...h.deps.ports,
+          storage: {
+            ...storage,
+            async delete(at: string) {
+              if (at === key) {
+                reached.resolve();
+                await gate.promise;
+              }
+              return storage.delete(at);
+            },
+          },
+        },
+      },
+    );
+    worker.start();
+    await reached.promise;
+    // A second run would now wait on the first one's deleted row.
+    await sleep(200);
+    const waiting = await h.db.execute(
+      sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    expect(waiting.rows).toEqual([]);
+    let stopped = false;
+    const stopping = worker.stop().then(() => {
+      stopped = true;
+    });
+    await sleep(100);
+    expect(stopped).toBe(false);
+    gate.resolve();
+    await stopping;
+    expect(stopped).toBe(true);
+  });
+
   it("lets an attempt whose lease lapsed settle nothing when it ends late, though its own worker claimed the job again", async () => {
     const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const released = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
@@ -494,5 +546,32 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
       rows(tx, sql`SELECT id FROM jobs WHERE kind = 'test-cut-marker'`),
     );
     expect(markers).toEqual([]);
+  });
+  it("queues one disposal a day per Organization while another maintenance pass is queueing it", async () => {
+    // Runtime audit R1-15: the check and the enqueue were separate, so two passes both queued it.
+    h.clock.advance(2 * 24 * 3_600_000);
+    const now = h.clock.now();
+    const org = h.organization.organizationId;
+    const key = `dispose-material:${now.toISOString().slice(0, 10)}`;
+    const locked = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    // Another replica's pass, between its check and its commit, whose job already ran.
+    const other = h.sql("admin", async (tx) => {
+      expect(await tryLockTx(tx, "daily-job", `${org}:${key}`)).toBe(true);
+      await tx.execute(sql`INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, completed_at, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${org}, 'dispose-material', '{}', ${key}, now(), now(), ${h.people.admin.id})`);
+      locked.resolve();
+      await held.promise;
+    });
+    await locked.promise;
+    const failed: unknown[] = [];
+    await startDisposals(h.db, now, (error) => failed.push(error));
+    held.resolve();
+    await other;
+    expect(failed).toEqual([]);
+    const made = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id FROM jobs WHERE organization_id = ${org} AND key = ${key}`),
+    );
+    expect(made).toHaveLength(1);
   });
 });

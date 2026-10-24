@@ -42,6 +42,15 @@ type Readable = { permissions: { projectFilter(permission: PermissionName): SQL 
 export const lockTx = (tx: Tx, kind: string, id: string) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${kind}:${id}`}, 0))`);
 
+/** As `lockTx`, without waiting: whether the lock was taken, false when another transaction holds it. */
+export const tryLockTx = async (tx: Tx, kind: string, id: string): Promise<boolean> =>
+  (
+    await rows<{ ok: boolean }>(
+      tx,
+      sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`${kind}:${id}`}, 0)) AS ok`,
+    )
+  )[0]?.ok === true;
+
 /** Holds `kind:id` shared until the transaction ends: any number share it; `lockTx` waits for them all. */
 export const lockTxShared = (tx: Tx, kind: string, id: string) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${`${kind}:${id}`}, 0))`);
