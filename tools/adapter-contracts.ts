@@ -40,7 +40,7 @@ export const contracts: Record<string, string> = {
 const exempt: Record<string, string> = {
   memoryKms: "encrypts to the plaintext, so the service tests can read what they stored",
   recordingChat:
-    "records the cards the chat core sends and reads a request's body as the inbound itself, so the service tests drive the core without a platform",
+    "runs the send half of the contract (chatSendContract); it reads a request's body as the inbound itself, so the service tests drive the core without a platform, and the inbound half does not apply",
   answersOnTerms:
     "a scriptedModel (packages/ports/src/testing/model.ts), which runs the contract, given the checks' answers",
 };

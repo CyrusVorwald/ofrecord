@@ -34,6 +34,10 @@ export type RecordingChat = ChatPort & {
   updateRefusals: PortError[];
   /** Each link preview delivered, in order: where it went, what it said, and with what access. */
   unfurled: { at: Record<string, string>; answer: ChatUnfurl; access?: ChatAccess }[];
+  /** Refusals queued for the next send of any kind, a post or a rewrite, in order. */
+  nextRefusals: PortError[];
+  /** Every card received, posts and rewrites alike, in order. */
+  cards: ChatCard[];
 };
 
 export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAuth): RecordingChat {
@@ -41,6 +45,8 @@ export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAut
   /** What the next posts to a person are refused with, in order, before any is sent. */
   const refusals: { userId: string; error: PortError }[] = [];
   const updateRefusals: PortError[] = [];
+  const nextRefusals: PortError[] = [];
+  const cards: ChatCard[] = [];
   /** Where each post was asked to go: the person, and the conversation when one was known. */
   const tried: { userId: string; conversation?: ChatConversation; access?: ChatAccess }[] = [];
   let n = 0;
@@ -61,6 +67,8 @@ export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAut
         unfurled.push({ at: link.at, answer, ...(access ? { access } : {}) });
       },
     }),
+    nextRefusals,
+    cards,
     async receive({ body }) {
       return JSON.parse(body) as ChatInbound;
     },
@@ -71,6 +79,8 @@ export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAut
         ...(to.conversation ? { conversation: to.conversation } : {}),
         ...(to.access ? { access: to.access } : {}),
       });
+      const next = nextRefusals.shift();
+      if (next) throw next;
       const refusal = refusals.findIndex((r) => r.userId === to.user.userId);
       if (refusal >= 0) throw refusals.splice(refusal, 1)[0]?.error;
       const conversation = to.conversation ?? {
@@ -82,16 +92,18 @@ export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAut
       };
       const messageId = `m${++n}`;
       sent.push({ to: conversation, messageId, cards: [card], access: [to.access] });
+      cards.push(card);
       return { ...conversation, messageId };
     },
     async update(at: ChatMessageRef, card, access) {
-      const refused = updateRefusals.shift();
+      const refused = nextRefusals.shift() ?? updateRefusals.shift();
       if (refused) throw refused;
       const found = sent.find((s) => s.messageId === at.messageId);
       // A message the platform no longer has is gone, as Teams and Slack answer it.
       if (!found) throw new PortError("gone", `There is no message ${at.messageId}.`);
       found.cards.push(card);
       found.access.push(access);
+      cards.push(card);
     },
   };
 }
