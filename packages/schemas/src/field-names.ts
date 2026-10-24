@@ -1,5 +1,5 @@
-import { unwrapped } from "@ofrecord/schemas";
 import { z } from "zod";
+import { unwrapped } from "./inputs.ts";
 
 /**
  * The field a misspelled one most likely meant, as Stripe answers "Did you mean …?" for an unknown

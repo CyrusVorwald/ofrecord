@@ -1,6 +1,8 @@
 import type { ErrorCode, Issue, Refusal } from "@ofrecord/schemas";
+import { contractIssues, requestSummary } from "@ofrecord/schemas/contract-issues";
 import type { z } from "zod";
-import { fieldsAt, nearestField } from "./field-names.ts";
+
+export { plainParse, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/schemas/contract-issues";
 
 /**
  * How the service answers when it cannot do what was asked (docs/api-surface.md, Errors): the codes
@@ -61,94 +63,12 @@ export const notFound = (what = "That was not found.") => new ServiceError("not_
 export const caseNotFound = () => notFound("That case was not found.");
 export const invalid = (message: string, issues?: readonly Issue[]) =>
   new ServiceError("invalid", message, issues === undefined ? {} : { issues });
-type IssuePath = (string | number)[];
-const issuePath = (path: PropertyKey[]): IssuePath =>
-  path.map((p) => (typeof p === "symbol" ? String(p) : p));
-
-/** What an issue says at a field the contract does not name (ADR 0015, section 6). */
-export const UNKNOWN_FIELD = "OfRecord does not know this field.";
-
-/** "Did you mean on_behalf_of?" for a field within two edits of one the contract names there. */
-const didYouMean = (near: string | undefined) => (near ? ` Did you mean ${near}?` : "");
-
-/** One issue per field the contract does not name, each with the field it most likely meant. */
-function unknownFields(
-  path: IssuePath,
-  keys: readonly string[],
-  message: string,
-  schema: z.ZodType | undefined,
-): Issue[] {
-  const known = schema ? fieldsAt(schema, path) : [];
-  return keys.map((key) => ({
-    path: [...path, key],
-    // A contract may say why it refuses a field, as the notice preferences do.
-    message: message.startsWith("Unrecognized key")
-      ? `${UNKNOWN_FIELD}${didYouMean(nearestField(key, known))}`
-      : message,
-    code: "unknown_field",
-  }));
-}
-
-/**
- * A body the contract refuses, each issue as the contract's Issue names it, with its code. Every
- * contract input is strict, so a field it does not name is refused rather than dropped (ADR 0015):
- * each such field is an issue of its own at its path, which names the field it most likely meant
- * when `schema` is given (Stripe's "Did you mean"), and the message names them, since a misspelled
- * field is the likeliest cause of whatever else the request lacks.
- */
+/** A body the contract refuses: a 400 naming each problem as the contract's issues say it. */
 export function invalidRequest(error: z.ZodError, schema?: z.ZodType) {
-  const issues = error.issues.flatMap(({ code, path, message, ...rest }): Issue[] => {
-    const at = issuePath(path);
-    if (code === "unrecognized_keys")
-      return unknownFields(at, (rest as { keys: string[] }).keys, message, schema);
-    const missing = code === "invalid_type" && (rest as { input?: unknown }).input === undefined;
-    return [{ path: at, message, code: missing ? "missing_field" : "invalid_value" }];
-  });
-  return invalid(unknownSummary(issues) ?? "The request is not valid.", issues);
+  const issues = contractIssues(error, schema);
+  return invalid(requestSummary(issues), issues);
 }
 
-/** The message naming the fields a request may not send, and what the first most likely meant. */
-export function unknownSummary(issues: readonly Issue[]): string | undefined {
-  const unknown = issues.filter((i) => i.code === "unknown_field");
-  if (unknown.length === 0) return undefined;
-  const near = /Did you mean ([^?]+)\?$/.exec(unknown[0]?.message ?? "")?.[1];
-  const names = unknown.map((i) => i.path.join("."));
-  return `This request has ${names.length === 1 ? "a field" : "fields"} OfRecord does not accept: ${names.join(", ")}.${didYouMean(names.length === 1 ? near : undefined)}`;
-}
-const typeSentences: Record<string, string> = {
-  int: "Enter a whole number.",
-  number: "Enter a number.",
-  string: "Enter text.",
-};
-/** A bound a value breaks, by what holds it: "Enter at most 320 characters.", "Choose at most 100.". */
-const boundSentence = (origin: string, side: "most" | "least", n: number | bigint): string =>
-  origin === "string"
-    ? n === 1 && side === "least"
-      ? "Enter a value."
-      : `Enter at ${side} ${n} characters.`
-    : origin === "array" || origin === "set"
-      ? `Choose at ${side} ${n}.`
-      : `Enter a number of at ${side} ${n}.`;
-/**
- * How a contract is parsed: where the contract names no sentence of its own, a value of the wrong
- * type, out of bounds, not one of the options, or in the wrong format reads in plain language
- * rather than as zod's "Invalid input: expected int, received number".
- */
-export const plainParse: z.core.ParseContext<z.core.$ZodIssue> = {
-  // Each issue keeps the value it was about, so a missing field is told from a wrong one.
-  reportInput: true,
-  error: (issue) => {
-    if (issue.code === "too_big") return boundSentence(issue.origin, "most", issue.maximum);
-    if (issue.code === "too_small") return boundSentence(issue.origin, "least", issue.minimum);
-    if (issue.code === "invalid_value") return "Choose one of the options.";
-    if (issue.code === "invalid_format")
-      return issue.format === "email" ? "Enter an email address." : "Enter it in the right format.";
-    if (issue.code !== "invalid_type") return undefined;
-    return issue.input === undefined
-      ? "Enter a value."
-      : (typeSentences[issue.expected] ?? "This value has the wrong type.");
-  },
-};
 /** A 400 naming each field's problem; its message is the one problem's, else how many there are. */
 export const invalidFields = (issues: readonly Issue[]) =>
   invalid(
