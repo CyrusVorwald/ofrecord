@@ -65,7 +65,7 @@ export default defineConfig({
       },
       // Sign-up's pages are server pages too, which work with no script (wave 7, OWN-2).
       testMatch:
-        /(email-(approve|held|return-asks|veto|condition|participant|access-code)|sign-up)\.spec\.ts$/,
+        /(email-(approve|held|return-asks|veto|condition|participant|access-code)|sign-up|verify)\.spec\.ts$/,
     },
   ],
 });
