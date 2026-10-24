@@ -2,8 +2,11 @@ import type { FormSchema } from "@ofrecord/schemas";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
+import { CompareVersions, formComparison } from "@/components/process/compare-versions";
+import { Changes } from "@/components/process/report";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { textLink } from "@/components/tab-link";
 import {
   columns,
   OtherDrafts,
@@ -25,6 +28,7 @@ import {
   bySlugProjectFirst,
   type FormRow,
   type FormVersion,
+  formDetail,
   formList,
   formVersionList,
   type ProcessListItem,
@@ -53,6 +57,7 @@ export async function loadFormPage(queryClient: QueryClient, projectId: string, 
   if (!form) throw notFound();
   const [versions] = await Promise.all([
     queryClient.ensureQueryData(formVersionList(form.id)),
+    queryClient.ensureQueryData(formDetail(form.id)),
     ...objectsOf(takersOf(processes.items, slug)).map((id) =>
       queryClient.ensureQueryData(attributeList({ object_id: id })),
     ),
@@ -93,6 +98,39 @@ export function useForm(project: Project, slug: string) {
   const params = { projectSlug: project.slug, formSlug: form.slug };
   const link = <Link to="/projects/$projectSlug/forms/$formSlug" params={params} />;
   return { form, versions, takers, targets, params, crumb: { name: form.name, link } };
+}
+
+/** What a version changed, a sentence each, or "No changes" (AU-10). */
+const FormVersionChanges = ({ version }: { version: FormVersion }) =>
+  version.changes.length ? <Changes changes={version.changes} /> : <p>No changes</p>;
+
+/**
+ * "Used by Purchase request", each process that takes the form in or asks for it a link to its
+ * page (AU-10), so the form says where it is used, not only its editor; nothing while none does.
+ */
+function UsedBy({ project, formId }: { project: Project; formId: string }) {
+  const users = useSuspenseQuery(formDetail(formId)).data.used_by.filter(
+    (u) => u.project_id === project.id,
+  );
+  if (!users.length) return null;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2 text-muted-foreground">
+      <span>Used by</span>
+      {users.map((u, i) => (
+        <span key={u.process_id}>
+          <Link
+            to="/projects/$projectSlug/processes/$processSlug"
+            params={{ projectSlug: project.slug, processSlug: u.slug }}
+            className={`${textLink} text-foreground`}
+          >
+            {u.name}
+          </Link>
+          {u.use === "asked" ? " (asked during a case)" : ""}
+          {i < users.length - 1 ? "," : ""}
+        </span>
+      ))}
+    </p>
+  );
 }
 
 /** A version's fields as cards that do not open, beside the form as a requester sees it. */
@@ -140,7 +178,12 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
       crumbs={useDefinitionCrumbs(project, crumb)}
       heading={form.name}
       headingId="form-heading"
-      subtitle={<OtherDrafts kind="form" id={form.id} enabled={editable} />}
+      subtitle={
+        <>
+          <UsedBy project={project} formId={form.id} />
+          <OtherDrafts kind="form" id={form.id} enabled={editable} />
+        </>
+      }
       actions={
         <>
           {edit}
@@ -163,6 +206,7 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
               />
             )}
             facts={savedFacts}
+            detail={(v) => <FormVersionChanges version={v} />}
           />
         </VersionSection>
       ) : (
@@ -215,6 +259,17 @@ export function FormVersionPage({
             link={(p) => (
               <Link to="/projects/$projectSlug/forms/$formSlug" params={params} {...p} />
             )}
+          />
+        )}
+        <Section title="What changed" level={3}>
+          <FormVersionChanges version={version} />
+        </Section>
+        {versions.length > 1 && (
+          <CompareVersions
+            comparison={formComparison(form.id)}
+            version={version}
+            versions={versions}
+            currentId={form.current_version_id}
           />
         )}
         <FormFields schema={version.schema} targets={targets} />

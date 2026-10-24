@@ -2,9 +2,11 @@ import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { useForm, useStore } from "@tanstack/react-form";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, type LinkOptions, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
@@ -12,12 +14,55 @@ import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
+import { formatShortDate } from "@/lib/format";
+import { type DefinitionSummary, definitionSummaries } from "@/lib/tables";
 
 /** A row of a definitions section, by the key its page is found by. */
 export interface DefinitionRow {
   key: string;
+  /** What the filter matches: its name. */
+  name: string;
   children: ReactNode;
 }
+
+/** Past this many rows a section offers a filter by name (AU-5). */
+const FILTER_FROM = 8;
+
+/**
+ * What the authoring index says under a definition's name (AU-5), as Airtable's "Last updated by"
+ * and Zapier's Last modified: "Changed 3 Oct by Avery Admin", what uses it, and "Your draft"
+ * where the reader keeps an unpublished one.
+ */
+export function SummaryLine({ summary }: { summary: DefinitionSummary | undefined }) {
+  if (!summary) return null;
+  const parts: ReactNode[] = [];
+  if (summary.changed_at && summary.changed_by_actor_id)
+    parts.push(
+      <span key="changed">
+        Changed {formatShortDate(summary.changed_at)} by{" "}
+        <ActorName id={summary.changed_by_actor_id} />
+      </span>,
+    );
+  if (summary.kind === "policy" && (summary.citing_requirements || summary.decisions))
+    parts.push(
+      <span key="cited">
+        {count(summary.citing_requirements, "citing step")} · {count(summary.decisions, "decision")}
+      </span>,
+    );
+  else if (summary.used_by.length)
+    parts.push(<span key="used">Used by {summary.used_by.map((u) => u.name).join(", ")}</span>);
+  if (summary.your_draft) parts.push(<span key="draft">Your draft</span>);
+  return parts.length ? (
+    <span className="flex flex-wrap gap-x-3 text-muted-foreground md:ml-auto">{parts}</span>
+  ) : null;
+}
+
+/** The authoring index's summaries of a project, by id (AU-5). */
+export const useSummaries = (projectId: string) =>
+  new Map(useSuspenseQuery(definitionSummaries(projectId)).data.items.map((s) => [s.id, s]));
+
+/** "1 decision", "39 decisions". */
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 /**
  * A project's definitions of one kind, its own listed (wave 7, SA-10), then the organization's
@@ -35,7 +80,12 @@ export function DefinitionSection({
 }: {
   title: string;
   create?:
-    | { label: string; form: (close: () => void, open: (key: string) => void) => ReactNode }
+    | {
+        label: string;
+        form: (close: () => void, open: (key: string) => void) => ReactNode;
+        /** The id of the field focused as the dialog opens, where it is not the first control. */
+        focus?: string;
+      }
     | false
     | undefined;
   empty: string;
@@ -48,9 +98,11 @@ export function DefinitionSection({
 }) {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
-  const [showing, setShowing] = useState(false);
-  const others = inherited?.rows ?? [];
-  const shown = showing ? [...rows, ...others] : rows;
+  const [unfolded, setShowing] = useState(false);
+  const { all, filter, setFilter, typed, own, others } = useFiltered(rows, inherited?.rows ?? []);
+  // Typing opens the organization's that match, as a search over the whole section.
+  const showing = unfolded || (typed !== "" && others.length > 0);
+  const shown = showing ? [...own, ...others] : own;
   const open = async (key: string) => {
     if (!page) return;
     await navigate(page.link(key));
@@ -76,6 +128,7 @@ export function DefinitionSection({
   );
   return (
     <Section
+      id={title.toLowerCase()}
       title={title}
       actions={
         create && (
@@ -85,6 +138,7 @@ export function DefinitionSection({
             onOpenChange={setCreating}
             title={create.label}
             size="lg"
+            initialFocus={create.focus}
             trigger={
               <Button variant="ghost" size="sm" touch>
                 <PlusIcon aria-hidden />
@@ -100,8 +154,16 @@ export function DefinitionSection({
         )
       }
     >
-      {!rows.length && !others.length && <p className="text-muted-foreground">{empty}</p>}
-      {rows.length > 0 && list(title, rows)}
+      {all.length > FILTER_FROM && (
+        <SectionFilter noun={title.toLowerCase()} value={filter} onChange={setFilter} />
+      )}
+      <EmptyLine
+        noun={title.toLowerCase()}
+        filter={typed && !own.length && !others.length ? filter.trim() : null}
+        empty={all.length ? null : empty}
+        clear={() => setFilter("")}
+      />
+      {own.length > 0 && list(title, own)}
       {inherited && others.length > 0 && (
         <Collapsible open={showing} onOpenChange={setShowing} className="flex flex-col gap-1">
           <DisclosureTrigger>
@@ -133,11 +195,84 @@ export function DefinitionSection({
   );
 }
 
+/** A section's rows and the organization's, narrowed by what is typed in its filter (AU-5). */
+function useFiltered(rows: DefinitionRow[], inherited: DefinitionRow[]) {
+  const [filter, setFilter] = useState("");
+  const typed = filter.trim().toLowerCase();
+  const matches = (r: DefinitionRow) => !typed || r.name.toLowerCase().includes(typed);
+  return {
+    all: [...rows, ...inherited],
+    filter,
+    setFilter,
+    typed,
+    own: rows.filter(matches),
+    others: inherited.filter(matches),
+  };
+}
+
+/** The filter over a long section (AU-5): typing narrows it by name, Escape clears it. */
+function SectionFilter({
+  noun,
+  value,
+  onChange,
+}: {
+  noun: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <TextField
+      id={id}
+      label={`Filter ${noun}`}
+      hideLabel
+      type="search"
+      placeholder={`Filter ${noun}`}
+      value={value}
+      problem={undefined}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && value) {
+          event.preventDefault();
+          onChange("");
+        }
+      }}
+      className="max-w-xs"
+    />
+  );
+}
+
+/** What a section says with no rows: none match the `filter`, with Clear filter, or it is `empty`. */
+function EmptyLine({
+  noun,
+  filter,
+  empty,
+  clear,
+}: {
+  noun: string;
+  filter: string | null;
+  empty: string | null;
+  clear: () => void;
+}) {
+  if (filter)
+    return (
+      <div className="flex items-center gap-3 text-muted-foreground">
+        <p>
+          No {noun} match {filter}.
+        </p>
+        <Button variant="ghost" size="sm" touch onClick={clear}>
+          Clear filter
+        </Button>
+      </div>
+    );
+  return empty ? <p className="text-muted-foreground">{empty}</p> : null;
+}
+
 /** A field a new definition takes beside its name and slug, at `path` in the create's input. */
 export interface ExtraField {
   path: string;
-  /** Beside the name, or after the slug. */
-  at: "beside" | "after";
+  /** Beside the name, after the slug, or with the slug under More (authoring A9). */
+  at: "beside" | "after" | "more";
   initial?: string;
   field: (props: {
     id: string;
@@ -191,6 +326,8 @@ export function NewDefinition({
       onSubmit({ name: value.name, slug: value.slug ?? slugFrom(value.name), extra: value.extra }),
   });
   const name = useStore(form.store, (state) => state.values.name);
+  const [more, setMore] = useState(false);
+  const moreFields = extra.filter((e) => e.at === "more");
   const { problems, unshown } = useProblems(
     write.error,
     ["name", "slug", ...extra.map((e) => e.path)].map((path) => [path, `${id}-${path}`]),
@@ -225,18 +362,30 @@ export function NewDefinition({
         )}
       </form.Field>
       {extraFields("beside")}
-      <form.Field name="slug">
-        {(field) => (
-          <TextField
-            id={`${id}-slug`}
-            label="Slug"
-            value={field.state.value ?? slugFrom(name)}
-            onChange={(event) => field.handleChange(event.target.value || null)}
-            problem={problems.slug}
-            spellCheck={false}
-          />
-        )}
-      </form.Field>
+      {/* The address is filled in from the name, so it waits under More (authoring A9); a problem with it, or with a field there, opens it. */}
+      <Collapsible
+        open={more || !!problems.slug || moreFields.some((e) => problems[e.path])}
+        onOpenChange={setMore}
+        className="flex flex-col gap-4"
+      >
+        <DisclosureTrigger>More</DisclosureTrigger>
+        <CollapsibleContent keepMounted className="flex flex-col gap-4">
+          {extraFields("more")}
+          <form.Field name="slug">
+            {(field) => (
+              <TextField
+                id={`${id}-slug`}
+                label="Address"
+                description="The last part of its address, filled in from the name."
+                value={field.state.value ?? slugFrom(name)}
+                onChange={(event) => field.handleChange(event.target.value || null)}
+                problem={problems.slug}
+                spellCheck={false}
+              />
+            )}
+          </form.Field>
+        </CollapsibleContent>
+      </Collapsible>
       {extraFields("after")}
     </DialogForm>
   );

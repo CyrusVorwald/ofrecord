@@ -23,7 +23,7 @@ import { refuseStaleBase, restoredFrom } from "../versions.ts";
 import { policyVersionColumns } from "./cited.ts";
 
 /** A version as the API answers it: with the version it was restored from (wave 7, AU-3), beside the audit package's columns. */
-const versionColumns = sql`${policyVersionColumns}, v.restored_from_version_id`;
+const versionColumns = sql`${policyVersionColumns}, v.restored_from_version_id, v.reason`;
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
 const policyColumns = sql`id, project_id, name, slug, citation, current_version_id, archived_at, archived_by_actor_id, created_at, updated_at`;
@@ -126,6 +126,7 @@ async function insertPolicyVersion(
     source_url?: string | undefined;
     base_version_id?: string | null | undefined;
     restored_from_version_id?: string | undefined;
+    reason?: string | undefined;
   },
 ): Promise<string> {
   const parent = { table: sql`policies`, id: policy.id, name: policy.name };
@@ -147,8 +148,8 @@ async function insertPolicyVersion(
   );
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, restored_from_version_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${restored ?? null}, ${ctx.actor.id})`,
+    sql`INSERT INTO policy_versions (id, organization_id, project_id, policy_id, version_number, text, effective_from, effective_until, source_url, restored_from_version_id, reason, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${policy.project_id}, ${policy.id}, ${versionNumber}, ${input.text}, ${input.effective_from}::date, ${input.effective_until ?? null}::date, ${input.source_url ?? null}, ${restored ?? null}, ${input.reason || null}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(sql`UPDATE policies SET current_version_id = ${id} WHERE id = ${policy.id}`);
   definitionChanged(ctx, "policy", policy.id, policy.project_id, versionNumber);

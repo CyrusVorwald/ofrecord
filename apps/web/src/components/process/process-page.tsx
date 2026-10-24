@@ -35,7 +35,7 @@ import {
   versionList,
 } from "@/lib/tables";
 import { loadKeptDraft } from "@/lib/version-drafts";
-import { CompareVersions } from "./compare-versions";
+import { CompareVersions, processComparison } from "./compare-versions";
 import { DecisionMeasures } from "./decision-measures";
 import { DefinitionView, Group } from "./definition-view";
 import { CheckAccuracy, ProcessHealth } from "./figures";
@@ -300,6 +300,33 @@ export function ProcessPage({
 }
 
 /**
+ * What is in use (authoring A30), as Zapier says which version is on: "Version 2 is in use for
+ * new cases", then the open cases still on earlier versions, each a count of its version.
+ */
+function InUse({
+  project,
+  process,
+  current,
+}: {
+  project: Project;
+  process: ProcessListItem;
+  current: ProcessVersion;
+}) {
+  const earlier = useSuspenseQuery(versionList(project.id, process.id)).data.items.filter(
+    (v) => v.id !== current.id && v.open_cases > 0,
+  );
+  const cases = (n: number) => (n === 1 ? "1 open case" : `${n} open cases`);
+  return (
+    <p>
+      Version {current.version_number} is in use for new cases
+      {earlier.length
+        ? `; ${earlier.map((v) => `${cases(v.open_cases)} on version ${v.version_number}`).join(", ")}.`
+        : "."}
+    </p>
+  );
+}
+
+/**
  * The Process tab: the current version read-only, its facts, description, report by level, and
  * definition, then the process's own attributes.
  */
@@ -317,7 +344,8 @@ function ProcessTabContent({
   return (
     <>
       {current ? (
-        <VersionSection number={current.version_number} facts={versionFacts(current)}>
+        <VersionSection number={current.version_number} facts={savedFacts(current)}>
+          <InUse project={project} process={process} current={current} />
           {current.definition.description && (
             <p className="text-pretty whitespace-pre-wrap">{current.definition.description}</p>
           )}
@@ -439,8 +467,7 @@ export function VersionPage({
         )}
         {versions.length > 1 && (
           <CompareVersions
-            projectId={project.id}
-            processId={process.id}
+            comparison={processComparison(project.id, process.id)}
             version={version}
             versions={versions}
             currentId={currentId}

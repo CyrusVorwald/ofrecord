@@ -12,6 +12,7 @@ import {
   useSaveRefusal,
   useVersionDraft,
   VersionEditor,
+  VersionNote,
 } from "@/components/version-editor";
 import { focusShown } from "@/lib/focus";
 import { formatDate, utcDay } from "@/lib/format";
@@ -179,7 +180,7 @@ function PolicyEditor({
       }
       draft={draft}
       save={save}
-      reason={draft.changed ? null : "No changes to save."}
+      reason={draft.changed ? null : "No changes to publish."}
       onSave={() => void form.handleSubmit()}
       onLeave={() => void leave()}
       see={(number, p) => (
@@ -263,22 +264,22 @@ function PolicyEditor({
       }
       // Beside the fields from 1280 px and after them narrower, so the field typed in never moves (S5).
       rail={
-        draft.changed && (
-          <section
-            aria-labelledby="policy-changes"
-            className="flex flex-col gap-2 xl:sticky xl:top-6 xl:w-96 xl:shrink-0"
-          >
-            <h2 id="policy-changes" className="font-medium">
-              What changes
-            </h2>
-            <TextDiff before={base.text} after={draft.value.text} />
-            <p>
-              {cited.length
-                ? `Applies to decisions from ${from ? formatDate(from) : "the day it is in force"} on ${and.format(cited.map((r) => r.name))}.`
-                : "No requirement in this project cites it yet."}
-            </p>
-          </section>
-        )
+        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:w-96 xl:shrink-0">
+          {draft.changed && (
+            <section aria-labelledby="policy-changes" className="flex flex-col gap-2">
+              <h2 id="policy-changes" className="font-medium">
+                What changes
+              </h2>
+              <TextDiff before={base.text} after={draft.value.text} />
+              <p>
+                {cited.length
+                  ? `Applies to decisions from ${from ? formatDate(from) : "the day it is in force"} on ${and.format(cited.map((r) => r.name))}.`
+                  : "No requirement in this project cites it yet."}
+              </p>
+            </section>
+          )}
+          <VersionNote draft={draft} />
+        </div>
       }
     />
   );

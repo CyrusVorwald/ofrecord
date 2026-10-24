@@ -74,8 +74,9 @@ export const Closed: Story = {
     await expect(
       canvas.getByRole("button", { name: "Sentinel submitted sentinel requires documents." }),
     ).toHaveFocus();
+    // Home goes to the intake's card, the first of the stack (AU-7).
     await userEvent.keyboard("{Home}");
-    await expect(canvas.getByRole("button", { name: "Sentinel review" })).toHaveFocus();
+    await expect(canvas.getByRole("button", { name: /^Intake: / })).toHaveFocus();
   },
 };
 

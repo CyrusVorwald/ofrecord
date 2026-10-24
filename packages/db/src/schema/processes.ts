@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   foreignKey,
@@ -58,6 +59,8 @@ export const processVersions = pgTable(
     source: jsonb("source").$type<Record<string, unknown>>(),
     /** The earlier version this one was restored from, which it copies (wave 7, AU-3); null otherwise. */
     restoredFromVersionId: uuid("restored_from_version_id"),
+    /** Why its author made it, as they wrote it at publish (wave 7, AU-13); null when they said nothing. */
+    reason: text("reason"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -65,6 +68,7 @@ export const processVersions = pgTable(
     const c = constraints("process_versions", t);
     return [
       ...c.scoped(),
+      c.check("reason", sql`${t.reason} is null or length(${t.reason}) between 1 and 500`),
       c.ref(t.processId, (): Scoped => processes),
       // A version is restored only from another of the same processe (wave 7, AU-3).
       c.unique(t.processId, t.id),

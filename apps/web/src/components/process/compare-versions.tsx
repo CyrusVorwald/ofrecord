@@ -12,22 +12,44 @@ interface Versioned {
   version_number: number;
 }
 
+/** A read of what going from one version to another changes, a sentence each. */
+export type Comparison = (
+  from: string,
+  to: string,
+) => {
+  queryKey: readonly unknown[];
+  queryFn: (context: { signal: AbortSignal }) => Promise<{ changes: string[] }>;
+};
+
 /** What going from one version of a process to another changes, as the engine says it (AU-3). */
-const comparison = (projectId: string, processId: string, from: string, to: string) => ({
-  queryKey: keys.lists("process-versions", {
-    project_id: projectId,
-    process_id: processId,
-    compare: [from, to],
-  }),
-  queryFn: ({ signal }: { signal: AbortSignal }) =>
-    apiFetch(
-      "compare-process-versions",
-      { project_id: projectId, process_id: processId, from_version_id: from, to_version_id: to },
-      { signal },
-    ),
-  // A saved version never changes, so what two of them differ by never goes stale.
-  staleTime: Number.POSITIVE_INFINITY,
-});
+export const processComparison =
+  (projectId: string, processId: string): Comparison =>
+  (from, to) => ({
+    queryKey: keys.lists("process-versions", {
+      project_id: projectId,
+      process_id: processId,
+      compare: [from, to],
+    }),
+    queryFn: ({ signal }) =>
+      apiFetch(
+        "compare-process-versions",
+        { project_id: projectId, process_id: processId, from_version_id: from, to_version_id: to },
+        { signal },
+      ),
+  });
+
+/** What going from one version of a form to another changes, as the engine says it (AU-10). */
+export const formComparison =
+  (formId: string): Comparison =>
+  (from, to) => ({
+    queryKey: keys.lists("form-versions", { form_id: formId, compare: [from, to] }),
+    queryFn: ({ signal }) =>
+      apiFetch(
+        "compare-form-versions",
+        { form_id: formId, from_version_id: from, to_version_id: to },
+        { signal },
+      ),
+  });
 
 /**
  * "Compare with" on a version's page (wave 7, AU-3), as Snowflake compares with the current
@@ -36,14 +58,12 @@ const comparison = (projectId: string, processId: string, from: string, to: stri
  * a sentence each, in the order they were saved.
  */
 export function CompareVersions({
-  projectId,
-  processId,
+  comparison,
   version,
   versions,
   currentId,
 }: {
-  projectId: string;
-  processId: string;
+  comparison: Comparison;
   version: Versioned;
   versions: Versioned[];
   currentId: string | null;
@@ -56,8 +76,10 @@ export function CompareVersions({
     version.id === currentId ? before : current,
   );
   const changes = useQuery({
-    ...comparison(projectId, processId, older?.id ?? version.id, newer?.id ?? version.id),
+    ...comparison(older?.id ?? version.id, newer?.id ?? version.id),
     enabled: !!(older && newer),
+    // A saved version never changes, so what two of them differ by never goes stale.
+    staleTime: Number.POSITIVE_INFINITY,
   });
   if (!other || !older || !newer) return null;
   return (

@@ -64,7 +64,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const save = (canvas: ReturnType<typeof within>, n = 3) =>
-  canvas.getByRole("button", { name: `Save as version ${n}` });
+  canvas.getByRole("button", { name: `Publish version ${n}` });
 const preview = (canvas: ReturnType<typeof within>) =>
   within(canvas.getByRole("region", { name: "Preview" }));
 const fields = (canvas: ReturnType<typeof within>) =>
@@ -80,9 +80,7 @@ export const PurchaseRequest: Story = {
       canvas.getByRole("heading", { name: "Sentinel purchase form", level: 1 }),
     ).toBeVisible();
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
-    await expect(save(canvas)).toHaveAccessibleDescription(
-      "Save a new version of the form. No changes to save.",
-    );
+    await expect(save(canvas)).toHaveAccessibleDescription("No changes to publish.");
     const [reason, amount, category] = fields(canvas).getAllByRole("button");
     await expect(reason).toHaveTextContent("Sentinel reason · Text · Required");
     await expect(amount).toHaveTextContent("Sentinel amount · Currency · Saves to Sentinel amount");
@@ -298,9 +296,7 @@ export const Problems: Story = {
     await expect(
       fields(canvas).getByRole("button", { name: /Sentinel category/ }),
     ).toHaveTextContent("Sentinel add an option.");
-    await expect(save(canvas)).toHaveAccessibleDescription(
-      "Save a new version of the form. Fix the marked fields to save.",
-    );
+    await expect(save(canvas)).toHaveAccessibleDescription("Fix the marked fields to publish.");
     await expect(canvas.queryByRole("alert")).toBeNull();
     // An edit lets Save send again; every mark stands until the next answer.
     await userEvent.keyboard("!");
@@ -342,7 +338,7 @@ export const FormChanged: Story = {
       await canvas.findByText("Your changes are based on version 1; version 2 is now current."),
     ).toBeVisible();
     await expect(
-      canvas.getByText("Keep my changes saves your draft over version 2."),
+      canvas.getByText("Keep my changes publishes your draft over version 2."),
     ).toBeVisible();
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Keep my changes" })).toHaveFocus(),
@@ -411,9 +407,51 @@ export const Offline: Story = {
   play: async ({ canvas }) => {
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
     await expect(save(canvas)).toHaveAccessibleDescription(
-      "Save a new version of the form. You are offline. Saving needs a connection.",
+      "You are offline. Publishing needs a connection.",
     );
     await expect(fields(canvas).getByRole("button", { name: /Sentinel why/ })).toBeVisible();
+  },
+};
+
+const renamed = "Sentinel reason renamed to Sentinel why.";
+/** A route's answer that hands what was sent to `keep` first. */
+const kept =
+  (keep: (body: Record<string, unknown>) => unknown, answer: () => Response | Promise<Response>) =>
+  (_request: Request, body: Record<string, unknown>) => {
+    keep(body);
+    return answer();
+  };
+/** What the last check of the form was sent. */
+let formChecked: Record<string, unknown> | undefined;
+
+/**
+ * A changed draft says in the rail what publishing changes, as the server words it against the
+ * version it was edited from (AU-10), and asks why, which Publish sends (AU-13).
+ */
+export const WhatChangesAndWhy: Story = {
+  beforeEach: api(
+    [
+      [saving, kept((body) => (sent = body), never)],
+      [
+        new RegExp(`POST /api/v1/forms/${FORM_ID}/check$`),
+        kept(
+          (body) => (formChecked = body),
+          () => json(200, { changes: [renamed] }),
+        ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    const changes = within(await canvas.findByRole("region", { name: "What changes" }));
+    await expect(changes.getByRole("listitem")).toHaveTextContent(renamed);
+    await expect(formChecked?.base_version_id).toBe(v2.id);
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Why this version (optional)" }),
+      "Sentinel clearer label.",
+    );
+    await userEvent.click(save(canvas));
+    await waitFor(() => expect(sent?.reason).toBe("Sentinel clearer label."));
   },
 };
 
@@ -421,7 +459,7 @@ export const Offline: Story = {
 export const NotPermitted: Story = {
   parameters: { queries: formQueries({ reader: session() }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You cannot save a version of this form")).toBeVisible();
+    await expect(canvas.getByText("You cannot publish a version of this form")).toBeVisible();
     await expect(
       canvas.getByRole("link", { name: "Back to Sentinel purchase form" }),
     ).toHaveAttribute("href", "/projects/purchasing/forms/purchase-request");

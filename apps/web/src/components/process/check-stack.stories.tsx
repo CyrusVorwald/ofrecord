@@ -6,6 +6,7 @@ import {
   editorApi as api,
   editorMeta,
   opened,
+  openIntake,
   purchaseDefinition,
   sentinelOutcomes,
   sentinelSentences,
@@ -22,6 +23,7 @@ type Story = StoryObj<typeof meta>;
  */
 export const EmptyWithAddCheck: Story = {
   play: async ({ canvas }) => {
+    await openIntake(canvas);
     const intake = within(await canvas.findByRole("group", { name: "Checks on the intake form" }));
     await expect(intake.queryByRole("button", { name: /Advise$/ })).toBeNull();
     const documents = within(canvas.getByRole("region", { name: "Documents" }));
@@ -68,6 +70,7 @@ export const Unavailable: Story = {
     { draft: withCheck },
   ),
   play: async ({ canvas }) => {
+    await openIntake(canvas);
     await expect(await canvas.findByText(unavailable)).toBeVisible();
     await expect(canvas.getAllByText(unavailable)).toHaveLength(1);
     const intake = within(canvas.getByRole("group", { name: "Checks on the intake form" }));

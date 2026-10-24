@@ -37,7 +37,7 @@ export const Current: Story = {
       "Preview",
       "Versions",
     ]);
-    await expect(canvas.getAllByText("Saved by")).toHaveLength(2);
+    await expect(canvas.getAllByText("Published by")).toHaveLength(2);
     const fields = within(canvas.getByRole("list", { name: "Fields" }));
     await expect(fields.getAllByRole("listitem").map((f) => f.textContent)).toEqual([
       "Sentinel reason · Text · Required",
@@ -48,11 +48,18 @@ export const Current: Story = {
     const preview = within(canvas.getByRole("region", { name: "Preview" }));
     await expect(preview.getByRole("textbox", { name: "Sentinel reason" })).toBeVisible();
     const versions = within(canvas.getByRole("list", { name: "Versions" }));
-    const [current, first] = versions.getAllByRole("listitem");
-    await expect(current).toHaveTextContent(/^Version 2Current/);
-    await expect(
-      within(first as HTMLElement).getByRole("link", { name: "Version 1" }),
-    ).toHaveAttribute("href", "/projects/purchasing/forms/purchase-request/versions/1");
+    const [current] = versions.getAllByRole("listitem");
+    // Each version says what it changed (AU-10).
+    await expect(current).toHaveTextContent(/^Version 2Current.*Sentinel notes added, text\.$/);
+    await expect(versions.getByRole("link", { name: "Version 1" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/forms/purchase-request/versions/1",
+    );
+    // Where it is used, each process a link (AU-10).
+    await expect(canvas.getByRole("link", { name: "Purchase request" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request",
+    );
     await expect(canvas.getByRole("link", { name: "Edit" })).toHaveAttribute(
       "href",
       "/projects/purchasing/forms/purchase-request/edit",

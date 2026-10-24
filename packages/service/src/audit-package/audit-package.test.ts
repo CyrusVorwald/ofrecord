@@ -612,11 +612,19 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     // `edited_at`, so a package with no edits keeps its bytes.
     drift(CommentRow.omit({ edited_at: true }), c.comments);
     drift(FormResponseRow, c.form_responses);
-    // Which earlier version one was restored from (wave 7) is how it was authored, as its changes
-    // are, not what the case was decided under.
-    drift(PolicyVersionRow.omit({ restored_from_version_id: true }), bundle.policy_versions);
+    // Which earlier version one was restored from, and why it was published (wave 7, AU-3 and
+    // AU-13), is how it was authored, as its changes are, not what the case was decided under.
     drift(
-      ProcessVersionRow.omit({ sentences: true, changes: true, restored_from_version_id: true }),
+      PolicyVersionRow.omit({ restored_from_version_id: true, reason: true }),
+      bundle.policy_versions,
+    );
+    drift(
+      ProcessVersionRow.omit({
+        sentences: true,
+        changes: true,
+        restored_from_version_id: true,
+        reason: true,
+      }),
       bundle.process_versions,
     );
     // Without what a page for a reader adds, and with each Outcome's name and effect alone.

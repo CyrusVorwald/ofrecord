@@ -1,15 +1,20 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AddButton, cardFocus, useCardStack } from "@/components/card-stack";
+import { Changes } from "@/components/process/report";
+import { Section } from "@/components/section";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
 import {
   useAskedRestore,
   useSaveRefusal,
   useVersionDraft,
   VersionEditor,
+  VersionNote,
 } from "@/components/version-editor";
+import { apiFetch } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { addField, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
 import { keys } from "@/lib/keys";
@@ -20,6 +25,31 @@ import { useForm } from "./form-page";
 import { FormPreview, UNNAMED } from "./form-preview";
 
 const starter: FormSchema = { schemaVersion: 1, fields: [] };
+
+/**
+ * What publishing the draft changes from its base (AU-10), as `check-form` says it a moment after
+ * the last edit, the process editor's "What changes"; the last answer stays while the next is out,
+ * and a draft the server cannot read yet (a field half made) answers nothing new.
+ */
+function useFormChanges(formId: string, schema: FormSchema, base: string | null, on: boolean) {
+  const [debounced, setDebounced] = useState(schema);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(schema), 400);
+    return () => clearTimeout(timer);
+  }, [schema]);
+  return useQuery({
+    queryKey: keys.lists("form-versions", { form_id: formId, check: debounced, base }),
+    queryFn: ({ signal }) =>
+      apiFetch(
+        "check-form",
+        { form_id: formId, schema: debounced, base_version_id: base },
+        { signal },
+      ),
+    enabled: on && debounced.fields.length > 0,
+    placeholderData: (previous) => previous,
+    retry: false,
+  }).data?.changes;
+}
 
 /** The editor, once a restore the address names has been asked about where a draft is kept. */
 export function EditForm({
@@ -75,6 +105,7 @@ function FormEditor({
     restore,
   );
   const { value: schema, change } = draft;
+  const changes = useFormChanges(form.id, schema, draft.base, draft.changed);
   // Every slug a version has held: a saved field keeps its own, and a new one takes none of them.
   const saved = new Set(versions.flatMap((v) => v.schema.fields.map((f) => f.slug)));
   const problems = problemsOfForm(save.error);
@@ -133,9 +164,9 @@ function FormEditor({
       save={save}
       reason={
         !draft.changed
-          ? "No changes to save."
+          ? "No changes to publish."
           : problems && sent === schema
-            ? "Fix the marked fields to save."
+            ? "Fix the marked fields to publish."
             : null
       }
       onSave={send}
@@ -194,7 +225,17 @@ function FormEditor({
         </div>
       }
       rail={
-        schema.fields.length > 0 && <FormPreview schema={schema} attributes={targets} level={2} />
+        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:w-96 xl:shrink-0">
+          {draft.changed && changes && changes.length > 0 && (
+            <Section title="What changes">
+              <Changes changes={changes} />
+            </Section>
+          )}
+          <VersionNote draft={draft} />
+          {schema.fields.length > 0 && (
+            <FormPreview schema={schema} attributes={targets} level={2} />
+          )}
+        </div>
       }
     />
   );

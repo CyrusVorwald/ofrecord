@@ -65,7 +65,7 @@ export async function refuseStaleBase(
   );
   throw refused({
     code: refusal.code,
-    message: `Version ${current?.n} of ${parent.name} was saved after the version you edited. Your changes were not saved.`,
+    message: `Version ${current?.n} of ${parent.name} was published after the version you edited. Your changes were not published.`,
   });
 }
 

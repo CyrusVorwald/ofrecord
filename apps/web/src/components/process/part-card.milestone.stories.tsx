@@ -115,7 +115,7 @@ export const FindingOpens: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: unreachable.message }));
     const fields = opened(canvas, "Sentinel approved");
     await waitFor(() => expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus());
-    // In the report, in the status region, and in the card.
-    await expect(canvas.getAllByText(unreachable.message)).toHaveLength(3);
+    // In the report and in the card; the status says it after how many block.
+    await expect(canvas.getAllByText(unreachable.message)).toHaveLength(2);
   },
 };

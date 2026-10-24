@@ -473,7 +473,8 @@ export const operations = {
     path: "/projects/{project_id}/processes",
     pathFields: ["project_id"],
     permissions: ["project.definitions.manage"],
-    confirmation: "Create the process {name}.",
+    confirmation:
+      "Create the process {name}. Without an object it also makes an object named after it, with a Name attribute, and an intake form asking for Name.",
   },
   "save-process-version": {
     method: "POST",
@@ -481,7 +482,7 @@ export const operations = {
     pathFields: ["project_id", "process_id"],
     permissions: ["project.definitions.manage"],
     confirmation:
-      "Save a new version of the process. Cases in progress stay on their version until migrated.",
+      "Publish a new version of the process. New cases use it, and cases already open stay on their version.",
     sensitive: ["irreversible"],
   },
   "list-templates": {
@@ -551,6 +552,12 @@ export const operations = {
     method: "POST",
     path: "/projects/{project_id}/processes/{process_id}/replay",
     pathFields: ["project_id", "process_id"],
+    permissions: ["project.definitions.manage"],
+  },
+  "list-definition-summaries": {
+    method: "GET",
+    path: "/projects/{project_id}/definition-summaries",
+    pathFields: ["project_id"],
     permissions: ["project.definitions.manage"],
   },
   "start-case": {
@@ -817,7 +824,7 @@ export const operations = {
     path: "/forms/{form_id}/versions",
     pathFields: ["form_id"],
     permissions: ["project.definitions.manage"],
-    confirmation: "Save a new version of the form.",
+    confirmation: "Publish a new version of the form. New cases use it.",
     sensitive: ["irreversible"],
   },
   "submit-form": {
@@ -855,6 +862,18 @@ export const operations = {
     permissions: ["project.definitions.manage"],
     confirmation: "Bring the form back.",
   },
+  "compare-form-versions": {
+    method: "GET",
+    path: "/forms/{form_id}/compare",
+    pathFields: ["form_id"],
+    permissions: ["project.read"],
+  },
+  "check-form": {
+    method: "POST",
+    path: "/forms/{form_id}/check",
+    pathFields: ["form_id"],
+    permissions: ["project.definitions.manage"],
+  },
   "list-policies": {
     method: "GET",
     path: "/policies",
@@ -879,7 +898,7 @@ export const operations = {
     path: "/policies/{policy_id}/versions",
     pathFields: ["policy_id"],
     permissions: ["project.definitions.manage"],
-    confirmation: "Save a new version of the policy, in force from {effective_from}.",
+    confirmation: "Publish a new version of the policy, in force from {effective_from}.",
     sensitive: ["text"],
   },
   "rename-policy": {

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import { json } from "@/testing/fixtures";
 import {
   formQueries,
   formVersion,
@@ -60,5 +61,34 @@ export const Restored: Story = {
     await expect(canvas.getByText("Version 1", { selector: "dd" })).toBeVisible();
     // The current version names none to edit from.
     await expect(canvas.queryByRole("button", { name: "Edit from this version" })).toBeNull();
+  },
+};
+
+/**
+ * What a version changed, its reason first among its facts (AU-10, AU-13), and Compare with,
+ * which asks the server what going from the older to the newer changes.
+ */
+export const WhatChangedAndCompare: Story = {
+  args: { number: 2 },
+  parameters: {
+    queries: formQueries({
+      versions: [first, formVersion(2, purchaseForm, { reason: "Sentinel ask for more." })],
+    }),
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/forms\/[^/]+\/compare/,
+        () => json(200, { changes: ["Sentinel compared change."] }),
+      ],
+    ]),
+  play: async ({ canvas }) => {
+    const changed = within(canvas.getByRole("region", { name: "What changed" }));
+    await expect(changed.getByRole("listitem")).toHaveTextContent("Sentinel notes added, text.");
+    await expect(canvas.getAllByRole("term")[0]).toHaveTextContent("Why");
+    await expect(canvas.getByText("Sentinel ask for more.")).toBeVisible();
+    const compare = within(canvas.getByRole("region", { name: "Compare" }));
+    await expect(compare.getByText("From version 1 to version 2")).toBeVisible();
+    await expect(await compare.findByText("Sentinel compared change.")).toBeVisible();
   },
 };

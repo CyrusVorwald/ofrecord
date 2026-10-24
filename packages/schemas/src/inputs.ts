@@ -45,6 +45,16 @@ export const recordedReason = z
   .max(1000, atMost("reason", 1000))
   .optional();
 
+/**
+ * Why its author published a version (wave 7, AU-13), kept with it for whoever reads its history,
+ * as GitHub keeps a revision's message: optional, trimmed, at most 500; blank is none.
+ */
+export const versionReason = z
+  .string({ error: "Enter a reason as text." })
+  .trim()
+  .max(500, atMost("reason", 500))
+  .optional();
+
 /** A name a person gives anything, trimmed and on one line: "Enter a name." when empty or missing. */
 export const named = (what = "name", max = 200) =>
   z

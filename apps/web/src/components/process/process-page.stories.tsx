@@ -134,8 +134,10 @@ export const Current: Story = {
       version
         .getAllByRole("definition")
         .map((d) => d.textContent)
-        .slice(0, 3),
-    ).toEqual(["3 September 2026, 09:00 UTC", "Ada Approver", "2"]);
+        .slice(0, 2),
+    ).toEqual(["3 September 2026, 09:00 UTC", "Ada Approver"]);
+    // What is in use, said once (authoring A30).
+    await expect(version.getByText(/^Version 3 is in use for new cases/)).toBeVisible();
     // What it changed is under Versions, and the measures under Health.
     await expect(version.queryByRole("region", { name: "What changed" })).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "How decisions are going" })).toBeNull();

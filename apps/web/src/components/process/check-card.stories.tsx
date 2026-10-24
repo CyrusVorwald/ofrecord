@@ -12,6 +12,7 @@ import {
   formRow,
   formVersion,
   opened,
+  openIntake,
   PROJECT_ID,
   page,
   purchaseDefinition,
@@ -127,6 +128,12 @@ const budget = async (canvas: Canvas) => {
   return opened(canvas, "Sentinel budget review");
 };
 const card = (canvas: Canvas, name: RegExp) => canvas.getByRole("button", { name });
+/** The intake form's check "Sentinel reason named", opened in the intake's card. */
+const openReasonNamed = async (canvas: Canvas) => {
+  await openIntake(canvas);
+  await userEvent.click(await canvas.findByRole("button", { name: /^Sentinel reason named/ }));
+  return opened(canvas, "Sentinel reason named");
+};
 
 /**
  * Closed, a check is its name and, muted, its setting: the intake form's under its select, a
@@ -134,6 +141,8 @@ const card = (canvas: Canvas, name: RegExp) => canvas.getByRole("button", { name
  */
 export const Closed: Story = {
   play: async ({ canvas }) => {
+    // The intake form's checks are in the intake's card, the stack's first (AU-7).
+    await openIntake(canvas);
     const intake = within(await canvas.findByRole("group", { name: "Checks on the intake form" }));
     await expect(
       intake.getByRole("button", { name: /^Sentinel reason named Advise$/ }),
@@ -160,8 +169,7 @@ export const Closed: Story = {
  */
 export const OpenYesOrNo: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Sentinel reason named/ }));
-    const fields = opened(canvas, "Sentinel reason named");
+    const fields = await openReasonNamed(canvas);
     await expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await expect(fields.getByRole("textbox", { name: "Question" })).toHaveValue(
       "Sentinel is the reason a placeholder?",
@@ -334,8 +342,8 @@ export const WithFindings: Story = {
     await expect(card.getByText(decides.message).closest(".text-foreground")).not.toBeNull();
     await expect(card.getByText(separation.message).closest(".text-foreground")).not.toBeNull();
     await expect(card.getByText(reads.message).closest(".text-foreground")).toBeNull();
-    // In the report, its status, and on the check's card, and not on the requirement's.
-    await expect(canvas.getAllByText(decides.message)).toHaveLength(3);
+    // In the report and on the check's card, not on the requirement's; the status says it after its count.
+    await expect(canvas.getAllByText(decides.message)).toHaveLength(2);
     await userEvent.keyboard("{Escape}");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(canvas.getByRole("button", { name: /^Sentinel documents/ }));
@@ -415,8 +423,7 @@ export const ProblemAtChoices: Story = {
  */
 export const SwitchAnswerType: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Sentinel reason named/ }));
-    const fields = opened(canvas, "Sentinel reason named");
+    const fields = await openReasonNamed(canvas);
     const type = fields.getByRole("combobox", { name: "Answer type" });
     await userEvent.selectOptions(type, "score");
     for (const name of ["Minimum", "Maximum", "Least with no concern"])

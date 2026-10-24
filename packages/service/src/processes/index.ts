@@ -22,6 +22,8 @@ import type {
   Requirement,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
+import { pluralOf } from "@ofrecord/schemas/plural";
+import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -32,7 +34,7 @@ import { archiveDefinition, lockNamed, renameDefinition } from "../definitions/l
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
-import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
+import { ensureForm, findIntakeForm, loadFormVersion, makeForm } from "../forms/index.ts";
 import { limitEngineReads } from "../limiter.ts";
 import { createNotice } from "../notifications/index.ts";
 import { ensureRole } from "../organization/writes.ts";
@@ -43,6 +45,7 @@ import {
   attributeRowColumns,
   ensureObject,
   insertAttribute,
+  makeObject,
   type ObjectSeed,
 } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -58,7 +61,7 @@ import { replayProcess, tryProcess } from "./try.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 const processColumns = sql`processes.id, processes.project_id, object_id, name, slug, current_version_id, archived_at, archived_by_actor_id, processes.created_at, updated_at`;
-const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, created_by_actor_id AS saved_by_actor_id, created_at`;
+const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, reason, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 /**
  * A Process a case can start under: one with a current version, not archived (wave 7, AU-4).
@@ -153,6 +156,7 @@ async function saveVersion(
   source: Record<string, unknown> | null,
   base?: string | null,
   restored?: string,
+  reason?: string,
 ) {
   const parent = { table: sql`processes`, id: process.id, name: process.name };
   const changed = {
@@ -209,8 +213,8 @@ async function saveVersion(
   refuseUnlessOwner(ctx, turnedOff);
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(named)}, ${named.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${restored ?? null}, ${ctx.actor.id})`,
+    sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, restored_from_version_id, reason, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${process.project_id}, ${process.id}, ${versionNumber}, ${jsonb(named)}, ${named.schemaVersion}, ${jsonb(report)}, ${jsonb(sentences)}, ${jsonb(changes)}, ${source ? jsonb(source) : null}, ${restored ?? null}, ${reason || null}, ${ctx.actor.id})`,
   );
   await ctx.tx.execute(
     sql`UPDATE processes SET current_version_id = ${id} WHERE id = ${process.id}`,
@@ -224,7 +228,11 @@ async function saveVersion(
     channel: ctx.channel,
     subjectKind: "process_version",
     subjectId: id,
-    detail: { process_id: process.id, version_number: versionNumber },
+    detail: {
+      process_id: process.id,
+      version_number: versionNumber,
+      ...(reason ? { reason } : {}),
+    },
   });
   await auditSettingChanges(ctx, { id, process, versionNumber }, settingChanges, figures);
   for (const r of turnedOff)
@@ -426,6 +434,7 @@ const checkProcess = implement(contracts.checkProcess, {
 const createProcess = implement(contracts.createProcess, {
   scope: "project",
   async handler(ctx, input) {
+    if (input.object_id === undefined) return createWithOwnObject(ctx, input);
     const object = await one<{ project_id: string | null }>(
       ctx.tx,
       sql`SELECT project_id FROM objects WHERE id = ${input.object_id}`,
@@ -438,9 +447,72 @@ const createProcess = implement(contracts.createProcess, {
       name: input.name,
       slug: input.slug,
     });
-    return loadProcess(ctx.tx, input.project_id, id);
+    return { ...(await loadProcess(ctx.tx, input.project_id, id)), intake_form_slug: null };
   },
 });
+
+/**
+ * `slug`, else the first of `slug-2`, `slug-3` that no row of `table` the Project can name holds:
+ * its own, or the Organization's.
+ */
+async function freeSlug(
+  ctx: OperationContext,
+  table: "objects" | "forms",
+  projectId: string,
+  slug: string,
+) {
+  const taken = new Set(
+    (
+      await rows<{ slug: string }>(
+        ctx.tx,
+        sql`SELECT slug FROM ${sql.raw(table)} WHERE (project_id = ${projectId} OR project_id IS NULL)
+              AND (slug = ${slug} OR slug LIKE ${`${slug}-%`})`,
+      )
+    ).map((r) => r.slug),
+  );
+  let n = 1;
+  let free = slug;
+  // The base is cut so the numbered slug stays within the limit a slug may be (review N3).
+  while (taken.has(free)) {
+    const suffix = `-${++n}`;
+    free = `${slug.slice(0, MAX_SLUG_LENGTH - suffix.length).replace(/-+$/, "")}${suffix}`;
+  }
+  return free;
+}
+
+/**
+ * A new process from scratch (wave 7, authoring A6), as Notion and Airtable start a table with its
+ * title field: the process, an object of its own named after it with a required Name that names
+ * each record, and an intake form whose first version asks for Name, all in one transaction.
+ */
+async function createWithOwnObject(
+  ctx: OperationContext,
+  input: { project_id: string; name: string; slug: string },
+) {
+  const name = { slug: "name", name: "Name", type: "text" as const, required: true };
+  const objectId = await makeObject(ctx, input.project_id, {
+    name: input.name,
+    pluralName: pluralOf(input.name),
+    slug: await freeSlug(ctx, "objects", input.project_id, input.slug),
+    attributes: [name],
+    namedBy: name.slug,
+  });
+  const formSlug = await freeSlug(ctx, "forms", input.project_id, input.slug);
+  await makeForm(ctx, input.project_id, {
+    slug: formSlug,
+    name: `${input.name} form`,
+    schema: {
+      schemaVersion: 1,
+      fields: [{ slug: "name", label: "Name", type: "text", required: true, attribute: "name" }],
+    },
+  });
+  const id = await insertProcess(ctx, input.project_id, {
+    objectId,
+    name: input.name,
+    slug: input.slug,
+  });
+  return { ...(await loadProcess(ctx.tx, input.project_id, id)), intake_form_slug: formSlug };
+}
 
 const saveProcessVersion = implement(contracts.saveProcessVersion, {
   scope: "project",
@@ -453,6 +525,7 @@ const saveProcessVersion = implement(contracts.saveProcessVersion, {
       input.source ?? null,
       input.base_version_id,
       input.restored_from_version_id,
+      input.reason,
     );
     // The saver's draft of this version is saved, so it is no longer kept (AU-11).
     await clearVersionDraft(ctx, { process_id: process.id });
@@ -500,6 +573,7 @@ const listTemplates = implement(contracts.listTemplates, {
             document_types: t.documentTypes.map((d) => d.name),
           },
           enabled_process_id: enabled.get(`${t.name}:${t.process.slug}`) ?? null,
+          ...templatePreview(t),
         })),
     };
   },
@@ -513,6 +587,30 @@ const enableTemplate = implement(contracts.enableTemplate, {
     return installTemplate(ctx, input.project_id, withFallback(template, input.fallback_role));
   },
 });
+
+/**
+ * What a template's process asks before it is enabled (wave 7, AU-12): each requirement in the
+ * engine's sentence, its names from the template itself, and the reviews and approvals a fallback
+ * would cover, with the role each asks (authoring A2).
+ */
+function templatePreview(t: Template) {
+  const definition = t.process.definition;
+  const sentences = definitionSentences(definition, {
+    policies: t.policies,
+    attributes: t.object.attributes,
+    documentTypes: t.documentTypes,
+    formFields: [{ slug: t.form.slug, name: t.form.name, fields: t.form.schema.fields }],
+  });
+  return {
+    requirement_sentences: definition.requirements.map(
+      (r) => sentences.requirements[r.id] ?? r.name,
+    ),
+    fallback_requirements: definition.requirements.filter(unstaffable).map((r) => ({
+      name: r.name,
+      role: "role" in r.assignment ? r.assignment.role : null,
+    })),
+  };
+}
 
 /** A review or approval kept apart from someone, with no fallback: one setup asks about (wave 5). */
 const unstaffable = (r: Requirement): boolean =>

@@ -6394,6 +6394,73 @@
         ],
         "type": "object"
       },
+      "DefinitionSummary": {
+        "properties": {
+          "changed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changed_by_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citing_requirements": {
+            "type": "integer"
+          },
+          "decisions": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "process",
+              "form",
+              "policy",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "used_by": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "process_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "process_id",
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "your_draft": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "changed_at",
+          "changed_by_actor_id",
+          "used_by",
+          "citing_requirements",
+          "decisions",
+          "your_draft"
+        ],
+        "type": "object"
+      },
       "DelegationGroup": {
         "properties": {
           "items": {
@@ -8425,8 +8492,48 @@
         ],
         "type": "object"
       },
+      "FormUser": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "process_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "intake",
+              "asked",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          }
+        },
+        "required": [
+          "process_id",
+          "project_id",
+          "name",
+          "slug",
+          "use"
+        ],
+        "type": "object"
+      },
       "FormVersionRow": {
         "properties": {
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "created_at": {
             "type": "string"
           },
@@ -8435,6 +8542,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "restored_from_version_id": {
             "type": [
@@ -8463,6 +8577,8 @@
           "schema",
           "schema_version",
           "restored_from_version_id",
+          "changes",
+          "reason",
           "saved_by_actor_id",
           "created_at"
         ],
@@ -16681,6 +16797,13 @@
           "policy_id": {
             "type": "string"
           },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "restored_from_version_id": {
             "type": [
               "string",
@@ -16713,6 +16836,7 @@
           "effective_until",
           "source_url",
           "restored_from_version_id",
+          "reason",
           "saved_by_actor_id",
           "created_at"
         ],
@@ -17303,6 +17427,13 @@
           "process_id": {
             "type": "string"
           },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "restored_from_version_id": {
             "type": [
               "string",
@@ -17341,6 +17472,7 @@
           "changes",
           "source",
           "restored_from_version_id",
+          "reason",
           "saved_by_actor_id",
           "created_at",
           "open_cases"
@@ -17370,6 +17502,13 @@
           "process_id": {
             "type": "string"
           },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "restored_from_version_id": {
             "type": [
               "string",
@@ -17408,6 +17547,7 @@
           "changes",
           "source",
           "restored_from_version_id",
+          "reason",
           "saved_by_actor_id",
           "created_at"
         ],
@@ -21207,6 +21347,28 @@
               "null"
             ]
           },
+          "fallback_requirements": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "role"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "installs": {
             "properties": {
               "document_types": {
@@ -21253,6 +21415,13 @@
           "name": {
             "type": "string"
           },
+          "requirement_sentences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "slug": {
             "type": "string"
           },
@@ -21270,7 +21439,9 @@
           "who_reviews",
           "asks_fallback",
           "installs",
-          "enabled_process_id"
+          "enabled_process_id",
+          "requirement_sentences",
+          "fallback_requirements"
         ],
         "type": "object"
       },
@@ -23497,20 +23668,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 core-loop-2, squashed on p2-shell: a new case's files and submit in one command, uploads read on landing, a value Check may find text, an evidence check says what was taken",
-      "date": "2026-10-24",
-      "allowed_breaking": {
-        "reason": "2026-10-21 is unreleased: a document requirement may take min 0 (owner, 22 October), which the history and sync rows carry in their definitions; a 2026-10-11 caller is served them under optional_documents by a change module",
-        "changes": [
-          "response-property-one-of-added",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-min-decreased",
-          "response-property-one-of-added"
-        ]
-      }
+      "reason": "wave 7 p2-authoring part 1, rebased on core-loop-2",
+      "date": "2026-10-24"
     }
   },
   "openapi": "3.1.0",
@@ -36818,7 +36977,7 @@
     },
     "/api/v1/forms/{form_id}": {
       "get": {
-        "description": "One form with its current version.",
+        "description": "One form with its current version, and the open processes whose current version takes it in or asks for it.",
         "operationId": "get-form",
         "parameters": [
           {
@@ -36854,11 +37013,19 @@
                         },
                         "form": {
                           "$ref": "#/components/schemas/FormRow"
+                        },
+                        "used_by": {
+                          "items": {
+                            "$ref": "#/components/schemas/FormUser"
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
                         "form",
-                        "current_version"
+                        "current_version",
+                        "used_by"
                       ],
                       "type": "object"
                     },
@@ -37341,6 +37508,342 @@
         ],
         "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/forms/{form_id}/check": {
+      "post": {
+        "description": "What publishing a form's edited fields would change from the version they are edited from, a sentence each; nothing is saved.",
+        "operationId": "check-form",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "base_version_id": {
+                    "format": "uuid",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "schema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "fields": {
+                        "items": {
+                          "$ref": "#/components/schemas/FormField"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "schemaVersion": {
+                        "enum": [
+                          1
+                        ],
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "schemaVersion",
+                      "fields"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "schema"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "changes": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "changes"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/forms/{form_id}/compare": {
+      "get": {
+        "description": "What one version of a form changes from another, a sentence each, as the What changed of a version reads.",
+        "operationId": "compare-form-versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "changes": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "changes"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "forms"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/forms/{form_id}/responses": {
@@ -37943,6 +38446,11 @@
                       "null"
                     ]
                   },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "restored_from_version_id": {
                     "format": "uuid",
                     "type": "string",
@@ -38124,7 +38632,7 @@
           "forms"
         ],
         "x-ofrecord-assistant": "draft",
-        "x-ofrecord-confirmation": "Save a new version of the form.",
+        "x-ofrecord-confirmation": "Publish a new version of the form. New cases use it.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "form-archived",
@@ -51691,6 +52199,11 @@
                       "null"
                     ]
                   },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "restored_from_version_id": {
                     "format": "uuid",
                     "type": "string",
@@ -51858,7 +52371,7 @@
           "policies"
         ],
         "x-ofrecord-assistant": "draft",
-        "x-ofrecord-confirmation": "Save a new version of the policy, in force from {effective_from}.",
+        "x-ofrecord-confirmation": "Publish a new version of the policy, in force from {effective_from}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "policy-archived",
@@ -69538,6 +70051,139 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/projects/{project_id}/definition-summaries": {
+      "get": {
+        "description": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the requirements citing it and the decisions made under it.",
+        "operationId": "list-definition-summaries",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/DefinitionSummary"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "processes"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
+      }
+    },
     "/api/v1/projects/{project_id}/delegations": {
       "post": {
         "description": "Lets another member decide requirements of the kinds named for the delegator, in one project, from `starts_at` until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments, and the delegator is still asked.",
@@ -75520,7 +76166,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Creates a process for an object; its definition arrives with its first version.",
+        "description": "Creates a process for an object; its definition arrives with its first version. With no object, it makes one named after the process, with a Name attribute that names its records, and an intake form asking for Name, in the same transaction.",
         "operationId": "create-process",
         "parameters": [
           {
@@ -75573,7 +76219,6 @@
                   }
                 },
                 "required": [
-                  "object_id",
                   "name",
                   "slug"
                 ],
@@ -75590,7 +76235,69 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ProcessRow"
+                      "properties": {
+                        "archived_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "archived_by_actor_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "current_version_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "intake_form_slug": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "object_id": {
+                          "type": "string"
+                        },
+                        "project_id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "project_id",
+                        "object_id",
+                        "name",
+                        "slug",
+                        "current_version_id",
+                        "archived_at",
+                        "archived_by_actor_id",
+                        "created_at",
+                        "updated_at",
+                        "intake_form_slug"
+                      ],
+                      "type": "object"
                     },
                     {
                       "properties": {
@@ -75726,7 +76433,7 @@
           "processes"
         ],
         "x-ofrecord-assistant": "direct",
-        "x-ofrecord-confirmation": "Create the process {name}.",
+        "x-ofrecord-confirmation": "Create the process {name}. Without an object it also makes an object named after it, with a Name attribute, and an intake form asking for Name.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived"
@@ -79970,6 +80677,11 @@
                     ],
                     "type": "object"
                   },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "restored_from_version_id": {
                     "format": "uuid",
                     "type": "string",
@@ -80135,7 +80847,7 @@
           "processes"
         ],
         "x-ofrecord-assistant": "draft",
-        "x-ofrecord-confirmation": "Save a new version of the process. Cases in progress stay on their version until migrated.",
+        "x-ofrecord-confirmation": "Publish a new version of the process. New cases use it, and cases already open stay on their version.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "blocking-findings",

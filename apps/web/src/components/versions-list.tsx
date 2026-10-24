@@ -8,10 +8,19 @@ import { textLink } from "@/components/tab-link";
 import type { LinkRender } from "@/components/version-editor";
 import { formatDateTime } from "@/lib/format";
 
-/** When a version was saved, and by whom. */
-export const savedFacts = (version: { created_at: string; saved_by_actor_id: string }): Fact[] => [
-  ["Saved", formatDateTime(version.created_at)],
-  ["Saved by", <ActorName key="by" id={version.saved_by_actor_id} />],
+/** Why its author published a version (AU-13), first of its facts where they said; nothing otherwise. */
+export const reasonFacts = (version: { reason?: string | null | undefined }): Fact[] =>
+  version.reason ? [["Why", version.reason]] : [];
+
+/** Why a version was published where its author said, when it was, and by whom. */
+export const savedFacts = (version: {
+  created_at: string;
+  saved_by_actor_id: string;
+  reason?: string | null | undefined;
+}): Fact[] => [
+  ...reasonFacts(version),
+  ["Published", formatDateTime(version.created_at)],
+  ["Published by", <ActorName key="by" id={version.saved_by_actor_id} />],
 ];
 
 /** "Restored from: Version 2" for a version saved from an earlier one (wave 7, AU-3); nothing otherwise. */

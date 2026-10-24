@@ -4,15 +4,28 @@ import { useId } from "react";
 import { TextField } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
-import { bySlugProjectFirst, formList, objectList, type Project, policyList } from "@/lib/tables";
+import {
+  bySlugProjectFirst,
+  type DefinitionSummary,
+  formList,
+  objectList,
+  type Project,
+  policyList,
+} from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { DefinitionSection, type ExtraField, NewDefinition } from "./definition-section";
+import {
+  DefinitionSection,
+  type ExtraField,
+  NewDefinition,
+  SummaryLine,
+  useSummaries,
+} from "./definition-section";
 
-/** A definition's name, its slug muted. */
-const named = (d: { name: string; slug: string }) => (
+/** A definition's name, then what the authoring index says of it (AU-5). */
+const named = (d: { name: string }, summary?: DefinitionSummary) => (
   <>
     <span className="min-w-0 font-medium break-words">{d.name}</span>
-    <span className="min-w-0 text-muted-foreground break-words">{d.slug}</span>
+    <SummaryLine summary={summary} />
   </>
 );
 
@@ -22,12 +35,15 @@ const sortedByName = <T extends { name: string }>(rows: T[]) =>
  * The project's own rows, and the organization's that apply here, each by name (SA-10), for a
  * `DefinitionSection` that folds the organization's under one line.
  */
-const ownAndInherited = <T extends { name: string; slug: string; project_id: string | null }>(
+const ownAndInherited = <
+  T extends { id: string; name: string; slug: string; project_id: string | null },
+>(
   items: T[],
   one: string,
   noun: string,
+  summaries?: Map<string, DefinitionSummary>,
 ) => {
-  const row = (d: T) => ({ key: d.slug, children: named(d) });
+  const row = (d: T) => ({ key: d.slug, name: d.name, children: named(d, summaries?.get(d.id)) });
   return {
     rows: items.filter((d) => d.project_id !== null).map(row),
     inherited: { one, noun, rows: items.filter((d) => d.project_id === null).map(row) },
@@ -138,9 +154,16 @@ function VersionedSection({
   items,
   ...props
 }: Versioned & {
-  items: { name: string; slug: string; project_id: string | null; archived_at: string | null }[];
+  items: {
+    id: string;
+    name: string;
+    slug: string;
+    project_id: string | null;
+    archived_at: string | null;
+  }[];
 }) {
   const { project, noun, page } = props;
+  const summaries = useSummaries(project.id);
   const title = noun === "form" ? "Forms" : "Policies";
   return (
     <DefinitionSection
@@ -154,12 +177,13 @@ function VersionedSection({
       empty={`No ${title.toLowerCase()}`}
       page={{ link: page, heading: `${noun}-heading` }}
       archived={archivedByName(items.filter((r) => bySlugProjectFirst(items, r.slug) === r)).map(
-        (r) => ({ key: r.slug, children: named(r) }),
+        (r) => ({ key: r.slug, name: r.name, children: named(r) }),
       )}
       {...ownAndInherited(
         byName(items.filter((r) => bySlugProjectFirst(items, r.slug) === r)),
         noun,
         title.toLowerCase(),
+        summaries,
       )}
     />
   );

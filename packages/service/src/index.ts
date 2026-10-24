@@ -56,6 +56,7 @@ import { unreadOperations } from "./comments/unread.ts";
 import { contextAccountOperations, finishContextAccount } from "./context/accounts.ts";
 import { contextOperations } from "./context/operations.ts";
 import { searchOperations } from "./context/search.ts";
+import { summaryOperations } from "./definitions/summaries.ts";
 import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { boundary } from "./drafts/boundary.ts";
@@ -193,6 +194,7 @@ export const operations = [
   ...recordValueCountOperations,
   ...importOperations,
   ...processOperations,
+  ...summaryOperations,
   startCase,
   ...commandOperations,
   ...caseReadOperations,

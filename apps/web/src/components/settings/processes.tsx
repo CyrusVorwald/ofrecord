@@ -1,17 +1,20 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
-import { Select, selectOptions } from "@/components/fields";
-import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
-import { objectList, type ProcessListItem, type Project, processList } from "@/lib/tables";
-import { useWrite } from "@/lib/writes";
-import { DefinitionSection, NewDefinition } from "./definition-section";
+import {
+  type DefinitionSummary,
+  objectList,
+  type ProcessListItem,
+  type Project,
+  processList,
+} from "@/lib/tables";
+import { DefinitionSection, SummaryLine, useSummaries } from "./definition-section";
 import { archivedByName } from "./definitions";
+import { NEW_PROCESS_NAME, NewProcess } from "./new-process";
 
-/** A process's row: its name, its current version, and its open cases. */
-const row = (p: ProcessListItem) => ({
+/** A process's row: its name, its current version, who published it, and its open cases. */
+const row = (p: ProcessListItem, summary: DefinitionSummary | undefined) => ({
   key: p.slug,
+  name: p.name,
   children: (
     <>
       <span className="min-w-0 font-medium break-words">{p.name}</span>
@@ -20,7 +23,8 @@ const row = (p: ProcessListItem) => ({
           ? "No version yet"
           : `Version ${p.current_version_number}`}
       </span>
-      <span className="text-muted-foreground md:ml-auto">
+      <SummaryLine summary={summary} />
+      <span className="text-muted-foreground">
         Open cases <span className="text-foreground">{p.open_cases}</span>
       </span>
     </>
@@ -28,29 +32,35 @@ const row = (p: ProcessListItem) => ({
 });
 
 /**
- * The project's processes, by name, each a link to its page with its current version and open
- * cases; New process in the heading row for a reader who may create one, once an object exists.
+ * The project's processes, by name, each a link to its page with its current version, who changed
+ * it, and its open cases; New process in the heading row for a reader who may create one, always,
+ * which opens the chooser (AU-12): from scratch, a template, or a copy.
  */
 export function Processes({ project }: { project: Project }) {
   const session = useSession();
-  const processes = [...useSuspenseQuery(processList(project.id)).data.items].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  const all = useSuspenseQuery(processList(project.id)).data.items;
+  const processes = [...all].sort((a, b) => a.name.localeCompare(b.name));
   const objects = useSuspenseQuery(objectList(project.id)).data.items.filter(
     (o) => !o.is_builtin && !o.archived_at,
   );
+  const summaries = useSummaries(project.id);
   const mayCreate = mayRun(session, "create-process", project.id);
+  const of = (p: ProcessListItem) => row(p, summaries.get(p.id));
   return (
     <DefinitionSection
       title="Processes"
       create={
-        mayCreate &&
-        objects.length > 0 && {
+        mayCreate && {
           label: "New process",
-          form: () => <CreateProcess project={project} objects={objects} />,
+          form: () => <NewProcess project={project} objects={objects} processes={processes} />,
+          focus: NEW_PROCESS_NAME,
         }
       }
-      empty={mayCreate && !objects.length ? "Enable a template first." : "No processes"}
+      empty={
+        mayCreate
+          ? "No processes yet. New process starts one from scratch or from a template."
+          : "No processes"
+      }
       page={{
         link: (processSlug) => ({
           to: "/projects/$projectSlug/processes/$processSlug",
@@ -58,67 +68,8 @@ export function Processes({ project }: { project: Project }) {
         }),
         heading: "process-heading",
       }}
-      rows={processes.filter((p) => !p.archived_at).map(row)}
-      archived={archivedByName(processes).map(row)}
-    />
-  );
-}
-
-/**
- * New process: its name, its slug, and the object its cases are about. Once created, its editor
- * opens, where its first version is made.
- */
-function CreateProcess({
-  project,
-  objects,
-}: {
-  project: Project;
-  objects: { id: string; name: string }[];
-}) {
-  const id = useId();
-  const navigate = useNavigate();
-  const create = useWrite("create-process", {
-    invalidates: [keys.lists("processes", { project_id: project.id })],
-  });
-  return (
-    <NewDefinition
-      id={id}
-      label="New process"
-      prefix="process"
-      act="Create process"
-      write={create}
-      extra={[
-        {
-          path: "object_id",
-          at: "after",
-          initial: objects[0]?.id ?? "",
-          field: ({ id: fieldId, value, onChange, problem }) => (
-            <Select
-              id={fieldId}
-              label="Object"
-              value={value}
-              onChange={onChange}
-              problem={problem}
-              className="md:w-auto"
-            >
-              {selectOptions(objects.map((o) => [o.id, o.name]))}
-            </Select>
-          ),
-        },
-      ]}
-      onSubmit={({ name, slug, extra }) =>
-        create.mutate(
-          { project_id: project.id, object_id: extra.object_id ?? "", name, slug },
-          {
-            onSuccess: async (process) => {
-              await navigate({
-                to: "/projects/$projectSlug/processes/$processSlug/edit",
-                params: { projectSlug: project.slug, processSlug: process.slug },
-              });
-            },
-          },
-        )
-      }
+      rows={processes.filter((p) => !p.archived_at).map(of)}
+      archived={archivedByName(processes).map(of)}
     />
   );
 }

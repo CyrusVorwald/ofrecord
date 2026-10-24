@@ -208,7 +208,7 @@ describe.skipIf(!hasDatabase())("editor drafts", () => {
         (e.details.refusal as { code: string }).code === "policy-changed",
     );
     await expect(stale).rejects.toThrow(
-      "Version 3 of Delegation was saved after the version you edited. Your changes were not saved.",
+      "Version 3 of Delegation was published after the version you edited. Your changes were not published.",
     );
   });
 });

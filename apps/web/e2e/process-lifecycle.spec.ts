@@ -81,7 +81,7 @@ test.describe("a process's lifecycle", () => {
       await page.getByRole("button", { name: "Edit from this version" }).click();
       await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/edit`);
       await expect(page.getByText("Restored from version 1.")).toBeVisible();
-      const save = page.getByRole("button", { name: "Save as version 3" });
+      const save = page.getByRole("button", { name: "Publish version 3" });
       await expect(save).not.toHaveAttribute("aria-disabled", "true");
       await written(page, /\/processes\/[^/]+\/versions$/, () => save.click());
       await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
@@ -182,7 +182,7 @@ test.describe("a process's lifecycle", () => {
       await expect(tryIt).toContainText("This process has no closed case to replay.");
       expect(await axe(page)).toEqual([]);
       // Nothing was saved: the process is still on version 1, and Save has nothing to save.
-      await expect(page.getByRole("button", { name: "Save as version 2" })).toHaveAttribute(
+      await expect(page.getByRole("button", { name: "Publish version 2" })).toHaveAttribute(
         "aria-disabled",
         "true",
       );
@@ -235,6 +235,7 @@ test("a step every case would skip blocks the save once the intake form no longe
       schema: { schemaVersion: 1, fields: [{ slug: "item", label: "Item", type: "text" }] },
     });
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    await page.getByRole("button", { name: /^Intake: / }).click();
     const intake = page.getByRole("combobox", { name: "Intake form" });
     const report = page.getByRole("region", { name: "Verification report" });
     const tryIt = page.getByRole("region", { name: "Try it" });
@@ -246,8 +247,8 @@ test("a step every case would skip blocks the save once the intake form no longe
     await intake.selectOption("equipment-loan-request");
     await expect(skipped).toBeVisible();
     await expect(report.getByRole("heading", { name: "Blocks saving" })).toBeVisible();
-    await expect(report).not.toContainText("You can save now.");
-    await expect(page.getByRole("button", { name: "Save as version 2" })).toHaveAttribute(
+    await expect(report).not.toContainText("You can publish now.");
+    await expect(page.getByRole("button", { name: "Publish version 2" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -263,6 +264,7 @@ test("a step every case would skip blocks the save once the intake form no longe
     await expect(opened(page, "Legal review").getByRole("textbox", { name: "Name" })).toBeFocused();
 
     // Back on the purchase request form, which saves Amount, nothing blocks.
+    await page.getByRole("button", { name: /^Intake: / }).click();
     await intake.selectOption("purchase-request");
     await expect(skipped).toHaveCount(0);
     await expect(later).toHaveCount(0);

@@ -49,8 +49,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const save = (canvas: ReturnType<typeof within>) =>
-  canvas.getByRole("button", { name: "Save as version 3" });
-const confirmation = `Save a new version of the policy, in force from ${formatDate(utcDay())}.`;
+  canvas.getByRole("button", { name: "Publish version 3" });
+const confirmation = `Publish a new version of the policy, in force from ${formatDate(utcDay())}.`;
 
 /** Changes the text, so there is something to save. */
 const edit = async (canvas: ReturnType<typeof within>, text = "Sentinel a new line.") => {
@@ -77,15 +77,15 @@ export const Prefilled: Story = {
     await expect(canvas.getByRole("textbox", { name: "Source" })).toHaveValue(
       "https://example.gov/p",
     );
-    await expect(save(canvas)).toHaveAccessibleDescription(`${confirmation} No changes to save.`);
+    // Said once under the heading; Publish is described by why it waits alone.
+    await expect(canvas.getByText(confirmation)).toBeVisible();
+    await expect(save(canvas)).toHaveAccessibleDescription("No changes to publish.");
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
     fireEvent.change(canvas.getByLabelText("In force from"), { target: { value: "2099-01-01" } });
     await expect(
-      canvas.getByText("Save a new version of the policy, in force from 1 January 2099."),
+      canvas.getByText("Publish a new version of the policy, in force from 1 January 2099."),
     ).toBeVisible();
-    await expect(save(canvas)).toHaveAccessibleDescription(
-      "Save a new version of the policy, in force from 1 January 2099.",
-    );
+    await expect(save(canvas)).not.toHaveAttribute("aria-describedby");
   },
 };
 
@@ -169,7 +169,7 @@ export const NewerVersion: Story = {
       canvas.getByText("Your changes are based on version 1; version 2 is now current."),
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Keep my changes" }));
-    await expect(save(canvas)).toHaveAccessibleDescription(confirmation);
+    await expect(save(canvas)).not.toHaveAttribute("aria-describedby");
   },
 };
 
@@ -250,7 +250,7 @@ export const Offline: Story = {
   play: async ({ canvas }) => {
     await edit(canvas);
     await expect(save(canvas)).toHaveAccessibleDescription(
-      `${confirmation} You are offline. Saving needs a connection.`,
+      "You are offline. Publishing needs a connection.",
     );
   },
 };
@@ -263,7 +263,10 @@ export const Refused: Story = {
   parameters: { queries: policyQueries({ policy: { project_id: null } }) },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByRole("heading", { name: "You cannot save a version of this policy", level: 1 }),
+      canvas.getByRole("heading", {
+        name: "You cannot publish a version of this policy",
+        level: 1,
+      }),
     ).toBeVisible();
     await expect(
       canvas.getByRole("link", { name: "Back to Sentinel procurement policy" }),

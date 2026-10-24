@@ -29,10 +29,8 @@ test("a toast's Undo closes once the version is saved, so nothing saved is undon
     await page.getByRole("button", { name: /^Legal review: / }).click();
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Removed Legal review" })).toBeVisible();
-    const save = page.getByRole("button", { name: "Save as version 2" });
-    await expect(save).toHaveAccessibleDescription(/^Save a new version of the process\./, {
-      timeout: 15_000,
-    });
+    const save = page.getByRole("button", { name: "Publish version 2" });
+    await expect(save).not.toHaveAttribute("aria-disabled", "true", { timeout: 15_000 });
     await save.click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
     // The act's toast closed with its editor: nothing to undo, and the draft stays gone.
@@ -146,17 +144,17 @@ test("a version saved in one tab is no conflict in the other that held the same 
     await expect(other.getByLabel("Description").first()).toHaveValue("Saved from the first tab.", {
       timeout: 15_000,
     });
-    const saveIn = (p: BrowserPage) => p.getByRole("button", { name: /^Save as version \d+$/ });
-    await expect(saveIn(page)).toHaveAccessibleName("Save as version 2");
+    const saveIn = (p: BrowserPage) => p.getByRole("button", { name: /^Publish version \d+$/ });
+    await expect(saveIn(page)).toHaveAccessibleName("Publish version 2");
     await saveIn(page).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${slug}/processes/purchase-request$`));
     // The other tab is told it was saved, with no conflict, and its button names the next number.
     await expect(
-      other.getByText(/is now current|was saved after the version you edited/),
+      other.getByText(/is now current|was published after the version you edited/),
     ).toHaveCount(0);
-    await expect(saveIn(other)).toHaveAccessibleName("Save as version 3", { timeout: 15_000 });
+    await expect(saveIn(other)).toHaveAccessibleName("Publish version 3", { timeout: 15_000 });
     await expect(
-      other.getByText(/is now current|was saved after the version you edited/),
+      other.getByText(/is now current|was published after the version you edited/),
     ).toHaveCount(0);
     await expect(other.getByText("This draft changed on another device.")).toHaveCount(0);
     await other.context().close();

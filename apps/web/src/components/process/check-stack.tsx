@@ -4,6 +4,7 @@ import { AddButton, cardFocus, fieldId, useCardStack } from "@/components/card-s
 import { addCheck, checksAt, mintCheckId, type Place } from "@/lib/check-draft";
 import type { Problem, Target } from "@/lib/process-check";
 import { documentTypeList, type FormRow } from "@/lib/tables";
+import { INTAKE_CARD } from "./card-ids";
 import { CheckCard, checkCardId } from "./check-card";
 import { Group } from "./definition-view";
 import type { Editing } from "./part-card";
@@ -59,6 +60,8 @@ export function CheckStack({
 export function reachTarget(target: Target, editing: Editing, field = "name") {
   const card = target.check === undefined ? target.id : checkCardId(target, target.check);
   if (target.section !== "forms" && target.section !== "documentTypes") editing.open(target.id);
+  // A form's Checks are in the intake card, opened first (AU-7).
+  if (target.section === "forms") editing.open(INTAKE_CARD);
   if (target.check !== undefined) editing.checkOpen[1](card);
   editing.focusOn(fieldId(card, field));
 }
@@ -68,7 +71,11 @@ export const problemAction = (p: Problem, editing: Editing) =>
   p.target
     ? () => reachTarget(p.target as Target, editing, p.field)
     : p.field
-      ? () => editing.focusOn(`process-${p.field}`)
+      ? () => {
+          // The intake form is chosen in its card, opened first (AU-7).
+          if (p.field === "intake") editing.open(INTAKE_CARD);
+          editing.focusOn(`process-${p.field}`);
+        }
       : undefined;
 
 /**

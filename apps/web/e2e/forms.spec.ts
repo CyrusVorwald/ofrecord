@@ -69,7 +69,7 @@ test("an administrator adds a required field, moves it above the last, keeps the
     await expect(card("Cost centre")).toHaveText("Cost centre · Text · Required");
     await expect(cards.getByRole("button").nth(5)).toHaveText(/^Cost centre/);
 
-    await page.getByRole("button", { name: "Save as version 2" }).click();
+    await page.getByRole("button", { name: "Publish version 2" }).click();
     await expect(page).toHaveURL(`/projects/${slug}/forms/purchase-request`);
     await expect(page.getByRole("heading", { level: 1, name: "Purchase request" })).toBeFocused();
     await expect(page.getByRole("heading", { level: 2, name: "Version 2" })).toBeVisible();
@@ -82,7 +82,14 @@ test("an administrator adds a required field, moves it above the last, keeps the
     await page.goto(`/projects/${slug}/forms/purchase-request/versions/1`);
     await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
-    await expect(page.getByText("Cost centre")).toHaveCount(0);
+    // Its fields and preview lack it; only Compare with version 2 names it (AU-10).
+    await expect(page.getByRole("list", { name: "Fields" }).getByText("Cost centre")).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole("region", { name: "Preview" }).getByText("Cost centre"),
+    ).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Compare" })).toContainText("Cost centre added");
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }

@@ -44,6 +44,8 @@ export const policyVersions = pgTable(
     searchVector: searchVector(sql`text`),
     /** The earlier version this one was restored from, whose text it copies (wave 7, AU-3); null otherwise. */
     restoredFromVersionId: uuid("restored_from_version_id"),
+    /** Why its author made it, as they wrote it at publish (wave 7, AU-13); null when they said nothing. */
+    reason: text("reason"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -51,6 +53,7 @@ export const policyVersions = pgTable(
     const c = constraints("policy_versions", t);
     return [
       ...c.scoped(),
+      c.check("reason", sql`${t.reason} is null or length(${t.reason}) between 1 and 500`),
       c.ref(t.policyId, (): Scoped => policies),
       // A version is restored only from another of the same policy (wave 7, AU-3).
       c.unique(t.policyId, t.id),

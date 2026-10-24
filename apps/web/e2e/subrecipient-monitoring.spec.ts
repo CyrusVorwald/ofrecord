@@ -45,16 +45,19 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
   );
   const started: string[] = [];
   try {
-    await page.goto(`/settings/projects/${slug}`);
     for (const name of ["Subaward monitoring", "Single audit follow-up"]) {
+      // Templates open from New process (AU-12); enabling one opens its process's page.
+      await page.goto(`/settings/projects/${slug}`);
+      await page.getByRole("button", { name: "New process" }).click();
+      await page.getByRole("tab", { name: "From a template" }).click();
       const template = page
         .getByRole("listitem")
         .filter({ has: page.getByRole("heading", { name, level: 3 }) });
       await template.getByRole("button", { name: "Enable" }).click();
-      await expect(template).toContainText("Enabled");
-      await expect(template.getByRole("heading", { name: "Verification report" })).toBeFocused();
+      await expect(page.getByRole("heading", { name, level: 1 })).toBeFocused({ timeout: 20_000 });
+      await expect(page.getByRole("heading", { name: "Verification report" })).toBeVisible();
+      expect(await axe(page)).toEqual([]);
     }
-    expect(await axe(page)).toEqual([]);
 
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
       `/api/v1/objects?project_id=${projectId}`,

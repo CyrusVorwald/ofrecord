@@ -29,16 +29,20 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
     await page.getByRole("button", { name: "New process" }).click();
     const form = page.getByRole("form", { name: "New process" });
     await form.getByRole("textbox", { name: "Name" }).fill(`Purchase approval ${run}`);
-    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue(
+    // The address and what its cases are about wait under More (A6, A9).
+    await form.getByRole("button", { name: "More" }).click();
+    await expect(form.getByRole("textbox", { name: "Address" })).toHaveValue(
       `purchase-approval-${run}`,
     );
-    await expect(
-      form.getByRole("combobox", { name: "Object" }).locator("option:checked"),
-    ).toHaveText("Purchase request");
+    await form
+      .getByRole("combobox", { name: "Its cases are about" })
+      .selectOption({ label: "Purchase request" });
     await form.getByRole("button", { name: "Create process" }).click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-approval-${run}/edit`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Purchase approval ${run}`);
 
+    // The intake is the stack's first card (AU-7).
+    await page.getByRole("button", { name: /^Intake: / }).click();
     await page.getByRole("combobox", { name: "Intake form" }).selectOption({
       label: "Purchase request",
     });
@@ -85,7 +89,7 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
     }
 
     const report = page.getByRole("region", { name: "Verification report" });
-    const save = page.getByRole("button", { name: "Save as version 1" });
+    const save = page.getByRole("button", { name: "Publish version 1" });
     await expect(report).toContainText(bypass);
     await expect(save).toHaveAttribute("aria-disabled", "true");
     await testInfo.attach("report", { body: await report.innerText() });
@@ -142,7 +146,7 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
       "Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.";
     await expect(page.getByRole("button", { name: budgetBefore, exact: true })).toBeVisible();
     const report = page.getByRole("region", { name: "Verification report" });
-    const save = page.getByRole("button", { name: "Save as version 2" });
+    const save = page.getByRole("button", { name: "Publish version 2" });
     await closed(page, "Reviewed").click();
     await opened(page, "Reviewed").getByRole("button", { name: "Remove Legal review" }).click();
     await expect(report).toContainText(bypass);
@@ -170,9 +174,7 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(page.getByRole("region", { name: "What changes" })).toHaveText(
       /Budget review is now due within 48 hours, not 72\.$/,
     );
-    await expect(save).toHaveAccessibleDescription(
-      "Save a new version of the process. Cases in progress stay on their version until migrated.",
-    );
+    await expect(save).not.toHaveAttribute("aria-describedby");
     await save.click();
 
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
@@ -242,7 +244,8 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
   };
   try {
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
-    // The intake form's checks under its select, and a document type's under Documents.
+    // The intake form's checks in the intake's card (AU-7), and a document type's under Documents.
+    await page.getByRole("button", { name: /^Intake: / }).click();
     const intake = page.getByRole("group", { name: "Checks on the intake form" });
     await addCheck(intake, "Reason given", "Does the reason say why?");
     await page.keyboard.press("Escape");
@@ -272,8 +275,8 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     await expect(card.getByText(decides)).toBeVisible();
     await expect(card.getByText(sends)).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Save as version 2" }),
-    ).toHaveAccessibleDescription(/Fix the blocking findings to save\.$/);
+      page.getByRole("button", { name: "Publish version 2" }),
+    ).toHaveAccessibleDescription(/Fix the blocking findings to publish\.$/);
     expect(await axe(page)).toEqual([]);
 
     // Closed, the report reaches the check through its requirement, focus on its name.
@@ -340,7 +343,7 @@ test("the editor's Remove is said with Undo, which brings the requirement back s
   try {
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
     await expect(page.locator("#editor-heading")).toBeVisible();
-    const save = page.getByRole("button", { name: "Save as version 2" });
+    const save = page.getByRole("button", { name: "Publish version 2" });
     const legal = page.getByRole("button", { name: /^Legal review: / });
     await legal.click();
     await page.getByRole("button", { name: "Remove", exact: true }).click();
@@ -349,7 +352,7 @@ test("the editor's Remove is said with Undo, which brings the requirement back s
     await toast.getByRole("button", { name: "Undo" }).click();
     await expect(page.getByRole("dialog", { name: "Undone: Removed Legal review" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Legal review" })).toBeVisible();
-    await expect(save).toHaveAccessibleDescription(/No changes to save\.$/);
+    await expect(save).toHaveAccessibleDescription(/No changes to publish\.$/);
     // The keys: undo and redo outside a field, as Linear's are.
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(page.getByRole("group", { name: "Legal review" })).toHaveCount(0);
