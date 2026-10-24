@@ -15,11 +15,9 @@ import {
   PopoverTrigger,
 } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
-import { type ReactElement, type ReactNode, useId } from "react";
-import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
-import { onSubmitKey, SUBMIT_KEY, type Submittable, useOneSend } from "@/components/form-dialog";
-import { useOnline } from "@/lib/online";
+import type { ReactElement, ReactNode } from "react";
+import { CommandButton } from "@/components/command-button";
+import { LayerForm, SUBMIT_KEY, type Submittable } from "@/components/form-dialog";
 import { useStrayGuard } from "@/lib/stray-press";
 
 /**
@@ -58,9 +56,6 @@ export function AnchoredForm({
   children: ReactNode;
 }) {
   const phone = useIsMobile();
-  const online = useOnline();
-  const offline = useId();
-  const send = useOneSend(form, pending);
   const stray = useStrayGuard(open);
   // While its act is out, nothing but the answer closes it.
   const change = (next: boolean) => {
@@ -68,50 +63,40 @@ export function AnchoredForm({
     onOpenChange(next);
   };
   const body = (
-    <form
-      noValidate
-      aria-label={title}
-      className="flex min-w-0 flex-col gap-3"
-      onKeyDown={onSubmitKey}
-      onSubmit={(event) => {
-        // A layer's form is portalled, but React bubbles its events through the page's tree:
-        // a form the layer sits inside must not send too.
-        event.preventDefault();
-        event.stopPropagation();
-        if (online) void send();
-      }}
+    <LayerForm
+      form={form}
+      label={title}
+      pending={pending}
+      error={error}
+      className="gap-3"
+      footer={(describedBy) => (
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            touch
+            disabled={pending}
+            onClick={() => {
+              form.reset?.();
+              change(false);
+            }}
+          >
+            Cancel
+          </Button>
+          <CommandButton
+            type="submit"
+            touch
+            pending={pending}
+            aria-describedby={describedBy}
+            aria-keyshortcuts={SUBMIT_KEY.aria}
+          >
+            {act}
+          </CommandButton>
+        </div>
+      )}
     >
       {children}
-      {error && <ErrorMessage error={error} />}
-      {!online && (
-        <p id={offline} className="text-sm text-muted-foreground">
-          {OFFLINE_REASON}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          touch
-          disabled={pending}
-          onClick={() => {
-            form.reset?.();
-            change(false);
-          }}
-        >
-          Cancel
-        </Button>
-        <CommandButton
-          type="submit"
-          touch
-          pending={pending}
-          aria-describedby={online ? undefined : offline}
-          aria-keyshortcuts={SUBMIT_KEY.aria}
-        >
-          {act}
-        </CommandButton>
-      </div>
-    </form>
+    </LayerForm>
   );
   if (phone)
     return (
