@@ -23,10 +23,11 @@ import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, useProblems } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
-import { ApiError } from "@/lib/api";
+import { ApiError, loadValueChecks } from "@/lib/api";
 import { awaitsConfirmation } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
+import { useAnswer } from "@/lib/form-answer";
 import { useHeldSubmit } from "@/lib/held";
 import {
   comparedFields,
@@ -135,7 +136,9 @@ export function IntakeForm({
   const submits = submitsAtStart(definition);
   const command = useCommand("start-case", { projectId: project.id });
   const { error } = command;
-  const issues = error instanceof ApiError ? (error.issues ?? []) : [];
+  // The browser's problems at once, the server's dry run's merged in as they arrive (owner, 24 October).
+  const answer = useAnswer(error);
+  const issues = answer instanceof ApiError ? (answer.issues ?? []) : [];
   const [round, setRound] = useState(0);
   const [more, setMore] = useState(false);
   const [made, setMade] = useState<Made | null>(null);
@@ -245,7 +248,11 @@ export function IntakeForm({
     const sent = body();
     // Past a held Check (tier 4), sent only once its confirmation shows; a press before asks.
     if (held.overriding && awaitsConfirmation(start.of(sent), () => start.ask(sent))) return;
-    const detail = await command.send(sent);
+    // The values checked against the form as the server stores them, refused at once with the
+    // contract's problems, nothing sent but the dry run (owner, 24 October).
+    const { checkFormValues } = await loadValueChecks();
+    const { issues: problems } = checkFormValues(schema, sent.intake_values, "intake_values");
+    const detail = await command.send(sent, { problems });
     if (detail) await done(detail);
   };
   // A start's dry run is asked for on intent, so the line under Submit says whom it goes to.
@@ -322,7 +329,7 @@ export function IntakeForm({
       </FileSurface>
       <IntakeMessages
         id={id}
-        error={error && issues.length === 0 && !(stale && live.list) ? error : null}
+        error={refusalShown(answer, issues.length > 0, stale && !!live.list)}
         issues={unshown}
         live={live}
         held={held}
@@ -364,6 +371,16 @@ const offerText = (files: IntakeFiles, offer: Offer) =>
   (offer.differs
     ? files.runs.find((r) => r.id === offer.check_run_id)?.requester_sentence
     : undefined) ?? offer.sentence;
+
+/**
+ * The refusal said whole under the fields: what the server's dry run refused beside the fields'
+ * problems (owner, 24 October), else a refusal that names no field, unless a stale start's list
+ * stands in its place.
+ */
+function refusalShown(answer: unknown, atFields: boolean, listShown: boolean) {
+  if (answer instanceof ApiError && answer.also) return answer.also;
+  return answer && !atFields && !listShown ? answer : null;
+}
 
 const isStale = (error: unknown) =>
   error instanceof ApiError && error.refusal?.code === "check-stale";

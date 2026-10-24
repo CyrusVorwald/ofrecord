@@ -2,8 +2,10 @@
  * What the built web app ships to the browser (docs/security.md, docs/client-architecture.md), run
  * over the built client after every web build:
  *
- * - no zod and no contract text, since the client reads operations from a plain table and types
- *   the rest away;
+ * - zod only in a chunk no route loads first: the browser checks a form by its write's contract
+ *   (owner, 24 October), loaded once the page is idle, so zod never weighs on a first load;
+ * - no contract text: the documentation the contracts write in `description`, `.meta` and
+ *   `.describe` (tools/lib/schema-text.ts), which the build removes as it bundles them;
  * - no address of another origin but those named below, by http, https, ws, wss, or a
  *   protocol-relative `//`, since the app contacts no outside origin;
  * - cmdk's licence, which its ported scoring must carry;
@@ -20,6 +22,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { builtAssets, compressedSize } from "./lib/assets.ts";
+import { documentation } from "./lib/schema-text.ts";
 
 /**
  * The origins the built client names, each with why it is never contacted. EmbedPDF's fallback
@@ -160,10 +163,9 @@ export function overBudget(
   return { failures, report };
 }
 
-/** What one built file must never carry: zod, contract text, or an origin not named. */
+/** What one built file must never carry: contract text, or an origin not named. */
 function problemsIn(name: string, text: string, contractText: string[]): string[] {
   const problems: string[] = [];
-  if (text.includes("ZodError")) problems.push(`${name} ships zod.`);
   const quoted = contractText.find((description) => text.includes(description));
   if (quoted) problems.push(`${name} ships contract text: "${quoted}"`);
   for (const [origin] of text.matchAll(/(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?/gi)) {
@@ -176,20 +178,39 @@ function problemsIn(name: string, text: string, contractText: string[]): string[
   return problems;
 }
 
-/** What the built client must never carry, file by file, and the licence one file must. */
-function contentProblems(dir: string, paths: string[]): string[] {
-  const contracts = join(import.meta.dirname, "../packages/schemas/src/contracts");
-  const contractText = readdirSync(contracts, { recursive: true })
+/** Whether a built file carries zod: its error class's name, which every zod build holds. */
+const shipsZod = (text: string) => text.includes("ZodError");
+
+/** Every text the schemas package documents itself with, long enough to be told apart. */
+function contractTexts(): string[] {
+  const schemas = join(import.meta.dirname, "../packages/schemas/src");
+  const texts = readdirSync(schemas, { recursive: true })
     .map(String)
-    .filter((f) => f.endsWith(".ts"))
-    .flatMap((f) =>
-      [...readFileSync(join(contracts, f), "utf8").matchAll(/description:\s*"([^"]{20,})"/g)].map(
-        (m) => m[1] ?? "",
-      ),
-    );
-  if (contractText.length < 20) throw new Error("Found too few contract descriptions to check.");
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .flatMap((f) => documentation(readFileSync(join(schemas, f), "utf8")))
+    .filter((t) => t.length >= 20 && !t.includes("${") && !t.includes("\\"));
+  if (texts.length < 20) throw new Error("Found too few contract descriptions to check.");
+  return texts;
+}
+
+/**
+ * What the built client must never carry, file by file, and the licence one file must; zod in a
+ * file `firstLoaded` holds, when the manifest says which files a route loads first, or in any file
+ * when it does not.
+ */
+function contentProblems(
+  dir: string,
+  paths: string[],
+  firstLoaded?: ReadonlySet<string>,
+): string[] {
+  const contractText = contractTexts();
   const texts = paths.map((name) => ({ name, text: readFileSync(join(dir, name), "utf8") }));
   const problems = texts.flatMap(({ name, text }) => problemsIn(name, text, contractText));
+  for (const { name, text } of texts)
+    if (shipsZod(text) && (!firstLoaded || firstLoaded.has(name)))
+      problems.push(
+        firstLoaded ? `${name} ships zod in a route's first load.` : `${name} ships zod.`,
+      );
   const licensed = texts.some(
     ({ text }) =>
       text.includes("Copyright (c) 2022 Paco Coursey") &&
@@ -207,20 +228,26 @@ if (import.meta.main) {
   const paths = readdirSync(dir, { recursive: true })
     .map(String)
     .filter((f) => builtAssets.test(f) && !f.startsWith(".vite"));
-  const problems = contentProblems(dir, paths);
   let measured = "the build wrote no Vite manifest, so the load budget was not checked";
+  const problems: string[] = [];
   if (existsSync(manifestPath)) {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, Chunk>;
     rmSync(join(dir, ".vite"), { recursive: true, force: true });
+    // The manifest names files from the client's root, the directory above `assets`.
+    const prefix = dir.endsWith("assets") || dir.endsWith("assets/") ? "assets/" : "";
+    const firstLoaded = new Set(
+      firstLoads(manifest).flatMap((l) => l.files.map((f) => f.slice(prefix.length))),
+    );
+    problems.push(...contentProblems(dir, paths, firstLoaded));
     const { failures, report } = overBudget(dir, manifest);
     problems.push(...failures);
     measured = report;
-  }
+  } else problems.push(...contentProblems(dir, paths));
   if (problems.length) {
     console.error(problems.join("\n"));
     process.exit(1);
   }
   console.log(
-    `Checked ${paths.length} built files: no zod, no contract text, no outside origin, cmdk's licence; ${measured}.`,
+    `Checked ${paths.length} built files: zod in no first load, no contract text, no outside origin, cmdk's licence; ${measured}.`,
   );
 }

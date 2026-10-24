@@ -297,3 +297,15 @@ export function attributeProblem(
   const checked = checkAttributeValue(a, value);
   return checked.ok ? null : checked.message;
 }
+
+/** A new Record's values, each Attribute not archived and given none taking its default. */
+export function withDefaults<
+  A extends { slug: string; archived_at: Date | string | null; default_value: unknown },
+>(attributes: readonly A[], values: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const out = { ...values };
+  for (const a of attributes) {
+    if (!a.archived_at && a.default_value != null && out[a.slug] == null)
+      out[a.slug] = a.default_value;
+  }
+  return out;
+}
