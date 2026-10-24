@@ -94,6 +94,7 @@ describe("evidence files in a package", () => {
       sha256: sha256Hex(bytes),
       sizeBytes: bytes.byteLength,
       path: "files/x",
+      contentType: "text/plain",
     };
     const storage = (data: Uint8Array | null) => ({
       read: async () => (data ? new Blob([data]).stream() : null),
