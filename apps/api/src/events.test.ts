@@ -98,6 +98,9 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/event-stream");
+    // No proxy between may compress or buffer it (runtime R4-2).
+    expect(response.headers.get("cache-control")).toBe("no-cache, no-transform");
+    expect(response.headers.get("x-accel-buffering")).toBe("no");
     // The first heartbeat says the stream has taken its starting point; only then does the command run.
     let heartbeats = 0;
     let issued: Promise<unknown> | undefined;

@@ -112,6 +112,12 @@ export function createApp(options: AppOptions): App {
     c.header("Referrer-Policy", "same-origin");
     c.header("Permissions-Policy", PERMISSIONS_POLICY);
     c.header("Cross-Origin-Resource-Policy", "same-origin");
+    // A stream tells every proxy between not to compress or buffer it, as the MCP SDK's streams do:
+    // a CDN's dynamic compression or nginx's proxy buffering would hold its events back (runtime R4-2).
+    if (c.res.headers.get("content-type")?.startsWith("text/event-stream")) {
+      c.header("Cache-Control", "no-cache, no-transform");
+      c.header("X-Accel-Buffering", "no");
+    }
   });
   // A browser's request another site started is refused before anything reads who sent it
   // (Fetch Metadata, web.dev's resource isolation policy; runtime audit R4-4): the web session's Lax
@@ -136,8 +142,8 @@ export function createApp(options: AppOptions): App {
   // Compressed for a browser that accepts it: the API and the sign-in and emailed pages. Not the web
   // app's built files, which the build compresses once (web-app.ts), nor its rendered pages, whose
   // streamed chunks a compressor would hold back, nor an adapter's surface, whose downloads go out
-  // as stored. Hono's list of compressible types leaves out `text/event-stream`, so the event
-  // stream is never held back.
+  // as stored. Hono's list of compressible types leaves out `text/event-stream`, so this process
+  // never compresses a stream, and the stream's own headers tell intermediaries not to either.
   for (const path of ["/api/*", "/auth/*", "/email/*", "/chat/connect/*", VERIFY_PATH])
     app.use(path, compress());
   for (const path of ["/auth/*", "/email/*", "/chat/connect/*", "/oauth/authorize", VERIFY_PATH])
