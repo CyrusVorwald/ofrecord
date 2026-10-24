@@ -212,4 +212,45 @@ describe.skipIf(!databaseUrl())("the test database reaper", () => {
       expect(await existing([other, live])).toEqual([other, live].sort());
     },
   );
+  it(
+    "never drops a stale template a run has taken while the sweep was dropping another",
+    slow,
+    async () => {
+      const stale = [
+        await database(template(), "template"),
+        await database(template(), "template"),
+      ];
+      const starting = new Client({ connectionString: inject("adminUrl") });
+      await starting.connect();
+      const held: string[] = [];
+      try {
+        // As soon as the sweep drops one of them, a run starts on every one it can, as setup does.
+        const racing = vi.waitFor(
+          async () => {
+            const { rows } = await sql(
+              "SELECT query FROM pg_stat_activity WHERE state = 'active' AND query LIKE 'DROP DATABASE%'",
+            );
+            expect(
+              rows.some((r: { query: string }) => stale.some((t) => r.query.includes(t))),
+            ).toBe(true);
+          },
+          { timeout: 100_000, interval: 20 },
+        );
+        const sweeping = sweepNow(reaperFor(template(), hex()));
+        await racing;
+        for (const t of stale) {
+          const { rows } = await starting.query<{ ok: boolean }>(
+            `SELECT pg_try_advisory_lock_shared(${TEMPLATE_LOCK}, hashtext($1)) AS ok`,
+            [t],
+          );
+          if (rows[0]?.ok) held.push(t);
+        }
+        await sweeping;
+        expect(held.length).toBeGreaterThan(0);
+        expect(await existing(held)).toEqual([...held].sort());
+      } finally {
+        await starting.end();
+      }
+    },
+  );
 });
