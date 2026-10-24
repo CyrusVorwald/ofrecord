@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, phone, stepTwoRows } from "./support/page.ts";
+import { expectStill } from "./support/stability.ts";
 
 // Insights beside the case list, and the Decisions list a drill lands on (wave 6), against the
 // running app. Each test reads only its own case by searching for its marker.
@@ -83,7 +84,8 @@ test("time in stage reads the stages chosen, a dot per case, and a stage ticked 
   // The one case the search keeps went through Review on its way to Approval.
   await expect(insights.getByText(/^Counted over 1 case you can read now/)).toBeVisible();
   expect(await axe(page)).toEqual([]);
-  await stages.click();
+  // The Stages button holds still under hover, focus, and a press, which opens its menu over the pane.
+  for (const act of ["hover", "focus", "press"] as const) await expectStill(page, stages, act);
   await page.getByRole("menuitemcheckbox", { name: "Decision" }).click();
   await page.keyboard.press("Escape");
   await expect(insights.getByRole("button", { name: "Stages Review, Decision" })).toBeVisible();
