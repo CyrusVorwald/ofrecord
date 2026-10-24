@@ -149,9 +149,21 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     return id;
   }
 
-  /** Where an unsent row is kept: a case's reply, a Record's, a Process's intake, a form's version. */
-  const placeOf = (id: string, options: { processId?: string; formId?: string }) =>
-    options.processId ? "intake" : options.formId ? "version" : `reply:${id}`;
+  /**
+   * Where an unsent row is kept: a case's reply, a Record's, a Process's intake, a form's version,
+   * an Object's New record.
+   */
+  const placeOf = (
+    id: string,
+    options: { processId?: string; formId?: string; objectId?: string },
+  ) =>
+    options.processId
+      ? "intake"
+      : options.formId
+        ? "version"
+        : options.objectId
+          ? "new"
+          : `reply:${id}`;
 
   async function unsent(
     options: {
@@ -159,11 +171,12 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
       recordId?: string;
       processId?: string;
       formId?: string;
+      objectId?: string;
       old?: boolean;
     } = {},
   ) {
     const id = uuidv7();
-    const other = options.recordId ?? options.processId ?? options.formId;
+    const other = options.recordId ?? options.processId ?? options.formId ?? options.objectId;
     await ok(
       admin().insert("unsent_texts", {
         id,
@@ -174,6 +187,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
         record_id: options.recordId ?? null,
         process_id: options.processId ?? null,
         form_id: options.formId ?? null,
+        object_id: options.objectId ?? null,
         place: placeOf(id, options),
         body: "Typed and not sent.",
         ...(options.old
@@ -602,6 +616,32 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
           [h, u],
         );
         expect(rows).toEqual([{ content: expect.objectContaining({ place: "intake", ...kept }) }]);
+      } finally {
+        await client.query("ROLLBACK");
+      }
+      await release(h);
+    });
+  });
+
+  describe("a held New record (OR-9)", () => {
+    it("keeps which Object it was a record of with its earlier words, and lists them under the hold", async () => {
+      const u = await unsent({ objectId: project().objectId });
+      const h = await hold({ custodian_actor_ids: [fx.A.adminActorId] });
+      // Making the record clears the writer's New record.
+      await ok(admin().updater("unsent_texts", u)("body = ''"));
+      const kept = { object_id: project().objectId, project_id: project().id };
+      expect(await copies(u)).toEqual([
+        expect.objectContaining({ place: "new", ...kept, body: "Typed and not sent." }),
+      ]);
+      await client.query("BEGIN");
+      try {
+        await client.query("SET LOCAL ROLE ofrecord_records");
+        await applySession(client, fx.A.admin);
+        const { rows } = await client.query<{ content: unknown }>(
+          "SELECT content FROM held_items($1) WHERE id = $2",
+          [h, u],
+        );
+        expect(rows).toEqual([{ content: expect.objectContaining({ place: "new", ...kept }) }]);
       } finally {
         await client.query("ROLLBACK");
       }

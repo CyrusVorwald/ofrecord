@@ -353,15 +353,20 @@ export const DecisionBarOnAPhone: Story = {
 };
 
 /**
- * A click on the reader's own requirement opens it with focus on the decision, as the header and
- * the palette do; a click on another opens it and leaves focus where the click put it.
+ * A click on the reader's own requirement opens it with focus on its name, never on an Outcome, so
+ * a press after the click decides nothing (daily walkthrough D-1), its decision shown below; a
+ * click on another opens it and leaves focus where the click put it.
  */
-export const RowClickToTheDecision: Story = {
-  name: "Row click to the decision",
+export const RowClickToTheName: Story = {
+  name: "Row click to the name",
   globals: wide,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("link", { name: /^Budget review/ }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await waitFor(() =>
+      expect(canvas.getByRole("heading", { level: 2, name: "Budget review" })).toHaveFocus(),
+    );
+    await expect(canvas.getByRole("button", { name: "Approve" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Approve" })).not.toHaveFocus();
     await userEvent.click(canvas.getByRole("link", { name: /^Approval/ }));
     await expect(await canvas.findByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: /^Approval/ })).toHaveFocus();

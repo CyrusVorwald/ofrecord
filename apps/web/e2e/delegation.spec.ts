@@ -48,9 +48,10 @@ test("an approver delegates approvals in settings, and the delegate decides for 
 
     await test.step("Ada delegates approvals to Rowan in Settings, Delegations", async () => {
       await signedIn("approver");
-      // Settings opens on the approver's own notifications; Delegations is beside it.
+      // Settings opens on the approver's own preferences, the first of Your account (OWN-1);
+      // Delegations is beside it.
       await page.goto("/settings");
-      await expect(page).toHaveURL(/\/settings\/notifications$/);
+      await expect(page).toHaveURL(/\/settings\/preferences$/);
       await page
         .getByRole("navigation", { name: "Settings" })
         .getByRole("link", { name: "Delegations" })
@@ -107,7 +108,12 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       await expect(
         approval.getByText(/^Ada Approver delegated approvals to you until \d{1,2} \w+ \d{4}\.$/),
       ).toBeVisible();
-      await expect(approval.getByText("Decide for Ada Approver")).toBeVisible();
+      // Who decides is said above the conditions (CP-3), the delegate's turn in it, and the
+      // decision is labelled for whom it is made.
+      await expect(
+        approval.getByText(/^Ada Approver can decide\. You can decide for Ada Approver\./),
+      ).toBeVisible();
+      await expect(approval.getByText("Decide for Ada Approver", { exact: true })).toBeVisible();
       const approve = approval.getByRole("button", { name: "Approve" });
       await expect(approve).toHaveAccessibleDescription(/.+/);
       const [answer] = await Promise.all([
