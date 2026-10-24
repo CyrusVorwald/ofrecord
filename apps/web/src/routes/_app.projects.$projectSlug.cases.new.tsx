@@ -2,6 +2,7 @@ import { buttonVariants } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { codeToSet } from "@/components/case/access-codes";
 import { landingTurn } from "@/components/case/decide-control";
 import { IntakeForm } from "@/components/case/intake-form";
 import { ProcessChoice } from "@/components/cases/process-choice";
@@ -154,12 +155,18 @@ function StartForm({
         form={definition?.intake}
         checks={definition?.forms?.find((f) => f.form === definition.intake)?.checks}
         onStarted={async (detail) => {
-          // The case opens on what it asks of the reader first, with focus on its control.
-          const lead = landingTurn(detail.evaluation);
+          // The case opens on an access code to set first, its field focused (wave 7), else on
+          // what it asks of the reader first, with focus on its control.
+          const code = codeToSet(detail);
+          const lead = code ? undefined : landingTurn(detail.evaluation);
           await navigate({
             to: "/projects/$projectSlug/cases/$caseId",
             params: { projectSlug: project.slug, caseId: detail.case.id },
-            search: lead ? { requirement: lead.requirementId } : {},
+            search: code
+              ? { requirement: code, act: "set-code" }
+              : lead
+                ? { requirement: lead.requirementId }
+                : {},
             replace: true,
           });
           lead?.focus();

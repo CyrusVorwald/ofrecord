@@ -715,7 +715,8 @@ describe.skipIf(!hasDatabase())("return asks", () => {
         overrides.map((o) => o.check_run_id),
       );
       const read = await asksOn(caseId);
-      expect(read?.tally).toBe("0 of 3 things you asked for were done.");
+      // The new quote is a change, so the ask in the reviewer's words was read and found done.
+      expect(read?.tally).toBe("1 of 3 things you asked for were done.");
       const past = `${h.people.requester.displayName} submitted despite this concern. Reason: Fixing it later.`;
       expect(read?.asks.map((a) => a.override)).toEqual([
         {

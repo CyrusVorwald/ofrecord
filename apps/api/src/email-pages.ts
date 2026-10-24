@@ -553,6 +553,9 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: s
     (code) => code === "rationale-required" || atCondition(code),
     view.asks ? undefined : typed.asks?.problem,
   );
+  // A task an operation completes is done on the case page, through sign-in (wave 7).
+  if (view.task)
+    return html`<div class="flex flex-col gap-4"><p class="text-pretty">${view.task.sentence}</p><a href="${view.task.href}" class="${ui.button}">${view.task.action}</a></div>`;
   if (!mayDecide(view))
     return uploadSection(
       typed,

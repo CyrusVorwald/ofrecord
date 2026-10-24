@@ -140,6 +140,11 @@ export const RequirementEvaluation = z
      * back (owner decision 2026-10-21); absent otherwise. Paused, it is neither overdue nor escalated.
      */
     pausedSince: since(z.string().optional(), "2026-10-21"),
+    /**
+     * A task an operation completes, never a decision (wave 7): the External Participant whose
+     * access code it asks to be set, which the case page opens it on; absent otherwise.
+     */
+    completedBy: since(z.object({ setAccessCode: z.string() }).optional(), "2026-10-21"),
     waitingOn: z.array(z.string()),
     eligible: z.array(z.string()),
     barred: z.array(z.object({ actorId: z.string(), reason: z.string() })),

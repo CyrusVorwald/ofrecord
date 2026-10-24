@@ -163,6 +163,11 @@ export interface CaseState {
   submitterId?: string;
   /** The Organization's working calendar; absent, deadlines count in UTC, every day a working day. */
   calendar?: WorkingCalendar;
+  /**
+   * Service-resolved External Participants this case asks for an access code who hold none they
+   * can use, unset or locked, so their asks wait for it (wave 7); absent, none.
+   */
+  withoutCode?: string[];
 }
 
 export interface Actor {

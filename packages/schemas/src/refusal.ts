@@ -27,6 +27,7 @@ export const refusalCodes = [
   "checks-unavailable",
   "claim-shared",
   "close-blocked",
+  "completed-by-operation",
   "condition-blocks-missing",
   "condition-required",
   "condition-unexpected",

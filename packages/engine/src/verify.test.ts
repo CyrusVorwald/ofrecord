@@ -393,6 +393,17 @@ describe("verify", () => {
         "Quote and justification asks for an access code, which only the people invited for a party enter.",
       ],
     ]);
+    // A task an operation completes is OfRecord's own, never authored (wave 7).
+    expect(
+      verify(withRequirement("documents", { completedBy: { setAccessCode: "dana" } }), references)
+        .findings.filter((f) => f.code === "completed-by-authored")
+        .map((f) => [f.level, f.message]),
+    ).toEqual([
+      [
+        "blocking",
+        "Quote and justification is completed by setting an access code, which only OfRecord asks for.",
+      ],
+    ]);
     expect(found(asking({ kind: "approval" }))).toEqual([
       [
         "non-human-judgement",

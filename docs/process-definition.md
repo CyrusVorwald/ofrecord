@@ -84,6 +84,8 @@ type Requirement = {
   requireSignIn?: boolean;                 // a profile default of true is a floor
   requireAccessCode?: boolean;             // wave 7: with `{ partyAttribute }` only; its people enter a code the asker gives them
                                            // another way before their emailed page shows it; the Decision records `participant_link_code`
+  completedBy?: { setAccessCode: string }; // wave 7: only on a task OfRecord adds, which setting that participant's access code
+                                           // completes; it offers no Outcome and refuses every decision (`completed-by-operation`)
   checks?: Check[];                        // A
 };
 
@@ -307,6 +309,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `party-attribute-verifier` | 2, blocking | `partyAttribute` as a Condition's verifier | "{outcome} on {requirement} has the people invited for {attribute} verify its condition, which someone in the organization must do." |
 | `party-attribute-satisfaction` | 2, blocking | `partyAttribute` with `satisfiedBy` other than `any` | "{requirement} asks the people invited for {attribute}, so one of them must be enough to satisfy it." |
 | `party-attribute-sign-in` | 2, blocking | `partyAttribute` with `requireSignIn` | "{requirement} requires sign-in, which the people invited for {attribute} never do." |
+| `completed-by-authored` | wave 7, blocking | `completedBy` in an authored definition | "{requirement} is completed by setting an access code, which only OfRecord asks for." |
 | `access-code-not-party` | wave 7, blocking | `requireAccessCode` on a Requirement whose assignment is not `{ partyAttribute }` | "{requirement} asks for an access code, which only the people invited for a party enter." |
 | `party-attribute-held-check` | 2, blocking | `partyAttribute` with a Check at `require` or `decide` on the Requirement or a document type it asks for, since the participant's page shows no Check | "{requirement} asks the people invited for {attribute}, who see no checks, so {check} may only advise." |
 | `party-attribute-escalation` | 2, blocking | `partyAttribute` in `escalation.to` | "{requirement} escalates to the people invited for {attribute}, but an escalation asks someone in the organization." |

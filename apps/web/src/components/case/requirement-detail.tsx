@@ -205,6 +205,7 @@ export function RequirementDetail({
           className={hide}
           deadlineBelow={conditionsSayDeadline(requirement, deciding, barredReader)}
           whoBelow={deciding && !barredReader}
+          setCode={act === "set-code"}
         />
         <Announcement lines={announcement} />
         <NextLine next={following} />
@@ -450,6 +451,7 @@ function Where({
   className,
   deadlineBelow,
   whoBelow,
+  setCode,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
@@ -457,7 +459,11 @@ function Where({
   deadlineBelow: boolean;
   /** Whether who decides is said above the conditions, where the reader decides, not here. */
   whoBelow: boolean;
+  /** Arrived to set an access code, as a case just started does: its field opens (wave 7). */
+  setCode: boolean;
 }) {
+  // A task to set a code is about its participant, and opens on their field (wave 7).
+  const task = requirement.completedBy?.setAccessCode;
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Explanation detail={detail} requirement={requirement} />
@@ -479,7 +485,11 @@ function Where({
         </p>
       )}
       <Reminded detail={detail} requirementId={requirement.id} />
-      <AccessCodes detail={detail} actorIds={requirement.waitingOn} />
+      <AccessCodes
+        detail={detail}
+        actorIds={task ? [task] : requirement.waitingOn}
+        openFirst={setCode || task !== undefined}
+      />
     </div>
   );
 }

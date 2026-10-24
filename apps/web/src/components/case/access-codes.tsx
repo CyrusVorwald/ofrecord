@@ -20,6 +20,19 @@ export function generatedCode(
   return Array.from(random(8), (v) => ALPHABET[v % ALPHABET.length]).join("");
 }
 
+/**
+ * Where a case the reader just started opens when it asks someone for an access code the reader
+ * may set and none is set: the requirement that asks them, whose field then opens, so the code is
+ * set as the case starts and their email never waits (wave 7). Undefined otherwise.
+ */
+export function codeToSet(detail: CaseDetail): string | undefined {
+  const person = detail.access_codes.find((c) => c.may_set && c.state === "unset")?.actor_id;
+  if (!person) return undefined;
+  return detail.evaluation.requirements.find(
+    (r) => r.waitingOn.includes(person) || r.eligible.includes(person),
+  )?.id;
+}
+
 /** Where a person's code stands, in one line. */
 const standing = (code: Code): string =>
   code.state === "locked"
@@ -40,26 +53,46 @@ const standing = (code: Code): string =>
 export function AccessCodes({
   detail,
   actorIds,
+  openFirst = false,
 }: {
   detail: CaseDetail;
   /** The people this requirement asks, so only their codes show here. */
   actorIds: readonly string[];
+  /**
+   * Opens the first code still to set, a new one filled in and focused, for a reader who may set
+   * it: the task to set it, or a case just started (wave 7).
+   */
+  openFirst?: boolean;
 }) {
   const codes = detail.access_codes.filter((c) => actorIds.includes(c.actor_id));
   if (!codes.length) return null;
+  const first = openFirst ? codes.find((c) => c.may_set && c.state !== "set")?.actor_id : undefined;
   return (
     <ul aria-label="Access codes" className="flex flex-col gap-3">
       {codes.map((code) => (
-        <AccessCodeRow key={code.actor_id} code={code} detail={detail} />
+        <AccessCodeRow
+          key={code.actor_id}
+          code={code}
+          detail={detail}
+          opened={code.actor_id === first}
+        />
       ))}
     </ul>
   );
 }
 
-function AccessCodeRow({ code, detail }: { code: Code; detail: CaseDetail }) {
+function AccessCodeRow({
+  code,
+  detail,
+  opened,
+}: {
+  code: Code;
+  detail: CaseDetail;
+  opened: boolean;
+}) {
   const id = useId();
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
+  const [open, setOpen] = useState(opened);
+  const [typed, setTyped] = useState(() => (opened ? generatedCode() : ""));
   const set = useWrite("set-access-code", { invalidates: [keys.case(detail.case.id)] });
   const problem = problemAt(set.error, "code");
   const submit = (event: FormEvent<HTMLFormElement>) => {

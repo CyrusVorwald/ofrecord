@@ -1,4 +1,5 @@
 import {
+  accessCode,
   addedByOrganization,
   addThenDecide,
   caseLine,
@@ -40,7 +41,7 @@ import {
   type Resolved,
   type ResolvedLink,
 } from "../auth/magic-links.ts";
-import { proofHolds, requiresAccessCode } from "../cases/access-codes.ts";
+import { participantName, proofHolds, requiresAccessCode } from "../cases/access-codes.ts";
 import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
@@ -195,6 +196,11 @@ export interface LandingView {
    * to tell and they may not reassign.
    */
   cantDo: { told: string[]; reassign?: string } | null;
+  /**
+   * A task an operation completes (wave 7): what is held, and where the reader signs in to do it,
+   * the task on the case page; the emailed page itself never sets a code (docs/security.md).
+   */
+  task?: { sentence: string; action: string; href: string };
   signIn: {
     required: boolean;
     satisfied: boolean;
@@ -462,6 +468,33 @@ async function cantDoView(
 }
 
 /** The sign-in the decision may need: met by its own person, and naming another who is signed in. */
+/** Why the reader cannot decide, or, on a task an operation completes, where it is done (wave 7). */
+async function whyNotOrTask(
+  tx: Tx,
+  link: LandingTarget,
+  requirement: RequirementEvaluation,
+  cannotDecide: string | undefined,
+): Promise<Pick<LandingView, "cannotDecide" | "task">> {
+  const code = requirement.completedBy?.setAccessCode;
+  if (code) return { task: await taskView(tx, link, await participantName(tx, code)) };
+  return cannotDecide ? { cannotDecide } : {};
+}
+
+/** A task's page: the held email, and Set the code through sign-in, on the task's own row. */
+async function taskView(tx: Tx, link: LandingTarget, person: string) {
+  const project = await one<{ slug: string }>(
+    tx,
+    sql`SELECT slug FROM projects WHERE id = ${link.projectId}`,
+  );
+  const page = `/projects/${project?.slug}/cases/${link.caseId}?${new URLSearchParams({ requirement: link.requirementId })}`;
+  const params = { organization: link.organization.slug, return_to: page, login_hint: link.email };
+  return {
+    sentence: accessCode.held(person),
+    action: accessCode.action,
+    href: `/auth/sign-in?${new URLSearchParams(params)}`,
+  };
+}
+
 function signInView(
   link: LandingTarget,
   returnTo: string,

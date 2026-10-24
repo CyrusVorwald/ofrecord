@@ -85,8 +85,14 @@ export interface AssignmentNotice extends Addressed {
     /** Its deadline as the Case page says it (`dueSentence`). */
     due?: string;
     overdue?: boolean;
+    /**
+     * A task an operation completes (wave 7): its name, which the subject leads with, the lead,
+     * and the button, whose link goes through sign-in to the task on the case page.
+     */
+    task?: { name: string; lead: string; action: string };
   };
-  link: { url: string; expiresAt: Date };
+  /** A task's link, through sign-in, has no expiry of its own. */
+  link: { url: string; expiresAt?: Date };
   returned?: { byName: string; fromName?: string | undefined; rationale?: string };
   /** Opened by the Requirement's escalation, which the lead says. */
   escalated?: boolean;
@@ -299,6 +305,7 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
   }
   if (c.requirement.raised && c.kind !== "resent")
     return [c.requirement.raised, ACKNOWLEDGE_FAILURE];
+  if (c.requirement.task) return [c.requirement.task.lead];
   if (c.requirement.undelivered && c.kind !== "resent")
     return [c.requirement.undelivered, deliveryFailure.acknowledge];
   const lead = noticeLead(c.kind, {
@@ -344,9 +351,10 @@ const headingOf = (k: CaseHeading) => ({
  * A Member's subject: what the notice asks, the Record's title, and its first key fact
  * ("Approve: Northwind Traders, 30,000.00 USD"); no text a comment, a reason, or a reply carries.
  */
-const subjectOf = (k: SubjectCase | NoticeCase, ask?: SubjectAsk) =>
+const subjectOf = (k: SubjectCase | NoticeCase, ask?: SubjectAsk, task?: string) =>
   memberSubject({
     ask,
+    task,
     title: k.untitled ? null : k.title,
     processName: k.processName,
     caseNumber: k.number,
@@ -578,18 +586,28 @@ function noticeParts(c: NoticeContent): NoticeParts {
     const own = "said" in f ? f.said.slice(0, -1) : jobFailure.couldNot(f.what);
     return { subject: k ? subjectOf(k) : own, lead: leadOf(c), heading, facts: [], footer };
   }
-  const { kind, outcomes, missing, due, overdue } = c.requirement;
+  return assignmentParts(c, heading, footer);
+}
+
+/** An open Assignment's notice: what it asks, of which case, by when, and its one button. */
+function assignmentParts(
+  c: AssignmentNotice,
+  heading: NoticeParts["heading"],
+  footer: string[],
+): NoticeParts {
+  const { kind, outcomes, missing, due, overdue, task } = c.requirement;
+  const { expiresAt } = c.link;
   return {
-    subject: subjectOf(c.case, askOf(c)),
+    subject: subjectOf(c.case, askOf(c), task?.name),
     lead: leadOf(c),
     due: due ? { sentence: due, overdue: overdue === true } : undefined,
     heading,
     facts: c.case.facts,
     action: {
       // The lead names the Requirement; the button says what to do (DocuSign's "Review document").
-      label: noticeAction(kind, outcomes, missing),
+      label: task?.action ?? noticeAction(kind, outcomes, missing),
       url: c.link.url,
-      life: linkLife(c.link.expiresAt),
+      ...(expiresAt ? { life: linkLife(expiresAt) } : {}),
     },
     footer,
   };

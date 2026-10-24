@@ -305,6 +305,19 @@ app.get("/landing/cannot-decide", (c) =>
   }),
 );
 app.get("/landing/outcomes", (c) => landingPage(c, 200, "s", view));
+// A task an operation completes (wave 7): no Outcome, and the code is set through sign-in.
+app.get("/landing/task", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    outcomes: [],
+    upload: { ...view.upload, allowed: false },
+    task: {
+      sentence: "Dana Reyes's email is held until you set their access code.",
+      action: "Set the code",
+      href: "/auth/sign-in?organization=acme&return_to=%2Fprojects%2Fsubawards%2Fcases%2Fc1%3Frequirement%3Daccess-code-needed-d1",
+    },
+  }),
+);
 app.get("/landing/more-facts", (c) =>
   landingPage(c, 200, "s", {
     ...view,
@@ -700,6 +713,7 @@ bindAuth(app, {
 } as unknown as AuthDeps);
 
 const paths = [
+  "/landing/task",
   "/failure",
   "/unknown",
   "/expired",
@@ -1032,6 +1046,16 @@ describe("the decision form", () => {
     expect(page).not.toContain("Still needed:");
     expect(page.match(/The quote is missing\./g)).toHaveLength(1);
     expect(page).not.toMatch(/value="Approve" formnovalidate disabled/);
+  });
+
+  it("offers a task an operation completes only through sign-in, with no decision to make (wave 7)", async () => {
+    const page = await text("/landing/task");
+    inOrder(page, [
+      escapeHtml("Dana Reyes's email is held until you set their access code."),
+      '<a href="/auth/sign-in?organization=acme&amp;return_to=',
+      ">Set the code</a>",
+    ]);
+    expect(page).not.toMatch(/You cannot decide now|id="decision"|value="Acknowledge"/);
   });
 
   it("disables Approve while what is missing is not this page's to add, and says why", async () => {

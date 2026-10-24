@@ -654,6 +654,9 @@ export function verify(definition: ProcessDefinition, references: References): V
   const n = normalize(definition);
   return report([
     ...reservedIdFindings(definition.requirements),
+    ...definition.requirements.flatMap((r) =>
+      r.completedBy ? [findings.completedByAuthored(r.name, r.id)] : [],
+    ),
     ...retiredIdFindings(definition, references.retiredParts),
     ...duplicateIdFindings({
       requirements: definition.requirements,

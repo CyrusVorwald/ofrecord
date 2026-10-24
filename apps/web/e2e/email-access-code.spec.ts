@@ -1,7 +1,7 @@
 import type { CaseDetail, ProcessDefinition } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
-import { magicLink, search } from "./support/mailpit.ts";
+import { magicLink, message, search } from "./support/mailpit.ts";
 import { scanStatic } from "./support/page.ts";
 import { cleanUp } from "./support/projects.ts";
 import { addOnPage, emailTo, inboxOrSkip, onDesktop, subawardProject } from "./support/subaward.ts";
@@ -60,20 +60,48 @@ test("an outside participant enters the access code given another way before her
     const started = await made.award(party.id, run, origin);
     casePath = started.path;
 
-    await test.step("her email waits; Avery sets the code on the case page, and is told to give it another way", async () => {
+    const task =
+      await test.step("Avery's email asks her to set the code, through sign-in, with no Acknowledge", async () => {
+        let text = "";
+        await expect
+          .poll(
+            async () => {
+              for (const m of await search(inbox, "to:admin@example.com")) {
+                if (!m.Subject.startsWith("Set Dana Reyes's access code: ")) continue;
+                const full = await message(inbox, m.ID);
+                if (full.Text.includes(started.id)) text = full.Text;
+              }
+              return text;
+            },
+            { timeout: 60_000 },
+          )
+          .toContain("Dana Reyes's email is held until you set their access code.");
+        expect(text).toContain("Set the code");
+        expect(text).not.toContain("Acknowledge");
+        expect(magicLink(text)).toBeUndefined();
+        return /https?:\/\/\S+\/auth\/sign-in\?\S+/.exec(text)?.[0] as string;
+      });
+
+    await test.step("its link lands, after sign-in, on the code's field, filled and focused; Set code sets it", async () => {
       await onDesktop(browser, admin, async (avery) => {
-        await avery.goto(`/projects/${project.slug}/cases/${started.id}?requirement=q1-reports`);
+        await avery.goto(task);
+        await avery.waitForURL(/\/cases\/.+requirement=access-code-needed-/);
+        // The case waits on Avery to set the code, not on Dana.
+        await expect(
+          avery
+            .getByText(
+              "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance",
+            )
+            .first(),
+        ).toBeVisible();
+        await expect(avery.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
         const codes = avery.getByRole("list", { name: "Access codes" });
-        // Her email waits for the code: nothing reached her yet.
-        await expect(codes).toContainText(
-          "Dana Reyes needs an access code. Their email waits for it.",
-          { timeout: 30_000 },
-        );
-        expect(await search(inbox, `to:${dana}`)).toEqual([]);
-        await codes.getByRole("button", { name: "Set code" }).click();
         const field = codes.getByRole("textbox", { name: "Access code" });
-        // A generated code of clear characters is filled in; Avery types her own instead.
+        // A generated code of clear characters is filled in and focused: Set code is the one press.
+        await expect(field).toBeFocused();
         await expect(field).toHaveValue(/^[2-9A-HJKMNP-Z]{8}$/);
+        expect(await search(inbox, `to:${dana}`)).toEqual([]);
+        // Avery types her own instead, so the test can enter it on Dana's page.
         await field.fill(code);
         await codes.getByRole("button", { name: "Set code" }).click();
         await expect(codes.getByRole("status")).toHaveText(

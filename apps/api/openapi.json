@@ -7616,6 +7616,10 @@
                     "null"
                   ]
                 },
+                "returned": {
+                  "type": "boolean",
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "slug": {
                   "type": "string"
                 }
@@ -7624,6 +7628,7 @@
                 "slug",
                 "name",
                 "missing",
+                "returned",
                 "replaces"
               ],
               "type": "object"
@@ -17970,6 +17975,7 @@
               "checks-unavailable",
               "claim-shared",
               "close-blocked",
+              "completed-by-operation",
               "condition-blocks-missing",
               "condition-required",
               "condition-unexpected",
@@ -18406,6 +18412,20 @@
             },
             "type": "array"
           },
+          "completedBy": {
+            "additionalProperties": false,
+            "properties": {
+              "setAccessCode": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "setAccessCode"
+            ],
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "deadlineBusinessDays": {
             "maximum": 3660,
             "minimum": 1,
@@ -18827,6 +18847,18 @@
           },
           "claimedBy": {
             "type": "string"
+          },
+          "completedBy": {
+            "properties": {
+              "setAccessCode": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "setAccessCode"
+            ],
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
           },
           "dueAt": {
             "type": "string"
@@ -53387,6 +53419,20 @@
                         },
                         "type": "array"
                       },
+                      "completedBy": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "setAccessCode": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "setAccessCode"
+                        ],
+                        "type": "object",
+                        "x-ofrecord-since": "2026-10-21"
+                      },
                       "deadlineBusinessDays": {
                         "maximum": 3660,
                         "minimum": 1,
@@ -56975,6 +57021,7 @@
         "x-ofrecord-confirmation": "{outcome} {difference} {overrides}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "completed-by-operation",
           "not-a-person",
           "not-permitted",
           "not-eligible",
@@ -70374,6 +70421,20 @@
                               },
                               "type": "array"
                             },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
+                            },
                             "deadlineBusinessDays": {
                               "maximum": 3660,
                               "minimum": 1,
@@ -76128,6 +76189,20 @@
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
                             },
                             "deadlineBusinessDays": {
                               "maximum": 3660,
