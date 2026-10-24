@@ -118,7 +118,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  server.close();
+  server?.close();
 });
 
 /** The fake's connector and sign-in, this test's keys and issuer. */

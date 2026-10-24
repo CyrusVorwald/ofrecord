@@ -17,7 +17,7 @@ beforeAll(async () => {
   fake = fakeGoogle(origin);
   handle = (request) => fake.surface.fetch(request);
 });
-afterAll(() => new Promise<void>((done) => server.close(() => done())));
+afterAll(() => new Promise<void>((done) => server?.close(() => done())));
 
 const verifier = "another-verifier-of-at-least-forty-three-characters-long";
 const challenge = createHash("sha256").update(verifier).digest("base64url");

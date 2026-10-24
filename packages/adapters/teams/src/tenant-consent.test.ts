@@ -25,7 +25,7 @@ beforeAll(async () => {
   fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
   handle = (request) => fake.surface.fetch(request);
 });
-afterAll(() => new Promise<void>((done) => server.close(() => done())));
+afterAll(() => new Promise<void>((done) => server?.close(() => done())));
 
 // A fresh adapter each case: its app token is held per tenant, so a withdrawal is read anew.
 const port = () =>
