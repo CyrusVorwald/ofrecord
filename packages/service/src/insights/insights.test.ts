@@ -413,7 +413,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(closed).toEqual([...closed].sort().reverse());
     // An open one says whom it waits on, short, and a closed one nothing.
     const open = list.items.find((r) => r.status === "open");
-    expect(open?.waiting_on_short).toMatch(/role$|^You|^[A-Z]/);
+    expect(open?.waiting_on_short).toBe("Finance role");
     expect(list.items.find((r) => rank(r) === 4)?.waiting_on_short ?? null).toBeNull();
     // Paged, the order holds across the cursor.
     const first = await h.run<z.output<typeof listRequirements.output>>(
