@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
@@ -46,9 +46,25 @@ export interface ClaimedJob {
 export const enqueue = async (tx: Tx, scope: Scope, job: JobSpec): Promise<string | null> =>
   (await enqueueAll(tx, scope, [job]))[0] ?? null;
 
+type Row = {
+  id: string;
+  kind: string;
+  payload: Record<string, unknown>;
+  key: string | null;
+  runAt: Date;
+  priority: number;
+};
+
 /**
- * Inserts jobs in one statement, so a fan-out such as one job per open Case writes a row each
- * without a statement each; answers the ids inserted, less a job whose key has a pending one.
+ * Inserts jobs in one statement per key mode, so a fan-out such as one job per open Case writes a
+ * row each without a statement each; answers the ids inserted, less a job merged into a pending
+ * one with its key.
+ *
+ * A `waiting` key merges as graphile-worker's `add_job` does: an upsert whose update is guarded by
+ * `locked_at IS NULL`, which locks the pending job it merges into until this transaction ends, so a
+ * worker's `SKIP LOCKED` claim passes it by until this change commits, and it then reads the change
+ * (runtime audit R1-1). A job already claimed takes no merge: it loses its key, and this one is
+ * queued behind it. An `unfinished` key is never merged into twice, so it inserts or does nothing.
  */
 export async function enqueueAll(
   tx: Tx,
@@ -56,29 +72,48 @@ export async function enqueueAll(
   jobs: readonly JobSpec[],
 ): Promise<string[]> {
   if (jobs.length === 0) return [];
-  const each = jobs.map(({ keyMode: _, ...j }) => ({
-    ...j,
+  const rowOf = (j: JobSpec): Row => ({
     id: uuidv7(),
+    kind: j.kind,
+    payload: j.payload,
     key: j.key ?? null,
     runAt: j.runAt ?? scope.now,
     priority: j.priority ?? PRIORITY.person,
-  }));
-  const merging = jobs.flatMap((j) => (j.keyMode === "waiting" && j.key ? [j.key] : []));
-  if (merging.length)
-    await tx.execute(
-      sql`UPDATE jobs SET key = NULL
-           WHERE organization_id = ${scope.organizationId} AND key = ANY(${textArray(merging)})
-             AND completed_at IS NULL AND locked_at IS NOT NULL`,
+  });
+  const insert = (each: Row[], onConflict: SQL) =>
+    rows<{ id: string; key: string | null; inserted: boolean }>(
+      tx,
+      sql`INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, priority, created_by_actor_id)
+          SELECT j.id, ${scope.organizationId}::uuid, j.kind, j.payload, j.key, j."runAt", j.priority, ${scope.actorId}::uuid
+            FROM jsonb_to_recordset(${jsonb(each)}) AS j(id uuid, kind text, payload jsonb, key text, "runAt" timestamptz, priority smallint)
+          ON CONFLICT (organization_id, key) WHERE completed_at IS NULL AND key IS NOT NULL ${onConflict}
+          RETURNING id, key, (xmax = 0) AS inserted`,
     );
-  const inserted = await rows<{ id: string }>(
-    tx,
-    sql`INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, priority, created_by_actor_id)
-        SELECT j.id, ${scope.organizationId}::uuid, j.kind, j.payload, j.key, j."runAt", j.priority, ${scope.actorId}::uuid
-          FROM jsonb_to_recordset(${jsonb(each)}) AS j(id uuid, kind text, payload jsonb, key text, "runAt" timestamptz, priority smallint)
-        ON CONFLICT (organization_id, key) WHERE completed_at IS NULL AND key IS NOT NULL DO NOTHING
-        RETURNING id`,
+  const merges = (j: JobSpec) => j.keyMode === "waiting" && j.key !== undefined;
+  const ids: string[] = [];
+  const others = jobs.filter((j) => !merges(j)).map(rowOf);
+  if (others.length) ids.push(...(await insert(others, sql`DO NOTHING`)).map((r) => r.id));
+  // One per key: an upsert may touch a row once.
+  const waiting = [...new Map(jobs.filter(merges).map((j) => [j.key, rowOf(j)])).values()];
+  if (waiting.length === 0) return ids;
+  const upsert = (each: Row[]) =>
+    insert(
+      each,
+      sql`DO UPDATE SET run_at = LEAST(jobs.run_at, EXCLUDED.run_at) WHERE jobs.locked_at IS NULL`,
+    );
+  const first = await upsert(waiting);
+  ids.push(...first.filter((r) => r.inserted).map((r) => r.id));
+  const answered = new Set(first.map((r) => r.key));
+  const behind = waiting.filter((r) => !answered.has(r.key));
+  if (behind.length === 0) return ids;
+  // Their key is held by a job already claimed, which read the world before this change.
+  await tx.execute(
+    sql`UPDATE jobs SET key = NULL
+         WHERE organization_id = ${scope.organizationId} AND key = ANY(${textArray(behind.map((r) => r.key as string))})
+           AND completed_at IS NULL AND locked_at IS NOT NULL`,
   );
-  return inserted.map((r) => r.id);
+  ids.push(...(await upsert(behind)).filter((r) => r.inserted).map((r) => r.id));
+  return ids;
 }
 
 /**
