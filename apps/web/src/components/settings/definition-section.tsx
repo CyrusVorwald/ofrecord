@@ -3,18 +3,15 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { useForm, useStore } from "@tanstack/react-form";
 import { Link, type LinkOptions, useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
-import { CommandButton } from "@/components/command-button";
+import { PlusIcon } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
-import { ErrorMessage } from "@/components/error-message";
 import { TextField, useProblems } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
-import { FormDialog } from "./form-dialog";
-import { useOfflineReason } from "./settings-layout";
 
 /** A row of a definitions section, by the key its page is found by. */
 export interface DefinitionRow {
@@ -52,14 +49,8 @@ export function DefinitionSection({
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [showing, setShowing] = useState(false);
-  const listId = useId();
   const others = inherited?.rows ?? [];
   const shown = showing ? [...rows, ...others] : rows;
-  const newButton = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setCreating(false);
-    newButton.current?.focus();
-  };
   const open = async (key: string) => {
     if (!page) return;
     await navigate(page.link(key));
@@ -88,47 +79,37 @@ export function DefinitionSection({
       title={title}
       actions={
         create && (
-          <Button
-            ref={newButton}
-            variant="ghost"
-            size="sm"
-            touch
-            aria-expanded={creating}
-            onClick={() => setCreating(true)}
+          // A layer over the list, its New the trigger that says it is open (review S8).
+          <FormDialog
+            open={creating}
+            onOpenChange={setCreating}
+            title={create.label}
+            size="lg"
+            trigger={
+              <Button variant="ghost" size="sm" touch>
+                <PlusIcon aria-hidden />
+                {create.label}
+              </Button>
+            }
           >
-            <PlusIcon aria-hidden />
-            {create.label}
-          </Button>
+            {create.form(
+              () => setCreating(false),
+              (key) => void open(key),
+            )}
+          </FormDialog>
         )
       }
     >
-      {create && (
-        <FormDialog open={creating} title={create.label} onClose={close}>
-          {create.form(close, (key) => void open(key))}
-        </FormDialog>
-      )}
       {!rows.length && !others.length && <p className="text-muted-foreground">{empty}</p>}
       {rows.length > 0 && list(title, rows)}
       {inherited && others.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            touch
-            aria-expanded={showing}
-            aria-controls={listId}
-            onClick={() => setShowing((now) => !now)}
-            className="self-start text-muted-foreground"
-          >
-            <ChevronRightIcon
-              aria-hidden
-              className={showing ? "rotate-90 transition-transform" : "transition-transform"}
-            />
+        <Collapsible open={showing} onOpenChange={setShowing} className="flex flex-col gap-1">
+          <DisclosureTrigger>
             {others.length} organization {others.length === 1 ? inherited.one : inherited.noun}{" "}
             {others.length === 1 ? "applies" : "apply"} here
-          </Button>
-          <div id={listId}>{showing && list(`Organization ${inherited.noun}`, others)}</div>
-        </div>
+          </DisclosureTrigger>
+          <CollapsibleContent>{list(`Organization ${inherited.noun}`, others)}</CollapsibleContent>
+        </Collapsible>
       )}
       {archived.length > 0 && (
         <Collapsible className="flex flex-col gap-2 text-muted-foreground">
@@ -170,9 +151,10 @@ export interface ExtraField {
 export type NewDefinitionValues = { name: string; slug: string; extra: Record<string, string> };
 
 /**
- * A new definition's form in place (SET-X5: on TanStack Form, as every settings form with more than
- * one field is): its name, a slug that follows the name until typed in, the `extra` fields, its act
- * and Cancel; Escape cancels. The server alone checks what was sent, each problem at its field.
+ * A new definition's form in its `FormDialog` (SET-X5: on TanStack Form, as every settings form
+ * with more than one field is; review S8: the shared `DialogForm`): its name, a slug that follows
+ * the name until typed in, the `extra` fields, then Cancel and its act. The server alone checks
+ * what was sent, each problem at its field.
  */
 export function NewDefinition({
   id: given,
@@ -182,7 +164,6 @@ export function NewDefinition({
   prefix,
   extra = [],
   onSubmit,
-  onClose,
 }: {
   id?: string;
   label: string;
@@ -192,11 +173,9 @@ export function NewDefinition({
   prefix: string;
   extra?: ExtraField[];
   onSubmit: (values: NewDefinitionValues) => void;
-  onClose: () => void;
 }) {
   const own = useId();
   const id = given ?? own;
-  const offline = useOfflineReason();
   const slugFrom = (name: string) => (name.trim() ? slugOf(name, prefix) : "");
   const form = useForm({
     defaultValues: {
@@ -232,54 +211,33 @@ export function NewDefinition({
         </form.Field>
       ));
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-      onKeyDown={(event) => event.key === "Escape" && onClose()}
-      aria-label={label}
-      className="flex flex-col gap-3"
-    >
-      <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-start">
-        <form.Field name="name">
-          {(field) => (
-            <TextField
-              id={`${id}-name`}
-              label="Name"
-              value={field.state.value}
-              onChange={(event) => field.handleChange(event.target.value)}
-              problem={problems.name}
-              aria-required
-              autoFocus
-            />
-          )}
-        </form.Field>
-        {extraFields("beside")}
-        <form.Field name="slug">
-          {(field) => (
-            <TextField
-              id={`${id}-slug`}
-              label="Slug"
-              value={field.state.value ?? slugFrom(name)}
-              onChange={(event) => field.handleChange(event.target.value || null)}
-              problem={problems.slug}
-              spellCheck={false}
-            />
-          )}
-        </form.Field>
-        {extraFields("after")}
-        <div className="flex gap-2 md:mt-7">
-          <CommandButton type="submit" touch pending={write.isPending} aria-describedby={offline}>
-            {act}
-          </CommandButton>
-          <Button variant="ghost" touch onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-      {unshown && <ErrorMessage error={unshown} />}
-    </form>
+    <DialogForm form={form} label={label} act={act} pending={write.isPending} error={unshown}>
+      <form.Field name="name">
+        {(field) => (
+          <TextField
+            id={`${id}-name`}
+            label="Name"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            problem={problems.name}
+            aria-required
+          />
+        )}
+      </form.Field>
+      {extraFields("beside")}
+      <form.Field name="slug">
+        {(field) => (
+          <TextField
+            id={`${id}-slug`}
+            label="Slug"
+            value={field.state.value ?? slugFrom(name)}
+            onChange={(event) => field.handleChange(event.target.value || null)}
+            problem={problems.slug}
+            spellCheck={false}
+          />
+        )}
+      </form.Field>
+      {extraFields("after")}
+    </DialogForm>
   );
 }

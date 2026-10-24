@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
+import { layerShown } from "@/testing/stability";
 import {
   administrator,
   mockApi,
@@ -323,7 +324,7 @@ export const CalendarSavesEachPart: Story = {
     ).toBeVisible();
     await userEvent.click(section.getByRole("button", { name: "Move them" }));
     // Asked first in a dialog over the page, the one step that changes open cases' dates.
-    const question = within(await body.findByRole("alertdialog"));
+    const question = await layerShown("alertdialog");
     await expect(
       question.getByText(
         "This moves 7 open deadlines in 3 cases to the days they fall on in this calendar.",

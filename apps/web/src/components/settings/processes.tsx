@@ -47,7 +47,7 @@ export function Processes({ project }: { project: Project }) {
         mayCreate &&
         objects.length > 0 && {
           label: "New process",
-          form: (close) => <CreateProcess project={project} objects={objects} onClose={close} />,
+          form: () => <CreateProcess project={project} objects={objects} />,
         }
       }
       empty={mayCreate && !objects.length ? "Enable a template first." : "No processes"}
@@ -71,11 +71,9 @@ export function Processes({ project }: { project: Project }) {
 function CreateProcess({
   project,
   objects,
-  onClose,
 }: {
   project: Project;
   objects: { id: string; name: string }[];
-  onClose: () => void;
 }) {
   const id = useId();
   const navigate = useNavigate();
@@ -108,7 +106,6 @@ function CreateProcess({
           ),
         },
       ]}
-      onClose={onClose}
       onSubmit={({ name, slug, extra }) =>
         create.mutate(
           { project_id: project.id, object_id: extra.object_id ?? "", name, slug },

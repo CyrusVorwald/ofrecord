@@ -53,9 +53,7 @@ export function Objects({ project }: { project: Project }) {
       create={
         mayRun(session, "create-object", project.id) && {
           label: "New object",
-          form: (close, open) => (
-            <CreateObject project={project} onClose={close} onCreated={open} />
-          ),
+          form: (_close, open) => <CreateObject project={project} onCreated={open} />,
         }
       }
       empty="No objects"
@@ -78,11 +76,9 @@ export function Objects({ project }: { project: Project }) {
 /** New object: its name, its plural name, and its slug. */
 function CreateObject({
   project,
-  onClose,
   onCreated,
 }: {
   project: Project;
-  onClose: () => void;
   onCreated: (slug: string) => void;
 }) {
   const id = useId();
@@ -112,7 +108,6 @@ function CreateObject({
           ),
         },
       ]}
-      onClose={onClose}
       onSubmit={({ name, slug, extra }) =>
         create.mutate(
           { project_id: project.id, name, plural_name: extra.plural_name ?? "", slug },
@@ -153,7 +148,7 @@ function VersionedSection({
       create={
         mayRun(useSession(), `create-${noun}`, project.id) && {
           label: `New ${noun}`,
-          form: (close) => <CreateVersioned {...props} onClose={close} />,
+          form: () => <CreateVersioned {...props} />,
         }
       }
       empty={`No ${title.toLowerCase()}`}
@@ -170,13 +165,7 @@ function VersionedSection({
   );
 }
 
-function CreateVersioned({
-  project,
-  noun,
-  editor,
-  after,
-  onClose,
-}: Versioned & { onClose: () => void }) {
+function CreateVersioned({ project, noun, editor, after }: Versioned) {
   const id = useId();
   const navigate = useNavigate();
   const create = useWrite(`create-${noun}`, {
@@ -190,7 +179,6 @@ function CreateVersioned({
       write={create}
       prefix={noun}
       extra={after ? [after] : []}
-      onClose={onClose}
       onSubmit={({ name, slug, extra }) => {
         const added = after && (extra[after.path] ?? "").trim();
         create.mutate(

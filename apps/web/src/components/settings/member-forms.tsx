@@ -4,20 +4,18 @@ import {
   organizationOnlyText,
   roleSummary,
 } from "@ofrecord/schemas/permission-text";
-import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useId, useState } from "react";
-import { CommandButton } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { problemAt, Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import { DialogForm, type FinalFocus } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { emailsOf } from "@/lib/members";
 import type { Member, Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
-import { useOfflineReason } from "./settings-layout";
 
 type Role = Output<"list-roles">["items"][number];
 
@@ -70,11 +68,12 @@ async function inviteEach(
 
 /**
  * Invites people by email with one grant, or grants `member` a role, in one project or across the
- * organization (wave 7, SA-2): several addresses at once, comma or space separated, as Linear's
- * invite takes them, each its own `invite-member`; a name only for one address, and optional, the
- * server naming a person from their address without it. The server says which grants the reader
- * may give; the problems it names show at their fields, with focus on the first, and an address it
- * refused among several is named under Emails with its sentence.
+ * organization (wave 7, SA-2), the form of a `FormDialog` (review S8: the shared `DialogForm`):
+ * several addresses at once, comma or space separated, as Linear's invite takes them, each its own
+ * `invite-member`; a name only for one address, and optional, the server naming a person from
+ * their address without it. The server says which grants the reader may give; the problems it
+ * names show at their fields, and an address it refused among several is named under Emails with
+ * its sentence.
  */
 export function GrantForm({
   member,
@@ -83,7 +82,6 @@ export function GrantForm({
   roles: offered,
   projects,
   onDone,
-  onCancel,
 }: {
   member?: Member;
   /**
@@ -95,11 +93,9 @@ export function GrantForm({
   roles: Role[];
   projects: Project[];
   onDone: (memberId: string) => void;
-  onCancel: () => void;
 }) {
   const roles = rolesFor(offered, project);
   const id = useId();
-  const offline = useOfflineReason();
   const invalidates = keys.administration();
   const invite = useWrite("invite-member", { invalidates });
   const grant = useWrite("grant-role", { invalidates });
@@ -176,18 +172,15 @@ export function GrantForm({
   }
   return (
     // The server alone checks what was typed.
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      aria-label={member ? `Grant a role to ${member.display_name}` : "Invite people"}
-      className={`flex basis-full flex-col gap-3 ${member ? "" : "rounded-lg border p-4"}`}
+    <DialogForm
+      form={form}
+      label={member ? `Grant a role to ${member.display_name}` : "Invite people"}
+      act={member ? "Grant" : "Invite"}
+      pending={isPending || sending}
+      error={several ? null : unshown}
     >
       {!member && (
-        <div className="flex flex-col gap-3 md:flex-row md:items-start">
+        <>
           <form.Field name="emails">
             {(field) => (
               <TextField
@@ -205,7 +198,6 @@ export function GrantForm({
                     : undefined)
                 }
                 aria-required
-                autoFocus
               />
             )}
           </form.Field>
@@ -222,141 +214,98 @@ export function GrantForm({
               />
             )}
           </form.Field>
-        </div>
+        </>
       )}
-      <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <form.Field name="role_id">
-          {(field) => (
-            <Select
-              id={`${id}-role`}
-              label="Role"
-              problem={problems[`${under}role_id`]}
-              className="md:w-auto"
-              value={field.state.value}
-              onChange={field.handleChange}
-              description={chosen && roleSummary(chosen.permissions)}
-              aria-required
-              autoFocus={member !== undefined}
-            >
-              <NativeSelectOption value="">Choose a role</NativeSelectOption>
-              {selectOptions(roles.map((r) => [r.id, r.name]))}
-            </Select>
-          )}
-        </form.Field>
-        <form.Field name="project_id">
-          {(field) => (
-            <Select
-              id={`${id}-where`}
-              label="Where"
-              problem={problems[`${under}project_id`]}
-              className="md:w-auto"
-              value={acrossOnly ? "" : field.state.value}
-              onChange={field.handleChange}
-              disabled={acrossOnly}
-              description={acrossOnly && chosen ? organizationOnlyText(chosen.name) : undefined}
-            >
-              {selectOptions(whereChoices(open, project))}
-            </Select>
-          )}
-        </form.Field>
-        {member && (
-          <form.Field name="reason">
-            {(field) => (
-              <TextField
-                id={`${id}-reason`}
-                label="Reason (optional)"
-                value={field.state.value}
-                onChange={(event) => field.handleChange(event.target.value)}
-                problem={problemAt(grant.error, "reason")}
-              />
-            )}
-          </form.Field>
-        )}
-        <div className="flex gap-2">
-          <CommandButton
-            type="submit"
-            touch
-            pending={isPending || sending}
-            aria-describedby={offline}
+      <form.Field name="role_id">
+        {(field) => (
+          <Select
+            id={`${id}-role`}
+            label="Role"
+            problem={problems[`${under}role_id`]}
+            value={field.state.value}
+            onChange={field.handleChange}
+            description={chosen && roleSummary(chosen.permissions)}
+            aria-required
           >
-            {member ? "Grant" : "Invite"}
-          </CommandButton>
-          <Button variant="ghost" touch onClick={onCancel}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-      {unshown && !several && <ErrorMessage error={unshown} />}
-    </form>
+            <NativeSelectOption value="">Choose a role</NativeSelectOption>
+            {selectOptions(roles.map((r) => [r.id, r.name]))}
+          </Select>
+        )}
+      </form.Field>
+      <form.Field name="project_id">
+        {(field) => (
+          <Select
+            id={`${id}-where`}
+            label="Where"
+            problem={problems[`${under}project_id`]}
+            value={acrossOnly ? "" : field.state.value}
+            onChange={field.handleChange}
+            disabled={acrossOnly}
+            description={acrossOnly && chosen ? organizationOnlyText(chosen.name) : undefined}
+          >
+            {selectOptions(whereChoices(open, project))}
+          </Select>
+        )}
+      </form.Field>
+      {member && (
+        <form.Field name="reason">
+          {(field) => (
+            <TextField
+              id={`${id}-reason`}
+              label="Reason (optional)"
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+              problem={problemAt(grant.error, "reason")}
+            />
+          )}
+        </form.Field>
+      )}
+    </DialogForm>
   );
 }
 
 /**
- * Revoking a grant, opened under the member's row (wave 7, SA-1): an optional reason, kept in the
- * audit log, and Revoke, which is undone from its toast. The reader's own administration asks
- * first with the registry's sentence, focus on Cancel, since once it is gone they cannot grant it
- * back and its toast has no Undo.
+ * Revoking a grant (wave 7, SA-1), asked in a `ConfirmDialog` over the page (review S8): an
+ * optional reason, kept in the audit log, and Revoke, which is undone from its toast. The reader's
+ * own administration says so first with the registry's sentence, the act red, since once it is
+ * gone they cannot grant it back and its toast has no Undo.
  */
-export function RevokeForm({
+export function RevokeDialog({
   line,
+  open,
   own,
   pending,
   error,
   onSubmit,
   onCancel,
+  finalFocus,
 }: {
   line: string;
+  open: boolean;
   own: boolean;
   pending: boolean;
   error: Error | null;
   onSubmit: (reason: string) => void;
   onCancel: () => void;
+  finalFocus?: FinalFocus | undefined;
 }) {
-  const id = useId();
-  const offline = useOfflineReason();
   return (
-    <form
-      noValidate
-      aria-label={`Revoke ${line}`}
-      className="flex flex-col gap-2"
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit(String(new FormData(event.currentTarget).get("reason") ?? "").trim());
-      }}
-    >
-      {own && (
-        <p className="text-sm text-pretty">
-          {operations["revoke-role"].confirmation} You cannot grant it back yourself once it is
-          gone.
-        </p>
-      )}
-      <div className="flex flex-col gap-2 md:flex-row md:items-end">
-        <TextField
-          id={`${id}-reason`}
-          name="reason"
-          label="Reason (optional)"
-          placeholder="Moved to another team"
-          problem={problemAt(error, "reason")}
-          autoFocus={!own}
-        />
-        <div className="flex gap-2">
-          <CommandButton
-            type="submit"
-            touch
-            variant={own ? "destructive" : "default"}
-            pending={pending}
-            aria-label={`Revoke ${line}`}
-            aria-describedby={offline}
-          >
-            Revoke
-          </CommandButton>
-          <Button variant="ghost" touch autoFocus={own} onClick={onCancel}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-      {error && <ErrorMessage error={error} />}
-    </form>
+    <ConfirmDialog
+      open={open}
+      title={`Revoke ${line}?`}
+      text={
+        own
+          ? `${operations["revoke-role"].confirmation} You cannot grant it back yourself once it is gone.`
+          : "It is revoked at once, and its toast has Undo."
+      }
+      action="Revoke"
+      destructive={own}
+      reason="Reason (optional)"
+      pending={pending}
+      error={error}
+      onConfirm={onSubmit}
+      onCancel={onCancel}
+      finalFocus={finalFocus}
+    />
   );
 }

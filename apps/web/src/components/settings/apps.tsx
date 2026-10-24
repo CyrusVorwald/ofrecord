@@ -7,26 +7,25 @@ import { useForm, useStore } from "@tanstack/react-form";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { type Fact, Facts } from "@/components/facts";
 import { Check, problemAt, TextareaField } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
-import { useFocusOn } from "@/lib/focus";
 import { formatAge, formatDate, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, type Session } from "@/lib/session";
 import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DescribeApp, handOn, ManifestForm } from "./app-form";
-import { FormDialog } from "./form-dialog";
 import { LinkRowMenu } from "./link-row";
 import { SecretOnce } from "./secret-once";
 import {
@@ -84,10 +83,11 @@ export function AppsPage() {
   const gone = all.filter((a) => a.status === "uninstalled");
   const [installing, setInstalling] = useAskedToOpen(true);
   useSectionAction("Apps", true, () => setInstalling(true));
-  const installButton = useRef<HTMLButtonElement>(null);
+  // A new round of the install once one is done or cancelled; Escape keeps what was pasted.
+  const [round, setRound] = useState(0);
   const close = () => {
     setInstalling(false);
-    installButton.current?.focus();
+    setRound((r) => r + 1);
   };
   const { itemProps } = useListNavigation(
     all.map((a) => a.id),
@@ -116,22 +116,23 @@ export function AppsPage() {
     <SettingsLayout
       section="Apps"
       actions={
-        <Button
-          ref={installButton}
-          variant="outline"
-          touch
-          aria-expanded={installing}
-          aria-keyshortcuts={SECTION_ACTION_KEY.aria}
-          onClick={() => setInstalling(true)}
+        // A layer over the list (review S8), Install app its trigger, which says it is open.
+        <FormDialog
+          open={installing}
+          onOpenChange={setInstalling}
+          title="Install an app"
+          size="lg"
+          trigger={
+            <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+              <PlusIcon aria-hidden />
+              Install app
+            </Button>
+          }
         >
-          <PlusIcon aria-hidden />
-          Install app
-        </Button>
+          <InstallApp key={round} onClose={close} />
+        </FormDialog>
       }
     >
-      <FormDialog open={installing} title="Install an app" wide onClose={close}>
-        <InstallApp onClose={close} />
-      </FormDialog>
       {all.length === 0 && !installing && <NotHere title="No apps installed" level={2} />}
       {live.length > 0 && list(live, "Installed apps")}
       {gone.length > 0 && <Section title="Uninstalled">{list(gone, "Uninstalled apps")}</Section>}
@@ -205,7 +206,7 @@ function PasteManifest({
     );
   };
   return (
-    <ManifestForm label="Install an app" onSubmit={submit} onCancel={onCancel}>
+    <ManifestForm label="Install an app" onSubmit={submit}>
       <TextareaField
         id={`${id}-manifest`}
         name="manifest"
@@ -269,9 +270,8 @@ function Consent({
     <form
       noValidate
       onSubmit={submit}
-      onKeyDown={(event) => event.key === "Escape" && onBack()}
       aria-label={`Install ${manifest.name ?? "the app"}`}
-      className="flex flex-col gap-5 rounded-lg border p-4"
+      className="flex flex-col gap-5"
     >
       <div className="flex flex-col gap-1">
         <h2 className="font-medium">Install {manifest.name ?? "this app"}</h2>
@@ -398,7 +398,6 @@ function AppSettings({ app }: { app: Installation }) {
   const [uninstalling, setUninstalling] = useState(false);
   const uninstall = useWrite("uninstall-app", { invalidates });
   const approve = useWrite("update-installation", { invalidates });
-  const focusOn = useFocusOn();
   const live = app.status === "active";
   const [ticked, setTicked] = useState<string[]>([]);
   const granted = app.scopes.flatMap((s) =>
@@ -420,41 +419,39 @@ function AppSettings({ app }: { app: Installation }) {
     <SettingsLayout section="Apps" page={app.name}>
       <div className="flex flex-wrap items-center gap-2">
         <PageHeading id={APP_HEADING}>{app.name}</PageHeading>
-        {live && !uninstalling && (
-          <Button
-            id={UNINSTALL}
-            variant="ghost"
-            size="sm"
-            touch
-            onClick={() => setUninstalling(true)}
-          >
-            Uninstall
-          </Button>
+        {live && app.uninstalling && (
+          // Asked first, in a dialog over the page (review S8).
+          <ConfirmDialog
+            open={uninstalling}
+            trigger={
+              <Button id={UNINSTALL} variant="ghost" size="sm" touch>
+                Uninstall
+              </Button>
+            }
+            onOpen={() => setUninstalling(true)}
+            title={`Uninstall ${app.name}?`}
+            text={app.uninstalling.confirmation}
+            action="Uninstall"
+            pending={uninstall.isPending}
+            error={uninstall.error}
+            describedBy={offline}
+            onConfirm={() =>
+              uninstall.mutate(
+                { installation_id: app.id },
+                { onSuccess: () => setUninstalling(false) },
+              )
+            }
+            onCancel={() => {
+              uninstall.reset();
+              setUninstalling(false);
+            }}
+          />
         )}
       </div>
       {(app.publisher || app.description) && (
         <p className="text-sm text-muted-foreground">
           {[app.publisher && `By ${app.publisher}.`, app.description].filter(Boolean).join(" ")}
         </p>
-      )}
-      {uninstalling && app.uninstalling && (
-        <InlineConfirm
-          text={app.uninstalling.confirmation}
-          action="Uninstall"
-          pending={uninstall.isPending}
-          error={uninstall.error}
-          describedBy={offline}
-          onConfirm={() =>
-            uninstall.mutate(
-              { installation_id: app.id },
-              { onSuccess: () => setUninstalling(false) },
-            )
-          }
-          onCancel={() => {
-            setUninstalling(false);
-            focusOn(UNINSTALL);
-          }}
-        />
       )}
       <Facts facts={facts} />
       {live && <Credentials app={app} />}
@@ -559,7 +556,6 @@ const ROTATE_CLIENT = "app-rotate-client";
  */
 function Credentials({ app }: { app: Installation }) {
   const offline = useOfflineReason();
-  const focusOn = useFocusOn();
   const rotate = useWrite("update-installation", { invalidates });
   const [confirming, setConfirming] = useState(false);
   const [shown, setShown] = useState<[string, string][] | null>(null);
@@ -580,17 +576,26 @@ function Credentials({ app }: { app: Installation }) {
   return (
     <Section title="Secrets">
       <div className="flex flex-wrap gap-2">
-        {!confirming && (
-          <Button
-            id={ROTATE_CLIENT}
-            variant="ghost"
-            size="sm"
-            touch
-            onClick={() => setConfirming(true)}
-          >
-            Rotate client secret
-          </Button>
-        )}
+        <ConfirmDialog
+          open={confirming}
+          trigger={
+            <Button id={ROTATE_CLIENT} variant="ghost" size="sm" touch>
+              Rotate client secret
+            </Button>
+          }
+          onOpen={() => setConfirming(true)}
+          title={`Rotate ${app.name}'s client secret?`}
+          text={`Issue a new client secret for ${app.name}. The old one stops at once.`}
+          action="Rotate"
+          pending={rotate.isPending}
+          error={rotate.error}
+          describedBy={offline}
+          onConfirm={() => run({ rotate_client_secret: true })}
+          onCancel={() => {
+            rotate.reset();
+            setConfirming(false);
+          }}
+        />
         <CommandButton
           variant="ghost"
           size="sm"
@@ -602,20 +607,6 @@ function Credentials({ app }: { app: Installation }) {
           Rotate signing secret
         </CommandButton>
       </div>
-      {confirming && (
-        <InlineConfirm
-          text={`Issue a new client secret for ${app.name}. The old one stops at once.`}
-          action="Rotate"
-          pending={rotate.isPending}
-          error={rotate.error}
-          describedBy={offline}
-          onConfirm={() => run({ rotate_client_secret: true })}
-          onCancel={() => {
-            setConfirming(false);
-            focusOn(ROTATE_CLIENT);
-          }}
-        />
-      )}
       {!confirming && rotate.error && <ErrorMessage error={rotate.error} />}
       {shown && <SecretOnce title="The new secret" values={shown} onDone={() => setShown(null)} />}
     </Section>

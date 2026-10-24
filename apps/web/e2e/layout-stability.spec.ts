@@ -66,12 +66,6 @@ const actions: PageAction[] = [
     layer: "dialog",
   },
   {
-    name: "Organization, the working calendar's Change",
-    at: "/settings/organization",
-    control: button("Change the working calendar"),
-    layer: "dialog",
-  },
-  {
     name: "Organization, the reminders' Change",
     at: "/settings/organization",
     control: button("Change the reminders"),
@@ -113,6 +107,20 @@ const actions: PageAction[] = [
     control: button("Place hold"),
     layer: "dialog",
   },
+  // p2-settings (review S8): each turned on as it became a layer.
+  { name: "Members, Invite", at: "/settings/members", control: button("Invite"), layer: "dialog" },
+  {
+    name: "Apps, Install app",
+    at: "/settings/apps",
+    control: button("Install app"),
+    layer: "dialog",
+  },
+  {
+    name: "Webhooks, Add webhook",
+    at: "/settings/webhooks",
+    control: button("Add webhook"),
+    layer: "dialog",
+  },
 ];
 
 for (const action of actions)
@@ -140,22 +148,6 @@ for (const action of actions)
     await expect(control).toBeFocused();
     if (below && belowWas)
       await expectInPlace(below, belowWas, "the first row under it, after Escape");
-  });
-
-/**
- * Page actions still opening a form in the page, each owned by an open lane (the audit's later
- * phases). Each is turned on as its lane converts it.
- */
-for (const [name, at, control] of [
-  ["Members, Invite", "/settings/members", "Invite"],
-  ["Apps, Install app", "/settings/apps", "Install app"],
-  ["Webhooks, Add webhook", "/settings/webhooks", "Add webhook"],
-] as const)
-  test.fixme(`${name} opens a layer and nothing under it moves`, async ({ page, signedIn }) => {
-    await signedIn("admin");
-    await page.goto(at);
-    await button(control)(page).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
   });
 
 /**

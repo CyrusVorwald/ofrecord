@@ -401,10 +401,7 @@
       "plugins": ["./tools/biome/layer-imports.grit"]
     },
     {
-      "includes": [
-        "apps/web/src/components/settings/**",
-        "!**/*.stories.tsx"
-      ],
+      "includes": ["apps/web/src/components/settings/**", "!**/*.stories.tsx"],
       "plugins": ["./tools/biome/settings-confirm.grit"]
     }
   ]

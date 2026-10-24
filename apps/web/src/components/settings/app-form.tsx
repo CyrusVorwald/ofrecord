@@ -148,26 +148,18 @@ export function handOn(
   else onRead(read);
 }
 
-/** The install's first step as a form: Escape cancels it, and its fields stack. */
+/** The install's first step as a form in its dialog, which Escape closes: its fields stack. */
 export function ManifestForm({
   label,
   onSubmit,
-  onCancel,
   children,
 }: {
   label: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  onCancel: () => void;
   children: ReactNode;
 }) {
   return (
-    <form
-      noValidate
-      onSubmit={onSubmit}
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      aria-label={label}
-      className="flex flex-col gap-4"
-    >
+    <form noValidate onSubmit={onSubmit} aria-label={label} className="flex flex-col gap-4">
       {children}
     </form>
   );
@@ -217,7 +209,7 @@ export function DescribeApp({
     void form.handleSubmit();
   };
   return (
-    <ManifestForm label="Describe an app" onSubmit={submit} onCancel={onCancel}>
+    <ManifestForm label="Describe an app" onSubmit={submit}>
       <div className="flex flex-col gap-4 md:flex-row">
         <form.Field name="name">
           {(field) => (

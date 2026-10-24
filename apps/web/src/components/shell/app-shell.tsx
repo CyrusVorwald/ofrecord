@@ -33,12 +33,7 @@ import {
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useMatchRoute,
-  useNavigate,
-  useRouterState,
-} from "@tanstack/react-router";
+import { Link, useMatchRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -58,7 +53,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
-import { SettingsNav } from "@/components/settings/settings-nav";
+import { SettingsNav } from "@/components/shell/settings-nav";
 import { Toaster } from "@/components/toaster";
 import { GO_KEYS, NEW_CASE_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";

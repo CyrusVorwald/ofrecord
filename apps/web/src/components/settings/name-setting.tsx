@@ -21,6 +21,7 @@ export function NameSetting({
   id,
   name,
   label = "Name",
+  field = "name",
   what,
   manages,
   write,
@@ -29,6 +30,8 @@ export function NameSetting({
   id: string;
   name: string;
   label?: string;
+  /** The input's field the server names a problem at: `name`, or a person's `display_name`. */
+  field?: string;
   /** What the field is for, its description: "The organization's name". */
   what: string;
   manages: boolean;
@@ -41,7 +44,7 @@ export function NameSetting({
   // replaces the field only when the field still holds one of them, so text typed since is kept.
   const base = useRef(name);
   const sent = useRef<string | null>(null);
-  const { problems, unshown } = useProblems(write.error, [["name", id]]);
+  const { problems, unshown } = useProblems(write.error, [[field, id]]);
   // A rename from elsewhere, an Undo, or the sent name landing shows here, unless the reader has
   // typed something else since.
   useEffect(() => {
@@ -68,7 +71,7 @@ export function NameSetting({
         label={label}
         value={typed}
         description={write.isPending ? "Saving…" : what}
-        problem={problems.name}
+        problem={problems[field]}
         aria-busy={write.isPending || undefined}
         onChange={(event) => {
           setTyped(event.target.value);

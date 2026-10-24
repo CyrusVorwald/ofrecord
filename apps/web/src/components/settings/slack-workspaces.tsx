@@ -2,7 +2,7 @@ import { operations } from "@ofrecord/schemas/operations";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -20,7 +20,7 @@ const ADD_TO_SLACK = "/chat/slack/install";
 /**
  * Slack in the organization's settings (docs/client-architecture.md, Settings; ADR 0014): Add to
  * Slack, as Ramp and Brex add theirs, then the workspace by the name Slack gave it, with Remove,
- * confirmed in place by the operation's own sentence. Only to a reader who may add one, and only
+ * asked first in a `ConfirmDialog` by the operation's own sentence. Only to a reader who may add one, and only
  * where the deployment draws cards in Slack. A removal shows once the server answers.
  */
 /** What Add to Slack's return said, by the address it came back to (SA-12). */
@@ -81,28 +81,33 @@ function WorkspaceRow({ workspace }: { workspace: Workspace }) {
             Added on {formatDate(workspace.created_at)}.
           </span>
         </div>
-        {!removing && (
-          <Button variant="outline" touch onClick={() => setRemoving(true)}>
-            Remove
-          </Button>
-        )}
-      </div>
-      {removing && (
-        <InlineConfirm
+        <ConfirmDialog
+          open={removing}
+          trigger={
+            <Button variant="outline" touch>
+              Remove
+            </Button>
+          }
+          onOpen={() => setRemoving(true)}
+          title={`Remove ${workspace.name}?`}
           text={operations["remove-chat-workspace"].confirmation ?? ""}
           action="Remove from Slack"
           pending={remove.isPending}
           error={remove.error}
           describedBy={offline}
           onConfirm={() => {
-            if (offline === undefined) remove.mutate({ chat_workspace_id: workspace.id });
+            if (offline === undefined)
+              remove.mutate(
+                { chat_workspace_id: workspace.id },
+                { onSuccess: () => setRemoving(false) },
+              );
           }}
           onCancel={() => {
             remove.reset();
             setRemoving(false);
           }}
         />
-      )}
+      </div>
     </li>
   );
 }

@@ -17,10 +17,6 @@ const INLINE_CONFIRM: readonly string[] = [
   "components/case/your-draft.tsx",
   "components/objects/attribute-list.tsx",
   "components/records/record-people.tsx",
-  "components/settings/apps.tsx",
-  "components/settings/members.tsx",
-  "components/settings/slack-workspaces.tsx",
-  "components/settings/webhooks.tsx",
   "components/version-editor.tsx",
 ];
 
@@ -34,12 +30,9 @@ const HAND_SET_EXPANDED: Readonly<Record<string, number>> = {
   "components/case/comment-feed.tsx": 2,
   "components/case/decision-context.tsx": 1,
   "components/records/value-history.tsx": 1,
-  "components/settings/apps.tsx": 1,
   "components/settings/audit-log.tsx": 1,
-  "components/settings/definition-section.tsx": 1,
-  "components/settings/members.tsx": 1,
   "components/settings/roles.tsx": 1,
-  "components/settings/webhooks.tsx": 2,
+  "components/settings/webhooks.tsx": 1,
   "components/version-editor.tsx": 1,
 };
 

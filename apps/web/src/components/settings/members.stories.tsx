@@ -146,11 +146,19 @@ const lineOf = (memberId: string) => rowOf(memberId).firstElementChild as HTMLEl
 const body = within(document.body);
 type Play = NonNullable<Story["play"]>;
 type Context = Parameters<Play>[0];
-/** Opens the invite form from the header. */
+/** Opens the invite dialog from the header (review S8: a layer over the page). */
 const openInvite = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">) => {
   await userEvent.click(canvas.getByRole("button", { name: "Invite", expanded: false }));
-  return within(canvas.getByRole("form", { name: "Invite people" }));
+  return settled(await body.findByRole("form", { name: "Invite people" }));
 };
+/** A layer once its opening has settled, so what it shows is visible. */
+const settled = async (layer: HTMLElement) => {
+  await waitFor(() => expect(layer).toBeVisible());
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  return within(layer);
+};
+/** The question a row's act asks first, over the page. */
+const question = async () => settled(await body.findByRole("alertdialog"));
 /** Opens a member's "..." menu and chooses `item`. */
 const choose = async (userEvent: Context["userEvent"], name: string, item: string | RegExp) => {
   // A menu still closing covers the page for a moment.
@@ -294,7 +302,7 @@ export const InviteProblems: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     const form = await openInvite({ canvas, userEvent });
-    await expect(form.getByRole("textbox", { name: "Emails" })).toHaveFocus();
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Emails" })).toHaveFocus());
     await expect(
       within(form.getByRole("combobox", { name: "Where" }))
         .getAllByRole("option")
@@ -305,7 +313,7 @@ export const InviteProblems: Story = {
     await userEvent.click(form.getByRole("button", { name: "Invite" }));
     const email = form.getByRole("textbox", { name: "Emails" });
     await waitFor(() => expect(email).toHaveAttribute("aria-invalid", "true"));
-    await expect(email).toHaveFocus();
+    await waitFor(() => expect(email).toHaveFocus());
     await expect(email).toHaveAccessibleDescription("Sentinel enter an email address.");
     await expect(form.getByRole("combobox", { name: "Where" })).toHaveAccessibleDescription(
       "Sentinel Approver is not granted in Purchasing.",
@@ -400,7 +408,7 @@ export const Invited: Story = {
     await userEvent.click(form.getByRole("button", { name: "Invite" }));
     await waitFor(() => expect(lineOf(sam.id)).toHaveFocus(), { timeout: 4000 });
     await expect(invited[0]).not.toHaveProperty("display_name");
-    await expect(canvas.queryByRole("form", { name: "Invite people" })).toBeNull();
+    await waitFor(() => expect(body.queryByRole("form", { name: "Invite people" })).toBeNull());
   },
 };
 
@@ -437,17 +445,21 @@ export const InviteSeveral: Story = {
   },
 };
 
-/** Escape closes the invite form, and focus returns to Invite. */
+/** Escape closes the invite dialog, keeping what was typed, and focus returns to Invite. */
 export const InviteEscape: Story = {
   play: async ({ canvas, userEvent }) => {
-    await openInvite({ canvas, userEvent });
+    const form = await openInvite({ canvas, userEvent });
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Emails" })).toHaveFocus());
+    await userEvent.type(form.getByRole("textbox", { name: "Emails" }), "kept@example.com");
     await userEvent.keyboard("{Escape}");
-    await expect(canvas.queryByRole("form", { name: "Invite people" })).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Invite" })).toHaveFocus();
+    await waitFor(() => expect(body.queryByRole("form", { name: "Invite people" })).toBeNull());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Invite" })).toHaveFocus());
+    const again = await openInvite({ canvas, userEvent });
+    await expect(again.getByRole("textbox", { name: "Emails" })).toHaveValue("kept@example.com");
   },
 };
 
-/** The grant form, from the row's menu, names each problem at its field; Cancel returns to the row. */
+/** The grant dialog, from the row's menu, names each problem at its field; Cancel returns to the row. */
 export const GrantProblems: Story = {
   beforeEach: api([
     [
@@ -463,30 +475,33 @@ export const GrantProblems: Story = {
   ]),
   play: async ({ userEvent }) => {
     await choose(userEvent, "Rowan Reviewer", "Grant a role");
-    const rowan = within(rowOf(id(2)));
-    const role = rowan.getByRole("combobox", { name: "Role" });
+    const dialog = within(
+      await body.findByRole("form", { name: "Grant a role to Rowan Reviewer" }),
+    );
+    const role = dialog.getByRole("combobox", { name: "Role" });
     await waitFor(() => expect(role).toHaveFocus());
-    await userEvent.click(rowan.getByRole("button", { name: "Grant" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Grant" }));
     await waitFor(() => expect(role).toHaveAccessibleDescription("Sentinel choose a role."));
-    await userEvent.click(rowan.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(lineOf(id(2))).toHaveFocus());
   },
 };
 
-/** Remove confirms in place with the registry's sentence, Cancel has focus, and Escape returns to the row. */
+/** Remove asks first in a dialog with the registry's sentence, Cancel has focus, and Escape returns to the row. */
 export const ConfirmRemove: Story = {
   play: async ({ canvasElement, userEvent }) => {
     await choose(userEvent, "Rowan Reviewer", "Remove");
-    const rowan = within(rowOf(id(2)));
+    const asked = await question();
     await expect(
-      rowan.getByText(
+      asked.getByText(
         "Remove this member. Their roles are revoked and they can no longer sign in.",
       ),
     ).toBeVisible();
-    await waitFor(() => expect(rowan.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await waitFor(() => expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus());
     await expect(rows(canvasElement)).toHaveLength(4);
     await userEvent.keyboard("{Escape}");
-    await expect(rowan.queryByRole("button", { name: "Cancel" })).toBeNull();
+    await waitFor(() => expect(body.queryByRole("alertdialog")).toBeNull());
+    await waitFor(() => expect(lineOf(id(2))).toHaveFocus());
   },
 };
 
@@ -507,7 +522,7 @@ export const Removed: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await choose(userEvent, "Rowan Reviewer", "Remove");
-    await userEvent.click(canvas.getByRole("button", { name: "Remove member" }));
+    await userEvent.click((await question()).getByRole("button", { name: "Remove member" }));
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Removed 2" })).toBeVisible());
   },
 };
@@ -536,12 +551,10 @@ export const RevokedWithUndo: Story = {
   ),
   play: async ({ userEvent }) => {
     await choose(userEvent, "Rowan Reviewer", "Revoke Approver in Purchasing");
-    const rowan = within(rowOf(id(2)));
-    // The revoke opens under the row with an optional reason, which takes focus.
-    await waitFor(() =>
-      expect(rowan.getByRole("textbox", { name: "Reason (optional)" })).toHaveFocus(),
-    );
-    await userEvent.type(rowan.getByRole("textbox", { name: "Reason (optional)" }), "Moved{Enter}");
+    // The revoke asks first over the page, with an optional reason, Cancel taking focus.
+    const asked = await question();
+    await waitFor(() => expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await userEvent.type(asked.getByRole("textbox", { name: "Reason (optional)" }), "Moved{Enter}");
     await expect(
       await body.findByText("Revoked Approver in Purchasing from Rowan Reviewer"),
     ).toBeVisible();
@@ -581,18 +594,16 @@ export const OwnAdministration: Story = {
   ]),
   play: async ({ userEvent }) => {
     await choose(userEvent, "Ada Approver", "Revoke Admin across the organization");
-    const row = within(rowOf(ada.id));
+    const asked = await question();
     await expect(
-      row.getByText("Revoke this role. You cannot grant it back yourself once it is gone."),
+      asked.getByText("Revoke this role. You cannot grant it back yourself once it is gone."),
     ).toBeVisible();
-    await waitFor(() => expect(row.getByRole("button", { name: "Cancel" })).toHaveFocus());
-    await userEvent.click(
-      row.getByRole("button", { name: "Revoke Admin across the organization" }),
-    );
-    await expect(await row.findByRole("alert")).toHaveTextContent(
+    await waitFor(() => expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await userEvent.click(asked.getByRole("button", { name: "Revoke" }));
+    await expect(await asked.findByRole("alert")).toHaveTextContent(
       "Sentinel this would leave no active member who can manage members.",
     );
-    await expect(row.queryByText(/Reference/)).toBeNull();
+    await expect(asked.queryByText(/Reference/)).toBeNull();
   },
 };
 
@@ -607,7 +618,7 @@ export const Invitation: Story = {
       },
     ],
   ]),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     await choose(userEvent, "Pat Planner", "Resend invitation");
     await expect(await body.findByText("Invitation sent again to pat@example.com")).toBeVisible();
     await expect(invited).toEqual([
@@ -618,15 +629,17 @@ export const Invitation: Story = {
       },
     ]);
     await choose(userEvent, "Pat Planner", "Cancel invitation");
-    await expect(canvas.getByRole("button", { name: "Cancel invitation" })).toBeVisible();
+    await expect(
+      (await question()).getByRole("button", { name: "Cancel invitation" }),
+    ).toBeVisible();
   },
 };
 
 /** A removed member is invited again from their row: the form opens with their address and name. */
 export const InviteAgain: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     await choose(userEvent, "Quinn Former", "Invite again");
-    const form = within(canvas.getByRole("form", { name: "Invite people" }));
+    const form = within(await body.findByRole("form", { name: "Invite people" }));
     await expect(form.getByRole("textbox", { name: "Emails" })).toHaveValue("quinn@example.com");
     await expect(form.getByRole("textbox", { name: "Name (optional)" })).toHaveValue(
       "Quinn Former",
@@ -710,7 +723,7 @@ export const Keys: Story = {
       </>
     ),
   ],
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     lineOf(id(2)).focus();
     await userEvent.keyboard("?");
     const help = within(await body.findByRole("dialog", { name: "Keyboard shortcuts" }));
@@ -724,7 +737,8 @@ export const Keys: Story = {
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     lineOf(id(2)).focus();
     await userEvent.keyboard("c");
-    await expect(await canvas.findByRole("form", { name: "Invite people" })).toBeVisible();
+    const opened = await body.findByRole("form", { name: "Invite people" });
+    await waitFor(() => expect(opened).toBeVisible());
   },
 };
 
@@ -748,11 +762,11 @@ export const OwnProjectAdministration: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByText("Last seen")).toBeNull();
     await choose(userEvent, "Ada Approver", "Revoke Project admin in Purchasing");
-    const row = within(rowOf(ada.id));
+    const asked = await question();
     await expect(
-      row.getByText("Revoke this role. You cannot grant it back yourself once it is gone."),
+      asked.getByText("Revoke this role. You cannot grant it back yourself once it is gone."),
     ).toBeVisible();
-    await userEvent.click(row.getByRole("button", { name: "Revoke Project admin in Purchasing" }));
+    await userEvent.click(asked.getByRole("button", { name: "Revoke" }));
     await expect(
       await body.findByText(
         "Revoked Project admin in Purchasing from you. Someone who manages members can grant it again.",
@@ -815,7 +829,7 @@ export const OutsideParticipants: Story = {
     await expect(group.getByText("Disabled")).toBeVisible();
     await userEvent.click(group.getByRole("button", { name: "Actions for Nora Vance" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Disable" }));
-    const confirm = within(canvas.getByRole("group", { name: "Disable" }));
+    const confirm = await question();
     await expect(confirm.getByText("Sentinel disable confirmation for Nora Vance.")).toBeVisible();
     await userEvent.click(confirm.getByRole("button", { name: "Disable" }));
     await expect(

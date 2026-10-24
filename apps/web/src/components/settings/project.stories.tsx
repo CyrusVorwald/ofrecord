@@ -453,12 +453,12 @@ export const NewProcess: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New process" }));
     const form = within(within(document.body).getByRole("form", { name: "New process" }));
-    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Travel request");
     await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-request");
     await expect(form.getByRole("combobox", { name: "Object" })).toHaveValue(OBJECT_ID);
     await userEvent.keyboard("{Escape}");
-    await expect(canvas.getByRole("button", { name: "New process" })).toHaveFocus();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "New process" })).toHaveFocus());
   },
 };
 
@@ -553,7 +553,7 @@ export const NewPolicy: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New policy" }));
     const form = within(within(document.body).getByRole("form", { name: "New policy" }));
-    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Travel policy");
     await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-policy");
     await userEvent.type(form.getByRole("textbox", { name: "Citation" }), "Policy 7");
@@ -574,12 +574,12 @@ export const NewObject: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New object" }));
     const form = within(within(document.body).getByRole("form", { name: "New object" }));
-    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Vendor site");
     await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("vendor-site");
     await userEvent.type(form.getByRole("textbox", { name: "Plural name" }), "Vendor sites");
     await userEvent.keyboard("{Escape}");
-    await expect(canvas.getByRole("button", { name: "New object" })).toHaveFocus();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "New object" })).toHaveFocus());
   },
 };
 
@@ -600,7 +600,7 @@ export const NewForm: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New form" }));
     const form = within(within(document.body).getByRole("form", { name: "New form" }));
-    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Travel request");
     const slug = form.getByRole("textbox", { name: "Slug" });
     await expect(slug).toHaveValue("travel-request");
