@@ -3570,6 +3570,10 @@
           "name": {
             "type": "string"
           },
+          "needs_update": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "platform": {
             "enum": [
               "teams",
@@ -3589,7 +3593,8 @@
           "tenant_id",
           "name",
           "created_at",
-          "added_by"
+          "added_by",
+          "needs_update"
         ],
         "type": "object"
       },

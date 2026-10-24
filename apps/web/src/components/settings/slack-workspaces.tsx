@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Section } from "@/components/section";
+import { textLink } from "@/components/tab-link";
 import type { Output } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
@@ -81,6 +82,15 @@ function WorkspaceRow({ workspace }: { workspace: Workspace }) {
             Added {workspace.added_by ? `by ${workspace.added_by} ` : ""}on{" "}
             {formatDate(workspace.created_at)}.
           </span>
+          {workspace.needs_update && (
+            <span>
+              Update permissions to preview case links in Slack.{" "}
+              {/* The same full-page trip as Add: the workspace is updated, its members stay connected. */}
+              <a href={ADD_TO_SLACK} className={textLink}>
+                Update permissions
+              </a>
+            </span>
+          )}
         </div>
         <ConfirmDialog
           open={removing}
