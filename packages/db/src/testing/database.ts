@@ -48,7 +48,8 @@ afterEach(() => {
 const template = inject("templateUrl");
 if (template) {
   const url = new URL(template);
-  const name = `${url.pathname.slice(1)}_${randomBytes(4).toString("hex")}`;
+  // The run's id, then a file's own: global setup drops this run's clones a cut-off file left.
+  const name = `${url.pathname.slice(1)}_${inject("testRun")}${randomBytes(2).toString("hex")}`;
   // The cluster's administrator makes the clone and closes it, on the maintenance database.
   const maintenance = new URL(inject("adminUrl"));
   maintenance.pathname = "/postgres";

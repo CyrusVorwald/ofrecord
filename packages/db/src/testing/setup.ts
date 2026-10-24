@@ -1,4 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import type { TestProject } from "vitest/node";
@@ -6,18 +8,37 @@ import { migrate } from "../migrate.ts";
 
 /**
  * Vitest global setup. `DATABASE_URL` must point at a disposable cluster: the owner role persists
- * with a fixed password. Creates a non-superuser owner role and a throwaway database it owns, runs the
- * migrator as that owner, and hands the tests its URL as the template each test file clones
- * (`database.ts`), with the database's clock to start the tests' clock at. A superuser owner would
+ * with a fixed password. Creates a non-superuser owner role and the database it owns that the
+ * migrator brings up to date, named by a hash of the migrations and the migrator, so a run reuses
+ * the template any earlier run made from the same ones and migrates only when they change, as
+ * pgtestdb does (service T3-9). It hands the tests that template's URL, which each test file clones
+ * (`database.ts`), the run's own id, which names this run's clones, and the database's clock to
+ * start the tests' clock at. A superuser owner would
  * hide the two ways this design fails closed in production: FORCE ROW LEVEL SECURITY binds the
  * owner, and a definer-rights function owned by a plain role sees nothing. Roles are cluster-wide
  * and are never dropped. A reaper drops the clones finished files closed to connections
  * (`database.ts`) as the run goes, any run's, together, since each drop waits on a checkpoint of the
- * whole cluster; teardown stops it and drops the template and every clone of this run left, a
- * cut-off file's too.
+ * whole cluster; teardown stops it and drops every clone of this run left, a cut-off file's too,
+ * and keeps the template for the next run.
  */
 const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
+
+/** The migrations and the migrator that made a template: a change to either makes a new one. */
+function templateName(): string {
+  const migrations = resolve(import.meta.dirname, "../../migrations");
+  const hash = createHash("sha256");
+  const files = readdirSync(migrations, { recursive: true })
+    .map(String)
+    .filter((f) => f.endsWith(".sql") || f.endsWith(".json"))
+    .sort();
+  for (const file of files) hash.update(file).update(readFileSync(join(migrations, file)));
+  hash.update(readFileSync(resolve(import.meta.dirname, "../migrate.ts")));
+  return `ofrecord_test_${hash.digest("hex").slice(0, 8)}`;
+}
+
+/** What a template's comment says once its migrations ran to the end. */
+const MIGRATED = "migrated";
 
 export async function setup(project: TestProject): Promise<() => Promise<void>> {
   const adminUrl = process.env.DATABASE_URL;
@@ -25,7 +46,9 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     if (process.env.CI) throw new Error("DATABASE_URL is required in CI");
     return async () => {};
   }
-  const databaseName = `ofrecord_test_${randomBytes(4).toString("hex")}`;
+  const databaseName = templateName();
+  /** This run's id, the first half of each of its clones' suffix (`database.ts`). */
+  const run = randomBytes(2).toString("hex");
   let databaseNow = "";
   const admin = new Client({ connectionString: adminUrl });
   await admin.connect();
@@ -49,22 +72,31 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     // The owner gives the records functions to the records role, so it may become it, but never
     // holds its policies itself (migration 0114).
     await admin.query(`GRANT ofrecord_records TO ${OWNER_ROLE} WITH INHERIT FALSE, SET TRUE`);
-    await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
     const { rows } = await admin.query<{ now: Date }>("SELECT now()");
     databaseNow = (rows[0] as { now: Date }).now.toISOString();
+    // Runs that share the template take turns making it; one that finds it migrated uses it.
+    await admin.query("SELECT pg_advisory_lock(hashtext($1))", [databaseName]);
+    const found = await admin.query<{ note: string | null }>(
+      "SELECT shobj_description(oid, 'pg_database') AS note FROM pg_database WHERE datname = $1",
+      [databaseName],
+    );
+    if (found.rows[0]?.note !== MIGRATED) {
+      // A template a run left half made is made again.
+      await admin.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+      await admin.query(`CREATE DATABASE ${databaseName} OWNER ${OWNER_ROLE}`);
+      await migrate(ownerUrlOf(adminUrl, databaseName).href);
+      await admin.query(`COMMENT ON DATABASE ${databaseName} IS '${MIGRATED}'`);
+    }
   } finally {
     await admin.end();
   }
-  const ownerUrl = new URL(adminUrl);
-  ownerUrl.username = OWNER_ROLE;
-  ownerUrl.password = OWNER_PASSWORD;
-  ownerUrl.pathname = `/${databaseName}`;
-  /** This run's clones, each its template's name and an underscore, then 8 hex characters. */
+  const ownerUrl = ownerUrlOf(adminUrl, databaseName);
+  /** This run's clones: the template's name, an underscore, the run's id, then 4 hex characters. */
   const clones = () =>
     asAdmin(adminUrl, (client) =>
       client.query<{ datname: string }>(
-        "SELECT datname FROM pg_database WHERE starts_with(datname, $1 || '_')",
-        [databaseName],
+        "SELECT datname FROM pg_database WHERE starts_with(datname, $1 || '_' || $2)",
+        [databaseName, run],
       ),
     ).then((r) => r.rows.map((row) => row.datname));
   /**
@@ -82,18 +114,22 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   const reaper = reap(adminUrl, closedClones);
   const teardown = async () => {
     await reaper.stop();
-    await dropAll(adminUrl, [databaseName, ...(await clones())]);
+    await dropAll(adminUrl, await clones());
   };
-  try {
-    await migrate(ownerUrl.href);
-  } catch (error) {
-    await teardown();
-    throw error;
-  }
   project.provide("templateUrl", ownerUrl.href);
+  project.provide("testRun", run);
   project.provide("adminUrl", adminUrl);
   project.provide("databaseNow", databaseNow);
   return teardown;
+}
+
+/** The URL of `database` as its owner, who runs the migrator. */
+function ownerUrlOf(adminUrl: string, database: string): URL {
+  const url = new URL(adminUrl);
+  url.username = OWNER_ROLE;
+  url.password = OWNER_PASSWORD;
+  url.pathname = `/${database}`;
+  return url;
 }
 
 /** Runs `fn` on a connection of its own as the cluster's administrator. */
