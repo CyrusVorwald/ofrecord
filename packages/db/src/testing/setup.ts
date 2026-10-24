@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import type { TestProject } from "vitest/node";
 import { migrate } from "../migrate.ts";
+import { createReaper } from "./reaper.ts";
 
 /**
  * Vitest global setup. `DATABASE_URL` must point at a disposable cluster: the owner role persists
@@ -91,33 +91,11 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     await admin.end();
   }
   const ownerUrl = ownerUrlOf(adminUrl, databaseName);
-  /**
-   * This run's clones: the template's name, an underscore, the run's 8 hex characters, then 8 of
-   * its file's own, so two runs on one template, or two files of one run, do not share a name.
-   */
-  const clones = () =>
-    asAdmin(adminUrl, (client) =>
-      client.query<{ datname: string }>(
-        "SELECT datname FROM pg_database WHERE starts_with(datname, $1 || '_' || $2)",
-        [databaseName, run],
-      ),
-    ).then((r) => r.rows.map((row) => row.datname));
-  /**
-   * Every closed clone, this run's or any other's: a file closes its clone only once done with it,
-   * and nothing opens a closed one again, so a run killed before its teardown leaves nothing it
-   * closed behind. Only a test clone's name, `ofrecord_test_<8 hex>_<16 hex>`, matches; a template,
-   * an open clone, and every other database stay.
-   */
-  const closedClones = () =>
-    asAdmin(adminUrl, (client) =>
-      client.query<{ datname: string }>(
-        "SELECT datname FROM pg_database WHERE datname ~ '^ofrecord_test_[0-9a-f]{8}_[0-9a-f]{16}$' AND NOT datallowconn",
-      ),
-    ).then((r) => r.rows.map((row) => row.datname));
-  const reaper = reap(adminUrl, closedClones);
+  const reaper = createReaper(adminUrl, databaseName, run);
+  const reaping = reaper.start();
   const teardown = async () => {
-    await reaper.stop();
-    await dropAll(adminUrl, await clones());
+    await reaping.stop();
+    await reaper.dropRun();
   };
   project.provide("templateUrl", ownerUrl.href);
   project.provide("testRun", run);
@@ -133,46 +111,4 @@ function ownerUrlOf(adminUrl: string, database: string): URL {
   url.password = OWNER_PASSWORD;
   url.pathname = `/${database}`;
   return url;
-}
-
-/** Runs `fn` on a connection of its own as the cluster's administrator. */
-async function asAdmin<T>(adminUrl: string, fn: (client: Client) => Promise<T>): Promise<T> {
-  const client = new Client({ connectionString: adminUrl });
-  await client.connect();
-  try {
-    return await fn(client);
-  } finally {
-    await client.end();
-  }
-}
-
-/**
- * Drops `names` at once, each on its own connection. Each drop waits on a checkpoint of the whole
- * cluster, eight seconds and more under load, and drops that wait together share one: four took
- * 16 s at once and 42 s one after another.
- */
-const dropAll = (adminUrl: string, names: string[]) =>
-  Promise.allSettled(
-    names.map((name) =>
-      asAdmin(adminUrl, (client) => client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)),
-    ),
-  ).then((results) => {
-    for (const r of results) if (r.status === "rejected") console.warn("could not drop", r.reason);
-  });
-
-/** Drops every database `closed` lists, polling each second until stopped. */
-function reap(adminUrl: string, closed: () => Promise<string[]>): { stop(): Promise<void> } {
-  let stopped = false;
-  const done = (async () => {
-    while (!stopped) {
-      await dropAll(adminUrl, await closed());
-      await sleep(1000);
-    }
-  })().catch((error: unknown) => console.warn("the test database reaper stopped", error));
-  return {
-    async stop() {
-      stopped = true;
-      await done;
-    },
-  };
 }
