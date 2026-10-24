@@ -12,13 +12,12 @@ import {
   sliceOf,
 } from "@ofrecord/schemas/insights";
 import { allOf, builtInFields, type QueryField, type QueryFilter } from "@ofrecord/schemas/query";
-import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import { type CasesSearch, caseQuery, type ListDisplay, listInput } from "./case-list";
 import type { Reading } from "./display";
-import { processOptions } from "./intake";
 import { keys } from "./keys";
-import { processList } from "./tables";
+import { useProcessDefinitions } from "./query-fields";
 
 // Insights on a list (docs/client-architecture.md, Insights; wave 6): the list's own filter is the
 // data set, as Linear's Insights reads the view it opens on, and the reading is the measure, slice,
@@ -125,14 +124,9 @@ export function useInsight(input: InsightInput, enabled = true) {
  * Read while `enabled`, as the Filter menu reads the requirements.
  */
 export function useStageChoices(projectId: string, enabled: boolean): Choice[] {
-  const processes = useQuery({ ...processList(projectId), enabled }).data?.items ?? [];
-  const versions = useQueries({
-    queries: processes.map((p) => ({ ...processOptions(projectId, p.id), enabled })),
-  });
   const named = new Map<string, string>();
-  for (const v of versions)
-    for (const st of v.data?.current_version?.definition.stages ?? [])
-      if (!named.has(st.id)) named.set(st.id, st.name);
+  for (const d of useProcessDefinitions(projectId, enabled).definitions)
+    for (const st of d.stages ?? []) if (!named.has(st.id)) named.set(st.id, st.name);
   return [...named].map(([key, name]) => ({ key, name }));
 }
 

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, type Mock, waitFor, within } from "storybook/test";
 import { ConfirmDefault } from "@/components/views/confirm-default";
+import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
 import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
@@ -367,23 +368,32 @@ export const Kept: Story = {
 
 const input = { project_id: "p", measure: "time_to_decide" } as const;
 
+/** The pane on a reading, its other parts at rest. */
+const paneOn = (
+  reading: Reading,
+  read: ReturnType<NonNullable<Parameters<typeof InsightsPane>[0]["input"]>>,
+  args: { onReading: (reading: Reading) => void; onClose?: () => void },
+  menu: Parameters<typeof InsightsPane>[0]["menu"] = [],
+) => (
+  <InsightsPane
+    projectSlug="purchasing"
+    reading={reading}
+    onReading={args.onReading}
+    input={() => read}
+    attributes={[]}
+    menu={menu}
+    run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
+    onOpenCase={fn()}
+    onOpenList={fn()}
+    onClose={args.onClose ?? fn()}
+  />
+);
+
 /** The pane: three choices, the display, the reading, its table, and one coverage line. */
 export const Pane: Story = {
   parameters: { queries: [[keys.insight("p", input), durations]] },
-  render: (args) => (
-    <InsightsPane
-      projectSlug="purchasing"
-      reading={{ measure: "time_to_decide" }}
-      onReading={args.onReading}
-      input={() => input}
-      attributes={[]}
-      menu={[{ label: "Keep this run", run: fn() }]}
-      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
-      onOpenCase={fn()}
-      onOpenList={fn()}
-      onClose={args.onClose}
-    />
-  ),
+  render: (args) =>
+    paneOn({ measure: "time_to_decide" }, input, args, [{ label: "Keep this run", run: fn() }]),
   play: async ({ canvas, args, userEvent }) => {
     await expect(canvas.getByLabelText("Measure")).toHaveValue("time_to_decide");
     await expect(canvas.getByText("Counted over 39 decisions you can read now.")).toBeVisible();
@@ -418,20 +428,12 @@ export const Later: Story = {
       ],
     ],
   },
-  render: (args) => (
-    <InsightsPane
-      projectSlug="purchasing"
-      reading={{ measure: "sampled_disagreed" }}
-      onReading={args.onReading}
-      input={() => ({ project_id: "p", measure: "sampled_disagreed" })}
-      attributes={[]}
-      menu={[]}
-      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
-      onOpenCase={fn()}
-      onOpenList={fn()}
-      onClose={fn()}
-    />
-  ),
+  render: (args) =>
+    paneOn(
+      { measure: "sampled_disagreed" },
+      { project_id: "p", measure: "sampled_disagreed" },
+      args,
+    ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/sampling comes with agents/)).toBeVisible();
   },
@@ -479,20 +481,7 @@ export const TimeInStage: Story = {
       ],
     ],
   },
-  render: (args) => (
-    <InsightsPane
-      projectSlug="purchasing"
-      reading={{ measure: "time_in_stage", stages: ["review"] }}
-      onReading={args.onReading}
-      input={() => staged}
-      attributes={[]}
-      menu={[]}
-      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
-      onOpenCase={fn()}
-      onOpenList={fn()}
-      onClose={fn()}
-    />
-  ),
+  render: (args) => paneOn({ measure: "time_in_stage", stages: ["review"] }, staged, args),
   play: async ({ canvas, args, userEvent }) => {
     await expect(canvas.getByLabelText("Measure")).toHaveValue("time_in_stage");
     const stages = await canvas.findByRole("button", { name: "Stages Sentinel review" });
@@ -513,20 +502,12 @@ export const TimeInStage: Story = {
 /** Time in stage with none chosen reads nothing and says what to do, as Linear's does. */
 export const TimeInNoStage: Story = {
   parameters: { queries: [...processQueries] },
-  render: (args) => (
-    <InsightsPane
-      projectSlug="purchasing"
-      reading={{ measure: "time_in_stage" }}
-      onReading={args.onReading}
-      input={() => ({ project_id: PROJECT_ID, measure: "time_in_stage" })}
-      attributes={[]}
-      menu={[]}
-      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
-      onOpenCase={fn()}
-      onOpenList={fn()}
-      onClose={fn()}
-    />
-  ),
+  render: (args) =>
+    paneOn(
+      { measure: "time_in_stage" },
+      { project_id: PROJECT_ID, measure: "time_in_stage" },
+      args,
+    ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Choose at least one stage.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Stages None chosen" })).toBeVisible();

@@ -128,6 +128,22 @@ function useFields(subject: QuerySubject, attributes: Attribute[]) {
 }
 
 /**
+ * The Project's processes and the definitions of their current versions, read while `enabled`:
+ * where a list names their requirements, and Insights their stages.
+ */
+export function useProcessDefinitions(projectId: string, enabled: boolean) {
+  const processes = useQuery({ ...processList(projectId), enabled }).data?.items ?? [];
+  const versions = useQueries({
+    queries: processes.map((p) => ({ ...processOptions(projectId, p.id), enabled })),
+  });
+  const definitions = versions.flatMap((v) => {
+    const definition = v.data?.current_version?.definition;
+    return definition ? [definition] : [];
+  });
+  return { processes, definitions };
+}
+
+/**
  * The fields the Decisions and Requirements lists filter by (wave 7, CL-6), each a built-in field of
  * the subject with its values where they are a closed set: the requirements of the Project's
  * processes by name, a status, a timeliness, how evidence was opened, and the processes; a person
@@ -138,14 +154,10 @@ export function useSubjectFields(
   subject: "requirements" | "decisions",
   enabled: boolean,
 ): ListField[] {
-  const processes = useQuery({ ...processList(projectId), enabled }).data?.items ?? [];
-  const versions = useQueries({
-    queries: processes.map((p) => ({ ...processOptions(projectId, p.id), enabled })),
-  });
+  const { processes, definitions } = useProcessDefinitions(projectId, enabled);
   const requirements = new Map<string, string>();
-  for (const v of versions)
-    for (const r of v.data?.current_version?.definition.requirements ?? [])
-      if (!requirements.has(r.id)) requirements.set(r.id, r.name);
+  for (const d of definitions)
+    for (const r of d.requirements) if (!requirements.has(r.id)) requirements.set(r.id, r.name);
   const field = (key: string, options?: { id: string; label: string }[]): ListField => ({
     ...(builtInField(subject, key) as QueryField),
     ...(options ? { options } : {}),
