@@ -99,7 +99,7 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
     sessionFunction = new RegExp(`\\b(${names.rows.map((r) => r.proname).join("|")})\\(`);
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   const cases = tableNames.flatMap((table) =>
@@ -183,7 +183,7 @@ describe.skipIf(!databaseUrl())("the current references to a record", () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   it("are sought in the reference index", async () => {

@@ -15,7 +15,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   /** A new Organization-level row of A, created by its Admin; fails when the insert does. */

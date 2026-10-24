@@ -10,7 +10,7 @@ describe.skipIf(!databaseUrl())("listen", () => {
     await client.connect();
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   it("delivers notifications, survives its connection being ended, and stops on close", async () => {
