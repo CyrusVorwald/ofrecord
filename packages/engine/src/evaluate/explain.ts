@@ -480,7 +480,7 @@ function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string):
 
 /**
  * Why the reader may act on a Requirement they are asked to act on or may decide (docs/product-
- * principles.md, 8): "You took this requirement.", "This requirement was reassigned to you.",
+ * principles.md, 8): "You assigned yourself this requirement.", "This requirement was reassigned to you.",
  * "This requirement was escalated to you on 3 May 2026.", "You are asked because separation of
  * duties leaves no one else to decide this.", "You are named on this requirement.", or
  * "You hold the Approver role in Purchasing."; to a delegate who may act only for `onBehalfOf` (2),
@@ -499,7 +499,7 @@ export function whyYouMayAct(
   if (d) return delegationSentence({ ...d, kinds: [a.spec.kind] }, state.names.actors, now, reader);
   if (a.reassignment?.actorIds?.includes(reader)) {
     return a.reassignment.byClaim
-      ? "You took this requirement."
+      ? "You assigned yourself this requirement."
       : "This requirement was reassigned to you.";
   }
   if (a.escalated?.actorIds.includes(reader))

@@ -348,10 +348,10 @@ describe("historySentence per command", () => {
       authority: "eligibility",
     } as const;
     expect(say({ ...claim, detail: { changes: [], reassignment: { actor_ids: ["ana"] } } })).toBe(
-      "Ana Ruiz took Legal review.",
+      "Ana Ruiz assigned themselves Legal review.",
     );
     expect(say({ ...claim, detail: { changes: [], reassignment: { actor_ids: null } } })).toBe(
-      "Ana Ruiz released Legal review.",
+      "Ana Ruiz unassigned themselves from Legal review.",
     );
     // A reassignment by a manager still names whom it asks.
     expect(

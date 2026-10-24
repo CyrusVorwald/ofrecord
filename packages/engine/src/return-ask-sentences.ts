@@ -35,7 +35,7 @@ function fieldAsk(label: string, filled: boolean): string {
 }
 
 /** Above the asks while suggestions run. */
-export const ASKS_LINE = "The requester will be asked for these. Remove any that are wrong.";
+export const ASKS_LINE = "Suggested from your reason. Add any the requester must fix.";
 /** Above the asks while no model answers. */
 export const ASKS_UNAVAILABLE = "Suggestions are not available. Pick what the requester must fix.";
 

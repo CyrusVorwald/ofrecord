@@ -198,7 +198,7 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
     const preview = await h.run<{ confirmation: string }>("claim-assignment", lee, input, {
       dryRun: true,
     });
-    expect(preview.confirmation).toBe("Taking Legal review changes only who is asked.");
+    expect(preview.confirmation).toBe("Assigning you Legal review changes only who is asked.");
     await h.run("claim-assignment", lee, input);
     // The row says who took it, and the case says so of the requirement.
     expect((await mine(lee)).map(owner)).toEqual([[lee.actor.id, false, lee.actor.id]]);
@@ -220,8 +220,8 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
       { kind: "assigned", actor_id: h.people.reviewer.id },
     ]);
     expect((await sentences(c.id)).slice(-2)).toEqual([
-      "Lee Legal took Legal review through the API.",
-      "Lee Legal released Legal review through the API.",
+      "Lee Legal assigned themselves Legal review through the API.",
+      "Lee Legal unassigned themselves from Legal review through the API.",
     ]);
   });
 

@@ -66,7 +66,7 @@ describe.skipIf(!hasDatabase())("checks in the dev profile", () => {
       candidates: { text: string; suggested: boolean }[];
       line: string;
     };
-    expect(body.line).toBe("The requester will be asked for these. Remove any that are wrong.");
+    expect(body.line).toBe("Suggested from your reason. Add any the requester must fix.");
     const suggested = body.candidates.filter((c) => c.suggested).map((c) => c.text);
     expect(suggested).toContain("Replace the quote.");
     expect(suggested).not.toContain("Change Vendor.");

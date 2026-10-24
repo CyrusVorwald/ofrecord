@@ -213,9 +213,13 @@ const acts: Record<Exclude<HistoryCommand, "reevaluate">, Act> = {
   reopen_case: () => "reopened the case",
   reassign: (entry, names, reader) => {
     const ids = entry.detail.reassignment?.actor_ids;
-    // A claim rests on being in the pool: "Sam Lee took Budget review.", or released it (2).
-    if (entry.authority === "eligibility")
-      return `${ids ? "took" : "released"} ${requirement(names, entry.requirement_id)}`;
+    // A claim rests on being in the pool: "Sam Lee assigned themselves Budget review.", or
+    // "unassigned themselves from" it (2).
+    if (entry.authority === "eligibility") {
+      const self = reader !== undefined && reader === entry.actor_id ? "yourself" : "themselves";
+      const of = requirement(names, entry.requirement_id);
+      return ids ? `assigned ${self} ${of}` : `unassigned ${self} from ${of}`;
+    }
     const to = ids
       ? joinNames(ids.map((id) => actorName(names.actors, id, reader)))
       : "everyone asked";

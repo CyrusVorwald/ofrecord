@@ -67,6 +67,39 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     expect(responses).toHaveLength(0);
   });
 
+  it("dry-runs a Return without its reason, the same as with one, and refuses the reason only when sent", async () => {
+    const c = await h.submittedPurchase({ vendor: "Recheck" });
+    const read = () =>
+      h.run<{ case: { version: number } }>("get-case", "reviewer", {
+        project_id: projectId,
+        case_id: c.id,
+      });
+    const before = (await read()).case.version;
+    const body = {
+      project_id: projectId,
+      case_id: c.id,
+      requirement_id: "budget",
+      outcome: "Return",
+    };
+    type Preview = { dry_run: true; confirmation: string; difference: unknown };
+    const without = await h.run<Preview>("decide", "reviewer", body, { dryRun: true });
+    const withReason = await h.run<Preview>(
+      "decide",
+      "reviewer",
+      { ...body, rationale: "The quote is for the wrong desks." },
+      { dryRun: true },
+    );
+    // The reason's words change nothing a dry run reports, so the confirmation is asked for once.
+    expect(without.dry_run).toBe(true);
+    expect(without.confirmation).toBe(withReason.confirmation);
+    expect(without.difference).toEqual(withReason.difference);
+    // Sent without a reason, the decision is refused at the reason, and nothing is written.
+    await expect(h.run("decide", "reviewer", body)).rejects.toSatisfy(
+      refusedWith("rationale-required"),
+    );
+    expect((await read()).case.version).toBe(before);
+  });
+
   it("writes every Phase 1 event the command path owns, with the public history entry", async () => {
     const c = await start("100");
     await bindDocuments(c.case.id);

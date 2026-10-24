@@ -17,7 +17,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
   let h: Harness;
   let projectId: string;
   let processId: string;
-  const LINE = "The requester will be asked for these. Remove any that are wrong.";
+  const LINE = "Suggested from your reason. Add any the requester must fix.";
   const UNAVAILABLE = "Suggestions are not available. Pick what the requester must fix.";
   const candidateKeys = [
     "check:vendor-on-quote",

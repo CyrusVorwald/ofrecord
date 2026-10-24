@@ -160,10 +160,10 @@ describe("decide", () => {
     expect(refused(noPolicy, decideOn("budget", "Approve"), actors.sam)).toEqual(
       refusals.noPolicyVersion("Procurement policy", "Budget review", "decided"),
     );
+    // Sam alone may act and is asked already, so there is nothing to assign.
     expect(evaluate(noPolicy, now, actors.sam).actions).toEqual([
       { command: "add-evidence" },
       { command: "set-fact" },
-      { command: "claim-assignment", requirementId: "budget", authority: "eligibility" },
     ]);
     expect(refused(caseWith(), decideOn("documents", "Submit"), actors.ana)).toEqual(
       refusals.evidenceMissing("Quote and justification", "Submit", [
@@ -3136,7 +3136,7 @@ describe("claim", () => {
       (a) => a.command === "claim-assignment" && a.requirementId === "budget",
     );
 
-  it("claim reassigns an any pool to the caller under eligibility and the history says took", () => {
+  it("claim reassigns an any pool to the caller under eligibility and the history says they assigned themselves", () => {
     expect(claims(pooled(), actors.sam)).toEqual([
       { command: "claim-assignment", requirementId: "budget", authority: "eligibility" },
     ]);
@@ -3167,31 +3167,49 @@ describe("claim", () => {
       refusals.notClaimed("Lee Park", "Budget review"),
     );
     expect(refused(pooled(), take, actors.ana)).toEqual(
-      refusals.notEligible("Ana Ruiz", "take Budget review"),
+      refusals.notEligible("Ana Ruiz", "be assigned Budget review"),
     );
     expect(
       evaluate(taken.state, now, actors.sam, "sam").requirements.find((r) => r.id === "budget")
         ?.whyYouMayAct,
-    ).toBe("You took this requirement.");
+    ).toBe("You assigned yourself this requirement.");
   });
 
   it("a pool reassigned to someone no longer eligible may be taken again", () => {
     const stale = caseWith({
       ...pooled(),
       reassignments: [reassignment(5, "budget", ["sam"])],
-      eligibility: { ...pooled().eligibility, budget: ["lee"] },
+      eligibility: { ...pooled().eligibility, budget: ["lee", "ana"] },
       lastSequence: 5,
     });
     expect(ok(stale, take, actors.lee, at(11)).entry).toMatchObject({ authority: "eligibility" });
   });
 
+  it("offers no claim to the one person a pool holds, who is asked already (only-you)", () => {
+    const alone = caseWith({
+      ...pooled(),
+      eligibility: { ...pooled().eligibility, budget: ["sam"] },
+    });
+    expect(refused(alone, take, actors.sam)).toEqual(refusals.onlyYou("Sam Lee", "Budget review"));
+    expect(refused(alone, take, actors.sam).code).toBe("only-you");
+    expect(
+      evaluate(alone, now, actors.sam).actions.filter((a) => a.command === "claim-assignment"),
+    ).toEqual([]);
+    // With a second person in the pool, the claim is offered again.
+    const two = caseWith({
+      ...pooled(),
+      eligibility: { ...pooled().eligibility, budget: ["sam", "lee"] },
+    });
+    expect(ok(two, take, actors.sam).entry).toMatchObject({ authority: "eligibility" });
+  });
+
   it("refuses a claim by one who cannot complete assignments, on a blocked or settled requirement, or outside the pool", () => {
     const viewer: Actor = { id: "sam", kind: "member", permissions: ["project.read"] };
     expect(refused(pooled(), take, viewer)).toEqual(
-      refusals.permission("Sam Lee", "take Budget review"),
+      refusals.permission("Sam Lee", "be assigned Budget review"),
     );
     expect(refused(caseWith({ ...pooled(), decisions: [] }), take, actors.sam)).toEqual(
-      refusals.blocked("Budget review", "taken", ["Quote and justification"]),
+      refusals.blocked("Budget review", "assigned", ["Quote and justification"]),
     );
     const decided = caseWith({
       ...pooled(),
@@ -3199,7 +3217,7 @@ describe("claim", () => {
       lastSequence: 5,
     });
     expect(refused(decided, take, actors.sam)).toEqual(
-      refusals.notOpen("Budget review", "taken", statusPhrase.satisfied),
+      refusals.notOpen("Budget review", "assigned", statusPhrase.satisfied),
     );
     const unasked = caseWith({ ...pooled(), eligibility: { documents: ["ana"] } });
     expect(refused(unasked, take, actors.sam).code).toBe("not-eligible");
@@ -3276,7 +3294,7 @@ describe("claim", () => {
     expect(claims(routed.state, actors.sam)).toEqual([]);
     const decided = ok(taken.state, decideOn("budget", "Approve"), actors.sam, at(11));
     expect(refused(decided.state, release, actors.sam, at(12))).toEqual(
-      refusals.notOpen("Budget review", "released", statusPhrase.satisfied),
+      refusals.notOpen("Budget review", "unassigned", statusPhrase.satisfied),
     );
   });
 
