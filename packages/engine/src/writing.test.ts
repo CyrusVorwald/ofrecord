@@ -803,6 +803,7 @@ describe("how the engine writes", () => {
         { kind: "policy", name: "Procurement policy" },
       ]),
       refusals.formInUse("Purchase request", ["Purchase request", "Travel request"]),
+      refusals.formSkipsStep("Purchase request", "Legal review never applies."),
       refusals.policyInUse("Procurement policy", [
         { process: "Purchase request", requirements: [r, "Legal review"] },
       ]),
@@ -893,8 +894,9 @@ describe("how the engine writes", () => {
     // and for an App the process does not name, separation-of-duties and reassign-barred one
     // each for the person who submitted the case, and remind-no-one two, for waiting only on you
     // and on an Actor no reminder reaches, and form-archived one for a process naming an archived
-    // form (review B1).
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 7);
+    // form (review B1), and form-in-use one for a form version that would skip a step (authoring
+    // review S6).
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 8);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -907,6 +909,10 @@ describe("how the engine writes", () => {
       [
         "form-in-use",
         "Purchase request and Travel request use the form Purchase request. Change them first.",
+      ],
+      [
+        "form-in-use",
+        "Purchase request takes this form in, so this version is refused. Legal review never applies.",
       ],
       [
         "policy-in-use",
