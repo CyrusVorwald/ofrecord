@@ -1,7 +1,6 @@
 import { expect, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
-import { inboxRow } from "./support/work.ts";
 
 // The shell's keys, its phone tab bar, and the palette's ranking (wave 7, p2-shell: SC-5, KB-7,
 // D-8, D-9, D-11, SHE-X4).
@@ -125,13 +124,16 @@ test("on a phone the tab bar holds the Inbox and My work with their counts, and 
   expect(await axe(page)).toEqual([]);
   await bar.getByRole("link", { name: /^My work/ }).tap();
   await expect(page).toHaveURL(/\/work/);
-  // Rows selected, their bar takes the foot and the tab bar steps aside (S3).
-  const row = inboxRow(page, atApproval.caseNumber);
-  await row.click({ button: "right" });
-  await page
-    .getByRole("menu")
-    .getByRole("menuitem", { name: /^Select/ })
-    .click();
+  // Rows selected, their bar takes the foot and the tab bar steps aside (S3). The bar shows from
+  // two rows.
+  const rows = page.getByRole("region", { name: "Waiting on you" }).getByRole("link");
+  for (const n of [0, 1]) {
+    await rows.nth(n).click({ button: "right" });
+    await page
+      .getByRole("menu")
+      .getByRole("menuitem", { name: /^Select/ })
+      .click();
+  }
   await expect(page.getByRole("region", { name: "Selected rows" })).toBeVisible();
   await expect(bar).toBeHidden();
   await page.keyboard.press("Escape");

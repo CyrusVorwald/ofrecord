@@ -87,7 +87,8 @@ test("the record page's keys edit, comment, and invite, and the help lists them"
   const run = marker();
   try {
     await page.goto("/projects/purchasing/objects/party");
-    await page.getByRole("button", { name: "New party" }).click();
+    // The header's New party; an empty list offers one of its own too.
+    await page.locator("#new-record").click();
     await page.getByRole("textbox", { name: "Name" }).fill(`Keyed ${run}`);
     await page.getByRole("button", { name: "Create record" }).click();
     const heading = page.getByRole("heading", { level: 1 });
