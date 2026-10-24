@@ -48,7 +48,7 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   }
   const databaseName = templateName();
   /** This run's id, the first half of each of its clones' suffix (`database.ts`). */
-  const run = randomBytes(2).toString("hex");
+  const run = randomBytes(4).toString("hex");
   let databaseNow = "";
   const admin = new Client({ connectionString: adminUrl });
   await admin.connect();
@@ -91,7 +91,10 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     await admin.end();
   }
   const ownerUrl = ownerUrlOf(adminUrl, databaseName);
-  /** This run's clones: the template's name, an underscore, the run's id, then 4 hex characters. */
+  /**
+   * This run's clones: the template's name, an underscore, the run's 8 hex characters, then 8 of
+   * its file's own, so two runs on one template, or two files of one run, do not share a name.
+   */
   const clones = () =>
     asAdmin(adminUrl, (client) =>
       client.query<{ datname: string }>(
@@ -102,13 +105,13 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   /**
    * Every closed clone, this run's or any other's: a file closes its clone only once done with it,
    * and nothing opens a closed one again, so a run killed before its teardown leaves nothing it
-   * closed behind. Only a test clone's name, `ofrecord_test_<8 hex>_<8 hex>`, matches; a template,
+   * closed behind. Only a test clone's name, `ofrecord_test_<8 hex>_<16 hex>`, matches; a template,
    * an open clone, and every other database stay.
    */
   const closedClones = () =>
     asAdmin(adminUrl, (client) =>
       client.query<{ datname: string }>(
-        "SELECT datname FROM pg_database WHERE datname ~ '^ofrecord_test_[0-9a-f]{8}_[0-9a-f]{8}$' AND NOT datallowconn",
+        "SELECT datname FROM pg_database WHERE datname ~ '^ofrecord_test_[0-9a-f]{8}_[0-9a-f]{16}$' AND NOT datallowconn",
       ),
     ).then((r) => r.rows.map((row) => row.datname));
   const reaper = reap(adminUrl, closedClones);
