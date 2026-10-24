@@ -19,7 +19,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     reader = await memberWith(["project.read", "project.cases.read_all"]);
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   const as = (session: Session) => actingAs(client, session);
