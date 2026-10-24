@@ -13,8 +13,7 @@ import {
 
 /** The example in docs/process-definition.md; a test holds the engine's fixture equal to it. */
 /** The process's one line, in the template list and on New case. */
-const description =
-  "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.";
+const description = "A purchase with its quote, reviewed by Finance and Legal, then approved.";
 
 const purchaseRequest: ProcessDefinition = {
   schemaVersion: 2,
@@ -25,10 +24,12 @@ const purchaseRequest: ProcessDefinition = {
   requirements: [
     work({
       id: "documents",
-      name: "Quote and justification",
+      name: "Quote",
       kind: "submission",
       assignment: { role: "Requester" },
-      requires: { documents: [{ type: "quote" }, { type: "justification" }] },
+      // Why it is needed is typed on the form, the justification of record; a justification
+      // document is taken if one is added, never asked for (owner, 22 October; DECISIONS.md).
+      requires: { documents: [{ type: "quote" }, { type: "justification", min: 0 }] },
     }),
     work({
       id: "budget",
@@ -147,6 +148,15 @@ const purchaseRequest: ProcessDefinition = {
           reads: [{ document: "quote" }, { field: "vendor" }],
           advice: "Replace the quote with one from the vendor on the request.",
         }),
+        // The vendor's name as the quote gives it, offered under Vendor with Use and never filled,
+        // as the quote's total is under Amount (wave 7; the challenge offers Amount and Vendor).
+        advises("quote", {
+          id: "quote-vendor",
+          name: "Quoted vendor",
+          question: "Which vendor issued the quote?",
+          answer: { type: "value", of: "text", compare: { op: "=", with: { field: "vendor" } } },
+          advice: "Replace the quote with one from the vendor on the request.",
+        }),
         advises("quote", {
           id: "quote-amount",
           name: "Quoted amount",
@@ -185,6 +195,7 @@ form.schema.fields.push({
   label: "Reason for the purchase",
   type: "text",
   required: true,
+  description: "This is the justification. A justification document is optional.",
 });
 
 export const purchaseRequestTemplate = {

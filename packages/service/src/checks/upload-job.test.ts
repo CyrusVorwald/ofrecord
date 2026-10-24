@@ -209,8 +209,8 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
     expect(await jobsFor(versionIds[0] as string)).toEqual([]);
   });
 
-  it("enqueues nothing for a file added on the emailed page, which checks it itself", async () => {
-    model();
+  it("enqueues the job for a file added on the emailed page too, which asks no model for a run stored (J-3)", async () => {
+    const m = model();
     const caseId = await started("Emailed");
     const { versionIds } = await h.seedDocument({
       name: "Quote",
@@ -231,7 +231,12 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
       },
       { channel: "email" },
     );
-    expect(await jobsFor(versionId)).toEqual([]);
+    // Every channel's file is checked by its job; the page's own run, made first, is reused.
+    expect(await jobsFor(versionId)).toHaveLength(1);
+    await h.drain();
+    const asked = m.calls.length;
+    await h.drain();
+    expect(m.calls).toHaveLength(asked);
   });
 
   it("shows each item the newest run of each check that read it, with the advice once any does", async () => {

@@ -13,7 +13,7 @@ import {
   reservePendingUpload,
   UNKNOWN_CONTENT_TYPE,
 } from "../documents/files.ts";
-import { cleanError, refused } from "../errors.ts";
+import { refused } from "../errors.ts";
 import { refuseArchived } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -34,7 +34,8 @@ import { one } from "../session/index.ts";
  * (cases/command.ts, `mapUploadedEvidence`). If anything after the reservation fails, the stored
  * bytes are deleted and the unconfirmed row is left for the worker's sweep. Once the file is added,
  * the Checks on its type run over the text extracted before the lock (docs/assisted-submission.md,
- * Where Checks run); with Checks off none run, and a failure is logged while the file stays added.
+ * Where Checks run); with Checks off none run. The file's Checks job, enqueued as in every channel,
+ * retries a run that did not answer. A page's one Submit of files and a decision is `emailSubmit`.
  */
 const EMAIL_ADD_EVIDENCE_OPERATION = "email-add-evidence";
 
@@ -86,7 +87,7 @@ const priorAdd = (ctx: OperationContext, link: ResolvedLink, key: string) =>
   );
 
 /** Refuses a type the Requirement does not take, by the engine's rule, before any bytes are stored. */
-async function requireType(ctx: OperationContext, link: ResolvedLink, slug: string) {
+export async function requireType(ctx: OperationContext, link: ResolvedLink, slug: string) {
   const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
   const target = fileTarget(loaded.state, link.requirementId, slug, link.actor);
   if ("code" in target) throw refused(target);
@@ -168,9 +169,9 @@ export async function emailAddEvidence(
     throw error;
   });
   if ("repeated" in recorded) return recorded;
-  await checkUpload(executor, caller, link, recorded.documentVersionId).catch((error: unknown) =>
-    console.error("The added file's checks did not run.", cleanError(error)),
-  );
+  // At once, so the page after lists them; the job the file enqueued, as in every channel, asks
+  // again for a run that did not answer and records a failure as the worker does (quality J-3).
+  await checkUpload(executor, caller, link, recorded.documentVersionId).catch(() => undefined);
   return { ...recorded, repeated: false };
 }
 

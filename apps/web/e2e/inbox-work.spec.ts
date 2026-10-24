@@ -29,18 +29,16 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
     .getByRole("list", { name: "Waiting on the requester" })
     .getByRole("link")
     .filter({ hasText: new RegExp(`Case ${atApproval.caseNumber}(?!\\d)`) });
-  await expect(returned).toContainText("Waiting for Quote and justification to be resubmitted.");
+  await expect(returned).toContainText("Waiting for Quote to be resubmitted.");
   await expect(returned).toContainText("Paused");
-  await expect(returned).toContainText(
-    "Its deadline is paused until Quote and justification is resubmitted.",
-  );
+  await expect(returned).toContainText("Its deadline is paused until Quote is resubmitted.");
   expect(await axe(page)).toEqual([]);
   await returned.click();
   await expect(page).toHaveURL(
     `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
   );
   await expect(
-    page.getByText("Its deadline is paused until Quote and justification is resubmitted.").first(),
+    page.getByText("Its deadline is paused until Quote is resubmitted.").first(),
   ).toBeVisible();
 
   // The Inbox row names what happened, and that the ask now waits for the resubmission.
@@ -48,7 +46,7 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
   await page.goto("/inbox");
   const row = noticeRow(page, atApproval.caseNumber);
   await expect(row).toContainText("Approval was assigned to you.");
-  await expect(row).toContainText("Waiting for Quote and justification to be resubmitted.");
+  await expect(row).toContainText("Waiting for Quote to be resubmitted.");
   await expect(row).not.toContainText("is waiting on you");
   expect(await axe(page)).toEqual([]);
 

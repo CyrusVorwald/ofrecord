@@ -1,0 +1,112 @@
+import { typeByName, typesForFiles } from "@ofrecord/schemas/file-type";
+import { describe, expect, it } from "vitest";
+import { evaluate } from "./evaluate/index.ts";
+import { caseWith, document } from "./fixtures/state.ts";
+import { fileTarget } from "./index.ts";
+
+// The type rule a file dropped toward a requirement is read by (wave 7; docs/interaction-standard.md,
+// EF-5), fed by the engine's own `accepts`, so what the case page and the new case's form apply is
+// what the requirement takes.
+
+const accepted = (slug: string, missing: boolean) => ({ slug, name: slug, missing });
+const quote = accepted("quote", true);
+const justification = { slug: "justification", name: "Justification", missing: false };
+
+describe("a dropped file's type", () => {
+  it("is the requirement's one type, by rule, whatever the file is called", () => {
+    expect(typesForFiles([quote], [{ name: "scan.pdf" }, { name: "memo.pdf" }])).toEqual([
+      { slug: "quote", source: "only_type" },
+      { slug: "quote", source: "only_type" },
+    ]);
+  });
+
+  it("is the one type still missing when one file waits and its name names no other", () => {
+    expect(typesForFiles([quote, justification], [{ name: "scan.pdf" }])).toEqual([
+      { slug: "quote", source: "only_type" },
+    ]);
+    expect(typesForFiles([quote, justification], [{ name: "Northwind quote.pdf" }])).toEqual([
+      { slug: "quote", source: "only_type" },
+    ]);
+  });
+
+  it("proposes the type a lone file's name names over the one missing: a justification first", () => {
+    expect(
+      typesForFiles([quote, justification], [{ name: "Standing desk justification.pdf" }]),
+    ).toEqual([{ slug: "justification", source: "file_name" }]);
+  });
+
+  it("reads two files dropped together by their names, the justification never filed as the quote", () => {
+    expect(
+      typesForFiles(
+        [quote, justification],
+        [{ name: "Standing desk justification.pdf" }, { name: "Northwind quote Q-2026-1022.pdf" }],
+      ),
+    ).toEqual([
+      { slug: "justification", source: "file_name" },
+      { slug: "quote", source: "file_name" },
+    ]);
+  });
+
+  it("counts the files already typed, so the second file is read by its name, not the rule", () => {
+    const files = [{ name: "a.pdf", type: "quote" }, { name: "Northwind justification.pdf" }];
+    expect(typesForFiles([quote, justification], files)).toEqual([
+      null,
+      { slug: "justification", source: "file_name" },
+    ]);
+  });
+
+  it("applies no rule to two files waiting for one missing type: each is read by its name", () => {
+    const files = [{ name: "Northwind Quote Q-1022.pdf" }, { name: "scan.pdf" }];
+    expect(typesForFiles([quote, justification], files)).toEqual([
+      { slug: "quote", source: "file_name" },
+      null,
+    ]);
+  });
+
+  it("is proposed by a name only when it names one type, as a whole word", () => {
+    const both = [quote, justification];
+    expect(typeByName("quote-and-justification.pdf", both)).toBeNull();
+    expect(typeByName("quoted-prices.pdf", both)).toBeNull();
+    expect(typeByName("Q3_QUOTE.pdf", both)).toBe("quote");
+    const multi = [{ slug: "budget-memo", name: "Budget memo", missing: true }, quote];
+    expect(typeByName("Budget memo 2026.docx", multi)).toBe("budget-memo");
+    expect(typeByName("budget-memo.docx", multi)).toBe("budget-memo");
+  });
+
+  it("is nothing when no rule decides and no name names a type", () => {
+    expect(typesForFiles([quote, justification], [{ name: "a.pdf" }, { name: "b.pdf" }])).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("reads the purchase request's evaluation: the quote applied, the justification optional", () => {
+    const state = caseWith({ facts: { amount: 1000 } });
+    const documents = evaluate(state, new Date("2026-10-22T12:00:00Z")).requirements.find(
+      (r) => r.id === "documents",
+    );
+    const accepts = documents?.evidence.accepts ?? [];
+    expect(accepts.map((a) => [a.slug, a.missing])).toEqual([
+      ["quote", true],
+      ["justification", false],
+    ]);
+    expect(documents?.evidence.needs).toEqual(["quote"]);
+    expect(typesForFiles(accepts, [{ name: "anything.pdf" }])).toEqual([
+      { slug: "quote", source: "only_type" },
+    ]);
+  });
+});
+
+describe("a file of a type already on the requirement", () => {
+  it("becomes its new version, or a new document beside it when the person chooses", () => {
+    const state = caseWith({
+      evidence: [document(2, "documents", "doc-quote", "v1")],
+      names: { ...caseWith().names, documents: { "doc-quote": "Desk quote" } },
+    });
+    expect(fileTarget(state, "documents", "quote")).toEqual({
+      replaces: { documentId: "doc-quote", name: "Desk quote" },
+    });
+    expect(fileTarget(state, "documents", "quote", undefined, true)).toEqual({});
+    expect(fileTarget(state, "documents", "justification", undefined, true)).toEqual({});
+  });
+});

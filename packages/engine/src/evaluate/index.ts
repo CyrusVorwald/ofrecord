@@ -25,6 +25,7 @@ import {
   pausedWaiting,
   reasonHelp,
   remaining,
+  sentTo as sentToFrom,
   stageExplanation,
   statusExplanation,
   triggerSentence,
@@ -44,6 +45,10 @@ import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirem
 export function evaluate(state: CaseState, now: Date, actor?: Actor, reader?: string): Evaluation {
   return render(analyze(state, now), state, now, actor, reader);
 }
+
+/** Whom the case now waits on but `reader`, for a submission's toast (wave 7); null for no one. */
+export const sentTo = (state: CaseState, now: Date, reader: string): string | null =>
+  sentToFrom(analyze(state, now), state, reader);
 
 /**
  * Who took an active Requirement still to be worked from its pool (2): the one Actor its
@@ -68,7 +73,7 @@ export function asks(
   string,
   {
     ask: string | null;
-    /** While a Return it made waits, what it waits for: "Waiting for Quote and justification to be resubmitted." */
+    /** While a Return it made waits, what it waits for: "Waiting for Quote to be resubmitted." */
     waiting: string | null;
     /** Whether something holds it: a dependency, its Stage, a pending Return, or its opening day; `ask` then says what. */
     blocked: boolean;

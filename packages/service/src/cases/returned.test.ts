@@ -83,7 +83,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
       status: "blocked",
       overdue: false,
       dueAt: before?.dueAt,
-      dueSentence: "Its deadline is paused until Quote and justification is resubmitted.",
+      dueSentence: "Its deadline is paused until Quote is resubmitted.",
     });
     expect(paused?.pausedSince).toBeDefined();
     expect(await pausedAt(c.id)).toBeInstanceOf(Date);
@@ -96,9 +96,9 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
         case_id: c.id,
         requirement_id: "approval",
         requirement_name: "Approval",
-        waiting: "Waiting for Quote and justification to be resubmitted.",
+        waiting: "Waiting for Quote to be resubmitted.",
         waiting_on: "requester",
-        due_sentence: "Its deadline is paused until Quote and justification is resubmitted.",
+        due_sentence: "Its deadline is paused until Quote is resubmitted.",
       }),
     ]);
     expect((await returned("admin")).items.some((i) => i.case_id === c.id)).toBe(false);
@@ -108,7 +108,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
       reason: "Approval was assigned to you.",
       standing: {
         state: "waiting",
-        sentence: "Waiting for Quote and justification to be resubmitted.",
+        sentence: "Waiting for Quote to be resubmitted.",
       },
     });
 

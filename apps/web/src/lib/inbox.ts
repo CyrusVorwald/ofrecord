@@ -196,7 +196,7 @@ const reminding = new Set<InboxNotice["kind"]>(["reminder", "due_soon", "overdue
 
 /**
  * Where an ask stands beside the event the reason names, the words the row adds: "Waiting for
- * Quote and justification to be resubmitted.", "No longer waiting on you."; while it still waits
+ * Quote to be resubmitted.", "No longer waiting on you."; while it still waits
  * on the reader, nothing, as the reason already says, but after a reminder "Still waiting on you."
  */
 export function standingWords(notice: InboxNotice, standings: InboxStandings): string | undefined {

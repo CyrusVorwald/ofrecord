@@ -64,7 +64,12 @@ const valuePatterns = {
 };
 
 /** The first value of its kind written in the state, as written, or null. */
-function firstValue(of: keyof typeof valuePatterns, state: StatePart[]): string | null {
+function firstValue(of: keyof typeof valuePatterns | "text", state: StatePart[]): string | null {
+  // A name is the document's first sentence, as a quote opens with its vendor's name.
+  if (of === "text") {
+    const doc = state.find((p) => p.source === "document_text");
+    return doc ? (/^\s*([^.\n]{2,80})[.\n]/.exec(doc.text)?.[1]?.trim() ?? null) : null;
+  }
   for (const pattern of valuePatterns[of])
     for (const part of state) {
       const found = pattern.exec(part.text);

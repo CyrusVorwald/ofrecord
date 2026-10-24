@@ -35,6 +35,8 @@ export interface StoredRun {
     expected: string | null;
     label: string;
     outcome: boolean | null;
+    /** The value compared was taken from the very document read (wave 7), so it was not checked. */
+    taken?: boolean | undefined;
   } | null;
   /** The reason a person gave to submit past this run, as recorded on the submit. */
   override?: { person: string; reasonKind: CheckOverrideReasonKind; reason: string | null };
@@ -89,6 +91,7 @@ export const CHECK_ADVICE = "A check is advice. Look at the file itself before y
 function valueSentence(run: StoredRun): string | null {
   const { compared, document } = run;
   if (!compared || document === undefined) return null;
+  if (compared.taken) return takenSentence(compared.label, document);
   if (compared.parsed === null)
     return `The check ${run.name} could not find a value in the ${lower(document)}.`;
   if (compared.outcome !== false) return null;
@@ -127,8 +130,23 @@ const percent = (confidence: number) => `${Math.round(confidence * 100)}%`;
 const confidence = (run: StoredRun) =>
   run.confidence === null ? "" : ` Confidence ${percent(run.confidence)}.`;
 
+/**
+ * What a value Check says when the value it compares was taken from the very document it read
+ * (wave 7; docs/assisted-submission.md, Prefill): "Amount was taken from the quote.", so no one
+ * reads it as an independent agreement.
+ */
+export const takenSentence = (field: string, document: string): string =>
+  `${field} was taken from the ${lower(document)}.`;
+
+/** What a value Check found in a file, offered under its field (wave 7): "The quote says 1,050.00 USD." */
+export const offerSentence = (document: string, found: string): string =>
+  `The ${lower(document)} says ${found}.`;
+
 const resultSentence: Record<CheckRunResult, (run: StoredRun) => string> = {
-  clear: (run) => `The check ${run.name} found no concern.${confidence(run)}`,
+  clear: (run) =>
+    run.compared?.taken && run.document !== undefined
+      ? takenSentence(run.compared.label, run.document)
+      : `The check ${run.name} found no concern.${confidence(run)}`,
   concern: (run) => `The check ${run.name} found a concern.${confidence(run)}`,
   unsure: (run) => `The check ${run.name} was not sure.`,
   unavailable: (run) => `The check ${run.name} could not run when this was submitted.`,
@@ -214,9 +232,12 @@ export const provingSentence = (scored: number): string =>
 /** The line above the submit button: how many concerns a reviewer may send back, or none. */
 export function requesterSummary(runs: StoredRun[]): string {
   const n = runs.filter((r) => r.result === "concern").length;
-  return n === 0
-    ? "The checks found nothing a reviewer is likely to send back."
-    : `Before you submit: ${count(n, "thing")} a reviewer may send back.`;
+  if (n > 0) return `Before you submit: ${count(n, "thing")} a reviewer may send back.`;
+  // A check that could not run or was not sure has said nothing yet, so the line does not say
+  // nothing was found (review N4): one that waits on an empty field runs once it is filled.
+  return runs.some((r) => r.result === "unavailable" || r.result === "unsure")
+    ? "Some checks have not run yet."
+    : "The checks found nothing a reviewer is likely to send back.";
 }
 
 /** On a submission's Assignment, before work starts: what the submit is checked for; null for none. */
@@ -259,6 +280,8 @@ export const checkDecideNote = ({ ran, sampled }: { ran: boolean; sampled: boole
 export interface ShownResult {
   name: string;
   result: CheckRunResult | "running";
+  /** A value taken from the very file the Check read: its sentence, "Amount was taken from the quote." */
+  taken?: string;
 }
 
 /**
@@ -287,8 +310,15 @@ function checksLine(results: readonly ShownResult[]): ChecklistLine | null {
         : `${count(names.length, "check")} ${many}.`,
     ];
   });
-  if (said.length === 0)
-    return { kind: "checks", met: true, sentence: "The checks found no concern." };
+  if (said.length === 0) {
+    // A value compared with itself is no agreement: said as taken, never as "no concern" (review B2).
+    const taken = [...new Set(results.flatMap((r) => (r.taken ? [r.taken] : [])))];
+    const others = results.some((r) => r.result === "clear" && !r.taken);
+    const sentence = taken.length
+      ? [...taken, ...(others ? ["The other checks found no concern."] : [])].join(" ")
+      : "The checks found no concern.";
+    return { kind: "checks", met: true, sentence };
+  }
   const onlyRunning = results.every((r) => r.result === "running" || r.result === "clear");
   return {
     kind: "checks",

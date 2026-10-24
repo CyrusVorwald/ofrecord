@@ -166,6 +166,7 @@ async function freezeRevision(
   const document = await documentOf(ctx, page, slug);
   const version = await insertVersion(ctx, document, {
     fileId,
+    originalName: `${page.title}.md`,
     source: "authored",
     sourceItemId: page.id,
     sourceVersion: head.id,

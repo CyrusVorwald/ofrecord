@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { withRequirement } from "../fixtures/purchase-request.ts";
+import { bothDocuments, withRequirement } from "../fixtures/purchase-request.ts";
 import { actors, at, caseWith, change, decision, document } from "../fixtures/state.ts";
 import { evaluate } from "./index.ts";
+
+/** A case of the purchase request as it asked before wave 7, for the quote and a justification. */
+const caseWithBoth = (patch: Parameters<typeof caseWith>[0] = {}) =>
+  caseWith({ definition: bothDocuments, ...patch });
 
 // The conditions of a decision, as GitHub's merge box lists them above Merge (docs/case-model.md,
 // Evaluation): one line per condition the requirement has, each with the engine's sentence.
@@ -27,7 +31,7 @@ describe("checklistOf", () => {
       {
         kind: "separation",
         met: true,
-        sentence: "You did not submit this case or decide Quote and justification.",
+        sentence: "You did not submit this case or decide Quote.",
       },
       { kind: "deadline", met: true, sentence: "It is due on 11 May 2026." },
     ]);
@@ -38,18 +42,17 @@ describe("checklistOf", () => {
     expect(checklist(state, "approval")?.find((l) => l.kind === "separation")).toEqual({
       kind: "separation",
       met: true,
-      sentence:
-        "Approval is decided by someone who did not submit this case or decide Quote and justification.",
+      sentence: "Approval is decided by someone who did not submit this case or decide Quote.",
     });
     expect(checklist(state, "approval", "ana")?.find((l) => l.kind === "separation")).toEqual({
       kind: "separation",
       met: false,
-      sentence: "You cannot decide Approval because you decided Quote and justification.",
+      sentence: "You cannot decide Approval because you decided Quote.",
     });
   });
 
   it("names what a blocked requirement waits for, and what evidence is missing", () => {
-    const state = caseWith();
+    const state = caseWithBoth();
     expect(checklist(state, "approval")?.[0]).toEqual({
       kind: "dependencies",
       met: false,
@@ -59,7 +62,7 @@ describe("checklistOf", () => {
       { kind: "evidence", met: false, sentence: "The quote is missing." },
       { kind: "evidence", met: false, sentence: "The justification is missing." },
     ]);
-    const added = caseWith({
+    const added = caseWithBoth({
       evidence: [
         document(1, "documents", "doc-quote", "v1"),
         document(1, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
@@ -80,13 +83,13 @@ describe("checklistOf", () => {
     expect(dependency(caseWith({ decisions: [decision(2, "documents", "ana")] }))).toEqual({
       kind: "dependencies",
       met: true,
-      sentence: "Quote and justification is satisfied.",
+      sentence: "Quote is satisfied.",
     });
     const waived = change(2, { kind: "waived", requirementId: "documents", reason: "Covered." });
     expect(dependency(caseWith({ changes: [waived] }))).toEqual({
       kind: "dependencies",
       met: true,
-      sentence: "Quote and justification was waived.",
+      sentence: "Quote was waived.",
     });
   });
 

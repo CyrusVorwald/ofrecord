@@ -110,6 +110,7 @@ export const refusalCodes = [
   "separation-owner-only",
   "source-changed",
   "source-missing",
+  "submit-not-asked",
   "teams-blocked-by-policy",
   "teams-meeting-not-found",
   "teams-not-consented",

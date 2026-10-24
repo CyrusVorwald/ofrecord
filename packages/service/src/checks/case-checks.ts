@@ -2,6 +2,7 @@ import {
   type CaseState,
   CHECK_ADVICE,
   type ShownResult,
+  takenSentence,
   withChecksLine,
   withSummary,
 } from "@ofrecord/engine";
@@ -13,7 +14,7 @@ import { uuidArray } from "../sql.ts";
 import { trackRecords } from "./accuracy.ts";
 import { checksOfType } from "./sources.ts";
 import { versionChecks } from "./upload-job.ts";
-import { hidden, type Row, recordedBy, runColumns, runsFrom, viewOf } from "./views.ts";
+import { hidden, type Row, recordedBy, runColumns, runsFrom, storedRun, viewOf } from "./views.ts";
 
 /** A Case's Check results: beside each Evidence item, and by Requirement for its Checks that read no file. */
 export interface CaseChecks {
@@ -66,12 +67,22 @@ export async function caseChecks(
   if (![...parts, ...definition.requirements].some((p) => p.checks?.length))
     return { of: () => [], requirements: {}, runs: [], running: [] };
   const running = asOf ? [] : await stillRunning(ctx, row.id, definition);
-  const found = await rows<Row & { intake_form_response_id: string | null }>(
+  const found = await rows<
+    Row & { intake_form_response_id: string | null; bound_version_ids: string[] | null }
+  >(
     ctx.tx,
-    sql`SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden FROM ${runsFrom(asOf ?? undefined)} JOIN cases c ON c.id = r.case_id
+    // A run over an upload before it bound (`ref.file_ids`) is the Version's it became (review B2).
+    sql`SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden,
+               (SELECT array_agg(e.document_version_id) FROM evidence e
+                 WHERE e.case_id = r.case_id AND e.upload_id IS NOT NULL
+                   AND e.upload_id::text IN (SELECT jsonb_array_elements_text(i->'ref'->'file_ids') FROM jsonb_array_elements(r.inputs) i)) AS bound_version_ids
+          FROM ${runsFrom(asOf ?? undefined)} JOIN cases c ON c.id = r.case_id
          WHERE r.case_id = ${row.id} AND r.attached_to <> 'return_ask' AND ${recordedBy(asOf)} ORDER BY r.id`,
   );
-  const files = (run: Row) => run.inputs.flatMap((i) => i.ref.document_version_ids ?? []);
+  const files = (run: (typeof found)[number]) => [
+    ...run.inputs.flatMap((i) => i.ref.document_version_ids ?? []),
+    ...(run.bound_version_ids ?? []),
+  ];
   const forms = found.filter((run) => run.attached_to === "form");
   const fileless = Map.groupBy(
     found.filter((run) => run.requirement_id !== null && !files(run).length),
@@ -99,6 +110,7 @@ export async function caseChecks(
         ...viewOf(run),
         check_run_id: run.id,
         track_record: lines.get(run.id) ?? null,
+        taken: run.hidden ? null : takenOf(run),
       }),
     );
   return {
@@ -113,6 +125,14 @@ export async function caseChecks(
     running,
   };
 }
+
+/** The engine's "Amount was taken from the quote." for a run that compared a value with itself. */
+const takenOf = (run: Row): string | null => {
+  const stored = storedRun(run);
+  return stored.compared?.taken && stored.document !== undefined
+    ? takenSentence(stored.compared.label, stored.document)
+    : null;
+};
 
 /** The line above any result, when an item or a Requirement carries one. */
 export const checkAdvice = (items: { checks: unknown[] }[], checks: CaseChecks) =>
@@ -138,7 +158,11 @@ export function withChecks(
     .flatMap((item) => item.checks);
   const running: ShownResult[] = checks.running.map((name) => ({ name, result: "running" }));
   const resultsOf = (runs: EvidenceCheck[]): ShownResult[] => [
-    ...runs.flatMap((run) => (run.result ? [{ name: run.check_name, result: run.result }] : [])),
+    ...runs.flatMap((run) =>
+      run.result
+        ? [{ name: run.check_name, result: run.result, ...(run.taken ? { taken: run.taken } : {}) }]
+        : [],
+    ),
     ...running,
   ];
   return {

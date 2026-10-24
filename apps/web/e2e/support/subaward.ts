@@ -125,16 +125,31 @@ export async function emailTo(
   return message(inbox, (found[0] as { ID: string }).ID);
 }
 
-/** Adds a file from the participant's page, choosing its type when the page asks, and sees it added. */
+/**
+ * Chooses a file on the participant's page, which its Submit sends (wave 7, outside slice B): into
+ * the row of the document `type` names, or, with no type, the first row still missing; on a page
+ * with no rows, as a condition's, by "What is it?".
+ */
 export async function addOnPage(page: Page, file: string, marker: string, type?: string) {
-  if (type) await page.getByLabel("What is it?").selectOption({ label: type });
-  await page.locator('input[type="file"]').setInputFiles({
+  const bytes = {
     name: file,
     mimeType: "application/pdf",
     buffer: Buffer.from(`%PDF-1.4 ${file} ${marker}`),
-  });
-  await page.getByRole("button", { name: "Add file" }).click();
-  await expect(page.getByRole("status")).toContainText("File added");
+  };
+  const asks = page.getByLabel("What is it?");
+  if (await asks.count()) {
+    if (type) await asks.selectOption({ label: type });
+    await page.locator('input[type="file"][name="file"]').setInputFiles(bytes);
+    return;
+  }
+  const row = type
+    ? page.getByLabel(type, { exact: false })
+    : page
+        .locator("li")
+        .filter({ hasText: ", still needed" })
+        .locator('input[type="file"]')
+        .first();
+  await row.setInputFiles(bytes);
 }
 
 /** The grants manager returns Quarter 1 reports: the performance report again, and the whole quarter. */

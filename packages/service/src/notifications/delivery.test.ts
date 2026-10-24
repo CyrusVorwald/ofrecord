@@ -262,7 +262,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     );
     expect(raised?.waitingOn).toEqual([h.people.admin.id]);
     expect((await h.mailTo("admin")).at(-1)?.text).toContain(
-      "Riley Requester marked their notice as spam. Ask them another way, or reassign Quote and justification.",
+      "Riley Requester marked their notice as spam. Ask them another way, or reassign Quote.",
     );
     // The Admin's own notice of that acknowledgement bounces too: recorded, never raised again.
     const second = await sentNotice(started.case.id, "admin");

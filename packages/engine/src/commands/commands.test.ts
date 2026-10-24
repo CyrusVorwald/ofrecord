@@ -15,6 +15,7 @@ import { delegationStanding } from "../evaluate/delegations.ts";
 import { asks, evaluate } from "../evaluate/index.ts";
 import { check, checkActor, withChecks } from "../fixtures/checks.ts";
 import {
+  bothDocuments,
   purchaseRequest,
   references,
   withMilestone,
@@ -139,7 +140,7 @@ describe("decide", () => {
   it("refuses with plain reasons", () => {
     const s = submitted();
     expect(refused(caseWith(), decideOn("budget", "Approve"), actors.sam)).toEqual(
-      refusals.blocked("Budget review", "decided", ["Quote and justification"]),
+      refusals.blocked("Budget review", "decided", ["Quote"]),
     );
     expect(refused(s, decideOn("budget", "Approve"), actors.lee)).toEqual(
       refusals.notEligible("Lee Park", "decide Budget review"),
@@ -165,8 +166,10 @@ describe("decide", () => {
       { command: "add-evidence" },
       { command: "set-fact" },
     ]);
-    expect(refused(caseWith(), decideOn("documents", "Submit"), actors.ana)).toEqual(
-      refusals.evidenceMissing("Quote and justification", "Submit", [
+    expect(
+      refused(caseWith({ definition: bothDocuments }), decideOn("documents", "Submit"), actors.ana),
+    ).toEqual(
+      refusals.evidenceMissing("Quote", "Submit", [
         "The quote is missing.",
         "The justification is missing.",
       ]),
@@ -202,7 +205,7 @@ describe("decide", () => {
 
   it("enforces separation of duties", () => {
     expect(refused(reviewed(), decideOn("approval", "Approve"), actors.ana)).toEqual(
-      refusals.separationOfDuties("Ana Ruiz", "Quote and justification", "Approval"),
+      refusals.separationOfDuties("Ana Ruiz", "Quote", "Approval"),
     );
     ok(reviewed(), decideOn("approval", "Approve"), actors.kim);
   });
@@ -229,13 +232,7 @@ describe("decide", () => {
     // Someone who decided a Requirement the rule names is barred the same way.
     const ana: Actor = { ...actors.ana, permissions: [...actors.kim.permissions] };
     expect(refused(reviewed(), { ...waive, requirementId: "approval" }, ana)).toEqual(
-      refusals.separationOfDuties(
-        "Ana Ruiz",
-        "Quote and justification",
-        "Approval",
-        "they",
-        "waive",
-      ),
+      refusals.separationOfDuties("Ana Ruiz", "Quote", "Approval", "they", "waive"),
     );
     // An Organization owner may, and the entry records the bypass for its sentence and the audit log.
     const owner: Actor = { ...actors.kim, permissions: [...actors.kim.permissions, "org.manage"] };
@@ -292,7 +289,7 @@ describe("decide", () => {
     expect(approval?.barred).toEqual([
       {
         actorId: "ana",
-        reason: "Ana Ruiz cannot decide Approval because they decided Quote and justification.",
+        reason: "Ana Ruiz cannot decide Approval because they decided Quote.",
       },
       { actorId: "kim", reason: "You cannot decide Approval because you submitted the case." },
     ]);
@@ -338,7 +335,7 @@ describe("decide", () => {
     const input = decideOn("approval", "Return", { rationale: "Quote is out of date." });
     const p = preview(base, input, actors.kim, now);
     expect(p.ok && p.difference.sentences).toEqual([
-      "This reopens Quote and justification and requires Budget review and Legal review to reconfirm.",
+      "This reopens Quote and requires Budget review and Legal review to reconfirm.",
       "The Reviewed milestone would no longer be reached.",
     ]);
     const r = ok(base, input, actors.kim);
@@ -372,12 +369,10 @@ describe("decide", () => {
         requirementId: "budget",
         outcome: "Return",
       }),
-    ).toBe(
-      "sends Quote and justification back for resubmission. Waiting on Ana Ruiz for Quote and justification.",
-    );
+    ).toBe("sends Quote back for resubmission. Waiting on Ana Ruiz for Quote.");
     const r = ok(submitted(), input, actors.sam);
     expect(refused(r.state, decideOn("budget", "Approve"), actors.sam, at(11))).toEqual(
-      refusals.blocked("Budget review", "decided", ["Quote and justification to be resubmitted"]),
+      refusals.blocked("Budget review", "decided", ["Quote to be resubmitted"]),
     );
   });
 
@@ -416,7 +411,7 @@ describe("decide", () => {
     expect(
       said(reviewed(), decideOn("approval", "Return", { rationale: "Out of date." }), actors.kim),
     ).toBe(
-      "sends Quote and justification back for resubmission and requires Budget review and Legal review to reconfirm. The Reviewed milestone would no longer be reached. Waiting on Ana Ruiz for Quote and justification.",
+      "sends Quote back for resubmission and requires Budget review and Legal review to reconfirm. The Reviewed milestone would no longer be reached. Waiting on Ana Ruiz for Quote.",
     );
     const lee = said(submitted(), decideOn("legal", "Approve"), actors.lee);
     expect(lee).toBe("satisfies Legal review. Waiting on Sam Lee for Budget review.");
@@ -454,7 +449,7 @@ describe("decide", () => {
     );
     if (!nothing.ok) throw new Error(nothing.refusal.message);
     expect(consequence(nothing.before, nothing.after, { caseName: "Case 35" })).toBe(
-      "requires Legal review to reconfirm. Quote and justification and Budget review remain valid. The Reviewed milestone would no longer be reached. Waiting on Lee Park for Legal review.",
+      "requires Legal review to reconfirm. Quote and Budget review remain valid. The Reviewed milestone would no longer be reached. Waiting on Lee Park for Legal review.",
     );
     expect(consequence(nothing.before, nothing.before, { caseName: "Case 35" })).toBe(
       "changes nothing else.",
@@ -723,7 +718,7 @@ describe("reconfirm", () => {
       actors.kim,
     );
     expect(refused(reopened.state, reconfirm, actors.sam, at(11))).toEqual(
-      refusals.blocked("Budget review", "reconfirmed", ["Quote and justification"]),
+      refusals.blocked("Budget review", "reconfirmed", ["Quote"]),
     );
     const waived = ok(
       state,
@@ -846,7 +841,7 @@ describe("add-evidence and facts", () => {
       documentTypeSlug: "quote",
     };
     expect(refused(s, again, actors.ana)).toEqual(
-      refusals.evidenceAlreadyAdded("The quote", "Quote and justification"),
+      refusals.evidenceAlreadyAdded("The quote", "Quote"),
     );
     const documents = evaluate(s, now).requirements.find((r) => r.id === "documents");
     expect(documents?.status).toBe("satisfied");
@@ -891,7 +886,7 @@ describe("add-evidence and facts", () => {
     });
     const s = caseWith();
     expect(refused(s, toward("documents"), actors.sam)).toEqual(
-      refusals.notEligible("Sam Lee", "add evidence toward Quote and justification"),
+      refusals.notEligible("Sam Lee", "add evidence toward Quote"),
     );
     ok(s, toward("documents"), actors.ana);
     ok(s, toward("documents"), actors.kim);
@@ -1042,7 +1037,7 @@ describe("requirement changes", () => {
     if (!twice.ok) throw new Error(twice.refusal.message);
     const x = twice.after.requirements.find((r) => r.id === "x");
     expect(x?.blockedBy).toEqual(["documents"]);
-    expect(x?.explanation).toBe("X one waits for Quote and justification.");
+    expect(x?.explanation).toBe("X one waits for Quote.");
     expect(
       refused(
         s,
@@ -1223,7 +1218,7 @@ describe("requirement changes", () => {
         { command: "waive-requirement", requirementId: "budget", reason: "x" },
         actors.kim,
       ),
-    ).toEqual(refusals.waiveBlocked("Budget review", ["Quote and justification"]));
+    ).toEqual(refusals.waiveBlocked("Budget review", ["Quote"]));
     expect(
       refused(
         submitted(),
@@ -1326,7 +1321,7 @@ describe("requirement changes", () => {
     // Separation of duties bars Ana from Approval, so a reassignment may not ask her.
     expect(
       refused(s, { command: "reassign", requirementId: "approval", actorIds: ["ana"] }, actors.kim),
-    ).toEqual(refusals.reassignBarred("Ana Ruiz", "Approval", "Quote and justification"));
+    ).toEqual(refusals.reassignBarred("Ana Ruiz", "Approval", "Quote"));
     expect(
       refused(s, { command: "reassign", requirementId: "budget", actorIds: ["lee"] }, actors.sam),
     ).toEqual(refusals.reassignNotAllowed("Sam Lee", "Budget review"));
@@ -1759,7 +1754,7 @@ describe("migrate-case", () => {
     ).toBe("The process changed after Sam Lee decided Budget review on 1 May 2026.");
     expect(r.difference.sentences).toEqual([
       "This requires Budget review to reconfirm.",
-      "Quote and justification remains valid.",
+      "Quote remains valid.",
     ]);
     const reordered = ok(
       s,
@@ -2043,7 +2038,7 @@ describe("a decision by an App (ADR 0014, section 1)", () => {
 
   it("is refused a submission the process does not name it on, and told it can add evidence", () => {
     expect(refused(asked(purchaseRequest), decideOn("documents", "Submit"), app)).toEqual(
-      refusals.appNotNamed("Expense sync", "Quote and justification"),
+      refusals.appNotNamed("Expense sync", "Quote"),
     );
   });
 
@@ -2110,8 +2105,7 @@ describe("a decision by the Check Actor", () => {
 
   it("satisfies a submission whose definition carries a decide check, on the check's authority and in its words", () => {
     const r = ok(asked(on("documents", decider)), byCheck(), checkActor);
-    const rationale =
-      "Quote and justification: Submit, by the check Quote check at confidence 93%.";
+    const rationale = "Quote: Submit, by the check Quote check at confidence 93%.";
     expect(r.decision).toMatchObject({
       deciderId: "check",
       effect: "satisfies",
@@ -2141,11 +2135,11 @@ describe("a decision by the Check Actor", () => {
       ],
     });
     expect(refused(asked(definition), byCheck("Submit again"), checkActor)).toEqual(
-      refusals.permission("Automated check", "choose Submit again on Quote and justification"),
+      refusals.permission("Automated check", "choose Submit again on Quote"),
     );
     for (const checks of [undefined, []])
       expect(refused(asked(definition), byCheck("Submit", { checks }), checkActor)).toEqual(
-        refusals.permission("Automated check", "choose Submit on Quote and justification"),
+        refusals.permission("Automated check", "choose Submit on Quote"),
       );
     expect(ok(asked(definition), byCheck(), checkActor).decision?.outcome).toBe("Submit");
   });
@@ -2166,7 +2160,7 @@ describe("a decision by the Check Actor", () => {
       reconfirmsDecisionId: decided.id,
     } satisfies CommandInput;
     expect(refused(s, again, checkActor)).toEqual(
-      refusals.permission("Automated check", "reconfirm Quote and justification"),
+      refusals.permission("Automated check", "reconfirm Quote"),
     );
     const reconfirms = (actor: Actor) =>
       evaluate(s, now, actor).actions.filter((a) => a.command === "reconfirm");
@@ -2184,7 +2178,7 @@ describe("a decision by the Check Actor", () => {
     for (const definition of [on("documents", ...holds), acknowledgement, purchaseRequest]) {
       const outcome = definition === acknowledgement ? "Acknowledge" : "Submit";
       expect(refused(asked(definition), decideOn("documents", outcome), checkActor)).toEqual(
-        refusals.noDecidingCheck("Automated check", "Quote and justification"),
+        refusals.noDecidingCheck("Automated check", "Quote"),
       );
     }
   });
@@ -2251,7 +2245,7 @@ describe("evidence, facts, and decisions", () => {
         { command: "reassign", requirementId: "documents", actorIds: ["ana"] },
         actors.kim,
       ),
-    ).toEqual(refusals.notOpen("Quote and justification", "reassigned", statusPhrase.satisfied));
+    ).toEqual(refusals.notOpen("Quote", "reassigned", statusPhrase.satisfied));
     // A new version replaces the current one, toward the same requirement.
     const v2 = document(3, "documents", "doc-quote", "v2");
     const added = ok(caseWith({ evidence: [quote, v2] }), file("documents"), actors.ana);
@@ -2313,7 +2307,7 @@ describe("routing a case", () => {
       [
         { command: "reopen-requirement", requirementId: "documents", reason: "x" },
         "reopen a requirement",
-        "Quote and justification",
+        "Quote",
         "reopened",
       ],
     ];
@@ -2641,7 +2635,7 @@ describe("reopen-case", () => {
     expect(r.entry.detail.changed_attributes).toEqual(["amount"]);
     expect(r.difference.sentences).toEqual([
       "This reopens the case and requires Legal review to reconfirm.",
-      "Quote and justification and Budget review remain valid.",
+      "Quote and Budget review remain valid.",
       "The Reviewed milestone would no longer be reached.",
     ]);
   });
@@ -2686,7 +2680,7 @@ describe("requires.forms and plannableBy", () => {
       "The Vendor questionnaire response is missing.",
     ]);
     expect(refused(s, decideOn("documents", "Submit"), actors.ana)).toEqual(
-      refusals.evidenceMissing("Quote and justification", "Submit", [
+      refusals.evidenceMissing("Quote", "Submit", [
         "The Vendor questionnaire response is missing.",
       ]),
     );
@@ -3223,7 +3217,7 @@ describe("claim", () => {
       refusals.permission("Sam Lee", "be assigned Budget review"),
     );
     expect(refused(caseWith({ ...pooled(), decisions: [] }), take, actors.sam)).toEqual(
-      refusals.blocked("Budget review", "assigned", ["Quote and justification"]),
+      refusals.blocked("Budget review", "assigned", ["Quote"]),
     );
     const decided = caseWith({
       ...pooled(),
@@ -3489,14 +3483,14 @@ describe("delegation", () => {
     const toAna = delegated({ from: "kim", to: "ana", kinds: ["approval"] }, reviewed());
     const forKim = decideOn("approval", "Approve", { onBehalfOf: "kim" });
     expect(refused(toAna, forKim, actors.ana)).toEqual(
-      refusals.separationOfDuties("Ana Ruiz", "Quote and justification", "Approval"),
+      refusals.separationOfDuties("Ana Ruiz", "Quote", "Approval"),
     );
     expect(evaluate(toAna, now, actors.ana).actions.some((x) => x.onBehalfOf)).toBe(false);
     // Either Actor barred bars it: Ana Ruiz delegates approvals to Kim Chen.
     const toKim = delegated({ from: "ana", to: "kim", kinds: ["approval"] }, reviewed());
     expect(
       refused(toKim, decideOn("approval", "Approve", { onBehalfOf: "ana" }), actors.kim),
-    ).toEqual(refusals.separationOfDuties("Ana Ruiz", "Quote and justification", "Approval"));
+    ).toEqual(refusals.separationOfDuties("Ana Ruiz", "Quote", "Approval"));
     // A delegate who submitted on another's behalf is barred, and so is the Actor acted for.
     const open = caseWith({ evidence: [quote, justification], lastSequence: 3 });
     const submits = delegated({ from: "ana", to: "kim", kinds: ["submission"] }, open);
@@ -3507,7 +3501,7 @@ describe("delegation", () => {
     );
     expect(onBehalf.decision).toMatchObject({ actorId: "kim", deciderId: "ana" });
     expect(refused(onBehalf.state, decideOn("approval", "Approve"), actors.kim, at(11))).toEqual(
-      refusals.separationOfDuties("Kim Chen", "Quote and justification", "Approval"),
+      refusals.separationOfDuties("Kim Chen", "Quote", "Approval"),
     );
     expect(refused(onBehalf.state, decideOn("approval", "Approve"), actors.ana, at(11)).code).toBe(
       "separation-of-duties",

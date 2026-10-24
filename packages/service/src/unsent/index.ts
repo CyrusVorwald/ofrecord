@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/unsent";
 import { sql } from "drizzle-orm";
+import { keepIntakeUploads } from "../documents/files.ts";
 import { notFound } from "../errors.ts";
 import { EVENTS_CHANNEL, type EventNotification } from "../events.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -159,6 +160,8 @@ const saveUnsentText = implement(contracts.saveUnsentText, {
       await ctx.tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notice)})`);
       if (input.place === VERSION && draftNews(before, kept.body, ctx.now))
         await tellDefiners(ctx, input, subject.project_id);
+      // A new case's form keeps its files 24 hours from its last save (wave 7).
+      if (input.place === "intake") await keepIntakeUploads(ctx, keptFileIds(kept.body));
       return keptOrEmpty(kept, empty);
     }
     // Older than the change kept: that one stands.
@@ -191,6 +194,24 @@ const listVersionDrafts = implement(contracts.listVersionDrafts, {
     };
   },
 });
+
+/**
+ * The uploads a new case's kept form names (wave 7): its body is the form's own JSON, `files` each
+ * with its `file_id`; anything else names none.
+ */
+function keptFileIds(body: string): string[] {
+  try {
+    const kept: unknown = JSON.parse(body);
+    const files = (kept as { files?: unknown } | null)?.files;
+    if (!Array.isArray(files)) return [];
+    return files.flatMap((f: unknown) => {
+      const id = (f as { file_id?: unknown } | null)?.file_id;
+      return typeof id === "string" && /^[0-9a-f-]{36}$/.test(id) ? [id] : [];
+    });
+  } catch {
+    return [];
+  }
+}
 
 export const unsentOperations = [listUnsentTexts, saveUnsentText, listVersionDrafts];
 

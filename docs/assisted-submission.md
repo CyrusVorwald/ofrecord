@@ -91,6 +91,20 @@ The Checks in scope of a submit are: for `start-case`, the Checks on the intake 
 
 The emailed page and the portal need no script: the form post runs the Checks, and the page comes back with the list and, after a held post, the `check-held` sentence above the form and a group per held Check with its sentence, the prompt, the three reasons, and the field for the reason.
 
+## A new case's files (wave 7)
+
+Before a case exists, a new case's form holds uploads, read when their bytes arrive (`read-upload`). `run-checks` with the form's `files` plans, for each file, its type's Checks over its text, and for a file with no type the built-in `choice` Check "Which of these is this document?", whose choices are the types the submission asked of the starter takes; it runs through the same model port, threshold, and steering probe as every Check, and its run proposes a type only when sure and not steered (DECISIONS.md, models propose a file's document type). A type is applied with no question when the requirement takes one type, or one type is still missing and one file waits for a type; else a file's name may propose one. The answer carries each file's type, the types to choose from, and the values offered.
+
+**Values read from a file.** A `value` Check reading a file is asked even while its compared field is empty, so what the file says can be offered under the field ("The quote says 1,050.00 USD · Use"), never filled: every field a value Check compares is one a Check reads, so it is always the person's. An accepted value's run is kept with the intake response (`value_sources`), and a value Check over a value taken from its own file, the same Check and the same text, is decided in code with no model, its run saying "Amount was taken from the quote." rather than that it found no concern. A file whose text seems written to steer a Check offers nothing and says "This file needs a person to look at it.". Document text is outside text whoever uploaded it (ADR 0013, section 8): a value read from it is offered only when parsed, an amount, a number, or a date.
+
+**The submit.** `start-case` with `submit` holds on the Checks of the submission's files as a satisfying `decide` does: the runs a submit rests on are asked for before its transaction over the text kept, and read again under the lock once the files are bound; those made before the case join it.
+
+**A name read from a file** (wave 7, review). A `value` Check may find `text`, a short name such as the vendor a quote is from: it compares equal only, ignoring case and spacing, and is offered under its field as an amount is ("The quote says Acme Supplies · Use"). The purchase request's "Quoted vendor" does so beside "Vendor on quote", which still asks whether the quote is from the vendor named.
+
+**Where a file's type came from** is the server's to say, never the client's (review S5): a rule's or a name's only where the requirement's rule, read under the lock, gives that very type that way; a Check's only for the caller's own document-type run over that upload that proposed it; anything else is the person's. The evidence row says it to every reader: "Type set by rule.", "Type chosen by Riley Requester.", or "Type guessed by a check, kept by Riley Requester.".
+
+**Runs over a file before it bound** name its upload (`ref.file_ids`); its Evidence keeps the upload (`evidence.upload_id`), so the case shows those runs beside the Version the file became, and a file's checks job reuses only a run the case shows (review B2). A value compared with itself is said as taken in the checklist ("Amount was taken from the quote."), never as "The checks found no concern.".
+
 ## What people see
 
 Sentences are rendered by the engine from stored runs, as it renders every other sentence, and each has a fixture asserting the banned-word check. `{name}`, `{advice}`, and the question are the author's words and are shown as written. Confidence prints as a whole percent.
@@ -102,6 +116,7 @@ Sentences are rendered by the engine from stored runs, as it renders every other
 | on the Assignment, before work starts | "What you submit is checked for: {names}." |
 | the list has concerns | "Before you submit: {n} things a reviewer may send back." |
 | the list has none | "The checks found nothing a reviewer is likely to send back." |
+| a check has not run yet, could not run, or was not sure | "Some checks have not run yet." (review N4) |
 | a concern | "{advice}", or without one "The check {name} found a concern." |
 | a value differs | "The {document} says {found} and {field} says {expected}." {field} is the label of the field or Attribute the Check compares with, and an amount found prints in the currency of the value it is compared with ("185,000.00 USD") |
 | a value is not found | "The check {name} could not find a value in the {document}." |

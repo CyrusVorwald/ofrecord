@@ -342,7 +342,7 @@ test("an audit year starts from the choice of process, its management decision r
       `/projects/${slug}/cases/${caseId}?requirement=management-decision-condition-1-verify`,
     );
     const verify = page.getByRole("region", { name: `${condition} (verification)` });
-    await verify.getByRole("button", { name: "Accept" }).click();
+    await verify.getByRole("button", { name: "Accept", exact: true }).click();
     await expect(verify.getByText("Satisfied", { exact: true })).toBeVisible();
     await expect.poll(async () => (await read()).case.final_state).toBe("approved");
   } finally {
@@ -414,7 +414,7 @@ test("the subrecipient's person sends returned reports again from her phone, the
       const hers = await phone.newPage();
       await hers.goto(magicLink((await emailTo(inbox, dana, subject)).Text) as string);
       await addOnPage(hers, "financial.pdf", run, "Financial report");
-      await addOnPage(hers, "performance-july.pdf", run);
+      await addOnPage(hers, "performance-july.pdf", run, "Performance report");
       await hers.getByRole("button", { name: "Submit" }).click();
       await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
 
@@ -452,7 +452,7 @@ test("the subrecipient's person sends returned reports again from her phone, the
         .filter({ has: hers.getByRole("heading", { name: "Asked for", exact: true }) });
       for (const file of ["financial.pdf", "performance-july.pdf"])
         await expect(asked.getByRole("link", { name: file })).toBeVisible();
-      await addOnPage(hers, "performance-quarter.pdf", run);
+      await addOnPage(hers, "performance-quarter.pdf", run, "Performance report");
       await hers.getByRole("button", { name: "Submit" }).click();
       await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
     } finally {

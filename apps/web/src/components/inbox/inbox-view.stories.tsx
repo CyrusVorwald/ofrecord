@@ -315,7 +315,7 @@ export const WhereAnAskStands: Story = {
         value={{
           [returnedAsk.main.id]: {
             state: "waiting",
-            sentence: "Waiting for Quote and justification to be resubmitted.",
+            sentence: "Waiting for Quote to be resubmitted.",
           },
           [decidedAsk.main.id]: { state: "done", sentence: "No longer waiting on you." },
           [owedAsk.main.id]: { state: "waiting_on_you", sentence: null },
@@ -328,7 +328,7 @@ export const WhereAnAskStands: Story = {
   play: async ({ canvas }) => {
     const [returned, done, owed] = links(canvas) as HTMLElement[];
     await expect(returned).toHaveTextContent(
-      "Approval was assigned to you. · Now: Waiting for Quote and justification to be resubmitted.",
+      "Approval was assigned to you. · Now: Waiting for Quote to be resubmitted.",
     );
     await expect(done).toHaveTextContent(
       "Reminder: Approval was waiting on you. · Now: No longer waiting on you.",

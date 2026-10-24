@@ -71,6 +71,7 @@ import {
 import { focusShown } from "@/lib/focus";
 import { type StartableGroup, useStartableAcross } from "@/lib/intake";
 import { useNativeMeetings } from "@/lib/meetings";
+import { newCaseOffProject, newCaseOver } from "@/lib/new-case";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
@@ -391,13 +392,13 @@ function createItems({
             "new-case",
             "New case",
             // The form, where the case is started; the palette sends no command.
-            go({ to: "/projects/$projectSlug/cases/new", params: { projectSlug: here.slug } }),
+            go(newCaseOver(here.slug) as NavigateOptions),
             { detail: here.name, keywords: ["new", "start", "create"], ...keyHint },
           ),
         ]
       : projects.some((p) => mayStartCase(session, p))
         ? [
-            goes("new-case", "New case", go({ to: "/new" }), {
+            goes("new-case", "New case", go(newCaseOffProject(startable) as NavigateOptions), {
               keywords: ["new", "start", "create"],
               ...keyHint,
             }),

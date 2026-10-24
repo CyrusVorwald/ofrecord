@@ -41,6 +41,7 @@ import { useFilterMemory } from "@/lib/filter-memory";
 import { formatInstant } from "@/lib/format";
 import { useHiddenByFilters } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
+import { newCaseOver } from "@/lib/new-case";
 import { useCaseFields } from "@/lib/query-fields";
 import { QueryWhenContext, queryWhen } from "@/lib/query-when";
 import { useStoredRows } from "@/lib/replica";
@@ -127,11 +128,7 @@ function CasesPage() {
             key: NEW_CASE_KEY,
             scope: "page",
             kind: "navigate",
-            run: () =>
-              navigateTo({
-                to: "/projects/$projectSlug/cases/new",
-                params: { projectSlug: project.slug },
-              }),
+            run: () => navigateTo(newCaseOver(project.slug)),
           },
         ]
       : [],

@@ -1,0 +1,117 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { startableAcross } from "./intake";
+import { mayStartCase, type Session } from "./session";
+import { organizationProcessList, type Project } from "./tables";
+
+// New case is one address (wave 7; docs/interaction-standard.md, CT-3 and CT-4; DECISIONS.md, A
+// new case is one address): `/projects/{slug}/cases/new`, which a link, a reload, another device,
+// and a phone open as the page, and which a press in the app opens as a dialog over the page the
+// reader is on, by route masking: the page under it keeps its own address in the app's history,
+// the address bar shows New case's, and Back closes the dialog.
+
+/** The search that opens New case over the page the reader is on: its Project, and its process. */
+export interface NewCaseSearch {
+  new?: string | undefined;
+  newProcess?: string | undefined;
+}
+
+/** Reads `new` and `newProcess` from any page's search, as the signed-in layout does. */
+export const newCaseSearch = (search: Record<string, unknown>): NewCaseSearch => ({
+  ...(typeof search.new === "string" && search.new ? { new: search.new } : {}),
+  ...(typeof search.newProcess === "string" && search.newProcess
+    ? { newProcess: search.newProcess }
+    : {}),
+});
+
+/** New case's own address, the page a reload or a link opens. */
+export const newCasePage = (projectSlug: string, process?: string) => ({
+  to: "/projects/$projectSlug/cases/new" as const,
+  params: { projectSlug },
+  search: process ? { process } : {},
+});
+
+/**
+ * Where New case's press goes: the page the reader is on with New case over it, shown as New
+ * case's own address. The dialog itself sends a phone, and a form too long for one, to the page.
+ */
+export const newCaseOver = (projectSlug: string, process?: string) => ({
+  to: "." as const,
+  search: (was: Record<string, unknown>) => ({
+    ...was,
+    new: projectSlug,
+    ...(process ? { newProcess: process } : {}),
+  }),
+  // A reload opens the address the bar shows, the page, not the dialog over the list.
+  mask: { ...newCasePage(projectSlug, process), unmaskOnReload: true },
+});
+
+const LAST = "ofrecord.newCase.last";
+
+/** Remembers the process a case was just started under, a per-viewer convenience (EF-4). */
+export function rememberLastProcess(projectSlug: string, processSlug: string) {
+  try {
+    localStorage.setItem(LAST, JSON.stringify({ projectSlug, processSlug }));
+  } catch {
+    // Storage may be blocked; New case then lists the processes, as before.
+  }
+}
+
+/** The process last started under, as remembered here; none when nothing is or storage is blocked. */
+function lastProcess(): { projectSlug: string; processSlug: string } | undefined {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(LAST) ?? "null");
+    if (
+      kept &&
+      typeof kept === "object" &&
+      typeof (kept as { projectSlug?: unknown }).projectSlug === "string" &&
+      typeof (kept as { processSlug?: unknown }).processSlug === "string"
+    )
+      return kept as { projectSlug: string; processSlug: string };
+  } catch {
+    // Unreadable: as if nothing were remembered.
+  }
+  return undefined;
+}
+
+/**
+ * Where New case goes off a Project, from the Inbox, My work, or a search (wave 7, review S2): over
+ * the page the reader is on, on the one process they may start, else on the one they last started
+ * under while they still may; `/new` lists the processes only when there is a choice and no
+ * last one. Linear's C opens its create over the Inbox on the last team the same way.
+ */
+export function newCaseOffProject(
+  startable: readonly { project: { slug: string }; processes: readonly { slug: string }[] }[],
+) {
+  const all = startable.flatMap((g) =>
+    g.processes.map((p) => ({ projectSlug: g.project.slug, processSlug: p.slug })),
+  );
+  const last = lastProcess();
+  const chosen =
+    all.length === 1
+      ? all[0]
+      : all.find((p) => p.projectSlug === last?.projectSlug && p.processSlug === last.processSlug);
+  return chosen ? newCaseOver(chosen.projectSlug, chosen.processSlug) : { to: "/new" as const };
+}
+
+/** "New purchase request": the process's name after New, its first letter lowered unless it starts an acronym. */
+export const newTitle = (process: string) =>
+  `New ${/^[A-Z][a-z]/.test(process) ? (process[0] ?? "").toLowerCase() + process.slice(1) : process}`;
+
+/**
+ * New case's target off a Project, read at the press: the processes the reader may start are read
+ * then (from the cache when the palette or New case read them), so no page pays for the read; a
+ * read that fails goes to `/new`, which reads them again.
+ */
+export function useNewCaseOffProject(session: Session, projects: readonly Project[]) {
+  const queryClient = useQueryClient();
+  return async () => {
+    try {
+      const all = await queryClient.ensureQueryData(organizationProcessList);
+      return newCaseOffProject(
+        startableAcross(projects, all.items, (p) => mayStartCase(session, p)),
+      );
+    } catch {
+      return { to: "/new" as const };
+    }
+  };
+}

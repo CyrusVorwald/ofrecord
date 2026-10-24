@@ -311,7 +311,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(message?.text).toContain(
       `Ada Approver returned Case ${at.case.number} to you from Approval: We need a second quote.`,
     );
-    expect(message?.text).toContain("Quote and justification is open again.");
+    expect(message?.text).toContain("Quote is open again.");
     h.linkIn(message as OutboundEmail);
   });
 

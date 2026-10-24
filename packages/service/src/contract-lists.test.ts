@@ -98,6 +98,8 @@ const bindings: Record<string, () => void> = {
   },
   enforcements: same(schemas.enforcements, stored.enforcements),
   evidenceKinds: same(schemas.evidenceKinds, stored.evidenceKinds),
+  typeSources: same(schemas.typeSources, stored.typeSources),
+  uploadPurposes: same(schemas.uploadPurposes, stored.uploadPurposes),
   finalStates: same(schemas.finalStates, stored.finalStates),
   historyCommands: same(schemas.historyCommands, stored.commands),
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),

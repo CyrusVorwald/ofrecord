@@ -239,7 +239,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
       {},
     );
     expect(inbox.items.flatMap((g) => [g.main, ...g.others]).map((n) => n.reason)).toContain(
-      "No one can act on Quote and justification. No one with the Requester role may read this case, which Avery Admin started.",
+      "No one can act on Quote. No one with the Requester role may read this case, which Avery Admin started.",
     );
     // Someone who does not manage assignments reads that it waits on no one, not why, and no mark.
     const asReviewer = await h.run<
@@ -294,7 +294,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
         })
       ).items.map((c) => c.id);
     // Its title does not hold these words, its open requirement and its pool's Role do.
-    expect(await found("justification")).toContain(started.case.id);
+    expect(await found("quote")).toContain(started.case.id);
     expect(await found("requester")).toContain(started.case.id);
     expect(await found("nothing holds this")).not.toContain(started.case.id);
   });

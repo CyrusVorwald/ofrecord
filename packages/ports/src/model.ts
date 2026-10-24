@@ -42,7 +42,7 @@ export type Question =
   | { id: string; question: string; type: "yes_no" }
   | { id: string; question: string; type: "choice"; choices: { id: string; label: string }[] }
   | { id: string; question: string; type: "score"; min: number; max: number }
-  | { id: string; question: string; type: "value"; of: "number" | "amount" | "date" };
+  | { id: string; question: string; type: "value"; of: "number" | "amount" | "date" | "text" };
 
 /**
  * An answer without its id, as a fixture or a fake writes one. `confidence`: the probability the

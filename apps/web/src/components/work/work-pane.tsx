@@ -21,7 +21,7 @@ import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requir
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
-import { Facts } from "@/components/facts";
+import { type Fact, Facts } from "@/components/facts";
 import { PaneHeader } from "@/components/pane-header";
 import { textLink } from "@/components/tab-link";
 import { caseOptions } from "@/lib/case";
@@ -187,7 +187,7 @@ export function PaneHeading({ title, detail }: { title: string; detail: CaseDeta
         <Facts
           facts={detail.facts
             .slice(0, HEADING_FACTS)
-            .map((fact): [string, string] => [fact.label, fact.text])}
+            .map((fact): Fact => [fact.label, fact.text, { source: fact.source }])}
         />
       ) : (
         <PaneSkeleton />

@@ -3,6 +3,9 @@ import { bigint, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core
 import { archivedAt, createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
+/** Why an upload was reserved, when not for a case's requirement at once (wave 7). */
+export const uploadPurposes = ["intake"] as const;
+
 export const documentVersionStatuses = ["received", "processed", "ready", "failed"] as const;
 export const renditionKinds = [
   "text",
@@ -109,6 +112,11 @@ export const documentVersions = pgTable(
     readyAt: timestamptz("ready_at"),
     channel: text("channel").notNull(),
     note: text("note"),
+    /**
+     * The file's name as the person who added this Version gave it (wave 7, quality I-5): the same
+     * bytes are one File, but each Version keeps the name it was added under.
+     */
+    originalName: text("original_name").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -180,6 +188,19 @@ export const pendingUploads = pgTable(
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     expiresAt: timestamptz("expires_at").notNull(),
     confirmedAt: timestamptz("confirmed_at"),
+    /**
+     * `intake` for a file dropped into a new case's form (wave 7): kept 24 hours from the kept
+     * draft's last save rather than an hour after its link, and read once its bytes arrive.
+     */
+    purpose: text("purpose", { enum: uploadPurposes }),
+    /** The file's name as chosen, for an upload that names it when reserved. */
+    originalName: text("original_name"),
+    /** Set once by `read-upload`: the bytes' hash, size, and text, so a start reads no bytes. */
+    sha256: text("sha256"),
+    readSize: bigint("read_size", { mode: "number" }),
+    /** The text extracted, or null for a format with none. */
+    readText: text("read_text"),
+    readAt: timestamptz("read_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -191,6 +212,8 @@ export const pendingUploads = pgTable(
       c.ref(t.documentId, (): Scoped => documents),
       c.unique(t.storageKey),
       c.index(t.documentId),
+      c.oneOf(t.purpose, uploadPurposes),
+      c.check("read", sql`(${t.readAt} is null) = (${t.sha256} is null)`),
       /** The purge deletes every expired row, confirmed or not. */
       c.index(t.expiresAt),
     ];

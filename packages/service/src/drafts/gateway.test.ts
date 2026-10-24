@@ -302,6 +302,28 @@ describe.skipIf(!hasDatabase())("Apps pass the one gateway", () => {
     });
     await h.run("add-evidence", caller, evidence);
   });
+
+  it("takes decide's tier for a start that also submits: an App's submit is refused as its decide is (review S6)", async () => {
+    const { caller, slug } = await appCaller(["start-case"]);
+    // A plain start acts at its own tier.
+    await start(caller);
+    const refused = await failure(
+      h.run("start-case", caller, {
+        project_id: h.organization.projectId,
+        process_id: processId,
+        intake_values: {
+          amount: { amount: "900", currency: "USD" },
+          item: "Northwind",
+          vendor: "Northwind",
+          reason: "Desks",
+        },
+        submit: true,
+      }),
+    );
+    expect(refused.message).toBe(
+      `App ${slug} cannot do that here. A command waits for a person. A person can, or an administrator can allow it for App ${slug} with a rule.`,
+    );
+  });
 });
 
 describe.skipIf(!hasDatabase())("an outside client and the person's Drafts", () => {

@@ -765,7 +765,7 @@ describe("an opening day (2)", () => {
   it("is still held by a dependency, which the refusal names without the day", () => {
     const unsubmitted = waiting({ decisions: [], lastSequence: 2 });
     expect(of(unsubmitted, at(10))?.explanation).toBe(
-      "Budget review waits for Quote and justification and 31 May 2026.",
+      "Budget review waits for Quote and 31 May 2026.",
     );
     const r = run(
       unsubmitted,
@@ -774,7 +774,7 @@ describe("an opening day (2)", () => {
       at(10),
     );
     expect(r.ok ? null : r.refusal.message).toBe(
-      "Budget review cannot be waived while it waits for Quote and justification.",
+      "Budget review cannot be waived while it waits for Quote.",
     );
   });
 });
@@ -786,7 +786,7 @@ describe("deadlines and escalation in the definition's sentences", () => {
       deadlineFrom: { fact: "accepted", months: 6, days: 10 },
     });
     expect(definitionSentences(d, refs).requirements.budget).toBe(
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 10 days after Audit accepted, escalated to anyone with the Finance lead role 2 days after it is overdue.",
+      "Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 10 days after Audit accepted, escalated to anyone with the Finance lead role 2 days after it is overdue.",
     );
     const yearEnd = {
       ...refs,

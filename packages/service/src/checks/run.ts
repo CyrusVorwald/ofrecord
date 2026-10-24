@@ -137,7 +137,11 @@ const judges: { [T in CheckAnswer["type"]]: Judge<T> } = {
     const { op, within = 0 } = check.compare;
     const expected = planned.expected as NonNullable<Planned["expected"]>;
     const parsed = answer.found === null ? null : parseValue(check.of, answer.found);
-    const outcome = parsed ? compareValues(parsed.value, expected.value, op, within) : null;
+    // An empty field compares nothing: what the file says is only offered (wave 7).
+    const outcome =
+      parsed && expected.value !== null
+        ? compareValues(parsed.value, expected.value, op, within)
+        : null;
     // An amount found prints in the currency it is compared in, as the value it differs from.
     const text = (p: { value: string; text: string }) =>
       expected.currency
@@ -146,13 +150,13 @@ const judges: { [T in CheckAnswer["type"]]: Judge<T> } = {
     const compared = {
       found: answer.found,
       parsed: parsed ? text(parsed) : null,
-      expected: expected.text,
+      expected: expected.value === null ? null : expected.text,
       op,
       within,
       outcome,
       label: expected.label,
     };
-    return { clear: outcome === true, compared };
+    return { clear: outcome === true || expected.value === null, compared };
   },
 };
 
@@ -253,8 +257,10 @@ export async function ask(
     latency_ms: null,
   };
   // The test in code decided it (a Return's ask), so no model is asked.
-  if (planned.decided)
+  if (planned.decided === "concern")
     return { run: { ...run, result: planned.decided, unavailable_reason: null } };
+  // The value compared was taken from this very document, so the run would compare it with itself.
+  if (planned.decided === "taken") return { run: takenRun(run, planned) };
   if (planned.unavailable) return { run };
   if (!asking.description.answerTypes.includes(check.answer.type))
     return { run: { ...run, unavailable_reason: "unsupported" } };
@@ -294,6 +300,32 @@ export async function ask(
     const run = { ...asked, ...couldNotRun(error, timeoutMs, started) };
     return { run, ...(isPortError(error) && { refusal: error }) };
   }
+}
+
+/**
+ * A value Check over a value the person took from the very document it reads (wave 7): decided in
+ * code, no model asked, and recorded as taken, so it reads "Amount was taken from the quote." and
+ * never as an independent "found no concern".
+ */
+function takenRun(run: NewRun, planned: Planned): NewRun {
+  const { answer } = planned.check;
+  const expected = planned.expected;
+  if (answer.type !== "value" || !expected) return { ...run, unavailable_reason: "input_missing" };
+  return {
+    ...run,
+    result: "clear",
+    unavailable_reason: null,
+    compared: {
+      found: expected.text,
+      parsed: expected.text,
+      expected: expected.text,
+      op: answer.compare.op,
+      within: answer.compare.within ?? 0,
+      outcome: true,
+      label: expected.label,
+      taken: true,
+    },
+  };
 }
 
 /** Why a call failed and how long it took, or the error again when it was the service's own. */

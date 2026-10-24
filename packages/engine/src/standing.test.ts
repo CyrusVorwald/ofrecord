@@ -117,7 +117,7 @@ describe("evidenceStanding", () => {
       "The quote changed at its source after it was added.",
     );
     expect(standing.get(bound.id)?.staleSentence).toBe(
-      "The quote changed at its source after it was added to Quote and justification.",
+      "The quote changed at its source after it was added to Quote.",
     );
     expect(standing.get(fresh.id)?.staleSentence).toBeNull();
   });

@@ -196,6 +196,33 @@ function returnedDocuments(
   );
 }
 
+/** What a requirement's documents ask, what of them is missing, and the types it takes. */
+function documentsAsked(
+  requirement: NormalizedRequirement,
+  current: CaseState["evidence"],
+  state: CaseState,
+) {
+  const needs: string[] = [];
+  const missing: string[] = [];
+  const short: string[] = [];
+  const types = new Map<string, boolean>();
+  const asked = returnedDocuments(requirement, state);
+  const returned = new Set<string>();
+  for (const entry of requirement.requires?.documents ?? []) {
+    const { label, asks } = documentAsk(entry, state.names.documentTypes);
+    // An entry of none takes its type without asking for it (wave 7).
+    if ((entry.min ?? 1) > 0) needs.push(asks);
+    const gap = documentGap(entry, current, asked, { label, asks });
+    types.set(entry.type, (types.get(entry.type) ?? false) || gap !== null);
+    if (gap?.returned) returned.add(entry.type);
+    if (gap) {
+      short.push(gap.what);
+      missing.push(gap.sentence);
+    }
+  }
+  return { needs, missing, short, types, returned };
+}
+
 /**
  * What a document entry still lacks: fewer current items than it asks for, or, under a Return that
  * asks for it again, no current file added after that Return that was not already toward the
@@ -230,7 +257,6 @@ function documentGap(
   };
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function requirementEvidence(
   requirement: NormalizedRequirement,
   analysis: EvidenceAnalysis,
@@ -238,23 +264,7 @@ export function requirementEvidence(
 ): RequirementEvidence {
   const toward = state.evidence.filter((e) => e.requirementId === requirement.id);
   const current = toward.filter((e) => !analysis.superseded.has(e.id));
-  const needs: string[] = [];
-  const missing: string[] = [];
-  const short: string[] = [];
-  const types = new Map<string, boolean>();
-  const asked = returnedDocuments(requirement, state);
-  const returned = new Set<string>();
-  for (const entry of requirement.requires?.documents ?? []) {
-    const { label, asks } = documentAsk(entry, state.names.documentTypes);
-    needs.push(asks);
-    const gap = documentGap(entry, current, asked, { label, asks });
-    types.set(entry.type, (types.get(entry.type) ?? false) || gap !== null);
-    if (gap?.returned) returned.add(entry.type);
-    if (gap) {
-      short.push(gap.what);
-      missing.push(gap.sentence);
-    }
-  }
+  const { needs, missing, short, types, returned } = documentsAsked(requirement, current, state);
   // A Form it names needs a current response of that Form toward it (docs/process-definition.md, Requirements).
   for (const slug of requirement.requires?.forms ?? []) {
     const label = formResponseLabel(state.names, slug);

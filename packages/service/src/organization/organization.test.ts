@@ -123,6 +123,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "map-import",
         "mark-case-unread",
         "mark-work-seen",
+        "read-upload",
         "remind",
         "remind-me",
         "remove-join-domain",

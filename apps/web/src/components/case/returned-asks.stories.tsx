@@ -79,7 +79,7 @@ export const TallySome: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Sentinel 1 of 3 were done.")).toBeVisible();
-    await expect(canvas.getByText("Quote and justification")).toBeVisible();
+    await expect(canvas.getByText("Quote")).toBeVisible();
     await expect(canvas.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Sentinel to_do ask 2.",
       "Sentinel doubt ask 3.Sentinel Riley Requester submitted anyway.",
@@ -117,7 +117,7 @@ export const TwoReopened: Story = {
     requirementId: "budget",
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Quote and justification")).toBeVisible();
+    await expect(canvas.getByText("Quote")).toBeVisible();
     await expect(canvas.getByText("Legal review")).toBeVisible();
     await expect(canvas.getByText("Sentinel the legal ask was not done.")).toBeVisible();
   },

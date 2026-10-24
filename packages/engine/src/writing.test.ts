@@ -15,12 +15,14 @@ import {
   checkedFor,
   heldPrompt,
   heldSentence,
+  offerSentence,
   overrideConfirmation,
   provingSentence,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
   type StoredRun,
+  takenSentence,
   trackRecordSentence,
 } from "./check-sentences.ts";
 import { emptyEvaluation, preview, run } from "./commands/run.ts";
@@ -38,12 +40,13 @@ import {
   waitingOnShort,
   whoMayReassign,
 } from "./evaluate/explain.ts";
-import { asks, evaluate } from "./evaluate/index.ts";
+import { asks, evaluate, sentTo } from "./evaluate/index.ts";
 import { addedByOrganization, disableConfirmation, participantLabel } from "./evaluate/names.ts";
 import { findings } from "./findings.ts";
 import { check, checkReferences, environment, withChecks } from "./fixtures/checks.ts";
 import { participants, partyCase, partyReports } from "./fixtures/participants.ts";
 import {
+  bothDocuments,
   names,
   purchaseRequest,
   references,
@@ -117,7 +120,7 @@ import {
   returnedLead,
 } from "./return-ask-sentences.ts";
 import type { Actor, CaseState, Delegation, Fact } from "./state.ts";
-import { capitalize, describeTests } from "./text.ts";
+import { capitalize, describeTests, factSourceSentence, typeSourceSentence } from "./text.ts";
 import { verify } from "./verify.ts";
 import { unavailableSentence } from "./verify-checks.ts";
 
@@ -510,13 +513,13 @@ describe("how the engine writes", () => {
     expect(sentences).toEqual({
       requirements: {
         documents:
-          "Quote and justification: a submission by anyone with the Requester role, asking for the quote and the justification.",
+          "Quote: a submission by anyone with the Requester role, asking for the quote, taking a justification if one is added.",
         budget:
-          "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
+          "Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
         legal:
-          "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
+          "Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
         approval:
-          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification, due within 10 business days.",
+          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days.",
       },
       stages: {
         review:
@@ -525,7 +528,7 @@ describe("how the engine writes", () => {
           "The Decision stage begins at the Reviewed milestone and completes at the Approved milestone.",
       },
       milestones: {
-        reviewed: "Reviewed requires Quote and justification, Budget review, and Legal review.",
+        reviewed: "Reviewed requires Quote, Budget review, and Legal review.",
         approved: "Approved requires Approval and ends the case as approved.",
       },
     });
@@ -691,11 +694,13 @@ describe("how the engine writes", () => {
     };
     const changes = definitionChanges(purchaseRequest, edited, references);
     expect(changes).toEqual([
-      `Quote and justification renamed to ${name.requirement}.`,
+      `Quote renamed to ${name.requirement}.`,
       `${name.requirement} is now asked of ana@example.org and sam@example.org.`,
       `${name.requirement} now needs a decision from each person asked.`,
       `${name.requirement} now asks for the budget.`,
       `${name.requirement} no longer asks for the justification.`,
+      // The justification it took if one was added (min 0) is gone with its entry.
+      `Other settings of ${name.requirement} changed.`,
       "Approval now needs 2 decisions.",
       "Approval now waits for Budget review.",
       "Approval no longer waits for the Reviewed milestone.",
@@ -731,10 +736,10 @@ describe("how the engine writes", () => {
     // Against no version every part is added; against itself nothing changes.
     const first = definitionChanges(null, purchaseRequest, references);
     expect(first).toEqual([
-      "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
-      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
-      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification, due within 10 business days.",
+      "Quote added: a submission by anyone with the Requester role, asking for the quote, taking a justification if one is added.",
+      "Budget review added: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
+      "Legal review added: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",
@@ -837,6 +842,7 @@ describe("how the engine writes", () => {
       refusals.evidenceReplaced(r),
       refusals.evidenceUnknown(r),
       refusals.evidenceMissing(r, name.outcome, ["The quote is missing."]),
+      refusals.submitNotAsked(name.project),
       refusals.evidenceAlreadyAdded("The quote", r),
       refusals.evidenceAlreadyAdded(name.other),
       refusals.noPolicyVersion(name.policy, r, "reconfirmed"),
@@ -979,6 +985,10 @@ describe("how the engine writes", () => {
       ],
       ["evidence-unknown", `The evidence cited for ${r} is not on this case.`],
       ["evidence-missing", `${r} is not ready for ${name.outcome}. The quote is missing.`],
+      [
+        "submit-not-asked",
+        `A case under ${name.project} asks you to submit nothing when it starts. Add its files once it has started.`,
+      ],
       ["evidence-already-added", `The quote is already added to ${r}.`],
       ["evidence-already-added", `${name.other} is already added to this case.`],
       [
@@ -1336,8 +1346,8 @@ describe("how the engine writes", () => {
       ),
     ];
     expect(sentences).toEqual([
-      "requires Quote and justification to reconfirm. Waiting on Ana Ruiz for Quote and justification.",
-      "changes nothing else. Waiting on Ana Ruiz for Quote and justification.",
+      "requires Quote to reconfirm. Waiting on Ana Ruiz for Quote.",
+      "changes nothing else. Waiting on Ana Ruiz for Quote.",
       "means the Reviewed milestone would no longer be reached. Waiting on Sam Lee for Budget review.",
       "opens Budget review and Legal review. Waiting on Sam Lee for Budget review and on Lee Park for Legal review.",
     ]);
@@ -1350,7 +1360,7 @@ describe("how the engine writes", () => {
       caseName: "the case",
     });
     expect(started).toBe(
-      "introduces Quote and justification, Budget review, Legal review, and Approval. Waiting on you for Quote and justification.",
+      "introduces Quote, Budget review, Legal review, and Approval. Waiting on you for Quote.",
     );
     expectWritten([`Starting it ${started}`], [...stateNames(caseWith()), "You", "you"]);
   });
@@ -1387,7 +1397,7 @@ describe("how the engine writes", () => {
     expect(adding(asked)).toEqual({
       sentences: [
         "This introduces Insurance Record Check.",
-        "changes nothing else. Waiting on Ana Ruiz for Quote and justification and on Sam Lee for Insurance Record Check.",
+        "changes nothing else. Waiting on Ana Ruiz for Quote and on Sam Lee for Insurance Record Check.",
       ],
       unattended: [],
     });
@@ -1410,15 +1420,13 @@ describe("how the engine writes", () => {
       "2 more policy documents are missing.",
       "The justification is missing.",
     ]);
-    expect(ask).toBe(
-      "Add 2 more policy documents and the justification to Quote and justification.",
-    );
-    expectWritten([...(documents?.evidence.missing ?? []), ask ?? ""], ["Quote and justification"]);
+    expect(ask).toBe("Add 2 more policy documents and the justification to Quote.");
+    expectWritten([...(documents?.evidence.missing ?? []), ask ?? ""], ["Quote"]);
     const pieces = caseWith({
       definition: withRequirement("documents", { requires: { evidence: { min: 2 } } }),
     });
     expect(asks(pieces, at(9), actors.ana).get("documents")?.ask).toBe(
-      "Add 2 more pieces of evidence to Quote and justification.",
+      "Add 2 more pieces of evidence to Quote.",
     );
   });
 
@@ -1429,18 +1437,20 @@ describe("how the engine writes", () => {
     });
     const ask = (s: CaseState, actor: (typeof actors)[keyof typeof actors], id: string) =>
       asks(s, at(9), actor).get(id)?.ask;
-    const fresh = caseWith();
+    // A submission short of two documents, as the purchase request asked before wave 7.
+    const fresh = caseWith({ definition: bothDocuments });
     expect(ask(fresh, actors.ana, "documents")).toBe(
-      "Add the quote and the justification to Quote and justification.",
+      "Add the quote and the justification to Quote.",
     );
-    expect(ask(caseWith({ evidence: [quote] }), actors.ana, "documents")).toBe(
-      "Add the justification to Quote and justification.",
-    );
+    expect(
+      ask(caseWith({ definition: bothDocuments, evidence: [quote] }), actors.ana, "documents"),
+    ).toBe("Add the justification to Quote.");
+    // The justification it takes if one is added is never asked for.
+    expect(ask(caseWith(), actors.ana, "documents")).toBe("Add the quote to Quote.");
+    expect(ask(caseWith({ evidence: [quote] }), actors.ana, "documents")).toBe("Submit Quote.");
     const submitted = caseWith({ evidence: [quote, justification] });
-    expect(ask(submitted, actors.ana, "documents")).toBe("Submit Quote and justification.");
-    expect(ask(fresh, actors.sam, "budget")).toBe(
-      "Budget review waits for Quote and justification.",
-    );
+    expect(ask(submitted, actors.ana, "documents")).toBe("Submit Quote.");
+    expect(ask(fresh, actors.sam, "budget")).toBe("Budget review waits for Quote.");
     const reviewed = caseWith({
       evidence: [quote, justification],
       decisions: [decision(3, "documents", "ana"), decision(4, "budget", "sam")],
@@ -1749,9 +1759,9 @@ describe("how the engine writes", () => {
       ...difference(e, e).sentences,
     ];
     expect(sentences).toEqual([
-      "No one is currently able to act on Quote and justification.",
-      "The Approved milestone waits for Quote and justification, which no one is currently able to act on.",
-      "No one is currently able to act on Quote and justification.",
+      "No one is currently able to act on Quote.",
+      "The Approved milestone waits for Quote, which no one is currently able to act on.",
+      "No one is currently able to act on Quote.",
       "Nothing about this case changes.",
     ]);
     expect(e.requirements[0]?.explanation).toMatch(/^No one is currently able to act on this\./);
@@ -2307,7 +2317,7 @@ describe("how the engine writes", () => {
       historySentence(entry, historyNames),
     ];
     expect(rendered).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} response, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
+      `Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, asking for the ${name.form} response, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
       `Legal review now asks for the ${name.form} response.`,
       "Legal review is now added only when needed.",
       `Legal review may now be added by anyone with the ${name.role} or Requester role.`,
@@ -2316,7 +2326,7 @@ describe("how the engine writes", () => {
       `Legal review may no longer be added by anyone with the ${name.role} or Requester role.`,
       `The ${name.form} response is missing.`,
       "This reopens the case.",
-      "Reopening Case 4 returns it to active. Waiting on Ana Ruiz for Quote and justification.",
+      "Reopening Case 4 returns it to active. Waiting on Ana Ruiz for Quote.",
       `${name.actor} reopened the case: Resumed. ${name.attribute} changed while the case was ended.`,
     ]);
     expectWritten(rendered, [...sampleNames, ...definitionNames(asking), "Procurement policy"]);
@@ -2412,7 +2422,7 @@ describe("how the engine writes", () => {
       ...noticeLead("assigned", { requirement: name.requirement, caseNumber: 4, escalated: true }),
     ];
     expect(sentences).toEqual([
-      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
+      `Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
       `Budget review is now due 6 months and 1 day after ${name.attribute}, not within 72 hours.`,
       `Budget review is now escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
       `Budget review is now due within 72 hours, not 6 months and 1 day after ${name.attribute}.`,
@@ -2431,7 +2441,7 @@ describe("how the engine writes", () => {
     expectWritten(sentences, [
       ...sampleNames,
       "Budget review",
-      "Quote and justification",
+      "Quote",
       "Procurement policy",
       "Finance",
     ]);
@@ -2476,12 +2486,12 @@ describe("how the engine writes", () => {
     ];
     expect(budget?.status).toBe("blocked");
     expect(sentences).toEqual([
-      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, opening 6 months after ${name.attribute}, due 7 months after ${name.attribute}.`,
+      `Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, opening 6 months after ${name.attribute}, due 7 months after ${name.attribute}.`,
       `Budget review is now due 7 months after ${name.attribute}, not within 72 hours.`,
       `Budget review now opens 6 months after ${name.attribute}.`,
       `Budget review is now due within 72 hours, not 7 months after ${name.attribute}.`,
       "Budget review no longer waits for an opening day.",
-      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, opening on ${name.attribute}, due within 72 hours.`,
+      `Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, opening on ${name.attribute}, due within 72 hours.`,
       `Budget review now opens on ${name.attribute}.`,
       "Budget review waits for 30 September 2026.",
       "Budget review waits for 30 September 2026.",
@@ -2494,7 +2504,7 @@ describe("how the engine writes", () => {
     expectWritten(sentences, [
       ...sampleNames,
       "Budget review",
-      "Quote and justification",
+      "Quote",
       "Procurement policy",
       "Finance",
       "Dana Reyes",
@@ -2602,10 +2612,10 @@ describe("how the engine writes", () => {
     ].map((f) => (typeof f === "string" ? f : f.message));
     const sentences = [...definitions, ...changes, ...explanations, ...found];
     expect(sentences).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, Vendor is new, ${name.attribute} is not on or after 1 May 2026, or Amount is not from 0 (not included) to 100 (not included), under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
+      `Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, Vendor is new, ${name.attribute} is not on or after 1 May 2026, or Amount is not from 0 (not included) to 100 (not included), under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      "Legal review: a review by anyone with the Legal role, after Quote, when Vendor Case Table is high, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the one rule that matches.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the rules that match, which must agree.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches.`,
@@ -2640,7 +2650,7 @@ describe("how the engine writes", () => {
       table,
       "Vendor risk",
       "Legal review",
-      "Quote and justification",
+      "Quote",
       "Procurement policy",
       "Legal",
     ]);
@@ -2738,7 +2748,7 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, strict.",
+      "Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, strict.",
       "Legal review is now strict.",
       "The outcomes of Legal review changed.",
       "Legal review is no longer strict.",
@@ -3619,3 +3629,63 @@ function renamed(s: CaseState): CaseState {
     policies: policies.map((p) => ({ ...p, name: zed(p.name) })),
   };
 }
+
+describe("how the engine writes a new case's files and what it took from them (wave 7)", () => {
+  it("says how a file's type was set: by rule, by the person, or a guess the person kept", () => {
+    const riley = name.actor;
+    const said = [
+      typeSourceSentence("only_type", riley),
+      typeSourceSentence("check", riley),
+      typeSourceSentence("file_name", riley),
+      typeSourceSentence("person", riley),
+    ];
+    expect(said).toEqual([
+      "Type set by rule.",
+      `Type guessed by a check, kept by ${riley}.`,
+      `Type guessed from its file name, kept by ${riley}.`,
+      `Type chosen by ${riley}.`,
+    ]);
+    expectWritten(said as string[], sampleNames);
+  });
+
+  it("says where a fact's value came from, a value read in a file, and one a check read back", () => {
+    expect(factSourceSentence("Quote", name.actor)).toBe(
+      `from the quote, accepted by ${name.actor}`,
+    );
+    const said = [offerSentence("Quote", "1,050.00 USD"), takenSentence("Amount", "Quote")];
+    expect(said).toEqual(["The quote says 1,050.00 USD.", "Amount was taken from the quote."]);
+    expectWritten(said, sampleNames);
+    // A value check whose compared value was taken from the file it read says so, to the requester
+    // and the reviewer alike, never "found no concern".
+    const run = {
+      name: name.check,
+      settingInForce: "advise" as const,
+      result: "clear" as const,
+      unavailableReason: null,
+      confidence: null,
+      steering: false,
+      cut: false,
+      document: "Quote",
+      compared: {
+        parsed: "1,050.00 USD",
+        expected: "1,050.00 USD",
+        label: "Amount",
+        outcome: true,
+        taken: true,
+      },
+    };
+    expect(reviewerSentences(run)).toEqual(["Amount was taken from the quote."]);
+  });
+
+  it("says whom a submission sent the case to, never the reader", () => {
+    const submitted = caseWith({
+      evidence: [document(2, "documents", "doc-quote", "v1")],
+      decisions: [decision(3, "documents", "ana")],
+      facts: { amount: 30000 },
+    });
+    const sent = sentTo(submitted, at(9), "ana");
+    expect(sent).toBe("Sent to Sam Lee for Budget review and to Lee Park for Legal review.");
+    expectWritten([sent as string], sampleNames);
+    expect(sentTo(caseWith(), at(9), "ana")).toBeNull();
+  });
+});

@@ -75,7 +75,7 @@ describe.skipIf(!hasDatabase())("what a check sends", () => {
       planted,
       documentName,
       started.title,
-      "Quote and justification",
+      // The requirement's name, "Quote", is its document type's too, which the label sends.
       h.slug,
       `Org ${h.slug}`,
       "Purchasing",

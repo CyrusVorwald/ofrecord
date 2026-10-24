@@ -628,9 +628,11 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     expect(await read("documents")).toMatchObject({
       checks: [
         { check_id: "vendor-on-quote", name: "Vendor on quote" },
+        { check_id: "quote-vendor", name: "Quoted vendor" },
         { check_id: "quote-amount", name: "Quoted amount" },
       ],
-      checked_for: "What you submit is checked for: Vendor on quote and Quoted amount.",
+      checked_for:
+        "What you submit is checked for: Vendor on quote, Quoted vendor, and Quoted amount.",
     });
     await h.run("update-organization-settings", "admin", { checks_ceiling: "off" });
     try {

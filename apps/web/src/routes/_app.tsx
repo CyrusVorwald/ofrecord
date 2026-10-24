@@ -3,6 +3,7 @@ import { RouteLoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { AppLayout, SignedInNotFound } from "@/components/shell/app-layout";
 import { setSingleKeys } from "@/lib/actions";
+import { newCaseSearch } from "@/lib/new-case";
 import { openGroups } from "@/lib/remembered";
 import { isSignedOut, sessionOptions } from "@/lib/session";
 import { actorDirectory, objectList, projectList } from "@/lib/tables";
@@ -10,6 +11,8 @@ import { actorDirectory, objectList, projectList } from "@/lib/tables";
 /** Every signed-in page, rendered in the browser, with the session, Projects, and event stream. */
 export const Route = createFileRoute("/_app")({
   ssr: false,
+  // New case over any page (wave 7, CT-4): its Project and process, masked as New case's address.
+  validateSearch: newCaseSearch,
   beforeLoad: async ({ context: { queryClient } }) => {
     const [session, projects] = await Promise.all([
       queryClient.ensureQueryData(sessionOptions),

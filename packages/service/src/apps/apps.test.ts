@@ -504,7 +504,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
     expect(unnamed.details.refusal).toEqual({
       code: "not-eligible",
       message:
-        "Filer cannot decide Quote and justification because the process does not name it there. It can add evidence.",
+        "Filer cannot decide Quote because the process does not name it there. It can add evidence.",
     });
     await namingTheApp("filer");
     const named = await startAs(app);

@@ -12,7 +12,7 @@
         "role": "Requester"
       },
       "id": "documents",
-      "name": "Quote and justification",
+      "name": "Quote",
       "requires": {
         "documents": [
           {

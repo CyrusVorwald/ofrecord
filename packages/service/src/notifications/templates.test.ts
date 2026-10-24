@@ -179,13 +179,13 @@ const notices: Record<string, NoticeContent> = {
   reassigned: assignment("reassigned"),
   returned: assignment("returned", {
     ...toRequester,
-    requirement: { name: "Quote and justification", kind: "submission" },
+    requirement: { name: "Quote", kind: "submission" },
     returned: { ...returnedBy, rationale: "We need a second quote" },
   }),
   "returned-without-reason": assignment("returned", {
     ...toRequester,
     case: untitled,
-    requirement: { name: "Quote and justification", kind: "submission" },
+    requirement: { name: "Quote", kind: "submission" },
     returned: returnedBy,
   }),
   overdue: assignment("overdue", { requirement: { ...overdue } }),

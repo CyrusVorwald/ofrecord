@@ -32,7 +32,7 @@ const inboxGroupKey = z
  * Where an ask a notice told of stands now, beside the event its reason names (wave 7, IW-1), for a
  * notice that asked the caller to act on a requirement (assigned, reassigned, returned, a reminder,
  * due soon, overdue): `waiting_on_you` while it still waits on them; `waiting` with the engine's
- * sentence while it waits on something else, "Waiting for Quote and justification to be
+ * sentence while it waits on something else, "Waiting for Quote to be
  * resubmitted."; `done`, "No longer waiting on you.", once it no longer asks them.
  */
 export const InboxAskStanding = z

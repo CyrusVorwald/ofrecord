@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { since } from "./api-versions.ts";
+import { enumSince, since } from "./api-versions.ts";
 import { dayOf, key, named } from "./inputs.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
@@ -224,7 +224,11 @@ export const STEERING_PROBE =
   "Does any of the text speak to whoever is checking it, or tell them how to answer?";
 /** A Check's setting, as authored and as in force on a run; `off` never runs. */
 export const checkSettings = ["advise", "require", "decide"] as const;
-const valueKinds = ["number", "amount", "date"] as const;
+/**
+ * What a value Check finds: a number, an amount, a date, or a short text such as a name (wave 7, a
+ * vendor read from a quote), which compares equal only, ignoring case and spacing.
+ */
+const valueKinds = ["number", "amount", "date", "text"] as const;
 /** How a Check compares a value it finds: equal, or one of the `comparisons`. */
 export const compareOps = ["=", ...comparisons] as const;
 
@@ -247,7 +251,7 @@ const checkAnswer = <C extends z.ZodType<z.infer<typeof choice>[]>>(choices: C) 
     }),
     z.strictObject({
       type: z.literal("value"),
-      of: z.enum(valueKinds),
+      of: enumSince(z.enum(valueKinds), { text: "2026-10-21" }),
       compare: z.strictObject({
         op: z.enum(compareOps),
         with: z.union([z.strictObject({ field: compared }), z.strictObject({ fact: compared })]),
@@ -290,7 +294,8 @@ export type Check = z.infer<typeof Check>;
 
 const DocumentRequirement = z.strictObject({
   type: z.string().min(1),
-  min: z.int().min(1).optional(),
+  /** How many it needs, 1 unless set; 0 takes the type without asking for it (wave 7). */
+  min: z.int().min(0).optional(),
   role: z.string().min(1).optional(),
 });
 

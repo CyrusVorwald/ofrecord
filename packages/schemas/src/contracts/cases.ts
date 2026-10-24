@@ -19,6 +19,7 @@ import {
   checkRunResults,
   finalStates,
   signInFactors,
+  typeSources,
 } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { checkSettings, outcomeEffects, requirementKinds } from "../process-definition.ts";
@@ -196,6 +197,11 @@ export const EvidenceCheck = z
      * the same figures; null for a hidden result and beside the reader's own submission.
      */
     track_record: z.string().nullable(),
+    /**
+     * When the value it compared was taken from the very file it read (wave 7): the engine's
+     * sentence, "Amount was taken from the quote.", which no reader takes for an agreement; else null.
+     */
+    taken: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "EvidenceCheck" });
 export type EvidenceCheck = z.infer<typeof EvidenceCheck>;
@@ -235,6 +241,13 @@ export const EvidenceItem = EvidenceRow.extend({
    * response; empty when none did (A).
    */
   checks: z.array(EvidenceCheck),
+  /** Where an uploaded file's document type came from (wave 7), null for any other item. */
+  type_source: since(z.enum(typeSources).nullable(), "2026-10-21"),
+  /**
+   * The engine's line on how its type was set, when not by a rule: "Chosen by Riley Requester,
+   * suggested by a check." (wave 7); null otherwise.
+   */
+  type_sentence: since(z.string().nullable(), "2026-10-21"),
 }).meta({ id: "EvidenceItem" });
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
@@ -249,6 +262,11 @@ export const Fact = z
     slug: z.string(),
     label: z.string(),
     text: z.string(),
+    /**
+     * Where its value came from when a person did not type it (wave 7): the engine's words, "from
+     * the quote, accepted by Riley Requester"; null when typed.
+     */
+    source: since(z.string().optional(), "2026-10-21"),
   })
   .meta({ id: "Fact" });
 

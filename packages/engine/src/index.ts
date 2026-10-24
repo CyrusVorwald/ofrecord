@@ -58,7 +58,7 @@ export {
   waitingOnShort,
   whoMayReassign,
 } from "./evaluate/explain.ts";
-export { asks, evaluate, withSummary } from "./evaluate/index.ts";
+export { asks, evaluate, sentTo, withSummary } from "./evaluate/index.ts";
 /** How an External Participant is named, and how their page credits a Member's file (2). */
 export {
   addedByOrganization,
@@ -104,6 +104,7 @@ export { isPending, isWorkable, noOneCanAct } from "./status.ts";
 export {
   byCodeUnit,
   canonical,
+  factSourceSentence,
   formatDate,
   formatDateTime,
   formatInstant,
@@ -112,6 +113,7 @@ export {
   humanizeKey,
   joinNames,
   stop,
+  typeSourceSentence,
 } from "./text.ts";
 export { tryOut } from "./try-out.ts";
 export { memberKey, startsWith, verify } from "./verify.ts";
@@ -153,14 +155,15 @@ export function fileTarget(
   requirementId: string,
   type: string,
   by?: Pick<Actor, "id" | "kind">,
+  /** A new Document beside one it would replace, which the person chose (wave 7, EF-5). */
+  asNew = false,
 ): DocumentTarget | Refusal {
   const s = ordered(state);
   const requirement = requirementSpecOf(s)(requirementId);
   if (!requirement) return refusals.unknownRequirement();
-  return (
-    documentTarget(requirement, analyzeEvidence(s), s, type, by) ??
-    refusals.typeNotNeeded(requirement.name, s.names.documentTypes[type])
-  );
+  const target = documentTarget(requirement, analyzeEvidence(s), s, type, by);
+  if (!target) return refusals.typeNotNeeded(requirement.name, s.names.documentTypes[type]);
+  return asNew && target.replaces ? (target.role ? { role: target.role } : {}) : target;
 }
 
 /**

@@ -372,7 +372,6 @@
         "apps/web/src/**",
         "!**/*.test.ts",
         "!**/*.test.tsx",
-        "!apps/web/src/components/case/add-file.tsx",
         "!apps/web/src/components/imports/import-upload.tsx",
         "!apps/web/src/components/meetings/upload-transcript.tsx"
       ],

@@ -2,6 +2,7 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Tip } from "@ofrecord/ui/components/tip";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
@@ -25,11 +26,12 @@ import { useAskFor } from "@/lib/return-asks";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
 import { AccessCodes } from "./access-codes";
-import { AddFile } from "./add-file";
+import { CaseFilesSection, useCaseFiles } from "./case-files";
 import { OwnershipLine } from "./claim-button";
 import { DecisionConditions } from "./decision-conditions";
 import { DECIDE_KEY, DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
+import { dropOutline, useFileTarget } from "./file-drop";
 import { ReconfirmButton } from "./reconfirm-button";
 import { RequirementCommand, RequirementMenu } from "./requirement-actions";
 import { ReturnedAsks } from "./returned-asks";
@@ -188,6 +190,19 @@ export function RequirementDetail({
     );
   };
   const { decided, following } = useNextAfter(next, detail, deciding, announce);
+  // Files dropped anywhere on the detail, pasted, or chosen, each added as it is ready (wave 7, IN-1).
+  const caseFiles = useCaseFiles({
+    detail,
+    requirement,
+    onAdded: (result) => {
+      // The row the answer recorded, shown and announced as the page shows it.
+      const item = result.evidence.find((e) => e.history_id === result.history_id);
+      setAdded(item ? { id: item.id, version: result.case.version } : null);
+      const lines = item?.document_name ? [item.document_name, "Just added"] : [];
+      announce(result, lines, item && `[data-file-link="${item.id}"]`);
+    },
+  });
+  const dropTarget = useFileTarget(caseFiles.add, !addingFile);
   const close = closeRequirement(navigate, requirement.id);
   const onKeyDown = onEscape(onClose, close);
   // On the case page, Escape closes it from anywhere on the page, after a document open over it.
@@ -197,7 +212,8 @@ export function RequirementDetail({
     <section
       aria-labelledby={REQUIREMENT_HEADING}
       onKeyDown={onKeyDown}
-      className="flex flex-col gap-6"
+      {...(addingFile ? dropTarget.props : {})}
+      className={cn("flex flex-col gap-6", addingFile && dropOutline)}
     >
       <div className="flex flex-col gap-2">
         <RequirementHeading
@@ -247,20 +263,7 @@ export function RequirementDetail({
           </Section>
         )}
 
-        {addingFile && (
-          <AddFile
-            detail={detail}
-            requirement={requirement}
-            leads={fileLeads}
-            onAdded={(result) => {
-              // The row the answer recorded, shown and announced as the page shows it.
-              const item = result.evidence.find((e) => e.history_id === result.history_id);
-              setAdded(item ? { id: item.id, version: result.case.version } : null);
-              const lines = item?.document_name ? [item.document_name, "Just added"] : [];
-              announce(result, lines, item && `[data-file-link="${item.id}"]`);
-            }}
-          />
-        )}
+        {addingFile && <CaseFilesSection files={caseFiles} leads={fileLeads} />}
 
         {facts}
 

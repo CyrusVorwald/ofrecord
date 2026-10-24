@@ -366,6 +366,19 @@ export type CheckUnavailableReason = (typeof checkUnavailableReasons)[number];
 /** What a Check run is attached to, and when it ran. */
 export const checkRunAttachments = ["form", "document_type", "requirement", "return_ask"] as const;
 export const checkRunMoments = ["filling", "upload", "submit", "return", "decide"] as const;
+/**
+ * Where an uploaded file's document type came from (wave 7; docs/interaction-standard.md, EF-5):
+ * the only type its requirement could take, its file's name, a Check's proposal, or the person's
+ * own choice. A proposal the person submitted with keeps its source.
+ */
+export const typeSources = ["only_type", "file_name", "check", "person"] as const;
+export type TypeSource = (typeof typeSources)[number];
+/** Why an upload is reserved before a case binds it: `intake`, a file dropped into a new case's form. */
+export const uploadPurposes = ["intake"] as const;
+/** The most files one new case's form takes, and their bytes in all (the Audit package's own cap). */
+export const INTAKE_FILES_MAX = 20;
+/** The most a new case's files may hold together (wave 7, the challenge's cap): 256 MB. */
+export const INTAKE_FILES_TOTAL_BYTES = 256 * 1024 * 1024;
 /** Why a person submits past a held Check (docs/assisted-submission.md, Holding a submission). */
 export const checkOverrideReasonKinds = ["check_wrong", "fix_later", "other"] as const;
 export type CheckOverrideReasonKind = (typeof checkOverrideReasonKinds)[number];

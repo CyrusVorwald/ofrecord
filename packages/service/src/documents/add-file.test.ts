@@ -196,7 +196,8 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
 
     const added = (await add(caseId, fileId, "quote", { name: " Laptop quote " })).body as Answer;
     expect(added).not.toHaveProperty("changes");
-    expect(documentsOf(added)?.missing).toEqual(["The justification is missing."]);
+    // The quote was all it asked for; a justification is taken, never asked for (wave 7).
+    expect(documentsOf(added)?.missing).toEqual([]);
     const [bound] = await boundOf(caseId);
     expect(bound).toMatchObject({ name: "Laptop quote", version_number: 1 });
     const version = added.evidence.find((e) => e.document_name === "Laptop quote");
@@ -214,8 +215,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const fileId = await upload("Why we need it.");
     await expect(add(caseId, fileId, "budget")).rejects.toSatisfy(
       (e) =>
-        refusedWith("type-not-needed")(e) &&
-        (e as Error).message === "Quote and justification asks for no budget.",
+        refusedWith("type-not-needed")(e) && (e as Error).message === "Quote asks for no budget.",
     );
     await expect(add(caseId, fileId, "quote", { requirement_id: "nowhere" })).rejects.toSatisfy(
       (e) =>
@@ -239,7 +239,7 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
       (e) =>
         refusedWith("not-eligible")(e) &&
         (e as Error).message ===
-          "Rowan Reviewer may not add evidence toward Quote and justification because they are not among the people asked.",
+          "Rowan Reviewer may not add evidence toward Quote because they are not among the people asked.",
     );
     expect(read).not.toHaveBeenCalled();
     read.mockRestore();
@@ -266,13 +266,6 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const desk = first.evidence.find((e) => e.document_name === "Desk quote");
     expect(documentsOf(first)?.accepts).toEqual([
       {
-        slug: "justification",
-        name: "Justification",
-        missing: true,
-        returned: false,
-        replaces: null,
-      },
-      {
         slug: "quote",
         name: "Quote",
         missing: false,
@@ -282,6 +275,13 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
           name: "Desk quote",
           sentence: "Any quote added becomes a new version of Desk quote.",
         },
+      },
+      {
+        slug: "justification",
+        name: "Justification",
+        missing: false,
+        returned: false,
+        replaces: null,
       },
     ]);
     const second = (await add(caseId, await upload("Quote: 650."), "quote", { name: "Ignored" }))

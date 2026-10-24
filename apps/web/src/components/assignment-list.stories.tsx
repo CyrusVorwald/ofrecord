@@ -541,7 +541,7 @@ export const LongAskOnAPhone: Story = {
     rows: [
       assignmentRow(52, {
         case_title: "Sentinel offsite venue for the planning week in the mountains above the lake",
-        ask: "Sentinel add the quote and the justification to Quote and justification.",
+        ask: "Sentinel add the quote and the justification to Quote.",
         facts: [{ label: "Sentinel amount", text: "30,000.00 USD" }],
       }),
     ],

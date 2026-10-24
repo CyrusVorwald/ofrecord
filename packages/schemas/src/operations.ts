@@ -978,6 +978,13 @@ export const operations = {
     permissions: ["project.write"],
     confirmation: "Upload a file.",
   },
+  "read-upload": {
+    method: "POST",
+    path: "/projects/{project_id}/uploads/{file_id}/read",
+    pathFields: ["project_id", "file_id"],
+    permissions: ["project.write"],
+    confirmation: "Read an uploaded file.",
+  },
   "confirm-document-version": {
     method: "POST",
     path: "/documents/{document_id}/versions/confirm",

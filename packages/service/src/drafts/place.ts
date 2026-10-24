@@ -56,6 +56,8 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "rule_id",
   "draft_id",
   "file_id",
+  // The Check run that proposed an uploaded file's type (wave 7), placed by the `case_id` beside it.
+  "check_run_id",
   "item_id",
   "base_version_id",
   "restored_from_version_id",

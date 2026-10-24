@@ -2,9 +2,10 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { ExtractedText } from "@ofrecord/ports";
 import type { DocumentRow, DocumentTypeRow, DocumentVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/documents";
+import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, notFound, slugTaken } from "../errors.ts";
+import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { idPage } from "../pagination.ts";
 import { refuseArchived } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
@@ -15,14 +16,18 @@ import { orgOrProject, uuidArray } from "../sql.ts";
 import { nextVersionNumber } from "../versions.ts";
 import {
   fileKey,
+  type PendingRead,
+  pendingReadColumns,
   pendingUpload,
   putAndReadBack,
+  readOf,
   readStoredFile,
   recordFile,
   requireNotArchived,
   reserveUpload,
   signedFile,
   UNKNOWN_CONTENT_TYPE,
+  uploadMissing,
 } from "./files.ts";
 import { documentProcessing, processDocumentVersion } from "./processing.ts";
 import { scheduleSourceCheck } from "./source-check.ts";
@@ -94,6 +99,8 @@ export async function insertVersion(
   document: z.input<typeof DocumentRow>,
   input: {
     fileId: string;
+    /** The file's name as this Version was added under (quality I-5), kept on the Version. */
+    originalName: string;
     source: string;
     sourceItemId?: string;
     sourceVersion?: string;
@@ -110,9 +117,9 @@ export async function insertVersion(
   );
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, source, source_item_id, source_version, source_account, channel, note, created_at, created_by_actor_id)
+    sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, source, source_item_id, source_version, source_account, channel, note, original_name, created_at, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${document.project_id}, ${document.id}, ${versionNumber}, ${input.fileId}, 'processed', ${input.source},
-                ${input.sourceItemId ?? null}, ${input.sourceVersion ?? null}, ${input.sourceAccount ?? null}, ${ctx.channel}, ${input.note ?? null}, ${ctx.now}, ${ctx.actor.id})`,
+                ${input.sourceItemId ?? null}, ${input.sourceVersion ?? null}, ${input.sourceAccount ?? null}, ${ctx.channel}, ${input.note ?? null}, ${fileName(input.originalName)}, ${ctx.now}, ${ctx.actor.id})`,
   );
   if (input.extracted) await processDocumentVersion(ctx, id, input.extracted);
   else await documentProcessing.enqueue(ctx.tx, scopeOf(ctx), { document_version_id: id });
@@ -285,7 +292,11 @@ const getDocumentVersion = implement(contracts.getDocumentVersion, {
   scope: "handler",
   async handler(ctx, input) {
     const version = await readableVersion(ctx, input.document_version_id);
-    const signed = await signedFile(ctx, version.file_id);
+    const named = await one<{ original_name: string }>(
+      ctx.tx,
+      sql`SELECT original_name FROM document_versions WHERE id = ${version.id}`,
+    );
+    const signed = await signedFile(ctx, version.file_id, named?.original_name);
     if (!signed) throw notFound("That document version was not found.");
     return {
       version,
@@ -321,9 +332,50 @@ const createUpload = implement(contracts.createUpload, {
       projectId: input.project_id,
       contentType: input.content_type.trim() || UNKNOWN_CONTENT_TYPE,
       sizeBytes: input.size_bytes,
+      purpose: input.purpose,
+      originalName: input.original_name,
     });
   },
 });
+
+/**
+ * Reads the caller's own upload once its bytes have arrived (wave 7): hashed and its text extracted
+ * in `prepare`, outside any transaction, and kept with the upload, so the Checks a new case's form
+ * runs read the file and `start-case` binds it without reading it again. Read before, it answers
+ * what was read; never read twice.
+ */
+const readUploadOperation = implement(contracts.readUpload, {
+  scope: "project",
+  async prepare(deps, caller, input) {
+    const row = await runAs(deps, caller, contracts.readUpload.name, (ctx) =>
+      ownUpload(ctx, input),
+    );
+    return readOf(row) ?? readStoredFile(deps.ports, row.storage_key, row.content_type);
+  },
+  async handler(ctx, input, read) {
+    await ownUpload(ctx, input);
+    const text = read.extracted && "text" in read.extracted ? read.extracted.text : null;
+    await ctx.tx.execute(
+      sql`UPDATE pending_uploads SET sha256 = ${read.sha256}, read_size = ${read.size}, read_text = ${text}, read_at = ${ctx.now}
+           WHERE id = ${input.file_id} AND read_at IS NULL`,
+    );
+    return { file_id: input.file_id, size_bytes: read.size, has_text: text !== null };
+  },
+});
+
+/** The caller's own upload for a case in the Project, not yet added; refused otherwise. */
+async function ownUpload(ctx: OperationContext, input: { project_id: string; file_id: string }) {
+  const row = await one<PendingRead & { confirmed_at: Date | null }>(
+    ctx.tx,
+    sql`SELECT ${pendingReadColumns}, confirmed_at FROM pending_uploads
+         WHERE id = ${input.file_id} AND project_id = ${input.project_id} AND document_id IS NULL
+           AND expires_at > ${ctx.now}`,
+  );
+  if (!row) throw uploadMissing();
+  if (row.confirmed_at)
+    throw refused({ code: "upload-confirmed", message: "That upload was already added." });
+  return row;
+}
 
 /**
  * The upload's bytes are read back, hashed, and their text extracted in `prepare`, outside the
@@ -357,6 +409,7 @@ const confirmDocumentVersion = implement(contracts.confirmDocumentVersion, {
     });
     return insertVersion(ctx, document, {
       fileId,
+      originalName: input.original_name,
       source: "upload",
       ...(input.note ? { note: input.note } : {}),
       extracted: read.extracted,
@@ -424,6 +477,7 @@ const importSourceItem = implement(contracts.importSourceItem, {
     await scheduleSourceCheck(ctx.tx, scopeOf(ctx));
     return insertVersion(ctx, document, {
       fileId,
+      originalName: item.name,
       source: sourceNamed(ctx, input.provider).provider,
       sourceItemId: input.item_id,
       sourceVersion: item.version,
@@ -468,6 +522,7 @@ export const documentOperations = [
   getDocumentVersion,
   createDocumentVersion,
   createUpload,
+  readUploadOperation,
   confirmDocumentVersion,
   getRendition,
   listSourceItems,

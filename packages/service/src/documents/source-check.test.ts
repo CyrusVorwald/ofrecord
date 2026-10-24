@@ -165,7 +165,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       },
     ]);
     expect(await staleSentences()).toEqual([
-      "Signed quote changed at its source after it was added to Quote and justification.",
+      "Signed quote changed at its source after it was added to Quote.",
     ]);
     // A read as of before the check saw the change shows nothing stale.
     expect(await staleSentences(before)).toEqual([]);
@@ -189,7 +189,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       evaluation: { requirements: { id: string; evidence: { stale: string[] } }[] };
     }>("get-case", "reviewer", { project_id: h.organization.projectId, case_id: other.case.id });
     expect(read.evaluation.requirements.find((r) => r.id === "documents")?.evidence.stale).toEqual([
-      "Signed quote changed at its source after it was added to Quote and justification.",
+      "Signed quote changed at its source after it was added to Quote.",
     ]);
   });
 
@@ -564,8 +564,8 @@ describe.skipIf(!hasDatabase())("source change polling with nothing bound", () =
             SELECT document_id, ${org}, ${project}, 'quote', 'Batch quote', ${actor} FROM ${ids}`,
       );
       await tx.execute(
-        sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, ready_at, source, source_item_id, source_version, source_account, channel, created_by_actor_id)
-            SELECT version_id, ${org}, ${project}, document_id, 1, ${bound.file_id}, 'ready', ${h.clock.now()}, 'memory', 'batch', 'v1', ${actor}, 'api', ${actor} FROM ${ids}`,
+        sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, ready_at, source, source_item_id, source_version, source_account, channel, original_name, created_by_actor_id)
+            SELECT version_id, ${org}, ${project}, document_id, 1, ${bound.file_id}, 'ready', ${h.clock.now()}, 'memory', 'batch', 'v1', ${actor}, 'api', 'batch.txt', ${actor} FROM ${ids}`,
       );
       await tx.execute(
         sql`UPDATE documents SET current_version_id = t.version_id FROM ${ids} WHERE documents.id = t.document_id`,

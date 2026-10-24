@@ -86,7 +86,7 @@ export async function auditScenario(h: Harness): Promise<AuditScenario> {
   await command("decide", "requester", {
     requirement_id: "documents",
     outcome: "Submit",
-    rationale: "Quote and justification attached.",
+    rationale: "Quote attached.",
   });
   at.submitted = h.clock.now();
 

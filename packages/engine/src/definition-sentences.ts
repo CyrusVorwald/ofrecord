@@ -194,16 +194,33 @@ export const fallbackWords = (
 /** `words` after `word`, or nothing when there are none. */
 const after = (word: string, words: string | undefined) => words && `${word} ${words}`;
 
+/**
+ * The documents a requirement asks for, "the quote", "2 policy documents", and those it takes
+ * without asking (`min` 0, wave 7), "a justification".
+ */
+function documentWords(r: Requirement, names: SentenceNames) {
+  const entries = r.requires?.documents ?? [];
+  return {
+    asked: entries
+      .filter((e) => e.min !== 0)
+      .map((e) => {
+        const { label, asks } = documentAsk(e, names.types);
+        return asks === label ? `the ${label}` : asks;
+      }),
+    optional: entries
+      .filter((e) => e.min === 0)
+      .map((e) => withArticle(documentAsk(e, names.types).label)),
+  };
+}
+
 /** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
 export function requirementClauses(r: Requirement, names: SentenceNames): string {
   const who = askedWords(r, names.attributes);
   const several =
     "all" in r.satisfiedBy || ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > 1);
+  const { asked: documents, optional } = documentWords(r, names);
   const asked = [
-    ...(r.requires?.documents ?? []).map((e) => {
-      const { label, asks } = documentAsk(e, names.types);
-      return asks === label ? `the ${label}` : asks;
-    }),
+    ...documents,
     ...(r.requires?.forms ?? []).map((f) => `the ${formResponseLabel(names, f)}`),
     ...(r.requires?.evidence
       ? [count(r.requires.evidence.min, "piece of evidence", "pieces of evidence")]
@@ -215,6 +232,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.dependsOn?.length && `after ${parts(names, r.dependsOn)}`,
     r.appliesWhen && `when ${describeApplicability(r.appliesWhen, names)}`,
     asked.length > 0 && `asking for ${joinNames(asked)}`,
+    optional.length > 0 && `taking ${joinNames(optional)} if one is added`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
     separationWords(r, names),
     fallbackWords(r, names.attributes),

@@ -83,7 +83,7 @@ Each kind of work has one container. Choose it by what the work is, not by what 
   - Linear's in-dialog Expand and fullscreen create on V;
   - its "Save as draft";
   - Jira's dialog, which scrolls between a fixed header and footer; Jira Service Management's portal form, Ramp's procurement request and Airwallex's request, which are pages.
-- *Conflict:* `DECISIONS.md` ("A new case is a page, not a dialog") is amended by the core-loop work.
+- *Conflict:* `DECISIONS.md` ("A new case is a page, not a dialog") was amended by the core-loop work (wave 7, slice 2): a new case is one address, a dialog over the page by the form's shape.
 - *Check:* review, plus a unit test over the form model: a form with sections or a table never opens as a dialog. *Enforced by:* test.
 
 **CT-5. A thing with its own identity, opened to be read or worked, is a page with its own address**: a case, a record, a process, a settings section. Opening it from a queue keeps the queue (NV-1).
@@ -677,7 +677,7 @@ The standard cites these instead of restating them.
 | `docs/glossary.md` | "take (a requirement from its pool)" is the UI word; "assign to myself" is banned | CP-1: "Assign to me", "Unassign me" | Supersede: the glossary row changes with the code, in the core-loop work |
 | `PP` 11 | "No confirmations for reversible actions" | FB-4 adds "and never for something the person did not do", and confirms bulk acts over 15 items | Extend. Linear confirms its bulk Assign to me over 15 |
 | `src/components/inline-confirm.tsx` | Confirms in place by replacing the control | FB-4 allows this only if it keeps the control's box (ST-1). Otherwise use an anchored popover | Review each use |
-| `DECISIONS.md` | "A new case is a page, not a dialog" | CT-4: the form's shape decides | Supersede (the core-loop work) |
+| `DECISIONS.md` | "A new case is a page, not a dialog" | CT-4: the form's shape decides | Amended (core-loop slice 2) |
 
 **Not covered today, added:** press budgets (EF-2); the CLS budget (ST-4); motion tokens (VS-7); single-key shortcuts that can be turned off (KB-7); phone gestures (PH-4); the false-conflict rule (IN-3); prefill and remember with the record's limits (EF-3, EF-4); and everything in section 16.
 

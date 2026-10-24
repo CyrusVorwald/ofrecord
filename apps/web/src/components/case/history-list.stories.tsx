@@ -251,11 +251,10 @@ export const LongHistory: Story = {
                   sentence: "Sentinel Riley Requester started the case.",
                 }),
                 run(2, {
-                  sentence: "Sentinel Riley Requester added the quote to Quote and justification.",
+                  sentence: "Sentinel Riley Requester added the quote to Quote.",
                 }),
                 run(3, {
-                  sentence:
-                    "Sentinel Riley Requester added the justification to Quote and justification.",
+                  sentence: "Sentinel Riley Requester added the justification to Quote.",
                 }),
                 run(4, {
                   sentence: "Sentinel Riley Requester added the budget memo to Budget review.",
@@ -276,7 +275,7 @@ export const LongHistory: Story = {
                   decision_id: approved.id,
                   actor_id: people.riley.id,
                   occurred_at: "2026-09-26T09:06:00.000Z",
-                  sentence: "Sentinel Riley Requester chose Submit on Quote and justification.",
+                  sentence: "Sentinel Riley Requester chose Submit on Quote.",
                 }),
               ],
               next_cursor: null,
@@ -292,7 +291,7 @@ export const LongHistory: Story = {
       await canvas.findByText("Sentinel Riley Requester started the case."),
     ).toBeVisible();
     await expect(
-      canvas.getByText("Sentinel Riley Requester added the quote to Quote and justification."),
+      canvas.getByText("Sentinel Riley Requester added the quote to Quote."),
     ).toBeVisible();
     await expect(canvas.queryByText(/added the budget memo/)).toBeNull();
     // The waiver is seen without a press, its reason once under it.
@@ -303,8 +302,6 @@ export const LongHistory: Story = {
     await expect(
       within(rest).getByText("Sentinel Riley Requester added the budget memo to Budget review."),
     ).toBeVisible();
-    await expect(
-      canvas.getByText("Sentinel Riley Requester chose Submit on Quote and justification."),
-    ).toBeVisible();
+    await expect(canvas.getByText("Sentinel Riley Requester chose Submit on Quote.")).toBeVisible();
   },
 };

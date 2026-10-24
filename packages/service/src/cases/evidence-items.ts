@@ -1,4 +1,4 @@
-import { type CaseState, evidenceStanding } from "@ofrecord/engine";
+import { type CaseState, evidenceStanding, typeSourceSentence } from "@ofrecord/engine";
 import type { EvidenceItem } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -27,6 +27,7 @@ export type EvidenceItemRow = Omit<
   | "superseded_by_evidence_id"
   | "superseded_sentence"
   | "checks"
+  | "type_sentence"
 > & {
   /** The version of the same Document the item superseded, for `version_text`. */
   replaces_version_number: number | null;
@@ -52,10 +53,10 @@ export function evidenceItemSelect(
                     ${shown(sql`dv.status`)} AS version_status,
                     ${shown(sql`f.content_type`)} AS content_type,
                     ${shown(sql`f.size_bytes::float8`)} AS size_bytes,
-                    ${shown(sql`f.original_name`)} AS original_name,
+                    ${shown(sql`dv.original_name`)} AS original_name,
                     ${shown(sql`EXISTS (SELECT 1 FROM renditions rn WHERE rn.document_version_id = dv.id AND rn.kind = 'text')`)} AS has_text,
                     ${shown(sql`rv.version_number`)} AS replaces_version_number,
-                    fv.form_id, fm.name AS form_name
+                    fv.form_id, fm.name AS form_name, e.type_source
                FROM evidence e
                JOIN case_history h ON h.id = e.history_id
                LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
@@ -74,10 +75,14 @@ export function evidenceItemSelect(
 export const standingOf = (
   { replaces_version_number, ...item }: EvidenceItemRow,
   standing: ReturnType<typeof evidenceStanding>,
+  actors: Readonly<Record<string, string>>,
 ): Omit<z.input<typeof EvidenceItem>, "checks"> => {
   const found = standing.get(item.id);
+  const by = actors[item.created_by_actor_id] ?? "someone";
   return {
     ...item,
+    // How its type was set, when not by a rule (wave 7), on the row an approver reads.
+    type_sentence: item.type_source ? typeSourceSentence(item.type_source, by) : null,
     file_text:
       item.content_type !== null && item.size_bytes !== null
         ? fileText(item.content_type, item.size_bytes)
@@ -97,7 +102,10 @@ export function asShown(
   checks: CaseChecks | undefined,
 ): z.input<typeof EvidenceItem>[] {
   const standing = evidenceStanding(state);
-  return items.map((item) => ({ ...standingOf(item, standing), checks: checks?.of(item) ?? [] }));
+  return items.map((item) => ({
+    ...standingOf(item, standing, state.names.actors),
+    checks: checks?.of(item) ?? [],
+  }));
 }
 
 /**

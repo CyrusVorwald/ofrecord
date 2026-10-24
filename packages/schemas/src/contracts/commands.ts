@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { commandBodies, StartCase } from "../commands.ts";
 import { Difference } from "../difference.ts";
 import { Evaluation } from "../evaluation.ts";
@@ -20,6 +21,11 @@ export const CommandResult = CaseDetail.extend({
    * `cancel-case-callback` takes and each message it is sent carries, and when it expires.
    */
   callback: z.object({ id: z.string(), expires_at: z.string() }).optional(),
+  /**
+   * For a `start-case` that submitted (wave 7): whom the case went to, the engine's sentence for
+   * its toast, "Sent to Rowan Reviewer for Budget review."; null when it waits on no one else.
+   */
+  sent: since(z.string().nullable().optional(), "2026-10-21"),
 }).meta({ id: "CommandResult" });
 
 /** A `dry_run`: the difference and the confirmation text; nothing written. */
@@ -52,9 +58,20 @@ export const startCase = contract({
   permissions: ["project.write"],
   overridesChecks: true,
   confirmation: "Starting a case under {process} {difference} {overrides}",
-  errors: ["check-held", "check-stale", "process-archived", "project-archived"],
+  errors: [
+    "check-held",
+    "check-stale",
+    "process-archived",
+    "project-archived",
+    "evidence-missing",
+    "type-not-needed",
+    "upload-missing",
+    "upload-confirmed",
+    "submit-not-asked",
+    "not-eligible",
+  ],
   description:
-    "Starts a case from a record and an intake form response, or from inline values that create both.",
+    "Starts a case from a record and an intake form response, or from inline values that create both. With files, binds each uploaded file where it belongs; with submit, also submits what the starter is asked, all in one transaction: nothing is made if any part is refused.",
 });
 
 /** A command on a Case that exists: every one but `start-case`. */

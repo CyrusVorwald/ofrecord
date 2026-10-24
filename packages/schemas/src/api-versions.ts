@@ -10,7 +10,8 @@ import type { z } from "zod";
 export const apiVersions = [
   { version: "2026-10-11", breaking: false },
   // Wave 7: additions (search-cases; a Process's key facts; list-organization-processes and
-  // list-hold-choices), and one change module: the automatic reminders' Inbox group (api-changes.ts).
+  // list-hold-choices), and three change modules (api-changes.ts): the automatic reminders' Inbox
+  // group, a webhook's chosen events, and a requirement's optional documents.
   { version: "2026-10-21", breaking: true },
 ] as const;
 

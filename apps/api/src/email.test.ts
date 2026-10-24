@@ -299,12 +299,15 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const posted = await comment("Please send the **signed** quote.");
     expect(posted.status).toBe(303);
     const at = posted.headers.get("location") ?? "";
-    expect(at).toBe(`/email/${secret}?done=comment#comment`);
-    for (const _ of [1, 2]) {
-      const shown = await (await t.app.request(at)).text();
-      expect(shown).toContain("Comment posted");
-      expect(shown).toMatch(/<strong[^>]*>signed<\/strong>/);
-    }
+    // What the post says rides one way, the flash, never the address (quality D-2): the page after
+    // says it once, and a reload of the same address does not say it again.
+    expect(at).toBe(`/email/${secret}#comment`);
+    const shown = await (await followed(t, posted)).text();
+    expect(shown).toContain("Comment posted");
+    expect(shown).toMatch(/<strong[^>]*>signed<\/strong>/);
+    const reloaded = await (await t.app.request(at)).text();
+    expect(reloaded).not.toContain("Comment posted");
+    expect(reloaded).toMatch(/<strong[^>]*>signed<\/strong>/);
     expect(
       await query<{ channel: string; parent_comment_id: string | null; body: string }>(
         t,
@@ -331,9 +334,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(await blank.text()).toContain('<details id="cant" open>');
     const sent = await cant("I am away\r\nuntil Monday.");
     expect(sent.status).toBe(303);
-    const at = sent.headers.get("location") ?? "";
-    expect(at).toBe(`/email/${secret}?done=cant#cant`);
-    expect(await (await t.app.request(at)).text()).toContain(
+    expect(sent.headers.get("location")).toBe(`/email/${secret}#cant`);
+    expect(await (await followed(t, sent)).text()).toContain(
       "was told. You are still asked until someone else is.",
     );
     const [said] = await query<{ body: string; channel: string }>(
@@ -827,7 +829,7 @@ describe.skipIf(!hasDatabase())("every emailed page", () => {
     const response = await t.postForm(`/email/${secret}/comment`, [["body", "Headers?"]]);
     expect(response.status).toBe(303);
     expect(Object.fromEntries(response.headers)).toMatchObject({
-      location: `/email/${secret}?done=comment#comment`,
+      location: `/email/${secret}#comment`,
       "cache-control": "no-store",
       "content-security-policy": pagePolicy,
       "referrer-policy": "same-origin",
@@ -953,7 +955,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     });
     expect(response.status).toBe(422);
     const page = await response.text();
-    expect(page).toContain(">Quote and justification asks for no budget.</p>");
+    expect(page).toContain(">Quote asks for no budget.</p>");
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
   });
@@ -1067,49 +1069,39 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     t.app.request(`/email/${path}/decide`, { method: "POST", headers: { origin }, body });
   const quoteFile = (text: string) => new File([text], "quote.txt", { type: "text/plain" });
 
-  it("keeps a file added with a decision refused, says both, and adds nothing on a reload", async () => {
+  it("records nothing, the file chosen included, when the decision is refused, and says why", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
-    // A stale list of what was shown, so the decision is refused once the file is added.
+    // A stale list of what was shown, so the decision is refused: the file and the decision are one
+    // submit (quality api D-5), so the file is not added either.
     const { body } = pressWith(page, "Submit", quoteFile("Second quote."), (s) => s.slice(1));
     const before = (await documentEvidence()).length;
     const response = await post(body);
-    // The post changed something, so the browser is sent to the page, which says both.
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe(`/email/${secret}#decision`);
-    const shown = await (await followed(t, response)).text();
+    expect(response.status).toBe(422);
+    const shown = await response.text();
     expect(shown).toContain(">Not recorded</div>");
-    expect(shown).toContain(">File added</div>");
+    expect(shown).not.toContain(">File added</div>");
     expect(shown).toContain(">The second quote.</textarea>");
-    expect((await documentEvidence()).length).toBe(before + 1);
-    // A reload of that post sends the same body: the page's key answers the file already added.
-    const reloaded = await post(body);
-    expect(reloaded.status).toBe(303);
-    expect((await documentEvidence()).length).toBe(before + 1);
-    // The back button reads the page again, which shows what the post said only once.
-    const back = await (await t.app.request(`/email/${secret}`)).text();
-    expect(back).not.toContain(">File added</div>");
-    expect((await documentEvidence()).length).toBe(before + 1);
+    expect((await documentEvidence()).length).toBe(before);
+    // A reload of that post sends the same body, and still adds nothing.
+    expect((await post(body)).status).toBe(422);
+    expect((await documentEvidence()).length).toBe(before);
   });
 
-  it("says the file was added and the decision was not when the decision fails for any reason", async () => {
+  it("records nothing when the submit fails for any reason, and says so", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     const { body } = pressWith(page, "Submit", quoteFile("Fourth quote."));
     const failing = vi
-      .spyOn(t.service, "execute")
+      .spyOn(t.service, "emailSubmit")
       .mockRejectedValueOnce(new Error("Lost the database."));
     const before = (await documentEvidence()).length;
     try {
       const response = await post(body);
       expect(response.status).toBe(500);
-      const said = await response.text();
-      expect(said).toContain(
-        "The file was added. The decision was not recorded: Something went wrong. Try again later.",
-      );
-      expect(said).not.toContain("Nothing was recorded");
+      expect(await response.text()).toContain("Nothing was recorded. Try again later.");
     } finally {
       failing.mockRestore();
     }
-    expect((await documentEvidence()).length).toBe(before + 1);
+    expect((await documentEvidence()).length).toBe(before);
   });
 
   it("adds the file chosen and decides citing exactly what was shown, less what it replaced, plus it, once", async () => {
@@ -1188,6 +1180,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(refused.status).toBe(422);
     const said = await refused.text();
     expect(said).toContain(">Not added</div>");
+    expect(said).toContain(">Not recorded</div>");
     expect(said).toContain(">The second quote.</textarea>");
     const recorded = () =>
       query<{ outcome: string }>(
@@ -1448,7 +1441,7 @@ describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => 
   let f: PartyFixture;
   let secret: string;
   let caseId: string;
-  const upload = (type: string | undefined, text: string) => {
+  const _upload = (type: string | undefined, text: string) => {
     const body = new FormData();
     body.set("file", new File([text], `${text}.txt`, { type: "text/plain" }));
     if (type) body.set("document_type_slug", type);
@@ -1481,45 +1474,65 @@ describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => 
     }
   });
 
-  it("ticks a type once its file is added, and records her submission as sent", async () => {
-    const first = await upload("financial-report", "financial");
-    expect(first.status).toBe(303);
-    const after = await page();
-    expect(after.match(/, still needed</g)).toHaveLength(1);
-    // One type is missing, so the form sends it without asking.
-    expect(after).toContain('name="document_type_slug" value="performance-report"');
-    expect((await upload("performance-report", "performance")).status).toBe(303);
-    const ready = await page();
-    expect(ready).toContain("Everything asked for is here. Submit sends it to");
-    // A Member's file is not hers to download.
-    const evidence = [...ready.matchAll(/href="\/email\/[^/]+\/evidence\/([^"]+)"/g)].map(
-      (m) => m[1],
-    );
-    expect(evidence).toHaveLength(2);
-    expect((await t.postForm(`/email/${secret}/comment`, [["body", "Hello."]])).status).toBe(403);
+  it("adds both files and submits with one press, citing both, once (outside slice B)", async () => {
+    const documents = async () =>
+      (
+        await query(
+          t,
+          sql`SELECT e.id FROM evidence e WHERE e.case_id = ${caseId} AND e.kind = 'document'`,
+        )
+      ).length;
+    const before = await documents();
+    const shown = await page();
+    // One row per asked document, each with its own file field in the decision's one form.
+    expect(shown).toContain('name="file[financial-report]"');
+    expect(shown).toContain('name="file[performance-report]"');
+    expect(shown).not.toMatch(/What is it\?|>Add file</);
     const fields = [
-      ...ready.matchAll(/<input type="hidden" name="evidence_id" value="([^"]+)">/g),
-    ].map((m): [string, string] => ["evidence_id", m[1] ?? ""]);
-    const posted = await t.postForm(`/email/${secret}/decide`, [
-      ...fields,
-      ["rationale", "Both reports are attached."],
-      ["outcome", "Submit"],
-    ]);
+      ...shown.matchAll(/<input type="hidden" name="evidence_id" value="([^"]+)">/g),
+    ].map((m) => m[1] ?? "");
+    const body = new FormData();
+    for (const id of fields) body.append("evidence_id", id);
+    body.set("file[financial-report]", new File(["Q2 financial"], "q2-financial.txt"));
+    body.set("file[performance-report]", new File(["Q2 performance"], "q2-performance.txt"));
+    body.set("rationale", "Both reports are attached.");
+    body.set("outcome", "Submit");
+    const send = () =>
+      t.app.request(`/email/${secret}/decide`, {
+        method: "POST",
+        headers: { origin: new URL(t.profile.publicUrl).origin },
+        body,
+      });
+    const posted = await send();
     expect(posted.status).toBe(303);
     const sent = await followed(t, posted);
     expect(sent.status).toBe(200);
     const done = await sent.text();
     expect(done).toContain("<title>Sent</title>");
-    expect(done).not.toMatch(/You chose Submit on /);
+    // The page after names each file by the version she sent (O13).
+    expect(done).toContain("q2-financial.txt");
+    expect(done).toContain("q2-performance.txt");
     expect(done).toContain("looks at it next. If it needs more, you will get a new email.");
-    expect(done).toContain("financial.txt");
-    const [decided] = await query<{ channel: string; rationale: string }>(
+    const [decided] = await query<{ channel: string; rationale: string; evidence_ids: string[] }>(
       t,
-      sql`SELECT channel, rationale FROM decisions WHERE case_id = ${caseId} ORDER BY id DESC LIMIT 1`,
+      sql`SELECT channel, rationale, evidence_ids FROM decisions WHERE case_id = ${caseId} ORDER BY id DESC LIMIT 1`,
     );
-    expect(decided).toEqual({ channel: "email", rationale: "Both reports are attached." });
+    expect(decided?.channel).toBe("email");
+    expect(decided?.rationale).toBe("Both reports are attached.");
+    const bound = await query<{ id: string }>(
+      t,
+      sql`SELECT e.id FROM evidence e JOIN case_history h ON h.id = e.history_id
+           WHERE e.case_id = ${caseId} AND e.kind = 'document' AND h.channel = 'email'`,
+    );
+    expect(bound).toHaveLength(2);
+    // The decision cites what she was shown and both files.
+    expect(decided?.evidence_ids).toEqual(
+      expect.arrayContaining([...fields, ...bound.map((b) => b.id)]),
+    );
+    // The link is used: the page is gone, and the same post again adds and records nothing.
     expect((await t.app.request(`/email/${secret}`)).status).toBe(410);
-    expect((await t.postForm(`/email/${secret}/decide`, [["outcome", "Submit"]])).status).toBe(409);
+    expect((await send()).status).toBe(409);
+    expect(await documents()).toBe(before + 2);
   });
 
   it("refuses Submit with no new file after a Return, in the engine's words, the file still needed (O8)", async () => {

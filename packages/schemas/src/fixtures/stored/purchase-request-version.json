@@ -34,20 +34,20 @@
     },
     "milestones": {
       "approved": "Approved requires Approval and ends the case as approved.",
-      "reviewed": "Reviewed requires Quote and justification, Budget review, and Legal review."
+      "reviewed": "Reviewed requires Quote, Budget review, and Legal review."
     },
     "requirements": {
-      "legal": "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
-      "budget": "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
-      "approval": "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
-      "documents": "Quote and justification: a submission by anyone with the Requester role, asking for the quote and the justification."
+      "legal": "Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, mandatory.",
+      "budget": "Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, due within 72 hours.",
+      "approval": "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote.",
+      "documents": "Quote: a submission by anyone with the Requester role, asking for the quote and the justification."
     }
   },
   "changes": [
-    "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
-    "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
-    "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
-    "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+    "Quote added: a submission by anyone with the Requester role, asking for the quote and the justification.",
+    "Budget review added: a review by anyone with the Finance role, after Quote, under Procurement policy, due within 72 hours.",
+    "Legal review added: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, mandatory.",
+    "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote.",
     "Review stage added.",
     "Decision stage added.",
     "Reviewed milestone added.",

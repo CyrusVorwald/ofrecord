@@ -8,7 +8,7 @@ import { invalid, invalidFields, refused, ServiceError } from "../errors.ts";
 import { hashingStream } from "../hash.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { lockTx } from "../sql.ts";
+import { lockTx, uuidArray } from "../sql.ts";
 
 /**
  * Files and the uploads that become them (docs/documents.md; docs/data-model.md). A File is stored
@@ -22,6 +22,11 @@ const UPLOAD_TTL_SECONDS = 15 * 60;
 /** A reserved upload outlives its signed URL by this much, so a slow confirm still finds it. */
 const UPLOAD_ROW_GRACE_SECONDS = 60 * 60;
 const DOWNLOAD_TTL_SECONDS = 5 * 60;
+/**
+ * An upload a new case's form holds is kept this long after its reservation, and after each save
+ * of the form's kept draft that names it (wave 7; docs/documents.md, Processing).
+ */
+const INTAKE_UPLOAD_KEPT_SECONDS = 24 * 60 * 60;
 /** How many abandoned uploads one maintenance pass removes. */
 const UPLOAD_PURGE_LIMIT = 500;
 
@@ -146,6 +151,32 @@ export async function readStoredFile(
   return { contentType, ...hashed, extracted };
 }
 
+/** A reserved upload as a read of it finds it: where its bytes are, and what `read-upload` read. */
+export interface PendingRead {
+  storage_key: string;
+  content_type: string;
+  original_name: string | null;
+  sha256: string | null;
+  read_size: number | null;
+  read_text: string | null;
+}
+
+export const pendingReadColumns = sql`storage_key, content_type, original_name, sha256, read_size::float8 AS read_size, read_text`;
+
+/**
+ * What `read-upload` read of an upload when its bytes arrived (wave 7): its hash, size, and text,
+ * a format with none read as unsupported; undefined for an upload not read yet.
+ */
+export const readOf = (row: PendingRead): ReadBack | undefined =>
+  row.sha256 === null
+    ? undefined
+    : {
+        contentType: row.content_type,
+        sha256: row.sha256,
+        size: row.read_size ?? 0,
+        extracted: row.read_text === null ? { unsupported: true } : { text: row.read_text },
+      };
+
 /**
  * Records a File for stored bytes, reusing a File the session can see with the same hash within the
  * Organization (docs/data-model.md: deduplication is a lookup, never a constraint).
@@ -204,13 +235,16 @@ export async function putAndReadBack(
 export async function signedFile(
   ctx: Pick<OperationContext, "tx" | "ports" | "clock">,
   fileId: string,
+  /** The name the Version that binds the bytes was added under (quality I-5); else the File's first. */
+  name?: string,
 ): Promise<{ file: z.input<typeof FileInfo>; url: string; expiresAt: Date } | null> {
   const row = await one<z.input<typeof FileInfo> & { storage_key: string }>(
     ctx.tx,
     sql`SELECT id, sha256, size_bytes::float8 AS size_bytes, content_type, original_name, storage_key FROM files WHERE id = ${fileId}`,
   );
   if (!row) return null;
-  const { storage_key, ...file } = row;
+  const { storage_key, ...stored } = row;
+  const file = { ...stored, original_name: name ?? stored.original_name };
   // Whole seconds, as signed links count them, so a link signed later in the same second lapses
   // no earlier than this says.
   const expiresAt = new Date(
@@ -243,16 +277,22 @@ export async function reservePendingUpload(
     projectId: string | null;
     contentType: string;
     sizeBytes: number;
+    /** `intake`: a file a new case's form holds, kept 24 hours rather than an hour (wave 7). */
+    purpose?: "intake" | undefined;
+    originalName?: string | undefined;
   },
 ): Promise<{ id: string; key: string }> {
   const id = uuidv7();
   const key = fileKey(ctx.session.organizationId, id);
-  const expiresAt = new Date(
-    ctx.now.getTime() + (UPLOAD_TTL_SECONDS + UPLOAD_ROW_GRACE_SECONDS) * 1000,
-  );
+  const kept =
+    input.purpose === "intake"
+      ? INTAKE_UPLOAD_KEPT_SECONDS
+      : UPLOAD_TTL_SECONDS + UPLOAD_ROW_GRACE_SECONDS;
+  const expiresAt = new Date(ctx.now.getTime() + kept * 1000);
+  const name = input.originalName === undefined ? null : fileName(input.originalName);
   await ctx.tx.execute(
-    sql`INSERT INTO pending_uploads (id, organization_id, project_id, document_id, storage_key, content_type, size_bytes, expires_at, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.documentId}, ${key}, ${input.contentType}, ${input.sizeBytes}, ${expiresAt}, ${ctx.actor.id})`,
+    sql`INSERT INTO pending_uploads (id, organization_id, project_id, document_id, storage_key, content_type, size_bytes, expires_at, purpose, original_name, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.documentId}, ${key}, ${input.contentType}, ${input.sizeBytes}, ${expiresAt}, ${input.purpose ?? null}, ${name}, ${ctx.actor.id})`,
   );
   return { id, key };
 }
@@ -317,6 +357,21 @@ export async function pendingUpload(
     );
   }
   return { key: row.storage_key, contentType: row.content_type };
+}
+
+/**
+ * Keeps the caller's intake uploads a kept draft names 24 hours from now (wave 7): each save of a new
+ * case's form moves them, so a draft opened daily keeps its files. Uploads already added, another
+ * person's, or another purpose's are left as they are.
+ */
+export async function keepIntakeUploads(ctx: OperationContext, fileIds: readonly string[]) {
+  if (!fileIds.length) return;
+  const until = new Date(ctx.now.getTime() + INTAKE_UPLOAD_KEPT_SECONDS * 1000);
+  await ctx.tx.execute(
+    sql`UPDATE pending_uploads SET expires_at = ${until}
+         WHERE id = ANY(${uuidArray(fileIds)}) AND purpose = 'intake' AND confirmed_at IS NULL
+           AND created_by_actor_id = ${ctx.actor.id} AND expires_at > ${ctx.now} AND expires_at < ${until}`,
+  );
 }
 
 /**

@@ -149,9 +149,12 @@ describe("what the reviewer sees of a run", () => {
 });
 
 describe("the line above the submit button", () => {
-  it("counts the concerns, and only them", () => {
-    expect(requesterSummary([run(), run({ result: "unavailable" })])).toBe(
+  it("counts the concerns, and says when a check has not run rather than that nothing was found", () => {
+    expect(requesterSummary([run(), run()])).toBe(
       "The checks found nothing a reviewer is likely to send back.",
+    );
+    expect(requesterSummary([run(), run({ result: "unavailable" })])).toBe(
+      "Some checks have not run yet.",
     );
     expect(requesterSummary([run({ result: "concern" }), run()])).toBe(
       "Before you submit: 1 thing a reviewer may send back.",

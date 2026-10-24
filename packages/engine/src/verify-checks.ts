@@ -45,6 +45,7 @@ const comparable = {
   number: ["number", "rating"],
   amount: ["currency", "number"],
   date: ["date", "timestamp"],
+  text: ["text", "long_text"],
 } as const;
 const typePhrases: Record<string, string> & Record<keyof typeof comparable, string> = {
   number: "a number",
@@ -56,6 +57,8 @@ const typePhrases: Record<string, string> & Record<keyof typeof comparable, stri
   checkbox: "yes or no",
   multi_select: "a list",
   list: "a list",
+  text: "text",
+  long_text: "text",
 };
 
 /** Whether `a` allows more than `b`, in the schemas' order: off, advise, require, decide. */

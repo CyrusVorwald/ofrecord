@@ -2,6 +2,7 @@ import { buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
+import { newCaseOver } from "@/lib/new-case";
 
 /**
  * The way to a new case in the Project, shown only to a reader who may start one: a link drawn as
@@ -10,8 +11,8 @@ import { PlusIcon } from "lucide-react";
 export function NewCaseLink({ projectSlug, header }: { projectSlug: string; header?: boolean }) {
   return (
     <Link
-      to="/projects/$projectSlug/cases/new"
-      params={{ projectSlug }}
+      // New case over the list, at its own address (wave 7, CT-4).
+      {...newCaseOver(projectSlug)}
       // In the header of the case list, where C opens it too (CL-7).
       aria-keyshortcuts={header ? "c" : undefined}
       className={cn(

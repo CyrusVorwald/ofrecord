@@ -48,8 +48,7 @@ const groups = [
         id: "a",
         name: "Purchase request",
         slug: "purchase-request",
-        description:
-          "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
+        description: "A purchase with its quote, reviewed by Finance and Legal, then approved.",
       },
     ],
   },
@@ -81,7 +80,7 @@ export const AcrossProjects: StoryObj<typeof ProcessCatalog> = {
     await expect(monitoring).toHaveFocus();
     await expect(canvas.getByRole("searchbox", { name: "Search processes" })).toBeInTheDocument();
     // Each process says what it is for in one line under its name, its description.
-    await expect(canvas.getByText(/^A purchase with its quote and justification/)).toBeVisible();
+    await expect(canvas.getByText(/^A purchase with its quote/)).toBeVisible();
   },
 };
 

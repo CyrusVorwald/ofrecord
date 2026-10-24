@@ -60,6 +60,9 @@ async function tierOf(
   input: Record<string, unknown>,
   channel: string,
 ): Promise<Act["tier"]> {
+  // A start that also submits decides its starter's submission, so it takes decide's tier for a
+  // submission (wave 7, review S6): an outside client's submit is drafted as its decide would be.
+  if (op.name === "start-case" && input.submit === true) return Math.max(op.tier, 3) as Act["tier"];
   if (!op.tierByRequirementKind) return op.tier;
   const kind = await requirementKindOf(tx, op, input);
   const judgement = kind === null || judgementKinds.has(kind);
