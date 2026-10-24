@@ -7,27 +7,26 @@
  * the test-worker cap, come from `.env`. The checks job runs against the workflow's own
  * `TEST_DATABASE_URL`, the compose test cluster `postgres-test`, as CI does: its tests use it only
  * to reach the cluster and each makes a database of its own, so the test results hash the same in
- * every worktree. The browser tests run against
- * the slot's `<db>_e2e`, dropped and created again first, then migrated and seeded by the
- * workflow's own steps. Runner-only steps are skipped and listed with the reason. A failed step runs once more on its own, and the summary marks
- * each step pass, fail, flaky (failed, then passed alone), or skipped. Exits 1 on any failure that
- * is not flaky. The checkout is removed when every step passed, and kept, with its path printed,
- * when one did not.
+ * every worktree. The browser tests run against the slot's `<db>_e2e`, dropped and created again
+ * first, then migrated and seeded by the workflow's own steps. Runner-only steps are skipped and
+ * listed with the reason. A failed step runs once more on its own, and the summary marks each step
+ * pass, fail, flaky (failed, then passed alone), or skipped. Exits 1 on any failure that is not
+ * flaky. The checkout is removed when every step passed, and kept, with its path printed, when one
+ * did not.
  *
  * Turbo's cache is one folder outside every checkout, `~/.cache/ofrecord/turbo`
  * (`OFRECORD_TURBO_CACHE` moves it, a relative path read from where ci:local starts), which every
  * step's turbo uses through `TURBO_CACHE_DIR`, so a typecheck or build whose inputs are unchanged
  * replays its result in any worktree's gate run, a test's too, since every worktree's checks job
- * hashes the same `TEST_DATABASE_URL`. Only ci:local uses this folder: a
- * worktree's own `pnpm turbo` uses turbo's default, the main worktree's `.turbo/cache`, and so does
- * `--here`, which never writes the gate's cache, since turbo does not hash a working copy's
- * `node_modules` or ignored files. Turbo itself keeps the
- * folder sound: it saves only a task that ran and succeeded, writes each entry under a unique
- * temporary name and renames it into place, so several runs share the folder at once, and at the
- * start of each run removes the oldest entries past `cacheMaxSize` in `turbo.json`. `pnpm
- * turbo-graph` holds that a cached result is valid only while every file its task reads is
- * unchanged, and the OpenAPI and migration checks run outside turbo, so a cached result never
- * hides them.
+ * hashes the same `TEST_DATABASE_URL`. Only ci:local uses this folder: a worktree's own `pnpm
+ * turbo` uses turbo's default, the main worktree's `.turbo/cache`, and so does `--here`, which
+ * never writes the gate's cache, since turbo does not hash a working copy's `node_modules` or
+ * ignored files. Turbo itself keeps the folder sound: it saves only a task that ran and succeeded,
+ * writes each entry under a unique temporary name and renames it into place, so several runs share
+ * the folder at once, and at the start of each run removes the oldest entries past `cacheMaxSize`
+ * in `turbo.json`. `pnpm turbo-graph` holds that a cached result is valid only while every file its
+ * task reads is unchanged, and the OpenAPI and migration checks run outside turbo, so a cached
+ * result never hides them.
  *
  * Options: `--from <step>` resumes at a step id (`checks.12`) or the first step whose command
  * contains the text; `--skip-e2e` leaves out the browser tests; `--list` prints the plan only;
