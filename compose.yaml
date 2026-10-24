@@ -11,6 +11,8 @@ services:
   postgres:
     image: postgres:16
     command: ["postgres", "-c", "max_connections=200"]
+    # Time for the shutdown checkpoint under load, so a stop or a recreate never kills it.
+    stop_grace_period: 2m
     environment:
       POSTGRES_USER: ofrecord
       POSTGRES_PASSWORD: ofrecord
