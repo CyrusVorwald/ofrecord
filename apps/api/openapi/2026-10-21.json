@@ -10544,6 +10544,7 @@
               "decisions",
               "time_to_decide",
               "time_open",
+              "time_in_stage",
               "returns",
               "draft_outcomes",
               "evidence_opened",
@@ -10553,6 +10554,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "time_in_stage": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "note": {
@@ -10797,6 +10801,7 @@
               "decisions",
               "time_to_decide",
               "time_open",
+              "time_in_stage",
               "returns",
               "draft_outcomes",
               "evidence_opened",
@@ -10804,7 +10809,10 @@
               "sampled_disagreed",
               "opened_and_decided"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-enum-since": {
+              "time_in_stage": "2026-10-21"
+            }
           },
           "percentiles": {
             "items": {
@@ -10826,6 +10834,16 @@
             "maxLength": 60,
             "minLength": 1,
             "type": "string"
+          },
+          "stages": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -10868,6 +10886,7 @@
               "decisions",
               "time_to_decide",
               "time_open",
+              "time_in_stage",
               "returns",
               "draft_outcomes",
               "evidence_opened",
@@ -10877,6 +10896,9 @@
               "unknown"
             ],
             "type": "string",
+            "x-ofrecord-enum-since": {
+              "time_in_stage": "2026-10-21"
+            },
             "x-ofrecord-open-enum": true
           },
           "percentiles": {
@@ -10899,6 +10921,16 @@
             "maxLength": 60,
             "minLength": 1,
             "type": "string"
+          },
+          "stages": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -23379,7 +23411,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "core-loop-1b on main after the wave's merges: claim-assignment answers only-you",
+      "reason": "wave 7 p2-integrations, regenerated at rebase",
       "date": "2026-10-24"
     }
   },
@@ -70118,6 +70150,7 @@
                 "decisions",
                 "time_to_decide",
                 "time_open",
+                "time_in_stage",
                 "returns",
                 "draft_outcomes",
                 "evidence_opened",
@@ -70125,7 +70158,10 @@
                 "sampled_disagreed",
                 "opened_and_decided"
               ],
-              "type": "string"
+              "type": "string",
+              "x-ofrecord-enum-since": {
+                "time_in_stage": "2026-10-21"
+              }
             }
           },
           {
@@ -70161,6 +70197,31 @@
                 "year"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stages",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              ],
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -79946,6 +80007,7 @@
                       "decisions",
                       "time_to_decide",
                       "time_open",
+                      "time_in_stage",
                       "returns",
                       "draft_outcomes",
                       "evidence_opened",
@@ -79953,7 +80015,10 @@
                       "sampled_disagreed",
                       "opened_and_decided"
                     ],
-                    "type": "string"
+                    "type": "string",
+                    "x-ofrecord-enum-since": {
+                      "time_in_stage": "2026-10-21"
+                    }
                   },
                   "milestone_id": {
                     "maxLength": 100,
@@ -80036,6 +80101,26 @@
                     "maxLength": 100,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "stages": {
+                    "anyOf": [
+                      {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "started_by": {
                     "anyOf": [
