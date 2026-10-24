@@ -350,7 +350,7 @@ export const noticeIdOf = (message: OutboundEmail): string | undefined =>
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
-  if (!url) throw new Error("DATABASE_URL is not set");
+  if (!url) throw new Error("No test database: the db package's global setup did not run");
   const { db, pool } = createDb(url);
   const clock = fakeClock(new Date(databaseNow()));
   const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});

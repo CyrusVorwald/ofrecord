@@ -102,7 +102,7 @@ export async function testApp({
       ports: { ...loaded.ports, kms, ...(harnessClock ? { clock: harness.clock } : {}) },
     };
     const url = databaseUrl();
-    if (!url) throw new Error("DATABASE_URL is not set");
+    if (!url) throw new Error("No test database: the db package's global setup did not run");
     app = createApp({ profile, db: harness.db, databaseUrl: url, ...options });
     made.push(() => app.close());
   } catch (error) {

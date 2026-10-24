@@ -1,3 +1,4 @@
+import { databaseUrl } from "@ofrecord/db/testing";
 import { type DeliveryReport, type EmailPort, PortError } from "@ofrecord/ports";
 import { sql } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -37,7 +38,7 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     reporting = createApp({
       profile: { ...t.profile, ports: { ...t.profile.ports, email } },
       db: t.harness.db,
-      databaseUrl: process.env.DATABASE_URL as string,
+      databaseUrl: databaseUrl() as string,
     });
   });
   afterAll(async () => {
