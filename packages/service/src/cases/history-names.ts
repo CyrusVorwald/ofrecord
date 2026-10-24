@@ -7,8 +7,14 @@ import {
   type historyNameFields,
   historySentence,
 } from "@ofrecord/engine";
-import { CONFLICT_CHANGES_LIMIT, HistoryDetail, ProcessDefinition } from "@ofrecord/schemas";
+import {
+  CONFLICT_CHANGES_LIMIT,
+  HistoryChange,
+  HistoryDetail,
+  ProcessDefinition,
+} from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { actorNames } from "../members.ts";
 import { valueTexter } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -18,6 +24,8 @@ import { RequirementCatalog } from "./catalog.ts";
 import { evidenceItemSelect } from "./evidence-items.ts";
 import type { LoadedCase } from "./load-state.ts";
 import { historyColumns } from "./rows.ts";
+
+const Changes = z.array(HistoryChange);
 
 type NamedEntry = Parameters<typeof historyNameFields>[2] & {
   process_version_id: string;
@@ -38,12 +46,16 @@ async function catalogs(tx: Tx, caseId: string, entries: readonly NamedEntry[], 
   const last = Math.max(...entries.map((e) => e.sequence));
   const changes =
     known?.state.changes ??
+    // Only the entries that changed the Case's Requirements, and only their changes: a page read
+    // no longer parses the whole detail of every entry before it (runtime audit R2-17).
     (
-      await rows<{ detail: unknown }>(
+      await rows<{ changes: unknown }>(
         tx,
-        sql`SELECT detail FROM case_history WHERE case_id = ${caseId} AND sequence <= ${last} ORDER BY sequence`,
+        sql`SELECT detail->'changes' AS changes FROM case_history
+             WHERE case_id = ${caseId} AND sequence <= ${last} AND jsonb_array_length(detail->'changes') > 0
+             ORDER BY sequence`,
       )
-    ).flatMap((d) => HistoryDetail.parse(d.detail).changes);
+    ).flatMap((d) => Changes.parse(d.changes));
   const definitions = new Map(known ? [[known.versionId, known.state.definition]] : []);
   const missing = [...new Set(entries.map((e) => e.process_version_id))].filter(
     (id) => !definitions.has(id),
