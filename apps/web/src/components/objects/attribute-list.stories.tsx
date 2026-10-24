@@ -92,7 +92,7 @@ export const List: Story = {
   },
 };
 
-/** A row opens in place with focus on its name, its key under it; the arrows move between rows; Escape closes it. */
+/** A row opens in place with focus on its name, the key the API uses under More; the arrows move between rows; Escape closes it. */
 export const OpenRow: Story = {
   play: async ({ canvas, userEvent }) => {
     card(canvas, "amount").focus();
@@ -101,7 +101,11 @@ export const OpenRow: Story = {
     await userEvent.keyboard("{Enter}");
     const row = within(canvas.getByRole("group", { name: "Sentinel vendor" }));
     await waitFor(() => expect(row.getByRole("textbox", { name: "Name" })).toHaveFocus());
-    await expect(row.getByText("Key vendor")).toBeVisible();
+    await expect(row.queryByText(/^Key used by the API/)).toBeNull();
+    await userEvent.click(row.getByRole("button", { name: "More" }));
+    await expect(row.getByText(/^Key used by the API/)).toHaveTextContent(
+      "Key used by the API: vendor",
+    );
     await expect(row.getByRole("checkbox", { name: "Unique" })).toBeChecked();
     await expect(row.queryByRole("checkbox", { name: "Multiple values" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Save" })).toHaveAttribute(
@@ -211,11 +215,11 @@ export const SavesTypeFields: Story = {
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Cost");
     await chooseType(userEvent, form, "currency");
-    await expect(form.getByRole("textbox", { name: "Currency" })).toHaveAttribute(
-      "placeholder",
-      "USD",
-    );
-    await userEvent.type(form.getByRole("textbox", { name: "Currency" }), "EUR");
+    // A currency starts filled in, as Attio's does, so a dollar amount is one choice (A18).
+    const currency = form.getByRole("textbox", { name: "Currency" });
+    await expect(currency).toHaveValue("USD");
+    await userEvent.clear(currency);
+    await userEvent.type(currency, "EUR");
     await userEvent.click(form.getByRole("button", { name: "Add attribute" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     await expect(sent[1]).toMatchObject({
@@ -266,9 +270,9 @@ export const NameProblem: Story = {
     await userEvent.clear(name);
     await userEvent.type(name, "Sentinel taken");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    // The field's description, its key and type, then the problem.
+    // The field's description, its type, then the problem.
     await waitFor(() =>
-      expect(name).toHaveAccessibleDescription("Key vendor Text Sentinel enter a name."),
+      expect(name).toHaveAccessibleDescription("Text Sentinel enter a name."),
     );
     await expect(name).toHaveFocus();
     await expect(name).toHaveAttribute("aria-invalid", "true");
@@ -313,7 +317,7 @@ export const InUse: Story = {
 };
 
 /**
- * A new attribute: its key follows its name, a choice asks for its options, and Multiple values is
+ * A new attribute: its key follows its name, under More, a choice asks for its options, and Multiple values is
  * asked only of a type whose number of values it does not fix.
  */
 export const NewAttribute: Story = {
@@ -322,7 +326,10 @@ export const NewAttribute: Story = {
     const form = within(canvas.getByRole("form", { name: "New attribute" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Cost centre");
-    await expect(form.getByText("Key cost_centre")).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "More" }));
+    await expect(form.getByText(/^Key used by the API/)).toHaveTextContent(
+      "Key used by the API: cost_centre",
+    );
     await expect(form.queryByRole("textbox", { name: "Slug" })).toBeNull();
     await expect(form.getByRole("checkbox", { name: "Multiple values" })).not.toBeChecked();
     for (const type of ["select", "multi_select", "checkbox"] as const) {
@@ -368,7 +375,7 @@ export const Phone: Story = {
 
 /**
  * Which attribute names each record (wave 7): a select of the object's text and record
- * attributes of one value, the rule first; a choice sends `update-object` with its id.
+ * attributes of one value, the first of them chosen until another is; a choice sends `update-object` with its id.
  */
 export const RecordNaming: Story = {
   name: "Record naming",
@@ -384,12 +391,13 @@ export const RecordNaming: Story = {
   play: async ({ canvas, userEvent }) => {
     sent.length = 0;
     const naming = canvas.getByRole("combobox", { name: "Each record is named by" });
-    await expect(naming).toHaveValue("");
+    // Named by its first text attribute from the start, as Attio's objects are: no rule to choose.
+    await expect(naming).toHaveValue(rows[1]?.id);
     await expect(
       within(naming)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["The first, now Sentinel vendor", "Sentinel vendor", "Sentinel name"]);
+    ).toEqual(["Sentinel vendor", "Sentinel name"]);
     await userEvent.selectOptions(naming, "Sentinel name");
     await waitFor(() => expect(sent).toEqual([{ title_attribute_id: rows[3]?.id }]));
   },

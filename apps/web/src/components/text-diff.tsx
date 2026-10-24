@@ -33,6 +33,12 @@ function shownLines(lines: DiffLine[]): Shown[] {
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
+/** "2 lines added, 1 line removed", leaving out a count of none; empty when nothing changed. */
+export const changedLines = ({ added, removed }: { added: number; removed: number }) =>
+  [added && `${plural(added, "line")} added`, removed && `${plural(removed, "line")} removed`]
+    .filter(Boolean)
+    .join(", ");
+
 /**
  * What changed between two texts, line by line, as GitHub shows a file between revisions (wave 7,
  * AU-9, AUT-X3): a count of the lines added and removed, then each change in place, a removed line
@@ -46,15 +52,7 @@ export function TextDiff({ before, after }: { before: string; after: string }) {
   if (!added && !removed) return <p className="text-muted-foreground">The text is the same.</p>;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-muted-foreground">
-        {[
-          added && `${plural(added, "line")} added`,
-          removed && `${plural(removed, "line")} removed`,
-        ]
-          .filter(Boolean)
-          .join(", ")}
-        .
-      </p>
+      <p className="text-muted-foreground">{changedLines({ added, removed })}.</p>
       <div className="flex flex-col overflow-hidden rounded-md border text-sm">
         {shownLines(lines).map((line, i) =>
           line.kind === "hidden" ? (

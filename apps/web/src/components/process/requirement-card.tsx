@@ -29,6 +29,7 @@ import {
   stepAbove,
   updateRequirement,
 } from "@/lib/process-draft";
+import { citeOptions } from "@/lib/policies";
 import { useSession } from "@/lib/session";
 import {
   checksSummary,
@@ -57,24 +58,6 @@ import {
   Setting,
   SignInSetting,
 } from "./requirement-settings";
-
-/**
- * The policies a step may cite, the project's own first under their heading, then the
- * organization's, as most of an organization's are regulations that apply everywhere (A28); an
- * organization's whose slug the project's own takes is left out, as citation resolves it.
- */
-export const citeOptions = (
-  policies: { slug: string; name: string; project_id: string | null }[],
-): Option[] => {
-  const own = policies.filter((p) => p.project_id !== null);
-  const shadowed = new Set(own.map((p) => p.slug));
-  return [
-    ...own.map((p) => ({ value: p.slug, label: p.name, group: "This project's policies" })),
-    ...policies
-      .filter((p) => p.project_id === null && !shadowed.has(p.slug))
-      .map((p) => ({ value: p.slug, label: p.name, group: "Organization policies" })),
-  ];
-};
 
 /** Removes a step, said with Undo, focus going to the next card (AU-2). */
 const removeStep = (editing: Editing, id: string) =>

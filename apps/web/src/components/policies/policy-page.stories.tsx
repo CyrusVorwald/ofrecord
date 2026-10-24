@@ -81,6 +81,7 @@ export const InForce: Story = {
     const shown = within(canvas.getByRole("region", { name: "Version 2" }));
     await expect(shown.getAllByRole("definition").map((d) => d.textContent)).toEqual([
       "1 January 2026",
+      "2 September 2026, 09:00 UTC",
       "Ada Approver",
       source,
     ]);
@@ -90,9 +91,9 @@ export const InForce: Story = {
     await expect(text.innerText).toBe("Sentinel text of version 2.\nIts second line.");
     const versions = within(canvas.getByRole("list", { name: "Versions" }));
     const [inForce, earlier] = versions.getAllByRole("listitem");
-    await expect(inForce).toHaveTextContent(/^Version 2In forceFrom1 January 2026Published by/);
+    await expect(inForce).toHaveTextContent(/^Version 2In forceFrom1 January 2026Published2 September 2026, 09:00 UTCPublished by/);
     await expect(earlier).toHaveTextContent(
-      "Version 1From1 January 2025Until1 January 2026Published byAda Approver",
+      "Version 1From1 January 2025Until1 January 2026Published1 September 2026, 09:00 UTCPublished byAda ApproverThe first version.",
     );
     await expect(
       within(earlier as HTMLElement).getByRole("link", { name: "Version 1" }),
@@ -131,10 +132,39 @@ export const Scheduled: Story = {
     await expect(canvas.getByRole("heading", { name: "Version 3", level: 2 })).toBeVisible();
     const versions = within(canvas.getByRole("list", { name: "Versions" }));
     await expect(versions.getAllByRole("listitem").map((r) => r.textContent)).toEqual([
-      expect.stringMatching(/^Version 2From1 January 2099Published by/),
-      expect.stringMatching(/^Version 3In forceFrom1 June 2026Published by/),
-      expect.stringMatching(/^Version 1From1 January 2026Published by/),
+      expect.stringMatching(/^Version 2From1 January 2099Published.*Published by/),
+      expect.stringMatching(/^Version 3In forceFrom1 June 2026Published.*Published by/),
+      expect.stringMatching(/^Version 1From1 January 2026Published.*Published by/),
     ]);
+  },
+};
+
+/**
+ * Each version's row says what it changed against the one before, as GitHub's revision list does:
+ * the lines added and removed, the diff under them on press; one replaced by a later version from
+ * the same day says so (authoring A26).
+ */
+export const RowChanges: Story = {
+  parameters: {
+    queries: policyQueries({
+      versions: [policyVersion(1), policyVersion(2)],
+      inForce: policyVersion(2),
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const versions = within(canvas.getByRole("list", { name: "Versions" }));
+    const [second, first] = versions.getAllByRole("listitem") as HTMLElement[];
+    await expect(first).toHaveTextContent("Replaced the same day by version 2.");
+    await expect(first).toHaveTextContent("The first version.");
+    const changed = within(second as HTMLElement).getByRole("button", {
+      name: "1 line added, 1 line removed",
+    });
+    await expect(changed).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(changed);
+    await expect(
+      within(second as HTMLElement).getByText("Sentinel text of version 1."),
+    ).toBeVisible();
+    await expect(second).not.toHaveTextContent("Replaced the same day");
   },
 };
 

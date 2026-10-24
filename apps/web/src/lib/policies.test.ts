@@ -1,6 +1,6 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { citingRequirements } from "./policies";
+import { citeOptions, citingRequirements } from "./policies";
 
 const requirement = (id: string, cites?: string[]): ProcessDefinition["requirements"][number] => ({
   id,
@@ -47,5 +47,20 @@ describe("the requirements that cite a policy", () => {
   it("are none for a slug nothing cites, or a process with no version", () => {
     expect(citingRequirements(version, "travel")).toEqual([]);
     expect(citingRequirements(null, "procurement-policy")).toEqual([]);
+  });
+});
+
+describe("citeOptions", () => {
+  it("lists the project's own policies first, then the organization's that no own one shadows", () => {
+    expect(
+      citeOptions([
+        { slug: "far", name: "Federal Acquisition Regulation", project_id: null },
+        { slug: "procurement", name: "Organization procurement", project_id: null },
+        { slug: "procurement", name: "Project procurement", project_id: "p1" },
+      ]),
+    ).toEqual([
+      { value: "procurement", label: "Project procurement", group: "This project's policies" },
+      { value: "far", label: "Federal Acquisition Regulation", group: "Organization policies" },
+    ]);
   });
 });

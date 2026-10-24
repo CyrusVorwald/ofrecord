@@ -726,6 +726,124 @@ export const MoveThenEdit: Story = {
   },
 };
 
+/**
+ * An open step keeps what most steps set in view, its name, kind, who is asked and deadline, as
+ * ServiceNow's approval activity does; the rest fold into rows that say what they hold, a value not
+ * the default said in the row (A15), as Outcomes says its own.
+ */
+export const FoldedRows: Story = {
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
+    await userEvent.click(card(canvas, "legal"));
+    const open = opened(canvas, "Sentinel legal review");
+    for (const [role, name] of [
+      ["textbox", "Name"],
+      ["combobox", "Kind"],
+      ["combobox", "Who is asked"],
+      ["combobox", "Due"],
+    ] as const)
+      await expect(open.getByRole(role, { name })).toBeVisible();
+    await expect(open.queryByRole("combobox", { name: "Stage" })).toBeNull();
+    const row = (title: string) =>
+      open.getByRole("button", { name: new RegExp(`^${title} · `) }).textContent;
+    await expect(row("When it applies")).toBe("When it applies · Always");
+    await expect(row("Order and stage")).toBe(
+      "Order and stage · Sentinel review · after Sentinel documents",
+    );
+    await expect(row("Who decides")).toBe("Who decides · 1 decision");
+    await expect(row("Documents and forms")).toBe("Documents and forms · None");
+    await expect(row("Checks")).toBe("Checks · None");
+    await userEvent.click(open.getByRole("button", { name: /^Order and stage · / }));
+    await expect(open.getByRole("combobox", { name: "Stage" })).toHaveValue("review");
+  },
+};
+
+/** A problem the server names in a folded row opens that row, the field it names in view. */
+export const ProblemOpensItsRow: Story = {
+  beforeEach: api(
+    [
+      [
+        /POST .*\/process-check$/,
+        () =>
+          json(
+            400,
+            failure("invalid", "Check the fields marked.", {
+              issues: [
+                {
+                  path: ["definition", "requirements", 2, "description"],
+                  message: "Sentinel shorten the description.",
+                },
+              ],
+            }),
+          ),
+      ],
+    ],
+    { draft: parallel },
+  ),
+  play: async ({ canvas }) => {
+    const legal = () => canvas.getByRole("button", { name: /^Sentinel legal review/ });
+    await waitFor(() => expect(legal()).toBeVisible());
+    await userEvent.click(legal());
+    const open = opened(canvas, "Sentinel legal review");
+    await waitFor(() =>
+      expect(open.getByRole("textbox", { name: "Description" })).toHaveAccessibleDescription(
+        "Sentinel shorten the description.",
+      ),
+    );
+    await expect(open.getByRole("button", { name: /^Description · / })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  },
+};
+
+/**
+ * "At the same time as" the step above: on, as the legal review is beside the budget review, it
+ * waits for what that one waits for; off, it waits for that step, and runs after it.
+ */
+export const AtTheSameTime: Story = {
+  play: async ({ canvas }) => {
+    await openLegal(canvas);
+    const open = opened(canvas, "Sentinel legal review");
+    const same = open.getByRole("checkbox", { name: "At the same time as Sentinel budget review" });
+    await expect(same).toBeChecked();
+    await userEvent.click(same);
+    await waitFor(() =>
+      expect(lastDraft()?.requirements.find((r) => r.id === "legal")?.dependsOn).toEqual([
+        "budget",
+      ]),
+    );
+    await expect(
+      open.getByRole("checkbox", { name: "At the same time as Sentinel budget review" }),
+    ).not.toBeChecked();
+    await userEvent.click(
+      open.getByRole("checkbox", { name: "At the same time as Sentinel budget review" }),
+    );
+    await waitFor(() =>
+      expect(lastDraft()?.requirements.find((r) => r.id === "legal")?.dependsOn).toEqual([
+        "documents",
+      ]),
+    );
+  },
+};
+
+/** Delete on a closed step removes it, said with Undo as Remove is, and Undo brings it back. */
+export const DeleteKey: Story = {
+  decorators: [withShell, withToaster],
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
+    card(canvas, "legal").focus();
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() =>
+      expect(canvas.queryByRole("button", { name: sentences.legal })).toBeNull(),
+    );
+    const notices = within(document.body);
+    const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
+    await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
+  },
+};
+
 /** The purchase request with its documents asked of the people invited for its vendor (wave 7). */
 const byParty: ProcessDefinition = {
   ...parallel,

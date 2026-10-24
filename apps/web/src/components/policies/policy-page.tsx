@@ -13,7 +13,7 @@ import { CitedBy } from "@/components/pages/cited-by";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
-import { TextDiff } from "@/components/text-diff";
+import { changedLines, TextDiff } from "@/components/text-diff";
 import { OtherDrafts, useDefines, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import {
   reasonFacts,
@@ -113,11 +113,9 @@ const versionFacts = (version: PolicyVersion): Fact[] => [
   ["Published by", <ActorName key="by" id={version.saved_by_actor_id} />],
 ];
 
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
 /**
  * What a version of the list changed (wave 7, authoring A26), as GitHub's revision list says it:
- * "2 lines added, 1 removed", the diff under it on press, against the version numbered before it;
+ * "2 lines added, 1 line removed", the diff under it on press, against the version numbered before it;
  * and "Replaced the same day by version 3" when a later version starts the same day.
  */
 function VersionRowChanges({
@@ -145,9 +143,7 @@ function VersionRowChanges({
       {before && counts ? (
         <Collapsible className="flex flex-col gap-2">
           <DisclosureTrigger>
-            {counts.added || counts.removed
-              ? `${plural(counts.added, "line")} added, ${counts.removed} removed`
-              : "The text is unchanged"}
+            {changedLines(counts) || "The text is unchanged"}
           </DisclosureTrigger>
           <CollapsibleContent>
             <TextDiff before={before.text} after={version.text} />

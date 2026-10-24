@@ -109,7 +109,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
           id={fieldId(slug, "required-closed")}
           label={
             <span>
-              Required<span className="sr-only">: {field.label || UNNAMED}</span>
+              Required<span className="sr-only"> for {field.label || UNNAMED}</span>
             </span>
           }
           checked={field.required ?? false}
