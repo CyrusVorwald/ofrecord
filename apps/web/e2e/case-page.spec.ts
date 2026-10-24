@@ -2,6 +2,7 @@ import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
+import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
@@ -97,12 +98,12 @@ test("a missing reason is refused at the field and the text is kept", async ({
 }) => {
   await page.goto(casePage(atApproval.caseId, "approval"));
   await confirmed(page, "Approve");
-  const reason = page.getByRole("textbox", { name: "Reason" });
+  const layer = await openDecision(page, "Reject");
+  const reason = layer.getByRole("textbox", { name: "Reason" });
+  // Its dry run answers without the reason, whose words change nothing it reports. (A blank reason
+  // kept unsent is forgotten once saved, so it is written just before the press.)
+  const reject = await sendOf(layer, "Reject");
   await reason.fill("  ");
-  // Reject is sent once its dry run has answered, here with the refusal the press will meet.
-  const reject = page.getByRole("button", { name: "Reject" });
-  await reject.focus();
-  await expect(reject).toHaveAccessibleDescription(/Reject on Approval needs a reason\./);
   const answered = decideAnswer(page);
   await reject.click();
   expect((await answered).status()).toBe(422);
@@ -119,13 +120,12 @@ test("Return without a reason is refused at the reason, which takes focus", asyn
 }) => {
   await page.goto(casePage(atApproval.caseId, "approval"));
   await confirmed(page, "Approve");
-  const back = page.getByRole("button", { name: "Return", exact: true });
-  await back.focus();
-  await expect(back).toHaveAccessibleDescription(/needs a reason\./);
+  const layer = await openDecision(page, "Return");
+  const back = await sendOf(layer, "Return");
   const answered = decideAnswer(page);
   await back.click();
   expect((await answered).status()).toBe(422);
-  const reason = page.getByRole("textbox", { name: "Reason" });
+  const reason = layer.getByRole("textbox", { name: "Reason" });
   await expect(reason).toBeFocused();
   await expect(reason).toHaveAttribute("aria-invalid", "true");
   await expect(reason).toHaveAccessibleDescription(/needs a reason\./);
@@ -133,7 +133,7 @@ test("Return without a reason is refused at the reason, which takes focus", asyn
   expect(entries.filter((e) => e.requirement_id === "approval")).toEqual([]);
 });
 
-test("d goes to the decision's Approve, and 3 to Reject, sending nothing", async ({
+test("d goes to the decision's Approve, and 3 opens Reject's layer, sending nothing", async ({
   page,
   atApproval,
 }) => {
@@ -147,6 +147,8 @@ test("d goes to the decision's Approve, and 3 to Reject, sending nothing", async
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeFocused();
   await page.keyboard.press("3");
+  await expect(page.getByRole("dialog", { name: "Reject" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Reject", exact: true })).toBeFocused();
   await page.locator("#requirement-heading").focus();
   await page.keyboard.press("d");
@@ -233,9 +235,11 @@ test("a concurrent decision says what changed and asks again", async ({ page, at
   // The page hears nothing from the event stream, so it still shows the case as it was.
   await page.route(/\/events\/stream/, (route) => route.abort());
   await page.goto(casePage(atReviews.caseId, "budget"));
-  const reason = page.getByRole("textbox", { name: "Reason" });
+  await confirmed(page, "Approve");
+  const layer = await openDecision(page, "Add a note", page, "Approve");
+  const reason = layer.getByRole("textbox", { name: "Reason" });
   await reason.fill("Within budget.");
-  const approve = await confirmed(page, "Approve");
+  const approve = await sendOf(layer, "Approve");
   await api(atReviews.reviewer.ctx).post(`${atReviews.casePath}/decide`, {
     requirement_id: "legal",
     outcome: "Approve",
@@ -244,14 +248,14 @@ test("a concurrent decision says what changed and asks again", async ({ page, at
   const conflict = decideAnswer(page);
   await approve.click();
   expect((await conflict).status()).toBe(409);
-  const notice = page
+  const notice = layer
     .getByRole("status")
     .filter({ hasText: "The case changed since you last saw it." });
   await expect(notice).toContainText("Legal review");
   await expect(reason).toHaveValue("Within budget.");
 
   // The confirmation is asked for again over the case as it now stands, then the press sends.
-  const again = await confirmed(page, "Approve");
+  const again = await sendOf(layer, "Approve");
   const recorded = decideAnswer(page);
   await again.click();
   expect((await recorded).status()).toBe(200);
@@ -267,7 +271,8 @@ test("a decision made elsewhere appears without a reload", async ({
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The list beside the panel is a wide screen's.");
   await page.goto(casePage(atReviews.caseId, "budget"));
-  const reason = page.getByRole("textbox", { name: "Reason" });
+  const layer = await openDecision(page, "Return");
+  const reason = layer.getByRole("textbox", { name: "Reason" });
   await reason.fill("Still thinking");
   await expect(row(page, "legal")).toContainText("Waiting on you");
   await api(atReviews.reviewer.ctx).post(`${atReviews.casePath}/decide`, {
@@ -312,7 +317,9 @@ test("an assignment can be completed with the keyboard alone", async ({
     }
     throw new Error("Tab never reached the control.");
   };
-  const focusedText = () => page.evaluate(() => document.activeElement?.textContent ?? "");
+  // What the focused control reads, not the labels a steady button keeps hidden for its width.
+  const focusedText = () =>
+    page.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText ?? "");
   await tabTo(async () => (await focusedText()).startsWith("Quote and justification"));
   await page.keyboard.press("End");
   await expect(page.getByRole("link", { name: /^Approval/ })).toBeFocused();

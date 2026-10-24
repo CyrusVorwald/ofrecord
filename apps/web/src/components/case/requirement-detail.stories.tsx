@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { caseDrafts, draftOptions } from "@/lib/act-drafts";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
@@ -647,7 +647,7 @@ export const ConditionsAboveTheDecision: Story = {
   },
   play: async ({ canvas }) => {
     const conditions = canvas.getByRole("list", { name: "Before you decide" });
-    const approve = canvas.getByRole("button", { name: "Approve" });
+    const approve = await canvas.findByRole("button", { name: "Approve" });
     await expect(
       conditions.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -852,10 +852,16 @@ export const DraftedInThePanel: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText("Drafted in Claude Code")).toBeVisible();
-    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue("Within budget.");
     await expect(canvas.getByRole("button", { name: "Discard draft" })).toBeVisible();
+    // A drafted reason is shown before it is sent: Approve opens its layer with it.
     await canvas.findByText("Sentinel confirm Approve.");
     await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    const layer = await screen.findByRole("dialog", { name: "Approve" });
+    await expect(within(layer).getByRole("textbox", { name: "Reason" })).toHaveValue(
+      "Within budget.",
+    );
+    await within(layer).findByText("Sentinel confirm Approve.");
+    await userEvent.click(within(layer).getByRole("button", { name: "Approve" }));
     await waitFor(() =>
       expect(draftSent).toEqual([
         {
@@ -963,6 +969,16 @@ export const DeliveryFailedAcknowledge: Story = {
     await expect(canvas.queryByRole("heading", { name: "Evidence" })).toBeNull();
     await expect(canvas.queryByRole("textbox", { name: "Reason" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Add a note" }));
-    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveFocus();
+    const layer = await screen.findByRole("dialog", { name: "Acknowledge" });
+    await waitFor(() =>
+      expect(within(layer).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
+    );
+    await expect(
+      within(layer).getByRole("textbox", { name: "Reason" }),
+    ).toHaveAccessibleDescription("Optional.");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(document.body.querySelector("[data-base-ui-focus-guard], [role=dialog]")).toBeNull(),
+    );
   },
 };

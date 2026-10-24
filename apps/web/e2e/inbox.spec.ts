@@ -1,4 +1,5 @@
 import { api } from "./support/api.ts";
+import { openDecision } from "./support/decide.ts";
 import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
 import { axe, openSidebar, phone, toast } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
@@ -414,8 +415,11 @@ test("Draft my reason in the pane opens the decision there with the Draft", asyn
   await pane.getByRole("button", { name: "Draft my reason" }).click();
   await page.getByRole("menuitem", { name: "For Approve" }).click();
   await expect(page).toHaveURL(/\/inbox\?.*draft=/, { timeout: 20_000 });
-  await expect(pane.getByRole("textbox", { name: "Reason" })).toHaveValue(
+  // A drafted reason is shown before it is sent: Approve opens its layer with it.
+  const layer = await openDecision(page, "Approve", pane);
+  await expect(layer.getByRole("textbox", { name: "Reason" })).toHaveValue(
     /The evidence on file supports this outcome\./,
   );
+  await page.keyboard.press("Escape");
   await expect(pane.getByText(/Drafted by the assistant/).first()).toBeVisible();
 });

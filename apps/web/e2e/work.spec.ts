@@ -128,7 +128,9 @@ test("j from the page chooses a row beside the list, and a decision there goes o
   await expect(second).toBeFocused();
   await expect(first).toHaveCount(0);
   await expect(
-    page.getByRole("status").filter({ hasText: `Next: Case ${next.caseNumber}, Approval` }),
+    page
+      .getByRole("status")
+      .filter({ hasText: new RegExp(`Next: Case ${next.caseNumber}, .+, Approval`) }),
   ).toBeAttached();
   await expect(
     page
@@ -167,7 +169,7 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(row).toHaveAttribute("aria-current", "page");
 });
 
-test("t takes the active row and the row shows you", async ({ page, atApproval }) => {
+test("t takes the active row and the row shows you", async ({ page, atPool: atApproval }) => {
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
   const row = page

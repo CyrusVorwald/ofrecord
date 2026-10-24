@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
 import { organizationSlug } from "./env.ts";
-import { type DrivenCase, driveToApproval, driveToReviews } from "./purchase.ts";
+import { type DrivenCase, driveToApproval, driveToReviews, poolProject } from "./purchase.ts";
 import { type SignedIn, signIn } from "./session.ts";
 
 /** A marker for this test's case, in its title, so it can be told apart from every other run's. */
@@ -138,6 +138,8 @@ export const test = base.extend<{
   signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
   atApproval: DrivenCase & { approver: SignedIn; run: string };
   atReviews: DrivenCase & { reviewer: SignedIn; run: string };
+  /** As `atApproval`, in a project whose Approval two people may decide, so a claim is offered. */
+  atPool: DrivenCase & { approver: SignedIn; run: string };
 }>({
   rememberFilters: [false, { option: true }],
   keepIntake: [false, { option: true }],
@@ -182,6 +184,27 @@ export const test = base.extend<{
         reviewer: reviewer.ctx,
         marker: run,
         baseURL: origin,
+      });
+      await use({ ...driven, approver, run });
+    },
+    { timeout: SETUP_MS },
+  ],
+  atPool: [
+    async ({ person, signedIn, origin }, use) => {
+      const [requester, reviewer, admin] = [
+        await person("requester"),
+        await person("reviewer"),
+        await person("admin"),
+      ];
+      const run = marker();
+      const projectSlug = await poolProject(admin.ctx, run);
+      const approver = await signedIn("approver");
+      const driven = await driveToApproval({
+        requester: requester.ctx,
+        reviewer: reviewer.ctx,
+        marker: run,
+        baseURL: origin,
+        projectSlug,
       });
       await use({ ...driven, approver, run });
     },

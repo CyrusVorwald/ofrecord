@@ -1,6 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
+import { openDecision, rowButton, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
@@ -16,17 +17,6 @@ const casePage = (caseId: string, requirement: string) =>
   `/projects/purchasing/cases/${caseId}?requirement=${requirement}`;
 const answered = (page: Page, dryRun: boolean) =>
   page.waitForResponse((r) => isDecide(r.url(), dryRun));
-/** Presses `outcome`, which confirms on intent, once its confirmation for the body as it stands is read. */
-async function decide(page: Page, outcome: string) {
-  const button = page.getByRole("button", { name: outcome, exact: true });
-  const confirmed = answered(page, true);
-  await button.focus();
-  await confirmed;
-  const sent = answered(page, false);
-  await button.click();
-  expect((await sent).status()).toBe(200);
-}
-
 /** The requester, signed in on a page of their own, on the requirement the Return reopened. */
 async function asRequester(
   browser: Browser,
@@ -50,32 +40,28 @@ test("a return's asks are suggested from its reason, kept, and read against the 
 }) => {
   test.setTimeout(120_000);
   await page.goto(casePage(atApproval.caseId, "approval"));
-  await page
+  // Return opens its layer; its candidates are there, none ticked, before a reason is written.
+  const layer = await openDecision(page, "Return");
+  const asks = layer.getByRole("region", { name: "Asks" });
+  const row = (text: string) => asks.getByRole("checkbox", { name: new RegExp(`^${text}`) });
+  await expect(row("Replace the quote\\.")).toBeVisible();
+  await layer
     .getByRole("textbox", { name: "Reason" })
     .fill("The quote is not signed and its total is wrong.");
-  // The asks open once Return is under intent.
-  await page.getByRole("button", { name: "Return", exact: true }).hover();
-  const asks = page.getByRole("region", { name: "Asks" });
-  await expect(asks.getByText("Replace the quote.")).toBeVisible();
+  // The reason suggests asks, marked and left unticked for the approver.
   await expect(
-    asks.getByText("The requester will be asked for these. Remove any that are wrong."),
+    asks.getByText("Suggested from your reason. Add any the requester must fix."),
   ).toBeVisible();
-  await asks
-    .getByRole("button", {
-      name: "Remove: Replace the quote with one whose total matches the request.",
-    })
-    .click();
-  await asks.getByRole("combobox", { name: "Ask for" }).selectOption({ label: "Change Vendor." });
-  await asks.getByRole("button", { name: "Add ask", exact: true }).click();
-  await asks.getByRole("textbox", { name: "In your own words" }).fill("Sign the second page.");
-  await asks.getByRole("button", { name: "Add your own ask" }).click();
-  await expect(asks.getByRole("listitem")).toHaveText([
-    /Replace the quote\./,
-    /Change Vendor\./,
-    /Sign the second page\./,
-  ]);
+  await expect(row("Replace the quote\\.")).toHaveAccessibleDescription("Suggested");
+  await expect(asks.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await row("Replace the quote\\.").check();
+  await row("Change Vendor\\.").check();
+  await asks.getByRole("textbox", { name: "Anything else to fix" }).fill("Sign the second page.");
+  await expect(rowButton(page, "Return")).toHaveText("Return · 3 asks");
   expect(await axe(page)).toEqual([]);
-  await decide(page, "Return");
+  const sent = answered(page, false);
+  await (await sendOf(layer, "Return")).click();
+  expect((await sent).status()).toBe(200);
 
   // The requester reads each ask still to do on the returned requirement.
   const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
@@ -103,9 +89,9 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   await mine.reload();
   await expect(mine.getByText("Done: Replace the quote.")).toBeVisible();
   const submit = mine.getByRole("button", { name: "Submit", exact: true });
-  const sent = answered(mine, false);
+  const submitted = answered(mine, false);
   await submit.click();
-  expect((await sent).status()).toBe(200);
+  expect((await submitted).status()).toBe(200);
   await requesting.close();
 
   // The approver reads the tally, then the one ask not done, and no other.

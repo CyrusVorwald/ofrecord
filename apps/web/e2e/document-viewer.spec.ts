@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
+import { openDecision } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { openPalette, policyViolations, watchPolicy } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
@@ -272,25 +273,36 @@ test("a reason typed is kept while a document opens, closes, and the case crosse
   // of window), two beside each other from there.
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto(casePage(atApproval.caseId, "requirement=approval"));
-  const reason = page.getByRole("textbox", { name: "Reason" });
-  await reason.fill("Checked against the quote.");
+  const layer = await openDecision(page, "Return");
+  await layer.getByRole("textbox", { name: "Reason" }).fill("Checked against the quote.");
+  await page.keyboard.press("Escape");
+  const back = page.getByRole("button", { name: "Return", exact: true });
+  const kept = async () => {
+    const again = await openDecision(page, "Return");
+    await expect(again.getByRole("textbox", { name: "Reason" })).toHaveValue(
+      "Checked against the quote.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(again).toHaveCount(0);
+  };
 
   // In one column the document takes the page and the decision waits, hidden, behind it.
   await page.getByRole("link", { name, exact: true }).click();
   await drawn(page, name);
-  await expect(reason).toBeHidden();
+  await expect(back).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name })).toHaveCount(0);
-  await expect(reason).toHaveValue("Checked against the quote.");
+  await kept();
 
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.getByRole("link", { name, exact: true }).click();
   await drawn(page, name);
-  await expect(reason).toBeVisible();
+  await expect(back).toBeVisible();
+  await kept();
   await page.setViewportSize({ width: 1000, height: 800 });
-  await expect(reason).toBeHidden();
+  await expect(back).toBeHidden();
   await page.setViewportSize({ width: 1400, height: 800 });
-  await expect(reason).toHaveValue("Checked against the quote.");
+  await kept();
 });
 
 test("an open document keeps its view and its engine across 768 px, beside the sidebar as it was", async ({

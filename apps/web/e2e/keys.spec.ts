@@ -35,7 +35,8 @@ test("G then W goes to My work, G then C to the cases, and ? lists the keys", as
   await expect(help).toHaveCount(0);
 });
 
-test("a row's menu takes the row and copies its link", async ({ page, context, atApproval }) => {
+test("a row's menu takes the row and copies its link", async ({ page, context, atPool }) => {
+  const atApproval = atPool;
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
@@ -55,7 +56,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     /^Decide on Approval/,
     /^Remind me…/,
     /^Select/,
-    /^Take/,
+    /^Assign to me/,
     "Copy link",
   ]);
   expect(await axe(page)).toEqual([]);
@@ -74,7 +75,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
   await expect(menu).toHaveCount(0);
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toMatch(
-    new RegExp(`/projects/purchasing/cases/${atApproval.caseId}\\?requirement=approval$`),
+    new RegExp(`/projects/[^/]+/cases/${atApproval.caseId}\\?requirement=approval$`),
   );
 });
 

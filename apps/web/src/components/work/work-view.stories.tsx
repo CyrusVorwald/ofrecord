@@ -307,7 +307,7 @@ export const DecidedAdvances: Story = {
     await waitFor(() => expect(links(canvas)[1]).toHaveFocus());
     const status = canvas.getAllByRole("status")[0] as HTMLElement;
     await expect(status).toHaveTextContent("Sentinel you approved Case 32.");
-    await expect(status).toHaveTextContent("Next: Case 33, Sentinel approval 33");
+    await expect(status).toHaveTextContent(/Next: Case 33, .+, Sentinel approval 33/);
     await pane(canvas, 33);
   },
 };
@@ -393,10 +393,14 @@ export const DKeyFocusesTheDecision: Story = {
     await userEvent.keyboard("j");
     await pane(canvas, 32);
     await userEvent.keyboard("d");
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
-    // 2 and 3 go to the other outcomes, and send nothing.
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: /^(Approve|Checking…)$/ })).toHaveFocus(),
+    );
+    // 3 opens Reject's layer for its reason, and sends nothing.
     await userEvent.keyboard("3");
-    await expect(canvas.getByRole("button", { name: "Reject" })).toHaveFocus();
+    await expect(await screen.findByRole("dialog", { name: "Reject" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Reject" })).toHaveFocus());
   },
 };
 

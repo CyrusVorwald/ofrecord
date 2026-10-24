@@ -590,7 +590,7 @@ export const ContextMenuOnARow: Story = {
         "Decide on Sentinel approval 34D",
         "Remind me…⇧H",
         "SelectX",
-        "TakeT",
+        "Assign to meT",
         "Copy link",
       ]),
     );

@@ -223,8 +223,10 @@ type Results = {
 };
 
 /**
- * "Ask for this": adds what it is about to the Return's asks, or takes it off, pressed again; shown
- * only where the Return may ask about it. Its label stays, so pressing moves nothing.
+ * "Ask for this": adds what it is about to the Return's asks, or takes it off, pressed again. Its
+ * place is kept wherever the reader may return with asks, and it shows only once the Return's
+ * candidates say it may ask about this, so its arrival moves nothing; its label stays as it is
+ * pressed.
  */
 function AskForThis({
   asking,
@@ -235,17 +237,22 @@ function AskForThis({
   about: Parameters<AskFor["can"]>[0];
   what: string;
 }) {
-  if (!asking.can(about)) return null;
-  const asked = asking.asked(about);
+  const shown = asking.ready && asking.can(about);
+  const asked = shown && asking.asked(about);
   return (
     <Button
-      variant={asked ? "secondary" : "ghost"}
+      variant="ghost"
       size="xs"
       touch
       aria-pressed={asked}
       aria-label={`Ask for this: ${what}`}
-      onClick={() => asking.toggle(about)}
-      className="-mx-1 shrink-0"
+      aria-hidden={!shown || undefined}
+      tabIndex={shown ? undefined : -1}
+      onClick={() => shown && asking.toggle(about)}
+      className={cn(
+        "-mx-1 shrink-0 aria-pressed:bg-muted aria-pressed:text-foreground",
+        !shown && "invisible",
+      )}
     >
       Ask for this
     </Button>

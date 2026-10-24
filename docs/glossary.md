@@ -238,7 +238,7 @@ Every sentence a person reads follows one set of rules, the practice of Linear, 
 | ended | not active, cancelled | "Approval ended with the case." A requirement or stage still open when its case ended; satisfied, waived, and complete keep their status. |
 | overdue | late, past due | "Budget review is overdue." |
 | waiting on (whose turn it is); asked (who may act) | assigned to | "Waiting on Sam Lee."; one decision by any of them settles it, so "Waiting on you or Sam Lee.", and "and" only where each must still decide; "not among the people asked"; `reassign` names the command: "was reassigned to you" |
-| take (a requirement from its pool) | claim, assign to myself | "Sam Lee took Budget review." `claim-assignment` names the command. |
+| assign to me, unassign me (a requirement from its pool) | take, release, claim | "Sam Lee assigned themselves Budget review."; "Assigned to you"; a pool no one is assigned reads "Unassigned", by name and never by role. No claim is offered where the reader is the one person asked. `claim-assignment` names the command. |
 | case, or the link that was sent | request | "This link is for Ada Approver." A name may hold the word: the Process "Purchase request". |
 
 ## Words that never appear on a user-facing surface

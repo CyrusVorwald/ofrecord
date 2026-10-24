@@ -3,7 +3,7 @@ import { type APIRequestContext, expect } from "@playwright/test";
 import type { Page } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
 import { pollOptions } from "./poll.ts";
-import { projectId as projectOf } from "./projects.ts";
+import { grantRole, projectId as projectOf, projectWithTemplate } from "./projects.ts";
 
 export interface DrivenCase {
   projectId: string;
@@ -187,6 +187,8 @@ export async function driveToReviews(options: {
   marker: string;
   baseURL: string;
   vendor?: string;
+  /** The project to start it in, the seed's Purchasing unless named. */
+  projectSlug?: string;
 }): Promise<DrivenCase> {
   const started = await startPurchase(options);
   await submitDocuments({ ...options, ...started });
@@ -204,6 +206,8 @@ export async function driveToApproval(options: {
   marker: string;
   baseURL: string;
   vendor?: string;
+  /** The project to start it in, the seed's Purchasing unless named. */
+  projectSlug?: string;
 }): Promise<DrivenCase> {
   const driven = await driveToReviews(options);
   const reviewer = api(options.reviewer);
@@ -253,3 +257,28 @@ export const conditional = (r: Requirement): Requirement =>
         ],
       }
     : r;
+
+/** This worker's project whose Approval may be decided by two people, made once. */
+let pool: Promise<string> | undefined;
+
+/**
+ * The slug of a project of this worker's own, its purchase request's Roles granted as the seed's
+ * are, and Approver to Avery Admin as well as Ada Approver: a pool of two, so a claim on its
+ * Approval changes who is asked. In the seed's Purchasing every pool holds one person, who is asked
+ * already, so no claim is offered there (only-you, wave 7 core-loop).
+ */
+export function poolProject(admin: APIRequestContext, run: string): Promise<string> {
+  pool ??= (async () => {
+    const { id, slug } = await projectWithTemplate(admin, `Pool ${run}`);
+    for (const [email, role] of [
+      ["requester@example.com", "Requester"],
+      ["reviewer@example.com", "Finance"],
+      ["reviewer@example.com", "Legal"],
+      ["approver@example.com", "Approver"],
+      ["admin@example.com", "Approver"],
+    ] as const)
+      await grantRole(admin, email, role, id);
+    return slug;
+  })();
+  return pool;
+}

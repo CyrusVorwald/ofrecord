@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { openDecision } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 
 // Unsent words on the server (docs/api-surface.md, Collaboration, Unsent words): a reason and a
@@ -16,12 +17,13 @@ const saved = (page: Page, body: string) =>
 test("a reason typed and not sent is there after a reload", async ({ page, atApproval }) => {
   const at = `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`;
   await page.goto(at);
-  const reason = page.getByRole("textbox", { name: "Reason" });
+  const reason = (await openDecision(page, "Return")).getByRole("textbox", { name: "Reason" });
   const kept = saved(page, `Quote is stale ${atApproval.run}`);
   await reason.fill(`Quote is stale ${atApproval.run}`);
   expect((await kept).status()).toBe(200);
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Reason" })).toHaveValue(
+  const again = await openDecision(page, "Return");
+  await expect(again.getByRole("textbox", { name: "Reason" })).toHaveValue(
     `Quote is stale ${atApproval.run}`,
   );
 });

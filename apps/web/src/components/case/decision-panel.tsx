@@ -144,41 +144,69 @@ function usePressRule() {
   };
 }
 
+// Where the pointer last was, anywhere on the page, so a case that arrives by itself knows where
+// the pointer stood as it came: a move is a pointer leaving that place, not a pointer event (a
+// browser may send one with no movement once the page changes under a still pointer).
+let lastPointer: { x: number; y: number } | null = null;
+if (typeof document !== "undefined") {
+  const note = (e: PointerEvent) => {
+    lastPointer = { x: e.clientX, y: e.clientY };
+  };
+  document.addEventListener("pointermove", note, true);
+  document.addEventListener("pointerdown", note, true);
+}
+/** How far the pointer must go from where it stood as a case arrived to show fresh intent. */
+const MOVED_PX = 2;
+
 /**
  * After My work moves on by itself to the next case (`arrived`), its Outcomes take a pointer press
- * only once the pointer moved over them since, or they took focus from the keyboard, or, for a tap,
- * once the case has shown 400 ms: a press aimed at the case before never decides this one
- * (challenge 6e). A key press is always the reader's intent here.
+ * only once the pointer has moved from where it stood as the case arrived, or they took focus from
+ * the keyboard, or, for a tap, once the case has shown 400 ms: a press aimed at the case before
+ * never decides this one (challenge 6e). A key press is always the reader's intent here.
  */
-function useFreshIntent(arrived: boolean) {
-  // A ref, not state: the press that follows a move must see it at once, before any render.
-  const armed = useRef(!arrived);
-  const since = useRef(performance.now());
+// Each case arrived by itself, by case and requirement, so a panel shown again as the case is
+// read again keeps what the reader has shown of their intent, and where the pointer stood.
+type Arrival = { armed: boolean; from: { x: number; y: number } | null; since: number };
+const arrivals = new Map<string, Arrival>();
+
+function useFreshIntent(place: string, arrived: boolean) {
+  const [arrival] = useState((): Arrival => {
+    if (!arrived) return { armed: true, from: null, since: 0 };
+    const known = arrivals.get(place) ?? {
+      armed: false,
+      from: lastPointer,
+      since: performance.now(),
+    };
+    arrivals.set(place, known);
+    return known;
+  });
   const pointer = useRef<string>("mouse");
   const onSend = (target: EventTarget) =>
     target instanceof Element && target.closest("[data-send]") !== null;
+  const away = (e: { clientX: number; clientY: number }) =>
+    !arrival.from || Math.hypot(e.clientX - arrival.from.x, e.clientY - arrival.from.y) >= MOVED_PX;
   return {
     /** Heard on the decision, around its sends, the layers' among them. */
     handlers: {
       onPointerMoveCapture: (e: React.PointerEvent) => {
-        if (onSend(e.target) && (e.movementX !== 0 || e.movementY !== 0)) armed.current = true;
+        if (onSend(e.target) && away(e)) arrival.armed = true;
       },
       onPointerDownCapture: (e: React.PointerEvent) => {
         pointer.current = e.pointerType;
       },
       onFocusCapture: (e: React.FocusEvent) => {
-        if (e.target instanceof Element && e.target.matches(":focus-visible")) armed.current = true;
+        if (e.target instanceof Element && e.target.matches(":focus-visible")) arrival.armed = true;
       },
     },
     /** A key pressed in the decision is the reader's own. */
     keyed: () => {
-      armed.current = true;
+      arrival.armed = true;
     },
     /** Whether a press now is the reader's, on this case. */
     fresh: (detail: number) =>
-      armed.current ||
+      arrival.armed ||
       detail === 0 ||
-      (pointer.current === "touch" && performance.now() - since.current >= TOUCH_ARRIVAL_MS),
+      (pointer.current === "touch" && performance.now() - arrival.since >= TOUCH_ARRIVAL_MS),
   };
 }
 
@@ -242,7 +270,7 @@ export function DecisionPanel({
   // Each press, so a notice from the press before ("Reviewed again") goes with it.
   const [sends, setSends] = useState(0);
   const press = usePressRule();
-  const intent = useFreshIntent(arrived);
+  const intent = useFreshIntent(`${theCase.id}:${requirement.id}`, arrived);
 
   const allowed = evaluation.actions.find(
     (a) =>
