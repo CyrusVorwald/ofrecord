@@ -390,9 +390,9 @@ function archiveSink(limit: number) {
  * System checks it is still being built and its requester still allowed, and for an organization
  * export that its last package settled; a place for the ZIP is reserved in a commit of its own;
  * the ZIP is written straight to storage as its contents are read as the requester, so no part of
- * it is held whole, and past the limit the upload ends and its bytes go; and the last part, as the
- * System, marks it ready until it expires, records it, tells the requester by email, and queues its
- * expiry. A transaction left idle past the database's limit by a stalled upload fails the attempt,
+ * it is held whole, and past the limit the upload ends, its bytes left to the sweep; and the last
+ * part, as the System, marks it ready until it expires, records it, tells the requester by email,
+ * and queues its expiry. A transaction left idle past the database's limit by a stalled upload fails the attempt,
  * which the job tries again.
  */
 async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: string) {
@@ -429,8 +429,8 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     if (failed) throw failed;
   } catch (error) {
     await sink.abort(error);
+    // The upload ended unfinished; whatever storage kept of it stays unconfirmed, for the sweep.
     await upload;
-    await read.storage.delete(reserved.key).catch(() => undefined);
     if (!(error instanceof TooLarge)) throw error;
     await worker.transaction((ctx) => markFailed(ctx, id, tooLarge));
     return;

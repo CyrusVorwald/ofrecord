@@ -97,14 +97,16 @@ export const idsOf = (table: string, where: SQL, age: string, limit: number) =>
 
 /**
  * A webhook's delivery log is kept 30 days (owner 2026-10-14; docs/data-model.md, Retention): each
- * try made by then, then each settled delivery last tried by then with no try left, which row-level
+ * try made by then of a settled delivery, then each settled delivery last tried by then with no try left, which row-level
  * security shows the worker alone. A delivery still being tried stays, with its tries.
  */
 export const purgeDeliveryLog: PurgeBatch[] = [
   (limit) =>
     sql`DELETE FROM webhook_delivery_attempts WHERE id IN (${idsOf(
       "webhook_delivery_attempts",
-      sql`created_at < now() - interval '30 days'`,
+      sql`created_at < now() - interval '30 days'
+          AND EXISTS (SELECT 1 FROM webhook_deliveries d
+                       WHERE d.id = webhook_delivery_attempts.delivery_id AND d.status <> 'pending')`,
       "created_at",
       limit,
     )})`,
