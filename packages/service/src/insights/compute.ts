@@ -44,7 +44,7 @@ import {
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseListWhere } from "../cases/reads.ts";
-import { databaseCode, invalid } from "../errors.ts";
+import { databaseCode, invalid, isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { readAllCases } from "../permissions.ts";
 import { scanProcess } from "../processes/history-scan.ts";
@@ -260,7 +260,7 @@ export async function computeInsight(
   try {
     return await read(ctx, query, asOf, options.keep ?? false, limits);
   } catch (error) {
-    aborted = databaseCode(error) !== undefined;
+    aborted = !isServiceError(error) && databaseCode(error) !== undefined;
     throw timedOut(error) ? tooLarge() : error;
   } finally {
     if (!aborted) await limit(setting);

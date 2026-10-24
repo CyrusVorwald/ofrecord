@@ -10,7 +10,7 @@ import { type RowsQuery, rowsSelect } from "./rows.ts";
  * kilobytes, never the rows. One statement reads every part, so the counts, a burn-up's series, the
  * rows' digest, the points, and a run's ids come from one snapshot. A row of several keys counts in each of its
  * groups, as the engine's `groupItems` counts it; with `fold`, the largest keys are kept, tied by
- * key in code-unit order (`COLLATE "C"`, as the engine's `bySize`), and a row with a key none of
+ * key in code-point order (`COLLATE "C"`, as the engine's `bySize`), and a row with a key none of
  * which is kept is "Other".
  */
 
@@ -62,10 +62,10 @@ export interface AggregateQuery {
 }
 
 /**
- * A row's keys, the empty key for none or for a null: `keysOf` reads a set of values with DISTINCT
- * and a column as one value, so no key repeats in a row.
+ * A row's keys, each once, the empty key for none or for a null: a set of values may hold both a
+ * null and an empty text, which are one key, as the engine's `Set` of a row's groups counts them.
  */
-const rowKeys = sql`array_replace(CASE WHEN cardinality(r.slice) = 0 THEN ARRAY[''] ELSE r.slice END, NULL, '')`;
+const rowKeys = sql`ARRAY(SELECT DISTINCT COALESCE(x, '') FROM unnest(CASE WHEN cardinality(r.slice) = 0 THEN ARRAY[''] ELSE r.slice END) AS x)`;
 
 /** Counts a reading's rows by group and segment, and a burn-up's series, in one statement. */
 export function aggregate(tx: Tx, q: AggregateQuery): Promise<Aggregate> {
@@ -73,7 +73,7 @@ export function aggregate(tx: Tx, q: AggregateQuery): Promise<Aggregate> {
   const kept = (folds: boolean, key: SQL, top: SQL) =>
     folds ? sql`(${key} = ANY((SELECT keys FROM ${top})::text[]))` : sql`true`;
   // Per row, an array filter: measured on 200,000 rows of two keys, 0.18 s, against 0.26 s for an
-  // aggregate per row and 0.47 s grouped over every (row, key); with no fold, 0.03 s.
+  // aggregate per row and 0.47 s grouped over every (row, key).
   const shownKeys = q.fold.groups
     ? sql`COALESCE(NULLIF(ARRAY(SELECT k FROM unnest(${rowKeys}) AS u(k) WHERE k = '' OR ${kept(true, sql`k`, sql`top`)}), '{}'),
                    ARRAY[${OTHER_GROUP}::text])`
