@@ -434,3 +434,23 @@ const dropped = {
     request_id: null,
   },
 };
+
+/** What a starter reads of a case: whether it ended, and whether a step waits on the reader. */
+type CaseState = Pick<Output<"get-case">["evaluation"], "ended" | "waitingOnYou">;
+
+/**
+ * The questions an empty conversation offers (wave 7, CMP-11), as GitHub's Copilot opens an issue
+ * with "Summarize", "Main points", and "Next steps": at most three, from what the reader sees of
+ * the case now, each a whole question that fills the box and is never sent by itself (AS-1).
+ */
+export function startersFor(scope: Scope, state: CaseState | undefined): string[] {
+  if (scope.kind === "party")
+    return ["Summarize this party's cases.", "Which of its cases are still open?"];
+  if (!state) return ["Summarize this case."];
+  if (state.ended) return ["Summarize this case.", "What was decided, and on what evidence?"];
+  return [
+    "Summarize this case.",
+    ...(state.waitingOnYou.length ? ["What should I check before I decide?"] : []),
+    "What does this case still need?",
+  ];
+}
