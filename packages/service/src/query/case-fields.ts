@@ -1,6 +1,6 @@
 import { builtInFields, type QueryField, type QueryOperator } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
-import { caseDeliveryFailed, caseOverdue } from "../cases/case-predicates.ts";
+import { caseDeliveryFailed, caseOverdue, requirementToWork } from "../cases/case-predicates.ts";
 import { uuid, waitingOn } from "../cases/eligibility.ts";
 import { starterOf } from "../cases/starter.ts";
 import { unattendedAt } from "../cases/unattended-at.ts";
@@ -36,11 +36,37 @@ const versionAt = (env: QueryTime) =>
     : sql`c.process_version_id`;
 
 /**
- * Whether case Requirement `r` of Case `c` was still to be worked at the query's instant: open,
- * which stores blocked too, now; open or blocked in the last entry's statuses before.
+ * Whether case Requirement `r` of Case `c` was still to be worked at the query's instant, as the
+ * evaluation reads one: open or awaiting reconfirmation now (`requirementToWork`); open, blocked, or
+ * needing reconfirmation in the last entry's statuses before.
  */
 export const requirementOpenAt = (env: QueryTime, r = sql`r`) =>
-  env.asOf ? sql`(${statusAt(env, r)}) IN ('open', 'blocked')` : sql`${r}.status = 'open'`;
+  env.asOf
+    ? sql`(${statusAt(env, r)}) IN ('open', 'blocked', 'needs_reconfirmation')`
+    : requirementToWork(r);
+
+/**
+ * Whether case Requirement `r`'s deadline was paused at the query's instant, by a Return still
+ * waiting (owner decision 2026-10-21): a pause running now that began by then. A pause that ended
+ * before now has already moved `due_at` later, which a read as of an earlier instant cannot undo,
+ * so such a read compares with the moved deadline; the engine's own read as of an instant
+ * (`get-case` with `as_of`, the Audit package) counts it exactly.
+ */
+export const deadlinePausedAt = (env: QueryTime, r = sql`r`) =>
+  env.asOf
+    ? sql`(${r}.paused_at IS NOT NULL AND ${r}.paused_at <= ${at(env)})`
+    : sql`(${r}.paused_at IS NOT NULL)`;
+
+/**
+ * How a running deadline `due` stands at the query's instant (design 3.4), one rule for a
+ * Requirement's timeliness and a Case's: none, paused, past, within a day, within a week, or later.
+ */
+export const dueTimeliness = (env: QueryTime, due: SQL, paused: SQL) =>
+  sql`(CASE WHEN ${due} IS NULL THEN 'no_due' WHEN ${paused} THEN 'not_due'
+            WHEN ${due} < ${at(env)} THEN 'overdue'
+            WHEN ${due} <= ${at(env)} + interval '1 day' THEN 'due_within_day'
+            WHEN ${due} <= ${at(env)} + interval '7 days' THEN 'due_within_week'
+            ELSE 'not_due' END)`;
 
 /** Case Requirement `r`'s status in the last entry at the query's instant. */
 export const statusAt = (env: QueryTime, r = sql`r`) =>
@@ -55,7 +81,7 @@ export const assignmentOpenAt = (env: QueryTime, a = sql`a`) =>
 /** Whether Case `c` was overdue at the query's instant: open, with a Requirement to work past due. */
 export const overdueAt = (env: QueryTime) =>
   env.asOf
-    ? sql`(NOT ${endedAt(env)} AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (${statusAt(env)}) IN ('open', 'blocked', 'needs_reconfirmation') AND NOT (r.paused_at IS NOT NULL AND r.paused_at <= ${at(env)}) AND r.due_at < ${at(env)}))`
+    ? sql`(NOT ${endedAt(env)} AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND ${requirementOpenAt(env)} AND NOT ${deadlinePausedAt(env)} AND r.due_at < ${at(env)}))`
     : caseOverdue(env.at);
 
 /** The Case's state at the query's instant: active, or how it ended. */

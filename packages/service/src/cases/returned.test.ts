@@ -1,8 +1,14 @@
-import type { CaseDetail, InboxRow, ReturnedItem } from "@ofrecord/schemas";
+import type { CaseDetail, InboxRow, ProcessDefinition, ReturnedItem } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  type Person,
+  type PurchaseRequest,
+} from "../testing/harness.ts";
 
 const DAY = 86_400_000;
 
@@ -14,9 +20,10 @@ const DAY = 86_400_000;
  */
 describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
   let h: Harness;
+  let purchase: PurchaseRequest;
   beforeAll(async () => {
     h = await createHarness();
-    await h.installPurchaseRequest();
+    purchase = await h.installPurchaseRequest();
   });
   afterAll(async () => {
     await h.close();
@@ -133,6 +140,47 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
       { mine: true, case_id: c.id },
     );
     expect(work.items.map((a) => a.requirement_id)).toEqual(["approval"]);
+  });
+
+  it("lists a case whose only past-due work a Return paused as not overdue, as its flag reads it", async () => {
+    const ids = { project_id: h.organization.projectId, process_id: purchase.processId };
+    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
+      "get-process",
+      "admin",
+      ids,
+    );
+    // Only Approval has a deadline, so the one it pauses is the case's only one.
+    await h.run("save-process-version", "admin", {
+      ...ids,
+      definition: {
+        ...current_version.definition,
+        requirements: current_version.definition.requirements.map(
+          ({ deadlineHours: _, deadlineBusinessDays: __, ...r }) =>
+            r.id === "approval" ? { ...r, deadlineHours: 24 } : r,
+        ),
+      },
+    });
+    try {
+      const c = (await h.purchaseToApproval({ vendor: "Paused only" })).case;
+      await h.decide("approver", c.id, "approval", "Return", { rationale: "The quote is old." });
+      await h.drain();
+      h.clock.advance(20 * DAY);
+      const grouped = await h.run<{
+        items: { id: string; summary: { overdue: boolean } }[];
+        group_keys: Record<string, string>;
+      }>("list-cases", "admin", {
+        project_id: h.organization.projectId,
+        group: "timeliness",
+        limit: 200,
+      });
+      expect(grouped.items.find((i) => i.id === c.id)?.summary.overdue).toBe(false);
+      expect(grouped.group_keys[c.id]).toBe("not_due");
+    } finally {
+      await h.run("save-process-version", "admin", {
+        ...ids,
+        definition: current_version.definition,
+      });
+    }
   });
 
   it("says an ask no longer waits once it was decided", async () => {
