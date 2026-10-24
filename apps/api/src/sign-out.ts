@@ -24,7 +24,7 @@ export function signOutTarget(
   const read = () => {
     if (known !== undefined) return Promise.resolve(known);
     reading ??= identity
-      .signOutUrl({ postSignOutRedirectUri: `${new URL(publicUrl).origin}/` })
+      .signOutUrl({ postSignOutRedirectUri: `${new URL(publicUrl).origin}/auth/signed-out` })
       .then(
         (url) => {
           known = url ? new URL(url).origin : null;

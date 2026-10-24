@@ -5,6 +5,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
+import { setSingleKeys } from "@/lib/actions";
 import type { Openable } from "@/lib/files";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
@@ -128,6 +129,17 @@ export const Pdf: Story = {
     await zoomed("+", "more");
     await zoomed("=", "more");
     await zoomed("-", "less");
+    // With single-key shortcuts off (KB-7), "+" zooms nothing.
+    setSingleKeys(false);
+    try {
+      const held = percent();
+      heading.focus();
+      await userEvent.keyboard("+");
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await expect(percent()).toBe(held);
+    } finally {
+      setSingleKeys(true);
+    }
     const width = page.getBoundingClientRect().width;
     await userEvent.click(viewer.getByRole("button", { name: "Zoom in" }));
     await waitFor(() => expect(page.getBoundingClientRect().width).toBeGreaterThan(width));

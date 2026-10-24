@@ -51,7 +51,7 @@ export function Toaster() {
   return (
     <ToastProvider toastManager={toast}>
       <ToastPortal>
-        <ToastViewport className="max-md:bottom-20 in-data-rows-selected:bottom-20 in-data-save-bar:bottom-28 max-md:in-data-rows-selected:bottom-48 max-md:in-data-save-bar:bottom-44">
+        <ToastViewport className="max-md:bottom-safe-20 in-data-rows-selected:bottom-20 in-data-save-bar:bottom-28 max-md:in-data-rows-selected:bottom-48 max-md:in-data-save-bar:bottom-44">
           <Toasts />
         </ToastViewport>
       </ToastPortal>

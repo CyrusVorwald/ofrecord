@@ -11,6 +11,7 @@ import {
 } from "@ofrecord/ui/components/command";
 import { DialogClose } from "@ofrecord/ui/components/dialog";
 import { useSidebar } from "@ofrecord/ui/components/sidebar";
+import { rankGroups } from "@ofrecord/ui/lib/command-score";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { type NavigateOptions, useMatch, useMatchRoute, useNavigate } from "@tanstack/react-router";
@@ -577,12 +578,13 @@ function PaletteList({
 }) {
   const navigate = useNavigate();
   const [query, setTyped] = useState("");
-  // Whether an arrow moved the highlight since the last key typed: then cases found arrive below
-  // every row shown, so the row the reader moved to keeps its place (D-8, Slack's rule).
-  const [arrowed, setArrowed] = useState(false);
+  // The groups' order as shown when an arrow first moved the highlight since the last key typed:
+  // it holds, and what arrives after comes below it, so no row moves under the reader (D-8, Slack's
+  // rule). A key typed lets it go.
+  const [hold, setHold] = useState<string[]>();
   const setQuery = (next: string) => {
     setTyped(next);
-    setArrowed(false);
+    setHold(undefined);
   };
   const typed = query.trim();
   const keyed = useMemo(() => projectKeys(projects), [projects]);
@@ -644,7 +646,7 @@ function PaletteList({
   };
 
   return (
-    <Command items={groups} value={query} onValueChange={setQuery} foundLast={arrowed}>
+    <Command items={groups} value={query} onValueChange={setQuery} hold={hold}>
       {scoped && target && (
         <div className="flex px-3 pt-3">
           <span
@@ -661,7 +663,13 @@ function PaletteList({
         aria-describedby={scoped ? "palette-target" : undefined}
         onKeyDown={(event) => {
           if (scoped && event.key === "Backspace" && query === "") setScoped(false);
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") setArrowed(true);
+          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !hold)
+            // The groups with rows shown; one still searching holds no place, so its rows arrive below.
+            setHold(
+              rankGroups(groups, query)
+                .filter((g) => g.items.length > 0)
+                .map((g) => g.value),
+            );
         }}
       >
         <DialogClose render={<Button variant="ghost" size="touch" className="-mr-3 md:hidden" />}>

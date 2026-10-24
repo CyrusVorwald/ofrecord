@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { singleKeysOn } from "@/lib/actions";
 import { useFocusKept } from "@/lib/focus";
 import { cursors, usePrimaryList } from "@/lib/list-cursor";
 import { extend, nonePicked, type Picked, pickAll, pickOnly, prune, toggle } from "@/lib/selection";
@@ -252,6 +253,8 @@ function rowKey(
 ): { kind: "move" | "extend"; to: string | undefined } | { kind: "open" } | undefined {
   if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey)
     return undefined;
+  // J and K, with Shift or not, are single keys, which the person may have turned off (KB-7).
+  if (event.key.length === 1 && !singleKeysOn()) return undefined;
   const extending = selectable && event.shiftKey;
   const key = extending && event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const target = targetOf(key, ids.indexOf(id), ids.length);

@@ -36,20 +36,17 @@ function Command<Item extends CommandEntry>({
   items,
   value,
   onValueChange,
-  foundLast = false,
+  hold,
   children,
 }: {
   items: readonly CommandEntries<Item>[];
   value: string;
   onValueChange: (value: string) => void;
-  /** What is found elsewhere arrives last, below the row the reader moved to (`rankGroups`). */
-  foundLast?: boolean;
+  /** The groups' order the reader moved the highlight in, which holds as more arrives (`rankGroups`). */
+  hold?: readonly string[] | undefined;
   children: ReactNode;
 }) {
-  const filteredItems = useMemo(
-    () => rankGroups(items, value, foundLast),
-    [items, value, foundLast],
-  );
+  const filteredItems = useMemo(() => rankGroups(items, value, hold), [items, value, hold]);
   return (
     <AutocompletePrimitive.Root
       inline

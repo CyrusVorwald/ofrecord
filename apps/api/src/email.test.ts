@@ -14,6 +14,7 @@ import {
   yesNoCheck,
 } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import { pagePolicy, signOutPolicy } from "./pages.ts";
 import { signOutTarget } from "./sign-out.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -425,43 +426,6 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(resent[0]?.n).toBe("1");
   });
 
-  it("opens the case for its recipient signed in once the ask closed, and tells anyone else it closed (D-17)", async () => {
-    const other = await t.harness.purchaseToApproval({ vendor: "Closed Vendor" });
-    await t.harness.drain();
-    const closing = await lastTo((m) => m.text.includes("Closed Vendor"));
-    // Decided in the app: the emailed link's ask is no longer open.
-    await t.harness.decide("approver", other.case.id, "approval", "Reject", {
-      rationale: "Not this quarter.",
-    });
-    await t.harness.drain();
-    const slug = (
-      await query<{ slug: string }>(
-        t,
-        sql`SELECT slug FROM projects WHERE id = ${t.harness.organization.projectId}`,
-      )
-    )[0]?.slug;
-    const at = `/projects/${slug}/cases/${other.case.id}?requirement=approval`;
-
-    const signedIn = await t.app.request(`/email/${closing}`, {
-      headers: { cookie: await t.cookieFor("approver") },
-    });
-    expect(signedIn.status).toBe(303);
-    expect(signedIn.headers.get("location")).toBe(at);
-
-    for (const cookie of [undefined, await t.cookieFor("reviewer")]) {
-      const page = await t.app.request(`/email/${closing}`, cookie ? { headers: { cookie } } : {});
-      expect(page.status).toBe(410);
-      const text = await page.text();
-      expect(text).toContain("Nothing waits on you here.");
-      expect(text).toContain("Sign in to see the case");
-      expect(text).toContain(escapeHtml(`return_to=${encodeURIComponent(at)}`));
-      // No new link for an ask that is gone, and no one named to whoever holds the link.
-      expect(text).not.toContain("Send me a new link");
-      expect(text).not.toContain("Not this quarter.");
-      expect(text).not.toContain(t.harness.people.approver.displayName);
-    }
-  });
-
   it("records no decision on evidence added after the page opened, showing the page again with it", async () => {
     const other = await t.harness.purchaseToApproval({ vendor: "Late Vendor" });
     await t.harness.drain();
@@ -680,6 +644,66 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(await decided.text()).toMatch(/>You chose Acknowledge on \d+ \w+ \d{4}\.</);
     const recorded = await decisions(other.case.id, "sign-off");
     expect(recorded).toMatchObject([{ channel: "email", actor_id: t.harness.people.approver.id }]);
+  });
+  it("opens the case for its recipient signed in once the ask closed, and tells anyone else it closed (D-17)", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Closed Vendor" });
+    await t.harness.drain();
+    const closing = await lastTo((m) => m.text.includes("Closed Vendor"));
+    // Decided in the app: the emailed link's ask is no longer open.
+    await t.harness.decide("approver", other.case.id, "approval", "Reject", {
+      rationale: "Not this quarter.",
+    });
+    await t.harness.drain();
+    const slug = (
+      await query<{ slug: string }>(
+        t,
+        sql`SELECT slug FROM projects WHERE id = ${t.harness.organization.projectId}`,
+      )
+    )[0]?.slug;
+    const at = `/projects/${slug}/cases/${other.case.id}?requirement=approval`;
+
+    const signedIn = await t.app.request(`/email/${closing}`, {
+      headers: { cookie: await t.cookieFor("approver") },
+    });
+    expect(signedIn.status).toBe(303);
+    expect(signedIn.headers.get("location")).toBe(at);
+
+    for (const cookie of [undefined, await t.cookieFor("reviewer")]) {
+      const page = await t.app.request(`/email/${closing}`, cookie ? { headers: { cookie } } : {});
+      expect(page.status).toBe(410);
+      const text = await page.text();
+      expect(text).toContain("Nothing waits on you here.");
+      expect(text).toContain("Sign in to see the case");
+      // Sign-in returns to the link, which opens the case for its recipient: no case named here.
+      expect(text).toContain(escapeHtml(`return_to=${encodeURIComponent(`/email/${closing}`)}`));
+      expect(text).not.toContain(other.case.id);
+      expect(text).not.toContain("login_hint");
+      // No new link for an ask that is gone, and no one named to whoever holds the link.
+      expect(text).not.toContain("Send me a new link");
+      expect(text).not.toContain("Not this quarter.");
+      expect(text).not.toContain(t.harness.people.approver.displayName);
+    }
+    // Past the link's 30 days the ask is still closed, not expired: no new link, the case for its
+    // recipient (S5). Last in its file's first block, since the clock does not go back.
+    t.harness.clock.advance(31 * 86_400_000);
+    // A session of today's, since the one made 31 days ago has ended.
+    const today = await t.harness.service.signIn({
+      organizationSlug: t.harness.slug,
+      claims: { issuer: "https://idp.test", subject: "approver" },
+    });
+    const fresh = await t.service.sessions.create({
+      signedIn: today,
+      idToken: "id-token-approver",
+      channel: WEB_CHANNEL,
+    });
+    const late = await t.app.request(`/email/${closing}`, {
+      headers: { cookie: `${SESSION_COOKIE}=${fresh.token}` },
+    });
+    expect(late.status).toBe(303);
+    expect(late.headers.get("location")).toBe(at);
+    const stranger = await (await t.app.request(`/email/${closing}`)).text();
+    expect(stranger).toContain("Nothing waits on you here.");
+    expect(stranger).not.toContain("Send me a new link");
   });
 });
 

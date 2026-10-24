@@ -116,10 +116,11 @@ export function rejectionPage(
   // An ask that closed needs no new link: the page says so and offers the case through sign-in,
   // naming no one, since whoever holds the link may not be its recipient (wave 7, D-17).
   if (closed) {
+    // Back to this link once signed in, which opens the case for its recipient: the page names no
+    // address and no case to whoever holds the link.
     const params = new URLSearchParams({
       organization: closed.organizationSlug,
-      return_to: closed.path,
-      login_hint: closed.email,
+      return_to: base(secret),
     });
     return page(
       c,

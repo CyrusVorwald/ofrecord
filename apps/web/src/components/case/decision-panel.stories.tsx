@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { setSingleKeys } from "@/lib/actions";
 import { unsentList } from "@/lib/unsent";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import { expectStill, openSheet } from "@/testing/stability";
@@ -285,6 +286,25 @@ export const Keys: Story = {
     await expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus();
     await expect(posted).toEqual([]);
     await closed();
+  },
+};
+
+/** With single-key shortcuts off (KB-7), a digit inside the decision opens nothing. */
+export const KeysOff: Story = {
+  name: "Keys off",
+  beforeEach: () => commandApi(previews[1])(),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
+    setSingleKeys(false);
+    try {
+      canvas.getByRole("button", { name: "Approve" }).focus();
+      await userEvent.keyboard("3");
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await expect(screen.queryByRole("dialog")).toBeNull();
+      await expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus();
+    } finally {
+      setSingleKeys(true);
+    }
   },
 };
 

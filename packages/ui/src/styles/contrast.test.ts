@@ -96,7 +96,7 @@ interface Pair {
 
 const TEXT = 4.5;
 /** A control's edge and focus ring, which more contrast raises to 4.5:1. */
-const EDGES = ["ring", "input", "sidebar-ring"];
+const EDGES = ["ring", "input", "sidebar-ring", "border", "sidebar-border"];
 const NON_TEXT = 3;
 /** Each `--X-foreground` is text on `--X`, as shadcn names them; `--foreground` is on the page. */
 const onTheirOwn: Pair[] = [...block(":root").keys()]
@@ -131,6 +131,14 @@ const pairs: Pair[] = [
     ["background", "card"].map((under) => ({ on: c, under, min: NON_TEXT })),
   ),
 ];
+
+/**
+ * Edges more contrast also raises, a divider's and a panel's, which the normal set keeps faint: each
+ * over every surface it sits on.
+ */
+const moreEdges: Pair[] = ["border", "sidebar-border", "input"].flatMap((on) =>
+  ["background", "card", "sidebar", "muted"].map((under) => ({ on, under, min: NON_TEXT })),
+);
 
 describe.each([
   [":root", false],
@@ -170,11 +178,14 @@ describe.each([
     );
   });
 
-  it.each(pairs)("--$on over --$under meets $min:1", ({ on, under, min, tint }) => {
-    const alpha = tint ? tintAlpha(under) : 1;
-    const surface = tint ? over(colour(under), opaque(tint), alpha) : opaque(under);
-    expect(ratio(over(colour(on), surface), surface)).toBeGreaterThanOrEqual(least(min, on));
-  });
+  it.each(withMore ? [...pairs, ...moreEdges] : pairs)(
+    "--$on over --$under meets $min:1",
+    ({ on, under, min, tint }) => {
+      const alpha = tint ? tintAlpha(under) : 1;
+      const surface = tint ? over(colour(under), opaque(tint), alpha) : opaque(under);
+      expect(ratio(over(colour(on), surface), surface)).toBeGreaterThanOrEqual(least(min, on));
+    },
+  );
 });
 
 describe("more contrast", () => {

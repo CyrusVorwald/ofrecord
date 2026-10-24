@@ -98,44 +98,66 @@ const ANY_SEED: Seed = {
   recordId: "r",
 };
 
-/** What a page breaks at the width shown, as sentences, none when it holds. */
-async function problems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const found: string[] = [];
+/** Whether the page scrolls sideways, and by how much. */
+const sideways = (page: Page) =>
+  page.evaluate(() => {
     const root = document.documentElement;
-    if (root.scrollWidth > window.innerWidth + 1)
-      found.push(`scrolls sideways: ${root.scrollWidth} over ${window.innerWidth}`);
-    // The page's name: the breadcrumb's page, or a heading of the page, in view and not cut away.
-    const named = [
+    return root.scrollWidth > window.innerWidth + 1
+      ? [`scrolls sideways: ${root.scrollWidth} over ${window.innerWidth}`]
+      : [];
+  });
+
+/** Whether the page's name, the breadcrumb's page or a heading, is in view and not cut away. */
+const named = (page: Page) =>
+  page.evaluate(() =>
+    [
       ...document.querySelectorAll<HTMLElement>('#main header [aria-current="page"], #main h1'),
     ].some((el) => {
       const box = el.getBoundingClientRect();
       return el.checkVisibility() && box.width >= 24 && box.right <= window.innerWidth + 1;
-    });
-    if (!named) found.push("the page's name is not in view");
-    // The last control of the page, focused, sits above whatever bar is held at the foot.
+    })
+      ? []
+      : ["the page's name is not in view"],
+  );
+
+/**
+ * Each of the page's last 40 controls, focused, is clear of every bar held at the screen's foot or
+ * top (the tab bar, a page's own bar, the Inbox's bar on a case), as WCAG 2.4.11 asks.
+ */
+const underBars = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
     const bars = [
-      ...document.querySelectorAll<HTMLElement>('[data-sticky-bar], nav[aria-label="Tabs"]'),
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-sticky-bar], [data-tab-bar], [data-sticky-top]",
+      ),
     ].filter((bar) => bar.checkVisibility());
+    if (!bars.length) return found;
     const controls = [
       ...document.querySelectorAll<HTMLElement>(
         '#main a[href], #main button:not([disabled]), #main input:not([type="hidden"]), #main select, #main textarea',
       ),
     ].filter((el) => el.checkVisibility() && !bars.some((bar) => bar.contains(el)));
-    const last = controls.at(-1);
-    if (last && bars.length) {
-      last.focus();
-      const box = last.getBoundingClientRect();
-      for (const bar of bars) {
-        const top = bar.getBoundingClientRect().top;
-        if (box.bottom > top + 1 && box.top < top + bar.offsetHeight)
-          found.push(`the last control is under a bar: ${last.outerHTML.slice(0, 80)}`);
-      }
-      last.blur();
+    for (const control of controls.slice(-40)) {
+      control.focus();
+      const box = control.getBoundingClientRect();
+      const covered = bars.some((bar) => {
+        const edge = bar.getBoundingClientRect();
+        return box.bottom > edge.top + 1 && box.top < edge.bottom - 1;
+      });
+      if (covered)
+        found.push(`a focused control is under a bar: ${control.outerHTML.slice(0, 80)}`);
+      control.blur();
     }
     return found;
   });
-}
+
+/** What a page breaks at the width shown, as sentences, none when it holds. */
+const problems = async (page: Page) => [
+  ...(await sideways(page)),
+  ...(await named(page)),
+  ...(await underBars(page)),
+];
 
 test("every route pattern is checked here or says why not", () => {
   test.skip(test.info().project.name !== "phone", "One list is enough.");
