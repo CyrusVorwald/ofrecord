@@ -13,9 +13,9 @@ import { migrate } from "../migrate.ts";
  * the template any earlier run made from the same ones and migrates only when they change, as
  * pgtestdb does (service T3-9). It hands the tests that template's URL, which each test file clones
  * (`database.ts`), the run's own id, which names this run's clones, and the database's clock to
- * start the tests' clock at. A superuser owner would
- * hide the two ways this design fails closed in production: FORCE ROW LEVEL SECURITY binds the
- * owner, and a definer-rights function owned by a plain role sees nothing. Roles are cluster-wide
+ * start the tests' clock at. A superuser owner would hide the two ways this design fails closed in
+ * production: FORCE ROW LEVEL SECURITY binds the owner, and a definer-rights function owned by a
+ * plain role sees nothing. Roles are cluster-wide
  * and are never dropped. A reaper drops the clones finished files closed to connections
  * (`database.ts`) as the run goes, any run's, together, since each drop waits on a checkpoint of the
  * whole cluster; teardown stops it and drops every clone of this run left, a cut-off file's too,
