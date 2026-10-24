@@ -1,6 +1,6 @@
-import type { ProcessDefinition } from "@ofrecord/schemas";
+import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, Fragment, type ReactNode, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
@@ -13,8 +13,8 @@ import { ValueControl } from "@/components/value-control";
 import { apiFetch, type Output } from "@/lib/api";
 import { fieldOfAttribute, formValues } from "@/lib/intake";
 import { keys } from "@/lib/keys";
-import { attributeList } from "@/lib/tables";
-import { factsRead } from "@/lib/try-out";
+import { attributeList, bySlugProjectFirst, formList, useFormFields } from "@/lib/tables";
+import { factsRead, noneAtStart, startsWith } from "@/lib/try-out";
 
 type Tried = Output<"try-process">;
 type Replayed = Output<"replay-process">;
@@ -30,6 +30,8 @@ interface TryProps {
   refusal: string | null;
   /** The draft's blocking findings, which a try runs as they stand. */
   blocking: number;
+  /** The draft's findings of a step every case skips (`never-applies`), said under that step. */
+  skipped: Finding[];
 }
 
 /**
@@ -58,6 +60,7 @@ function TrySection({
   processId,
   definition,
   blocking,
+  skipped,
 }: Omit<TryProps, "refusal">) {
   const [source, setSource] = useState<Source>("facts");
   const tried = useMutation({
@@ -108,6 +111,7 @@ function TrySection({
       </fieldset>
       {source === "facts" && (
         <SampleFacts
+          projectId={projectId}
           objectId={objectId}
           processId={processId}
           definition={definition}
@@ -149,7 +153,7 @@ function TrySection({
           The draft changed since this try. Try again to see it.
         </p>
       )}
-      {source !== "past" && tried.data && <Answer tried={tried.data} />}
+      {source !== "past" && tried.data && <Answer tried={tried.data} skipped={skipped} />}
       {source === "past" && replayed.data && (
         <PastAnswer replayed={replayed.data} projectSlug={projectSlug} />
       )}
@@ -188,10 +192,13 @@ function PastAnswer({ replayed, projectSlug }: { replayed: Replayed; projectSlug
 }
 
 /**
- * A field for each attribute the draft's rules read, held in TanStack Form; the server checks every
- * value and answers each problem at its field, re-checked only on the next Try.
+ * A field for each attribute the draft's rules read that a case you start can hold, held in
+ * TanStack Form; the server checks every value and answers each problem at its field, re-checked
+ * only on the next Try. A fact the intake form does not fill and no default gives is said once in
+ * place of its field, since a case you start never has it (authoring B2).
  */
 function SampleFacts({
+  projectId,
   objectId,
   processId,
   definition,
@@ -199,6 +206,7 @@ function SampleFacts({
   error,
   onTry,
 }: {
+  projectId: string;
   objectId: string;
   processId: string;
   definition: ProcessDefinition;
@@ -209,12 +217,22 @@ function SampleFacts({
   // Read by the editor's route; elsewhere the fields show once the read is in.
   const attributes =
     useQuery(attributeList({ object_id: objectId, process_id: processId })).data?.items ?? [];
-  const read = factsRead(definition);
-  const fields = read.flatMap((slug) => {
+  const intake = bySlugProjectFirst(
+    useSuspenseQuery(formList(projectId)).data.items,
+    definition.intake,
+  );
+  const intakeFields = useFormFields(projectId, definition.intake);
+  // Unknown until the intake form and its current version are found; then every fact read is offered.
+  const holds = intake?.current_version_id ? startsWith(intakeFields, attributes) : undefined;
+  const read = factsRead(definition).flatMap((slug) => {
     const a = attributes.find((x) => x.slug === slug && !x.archived_at);
-    // Sample facts are optional: a fact left empty is one the case does not have.
-    return a ? [{ ...fieldOfAttribute(a), required: false }] : [];
+    return a ? [a] : [];
   });
+  // Sample facts are optional: a fact left empty is one the case does not have.
+  const fields = read
+    .filter((a) => !holds || holds.has(a.slug))
+    .map((a) => ({ ...fieldOfAttribute(a), required: false }));
+  const none = holds ? read.filter((a) => !holds.has(a.slug)).map((a) => a.name) : [];
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   const form = useForm({
     defaultValues: {} as Record<string, unknown>,
@@ -242,18 +260,21 @@ function SampleFacts({
       }}
     >
       <p className="text-xs text-muted-foreground">Tried as a case you start.</p>
-      {fields.length ? (
-        fields.map((f) => (
-          <ValueControl
-            key={f.slug}
-            field={f}
-            id={`try-${f.slug}`}
-            problem={edited.has(f.slug) ? undefined : problemAt(error, `values.${f.slug}`)}
-          />
-        ))
-      ) : (
-        <p className="text-muted-foreground">No rule of this draft reads a fact.</p>
+      {intake && none.length > 0 && (
+        <p className="text-muted-foreground">{noneAtStart(none, intake.name)}</p>
       )}
+      {fields.length
+        ? fields.map((f) => (
+            <ValueControl
+              key={f.slug}
+              field={f}
+              id={`try-${f.slug}`}
+              problem={edited.has(f.slug) ? undefined : problemAt(error, `values.${f.slug}`)}
+            />
+          ))
+        : none.length === 0 && (
+            <p className="text-muted-foreground">No rule of this draft reads a fact.</p>
+          )}
       <CommandButton type="submit" variant="outline" touch pending={pending} className="self-start">
         Try
       </CommandButton>
@@ -319,8 +340,11 @@ function CaseChoice({
   );
 }
 
-/** The try-out's sentences: what applies, what does not, the milestones, and the checks. */
-function Answer({ tried }: { tried: Tried }) {
+/**
+ * The try-out's sentences: what applies, what does not, the milestones, and the checks; under a
+ * step that does not apply, the finding that every case skips it, where the report has one.
+ */
+function Answer({ tried, skipped }: { tried: Tried; skipped: Finding[] }) {
   const applying = tried.requirements.filter((r) => r.applies);
   const not = tried.requirements.filter((r) => !r.applies);
   return (
@@ -350,9 +374,15 @@ function Answer({ tried }: { tried: Tried }) {
       )}
       {not.length > 0 && (
         <TriedGroup title="Does not apply">
-          {not.map((r) => (
-            <li key={r.id}>{r.why}</li>
-          ))}
+          {not.map((r) => {
+            const always = skipped.find((f) => f.requirementIds?.includes(r.id));
+            return (
+              <li key={r.id} className="flex flex-col gap-0.5">
+                <span>{r.why}</span>
+                {always && <span className="text-muted-foreground">{always.message}</span>}
+              </li>
+            );
+          })}
         </TriedGroup>
       )}
       {tried.milestones.length > 0 && (

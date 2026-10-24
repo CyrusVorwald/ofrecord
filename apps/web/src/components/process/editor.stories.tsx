@@ -2,12 +2,15 @@ import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { formList, formVersionList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
   caseListExtras,
   caseRow,
   editorMeta,
+  FORM_ID,
+  formVersion,
   inPalette,
   never,
   offline,
@@ -802,5 +805,98 @@ export const RestoreAsksFirst: Story = {
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Replace draft" }));
     await expect(await canvas.findByText("Restored from version 1.")).toBeVisible();
+  },
+};
+
+/** The draft's budget review applying when Amount is more than 1,000, which its intake form never fills. */
+const whenLarge: ProcessDefinition = {
+  ...purchaseDefinition,
+  requirements: purchaseDefinition.requirements.map((r) =>
+    r.id === "budget"
+      ? { ...r, appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">", value: 1000 }] }] } }
+      : r,
+  ),
+};
+const skipped = {
+  code: "never-applies",
+  level: "blocking",
+  message: "Sentinel budget review is skipped by every case.",
+  requirementIds: ["budget"],
+};
+/** The intake form's current version, whose one field saves to Urgent and not to Amount. */
+const urgentOnly = formVersion(1, {
+  schemaVersion: 1,
+  fields: [{ slug: "urgent", label: "Urgent", type: "checkbox", attribute: "urgent" }],
+});
+
+/**
+ * A step every case skips (authoring B2): the report says so under Blocks saving and Save waits;
+ * Try it offers no field for Amount, which a case you start never has, and says why; and the
+ * answer says the finding under the step that does not apply.
+ */
+export const TryItSaysWhatACaseStartsWithout: Story = {
+  parameters: {
+    queries: [
+      ...queries(),
+      [
+        formList(PROJECT_ID).queryKey,
+        {
+          items: [
+            {
+              id: FORM_ID,
+              name: "Sentinel loan form",
+              slug: "purchase-request",
+              project_id: PROJECT_ID,
+              current_version_id: urgentOnly.id,
+              archived_at: null,
+              created_at: "2026-09-01T09:00:00.000Z",
+              updated_at: "2026-09-01T09:00:00.000Z",
+            },
+          ],
+          next_cursor: null,
+        },
+      ],
+      [formVersionList(FORM_ID).queryKey, page([urgentOnly])],
+    ],
+  },
+  beforeEach: api(
+    [
+      [checking, () => json(200, answer({ blocking: true, findings: [skipped] }))],
+      [
+        /^POST .*\/process-try$/,
+        () =>
+          json(200, {
+            ...triedAnswer,
+            requirements: [
+              {
+                ...triedAnswer.requirements[1],
+                id: "budget",
+                why: "Sentinel budget review does not apply because Amount is not set.",
+              },
+            ],
+            summary: "0 of 1 requirement applies. Nothing was saved or sent.",
+          }),
+      ],
+    ],
+    { draft: whenLarge },
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      await report(canvas).findByRole("button", { name: skipped.message }),
+    ).toBeVisible();
+    await expect(report(canvas).getByRole("heading", { name: "Blocks saving" })).toBeVisible();
+    await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+    const tryIt = within(canvas.getByRole("region", { name: "Try it" }));
+    await expect(
+      tryIt.getByText(
+        "A case you start has no Sentinel amount: Sentinel loan form does not ask for it, and it has no default.",
+      ),
+    ).toBeVisible();
+    await expect(tryIt.queryByRole("textbox", { name: /Sentinel amount/ })).toBeNull();
+    await userEvent.click(tryIt.getByRole("button", { name: "Try" }));
+    const why = await tryIt.findByText(
+      "Sentinel budget review does not apply because Amount is not set.",
+    );
+    await expect(why.closest("li")).toHaveTextContent(skipped.message);
   },
 };
