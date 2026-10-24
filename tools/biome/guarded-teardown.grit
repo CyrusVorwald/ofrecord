@@ -1,0 +1,19 @@
+language js
+
+// A test's afterAll or afterEach that closes what its beforeAll or beforeEach assigned to a `let`
+// declared without a value guards the call, as `x?.close()`: when the setup threw, the variable
+// is still undefined, and an unguarded close buries the setup's own error under a TypeError.
+or {
+  `afterAll($hook)`,
+  `afterEach($hook)`
+} where {
+  $hook <: contains `$x.$close($args)` as $call where {
+    $close <: or {
+      `close`,
+      `end`
+    },
+    $call <: within JsModule(items=$items) ,
+    $items <: contains JsVariableDeclaration(declarators=contains JsVariableDeclarator(id=$x, initializer=.)),
+    register_diagnostic(span=$call, message="Guard the teardown, as x?.close(): the setup may have thrown before it assigned the variable.", severity="error")
+  }
+}
