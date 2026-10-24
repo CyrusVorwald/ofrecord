@@ -27,9 +27,12 @@ import { isClockField } from "../query/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { exactlyOne, rows, type Tx } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
-import { aggregate, burnUpOf } from "./aggregate.ts";
+import { type Aggregate, aggregate, burnUpOf } from "./aggregate.ts";
 import { computeInsight, type InsightInput, type ReadingLimits, readingRows } from "./compute.ts";
-import { readRows } from "./rows.ts";
+import { type InsightRow, readRows } from "./rows.ts";
+
+type Prepared = Awaited<ReturnType<typeof readingRows>>["p"];
+type Fold = Awaited<ReturnType<typeof readingRows>>["fold"];
 
 type Insight = z.output<typeof getInsight.output>;
 
@@ -202,6 +205,77 @@ describe.skipIf(!hasDatabase())("readings", () => {
       ],
     ];
 
+    /** The last bucket of a burn-up at its instant, as the reading reads it; none for a count. */
+    const burnUpOfReading = async (tx: Tx, p: Prepared, at: Date) => {
+      if (p.m.chart !== "burn_up" || !p.bucket) return null;
+      const [found] = await rows<{ day: string }>(
+        tx,
+        sql`SELECT to_char(date_trunc(${p.bucket}, ${at}::timestamptz AT TIME ZONE ${p.list.env.timeZone}), 'YYYY-MM-DD') AS day`,
+      );
+      return found ? { bucket: p.bucket, last: found.day, max: 400 } : null;
+    };
+
+    /** The SQL's answer, in the shape the engine's side is compared in. */
+    const sqlSide = (found: Aggregate) => {
+      const cells = new Map<string, { count: number; segments: string[] }>();
+      for (const c of found.cells) {
+        const g = cells.get(c.key) ?? { count: 0, segments: [] };
+        g.count += c.count;
+        if (c.segment !== null) g.segments.push(`${c.segment}:${c.count}`);
+        cells.set(c.key, g);
+      }
+      return {
+        groups: byKey(
+          [...cells].map(([key, g]) => ({ key, count: g.count, segments: g.segments.sort() })),
+        ),
+        segmentSizes: Object.fromEntries(found.segmentSizes.map((s) => [s.key, s.count])),
+        cases: found.cases,
+        points: found.points.map((pt) => [pt.id, [...pt.keys].sort(), pt.segment]),
+        series: found.series,
+        digest: found.digest,
+        ids: found.ids,
+        total: found.total,
+      };
+    };
+
+    /** The engine's grouping of the rows `readRows` reads, with the same fold. */
+    const engineSide = (
+      read: InsightRow[],
+      fold: Fold,
+      burnUp: { bucket: InsightBucket; last: string } | null,
+    ) => {
+      const items = foldItems(
+        read.map((r) => ({
+          id: r.id,
+          groups: r.slice.length ? r.slice.map((k) => k ?? "") : [""],
+          segment: r.segment,
+          value: null,
+          dated: r.dated === null ? null : new Date(r.dated),
+        })),
+        fold,
+      ) as (InsightItem & { dated: Date | null })[];
+      const ids = [...new Set(read.map((r) => r.id))].sort();
+      const newest = [...items]
+        .sort((x, y) => newer(x.dated, y.dated) || (x.id < y.id ? -1 : 1))
+        .slice(0, 2001);
+      return {
+        groups: byKey(
+          groupItems(items, []).map((g) => ({
+            key: g.key,
+            count: g.count,
+            segments: g.segments.map((s) => `${s.key}:${s.count}`).sort(),
+          })),
+        ),
+        segmentSizes: Object.fromEntries(keyCounts(items, segmentKeys)),
+        cases: new Set(read.map((r) => r.case_id)).size,
+        points: newest.map((i) => [i.id, [...i.groups].sort(), i.segment]),
+        series: burnUp ? seriesOf(read, burnUp.bucket, burnUp.last) : [],
+        digest: sha256Hex(ids.join(",")),
+        ids,
+        total: read.length,
+      };
+    };
+
     /**
      * The SQL's answer for a reading beside the engine's over the same rows (`readRows`): groups and
      * segments, the segments' sizes, the Cases the coverage counts, the points, a burn-up's series,
@@ -209,87 +283,25 @@ describe.skipIf(!hasDatabase())("readings", () => {
      */
     const both = (person: Person, input: Record<string, unknown>, cap: number | null) =>
       h.sql(person, async (tx) => {
-        const ctx = contextOf(tx, person);
-        const asOf = (input.as_of as Date | undefined) ?? null;
-        const {
-          rows: q,
-          fold,
-          p,
-          at,
-        } = await readingRows(ctx, { project_id: projectId, ...input } as InsightInput, asOf, cap);
-        const bucket = p.bucket;
-        const last =
-          p.m.chart === "burn_up" && bucket
-            ? (
-                await rows<{ day: string }>(
-                  tx,
-                  sql`SELECT to_char(date_trunc(${bucket}, ${at}::timestamptz AT TIME ZONE ${p.list.env.timeZone}), 'YYYY-MM-DD') AS day`,
-                )
-              )[0]?.day
-            : undefined;
-        const burnUp = bucket && last ? { bucket, last, max: 400 } : null;
+        const query = { project_id: projectId, ...input } as InsightInput;
+        const asOf = query.as_of ?? null;
+        const { rows: q, fold, p, at } = await readingRows(contextOf(tx, person), query, asOf, cap);
+        const burnUp = await burnUpOfReading(tx, p, at);
         const found = await aggregate(tx, { rows: q, fold, points: 2000, keep: true, burnUp });
-        const read = await readRows(tx, q);
-        const items = foldItems(
-          read.map((r) => ({
-            id: r.id,
-            groups: r.slice.length ? r.slice.map((k) => k ?? "") : [""],
-            segment: r.segment,
-            value: null,
-            dated: r.dated === null ? null : new Date(r.dated),
-          })),
-          fold,
-        ) as (InsightItem & { dated: Date | null })[];
-        const engine = groupItems(items, []).map((g) => ({
-          key: g.key,
-          count: g.count,
-          segments: g.segments.map((s) => `${s.key}:${s.count}`).sort(),
-        }));
-        const cells = new Map<string, { count: number; segments: string[] }>();
-        for (const c of found.cells) {
-          const g = cells.get(c.key) ?? { count: 0, segments: [] };
-          g.count += c.count;
-          if (c.segment !== null) g.segments.push(`${c.segment}:${c.count}`);
-          cells.set(c.key, g);
-        }
-        const ids = [...new Set(read.map((r) => r.id))].sort();
-        const newest = [...items]
-          .sort((x, y) => newer(x.dated, y.dated) || (x.id < y.id ? -1 : 1))
-          .slice(0, 2001);
-        return {
-          sql: {
-            groups: byKey(
-              [...cells].map(([key, g]) => ({ key, count: g.count, segments: g.segments.sort() })),
-            ),
-            segmentSizes: Object.fromEntries(found.segmentSizes.map((s) => [s.key, s.count])),
-            cases: found.cases,
-            points: found.points.map((pt) => [pt.id, [...pt.keys].sort(), pt.segment]),
-            series: found.series,
-            digest: found.digest,
-            ids: found.ids,
-            total: found.total,
-          },
-          engine: {
-            groups: byKey(engine),
-            segmentSizes: Object.fromEntries(keyCounts(items, segmentKeys)),
-            cases: new Set(read.map((r) => r.case_id)).size,
-            points: newest.map((i) => [i.id, [...i.groups].sort(), i.segment]),
-            series: bucket && last ? seriesOf(read, bucket, last) : [],
-            digest: sha256Hex(ids.join(",")),
-            ids,
-            total: read.length,
-          },
-        };
+        return { sql: sqlSide(found), engine: engineSide(await readRows(tx, q), fold, burnUp) };
       });
+
+    /** A spec's input with its Attribute by id and its window as an instant. */
+    const givenOf = (input: Record<string, unknown>) => ({
+      ...input,
+      ...(input.slice === "attribute:category" ? { slice: `attribute:${category}` } : {}),
+      ...(input.since === "WINDOW" ? { since: new Date(h.clock.now().getTime() - 3 * DAY) } : {}),
+    });
 
     for (const [name, person, input] of specs)
       it(`${name}, now and as of an instant before later rows`, async () => {
-        const slice = input.slice === "attribute:category" ? `attribute:${category}` : input.slice;
-        const since =
-          input.since === "WINDOW" ? new Date(h.clock.now().getTime() - 3 * DAY) : input.since;
-        const given = { ...input, ...(slice ? { slice } : {}), ...(since ? { since } : {}) };
         for (const at of [{}, { as_of: new Date(h.clock.now().getTime() - 4 * DAY) }]) {
-          const got = await both(person, { ...given, ...at }, 50);
+          const got = await both(person, { ...givenOf(input), ...at }, 50);
           expect(got.sql).toEqual(got.engine);
         }
       });
@@ -321,7 +333,8 @@ describe.skipIf(!hasDatabase())("readings", () => {
       );
       expect(resolved.length).toBeGreaterThanOrEqual(2);
       // The first Draft falls before the window; an instant here keeps milliseconds, the row microseconds.
-      const since = new Date((resolved[0]?.at as Date).getTime() + 1);
+      const first = resolved[0]?.at as Date;
+      const since = new Date(first.getTime() + 1);
       const insight = await read("admin", {
         measure: "draft_outcomes",
         since: since.toISOString(),
