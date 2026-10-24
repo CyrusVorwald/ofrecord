@@ -96,6 +96,9 @@ export class CommitOutcomeUnknown extends Error {
   }
 }
 
+/** One snapshot for every statement, and no writes, as `pg_dump` reads a database. */
+const SNAPSHOT = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
+
 /**
  * Runs `fn` in one transaction as `ofrecord_app` with the session applied
  * (docs/tenancy-and-authorization.md, Row-level security); commits on return, rolls back on throw.
@@ -107,12 +110,14 @@ export class CommitOutcomeUnknown extends Error {
  * a SQLSTATE is thrown, such as 25P03 for a transaction idle past its limit or 57P01 for one an
  * administrator or a failover ended, which certainly rolled back and answer 503 to try again. A session that ends once `fn` has returned and
  * COMMIT is next answers CommitOutcomeUnknown, a 500. A client lost with no server error throws
- * the first error it emitted.
+ * the first error it emitted. With `snapshot`, the transaction is REPEATABLE READ and READ ONLY, so
+ * a read in pages sees one state of the database (an export).
  */
 export async function withSession<T>(
   db: Db,
   session: Session,
   fn: (tx: Tx) => Promise<T>,
+  options: { snapshot?: boolean } = {},
 ): Promise<T> {
   const client = await db.$client.connect();
   const state: Phase = { now: "open" };
@@ -120,21 +125,24 @@ export async function withSession<T>(
   let failed: unknown;
   let committing = false;
   try {
-    return await orm(watched).transaction(async (tx) => {
-      await bindSession(watched, session);
-      try {
-        const result = await fn(tx);
-        // Lost before this, the session never saw COMMIT, so it rolled back.
-        committing = !lostConnection.has(client);
-        return result;
-      } catch (error) {
-        failed = error;
-        throw error;
-      } finally {
-        // From here only drizzle's own COMMIT or ROLLBACK goes through (runtime audit R3-7).
-        state.now = "ending";
-      }
-    });
+    return await orm(watched).transaction(
+      async (tx) => {
+        await bindSession(watched, session);
+        try {
+          const result = await fn(tx);
+          // Lost before this, the session never saw COMMIT, so it rolled back.
+          committing = !lostConnection.has(client);
+          return result;
+        } catch (error) {
+          failed = error;
+          throw error;
+        } finally {
+          // From here only drizzle's own COMMIT or ROLLBACK goes through (runtime audit R3-7).
+          state.now = "ending";
+        }
+      },
+      options.snapshot ? SNAPSHOT : undefined,
+    );
   } catch (error) {
     const lost = lostConnection.get(client);
     if (!lost) throw error;

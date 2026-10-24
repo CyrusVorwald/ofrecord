@@ -1,9 +1,12 @@
 import { spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { crc32 } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readZip } from "../testing/audit-scenario.ts";
+import { zipEntries } from "../testing/zip-entries.ts";
 import {
   dosDateTime,
   FILE_ATTRIBUTES,
@@ -11,6 +14,7 @@ import {
   readZipEntry,
   validZipPath,
   writeZip,
+  zipWriter,
 } from "./zip.ts";
 
 /**
@@ -229,6 +233,86 @@ describe("writeZip", () => {
     );
     const result = spawnSync("unzip", ["-tq", file], { encoding: "utf8" });
     expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/No errors detected/);
+  });
+});
+
+describe("zipWriter (runtime R2-6)", () => {
+  const modifiedAt = new Date("2026-10-24T12:00:00Z");
+  /** `data` in pieces of at most 64 KiB, as storage reads it. */
+  async function* chunks(data: Uint8Array) {
+    for (let at = 0; at < data.byteLength; at += 65_536) yield data.subarray(at, at + 65_536);
+  }
+  const streamed = async (
+    build: (zip: ReturnType<typeof zipWriter>) => Promise<void>,
+  ): Promise<{ zip: Uint8Array; largest: number }> => {
+    const out: Uint8Array[] = [];
+    let largest = 0;
+    const zip = zipWriter(
+      async (chunk) => {
+        largest = Math.max(largest, chunk.byteLength);
+        out.push(chunk);
+      },
+      { modifiedAt },
+    );
+    await build(zip);
+    await zip.finish();
+    return { zip: Buffer.concat(out), largest };
+  };
+  const records = new TextEncoder().encode('{"id": 1}\n'.repeat(400_000));
+  const stored = new Uint8Array(randomBytes(3 * 1024 * 1024));
+  const known = {
+    size: stored.byteLength,
+    crc: crc32(stored),
+    sha256: createHash("sha256").update(stored).digest("hex"),
+  };
+
+  it("writes bytes in hand, a known stored stream and a generated stream, never holding an entry whole", async () => {
+    const { zip, largest } = await streamed(async (z) => {
+      await z.add({ path: "a.json", data: bytes("{}") });
+      await z.addDeflated("records.json", chunks(records));
+      await z.addStored("packages/p.zip", known, chunks(stored));
+    });
+    expect(largest).toBeLessThanOrEqual(65_536);
+    const read = zipEntries(zip);
+    expect(read.map((e) => [e.path, e.method, e.flags & 8])).toEqual([
+      ["a.json", 0, 0],
+      ["records.json", 8, 8],
+      ["packages/p.zip", 0, 0],
+    ]);
+    expect(Buffer.from(read[1]?.data ?? []).equals(Buffer.from(records))).toBe(true);
+    expect(Buffer.from(readZipEntry(zip, "packages/p.zip") ?? []).equals(Buffer.from(stored))).toBe(
+      true,
+    );
+  });
+
+  it("gives the same bytes for the same entries", async () => {
+    const once = () =>
+      streamed((z) => z.addDeflated("records.json", chunks(records)).then(() => {}));
+    expect(Buffer.from((await once()).zip).equals(Buffer.from((await once()).zip))).toBe(true);
+  });
+
+  it("refuses a stored stream whose bytes are not the ones known", async () => {
+    const changed = new Uint8Array(stored);
+    changed[10] = (changed[10] ?? 0) ^ 1;
+    await expect(
+      streamed(async (z) => {
+        await z.addStored("packages/p.zip", known, chunks(changed));
+      }),
+    ).rejects.toThrow("changed while the archive was written");
+  });
+
+  it.skipIf(spawnSync("unzip", ["-v"]).status !== 0)("writes what unzip -t passes", async () => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), "ofrecord-zip-"));
+    const file = join(dir.path, "export.zip");
+    const { zip } = await streamed(async (z) => {
+      await z.addDeflated("records.json", chunks(records));
+      await z.addStored("packages/p.zip", known, chunks(stored));
+      await z.add({ path: "manifest.json", data: bytes("{}") });
+    });
+    writeFileSync(file, zip);
+    const result = spawnSync("unzip", ["-tq", file], { encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stdout).toMatch(/No errors detected/);
   });
