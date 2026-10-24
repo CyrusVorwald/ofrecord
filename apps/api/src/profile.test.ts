@@ -192,6 +192,8 @@ describe("profile loader", () => {
       require_sign_in_for_decisions: false,
       // The dev profile's Keycloak, as its default OIDC_ISSUER names it.
       sign_in: { provider: "oidc", issuer_host: "localhost:8080" },
+      // The dev shape offers sign-up, which people join an organization by its domain from.
+      sign_up: { offered: true, blocked_domains: [] },
       mcp_tier4_enabled: true,
       sign_up_per_day: { identity: 1000, mailbox: 1000, domain: 1000 },
       checks_ceiling: "decide",
@@ -236,6 +238,7 @@ describe("profile loader", () => {
       "contextSources",
       "documentProcessing",
       "documentSources",
+      "domainRecords",
       "email",
       "identity",
       "kms",
