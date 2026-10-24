@@ -3185,6 +3185,20 @@ describe("claim", () => {
     expect(ok(stale, take, actors.lee, at(11)).entry).toMatchObject({ authority: "eligibility" });
   });
 
+  it("a pool reassigned to someone no longer eligible, with one person left, asks that person and offers no claim (only-you)", () => {
+    const stale = caseWith({
+      ...pooled(),
+      reassignments: [reassignment(5, "budget", ["sam"])],
+      eligibility: { ...pooled().eligibility, budget: ["lee"] },
+      lastSequence: 5,
+    });
+    // The policy is asked again once the one reassigned leaves the pool, so Lee waits already.
+    expect(
+      evaluate(stale, now, actors.lee).requirements.find((r) => r.id === "budget")?.waitingOn,
+    ).toEqual(["lee"]);
+    expect(refused(stale, take, actors.lee, at(11)).code).toBe("only-you");
+  });
+
   it("offers no claim to the one person a pool holds, who is asked already (only-you)", () => {
     const alone = caseWith({
       ...pooled(),

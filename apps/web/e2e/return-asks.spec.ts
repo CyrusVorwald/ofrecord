@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { openDecision, rowButton, sendOf } from "./support/decide.ts";
+import { askRow, openDecision, rowButton, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
@@ -43,8 +43,8 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   // Return opens its layer; its candidates are there, none ticked, before a reason is written.
   const layer = await openDecision(page, "Return");
   const asks = layer.getByRole("region", { name: "Asks" });
-  const row = (text: string) => asks.getByRole("checkbox", { name: new RegExp(`^${text}`) });
-  await expect(row("Replace the quote\\.")).toBeVisible();
+  const row = (text: string) => askRow(layer, new RegExp(`^${text}`));
+  await row("Replace the quote\\.");
   await layer
     .getByRole("textbox", { name: "Reason" })
     .fill("The quote is not signed and its total is wrong.");
@@ -52,12 +52,12 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   await expect(
     asks.getByText("Suggested from your reason. Add any the requester must fix."),
   ).toBeVisible();
-  await expect(row("Replace the quote\\.")).toHaveAccessibleDescription("Suggested");
+  await expect(await row("Replace the quote\\.")).toHaveAccessibleDescription("Suggested");
   await expect(asks.getByRole("checkbox", { checked: true })).toHaveCount(0);
-  await row("Replace the quote\\.").check();
-  await row("Change Vendor\\.").check();
+  await (await row("Replace the quote\\.")).check();
+  await (await row("Change Vendor\\.")).check();
   await asks.getByRole("textbox", { name: "Anything else to fix" }).fill("Sign the second page.");
-  await expect(rowButton(page, "Return")).toHaveText("Return · 3 asks");
+  await expect(rowButton(page, "Return")).toHaveAccessibleName("Return · 3 asks");
   expect(await axe(page)).toEqual([]);
   const sent = answered(page, false);
   await (await sendOf(layer, "Return")).click();

@@ -53,7 +53,7 @@ const bulkRowOf = (row: Row): BulkRow => ({
 
 /** What each bulk write is called once done, and for the rows it could not change. */
 const verbs = {
-  take: { done: "Assigned you", failed: "assigned to you" },
+  take: { done: "Assigned", after: " to you", failed: "assigned to you" },
   release: { done: "Unassigned you from", failed: "unassigned" },
 };
 type Verb = (typeof verbs)[keyof typeof verbs];
@@ -143,7 +143,8 @@ export function WorkSelection({
     barAction({
       id: "bulk-take",
       label: "Assign to me",
-      key: claimKeys.take,
+      // I assigns the rows, or unassigns them once all are the reader's, as Linear's I toggles.
+      ...(take.ok.length || !release.ok.length ? { key: claimKeys.take } : {}),
       kind: "command",
       ...of(take),
       run: () => run(take, verbs.take, claimEach(queryClient, false), claimEach(queryClient, true)),
@@ -151,7 +152,7 @@ export function WorkSelection({
     barAction({
       id: "bulk-release",
       label: "Unassign me",
-      key: claimKeys.release,
+      ...(take.ok.length || !release.ok.length ? {} : { key: claimKeys.release }),
       kind: "command",
       ...of(release),
       run: () =>

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { forgetTickedAsks } from "@/lib/return-asks";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
@@ -30,14 +30,22 @@ type Context = Parameters<NonNullable<Story["play"]>>[0];
 
 /** The suggestion bodies a story sent, and the decisions it posted. */
 const suggested: Record<string, unknown>[] = [];
+/** The dry runs a story asked for. */
+const dryRuns: Record<string, unknown>[] = [];
 const decided: Record<string, unknown>[] = [];
 const answering =
   (suggest: () => Response | Promise<Response>, decide: () => Response = () => json(200, {})) =>
   () => {
-    for (const list of [suggested, decided]) list.length = 0;
+    for (const list of [suggested, decided, dryRuns]) list.length = 0;
     forgetTickedAsks();
     mockApi([
-      [/\?dry_run=true$/, (_r, body) => json(200, preview(`Sentinel confirm ${body.outcome}.`))],
+      [
+        /\?dry_run=true$/,
+        (_r, body) => {
+          dryRuns.push(body);
+          return json(200, preview(`Sentinel confirm ${body.outcome}.`));
+        },
+      ],
       [
         /POST .*\/return-asks$/,
         (_r, body) => {
@@ -89,8 +97,20 @@ const closed = () =>
     expect(document.body.querySelector("[data-base-ui-focus-guard], [role=dialog]")).toBeNull(),
   );
 const LINE = "Sentinel the requester will be asked for these.";
-const row = (layer: HTMLElement, key: string) =>
-  within(layer).getByRole("checkbox", { name: new RegExp(`Sentinel ask about the ${key}\\.`) });
+/** Opens "More asks" in the layer, where the rows no Check flagged and none ticked are folded. */
+const openMore = async (layer: HTMLElement) => {
+  const more = await within(layer).findByRole("button", { name: /^More asks/ });
+  if (more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
+  await waitFor(() => expect(more).toHaveAttribute("aria-expanded", "true"));
+};
+/** A candidate's row, opening "More asks" first when it is folded there. */
+const row = async (layer: HTMLElement, key: string) => {
+  const name = new RegExp(`Sentinel ask about the ${key}\\.`);
+  const shown = within(layer).queryByRole("checkbox", { name });
+  if (shown) return shown;
+  await openMore(layer);
+  return within(layer).findByRole("checkbox", { name });
+};
 
 /**
  * The candidates are read once, with no reason, before the layer opens, so it opens with every row
@@ -116,9 +136,10 @@ export const BlankReason: Story = {
   beforeEach: answering(() => json(200, suggestAnswer([]))),
   play: async (context) => {
     const layer = await open(context);
-    await within(layer).findAllByRole("checkbox");
+    await openMore(layer);
     await expect(within(layer).queryByText(LINE)).toBeNull();
-    for (const key of ["check", "quote", "vendor"]) await expect(row(layer, key)).not.toBeChecked();
+    for (const key of ["check", "quote", "vendor"])
+      await expect(await row(layer, key)).not.toBeChecked();
     await context.userEvent.keyboard("{Escape}");
     await closed();
   },
@@ -133,9 +154,16 @@ export const Suggested: Story = {
   play: async (context) => {
     const layer = await open(context, "Unsigned.");
     await expect(await within(layer).findByText(LINE)).toBeVisible();
-    await waitFor(() => expect(row(layer, "quote")).toHaveAccessibleDescription("Suggested"));
-    for (const key of ["check", "quote", "vendor"]) await expect(row(layer, key)).not.toBeChecked();
-    await expect(row(layer, "vendor")).not.toHaveAccessibleDescription("Suggested");
+    // A suggestion for a folded row changes only the fold's label, so no row moves (review S4).
+    await expect(
+      await within(layer).findByRole("button", { name: /^More asks \(\d+, 1 suggested\)$/ }),
+    ).toBeVisible();
+    await waitFor(async () =>
+      expect(await row(layer, "quote")).toHaveAccessibleDescription("Suggested"),
+    );
+    for (const key of ["check", "quote", "vendor"])
+      await expect(await row(layer, key)).not.toBeChecked();
+    await expect(await row(layer, "vendor")).not.toHaveAccessibleDescription("Suggested");
     await expect(
       within(layer)
         .getAllByRole("checkbox")
@@ -157,6 +185,7 @@ export const Unavailable: Story = {
   play: async (context) => {
     const layer = await open(context, "Unsigned.");
     await expect(await within(layer).findByText("Sentinel suggestions are away.")).toBeVisible();
+    await openMore(layer);
     await expect(within(layer).getAllByRole("checkbox")).toHaveLength(3);
     await context.userEvent.keyboard("{Escape}");
     await closed();
@@ -173,10 +202,16 @@ export const Ticked: Story = {
   play: async (context) => {
     const { userEvent, canvas } = context;
     const layer = await open(context, "Unsigned.");
-    await waitFor(() => expect(row(layer, "quote")).toHaveAccessibleDescription("Suggested"));
-    await userEvent.click(row(layer, "quote"));
-    await userEvent.click(row(layer, "check"));
+    await waitFor(async () =>
+      expect(await row(layer, "quote")).toHaveAccessibleDescription("Suggested"),
+    );
+    const reject = canvas.getByRole("button", { name: "Reject" });
+    const before = reject.getBoundingClientRect().left;
+    await userEvent.click(await row(layer, "quote"));
+    await userEvent.click(await row(layer, "check"));
     await expect(canvas.getByRole("button", { name: "Return · 2 asks" })).toBeVisible();
+    // Return keeps its widest label's width, so Reject beside it stays put (review S5).
+    await expect(Math.abs(reject.getBoundingClientRect().left - before)).toBeLessThanOrEqual(0.5);
     await returnedWith(context, [
       { about: { check: "vendor-on-quote" }, origin: "named" },
       {
@@ -196,7 +231,15 @@ export const OwnWords: Story = {
     const { userEvent, canvas } = context;
     const layer = await open(context, "See the asks.");
     const words = within(layer).getByRole("textbox", { name: "Anything else to fix" });
-    await userEvent.type(words, "Sign the second page.{Enter}Date it.");
+    await userEvent.type(words, "Sign");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    // The words of an ask change nothing the confirmation says, so typing them asks again for
+    // nothing (review S10); a new line is a new ask, which does.
+    const asked = dryRuns.length;
+    await userEvent.type(words, " the second page.");
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(dryRuns).toHaveLength(asked);
+    await userEvent.type(words, "{Enter}Date it.");
     await expect(canvas.getByRole("button", { name: "Return · 2 asks" })).toBeVisible();
     await returnedWith(context, [
       { about: { other: true }, origin: "named", text: "Sign the second page." },
@@ -205,9 +248,12 @@ export const OwnWords: Story = {
   },
 };
 
-/** With many candidates the rows scroll inside the layer; the reason and the send stay in view. */
+/**
+ * With many candidates the layer still fits its screen: its middle scrolls, and the reason and the
+ * send stay in view (review S3).
+ */
 export const ManyCandidates: Story = {
-  name: "Many candidates scroll",
+  name: "Many candidates fit the screen",
   beforeEach: answering(() => {
     const answer = suggestAnswer([]);
     const many = Array.from({ length: 8 }, (_, n) => ({
@@ -219,12 +265,14 @@ export const ManyCandidates: Story = {
   }),
   play: async (context) => {
     const layer = await open(context);
-    const list = (await within(layer).findAllByRole("checkbox"))[0]?.closest("ul") as HTMLElement;
-    await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    await openMore(layer);
     const send = within(layer).getByRole("button", { name: /^(Return|Checking…)$/ });
-    const top = layer.getBoundingClientRect();
-    const at = send.getBoundingClientRect();
-    await expect(at.bottom).toBeLessThanOrEqual(top.bottom);
+    await waitFor(() => {
+      const box = layer.getBoundingClientRect();
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+      expect(send.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom);
+    });
     await waitFor(() =>
       expect(within(layer).getByRole("textbox", { name: "Reason" })).toBeVisible(),
     );
@@ -269,7 +317,7 @@ export const Limited: Story = {
     await within(layer).findByText(LINE);
     await context.userEvent.type(within(layer).getByRole("textbox", { name: "Reason" }), " Again.");
     await expect(await within(layer).findByText("Sentinel checks ran too often.")).toBeVisible();
-    await expect(row(layer, "quote")).toBeVisible();
+    await expect(await row(layer, "quote")).toBeVisible();
     await context.userEvent.keyboard("{Escape}");
     await closed();
   },
@@ -293,14 +341,14 @@ export const RefusedAtField: Story = {
   ),
   play: async (context) => {
     const layer = await open(context, "Unsigned.");
-    await context.userEvent.click(row(layer, "quote"));
-    await context.userEvent.click(row(layer, "vendor"));
+    await context.userEvent.click(await row(layer, "quote"));
+    await context.userEvent.click(await row(layer, "vendor"));
     await returnIt(context);
     await within(layer).findByRole("alert");
-    await expect(row(layer, "quote").closest("li")).toHaveTextContent(
+    await expect((await row(layer, "quote")).closest("li")).toHaveTextContent(
       "Sentinel the quote is not asked for.",
     );
-    await expect(row(layer, "vendor").closest("li")).toHaveTextContent(
+    await expect((await row(layer, "vendor")).closest("li")).toHaveTextContent(
       "Sentinel the vendor is not asked for.",
     );
     await context.userEvent.keyboard("{Escape}");
@@ -331,7 +379,7 @@ export const Returned: Story = {
   ),
   play: async (context) => {
     const layer = await open(context, "Unsigned.");
-    await context.userEvent.click(row(layer, "quote"));
+    await context.userEvent.click(await row(layer, "quote"));
     await returnIt(context);
     await waitFor(() => expect(context.args.onDecided).toHaveBeenCalled());
     await closed();

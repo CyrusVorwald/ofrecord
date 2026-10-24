@@ -82,8 +82,8 @@ export const OwnershipLine: Story = {
     const take = canvas.getByRole("button", { name: "Assign to me" });
     await expect(pool).toContainElement(take);
     await expect(take).toHaveAttribute("data-variant", "ghost");
-    await expect(take).toHaveAttribute("aria-keyshortcuts", "T");
-    await expect(pool).toHaveTextContent(/Assign to me\s*T$/);
+    await expect(take).toHaveAttribute("aria-keyshortcuts", "I");
+    await expect(pool).toHaveTextContent(/Assign to me\s*I$/);
     const decision = canvas.getByRole("button", { name: /^(Approve|Checking…)$/ });
     await expect(
       pool.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -130,31 +130,30 @@ export const Take: Story = {
   },
 };
 
-/** t takes the open requirement from anywhere on the page but a field; Shift with T releases. */
-export const TakeWithT: Story = {
-  name: "Take with t",
+/** I assigns the open requirement to the reader from anywhere on the page but a field. */
+export const AssignWithI: Story = {
+  name: "Assign with I",
   play: async ({ canvas, userEvent }) => {
-    // In a field, here the reason in Reject's layer, t is a letter.
+    // In a field, here the reason in Reject's layer, i is a letter.
     await userEvent.click(canvas.getByRole("button", { name: "Reject" }));
     await userEvent.click(await screen.findByRole("textbox", { name: /Reason/ }));
-    await userEvent.keyboard("t");
+    await userEvent.keyboard("i");
     await expect(posted).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("t");
+    await userEvent.keyboard("i");
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ requirement_id: "budget" });
   },
 };
 
-/** The reader's own claim: Release gives it back, as does Shift with T. */
+/** The reader's own claim: Unassign me gives it back, as I pressed again does. */
 export const Release: Story = {
   args: shown(claiming({ release: true })),
   play: async ({ canvas, userEvent }) => {
     (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("t");
-    await userEvent.keyboard("{Shift>}T{/Shift}");
+    await userEvent.keyboard("i");
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ requirement_id: "budget", release: true });
     await userEvent.click(canvas.getByRole("button", { name: "Unassign me" }));

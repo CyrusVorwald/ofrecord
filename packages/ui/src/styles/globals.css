@@ -42,26 +42,56 @@ html[data-save-bar] #main {
 }
 
 /* A scroller's edge fades over 2rem where more of it lies past that edge, at its start, its end or
-   both: one mask whose two lengths each utility sets, so the two compose. */
+   both: one mask whose two lengths each utility sets, so the two compose. The lengths do not
+   inherit, so a scroller inside another never takes its fade, and the start is the right edge in a
+   right-to-left layout. */
+@property --edge-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --edge-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 @utility edge-fade-start {
   --edge-fade-start: --spacing(8);
   mask-image: linear-gradient(
     to right,
     transparent,
-    black var(--edge-fade-start, 0px),
-    black calc(100% - var(--edge-fade-end, 0px)),
+    black var(--edge-fade-start),
+    black calc(100% - var(--edge-fade-end)),
     transparent
   );
+  &:dir(rtl) {
+    mask-image: linear-gradient(
+      to left,
+      transparent,
+      black var(--edge-fade-start),
+      black calc(100% - var(--edge-fade-end)),
+      transparent
+    );
+  }
 }
 @utility edge-fade-end {
   --edge-fade-end: --spacing(8);
   mask-image: linear-gradient(
     to right,
     transparent,
-    black var(--edge-fade-start, 0px),
-    black calc(100% - var(--edge-fade-end, 0px)),
+    black var(--edge-fade-start),
+    black calc(100% - var(--edge-fade-end)),
     transparent
   );
+  &:dir(rtl) {
+    mask-image: linear-gradient(
+      to left,
+      transparent,
+      black var(--edge-fade-start),
+      black calc(100% - var(--edge-fade-end)),
+      transparent
+    );
+  }
 }
 
 /* The loading bar's light, a third of the bar wide, crossing it from just off its left end to just

@@ -274,11 +274,52 @@ export const Keys: Story = {
     await userEvent.keyboard("2");
     const back = await layer("Return");
     await expect(within(back).getByRole("textbox", { name: "Reason" })).toHaveValue("Over budget.");
+    // Inside the layer the digits are the layer's own: 3 on its Cancel opens nothing else.
+    within(back).getByRole("button", { name: "Cancel" }).focus();
+    await userEvent.keyboard("3");
+    await expect(screen.queryByRole("dialog", { name: "Reject" })).toBeNull();
+    await expect(back).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.keyboard("1");
     await expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus();
     await expect(posted).toEqual([]);
+    await closed();
+  },
+};
+
+/**
+ * A note written under "Add a note" and kept through Escape waits on Approve ("Edit note") and is
+ * sent with it from the row, never erased unsent (review S1).
+ */
+export const NoteKept: Story = {
+  name: "Note kept through Escape",
+  beforeEach: () => commandApi(previews[1], () => json(200, commandResult(detail)))(),
+  play: async (context) => {
+    const { canvas, userEvent } = context;
+    const box = await openLayer(context, "Add a note", "Approve");
+    await userEvent.type(within(box).getByRole("textbox", { name: "Reason" }), "Per the call.");
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    const edit = canvas.getByRole("button", { name: "Edit note" });
+    await expect(edit).toBeVisible();
+    await canvas.findByText("Sentinel confirm Approve.");
+    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).toMatchObject({ outcome: "Approve", rationale: "Per the call." });
+  },
+};
+
+/** From no control, as from the requirement's heading, 2 opens Return's layer: 2 keys to Return (S8). */
+export const DigitFromNoControl: Story = {
+  name: "Digit from no control",
+  beforeEach: () => commandApi(previews[1])(),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("2");
+    await layer("Return");
+    await userEvent.keyboard("{Escape}");
     await closed();
   },
 };
@@ -365,6 +406,10 @@ export const Checking: Story = {
     await expect(button).toHaveAttribute("aria-disabled", "true");
     const width = button.getBoundingClientRect().width;
     await userEvent.click(button);
+    // The dropped press says why, under the row (review S9).
+    await expect(
+      await canvas.findByText("Still checking what Approve does. Press it again once that shows."),
+    ).toBeVisible();
     release();
     const ready = await canvas.findByRole("button", { name: "Approve" });
     await expect(ready.getBoundingClientRect().width).toBe(width);
@@ -390,6 +435,77 @@ export const PressBeganWhileChecking: Story = {
     await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
     await new Promise((resolve) => setTimeout(resolve, 300));
     await expect(posted).toEqual([]);
+  },
+};
+
+/**
+ * A press begun on "Checking…" and let go off the button decides nothing, and is forgotten with
+ * its gesture: once the confirmation shows, Cmd or Ctrl with Enter sends, once (review B1).
+ */
+export const DraggedOffThenKey: Story = {
+  name: "A press dragged off, then the key",
+  beforeEach: () => commandApi(held(previews[1]), () => json(200, commandResult(detail)))(),
+  play: async (context) => {
+    const box = await openLayer(context, "Return");
+    const send = await within(box).findByRole("button", { name: "Checking…" });
+    const reason = within(box).getByLabelText("Reason");
+    const { userEvent } = context;
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: send },
+      { target: reason },
+      { keys: "[/MouseLeft]", target: reason },
+    ]);
+    release();
+    await within(box).findByText("Sentinel confirm Return.");
+    await userEvent.click(reason);
+    await userEvent.keyboard("Wrong desks.");
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(posted).toHaveLength(1);
+    await closed();
+  },
+};
+
+/**
+ * A press made while "Sending" and swallowed leaves nothing behind: after the server's 409 the
+ * confirmation is asked for again, and Cmd or Ctrl with Enter while "Checking…" sends nothing
+ * (review B1).
+ */
+export const SwallowedThenConflict: Story = {
+  name: "A press while sending, a conflict, then the key",
+  beforeEach: () => {
+    let returns = 0;
+    return commandApi(
+      (request, body) =>
+        body.outcome !== "Return" || returns++ === 0 ? previews[1](request, body) : never(),
+      held(() =>
+        json(
+          409,
+          failure("conflict", "Sentinel the case changed since you last saw it.", {
+            current: storyCase(),
+            changes: ["Sentinel Sam Lee added a comment."],
+          }),
+        ),
+      ),
+    )();
+  },
+  play: async (context) => {
+    const { userEvent } = context;
+    const box = await openLayer(context, "Return");
+    await userEvent.type(within(box).getByRole("textbox", { name: "Reason" }), "Wrong desks.");
+    await sendFrom(box, "Return", context);
+    const sending = await within(box).findByRole("button", { name: "Sending" });
+    await userEvent.pointer([{ keys: "[MouseLeft>]", target: sending }, { keys: "[/MouseLeft]" }]);
+    release();
+    await within(box).findByText("Sentinel the case changed since you last saw it.");
+    await within(box).findByRole("button", { name: "Checking…" });
+    within(box).getByRole("textbox", { name: "Reason" }).focus();
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(posted).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
+    await closed();
   },
 };
 
@@ -734,6 +850,10 @@ export const ArrivedByAutoAdvance: Story = {
     press();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await expect(posted).toEqual([]);
+    // It says why, under the row (review S9).
+    await expect(
+      await canvas.findByText(/^Case \d+ is new here\. Press Approve again to decide it\.$/),
+    ).toBeVisible();
     // A move from where the pointer stood as the case arrived.
     const { x, y } = button.getBoundingClientRect();
     button.dispatchEvent(

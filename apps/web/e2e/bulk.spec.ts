@@ -155,7 +155,7 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
   await bar(page)
     .getByRole("button", { name: /^Assign/ })
     .click();
-  await expect(toast(page, "Assigned you 3 cases.")).toBeVisible({ timeout: SERVER_MS });
+  await expect(toast(page, "Assigned 3 cases to you.")).toBeVisible({ timeout: SERVER_MS });
   // Each row's assignment is new once taken; the selection holds the rows by what waits.
   await expect(page.getByRole("img", { name: "Assigned to you" })).toHaveCount(3);
   await expect(bar(page)).toContainText("3 selected");

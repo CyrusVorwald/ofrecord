@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
+import { cn } from "@ofrecord/ui/lib/utils";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { CommandButton } from "@/components/command-button";
 import { LayerForm, SUBMIT_KEY, type Submittable } from "@/components/form-dialog";
@@ -51,6 +52,7 @@ export function AnchoredForm({
   actProps,
   initialFocus,
   wide = false,
+  tall = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -73,6 +75,11 @@ export function AnchoredForm({
   initialFocus?: (() => HTMLElement | null) | undefined;
   /** Room for a list, as a Return's asks. */
   wide?: boolean;
+  /**
+   * On a phone, the whole visible screen above the keyboard, its middle scrolling between the
+   * field and the act, as a decision's words need (core-loop 1b, review PH-1).
+   */
+  tall?: boolean;
 }) {
   const phone = useIsMobile();
   const stray = useStrayGuard(open);
@@ -87,7 +94,7 @@ export function AnchoredForm({
       label={title}
       pending={pending}
       error={error}
-      className="gap-3"
+      className="min-h-0 flex-1 gap-3"
       footer={(describedBy) => (
         <div className="flex justify-end gap-2">
           <Button
@@ -130,6 +137,8 @@ export function AnchoredForm({
         <DialogContent
           {...stray}
           {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
+          fullOnPhone={tall}
+          className={cn(tall && "flex flex-col")}
         >
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -145,7 +154,11 @@ export function AnchoredForm({
       <PopoverContent
         align="start"
         side={side}
-        className={wide ? "w-96" : "w-80"}
+        className={cn(
+          wide ? "w-96" : "w-80",
+          // Never past the room its side has, its middle scrolling, its act in view (core-loop S3).
+          "max-h-(--available-height) overflow-hidden",
+        )}
         {...stray}
         {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
       >

@@ -237,31 +237,28 @@ export const NothingOnHover: Story = {
 };
 
 /**
- * t takes the pool on the list's current row, and Shift with T releases the reader's own; on a row
- * no one takes, or before any row is current, neither does anything.
+ * I assigns the reader the pool on the list's current row and, pressed again on the reader's own,
+ * unassigns them, as Linear's I does; on a row no one takes, or before any row is current, it does
+ * nothing.
  */
-export const TakeWithT: Story = {
-  name: "Take with t",
+export const AssignWithI: Story = {
+  name: "Assign with I",
   args: { rows: [owners[3], owners[0], owners[1]] as typeof owners },
   beforeEach: answered,
   play: async ({ canvas, userEvent }) => {
     (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("t");
+    await userEvent.keyboard("i");
     await userEvent.keyboard("j");
-    await userEvent.keyboard("t");
-    await userEvent.keyboard("{Shift>}T{/Shift}");
+    await userEvent.keyboard("i");
     await expect(posted).toEqual([]);
     await userEvent.keyboard("j");
     await expect(canvas.getAllByRole("link")[1]).toHaveAttribute("data-active");
-    await userEvent.keyboard("{Shift>}T{/Shift}");
-    await expect(posted).toEqual([]);
-    await userEvent.keyboard("t");
+    await userEvent.keyboard("i");
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).not.toHaveProperty("release");
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(headline));
     await userEvent.keyboard("j");
-    await userEvent.keyboard("t");
-    await userEvent.keyboard("{Shift>}T{/Shift}");
+    await userEvent.keyboard("i");
     await waitFor(() => expect(posted).toHaveLength(2));
     await expect(posted[1]).toMatchObject({ release: true });
   },
@@ -590,7 +587,7 @@ export const ContextMenuOnARow: Story = {
         "Decide on Sentinel approval 34D",
         "Remind me…⇧H",
         "SelectX",
-        "Assign to meT",
+        "Assign to meI",
         "Copy link",
       ]),
     );

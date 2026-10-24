@@ -22,8 +22,12 @@ const CLAIM = "claim";
 
 export const focusClaim = () => focusShown(document.getElementById(CLAIM));
 
-/** The keys that assign to the reader and unassign them, from anywhere but a field, a dialog, or a menu. */
-export const claimKeys = { take: bind("t"), release: bind("T", { shift: true }) } as const;
+/**
+ * I assigns the reader and, pressed again, unassigns them, as Linear's I does (interaction standard
+ * KB-3), from anywhere but a field, a dialog, or a menu; only one of the two is offered at a time.
+ */
+const CLAIM_KEY = bind("i");
+export const claimKeys = { take: CLAIM_KEY, release: CLAIM_KEY } as const;
 const verbs = { take: "Assign to me", release: "Unassign me" } as const;
 
 /**
@@ -145,7 +149,7 @@ export function OwnerMark({ owner, pools = false }: { owner: Owner | null; pools
  * Whose the requirement is, one quiet line above the decision (2): "Unassigned" with Assign to me,
  * "Assigned to you" with Unassign me, or "Assigned to Rowan Reviewer", by name, never by role
  * (whoDecides names who may decide); nothing when no one holds a pool. Each sends on one press,
- * and t and Shift with T press them while the requirement is shown.
+ * and I presses whichever is offered while the requirement is shown.
  */
 export function OwnershipLine({
   detail,

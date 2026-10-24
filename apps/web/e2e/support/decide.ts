@@ -45,3 +45,15 @@ export async function sendOf(layer: Locator, outcome: string) {
  */
 export const rowButton = (page: Page, outcome: string) =>
   page.locator(`#decision [data-outcome="${outcome}"]`);
+
+/** A candidate's row in a Return's layer, opening "More asks" first when it is folded there. */
+export async function askRow(layer: Locator, name: RegExp) {
+  const asks = layer.getByRole("region", { name: "Asks" });
+  const row = asks.getByRole("checkbox", { name });
+  if (!(await row.isVisible())) {
+    const more = asks.getByRole("button", { name: /^More asks/ });
+    if ((await more.getAttribute("aria-expanded")) === "false") await more.click();
+  }
+  await expect(row).toBeVisible();
+  return row;
+}
