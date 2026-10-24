@@ -54,6 +54,8 @@ const TEXT_MAX = 100_000;
 const TITLE_MAX = 300;
 /** The largest attachment kept: Outlook's own send limit for most tenants. */
 const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+/** The attachments that are files, which alone have bytes to read. */
+const FILE_ATTACHMENT = "#microsoft.graph.fileAttachment";
 /** The pages one inbox read follows before it hands back where to go on from. */
 const INBOX_PAGES = 10;
 
@@ -195,7 +197,7 @@ const attachmentKey = (messageId: string, attachmentId: string) => `${messageId}
 /** A file someone sent, as one item: not an inline image, an item, or a link, and not too large. */
 function fileOf(messageId: string, a: JsonObject): ContextAttachment[] {
   const size = typeof a.size === "number" ? a.size : 0;
-  if (a["@odata.type"] !== "#microsoft.graph.fileAttachment" || a.isInline === true) return [];
+  if (a["@odata.type"] !== FILE_ATTACHMENT || a.isInline === true) return [];
   if (size > ATTACHMENT_MAX_BYTES) return [];
   return [
     {
@@ -324,23 +326,17 @@ export function graphOutlook(options: GraphOutlookOptions): ContextSourcePort {
       const [messageId, id] = attachmentId.split("|");
       if (!messageId || !id) throw new PortError("not_found", "That attachment is not there.");
       const b = await mailboxOf(access);
-      const a = await graph.get(
-        b.token,
-        `${b.box}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(id)}`,
-        PREFER,
-      );
-      const bytes = Buffer.from(textOf(a.contentBytes) ?? "", "base64");
-      if (!bytes.length || bytes.length > ATTACHMENT_MAX_BYTES)
+      const at = `${b.box}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(id)}`;
+      // What it is first, then its raw bytes streamed from `$value` (runtime audit R2-9): read as
+      // base64 inside JSON, a 25 MB file was held about five times over.
+      const a = await graph.get(b.token, `${at}?$select=name,contentType,size`, PREFER);
+      const size = typeof a.size === "number" ? a.size : 0;
+      if (a["@odata.type"] !== FILE_ATTACHMENT || size === 0 || size > ATTACHMENT_MAX_BYTES)
         throw new PortError("not_found", "That attachment is not there.");
       return {
         name: textOf(a.name) ?? "attachment",
         contentType: textOf(a.contentType) ?? "application/octet-stream",
-        body: new ReadableStream({
-          start(c) {
-            c.enqueue(new Uint8Array(bytes));
-            c.close();
-          },
-        }),
+        body: await graph.download(b.token, `${at}/$value`, ATTACHMENT_MAX_BYTES),
       };
     },
 

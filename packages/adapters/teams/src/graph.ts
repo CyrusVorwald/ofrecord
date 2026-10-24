@@ -29,6 +29,8 @@ export interface GraphReaderOptions {
 
 const WHO = "Microsoft Graph API";
 const TIMEOUT_MS = 10_000;
+/** A file's bytes, read as they stream: 25 MB at 1 MB/s with room to spare. */
+const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 const CONTEXT_CODES: Record<number, PortErrorCode> = {
   401: "access_revoked",
@@ -93,7 +95,26 @@ export function graphReader(options: GraphReaderOptions) {
       body,
     );
 
-  return { get, query, root };
+  /**
+   * A file's raw bytes as a stream, capped at `maxBytes` and never held whole: an attachment's
+   * `$value` (runtime audit R2-9). The app's token is asked for again once after a 401, as `get`.
+   */
+  const download = (token: GraphToken, path: string, maxBytes: number) => {
+    const read = (bearer: string) =>
+      graph
+        .stream(
+          urlOf(path),
+          { headers: { authorization: `Bearer ${bearer}` } },
+          {
+            maxBytes,
+            timeoutMs: DOWNLOAD_TIMEOUT_MS,
+          },
+        )
+        .then((answered) => answered.body);
+    return "bearer" in token ? read(token.bearer) : withToken(appTokenFor(token.tenantId), read);
+  };
+
+  return { get, query, download, root };
 }
 
 export const listOf = (v: unknown): JsonObject[] =>

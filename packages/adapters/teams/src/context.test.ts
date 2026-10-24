@@ -285,6 +285,27 @@ describe("outlook mail", () => {
     expect(await new Response(file?.body).text()).toContain("Certificate of insurance");
   });
 
+  it("streams an attachment's raw bytes from $value, never as base64 inside JSON", async () => {
+    // Runtime audit R2-9: a 25 MB attachment read as JSON was held about five times over.
+    fresh();
+    const { outlook, grant } = await grantFor("reviewer@example.com");
+    const thread = await outlook.resolve({
+      account: null,
+      url: fake.graph.outlookLink("AAMkAGreviewer-cedar-1"),
+      access: { grant },
+    });
+    const [coi] = thread?.attachments ?? [];
+    asked.length = 0;
+    const file = await outlook.attachment?.({
+      access: { grant },
+      externalId: ROOT,
+      attachmentId: coi?.id ?? "",
+    });
+    expect(file?.body).toBeInstanceOf(ReadableStream);
+    expect(asked.filter((p) => p.endsWith("/$value"))).toHaveLength(1);
+    expect(await new Response(file?.body).text()).toContain("Certificate of insurance");
+  });
+
   it("reads the case mailbox's new mail with the app's own access, then only what is newer", async () => {
     fresh();
     const outlook = graphOutlook(options());
