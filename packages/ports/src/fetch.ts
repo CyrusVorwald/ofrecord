@@ -97,45 +97,98 @@ const sizeOf = (bytes: number) => {
 async function request(
   url: string | URL,
   init: RequestInit,
-  limits: { who: string; timeoutMs: number; maxBytes: number; fetch: typeof fetch },
+  limits: FetchCallLimits,
   signal: AbortSignal = AbortSignal.timeout(limits.timeoutMs),
 ): Promise<Answered> {
-  const { who, timeoutMs, maxBytes } = limits;
-  const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
+  const failure = failureOf(limits, signal);
   try {
-    const response = cappedResponse(
-      await limits.fetch(url, { ...init, redirect: "error", signal }),
-      who,
-      maxBytes,
-    );
+    const response = await fetched(url, init, limits, signal);
     const chunks: Uint8Array[] = [];
     for await (const chunk of response.body ?? []) chunks.push(chunk);
-    const bytes = new Uint8Array(Buffer.concat(chunks));
-    let parsed: JsonObject | undefined;
-    return {
-      status: response.status,
-      headers: response.headers,
-      bytes,
-      text: () => Buffer.from(bytes).toString("utf8"),
-      json() {
-        if (parsed) return parsed;
-        const text = Buffer.from(bytes).toString("utf8");
-        let value: unknown;
-        try {
-          value = text.trim() ? JSON.parse(text) : {};
-        } catch {}
-        if (!isJsonObject(value)) throw failed("answered a body that is not a JSON object");
-        parsed = value;
-        return value;
-      },
-    };
+    // Buffer.concat makes the one copy; the decoder reads it in place.
+    return answeredOf(response, Buffer.concat(chunks), limits.who);
   } catch (error) {
-    if (error instanceof PortError) throw error;
-    if (signal.aborted || (error as Error).name === "TimeoutError")
-      throw new PortError("timeout", `The ${who} did not answer within ${timeoutMs} ms.`);
-    if (String((error as Error).cause).includes("redirect")) throw failed("redirected");
-    throw failed("could not be reached");
+    throw failure(error);
   }
+}
+
+/** A response and its body read, as `Answered`. */
+function answeredOf(response: Response, bytes: Uint8Array, who: string): Answered {
+  let parsed: JsonObject | undefined;
+  // The BOM kept, as Buffer.toString keeps it.
+  const text = () => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  return {
+    status: response.status,
+    headers: response.headers,
+    bytes,
+    text,
+    json() {
+      if (parsed) return parsed;
+      const body = text();
+      let value: unknown;
+      try {
+        value = body.trim() ? JSON.parse(body) : {};
+      } catch {}
+      if (!isJsonObject(value))
+        throw new PortError(
+          "provider_error",
+          `The ${who} answered a body that is not a JSON object.`,
+        );
+      parsed = value;
+      return value;
+    },
+  };
+}
+
+type FetchCallLimits = { who: string; timeoutMs: number; maxBytes: number; fetch: typeof fetch };
+
+/** The port's error for a call that failed: its time limit, a redirect, or no answer at all. */
+const failureOf =
+  ({ who, timeoutMs }: FetchCallLimits, signal: AbortSignal) =>
+  (error: unknown): PortError => {
+    if (error instanceof PortError) return error;
+    if (signal.aborted || (error as Error).name === "TimeoutError")
+      return new PortError("timeout", `The ${who} did not answer within ${timeoutMs} ms.`);
+    if (String((error as Error).cause).includes("redirect"))
+      return new PortError("provider_error", `The ${who} redirected.`);
+    return new PortError("provider_error", `The ${who} could not be reached.`);
+  };
+
+/** One request's response, its body capped (`cappedResponse`); redirects are refused. */
+const fetched = async (
+  url: string | URL,
+  init: RequestInit,
+  limits: FetchCallLimits,
+  signal: AbortSignal,
+) =>
+  cappedResponse(
+    await limits.fetch(url, { ...init, redirect: "error", signal }),
+    limits.who,
+    limits.maxBytes,
+  );
+
+/**
+ * A 2xx response's body as a stream, never read whole here (runtime audit R2-9): capped as `request`
+ * caps a body, the call's time limit covering the reading too, and any failure while it is read a
+ * `PortError` as `request` names it.
+ */
+function portBody(
+  body: ReadableStream<Uint8Array>,
+  failure: (error: unknown) => PortError,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (error) {
+        controller.error(failure(error));
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
 }
 
 /** The signal one call ends at: its time limit, or the caller's stop when it gives one. */
@@ -182,13 +235,14 @@ const succeeded = (answered: Answered) => answered.status >= 200 && answered.sta
  */
 export function vendorClient(options: VendorClientOptions) {
   const { who, refusal = (a: Answered) => codeOfStatus(a.status) } = options;
+  const limitsOf = (call: CallLimits): FetchCallLimits => ({
+    who,
+    timeoutMs: call.timeoutMs ?? options.timeoutMs,
+    maxBytes: call.maxBytes ?? options.maxBytes ?? MAX_BODY_BYTES,
+    fetch: options.fetch ?? fetch,
+  });
   const answer = (url: string | URL, init: RequestInit = {}, call: CallLimits = {}) =>
-    request(url, init, {
-      who,
-      timeoutMs: call.timeoutMs ?? options.timeoutMs,
-      maxBytes: call.maxBytes ?? options.maxBytes ?? MAX_BODY_BYTES,
-      fetch: options.fetch ?? fetch,
-    });
+    request(url, init, limitsOf(call));
   const refused = (answered: Answered, more: { triedAgain?: true } = {}) => {
     const read = refusal(answered);
     const { code, vendorCode } = typeof read === "string" ? { code: read } : read;
@@ -216,7 +270,30 @@ export function vendorClient(options: VendorClientOptions) {
     // Said on the refusal, so a caller that would try once more (`withToken`) does not stack on it.
     throw refused(again, { triedAgain: true });
   };
-  return { answer, ok, refused: (answered: Answered) => refused(answered) };
+  /**
+   * A 2xx answer's body as a stream, for bytes too large to hold, such as a file's: refused as `ok`
+   * refuses a status other than 2xx, without waiting in place.
+   */
+  const stream = async (
+    url: string | URL,
+    init: RequestInit = {},
+    call: CallLimits = {},
+  ): Promise<{ headers: Headers; body: ReadableStream<Uint8Array> }> => {
+    const limits = limitsOf(call);
+    const signal = AbortSignal.timeout(limits.timeoutMs);
+    const failure = failureOf(limits, signal);
+    const response = await fetched(url, init, limits, signal).catch((error: unknown) => {
+      throw failure(error);
+    });
+    if (response.ok)
+      return {
+        headers: response.headers,
+        body: portBody(response.body ?? new Blob([]).stream(), failure),
+      };
+    const bytes = new Uint8Array(await new Response(response.body).arrayBuffer());
+    throw refused(answeredOf(response, bytes, who));
+  };
+  return { answer, ok, stream, refused: (answered: Answered) => refused(answered) };
 }
 
 /** The refusal of an answer with a status other than 2xx, with the wait its `Retry-After` names. */

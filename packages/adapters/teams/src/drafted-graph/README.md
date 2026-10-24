@@ -10,7 +10,7 @@ and to the dev profile's fake Teams.
 
 `mail.json` holds two mailboxes as Graph's `message` and `fileAttachment` resources record them
 (graph-rest-1.0: user-list-messages, message-get, message-list-attachments, attachment-get,
-message-delta): a person's own (`reviewer@example.com`, read with their delegated token as `me`)
+whose example 6 is the raw bytes at `$value`, message-delta): a person's own (`reviewer@example.com`, read with their delegated token as `me`)
 and the Case mailbox (`cases@example.com`, read with the app's token as `users/{mailbox}`). The
 thread from Cedar & Pike is in both, its reply copied to `cases+purchasing-3@example.com`, so the
 two reads find one item; its first message carries a planted instruction, to show it reaches the

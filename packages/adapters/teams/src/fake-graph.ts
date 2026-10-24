@@ -413,7 +413,7 @@ export function fakeGraph(options: FakeGraphOptions) {
   function mailRoute(mailbox: string, request: Request, path: string[]): Response {
     const messages = mailOf(mailbox);
     if (path[0] === "mailFolders") return inboxDelta(mailbox, messages, request);
-    const [, id, child, attachmentId] = path;
+    const [, id, child, attachmentId, raw] = path;
     if (!id) {
       // `$expand=attachments(...)` lists each message's attachments, without their bytes.
       const expand = new URL(request.url).searchParams.get("$expand")?.startsWith("attachments");
@@ -424,7 +424,9 @@ export function fakeGraph(options: FakeGraphOptions) {
     }
     const m = messages.find((x) => x.id === decodeURIComponent(id));
     if (!m) return error(404, "ErrorItemNotFound");
-    return child === "attachments" ? attachmentRoute(m, attachmentId) : json(shown(m));
+    return child === "attachments"
+      ? attachmentRoute(m, request, attachmentId, raw)
+      : json(shown(m));
   }
 
   /** The inbox's messages since a delta token, or since the filter's instant at first. */
@@ -443,12 +445,27 @@ export function fakeGraph(options: FakeGraphOptions) {
   const withoutBytes = (m: Json) =>
     ((m.attachments as Json[] | undefined) ?? []).map(({ contentBytes: _, ...a }) => a);
 
-  /** A message's attachments without their bytes, or one with them. */
-  function attachmentRoute(m: Json, attachmentId: string | undefined): Response {
+  /**
+   * A message's attachments without their bytes, or one: with its base64 `contentBytes`, without
+   * them where `$select` leaves them out, or its raw bytes at `$value` (attachment-get, example 6).
+   */
+  function attachmentRoute(
+    m: Json,
+    request: Request,
+    attachmentId: string | undefined,
+    raw: string | undefined,
+  ): Response {
     const attachments = (m.attachments as Json[] | undefined) ?? [];
     if (!attachmentId) return json({ value: withoutBytes(m) });
     const a = attachments.find((x) => x.id === decodeURIComponent(attachmentId));
-    return a ? json(a) : error(404, "ErrorItemNotFound");
+    if (!a) return error(404, "ErrorItemNotFound");
+    if (raw === "$value")
+      return new Response(Buffer.from(String(a.contentBytes ?? ""), "base64"), {
+        headers: { "content-type": String(a.contentType ?? "application/octet-stream") },
+      });
+    if (!new URL(request.url).searchParams.has("$select")) return json(a);
+    const { contentBytes: _, ...listed } = a;
+    return json(listed);
   }
 
   /** A list of members as Graph answers it: each an Entra user by object id. */
