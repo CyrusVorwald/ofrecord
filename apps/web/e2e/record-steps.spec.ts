@@ -148,11 +148,19 @@ test("New record leads with the name, keeps a draft on Escape, makes several wit
   page,
   signedIn,
 }) => {
+  // Several creates and a reload that waits for the draft's save.
+  test.setTimeout(90_000);
   // The draft is the admin's own on Parties, which a phone run at once would share.
   test.skip(phone(page), "one admin's draft, which the desktop run holds");
   const admin = await signedIn("admin");
   const run = marker();
   try {
+    // A draft an earlier run left is cleared, so the form opens empty.
+    await api(admin.ctx).post("/api/v1/unsent-texts", {
+      object_id: await partyObjectId(admin.ctx),
+      place: "new",
+      body: "",
+    });
     await page.goto("/projects/purchasing/objects/party");
     // The bar's New party; a phone also offers one in the corner.
     const open = () => page.locator("#new-record").click();
@@ -175,16 +183,11 @@ test("New record leads with the name, keeps a draft on Escape, makes several wit
     await open();
     await expect(name).toHaveValue(`Kept ${run}`);
     await page.keyboard.press("Escape");
-    // Saved a second after the last key, as every unsent word is.
-    await expect
-      .poll(async () => {
-        await page.reload();
-        await open();
-        const kept = await name.inputValue();
-        await page.keyboard.press("Escape");
-        return kept;
-      })
-      .toBe(`Kept ${run}`);
+    // Closing sends what was typed at once; the page read again opens New record with it.
+    await page.reload();
+    await open();
+    await expect(name).toHaveValue(`Kept ${run}`, { timeout: 15_000 });
+    await page.keyboard.press("Escape");
     await open();
 
     // Discard asks first, then empties the form.
@@ -208,6 +211,8 @@ test("New record leads with the name, keeps a draft on Escape, makes several wit
     await expect(name).toBeFocused();
     await expect(email).toHaveValue("");
     await name.fill(`Second ${run}`);
+    // The first create settles, its lists read again, before the next is sent.
+    await expect(form.getByRole("button", { name: "Create record" })).toBeEnabled();
     await form.getByRole("button", { name: "Create record" }).click();
     await expect(form.getByRole("link", { name: `Second ${run}` })).toBeVisible();
     await form.getByRole("link", { name: `Second ${run}` }).click();

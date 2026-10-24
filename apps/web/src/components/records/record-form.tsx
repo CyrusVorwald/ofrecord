@@ -68,6 +68,9 @@ export function RecordForm({
     setRound((n) => n + 1);
   });
   const [kept] = useState(() => keptIntake(unsent.text).values);
+  const [defaultValues] = useState(() => ({ values: kept }));
+  // Create more is the reader's choice for this opening of the form, not a value it sends.
+  const [creatingMore, setCreatingMore] = useState(false);
   const shownDraft = round === 0 ? kept : draft;
   // One key for each round of the form, so a second press or a retry is the same write (S5).
   const roundKey = useRef(uuidv7());
@@ -78,17 +81,18 @@ export function RecordForm({
   const create = useWrite("create-record", { invalidates: [keys.lists("records")] });
   const [sent, setSent] = useState<RecordValues>({});
   /** Empties the form for its next round: the fields drawn afresh, nothing kept, a new key. */
-  const empty = (more: boolean) => {
+  const empty = () => {
     unsent.clear();
     typed.current = false;
     setDraft({});
-    form.reset({ values: {}, more });
+    form.reset({ values: {} });
     setSent({});
     setRound((n) => n + 1);
     roundKey.current = uuidv7();
   };
   const form = useForm({
-    defaultValues: { values: kept, more: false },
+    // One object for the form's life: TanStack Form resets to a new default object it is given.
+    defaultValues,
     onSubmit: ({ value }) => {
       // One send at a time: a second Enter before the first answers sends nothing (S5).
       if (sending.current) return;
@@ -98,20 +102,19 @@ export function RecordForm({
       create.mutate(
         { object_id: object.id, values: value.values },
         {
-          onSettled: () => {
-            sending.current = false;
-          },
           // The server's answer is final for this round's values; the next send is a new write.
           onError: () => {
+            sending.current = false;
             roundKey.current = uuidv7();
           },
           onSuccess: (row) => {
-            if (!value.more) {
+            sending.current = false;
+            if (!creatingMore) {
               unsent.clear();
               return onDone(row.id);
             }
             setMade({ id: row.id, name: row.title ?? object.name });
-            empty(true);
+            empty();
           },
         },
         roundKey.current,
@@ -207,7 +210,7 @@ export function RecordForm({
           text={`Discard this ${object.name.toLowerCase()}? What you typed is not kept.`}
           action="Discard"
           onConfirm={() => {
-            empty(form.state.values.more);
+            empty();
             setDiscarding(false);
           }}
           onCancel={() => {
@@ -241,16 +244,12 @@ export function RecordForm({
             </Button>
           )}
           <div className="max-md:basis-full md:ml-auto">
-            <form.Field name="more">
-              {(field) => (
-                <Check
-                  id={`${id}-more`}
-                  label="Create more"
-                  checked={field.state.value}
-                  onChange={(on) => field.handleChange(on)}
-                />
-              )}
-            </form.Field>
+            <Check
+              id={`${id}-more`}
+              label="Create more"
+              checked={creatingMore}
+              onChange={setCreatingMore}
+            />
           </div>
         </div>
       )}

@@ -270,15 +270,25 @@ export const NewRecordDraft: Story = {
   },
 };
 
+let posts = 0;
+
 /** Create more keeps the form open and empty for the next record, and says which one was made. */
 export const NewRecordCreateMore: Story = {
   name: "New record, create more",
   args: { mayCreate: true },
-  beforeEach: () =>
-    mockApi([
-      [/POST .*\/records$/, () => json(201, recordRow(7))],
+  beforeEach: () => {
+    posts = 0;
+    return mockApi([
+      [
+        /POST .*\/records$/,
+        () => {
+          posts += 1;
+          return json(201, recordRow(7));
+        },
+      ],
       [/GET .*\/records/, () => json(200, { items: [recordRow(1)], next_cursor: null, total: 1 })],
-    ]),
+    ]);
+  },
   play: async ({ canvas, userEvent }) => {
     const form = await openNewRecord(canvas, userEvent);
     await userEvent.click(form.getByRole("checkbox", { name: "Create more" }));
@@ -289,6 +299,15 @@ export const NewRecordCreateMore: Story = {
     const fresh = form.getByRole("textbox", { name: "Sentinel vendor" });
     await expect(fresh).toHaveValue("");
     await waitFor(() => expect(fresh).toHaveFocus());
+    // And the next one is a write of its own.
+    await userEvent.type(fresh, "Sentinel second");
+    await userEvent.click(form.getByRole("button", { name: "Create record" }));
+    await waitFor(() => expect(posts).toBe(2));
+    // Create more stays on: the form is still open for a third.
+    await waitFor(() =>
+      expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveValue(""),
+    );
+    await expect(form.getByRole("checkbox", { name: "Create more" })).toBeChecked();
   },
 };
 
