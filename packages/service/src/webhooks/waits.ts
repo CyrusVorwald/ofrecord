@@ -47,6 +47,8 @@ export async function endExpiredWaits(
   db: Db,
   now: Date,
   onError: (error: unknown) => void,
+  /** Ends the loop between Organizations once the worker stops (runtime audit R1-15). */
+  signal?: AbortSignal,
 ): Promise<number> {
   const organizations = await withSession(db, { worker: true }, (tx) =>
     rows<{ id: string; system_actor_id: string }>(
@@ -56,6 +58,7 @@ export async function endExpiredWaits(
   );
   let ended = 0;
   for (const o of organizations) {
+    if (signal?.aborted) break;
     const session = { organizationId: o.id, actorId: o.system_actor_id };
     ended += await withSession(db, session, async (tx) => {
       const expired = await endWaits(tx, sql`expires_at <= ${now}`, "expired", now);

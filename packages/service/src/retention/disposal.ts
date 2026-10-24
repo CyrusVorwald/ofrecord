@@ -152,6 +152,8 @@ export async function startDisposals(
   db: Db,
   now: Date,
   onError: (error: unknown) => void,
+  /** Ends the loop between Organizations once the worker stops (runtime audit R1-15). */
+  signal?: AbortSignal,
 ): Promise<number> {
   const key = `${DISPOSAL_JOB}:${dayOf(now)}`;
   const due = await withSession(db, { worker: true }, (tx) =>
@@ -163,6 +165,7 @@ export async function startDisposals(
     ),
   );
   for (const o of due) {
+    if (signal?.aborted) break;
     const scope = { organizationId: o.id, actorId: o.system_actor_id, now };
     await enqueueOncePerDay(db, scope, key, (tx) => disposeMaterial.enqueue(tx, scope, {})).catch(
       onError,

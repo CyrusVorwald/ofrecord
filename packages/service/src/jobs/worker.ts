@@ -121,8 +121,8 @@ export interface Worker {
   start(): void;
   /**
    * Stops claiming and waits for in-flight jobs, up to its grace; then aborts what still runs and
-   * settles it as a failed attempt. Waits too for a maintenance run in flight, which ends on its
-   * own, so the caller may close the pool once it resolves. Never rejects.
+   * settles it as a failed attempt. Waits too for a maintenance run in flight, which stops between
+   * Organizations, so the caller may close the pool once it resolves. Never rejects.
    */
   stop(): Promise<void>;
 }
@@ -509,15 +509,23 @@ export function createWorker(options: WorkerOptions): Worker {
    * session cannot read callbacks, and an address kept up to an hour past its expiry is still
    * forgotten once its wait is over (docs/security.md). Answers how many it ended.
    */
-  const endWaitsHourly = async () => {
+  const endWaitsHourly = async (signal: AbortSignal | undefined) => {
     const now = options.clock.now();
     if (waitsEndedAt !== undefined && now.getTime() - waitsEndedAt < 3_600_000) return 0;
     waitsEndedAt = now.getTime();
-    return endExpiredWaits(options.db, now, (error) => options.onError?.("worker: waits", error));
+    return endExpiredWaits(
+      options.db,
+      now,
+      (error) => options.onError?.("worker: waits", error),
+      signal,
+    );
   };
 
   // The ceilings are told after the purges commit, so no Organization's failure undoes them.
   const maintenance: Worker["maintenance"] = async () => {
+    // A run the worker started ends between Organizations once it stops, so `stop()` returns
+    // within its grace (runtime audit R1-15); one called directly runs to its end.
+    const signal = running ? wake.signal : undefined;
     const lapsed = await withSession(options.db, { worker: true }, async (tx) => {
       const lock = await one<{ ok: boolean }>(
         tx,
@@ -534,21 +542,27 @@ export function createWorker(options: WorkerOptions): Worker {
     });
     if (!lapsed) return null;
     await settleLapsed(lapsed);
-    const purged = await purge(options, options.clock.now());
+    const purged = await purge(options, options.clock.now(), signal);
     const told = (error: unknown) => options.onError?.("worker: ceiling", error);
     const started = (error: unknown) => options.onError?.("worker: digests", error);
     return {
       lapsed: lapsed.length,
       ...purged,
-      unsent: await purgeUnsent(options.db),
-      waits: await endWaitsHourly(),
-      ceilings: await noticeCeilingChanges(options, told),
-      digests: await startDigests(options, options.clock.now(), started),
-      renewals: await startRenewals(options.db, options.clock.now(), (error) =>
-        options.onError?.("worker: renewals", error),
+      unsent: await purgeUnsent(options.db, signal),
+      waits: await endWaitsHourly(signal),
+      ceilings: await noticeCeilingChanges(options, told, signal),
+      digests: await startDigests(options, options.clock.now(), started, signal),
+      renewals: await startRenewals(
+        options.db,
+        options.clock.now(),
+        (error) => options.onError?.("worker: renewals", error),
+        signal,
       ),
-      disposals: await startDisposals(options.db, options.clock.now(), (error) =>
-        options.onError?.("worker: disposals", error),
+      disposals: await startDisposals(
+        options.db,
+        options.clock.now(),
+        (error) => options.onError?.("worker: disposals", error),
+        signal,
       ),
     };
   };
@@ -596,9 +610,15 @@ export function createWorker(options: WorkerOptions): Worker {
  * worker session, so no purge holds locks or WAL for a whole backlog, and a statement timeout in one
  * batch loses that batch alone (runtime audit R2-12): old succeeded jobs, expired keys, sessions,
  * links and App tokens, the delivery log, abandoned uploads and import drafts. Batches are started
- * until the run's time budget is spent; each purge runs at least one. Answers each count.
+ * until the run's time budget is spent, or the worker stops; each purge runs at least one.
+ * Answers each count.
+ *
+ * The maintenance lock covers only the listing of lapsed leases, so two processes may purge at
+ * once. That is harmless: each batch's DELETE locks the rows it takes, a row the other deleted first
+ * is skipped after a short wait, and both choose ids in the same order, so they do not deadlock.
+ * The cost is a second scan, and a run that stops early when the other took its rows.
  */
-async function purge(options: WorkerOptions, now: Date) {
+async function purge(options: WorkerOptions, now: Date, signal: AbortSignal | undefined) {
   const size = options.purge?.batch ?? PURGE_BATCH;
   const until = performance.now() + (options.purge?.budgetMs ?? PURGE_BUDGET_MS);
   const run = async (batches: PurgeBatch | PurgeBatch[]) => {
@@ -610,7 +630,7 @@ async function purge(options: WorkerOptions, now: Date) {
         );
         const n = done.rowCount ?? 0;
         total += n;
-        if (n < size || performance.now() >= until) break;
+        if (n < size || performance.now() >= until || signal?.aborted) break;
       }
     }
     return total;

@@ -61,7 +61,11 @@ export const lockTxShared = (tx: Tx, kind: string, id: string) =>
  * Organization's in its own session as its System Actor: the hold check that passes a held row
  * over judges only in a session of the row's Organization, and an unbound purge removes nothing.
  */
-export async function purgeUnsent(db: Db): Promise<number> {
+export async function purgeUnsent(
+  db: Db,
+  /** Ends the loop between Organizations once the worker stops (runtime audit R1-15). */
+  signal?: AbortSignal,
+): Promise<number> {
   const due = await withSession(db, { worker: true }, (tx) =>
     rows<{ id: string; system_actor_id: string }>(
       tx,
@@ -72,6 +76,7 @@ export async function purgeUnsent(db: Db): Promise<number> {
   );
   let removed = 0;
   for (const o of due) {
+    if (signal?.aborted) break;
     const session = { worker: true, organizationId: o.id, actorId: o.system_actor_id };
     removed += await withSession(db, session, async (tx) => {
       const deleted = await tx.execute(
