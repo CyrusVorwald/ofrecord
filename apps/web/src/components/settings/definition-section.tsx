@@ -274,6 +274,8 @@ export interface ExtraField {
   /** Beside the name, after the slug, or with the slug under More (authoring A9). */
   at: "beside" | "after" | "more";
   initial?: string;
+  /** What it is while left empty, from the name as typed, as the slug follows it (authoring A37). */
+  follows?: (name: string) => string;
   field: (props: {
     id: string;
     value: string;
@@ -281,6 +283,12 @@ export interface ExtraField {
     problem: string | undefined;
   }) => ReactNode;
 }
+
+/** The extra fields' values, each left empty taking what it follows from the name. */
+const followed = (extra: ExtraField[], values: Record<string, string>, name: string) =>
+  Object.fromEntries(
+    extra.map((e) => [e.path, values[e.path] || (e.follows?.(name.trim()) ?? "")]),
+  );
 
 /** What a new definition's form sends: the name, the slug as typed or taken from the name, and each extra field. */
 export type NewDefinitionValues = { name: string; slug: string; extra: Record<string, string> };
@@ -323,7 +331,11 @@ export function NewDefinition({
       >,
     },
     onSubmit: ({ value }) =>
-      onSubmit({ name: value.name, slug: value.slug ?? slugFrom(value.name), extra: value.extra }),
+      onSubmit({
+        name: value.name,
+        slug: value.slug ?? slugFrom(value.name),
+        extra: followed(extra, value.extra, value.name),
+      }),
   });
   const name = useStore(form.store, (state) => state.values.name);
   const [more, setMore] = useState(false);
@@ -340,7 +352,7 @@ export function NewDefinition({
           {(field) =>
             e.field({
               id: `${id}-${e.path}`,
-              value: field.state.value[e.path] ?? "",
+              value: field.state.value[e.path] || (e.follows?.(name) ?? ""),
               onChange: (value) => field.handleChange({ ...field.state.value, [e.path]: value }),
               problem: problems[e.path],
             })

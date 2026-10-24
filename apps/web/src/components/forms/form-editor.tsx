@@ -3,7 +3,7 @@ import { operations } from "@ofrecord/schemas/operations";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { AddButton, cardFocus, useCardStack } from "@/components/card-stack";
+import { cardFocus, useCardStack } from "@/components/card-stack";
 import { Changes } from "@/components/process/report";
 import { Section } from "@/components/section";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
@@ -16,11 +16,11 @@ import {
 } from "@/components/version-editor";
 import { apiFetch } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
-import { addField, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
+import { addField, type FieldKind, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
 import { keys } from "@/lib/keys";
 import type { Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { FieldCard, type FormEditing } from "./field-card";
+import { AddFieldMenu, FieldCard, type FormEditing } from "./field-card";
 import { useForm } from "./form-page";
 import { FormPreview, UNNAMED } from "./form-preview";
 
@@ -121,9 +121,9 @@ function FormEditor({
     await navigate({ to: "/projects/$projectSlug/forms/$formSlug", params });
     focusShown(document.getElementById("form-heading"));
   };
-  const add = () => {
+  const add = (kind?: FieldKind) => {
     const id = standIn(schema, saved);
-    change((s) => addField(s, id), { said: "Added a field", redoFocus: cardFocus(id) });
+    change((s) => addField(s, id, kind), { said: "Added a field", redoFocus: cardFocus(id) });
     open(id);
   };
   const send = () => {
@@ -183,7 +183,7 @@ function FormEditor({
           {message}
         </p>
       ))}
-      adds={[{ id: "add-field", label: "Add field", run: add }]}
+      adds={[{ id: "add-field", label: "Add field", run: () => add() }]}
       cards={schema.fields.map((f) => ({
         id: f.slug,
         label: f.label || UNNAMED,
@@ -201,9 +201,7 @@ function FormEditor({
             </ul>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <AddButton id="add-field" onClick={add}>
-              Add field
-            </AddButton>
+            <AddFieldMenu onAdd={add} />
             {schema.fields.length === 0 && <p className="text-muted-foreground">No fields yet.</p>}
           </div>
           {takers.length > 0 && (

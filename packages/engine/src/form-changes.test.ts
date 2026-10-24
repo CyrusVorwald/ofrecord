@@ -71,6 +71,19 @@ describe("formChanges", () => {
     ]);
   });
 
+  it("says a text field now asked as a paragraph, and back", () => {
+    const paragraph = { ...reason, multiline: true };
+    expect(formChanges(schema(reason), schema(paragraph))).toEqual([
+      "Reason for the purchase is now asked as a paragraph.",
+    ]);
+    expect(formChanges(schema(paragraph), schema(reason))).toEqual([
+      "Reason for the purchase is now asked on one line.",
+    ]);
+    expect(formChanges(null, schema(paragraph))).toEqual([
+      "Reason for the purchase added, a paragraph of text.",
+    ]);
+  });
+
   it("matches options by id: a renamed option is a rename, a reorder is said, and anything else is a change", () => {
     const options = category.options ?? [];
     const renamed = {

@@ -20,6 +20,7 @@ const optionLabels = (f: FormField) => (f.options ?? []).map((o) => o.label);
 
 /** "a choice of Equipment, Services, and Software", or the type's words for a field with no options. */
 const kindOf = (f: FormField) => {
+  if (f.multiline) return "a paragraph of text";
   const options = optionLabels(f);
   if (!options.length) return fieldTypeWords[f.type];
   return `${f.type === "multi_select" ? "several of" : "a choice of"} ${joinNames(options, "or")}`;
@@ -67,6 +68,9 @@ function settingChanges(p: FormField, q: FormField, attributes: Record<string, s
       : []),
     ...(p.attribute !== q.attribute ? [saves] : []),
     ...(p.currency !== q.currency && q.currency ? [`${name} is now in ${q.currency}.`] : []),
+    ...(!!p.multiline !== !!q.multiline
+      ? [`${name} is now asked ${q.multiline ? "as a paragraph" : "on one line"}.`]
+      : []),
     ...((p.description ?? "") !== (q.description ?? "") ? [help] : []),
   ];
 }

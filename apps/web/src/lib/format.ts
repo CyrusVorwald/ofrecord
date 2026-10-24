@@ -183,6 +183,12 @@ export const stageStatusLabels: Record<StageEvaluation["status"], string> = {
   ended: "Ended",
 };
 
+/**
+ * The currency a new currency attribute or form field starts with (authoring A18): a real value
+ * to change, not a placeholder that reads as one; the organization names none of its own yet.
+ */
+export const STARTING_CURRENCY = "USD";
+
 /** Each attribute type as the type picker and an attribute's row name it. */
 export const attributeTypeLabels: Record<AttributeTypeName, string> = {
   text: "Text",

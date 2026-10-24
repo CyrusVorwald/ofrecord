@@ -25,7 +25,7 @@ import { InlineConfirm } from "@/components/inline-confirm";
 import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { underscoreSlug } from "@/lib/form-draft";
-import { attributeTypeLabels } from "@/lib/format";
+import { attributeTypeLabels, STARTING_CURRENCY } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { namingAttribute } from "@/lib/record-display";
 import { useSession } from "@/lib/session";
@@ -76,16 +76,28 @@ const typeOf = (a: Attribute, objects: DataObject[]) => {
   return of ? `${of} record` : attributeTypeLabels[a.type as AttributeTypeName];
 };
 
-/** What a row says under its name: its key, and once made, what was fixed when it was made. */
-const madeOf = (a: Attribute | undefined, objects: DataObject[], name: string) =>
-  a
-    ? [
-        `Key ${a.slug}`,
-        typeOf(a, objects),
-        a.config.currency,
-        a.is_multi_value && flags.is_multi_value,
-      ]
-    : [name.trim() && `Key ${underscoreSlug(name, "attribute")}`];
+/** What a row says under its name once made: what was fixed when it was made. */
+const madeOf = (a: Attribute | undefined, objects: DataObject[]) =>
+  a ? [typeOf(a, objects), a.config.currency, a.is_multi_value && flags.is_multi_value] : [];
+
+/**
+ * The key the API reads an attribute by, under More as "Key used by the API" (authoring A36), not
+ * under its name where it read as the phrase "key value"; a new one's follows its name.
+ */
+function ApiKey({ attribute, name }: { attribute: Attribute | undefined; name: string }) {
+  const key = attribute?.slug ?? (name.trim() ? underscoreSlug(name, "attribute") : "");
+  if (!key) return null;
+  return (
+    <Collapsible className="flex flex-col gap-1 md:col-span-2">
+      <DisclosureTrigger>More</DisclosureTrigger>
+      <CollapsibleContent>
+        <p className="text-muted-foreground">
+          Key used by the API: <code className="text-foreground">{key}</code>
+        </p>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
 
 /** Words in a muted row. */
 const Words = ({ words }: { words: unknown[] }) => (
@@ -374,18 +386,14 @@ function RecordNaming({
           id={id}
           size="sm"
           className="w-48"
-          value={object.title_attribute_id ?? ""}
+          // The attribute that names records, chosen or, by the rule, the first; never a riddle
+          // of "the first, now X" (authoring A35).
+          value={object.title_attribute_id ?? eligible[0]?.id ?? ""}
           disabled={naming.isPending}
           onChange={(event) =>
-            naming.mutate({
-              object_id: object.id,
-              title_attribute_id: event.target.value || null,
-            })
+            naming.mutate({ object_id: object.id, title_attribute_id: event.target.value })
           }
         >
-          <NativeSelectOption value="">
-            {eligible[0] ? `The first, now ${eligible[0].name}` : "Its first text"}
-          </NativeSelectOption>
           {eligible.map((a) => (
             <NativeSelectOption key={a.id} value={a.id}>
               {a.name}
@@ -500,7 +508,7 @@ function AttributeForm({
         name={draft.name}
         onName={(name) => set({ name })}
         nameProblem={problems.name ?? problems.slug}
-        nameDescription={<Words words={madeOf(a, objects, draft.name)} />}
+        nameDescription={a && <Words words={madeOf(a, objects)} />}
         notes={<FormNotes id={id} unshown={unshown} archiveRefusal={archiveRefusal} />}
         actions={
           confirmArchive || (
@@ -550,6 +558,7 @@ function AttributeForm({
             />
           ))}
         </div>
+        <ApiKey attribute={a} name={draft.name} />
       </OpenCard>
     </form>
   );
@@ -632,7 +641,11 @@ function TypeFields({
         <TypePicker
           id={fieldId(id, "type")}
           value={draft.type}
-          onChange={(type) => set({ type, config: {} })}
+          // A currency starts filled with the one an amount is most often in, a real value to change,
+          // never a placeholder that reads as one (authoring A18).
+          onChange={(type) =>
+            set({ type, config: type === "currency" ? { currency: STARTING_CURRENCY } : {} })
+          }
           problem={problems.type}
         />
       )}
@@ -650,7 +663,6 @@ function TypeFields({
         <TextField
           id={fieldId(id, "currency")}
           label="Currency"
-          placeholder="USD"
           value={String(draft.config.currency ?? "")}
           onChange={(event) => setConfig({ currency: event.target.value || undefined })}
           problem={problems["config.currency"]}

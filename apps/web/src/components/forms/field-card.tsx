@@ -1,6 +1,14 @@
 import type { FormSchema } from "@ofrecord/schemas";
-import { type AttributeTypeName, formFieldTypes } from "@ofrecord/schemas/lists";
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { PlusIcon } from "lucide-react";
+import { useRef } from "react";
 import {
   type CardStack,
   type Change,
@@ -14,14 +22,16 @@ import {
 import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
 import { OptionsEditor, optionsOf } from "@/components/objects/options-editor";
 import {
+  type FieldKind,
   type Field as FormField,
   type FormProblems,
+  fieldKinds,
+  kindOfField,
   moveField,
   ownTo,
   removeField,
   updateField,
 } from "@/lib/form-draft";
-import { attributeTypeLabels } from "@/lib/format";
 import type { Attribute } from "@/lib/tables";
 import { UNNAMED } from "./form-preview";
 
@@ -44,9 +54,9 @@ const fits = (a: Attribute, field: FormField) =>
 export function FieldSummary({ field, targets }: { field: FormField; targets: Attribute[] }) {
   const savesTo = targets.find((a) => a.slug === field.attribute)?.name ?? field.attribute;
   const facts = [
-    attributeTypeLabels[field.type as AttributeTypeName],
+    kindOfField(field).label,
     field.required && "Required",
-    field.attribute && `Saves to ${savesTo}`,
+    field.attribute ? `Saves to ${savesTo}` : "Only on this form",
   ].filter(Boolean);
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -65,18 +75,31 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
   const field = definition.fields[index] as FormField;
   const marked = problems.fields[index] ?? {};
   const { moves, move } = movesOf(editing, slug, moveField, field.label || UNNAMED);
+  const update = (patch: Partial<FormField>) => change((s) => updateField(s, slug, patch));
   if (editing.openId !== slug)
     return (
-      <ClosedCard id={slug} stack={editing} move={move} className="flex flex-col gap-0.5">
-        <FieldSummary field={field} targets={editing.targets} />
-        {Object.values(marked).map((message) => (
-          <span key={message} className="text-destructive">
-            {message}
-          </span>
-        ))}
-      </ClosedCard>
+      // Required is a switch beside the closed card, one press, as Tally's toggle is (A23).
+      <div className="flex items-start gap-3">
+        <ClosedCard id={slug} stack={editing} move={move} className="flex flex-1 flex-col gap-0.5">
+          <FieldSummary field={field} targets={editing.targets} />
+          {Object.values(marked).map((message) => (
+            <span key={message} className="text-destructive">
+              {message}
+            </span>
+          ))}
+        </ClosedCard>
+        <Check
+          id={fieldId(slug, "required-closed")}
+          label={
+            <span>
+              Required<span className="sr-only">: {field.label || UNNAMED}</span>
+            </span>
+          }
+          checked={field.required ?? false}
+          onChange={(required) => update({ required })}
+        />
+      </div>
     );
-  const update = (patch: Partial<FormField>) => change((s) => updateField(s, slug, patch));
   const remove = () =>
     removeCard(
       editing,
@@ -100,25 +123,15 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
       nameProblem={marked.label}
       actions={partActions(slug, moves, move, remove)}
     >
-      {saved ? (
-        <TextField
-          id={fieldId(slug, "type")}
-          label="Type"
-          value={attributeTypeLabels[field.type as AttributeTypeName]}
-          readOnly
-          problem={marked.type}
-        />
-      ) : (
-        <Select
-          id={fieldId(slug, "type")}
-          label="Type"
-          value={field.type}
-          problem={marked.type}
-          onChange={(type) => update({ type: type as FormField["type"] })}
-        >
-          {selectOptions(formFieldTypes.map((t) => [t, attributeTypeLabels[t]]))}
-        </Select>
-      )}
+      <KindField
+        id={fieldId(slug, "type")}
+        field={field}
+        saved={saved}
+        problem={marked.type}
+        onChange={(kind) =>
+          update({ type: kind.type, multiline: "multiline" in kind ? true : undefined })
+        }
+      />
       <Check
         id={fieldId(slug, "required")}
         label="Required"
@@ -147,7 +160,6 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
         <TextField
           id={fieldId(slug, "currency")}
           label="Currency"
-          placeholder="USD"
           value={field.currency ?? ""}
           onChange={(event) => update({ currency: event.target.value })}
           problem={marked.currency}
@@ -161,7 +173,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
         problem={marked.attribute}
         onChange={(attribute) => update({ attribute })}
       >
-        <NativeSelectOption value="">Nowhere</NativeSelectOption>
+        <NativeSelectOption value="">Only on this form</NativeSelectOption>
         {editing.targets
           .filter((a) => fits(a, field))
           .map((a) => (
@@ -171,5 +183,79 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
           ))}
       </Select>
     </OpenCard>
+  );
+}
+
+/**
+ * What a field asks for (authoring A22, A23): any kind while the field is new; once saved its type
+ * is fixed, as the answers kept read it, but a text field may still be one line or a paragraph.
+ */
+function KindField({
+  id,
+  field,
+  saved,
+  problem,
+  onChange,
+}: {
+  id: string;
+  field: FormField;
+  saved: boolean;
+  problem: string | undefined;
+  onChange: (kind: FieldKind) => void;
+}) {
+  const offered = saved ? fieldKinds.filter((k) => k.type === field.type) : fieldKinds;
+  if (offered.length === 1)
+    return (
+      <TextField id={id} label="Type" value={kindOfField(field).label} readOnly problem={problem} />
+    );
+  return (
+    <Select
+      id={id}
+      label="Type"
+      value={kindOfField(field).key}
+      problem={problem}
+      onChange={(key) => onChange(fieldKinds.find((k) => k.key === key) ?? fieldKinds[0])}
+    >
+      {selectOptions(offered.map((k) => [k.key, k.label]))}
+    </Select>
+  );
+}
+
+/**
+ * Add field opens the kinds of question first (authoring A23), as Tally's "/" menu and Typeform's
+ * Add content grid do: a menu anchored to the button, arrows and the first letters moving through
+ * it, and the one chosen added with focus on its label, so a field is 2 presses and its label.
+ */
+export function AddFieldMenu({ onAdd }: { onAdd: (kind: FieldKind) => void }) {
+  // The new field's label takes focus, not the button, as the menu closes on a choice.
+  const chose = useRef(false);
+  return (
+    <DropdownMenu
+      onOpenChange={(open: boolean) => {
+        if (open) chose.current = false;
+      }}
+    >
+      <DropdownMenuTrigger
+        render={
+          <Button id="add-field" variant="outline" size="sm" touch className="self-start">
+            <PlusIcon aria-hidden />
+            Add field
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="start" className="min-w-48" finalFocus={() => !chose.current}>
+        {fieldKinds.map((kind) => (
+          <DropdownMenuItem
+            key={kind.key}
+            onClick={() => {
+              chose.current = true;
+              onAdd(kind);
+            }}
+          >
+            {kind.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
