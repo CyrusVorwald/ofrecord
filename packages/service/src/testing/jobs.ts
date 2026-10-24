@@ -16,6 +16,3 @@ export async function jobById(tx: Tx, id: string) {
     sql`SELECT id, organization_id, kind, payload, key, run_at, attempts, created_by_actor_id, locked_at, locked_by, last_error, completed_at FROM jobs WHERE id = ${id}`,
   );
 }
-
-// The queue's own, for a test that has always read it from here (notifications.test.ts).
-export { enqueue } from "../jobs/queue.ts";
