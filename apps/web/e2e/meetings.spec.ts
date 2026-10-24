@@ -211,6 +211,16 @@ test("drafted minutes are reviewed as a page in the page editor, then sent", asy
   await expect(page.getByRole("button", { name: "Create page" })).toBeVisible();
   const editor = page.getByRole("textbox", { name: "Page text" });
   await expect(editor).toBeVisible();
+  // Send and Discard held at the foot leave room: the scroller's padding is at least their height,
+  // so focus and the caret stop above them (review S6, WCAG 2.2, 2.4.11).
+  const [padding, height] = await page.locator("[data-sticky-bar]").evaluate((bar) => {
+    let scroller = bar.parentElement;
+    while (scroller && getComputedStyle(scroller).overflowY !== "auto")
+      scroller = scroller.parentElement;
+    const pad = getComputedStyle(scroller ?? document.documentElement).scrollPaddingBottom;
+    return [Number.parseFloat(pad), bar.getBoundingClientRect().height];
+  });
+  expect(padding).toBeGreaterThanOrEqual(height);
   await expect(editor.getByRole("heading").first()).toBeVisible();
   const main = await page.locator("main").innerText();
   expect(main).not.toContain('"type":"doc"');

@@ -676,35 +676,103 @@ export const ResolvedThread: Story = {
 
 const resolves: unknown[] = [];
 
-/** Resolve thread sends the soft write, folds the thread at once, and its toast offers Undo. */
+/** The resolve route, answering the comment as resolved or open, each request kept in `resolves`. */
+const resolveRoute = (status = 200) =>
+  mockApi([
+    [
+      /POST \/api\/v1\/comments\/.*\/resolve$/,
+      (request, body) => {
+        resolves.push({ path: new URL(request.url).pathname, body });
+        return status === 200
+          ? json(200, {
+              ...comment(5),
+              resolved_at: body.resolved ? "2026-09-27T09:00:00.000Z" : null,
+              resolved_by_actor_id: people.ada.id,
+            })
+          : json(status, failure("refused", "Sentinel this project is archived."));
+      },
+    ],
+  ]);
+
+/** Resolve the thread of Rowan's comment from its menu. */
+async function resolveRowans(
+  canvasElement: HTMLElement,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: rowansActions }));
+  const menu = await within(document.body).findByRole("menu");
+  await userEvent.click(within(menu).getByRole("menuitem", { name: "Resolve thread" }));
+}
+
+/**
+ * Resolve thread folds the thread at once and holds the write under its toast, as a delete is held:
+ * Undo opens it again and nothing was sent, so no webhook hears of it (review S2).
+ */
 export const ResolveAThread: Story = {
   name: "Resolve a thread",
   args: { comments: [comment(5)] },
-  beforeEach: () =>
-    mockApi([
-      [
-        /POST \/api\/v1\/comments\/.*\/resolve$/,
-        (request, body) => {
-          resolves.push({ path: new URL(request.url).pathname, body });
-          return json(200, {
-            ...comment(5),
-            resolved_at: body.resolved ? "2026-09-27T09:00:00.000Z" : null,
-            resolved_by_actor_id: people.ada.id,
-          });
-        },
-      ],
-    ]),
-  play: async ({ canvasElement, userEvent }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: rowansActions }));
-    const menu = await within(document.body).findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Resolve thread" }));
-    await waitFor(() =>
-      expect(resolves.at(-1)).toEqual({
-        path: `/api/v1/comments/${comment(5).id}/resolve`,
-        body: { resolved: true },
-      }),
-    );
-    await expect(await within(document.body).findByRole("button", { name: "Undo" })).toBeVisible();
+  beforeEach: () => {
+    resolves.length = 0;
+    resolveRoute();
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await resolveRowans(canvasElement, userEvent);
+    await expect(
+      await canvas.findByRole("button", { name: /^Resolved by Ada Approver · 1 comment$/ }),
+    ).toBeVisible();
+    const toast = await within(toasts()).findByRole("dialog", { name: "Resolved the thread" });
+    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await expect(await canvas.findByText("Sentinel comment 5.")).toBeVisible();
+    await expect(resolves).toEqual([]);
+  },
+};
+
+/**
+ * The toast closed sends the resolve; refused, the server's sentence shows by the comment and the
+ * thread stands open as the server keeps it, never painted resolved over it (review B3).
+ */
+export const ResolveRefused: Story = {
+  name: "Resolve refused",
+  args: { comments: [comment(5)] },
+  beforeEach: () => {
+    resolves.length = 0;
+    resolveRoute(422);
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await resolveRowans(canvasElement, userEvent);
+    const toast = await within(toasts()).findByRole("dialog", { name: "Resolved the thread" });
+    await userEvent.click(toast.querySelector("[data-slot=toast-close]") as HTMLElement);
+    await expect(await canvas.findByText("Sentinel this project is archived.")).toBeVisible();
+    await expect(canvas.getByText("Sentinel comment 5.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Resolved by/ })).toBeNull();
+    await expect(resolves).toHaveLength(1);
+  },
+};
+
+/**
+ * A reply inside a folded thread is not drawn, so the "New" rule never lands on it and it is not
+ * counted as read (review B1); the server reopens a thread on a reply, so this holds only until then.
+ */
+export const UnreadInAFoldedThread: Story = {
+  name: "Unread in a folded thread",
+  args: {
+    comments: [resolvedRoot, { ...resolvedReply, created_at: "2026-09-28T09:00:00.000Z" }],
+    readThrough: "2026-09-27T00:00:00.000Z",
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: /^Resolved by Ada Approver/ })).toBeVisible();
+    await expect(canvas.queryByText("New")).toBeNull();
+  },
+};
+
+/** A link to a reply in a resolved thread opens the thread, the reply in view (review S5). */
+export const LinkIntoAResolvedThread: Story = {
+  name: "Link into a resolved thread",
+  parameters: { url: `/#comment-${resolvedReply.id}` },
+  args: { comments: [resolvedRoot, resolvedReply] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Sentinel yes, the lowest of three.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Resolved · Collapse" })).toBeVisible();
   },
 };
 
