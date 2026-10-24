@@ -52,9 +52,9 @@ CREATE UNIQUE INDEX "members_organization_id_email_unique" ON "members" USING bt
 ALTER TABLE "join_domains" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "join_domains" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "join_domains_select" ON "join_domains" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR (SELECT app_is_worker()));--> statement-breakpoint
-CREATE POLICY "join_domains_insert" ON "join_domains" FOR INSERT WITH CHECK (organization_id = (SELECT session_organization_id()) AND (SELECT holds_organization_permission('org.manage')));--> statement-breakpoint
-CREATE POLICY "join_domains_update" ON "join_domains" FOR UPDATE USING (organization_id = (SELECT session_organization_id()) AND (SELECT holds_organization_permission('org.manage'))) WITH CHECK (organization_id = (SELECT session_organization_id()) AND (SELECT holds_organization_permission('org.manage')));--> statement-breakpoint
-CREATE POLICY "join_domains_delete" ON "join_domains" FOR DELETE USING (organization_id = (SELECT session_organization_id()) AND (SELECT holds_organization_permission('org.manage')));--> statement-breakpoint
+CREATE POLICY "join_domains_insert" ON "join_domains" FOR INSERT WITH CHECK ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "join_domains_update" ON "join_domains" FOR UPDATE USING ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "join_domains_delete" ON "join_domains" FOR DELETE USING ((SELECT holds_organization_permission('org.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 REVOKE UPDATE ON "join_domains" FROM ofrecord_app;--> statement-breakpoint
 GRANT SELECT, INSERT, DELETE ON "join_domains" TO ofrecord_app;--> statement-breakpoint
 GRANT UPDATE (verified_by, verified_at) ON "join_domains" TO ofrecord_app;--> statement-breakpoint

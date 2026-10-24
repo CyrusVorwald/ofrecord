@@ -888,6 +888,15 @@ async function seedOrganization(
       await s.insert("projects", { id, name: `Project ${i + 1}`, slug: `p${i + 1}`, ...base });
     }
     await s.insert("organization_settings", { id: uuidv7(), checks_ceiling: "advise", ...base });
+    // A domain people join by, verified by the Admin's address (owner, 22 October).
+    await s.insert("join_domains", {
+      id: uuidv7(),
+      domain: `${slug}.example`,
+      dns_token: "0123456789abcdef0123456789abcdef",
+      verified_by: "address",
+      verified_at: new Date(),
+      ...base,
+    });
     // The Check Actor (A), granted in the first Project, whose version sets a Check to decide.
     await s.insert("actors", {
       id: checkActorId,

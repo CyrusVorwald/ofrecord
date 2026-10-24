@@ -86,7 +86,7 @@ export const tableGrants = {
   external_participants: { policy: "home", update: ["email"], delete: false },
   roles: { policy: "organization", update: [], delete: false },
   /** Added, verified, and removed by whoever manages the Organization (owner, 22 October). */
-  join_domains: { policy: "organization", update: ["verified_by", "verified_at"], delete: true },
+  join_domains: { policy: "home", update: ["verified_by", "verified_at"], delete: true },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
   role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
   /** The Check Actor's grant in a Project (A); `revoked_at` once, from null, as a Role grant. */
