@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { openDecision, outcomeButton, rowButton, sendOf } from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
@@ -14,13 +14,23 @@ import { inboxRow } from "./support/work.ts";
 
 const casePage = (caseId: string) => `/projects/purchasing/cases/${caseId}?requirement=approval`;
 const decided = (page: Page) => page.waitForResponse((r) => isDecide(r.url()));
-/** The case's Approval open, Approve confirmed, and Return's layer opened with `reason` written. */
-async function returning(page: Page, caseId: string, reason: string) {
+/**
+ * The presses a Return takes on the case's Approval: from the open requirement, once Approve is
+ * confirmed, Return's layer opened and `reason` written, then `rest` in the layer.
+ */
+async function returnPresses(
+  page: Page,
+  caseId: string,
+  reason: string,
+  rest: (layer: Locator) => Promise<void>,
+) {
   await page.goto(casePage(caseId));
   await confirmed(page);
-  const layer = await openDecision(page, "Return");
-  await layer.getByRole("textbox", { name: "Reason" }).fill(reason);
-  return layer;
+  return countPresses(page, async () => {
+    const layer = await openDecision(page, "Return");
+    await layer.getByRole("textbox", { name: "Reason" }).fill(reason);
+    await rest(layer);
+  });
 }
 /** The satisfying Outcome once its confirmation is on screen. */
 async function confirmed(page: Page) {
@@ -91,22 +101,26 @@ test("Return is two presses and its words; an ask in the reviewer's own words is
   page,
   atApproval,
 }) => {
-  const presses = await countPresses(page, async () => {
-    const layer = await returning(page, atApproval.caseId, "The quote is not signed.");
-    // The reviewer's own ask, in its field: a press to reach it.
-    await layer.getByRole("textbox", { name: "Anything else to fix" }).click();
-    await page.keyboard.insertText("Sign the second page.");
-    await expect(rowButton(page, "Return")).toHaveText("Return · 1 ask");
-    const answered = decided(page);
-    await (await sendOf(layer, "Return")).click();
-    const sent = await answered;
-    expect(sent.status()).toBe(200);
-    expect(sent.request().postDataJSON()).toMatchObject({
-      outcome: "Return",
-      rationale: "The quote is not signed.",
-      asks: [{ about: { other: true }, origin: "named", text: "Sign the second page." }],
-    });
-  });
+  const presses = await returnPresses(
+    page,
+    atApproval.caseId,
+    "The quote is not signed.",
+    async (layer) => {
+      // The reviewer's own ask, in its field: a press to reach it.
+      await layer.getByRole("textbox", { name: "Anything else to fix" }).click();
+      await page.keyboard.insertText("Sign the second page.");
+      await expect(rowButton(page, "Return")).toHaveText("Return · 1 ask");
+      const answered = decided(page);
+      await (await sendOf(layer, "Return")).click();
+      const sent = await answered;
+      expect(sent.status()).toBe(200);
+      expect(sent.request().postDataJSON()).toMatchObject({
+        outcome: "Return",
+        rationale: "The quote is not signed.",
+        asks: [{ about: { other: true }, origin: "named", text: "Sign the second page." }],
+      });
+    },
+  );
   // Return, its send, and the press into the ask's field: the challenge's 2 for a Return with one
   // ask assumed a suggestion ticked for the reviewer, which the same challenge forbids.
   expect(presses).toEqual({ pointer: 3, keys: 0, total: 3 });
@@ -116,15 +130,19 @@ test("a ticked candidate ask is one press more, never ticked for the reviewer", 
   page,
   atApproval,
 }) => {
-  const presses = await countPresses(page, async () => {
-    const layer = await returning(page, atApproval.caseId, "Replace the quote.");
-    const asks = layer.getByRole("region", { name: "Asks" });
-    await expect(asks.getByRole("checkbox", { checked: true })).toHaveCount(0);
-    await asks.getByRole("checkbox", { name: /^Replace the quote\./ }).click();
-    const answered = decided(page);
-    await (await sendOf(layer, "Return")).click();
-    expect((await answered).status()).toBe(200);
-  });
+  const presses = await returnPresses(
+    page,
+    atApproval.caseId,
+    "Replace the quote.",
+    async (layer) => {
+      const asks = layer.getByRole("region", { name: "Asks" });
+      await expect(asks.getByRole("checkbox", { checked: true })).toHaveCount(0);
+      await asks.getByRole("checkbox", { name: /^Replace the quote\./ }).click();
+      const answered = decided(page);
+      await (await sendOf(layer, "Return")).click();
+      expect((await answered).status()).toBe(200);
+    },
+  );
   expect(presses).toEqual({ pointer: 3, keys: 0, total: 3 });
 });
 
