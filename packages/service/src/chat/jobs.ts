@@ -476,6 +476,7 @@ const chatCardsSync = defineJobKind({
   name: CHAT_SYNC_JOB,
   payload: z.object({ case_id: z.string() }),
   key: (p) => syncKey(p.case_id),
+  keyMode: "waiting",
   maxAttempts: 5,
   leaseSeconds: 120,
   async perform(job, worker) {
