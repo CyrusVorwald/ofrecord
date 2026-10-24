@@ -34,7 +34,7 @@
     },
     "test": {
       "dependsOn": ["transit"],
-      "env": ["DATABASE_URL", "CI"],
+      "env": ["TEST_DATABASE_URL", "CI"],
       "passThroughEnv": ["OFRECORD_TEST_WORKERS"]
     },
     "test:e2e": {
