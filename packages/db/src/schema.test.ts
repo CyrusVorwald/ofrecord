@@ -63,7 +63,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   it("migrated as a role that is neither superuser nor exempt from row-level security", async () => {

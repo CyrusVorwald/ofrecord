@@ -68,7 +68,7 @@ describe.skipIf(!databaseUrl())("grants", () => {
     client = await connectOwner();
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   it("classifies every table in the database", async () => {

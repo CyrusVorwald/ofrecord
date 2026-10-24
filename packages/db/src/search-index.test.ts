@@ -51,7 +51,7 @@ describe.skipIf(!databaseUrl())("search indexes", () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   const planOf = (query: string) =>

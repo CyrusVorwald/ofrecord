@@ -16,7 +16,7 @@ describe.skipIf(!databaseUrl())("the case_context view", () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   it("reads as the session, behind a security barrier", async () => {
