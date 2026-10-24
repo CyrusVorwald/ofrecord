@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { type SQL, sql } from "drizzle-orm";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb, textArray, uuidArray } from "../sql.ts";
+import { deleteBatch, jsonb, type PurgeBatch, textArray, uuidArray } from "../sql.ts";
 
 /**
  * The Postgres job queue (ADR 0004; DECISIONS.md, pg-boss and graphile-worker as references).
@@ -262,12 +262,11 @@ export function lapsedLeases(tx: Tx, input: { before: Date; kind: string }): Pro
 export const lapsedBefore = (input: { now: Date; leaseSeconds: number }) =>
   new Date(input.now.getTime() - input.leaseSeconds * 1000);
 
-/** Deletes succeeded jobs older than `days`; failed jobs are kept. */
-export async function retention(tx: Tx, input: { now: Date; days: number }): Promise<number> {
-  const deleted = await rows<{ id: string }>(
-    tx,
-    sql`DELETE FROM jobs WHERE completed_at IS NOT NULL AND last_error IS NULL
-          AND completed_at < ${input.now}::timestamptz - make_interval(days => ${input.days}) RETURNING id`,
+/** Succeeded jobs older than `days`, a batch at a time; failed jobs are kept. */
+export const purgeSucceededJobs = (input: { now: Date; days: number }): PurgeBatch =>
+  deleteBatch(
+    "jobs",
+    sql`completed_at IS NOT NULL AND last_error IS NULL
+        AND completed_at < ${input.now}::timestamptz - make_interval(days => ${input.days})`,
+    "completed_at",
   );
-  return deleted.length;
-}
