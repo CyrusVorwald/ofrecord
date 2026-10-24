@@ -18,7 +18,7 @@ import { decode, embedded, scalar, text } from "./protobuf.ts";
  * audio and finalizes nothing; `goaway` answers as `answers` and sends a GOAWAY once its first
  * stream ends, as Google does to move a client to a new connection.
  */
-type Behaviour = "answers" | "stalls" | "fails" | "lags" | "silent" | "goaway";
+type Behaviour = "answers" | "stalls" | "fails" | "lags" | "silent" | "goaway" | "slow";
 
 interface Call {
   headers: Record<string, string | string[] | undefined>;
@@ -76,6 +76,11 @@ async function speech(behaviour: Behaviour = "answers", grpcStatus = "7") {
       );
       stream.end();
       return;
+    }
+    // A slow reader: it stops and starts reading every 20 ms, so writes wait for it to drain.
+    if (behaviour === "slow") {
+      const turns = setInterval(() => (stream.isPaused() ? stream.resume() : stream.pause()), 20);
+      stream.on("close", () => clearInterval(turns));
     }
     let heard = 0;
     const final = (n: number) => stream.write(grpcFrame(response(`second ${n}`, true, n * 1000)));
@@ -312,6 +317,36 @@ describe("google-stt transcription", () => {
       ]);
     } finally {
       await lags.close();
+    }
+  });
+
+  it("leaves no listeners behind on a stream that made it wait to drain", async () => {
+    // Runtime audit R2-8: each wait left its "finish" and "close" listeners until the stream ended.
+    const slow = await speech("slow");
+    const warnings: string[] = [];
+    const warned = (w: Error) => warnings.push(w.name);
+    process.on("warning", warned);
+    try {
+      const frame: TranscriptionInput = {
+        kind: "audio",
+        channel: 0,
+        pcm: new Uint8Array(100 * AUDIO_BYTES_PER_MS),
+      };
+      const port = await googleTranscription({ ...options(slow.url), drainTimeoutMs: 5000 });
+      const session = port?.open({ language: "en-US" });
+      if (!session) throw new Error("No session.");
+      const read = (async () => {
+        for await (const _ of session.events);
+      })();
+      for (let i = 0; i < 2000; i++) await session.write(frame);
+      await session.end();
+      await read;
+      // Warnings are emitted on the next tick.
+      await new Promise((r) => setImmediate(r));
+      expect(warnings.filter((w) => w === "MaxListenersExceededWarning")).toEqual([]);
+    } finally {
+      process.off("warning", warned);
+      await slow.close();
     }
   });
 
