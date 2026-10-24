@@ -18436,6 +18436,7 @@
               "not-open",
               "not-permitted",
               "not-vetoed",
+              "only-you",
               "page-merge-conflict",
               "page-no-writer",
               "page-writer-held",
@@ -23378,7 +23379,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-settings: the organization's operations in the service's order",
+      "reason": "core-loop-1b on main after the wave's merges: claim-assignment answers only-you",
       "date": "2026-10-24"
     }
   },
@@ -58135,6 +58136,7 @@
           "claim-shared",
           "already-assigned",
           "not-claimed",
+          "only-you",
           "case-ended",
           "project-archived"
         ],
