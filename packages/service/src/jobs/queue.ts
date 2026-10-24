@@ -119,28 +119,35 @@ export async function claim(
  * Renews the lease of a job still running, as BullMQ renews a job's lock while it works: only the
  * holder can, so a lease already lapsed and settled stays lost. A lease can then be short, and a
  * worker that died is noticed soon after, not at the end of a lease sized for the longest run.
+ *
+ * `renew`, `complete` and `fail` are each fenced by the attempt as `claim` counted it, a fencing
+ * token in Kleppmann's sense: every slot of a worker shares its id, so an attempt whose lease
+ * lapsed, and whose job the same worker then claimed again, must not renew, complete or settle the
+ * newer attempt when it ends late (service G-1).
  */
 export async function renew(
   tx: Tx,
-  input: { jobId: string; workerId: string; now: Date },
+  input: { jobId: string; workerId: string; attempt: number; now: Date },
 ): Promise<boolean> {
   const renewed = await rows<{ id: string }>(
     tx,
     sql`UPDATE jobs SET locked_at = ${input.now}
-         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL RETURNING id`,
+         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND attempts = ${input.attempt}
+           AND completed_at IS NULL RETURNING id`,
   );
   return renewed.length === 1;
 }
 
-/** Marks the job done. Only the lease holder can; a lost lease changes nothing. */
+/** Marks the job done. Only the lease holder's attempt can; a lost lease changes nothing. */
 export async function complete(
   tx: Tx,
-  input: { jobId: string; workerId: string; now: Date },
+  input: { jobId: string; workerId: string; attempt: number; now: Date },
 ): Promise<boolean> {
   const done = await rows<{ id: string }>(
     tx,
     sql`UPDATE jobs SET completed_at = ${input.now}, locked_at = NULL, locked_by = NULL, last_error = NULL
-         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL RETURNING id`,
+         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND attempts = ${input.attempt}
+           AND completed_at IS NULL RETURNING id`,
   );
   return done.length === 1;
 }
@@ -152,7 +159,7 @@ export async function complete(
  * backoff (pg-boss's formula from 5 seconds: half fixed, half random, capped at an hour), and never
  * before `notBefore`, the wait a provider named; at the limit, or when the failure is `final` (one
  * trying again will not change, `retryOf`), it is completed with its error and the caller records
- * the failure. Only the lease holder's settle counts; `lapsedBefore` settles a lapsed lease only
+ * the failure. Only the lease holder's attempt's settle counts; `lapsedBefore` settles a lapsed lease only
  * while it is still older than that, so a holder that renewed meanwhile keeps its job.
  */
 export async function fail(
@@ -160,6 +167,8 @@ export async function fail(
   input: {
     jobId: string;
     workerId: string;
+    /** The attempt being settled, as `claim` counted it: a later attempt of the job is not this one's. */
+    attempt: number;
     now: Date;
     error: string;
     maxAttempts: number;
@@ -183,7 +192,8 @@ export async function fail(
                         ELSE GREATEST(
                           ${input.now}::timestamptz + LEAST(3600, 5 * (2 ^ LEAST(16, attempts) / 2 + 2 ^ LEAST(16, attempts) / 2 * random())) * interval '1 second',
                           ${input.notBefore ?? null}::timestamptz) END
-         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND completed_at IS NULL ${lapsed}
+         WHERE id = ${input.jobId} AND locked_by = ${input.workerId} AND attempts = ${input.attempt}
+           AND completed_at IS NULL ${lapsed}
          RETURNING completed_at`,
   );
   const row = settled[0];
