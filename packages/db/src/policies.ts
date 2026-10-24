@@ -409,9 +409,9 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   join_domains: {
     select: read(`${HOME} OR ${WORKER}`),
-    insert: write(`${HOME} AND ${ADMINISTERS}`),
-    update: both(`${HOME} AND ${ADMINISTERS}`),
-    delete: read(`${HOME} AND ${ADMINISTERS}`),
+    insert: write(`${ADMINISTERS} AND (${HOME})`),
+    update: both(`${ADMINISTERS} AND (${HOME})`),
+    delete: read(`${ADMINISTERS} AND (${HOME})`),
   },
   members: {
     select: read(

@@ -240,6 +240,8 @@ const reviewedWidenings: Record<string, string> = {
     "A session reads its own Member's grants, which its visible Projects come from.",
   "permission_modes.delete":
     "The home class deletes nothing; a layer clears its mode for a channel by deleting its row, under the same condition it reads it by.",
+  "join_domains.delete":
+    "The home class deletes nothing; whoever manages the Organization removes a domain people join by (owner, 22 October).",
   "unsent_texts.delete":
     "The home class deletes nothing; a person deletes their own unsent words, as sending or clearing them does (wave 4).",
   "view_preferences.delete":
