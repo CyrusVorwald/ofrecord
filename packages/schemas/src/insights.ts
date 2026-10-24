@@ -281,14 +281,8 @@ export interface SpecRefusal {
 export const NO_SLICE = "none";
 
 /**
- * How many groups a slice ordered by size keeps, and segments likewise; the rest are one group,
- * "Other" (Linear's graphs fold into "Other projects"). A date slice and a fixed list are never
- * folded.
- */
-export const MAX_GROUPS = 50;
-
-/**
- * The key of the group of rows with a value none of which is among the largest `MAX_GROUPS`. Keys
+ * The key of the group of rows with a value none of which is among a slice's largest (a reading's
+ * cap; Linear's graphs fold into "Other projects"; a date slice and a fixed list never fold). Keys
  * are Postgres text, which may be any string but U+0000; that one is refused by `jsonb` too, so a
  * run could not store it. U+0001 begins this key instead, and a reading whose own key equals it is
  * refused (`otherCollides`), so no answer holds two groups of one key.

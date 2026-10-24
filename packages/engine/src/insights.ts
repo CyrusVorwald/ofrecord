@@ -43,7 +43,7 @@ export interface InsightGroup {
 const ascending = (a: number, b: number) => a - b;
 
 /**
- * How a slice ordered by size keeps its largest groups (`MAX_GROUPS`), and its segments likewise:
+ * How a slice ordered by size keeps its largest groups (`cap`), and its segments likewise:
  * the rest, the rows with a value none of which is among them, are one group, `OTHER_GROUP`. The
  * empty group is never folded.
  */
@@ -53,10 +53,24 @@ export interface Fold {
   cap: number;
 }
 
-/** The keys of `counts` largest first, ties by key in code-unit order, as SQL's `COLLATE "C"`. */
+/**
+ * Two strings in code-point order, which is UTF-8's byte order and so Postgres' `COLLATE "C"`;
+ * UTF-16 code-unit order differs from it above U+FFFF, where a surrogate sorts before U+E000.
+ */
+function byCodePoint(a: string, b: string): number {
+  const x = [...a];
+  const y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = (x[i]?.codePointAt(0) ?? 0) - (y[i]?.codePointAt(0) ?? 0);
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+}
+
+/** The keys of `counts` largest first, ties by key in code-point order, as SQL's `COLLATE "C"`. */
 export const bySize = (counts: ReadonlyMap<string, number>) =>
   [...counts.keys()].sort(
-    (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || byCodeUnit(a, b),
+    (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || byCodePoint(a, b),
   );
 
 /** How many items hold each key, each item once, the empty key and "Other" left out. */
