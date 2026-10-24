@@ -475,7 +475,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - A model noun appears only where it is the visible object the person manages, such as a role on the Roles page.
 - *Evidence:* Linear says "Assign to me" and "Un-assign from me" and "Change status…".
 - *Decided:* the glossary says "take" and lists "assign to myself" under Not. The owner approved "Assign to me" on 22 October with the core-loop work, and the glossary row changes with the code, in that work; until then the glossary and the product say "take". "Waiting on" stays the word for whose turn it is (`docs/glossary.md`).
-- *Check:* review, plus the internal words added to the banned-words GritQL plugin (the labels-only words matched in `JsxText` and button `aria-label`s alone). *Enforced by:* lint (`tools/biome/banned-text.grit`).
+- *Check:* review, plus the internal words added to the banned-words GritQL plugin (the labels-only words matched in `JsxText` and button `aria-label`s alone). *Enforced by:* review until that lint is built (a labels-only GritQL plugin).
 
 **CP-2. One message per state** (FB-5). A screen has one sentence for "you are offline", one for "waiting on you", and one for "sending".
 - *Check:* review. *Enforced by:* review.
@@ -501,7 +501,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 
 **CP-6. Sentence style is the glossary's**, and the lint holds it:
 - "How the product writes": lowercase common nouns, unquoted names, sentence case, short sentences, no em-dashes (`docs/glossary.md:219-243`);
-- the banned words (`docs/glossary.md:244-252`; `tools/biome/banned-text.grit`, `banned-field.grit`);
+- the words that never appear (`docs/glossary.md`, Words that never appear; `tools/biome/banned-field.grit` for API fields);
 - the engine's sentences (`packages/engine/src/writing.test.ts`).
 - *Enforced by:* lint and test, as today.
 

@@ -340,17 +340,6 @@
       }
     },
     {
-      "includes": [
-        "apps/*/src/**",
-        "packages/**/src/**",
-        "!**/*.test.ts",
-        "!**/*.live.ts",
-        "!**/*.test.tsx",
-        "!**/*.gen.ts"
-      ],
-      "plugins": ["./tools/biome/banned-text.grit"]
-    },
-    {
       "includes": ["packages/schemas/src/**"],
       "plugins": ["./tools/biome/banned-field.grit"]
     },

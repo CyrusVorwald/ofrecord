@@ -31,7 +31,7 @@ type Labelled = Record<WebhookEvent, string>;
 
 const labels: Labelled = {
   "case.command_applied": "Something was recorded on a case",
-  "case.requirement_changed": "A requirement changed",
+  "case.requirement_changed": "A step changed",
   "case.stage_changed": "The stage changed",
   "case.milestone_reached": "A milestone was reached",
   "case.milestone_lost": "A milestone was lost",

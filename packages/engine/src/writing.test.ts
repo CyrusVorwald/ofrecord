@@ -124,8 +124,7 @@ import { unavailableSentence } from "./verify-checks.ts";
 /**
  * The rules of docs/glossary.md, "How the product writes", that a test can check, over every
  * sentence the engine renders: its common nouns lowercase except where a sentence opens or in a
- * numbered "Case 4"; names as authored and never quoted; a full stop at the end; no em-dash and no
- * "step". Every name the sentences carry is distinctive and capitalized, and contains a common
+ * numbered "Case 4"; names as authored and never quoted; a full stop at the end; no em-dash. Every name the sentences carry is distinctive and capitalized, and contains a common
  * noun, so a name that kept its capitals is told apart from running text that should not have.
  */
 const nouns = [
@@ -171,7 +170,6 @@ function breaches(sentence: string, names: readonly string[]): string[] {
   if (sentence.includes("—")) out.push("em-dash");
   if (/(^|[.!?]\s+)[a-z]/.test(text)) out.push("lowercase opening");
   if (/\b(?!sign-in\b|for-profit\b)[a-z]+(?:-[a-z0-9]+)+\b/.test(text)) out.push("raw id");
-  if (/\bsteps?\b/i.test(sentence)) out.push('"step"');
   return out;
 }
 
@@ -207,7 +205,8 @@ describe("how the engine writes", () => {
     expect(breaches("It applies to every Case.", [])).toEqual(['capitalized "Case"']);
     expect(breaches("'Approval' waits for itself.", [])).toEqual(["quotation mark"]);
     expect(breaches("Approval waits for itself", [])).toEqual(["no full stop"]);
-    expect(breaches("The next step is Approval.", [])).toEqual(['"step"']);
+    // "Step" is the on-screen word for a requirement (owner, 23 October 2026).
+    expect(breaches("The next step is Approval.", [])).toEqual([]);
     expect(breaches("Final Decision is reached.", ["Final Decision"])).toEqual([]);
     expect(breaches("Started by Someone on 1 May 2026.", [])).toEqual(['capitalized "Someone"']);
     expect(breaches("vendor-record-review is not on the case.", [])).toEqual([
