@@ -68,7 +68,10 @@ export function InsightsPane(props: InsightsPaneProps) {
   // Time in stage reads only once a stage is chosen; until then the pane says so (CMP-9).
   const unstaged = measures[reading.measure].stages === true && !reading.stages?.length;
   const query = useInsight(input, !unstaged);
-  const stages = useStageChoices(input.project_id, true);
+  // The stages are read only once time in stage is chosen, or the Measure select is opened, so
+  // its first stage is in hand when it is chosen (review N5).
+  const [wantStages, setWantStages] = useState(false);
+  const stages = useStageChoices(input.project_id, unstaged || wantStages || !!reading.stages);
   const [mark, setMark] = useState<Mark | null>(null);
   const insight = unstaged ? undefined : query.data;
   const change = (part: Partial<Reading>) => {
@@ -111,6 +114,7 @@ export function InsightsPane(props: InsightsPaneProps) {
           attributes={props.attributes}
           stages={stages}
           onChange={change}
+          onMeasureOpen={() => setWantStages(true)}
         />
         <div
           aria-busy={query.isPlaceholderData || undefined}
@@ -156,12 +160,15 @@ function Choices({
   attributes,
   stages,
   onChange,
+  onMeasureOpen,
 }: {
   reading: Reading;
   attributes: ListField[];
   /** The stages time in stage may read. */
   stages: Choice[];
   onChange: (part: Partial<Reading>) => void;
+  /** The Measure select was opened, by pointer or keys. */
+  onMeasureOpen: () => void;
 }) {
   const m = measures[reading.measure];
   const slices = choicesOf(reading, "slice", attributes);
@@ -176,6 +183,7 @@ function Choices({
         title={m.description}
         choices={Object.entries(measures).map(([key, d]) => ({ key, name: d.name }))}
         onChange={(measure) => onChange({ measure: measure as Reading["measure"] })}
+        onOpen={onMeasureOpen}
       />
       {m.stages && (
         <StagesChoice
@@ -232,12 +240,14 @@ function Select({
   choices,
   title,
   onChange,
+  onOpen,
 }: {
   label: string;
   value: string;
   choices: Choice[];
   title?: string;
   onChange: (value: string) => void;
+  onOpen?: () => void;
 }) {
   const id = useId();
   return (
@@ -251,6 +261,8 @@ function Select({
         className="flex-1"
         title={title}
         value={value}
+        onPointerDown={onOpen}
+        onKeyDown={onOpen}
         onChange={(event) => onChange(event.target.value)}
       >
         {choices.map((c) => (

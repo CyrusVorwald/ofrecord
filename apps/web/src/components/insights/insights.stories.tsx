@@ -493,7 +493,9 @@ export const TimeInStage: Story = {
     await userEvent.click(review);
     await expect(args.onReading).toHaveBeenCalledWith({ measure: "time_in_stage" });
     // Ticking keeps the menu open, as Linear's does; Escape closes it on its button.
-    await expect(review).toBeVisible();
+    await expect(
+      await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" }),
+    ).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(stages).toHaveFocus());
   },

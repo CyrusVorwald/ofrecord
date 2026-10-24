@@ -182,6 +182,10 @@ An Audit package states its own hash, and every check it teaches can be done wit
 - **What it proves, and what it does not.** A match shows OfRecord generated a package whose `package.json` has that SHA-256; with steps 1 and 2 of "How to check this package", the reader's copy is that package, unchanged. It does not show the copy came from a particular person, and a deployment answers only for the packages it made: a customer-run OfRecord and the SaaS each answer for their own.
 - **Next.** A detached signature of `manifest.json` by a deployment key and a PAdES seal on the PDF, so a package can be checked offline too, are the next step ([Audit package](audit-package.md), Integrity).
 
+### What a pasted case link shows in chat (wave 7, CMP-7; review B1)
+
+A preview in Slack or Teams is seen by everyone in the conversation, whoever posted it, so the check that its poster can read the case decides only whether there is a preview at all, never how much it says. By default it says what an email subject may say about a case: its Process and number, and Open in OfRecord. Where the case stands and whom it waits on show only when the person who posted the link chooses to show them, asked privately (Slack's `chat.postEphemeral`), in a conversation Slack says holds the workspace's own people alone; the press is checked against the same account and its Member's read of the case, and the detail is dated, since Slack never redraws an unfurl. Where the conversation's audience is not known for certain, the minimal preview is all; a Slack Connect channel gets none; Teams answers the minimal card and tells Teams not to cache it. Nothing a person typed, no title, and no fact leaves in a preview.
+
 ### Signing keys (wave 5)
 
 The deployment seals what it issues, its Audit packages, with a signing key it holds through the KMS port ([Audit package](audit-package.md), The seal), so a package can be checked offline, as DocuSign's seal is, and not only against `/verify`.

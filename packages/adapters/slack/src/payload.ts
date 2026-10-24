@@ -6,7 +6,7 @@ import {
   PortError,
   textOf,
 } from "@ofrecord/ports";
-import { DECIDE_ACTION } from "./blocks.ts";
+import { CHOOSE_ACTION, DECIDE_ACTION } from "./blocks.ts";
 import type { SlackHost } from "./hosts.ts";
 
 /**
@@ -77,7 +77,7 @@ function dataOf(value: unknown): JsonObject {
 
 /**
  * What the payload asks: a press of one of OfRecord's decision buttons (`block_actions` whose
- * action is `decide:<n>`), with Slack's `trigger_id` as the press's id, unique to it, and the
+ * action is `decide:<n>`), or of a button answering a question OfRecord asked (`choose:<n>`), with Slack's `trigger_id` as the press's id, unique to it, and the
  * `response_url` the answer goes to, kept only when it is Slack's own; anything else, the Open in
  * OfRecord button included, which Slack reports too, is ignored.
  */
@@ -86,7 +86,12 @@ export function inboundOf(payload: JsonObject, host: SlackHost): ChatInbound {
   const actions = payload.actions;
   const action = Array.isArray(actions) && isJsonObject(actions[0]) ? actions[0] : undefined;
   const actionId = textOf(action?.action_id);
-  if (!action || !actionId?.startsWith(`${DECIDE_ACTION}:`)) return { kind: "ignored" };
+  const verb = actionId?.startsWith(`${DECIDE_ACTION}:`)
+    ? "decide"
+    : actionId?.startsWith(`${CHOOSE_ACTION}:`)
+      ? "choose"
+      : undefined;
+  if (!action || !verb) return { kind: "ignored" };
   const interactionId = textOf(payload.trigger_id);
   const conversationId =
     textOf(jsonAt(payload, "channel", "id")) ?? textOf(jsonAt(payload, "container", "channel_id"));
@@ -97,7 +102,7 @@ export function inboundOf(payload: JsonObject, host: SlackHost): ChatInbound {
   return {
     kind: "action",
     interactionId,
-    verb: "decide",
+    verb,
     data: dataOf(action.value),
     user: userOf(payload),
     conversation: { serviceUrl: host.api, conversationId },

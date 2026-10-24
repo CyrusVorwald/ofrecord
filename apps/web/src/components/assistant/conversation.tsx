@@ -166,7 +166,12 @@ function Starters({
   onPick: (question: string) => void;
 }) {
   return (
-    <ul aria-label="Suggested questions" className="flex flex-col items-start gap-1.5">
+    // The room of three questions is kept from the first draw: the case's read may add the second
+    // and third after "Summarize this case.", and nothing under the pointer moves (review N6).
+    <ul
+      aria-label="Suggested questions"
+      className="flex min-h-27 flex-col items-start gap-1.5 max-md:min-h-36"
+    >
       {questions.map((question) => (
         <li key={question} className="max-w-full">
           <Button

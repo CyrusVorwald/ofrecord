@@ -3242,6 +3242,14 @@ describe("how the engine writes", () => {
       ]),
       linkPreview.connect("slack"),
       linkPreview.connect("teams"),
+      linkPreview.asOf(new Date("2026-10-24T10:15:07Z")),
+      linkPreview.offer(12),
+      linkPreview.shown(12),
+      linkPreview.notShown(12),
+      linkPreview.unavailable,
+    );
+    expect(linkPreview.asOf(new Date("2026-10-24T10:15:07Z"))).toBe(
+      "As of 24 October 2026, 10:15:07 UTC.",
     );
     expect(linkPreview.stages([])).toBeNull();
     expect(linkPreview.summary("Purchase request", 12, ["In Review.", null])).toBe(

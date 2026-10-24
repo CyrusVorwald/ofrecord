@@ -22,6 +22,8 @@ import type {
  * a header of 150 characters, a button label of 75, a value of 2000, 50 blocks.
  */
 export const DECIDE_ACTION = "decide";
+/** A button that answers a question OfRecord asked, and decides nothing (wave 7). */
+export const CHOOSE_ACTION = "choose";
 const OPEN_ACTION = "open";
 
 const HEADER_MAX = 150;
@@ -104,6 +106,14 @@ function buttonOf(action: ChatAction, index: number, title: string): Button | un
       text: plain(action.label, LABEL_MAX),
       url: action.url,
     };
+  if (action.kind === "choose")
+    return {
+      type: "button",
+      action_id: `${CHOOSE_ACTION}:${index}`,
+      text: plain(action.label, LABEL_MAX),
+      value: JSON.stringify(action.data).slice(0, VALUE_MAX),
+      ...(action.primary ? { style: "primary" } : {}),
+    };
   const value = carriedValue(action);
   if (!value) return undefined;
   return {
@@ -129,9 +139,11 @@ function decisions(card: ChatCard) {
 /** The card's blocks: its top, its body, where it stands, the confirmations, then the buttons. */
 export function blocksOf(card: ChatCard): KnownBlock[] {
   const { carried, dropped } = decisions(card);
-  const shown = card.actions.filter((a) => a.kind === "open" || carried.includes(a));
+  const shown = card.actions.filter(
+    (a) => a.kind === "open" || a.kind === "choose" || carried.includes(a),
+  );
   const buttons = shown
-    .map((a) => buttonOf(a, a.kind === "decide" ? carried.indexOf(a) : -1, card.title))
+    .map((a, i) => buttonOf(a, a.kind === "decide" ? carried.indexOf(a) : i, card.title))
     .filter((b): b is Button => b !== undefined);
   const top: KnownBlock[] = [
     ...(card.eyebrow ? [context(card.eyebrow)] : []),

@@ -6,8 +6,9 @@ import { driveToApproval } from "./support/purchase.ts";
  * A case's address posted in Slack is previewed (wave 7, CMP-7), the whole loop without a
  * workspace: the dev profile's fake Slack sends `link_shared`, signed as Slack signs it, to the
  * app's Events URL, and records the `chat.unfurl` the app answers with. The approver, whose Slack
- * account is connected, sees the case's Process and number, its stage, and whom it waits on; an
- * account not connected is asked, privately, to connect.
+ * account is connected, posts the link: the channel sees the case's process and number alone, and
+ * the approver alone is asked whether to show where it stands; Show sends that, dated. An account
+ * not connected is asked, privately, to connect (review B1).
  */
 type Json = Record<string, unknown>;
 
@@ -66,16 +67,43 @@ test("a posted case link unfurls for a connected member who reads it, and asks a
     return said.ts;
   };
 
-  await test.step("the approver's link shows the case's Process and number, its stage, and whom it waits on", async () => {
+  await test.step("the channel sees only the case's process and number, and the poster alone is asked", async () => {
     const ts = await share(slackUser);
     await expect.poll(async () => Boolean(await unfurled(ts)), pollOptions).toBe(true);
     const unfurls = (await unfurled(ts))?.unfurls as Json | undefined;
     const preview = JSON.stringify(unfurls?.[url]);
     expect(preview).toContain(`Case ${driven.caseNumber}`);
-    expect(preview).toContain("In Decision.");
-    expect(preview).toMatch(/Waiting on .+ for Approval\./);
-    // Everyone in the channel reads it: nothing of what the requester typed.
+    expect(preview).toContain("Purchase request");
+    // What a channel member who cannot read the case would see: no stage, no one, no title.
+    expect(preview).not.toMatch(/Waiting on|In Decision/);
     expect(preview).not.toContain(`Unfurl ${run}`);
+    const asked = async () => {
+      const sent = (await (await page.request.get(`${origin}/fake-slack/sent`)).json()) as Json[];
+      return sent.findLast((s) => s.user === slackUser && JSON.stringify(s).includes("Show where"));
+    };
+    await expect.poll(async () => Boolean(await asked()), pollOptions).toBe(true);
+  });
+
+  await test.step("Show sends where the case stands, dated, to the channel", async () => {
+    const pressed = await page.request.post(`${origin}/fake-slack/choose`, {
+      data: { user: slackUser, label: "Show" },
+    });
+    expect(pressed.ok()).toBe(true);
+    const detailed = async () => {
+      const sent = (await (await page.request.get(`${origin}/fake-slack/sent`)).json()) as Json[];
+      const found = sent.findLast(
+        (s) =>
+          s.unfurls &&
+          JSON.stringify(s.unfurls).includes(`Case ${driven.caseNumber}.`) &&
+          JSON.stringify(s).includes("As of"),
+      );
+      return found && JSON.stringify((found.unfurls as Json)[url]);
+    };
+    await expect.poll(async () => Boolean(await detailed()), pollOptions).toBe(true);
+    const shown = (await detailed()) as string;
+    expect(shown).toContain("In Decision.");
+    expect(shown).toMatch(/Waiting on .+ for Approval\./);
+    expect(shown).toMatch(/As of \d+ \w+ \d{4}, \d{2}:\d{2}:\d{2} UTC\./);
   });
 
   await test.step("an account not connected is asked, privately, to connect", async () => {

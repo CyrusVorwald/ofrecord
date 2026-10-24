@@ -183,6 +183,8 @@ export function fakeSlack(options: {
   const hooks = new Map<string, { channel: string; ts: string }>();
   /** Every card body posted, rewritten, or answered, in order, for the tests. */
   const sent: Json[] = [];
+  /** Messages shown to one person in a channel, newest last. */
+  const ephemerals: { channel: string; user: string; message: Json }[] = [];
   let clock = 0;
   const replyUrl = (channel: string, ts: string) => {
     const id = randomUUID();
@@ -320,6 +322,14 @@ export function fakeSlack(options: {
       sent.push(body);
       return json({ ok: true });
     },
+    // A message to one person in a channel, which only they see: kept, and pressable (`choose`).
+    "chat.postEphemeral": (body) => {
+      if (typeof body.channel !== "string" || typeof body.user !== "string")
+        return slackError("invalid_arguments");
+      sent.push(body);
+      ephemerals.push({ channel: body.channel, user: body.user, message: body });
+      return json({ ok: true, message_ts: nextTs() });
+    },
     "auth.revoke": (_body, token) => {
       ended.add(token);
       return json({ ok: true, revoked: true });
@@ -391,6 +401,36 @@ export function fakeSlack(options: {
       body: await answered.text(),
       trigger_id: payload.trigger_id,
     });
+  }
+
+  /**
+   * Presses the button labelled `label` on the newest message shown to that person alone in a
+   * channel, as Slack posts the press, signed, to the app's Interactivity URL.
+   */
+  async function choose(asked: Json): Promise<Response> {
+    const user = userById(String(asked.user ?? ""));
+    const shown = ephemerals.findLast((e) => e.user === user?.id);
+    const button = shown && buttonsOf(shown.message).find((b) => labelOf(b) === asked.label);
+    if (!user || !shown || !button) return json({ error: "no_such_button" }, 404);
+    const payload = blockActions({
+      appId: options.appId,
+      user,
+      teamId: FAKE_SLACK_TEAM.id,
+      channel: shown.channel,
+      messageTs: nextTs(),
+      button,
+      responseUrl: replyUrl(shown.channel, nextTs()),
+    });
+    const body = formOf(payload);
+    const answered = await fetch(options.actionsEndpoint, {
+      method: "POST",
+      headers: {
+        ...signedHeaders(options.signingSecret, body),
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body,
+    });
+    return json({ status: answered.status, body: await answered.text() });
   }
 
   /**
@@ -488,6 +528,7 @@ export function fakeSlack(options: {
     "GET sent": () => json(sent),
     "POST deliver": async (request) => deliver((await request.json()) as Json),
     "POST share": async (request) => share((await request.json()) as Json),
+    "POST choose": async (request) => choose((await request.json()) as Json),
     /** Ends every token, as removing the app from the workspace does. */
     "POST uninstall": () => {
       uninstalledAt = Date.now();

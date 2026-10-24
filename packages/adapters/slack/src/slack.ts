@@ -238,6 +238,17 @@ export function slackChat(options: SlackOptions): ChatPort {
           };
     try {
       await withToken("chat.unfurl", body, access);
+      // The poster alone is asked whether to show more, where Slack said it was posted.
+      if ("previews" in answer && answer.offer && link.posted)
+        await withToken(
+          "chat.postEphemeral",
+          {
+            channel: link.posted.conversationId,
+            user: link.user.userId,
+            ...messageOf(answer.offer),
+          },
+          access,
+        );
     } catch (error) {
       log(`chat.unfurl_failed: ${(error as Error).message}`);
     }
@@ -335,6 +346,9 @@ export function slackChat(options: SlackOptions): ChatPort {
       if (body.trimStart().startsWith("{")) {
         const event = eventOf(body);
         if (event.type !== "url_verification") forApp(event, options.appId);
+        // Slack tries an event again when the first answer was slow; the first is answered (N3).
+        if (headers["x-slack-retry-num"] && event.type !== "url_verification")
+          return { kind: "ignored" };
         return eventInboundOf(event);
       }
       const payload = payloadOf(body);

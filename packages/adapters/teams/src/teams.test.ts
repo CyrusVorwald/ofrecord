@@ -321,7 +321,11 @@ describe("Teams' link previews (wave 7, CMP-7)", () => {
     const shown = unfurl(link, { previews: [{ url, card }] }).body as {
       composeExtension: { type: string; attachments: Record<string, unknown>[] };
     };
-    expect(shown.composeExtension).toMatchObject({ type: "result", attachmentLayout: "list" });
+    expect(shown.composeExtension).toMatchObject({
+      type: "result",
+      attachmentLayout: "list",
+      suggestedActions: { actions: [{ type: "setCachePolicy", value: '{"type":"no-cache"}' }] },
+    });
     const [attached] = shown.composeExtension.attachments;
     expect(attached).toMatchObject({
       contentType: "application/vnd.microsoft.card.adaptive",

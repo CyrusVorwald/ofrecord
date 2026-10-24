@@ -75,6 +75,13 @@ export type ChatInbound =
       user: ChatUser;
       at: Record<string, string>;
       later?: true;
+      /**
+       * Where the link was posted, when the platform says it is a conversation of the workspace's
+       * own people alone and its poster can be asked privately there (Slack: a posted message in a
+       * channel not shared with another organization). Absent where that is unknown, so a detailed
+       * preview is never offered (wave 7, review B1, S2).
+       */
+      posted?: { conversationId: string; messageId: string };
     }
   /** The platform checking the endpoint is the app's (Slack's `url_verification`): `answer` goes back as the body. */
   | { kind: "handshake"; answer: unknown }
@@ -86,7 +93,11 @@ export type ChatInbound =
  * account not connected, one private offer to connect, at `url`, saying `text`.
  */
 export type ChatUnfurl =
-  | { previews: { url: string; card: ChatCard }[] }
+  | {
+      previews: { url: string; card: ChatCard }[];
+      /** A private message to the poster alone, where it was `posted`: GitHub's "show it to everyone?". */
+      offer?: ChatCard;
+    }
   | { connect: { url: string; text: string } };
 
 /** A block of the card's body, drawn in order. */
@@ -104,7 +115,12 @@ export type ChatAction =
    */
   | { kind: "decide"; label: string; confirmation: string; data: Record<string, string> }
   /** A button that opens OfRecord, or another page, in the browser. */
-  | { kind: "open"; label: string; url: string };
+  | { kind: "open"; label: string; url: string }
+  /**
+   * A button that answers a question OfRecord asked, recording no decision: `data` comes back with
+   * the press as an action with verb `choose` (wave 7: Show a link's detail, or Not now).
+   */
+  | { kind: "choose"; label: string; data: Record<string, string>; primary?: boolean };
 
 /**
  * OfRecord's card, the same for every platform. `summary` is what a phone notification and a

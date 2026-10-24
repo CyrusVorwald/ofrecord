@@ -311,8 +311,9 @@ export const chatPlatformNames: Record<"teams" | "slack", string> = {
 
 /**
  * A pasted case link's preview in Teams or Slack (wave 7, CMP-7), which everyone in the
- * conversation reads: where the case stands and whom it waits on, never its title or facts; and
- * the private offer to connect an account not connected yet.
+ * conversation reads: by default the case's process and number alone; where the case stands and
+ * whom it waits on only once its poster chose to show it, dated; never its title or facts; and
+ * the private offers to its poster, to show more or to connect an account.
  */
 export const linkPreview = {
   /** "In Review.", "In Review and Decision.", or nothing while no stage is active. */
@@ -324,6 +325,17 @@ export const linkPreview = {
     [`${caseLine(processName, n)}.`, ...lines.filter((l): l is string => l !== null)].join(" "),
   connect: (platform: "teams" | "slack"): string =>
     `Connect your ${chatPlatformNames[platform]} account to OfRecord to see previews of case links.`,
+  /** "As of 24 October 2026, 10:15:07 UTC.": when a detailed preview was read, since it is not redrawn. */
+  asOf: (at: Date): string => `As of ${formatInstant(at)}.`,
+  /** The private question to the poster alone (review B1, as GitHub's Slack app asks). */
+  offer: (n: number): string =>
+    `Show where ${caseLabel(n)} stands to everyone here? Only its process and number show now.`,
+  show: "Show",
+  notNow: "Not now",
+  shown: (n: number): string => `Where ${caseLabel(n)} stands now shows to everyone here.`,
+  notShown: (n: number): string => `Only ${caseLabel(n)} and its process show here.`,
+  /** A Show pressed for a case its presser can no longer read, or by someone it was not asked of. */
+  unavailable: "Only the case's process and number show here.",
 };
 
 /**
