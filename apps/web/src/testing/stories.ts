@@ -18,7 +18,7 @@ import { slugOf } from "@ofrecord/schemas/slug";
 import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Decorator } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
-import { createElement, Fragment } from "react";
+import { type ComponentType, createElement, Fragment } from "react";
 import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import { ENGINE_IDLE_MS, endPdfEngine } from "@/components/case/pdf-viewer";
 import { EditProcess } from "@/components/process/editor";
@@ -2044,3 +2044,7 @@ export const decideDraft = (
   result: null,
   ...fields,
 });
+
+/** A decision as a requirement's column holds it, at most 28 rem wide, for the decision's stories. */
+export const narrowDecision = (Story: ComponentType) =>
+  createElement("div", { className: "max-w-md p-4" }, createElement(Story));

@@ -5,6 +5,7 @@ import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
   mockApi,
+  narrowDecision,
   never,
   offline,
   preview,
@@ -21,13 +22,7 @@ const meta = {
   component: DecisionPanel,
   parameters: { queries: caseQueries() },
   args: { detail, requirement: requirementOf(detail, "budget"), onDecided: fn() },
-  decorators: [
-    (Story) => (
-      <div className="max-w-md p-4">
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [narrowDecision],
 } satisfies Meta<typeof DecisionPanel>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -76,6 +71,12 @@ const returnIt = async ({ userEvent }: Pick<Context, "userEvent">) => {
   await waitFor(() => expect(send).not.toHaveAttribute("aria-disabled", "true"));
   await within(layer).findByText("Sentinel confirm Return.");
   await userEvent.click(send);
+};
+/** Sends the Return and expects it to carry `asks`. */
+const returnedWith = async (context: Pick<Context, "userEvent">, asks: unknown[]) => {
+  await returnIt(context);
+  await waitFor(() => expect(decided).toHaveLength(1));
+  await expect(decided[0]?.asks).toEqual(asks);
 };
 /** Waits for the layer to close, as a Return sent or Escape closes it. */
 const closed = () =>
@@ -171,9 +172,7 @@ export const Ticked: Story = {
     await userEvent.click(row(layer, "quote"));
     await userEvent.click(row(layer, "check"));
     await expect(canvas.getByRole("button", { name: "Return · 2 asks" })).toBeVisible();
-    await returnIt(context);
-    await waitFor(() => expect(decided).toHaveLength(1));
-    await expect(decided[0]?.asks).toEqual([
+    await returnedWith(context, [
       { about: { check: "vendor-on-quote" }, origin: "named" },
       {
         about: { document: "quote" },
@@ -194,9 +193,7 @@ export const OwnWords: Story = {
     const words = within(layer).getByRole("textbox", { name: "Anything else to fix" });
     await userEvent.type(words, "Sign the second page.{Enter}Date it.");
     await expect(canvas.getByRole("button", { name: "Return · 2 asks" })).toBeVisible();
-    await returnIt(context);
-    await waitFor(() => expect(decided).toHaveLength(1));
-    await expect(decided[0]?.asks).toEqual([
+    await returnedWith(context, [
       { about: { other: true }, origin: "named", text: "Sign the second page." },
       { about: { other: true }, origin: "named", text: "Date it." },
     ]);

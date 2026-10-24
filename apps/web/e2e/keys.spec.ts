@@ -1,6 +1,6 @@
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
-import { inboxRow } from "./support/work.ts";
+import { assignFromMenu, inboxRow } from "./support/work.ts";
 
 // One action registry behind the keys, the row menus, and the palette: G then W and G then C go,
 // ? lists the keys, a row's menu takes and copies its link, and the palette leads with what the
@@ -60,11 +60,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     "Copy link",
   ]);
   expect(await axe(page)).toEqual([]);
-  const [answer] = await Promise.all([
-    page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-    menu.getByRole("menuitem", { name: /^Assign/ }).click(),
-  ]);
-  expect(answer.status()).toBe(200);
+  await assignFromMenu(page, menu);
   await expect(row.getByRole("img", { name: "Assigned to you" })).toBeVisible();
 
   // From the keyboard: the menu key on the row in focus.

@@ -4,7 +4,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { axe, isDecide } from "./support/page.ts";
+import { axe, isDecide, tabTo } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
 
 // The case page against the running app: the reader's own `get-case` sentences, deciding, and a case that moves.
@@ -20,6 +20,19 @@ async function confirmed(page: Page, outcome: string) {
   const button = page.getByRole("button", { name: outcome, exact: true });
   await expect(button).toHaveAccessibleDescription(/\S/);
   return button;
+}
+/** Opens the case for a test of keyboard use, which the desktop alone judges. */
+async function forKeys(page: Page, caseId: string, project: string) {
+  test.skip(project !== "desktop", "Keyboard use is judged on the desktop.");
+  await page.goto(casePage(caseId));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+/** End goes to the last requirement, Approval, and Enter opens it. */
+async function endThenEnter(page: Page) {
+  await page.keyboard.press("End");
+  await expect(page.getByRole("link", { name: /^Approval/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/requirement=approval/);
 }
 /** Opens the case and presses d, which opens Approval on its decision. */
 async function dToApproval(page: Page, caseId: string) {
@@ -307,27 +320,15 @@ test("an assignment can be completed with the keyboard alone", async ({
   page,
   atApproval,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
-  await page.goto(casePage(atApproval.caseId));
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const tabTo = async (matches: () => Promise<boolean>) => {
-    for (let i = 0; i < 60; i++) {
-      await page.keyboard.press("Tab");
-      if (await matches()) return;
-    }
-    throw new Error("Tab never reached the control.");
-  };
+  await forKeys(page, atApproval.caseId, testInfo.project.name);
   // What the focused control reads, not the labels a steady button keeps hidden for its width.
   const focusedText = () =>
     page.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText ?? "");
-  await tabTo(async () => (await focusedText()).startsWith("Quote and justification"));
-  await page.keyboard.press("End");
-  await expect(page.getByRole("link", { name: /^Approval/ })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/requirement=approval/);
+  await tabTo(page, async () => (await focusedText()).startsWith("Quote and justification"));
+  await endThenEnter(page);
   await expect(page.getByRole("heading", { level: 2, name: "Approval" })).toBeFocused();
   await confirmed(page, "Approve");
-  await tabTo(async () => (await focusedText()) === "Approve");
+  await tabTo(page, async () => (await focusedText()) === "Approve");
   const answered = decideAnswer(page);
   await page.keyboard.press("Enter");
   expect((await answered).status()).toBe(200);
@@ -341,9 +342,7 @@ test("j moves through the requirements from the page as it loads", async ({
   page,
   atApproval,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
-  await page.goto(casePage(atApproval.caseId));
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await forKeys(page, atApproval.caseId, testInfo.project.name);
   const rows = page.locator('a[id^="requirement-"]');
   await page.keyboard.press("j");
   await expect(rows.first()).toBeFocused();
@@ -351,10 +350,7 @@ test("j moves through the requirements from the page as it loads", async ({
   await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press("k");
   await expect(rows.first()).toBeFocused();
-  await page.keyboard.press("End");
-  await expect(page.getByRole("link", { name: /^Approval/ })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/requirement=approval/);
+  await endThenEnter(page);
 });
 
 test("passes an accessibility scan with a requirement open", async ({ page, atApproval }) => {

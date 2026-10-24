@@ -39,19 +39,6 @@ export async function sendOf(layer: Locator, outcome: string) {
   return send;
 }
 
-/** Decides `outcome` with `reason` in its layer: open, write, send once confirmed. */
-export async function decideWith(
-  page: Page,
-  outcome: string,
-  reason: string,
-  scope: Page | Locator = page,
-) {
-  const layer = await openDecision(page, outcome, scope);
-  await layer.getByRole("textbox", { name: "Reason" }).fill(reason);
-  await (await sendOf(layer, outcome)).click();
-  return layer;
-}
-
 /**
  * An Outcome's button in the row by its Outcome, as a test reads its label while a phone's sheet
  * holds the page inert (a sheet is modal, so the row is out of the accessibility tree meanwhile).

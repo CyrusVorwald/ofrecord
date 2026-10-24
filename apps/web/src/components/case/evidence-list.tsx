@@ -156,20 +156,11 @@ function EvidenceRow({
           checks={item.checks}
           requester={requester}
           muted={replaced}
-          asking={replaced ? undefined : asking}
+          asking={askingOf(item, asking)}
         />
         {download.error && <ErrorMessage error={download.error} />}
       </div>
-      {asking && !replaced && item.document_type_slug && (
-        <AskForThis
-          asking={asking}
-          about={{
-            document: item.document_type_slug,
-            ...(item.role ? { role: item.role } : {}),
-          }}
-          what={name}
-        />
-      )}
+      <FileAsk item={item} asking={askingOf(item, asking)} what={name} />
       {openable && (
         <DownloadButton
           download={download}
@@ -221,6 +212,25 @@ type Results = {
   muted?: boolean;
   asking?: AskFor | null | undefined;
 };
+
+/** Asks are made about what stands, never about an item a newer one replaced. */
+const askingOf = (item: EvidenceItem, asking: AskFor | null | undefined) =>
+  item.superseded_by_evidence_id === null ? asking : undefined;
+
+/** "Ask for this" beside a file, about its document type and role, where a Return may ask. */
+function FileAsk({
+  item,
+  asking,
+  what,
+}: {
+  item: EvidenceItem;
+  asking: AskFor | null | undefined;
+  what: string;
+}) {
+  if (!asking || !item.document_type_slug) return null;
+  const about = { document: item.document_type_slug, ...(item.role ? { role: item.role } : {}) };
+  return <AskForThis asking={asking} about={about} what={what} />;
+}
 
 /**
  * "Ask for this": adds what it is about to the Return's asks, or takes it off, pressed again. Its

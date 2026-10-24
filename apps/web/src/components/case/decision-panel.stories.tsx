@@ -13,6 +13,7 @@ import {
   held,
   heldCheck,
   mockApi,
+  narrowDecision,
   never,
   offline,
   PROJECT_ID,
@@ -38,17 +39,10 @@ const meta = {
   parameters: { queries: caseQueries() },
   args: { detail, requirement: requirementOf(detail, "budget"), onDecided: fn() },
   beforeEach: () => mockApi([previews]),
-  decorators: [
-    (Story) => (
-      <div className="max-w-md p-4">
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [narrowDecision],
 } satisfies Meta<typeof DecisionPanel>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
 type Context = Parameters<NonNullable<Story["play"]>>[0];
 const decideAnswers = (answer: () => Response | Promise<Response>) => () =>
   mockApi([previews, [/POST .*\/decide$/, answer]]);
@@ -63,6 +57,20 @@ const layer = (name: string) => screen.findByRole("dialog", { name });
 const openLayer = async ({ canvas, userEvent }: Context, button: string, title = button) => {
   await userEvent.click(canvas.getByRole("button", { name: button }));
   return layer(title);
+};
+/** Sends `outcome` from its open layer once its confirmation shows there. */
+const sendFrom = async (box: HTMLElement, outcome: string, { userEvent }: Context) => {
+  await within(box).findByText(`Sentinel confirm ${outcome}.`);
+  await userEvent.click(within(box).getByRole("button", { name: outcome }));
+};
+/** Opens Reject's layer, writes `words` over what it held, and sends it. */
+const rejectWith = async (context: Context, words: string) => {
+  const box = await openLayer(context, "Reject");
+  const reason = within(box).getByRole("textbox", { name: "Reason" });
+  await context.userEvent.clear(reason);
+  await context.userEvent.type(reason, words);
+  await sendFrom(box, "Reject", context);
+  return { box, reason };
 };
 /** Waits for every layer to close, as a decision sent or Escape closes it. */
 const closed = () =>
@@ -396,11 +404,7 @@ export const MissingReason: Story = {
   },
   play: async (context) => {
     const { userEvent } = context;
-    const box = await openLayer(context, "Reject");
-    const reason = within(box).getByRole("textbox", { name: "Reason" });
-    await userEvent.type(reason, "   ");
-    await within(box).findByText("Sentinel confirm Reject.");
-    await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
+    const { reason } = await rejectWith(context, "   ");
     await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
     await expect(reason).toHaveAccessibleDescription(/Sentinel Reject needs a reason\./);
     await expect(reason).toHaveValue("   ");
@@ -476,8 +480,7 @@ export const WithCondition: Story = {
     const box = await openLayer(context, "Approve with conditions");
     const field = within(box).getByRole("textbox", { name: "Condition" });
     await expect(field).toHaveAccessibleDescription("Sentinel name what the vendor must send.");
-    await within(box).findByText("Sentinel confirm Approve with conditions.");
-    await userEvent.click(within(box).getByRole("button", { name: "Approve with conditions" }));
+    await sendFrom(box, "Approve with conditions", context);
     await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"));
     await expect(screen.getAllByText(/Sentinel a condition is needed\./)).toHaveLength(1);
     const before = asked.length;
@@ -630,8 +633,7 @@ export const DraftConflict: Story = {
     const box = await openLayer(context, "Approve");
     const reason = within(box).getByRole("textbox", { name: "Reason" });
     await expect(reason).toHaveValue("Sentinel drafted reason.");
-    await within(box).findByText("Sentinel confirm Approve.");
-    await userEvent.click(within(box).getByRole("button", { name: "Approve" }));
+    await sendFrom(box, "Approve", context);
     await within(box).findByText("Sentinel the case changed since the draft was made.");
     await expect(draftCalls).toEqual(["send"]);
     await userEvent.click(within(box).getByRole("button", { name: "Review again" }));
@@ -667,13 +669,7 @@ export const OwnDecisionConflictBesideADraft: Story = {
       ],
     ]),
   play: async (context) => {
-    const { userEvent } = context;
-    const box = await openLayer(context, "Reject");
-    const reason = within(box).getByRole("textbox", { name: "Reason" });
-    await userEvent.clear(reason);
-    await userEvent.type(reason, "Over budget.");
-    await within(box).findByText("Sentinel confirm Reject.");
-    await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
+    const { box } = await rejectWith(context, "Over budget.");
     await within(box).findByText("Sentinel the case changed since you last saw it.");
     await expect(within(box).queryByRole("button", { name: "Review again" })).toBeNull();
   },
@@ -684,12 +680,7 @@ export const SessionEnded: Story = {
   name: "Session ended",
   beforeEach: decideAnswers(() => json(401, failure("not_signed_in", "Sign in to continue."))),
   play: async (context) => {
-    const { userEvent } = context;
-    const box = await openLayer(context, "Reject");
-    const reason = within(box).getByRole("textbox", { name: "Reason" });
-    await userEvent.type(reason, "Looks wrong.");
-    await within(box).findByText("Sentinel confirm Reject.");
-    await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
+    const { box, reason } = await rejectWith(context, "Looks wrong.");
     const alert = await within(box).findByRole("alert");
     await expect(alert).toHaveTextContent("Your session ended. Sign in again, then try again.");
     await expect(within(box).getByRole("link", { name: "Sign in again" })).toHaveAttribute(

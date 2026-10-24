@@ -11,7 +11,7 @@ import { TextareaField, TextField } from "@/components/fields";
 import type { DraftDetail } from "@/lib/act-drafts";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
-import { casePreviewOptions, type Preview } from "@/lib/case";
+import { casePreviewOptions } from "@/lib/case";
 import type { Body } from "@/lib/command";
 import { consequenceOf, sameConsequence } from "@/lib/decide-body";
 import {
@@ -676,5 +676,3 @@ function PrimaryLine({
 /** The satisfying Outcome leads in the brand colour; a negative one is destructive, in outline. */
 const variantOf = (o: Outcome, leads: boolean) =>
   leads ? "brand" : negative.has(o.effect) ? "destructive" : "outline";
-
-export type { Preview };

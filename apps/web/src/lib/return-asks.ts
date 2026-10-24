@@ -13,7 +13,7 @@ import { usePendingIndicator } from "./pending";
 // Return asks): the candidates, each ticked only by the reviewer, never by a suggestion.
 
 type Answer = Output<"suggest-return-asks">;
-export type Candidate = Answer["candidates"][number];
+type Candidate = Answer["candidates"][number];
 type Ask = NonNullable<Body<"decide">["asks"]>[number];
 type About = Candidate["about"];
 
@@ -71,7 +71,7 @@ export function useTickedAsks(caseId: string, requirementId: string) {
  * its layer opens with every row in place and a finding or a file can say "Ask for this". Read again
  * as the case moves. Never retried, as every `suggest-return-asks` is a write of its own.
  */
-export function useReturnCandidates({
+function useReturnCandidates({
   projectId,
   caseId,
   requirementId,
