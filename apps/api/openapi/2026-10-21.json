@@ -3570,6 +3570,10 @@
           "name": {
             "type": "string"
           },
+          "needs_update": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "platform": {
             "enum": [
               "teams",
@@ -3589,7 +3593,8 @@
           "tenant_id",
           "name",
           "created_at",
-          "added_by"
+          "added_by",
+          "needs_update"
         ],
         "type": "object"
       },
@@ -23419,15 +23424,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-integrations: chosen webhook events name at least one",
-      "date": "2026-10-24",
-      "allowed_breaking": {
-        "reason": "2026-10-21 is not released; the change module serves 2026-10-11 callers",
-        "changes": [
-          "request-property-min-items-set",
-          "request-property-min-items-set"
-        ]
-      }
+      "reason": "wave 7 p2-integrations: a workspace says it needs updating",
+      "date": "2026-10-24"
     }
   },
   "openapi": "3.1.0",

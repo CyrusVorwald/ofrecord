@@ -15,6 +15,7 @@ const kettle: Workspaces["items"][number] = {
   name: "Kettle Basin",
   created_at: "2026-10-11T15:00:00.000Z",
   added_by: "Avery Admin",
+  needs_update: false,
 };
 let removed: string[] = [];
 const listing = (): Workspaces => ({ slack: true, items: removed.length ? [] : [kettle] });
@@ -127,5 +128,26 @@ export const NotPermitted: Story = {
   parameters: { queries: [[keys.session(), session()]] },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector("section")).toBeNull();
+  },
+};
+
+/** Added before previews: the row asks to update its permissions, a trip to Slack and back (S3). */
+export const NeedsUpdate: Story = {
+  beforeEach: () => {
+    mockApi([
+      [
+        /GET \/api\/v1\/chat-workspaces$/,
+        () => json(200, { slack: true, items: [{ ...kettle, needs_update: true }] }),
+      ],
+    ]);
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/Update permissions to preview case links in Slack\./),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Update permissions" })).toHaveAttribute(
+      "href",
+      "/chat/slack/install",
+    );
   },
 };

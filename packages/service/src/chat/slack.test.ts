@@ -125,6 +125,8 @@ describeDb("approval cards in Slack", () => {
       (row as unknown as { added_by: string }).added_by,
     ]);
     expect((row as unknown as { added_by: string | null }).added_by).toBe("Avery Admin");
+    // Added with the first two scopes alone: an administrator is asked to add it again for previews.
+    expect((row as unknown as { needs_update: boolean }).needs_update).toBe(true);
     const stored = await h.sql("system", (tx) =>
       rows<{ token_sealed: string }>(
         tx,

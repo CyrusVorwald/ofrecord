@@ -111,10 +111,14 @@ interface WorkspaceRow {
   team_id: string | null;
   name: string;
   token_sealed: string | null;
+  scopes: string[];
   created_at: Date;
   created_by_actor_id: string;
 }
-const workspaceColumns = sql`id, platform, tenant_id, team_id, name, token_sealed, created_at, created_by_actor_id`;
+const workspaceColumns = sql`id, platform, tenant_id, team_id, name, token_sealed, scopes, created_at, created_by_actor_id`;
+
+/** The bot scopes a Slack workspace needs for previews of a pasted case link (wave 7, CMP-7). */
+const PREVIEW_SCOPES = ["links:read", "links:write"];
 
 /**
  * The session Organization's live workspace on a platform: any, or the one whose tenant, or whose
@@ -197,6 +201,7 @@ async function asRows(tx: Tx, found: WorkspaceRow[]): Promise<contracts.ChatWork
     name: r.name,
     created_at: r.created_at.toISOString(),
     added_by: names[r.created_by_actor_id] ?? null,
+    needs_update: r.platform === "slack" && !PREVIEW_SCOPES.every((s) => r.scopes.includes(s)),
   }));
 }
 
