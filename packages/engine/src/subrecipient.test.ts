@@ -388,6 +388,10 @@ describe("subaward monitoring", () => {
       expect(read(raised, "rowan").headline).toBe(
         "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
       );
+      // No one decides it, whatever the pools say (S3).
+      expect(
+        read(raised, "rowan").requirements.find((r) => r.id === task.id)?.whoDecides ?? null,
+      ).toBeNull();
       expect(read(raised, "ada").headline).toBe(
         "Waiting on Rowan Reviewer to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
       );

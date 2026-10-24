@@ -7616,6 +7616,10 @@
                     "null"
                   ]
                 },
+                "returned": {
+                  "type": "boolean",
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "slug": {
                   "type": "string"
                 }
@@ -7624,6 +7628,7 @@
                 "slug",
                 "name",
                 "missing",
+                "returned",
                 "replaces"
               ],
               "type": "object"
@@ -17970,6 +17975,7 @@
               "checks-unavailable",
               "claim-shared",
               "close-blocked",
+              "completed-by-operation",
               "condition-blocks-missing",
               "condition-required",
               "condition-unexpected",
@@ -18406,6 +18412,20 @@
             },
             "type": "array"
           },
+          "completedBy": {
+            "additionalProperties": false,
+            "properties": {
+              "setAccessCode": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "setAccessCode"
+            ],
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "deadlineBusinessDays": {
             "maximum": 3660,
             "minimum": 1,
@@ -18827,6 +18847,18 @@
           },
           "claimedBy": {
             "type": "string"
+          },
+          "completedBy": {
+            "properties": {
+              "setAccessCode": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "setAccessCode"
+            ],
+            "type": "object",
+            "x-ofrecord-since": "2026-10-21"
           },
           "dueAt": {
             "type": "string"
@@ -22968,8 +23000,14 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-case: resolve-comment and the comment row's resolution, the comment.resolved and comment.unresolved events, whoDecides and whereItStands, the waiting_on grouping, a Draft's title and act, before 2026-10-21 is released",
-      "date": "2026-10-24"
+      "reason": "wave 7 outside-blockers after p2-case: a Return's asks count as missing evidence (accepts[].returned), and the access code task (completedBy)",
+      "date": "2026-10-24",
+      "allowed_breaking": {
+        "reason": "2026-10-21 is unreleased: the history change's inline Requirement gained the optional completedBy, which oasdiff reads as new oneOf branches of the added and removed changes",
+        "changes": [
+          "response-property-one-of-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -53391,6 +53429,20 @@
                         },
                         "type": "array"
                       },
+                      "completedBy": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "setAccessCode": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "setAccessCode"
+                        ],
+                        "type": "object",
+                        "x-ofrecord-since": "2026-10-21"
+                      },
                       "deadlineBusinessDays": {
                         "maximum": 3660,
                         "minimum": 1,
@@ -56979,6 +57031,7 @@
         "x-ofrecord-confirmation": "{outcome} {difference} {overrides}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "completed-by-operation",
           "not-a-person",
           "not-permitted",
           "not-eligible",
@@ -70378,6 +70431,20 @@
                               },
                               "type": "array"
                             },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
+                            },
                             "deadlineBusinessDays": {
                               "maximum": 3660,
                               "minimum": 1,
@@ -71285,6 +71352,20 @@
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
                             },
                             "deadlineBusinessDays": {
                               "maximum": 3660,
@@ -74924,6 +75005,20 @@
                               },
                               "type": "array"
                             },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
+                            },
                             "deadlineBusinessDays": {
                               "maximum": 3660,
                               "minimum": 1,
@@ -76132,6 +76227,20 @@
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
                             },
                             "deadlineBusinessDays": {
                               "maximum": 3660,

@@ -431,6 +431,8 @@ export function whoDecides(
   /** The person the reader may decide for, when they may act only under a delegation (2). */
   onBehalfOf?: string,
 ): string | null {
+  // A task only an operation completes is decided by no one (wave 7, outside-blockers S3).
+  if (a.spec.completedBy) return null;
   const { needed, pending } = remaining(a);
   if (pending === 0) return null;
   const first = (ids: string[]) =>
