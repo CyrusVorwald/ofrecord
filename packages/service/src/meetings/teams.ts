@@ -326,12 +326,7 @@ const subscribeMeeting = defineJobKind({
               ${refOf(m.platform_meeting).meetingId}, ${made.expiresAt}, ${sha256Hex(secret)}, ${ctx.actor.id})`,
       );
       const at = renewalDue(made.expiresAt, ctx.now);
-      await renewSubscription.enqueue(
-        ctx.tx,
-        scopeOf(ctx),
-        { subscription: id, at: at.toISOString() },
-        { runAt: at },
-      );
+      await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: id }, { runAt: at });
     });
   },
 });
@@ -354,11 +349,16 @@ const subscriptionRow = (ctx: Ctx, where: ReturnType<typeof sql>) =>
           FROM platform_subscriptions s JOIN meetings m ON m.id = s.meeting_id WHERE ${where}`,
   );
 
-/** Renews a subscription while its meeting waits for a transcript; ends it once it does not. */
+/**
+ * Renews a subscription while its meeting waits for a transcript; ends it once it does not. One
+ * renewal waits per subscription (runtime audit R1-11): a notice that it will lapse merges into the
+ * scheduled one and brings it forward, and a renewal running queues its successor behind it.
+ */
 const renewSubscription = defineJobKind({
   name: "teams-subscription-renew",
-  payload: z.object({ subscription: z.string(), at: z.string() }),
-  key: (p) => `teams-subscription-renew:${p.subscription}:${p.at}`,
+  payload: z.object({ subscription: z.string() }),
+  key: (p) => `teams-subscription-renew:${p.subscription}`,
+  keyMode: "waiting",
   maxAttempts: 4,
   leaseSeconds: 60,
   async perform(job, worker) {
@@ -397,12 +397,7 @@ const renewSubscription = defineJobKind({
              WHERE id = ${s.id}`,
       );
       const at = renewalDue(renewed.expiresAt, ctx.now);
-      await renewSubscription.enqueue(
-        ctx.tx,
-        scopeOf(ctx),
-        { subscription: s.id, at: at.toISOString() },
-        { runAt: at },
-      );
+      await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id }, { runAt: at });
     });
   },
 });
@@ -443,7 +438,7 @@ async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<void> {
   const now = ctx.now.toISOString();
   switch (item.kind) {
     case "renew_soon":
-      await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id, at: now });
+      await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id });
       return;
     case "ended":
       await subscribeMeeting.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id });
