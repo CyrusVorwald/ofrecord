@@ -37,10 +37,13 @@ describe.skipIf(!databaseUrl())("a Party's name, required by migration", () => {
           "SELECT id, is_required FROM attributes ORDER BY id",
         )
       ).rows;
-    const before = await required();
-    expect(before.find((a) => a.id === fx.A.partyNameAttributeId)?.is_required).toBe(false);
+    // As the migration runs: the owner, past row security, in a transaction rolled back after.
     await client.query("BEGIN");
     try {
+      for (const table of ["attributes", "objects"])
+        await client.query(`ALTER TABLE "${table}" NO FORCE ROW LEVEL SECURITY`);
+      const before = await required();
+      expect(before.find((a) => a.id === fx.A.partyNameAttributeId)?.is_required).toBe(false);
       await client.query(statement());
       const after = await required();
       const parties = new Set([fx.A.partyNameAttributeId, fx.B.partyNameAttributeId]);
