@@ -50,31 +50,42 @@ function compressor(encoding: Encoding, length: number | undefined) {
  * leaves out `text/event-stream`), `Vary: Accept-Encoding` on every answer it could compress, and a
  * strong ETag weakened. zstd waits until Node marks it stable.
  */
-export const compress = (): MiddlewareHandler => async (c, next) => {
-  await next();
-  const res = c.res;
+/** Whether a response may be compressed at all, by Hono's compress's rules. */
+function compressible(res: Response, method: string): boolean {
   const length = res.headers.get("Content-Length");
   const type = res.headers.get("Content-Type");
-  if (
+  return !(
     res.status === 206 ||
     res.headers.has("Content-Encoding") ||
     res.headers.has("Transfer-Encoding") ||
-    c.req.method === "HEAD" ||
+    method === "HEAD" ||
     (length !== null && Number(length) < THRESHOLD) ||
     !type ||
     !COMPRESSIBLE_CONTENT_TYPE_REGEX.test(type) ||
     NO_TRANSFORM.test(res.headers.get("Cache-Control") ?? "")
-  )
-    return;
-  const vary = res.headers.get("Vary");
-  if (vary !== "*" && !(vary && VARIES_ON_ENCODING.test(vary)))
-    res.headers.set("Vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
+  );
+}
+
+/** Says the answer varies by the encoding asked for, once, unless it already varies by everything. */
+function varyOnEncoding(headers: Headers) {
+  const vary = headers.get("Vary");
+  if (vary === "*" || (vary && VARIES_ON_ENCODING.test(vary))) return;
+  headers.set("Vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
+}
+
+export const compress = (): MiddlewareHandler => async (c, next) => {
+  await next();
+  const res = c.res;
+  if (!compressible(res, c.req.method)) return;
+  varyOnEncoding(res.headers);
   const encoding = chosenEncoding(c.req.header("Accept-Encoding"));
   if (!encoding || !res.body) return;
+  const length = res.headers.get("Content-Length");
   const zip = Duplex.toWeb(compressor(encoding, length ? Number(length) : undefined));
   c.res = new Response(res.body.pipeThrough(zip as TransformStream<Uint8Array, Uint8Array>), res);
   c.res.headers.delete("Content-Length");
   c.res.headers.set("Content-Encoding", encoding);
+  // The bytes differ from the uncompressed ones, so a strong validator becomes a weak one.
   const etag = c.res.headers.get("ETag");
-  if (etag && !etag.startsWith("W/")) c.res.headers.set("ETag", `W/${etag}`);
+  if (etag?.startsWith('"')) c.res.headers.set("ETag", `W/${etag}`);
 };
