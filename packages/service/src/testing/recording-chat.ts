@@ -7,6 +7,7 @@ import type {
   ChatOAuth,
   ChatPlatform,
   ChatPort,
+  ChatUnfurl,
   PortError,
 } from "@ofrecord/ports";
 
@@ -31,6 +32,8 @@ export type RecordingChat = ChatPort & {
   tried: { userId: string; conversation?: ChatConversation; access?: ChatAccess }[];
   /** Refusals queued for the next rewrites, in order. */
   updateRefusals: PortError[];
+  /** Each link preview delivered, in order: where it went, what it said, and with what access. */
+  unfurled: { at: Record<string, string>; answer: ChatUnfurl; access?: ChatAccess }[];
 };
 
 export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAuth): RecordingChat {
@@ -41,6 +44,7 @@ export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAut
   /** Where each post was asked to go: the person, and the conversation when one was known. */
   const tried: { userId: string; conversation?: ChatConversation; access?: ChatAccess }[] = [];
   let n = 0;
+  const unfurled: RecordingChat["unfurled"] = [];
   return {
     platform,
     inbound: true,
@@ -49,6 +53,14 @@ export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAut
     refusals,
     tried,
     updateRefusals,
+    unfurled,
+    unfurl: (link, answer, access) => ({
+      status: 200,
+      body: "",
+      reply: async () => {
+        unfurled.push({ at: link.at, answer, ...(access ? { access } : {}) });
+      },
+    }),
     async receive({ body }) {
       return JSON.parse(body) as ChatInbound;
     },

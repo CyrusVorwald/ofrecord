@@ -63,7 +63,8 @@ const openAction = (label: string, url: string) => new OpenUrlAction(url, { titl
 
 function actionOf(action: ChatAction, fallbackUrl: string | undefined) {
   if (action.kind === "open") return openAction(action.label, action.url);
-  const execute = new ExecuteAction({ title: action.label, verb: "decide", data: action.data });
+  const verb = action.kind === "choose" ? "choose" : "decide";
+  const execute = new ExecuteAction({ title: action.label, verb, data: action.data });
   return fallbackUrl ? execute.withFallback(openAction("Open in OfRecord", fallbackUrl)) : execute;
 }
 
@@ -132,7 +133,7 @@ const THUMBNAIL_TYPE = "application/vnd.microsoft.card.thumbnail";
  * A messaging extension's answer to a pasted link (wave 7, CMP-7;
  * https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/link-unfurling):
  * each preview as the Adaptive Card the pasted message carries, with a thumbnail's title and
- * summary for the list; or, for an account not connected, Teams' own sign-in prompt (`auth`) whose
+ * summary for the list, never cached by Teams; or, for an account not connected, Teams' own sign-in prompt (`auth`) whose
  * one action opens OfRecord's Connect link.
  */
 export function composeAnswer(answer: ChatUnfurl) {
@@ -146,6 +147,9 @@ export function composeAnswer(answer: ChatUnfurl) {
   return {
     type: "result",
     attachmentLayout: "list",
+    // Teams keeps a link's result for 30 minutes unless told not to: each person's answer is
+    // their own, and where the case stands moves on (review S1).
+    suggestedActions: { actions: [{ type: "setCachePolicy", value: '{"type":"no-cache"}' }] },
     attachments: answer.previews.map(({ card }) => ({
       contentType: CARD_TYPE,
       content: adaptiveCard(card),

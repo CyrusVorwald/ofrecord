@@ -104,28 +104,91 @@ describe.skipIf(!hasDatabase())("previews of a pasted case link, against the rec
     await h?.close();
   });
 
-  it("previews a case for a connected Member who reads it: its Process and number, its stage, and whom it waits on, said to no one", async () => {
+  const posted = { conversationId: "C0GENERAL1", messageId: "1791780000.000200" };
+  const previewsOf = (answer: unknown) =>
+    (answer as { previews?: { url: string; card: ChatCard }[] } | undefined)?.previews ?? [];
+  const offerOf = (answer: unknown) => (answer as { offer?: ChatCard } | undefined)?.offer;
+
+  it("previews only the case's process and number by default, said to anyone in the channel (review B1)", async () => {
+    // A reader posts the link where a non-reader may be: the channel sees the minimal preview.
+    const said = await h.service.chat.unfurl("slack", {
+      ...link(slackUser("U0APPROVER"), pageOf(atApproval.id)),
+      posted,
+    });
+    expect(said?.access).toEqual({ token: BOT_TOKEN });
+    const [preview] = previewsOf(said?.answer);
+    expect(preview?.card).toEqual({
+      summary: `Purchase request, Case ${atApproval.number}.`,
+      eyebrow: "Purchase request",
+      title: `Case ${atApproval.number}`,
+      blocks: [],
+      actions: [{ kind: "open", label: "Open in OfRecord", url: pageOf(atApproval.id) }],
+    });
+    // No stage, no one waited on, no title: what a channel member who cannot read the case sees.
+    expect(textOf(preview?.card)).not.toMatch(/Waiting on|Decision|Pinecrest/);
+    // Its poster alone is asked whether to show more, with Show and Not now.
+    const offer = offerOf(said?.answer);
+    expect(offer?.summary).toBe(
+      `Show where Case ${atApproval.number} stands to everyone here? Only its process and number show now.`,
+    );
+    expect(offer?.actions.map((a) => a.label)).toEqual(["Show", "Not now"]);
+  });
+
+  it("asks nothing where the platform cannot say the conversation is the workspace's own", async () => {
     const said = await h.service.chat.unfurl(
       "slack",
       link(slackUser("U0APPROVER"), pageOf(atApproval.id)),
     );
-    expect(said?.access).toEqual({ token: BOT_TOKEN });
-    if (!said || !("previews" in said.answer)) throw new Error("no preview");
-    const [preview] = said.answer.previews;
-    expect(preview?.url).toBe(pageOf(atApproval.id));
-    expect(preview?.card).toMatchObject({
-      eyebrow: "Purchase request",
-      title: `Case ${atApproval.number}`,
-      actions: [{ kind: "open", label: "Open in OfRecord", url: pageOf(atApproval.id) }],
+    expect(previewsOf(said?.answer)).toHaveLength(1);
+    expect(offerOf(said?.answer)).toBeUndefined();
+  });
+
+  it("shows where the case stands, dated, to the message it was posted in once its poster presses Show", async () => {
+    const said = await h.service.chat.unfurl("slack", {
+      ...link(slackUser("U0APPROVER"), pageOf(atApproval.id)),
+      posted,
     });
-    expect(preview?.card.summary).toMatch(
+    const offer = offerOf(said?.answer) as ChatCard;
+    const press = (label: string, by = "U0APPROVER", channel = posted.conversationId) => {
+      const button = offer.actions.find((a) => a.label === label);
+      if (button?.kind !== "choose") throw new Error(`no ${label}`);
+      return h.service.chat.receive("slack", {
+        kind: "action",
+        interactionId: `${label}-${by}-${channel}`,
+        verb: "choose",
+        data: button.data,
+        user: slackUser(by),
+        conversation: { serviceUrl: "https://slack.example.test/api/", conversationId: channel },
+      });
+    };
+    const before = slack.unfurled.length;
+    expect((await press("Not now"))?.summary).toBe(
+      `Only Case ${atApproval.number} and its process show here.`,
+    );
+    expect(slack.unfurled).toHaveLength(before);
+    expect((await press("Show"))?.summary).toBe(
+      `Where Case ${atApproval.number} stands now shows to everyone here.`,
+    );
+    const shown = slack.unfurled.at(-1);
+    expect(shown?.at).toEqual({ channel: posted.conversationId, ts: posted.messageId });
+    expect(shown?.access).toEqual({ token: BOT_TOKEN });
+    const card = previewsOf(shown?.answer)[0]?.card;
+    expect(card?.summary).toMatch(
       new RegExp(
         `^Purchase request, Case ${atApproval.number}\\. In Decision\\. Waiting on .+ for Approval\\.$`,
       ),
     );
-    // Everyone in the channel reads it: never "you", the title, or a fact.
-    expect(textOf(preview?.card)).not.toMatch(/\byou\b/i);
-    expect(textOf(preview?.card)).not.toContain("Pinecrest");
+    expect(textOf(card)).toMatch(/As of \d+ \w+ \d{4}, \d{2}:\d{2}:\d{2} UTC\./);
+    expect(textOf(card)).not.toMatch(/\byou\b/i);
+    expect(textOf(card)).not.toContain("Pinecrest");
+    // Another account, or another channel than the one asked about, shows nothing more.
+    expect((await press("Show", "U0REQUESTR"))?.summary).toBe(
+      "Only the case's process and number show here.",
+    );
+    expect((await press("Show", "U0APPROVER", "C0ELSEWHERE"))?.summary).toBe(
+      "Only the case's process and number show here.",
+    );
+    expect(slack.unfurled.at(-1)).toBe(shown);
   });
 
   it("previews nothing of a case the Member who pasted it cannot read", async () => {
@@ -187,9 +250,8 @@ describe.skipIf(!hasDatabase())("previews of a pasted case link, against the rec
       at: {},
     });
     expect(said?.access).toBeUndefined();
-    expect(said && "previews" in said.answer && said.answer.previews[0]?.card.title).toBe(
-      `Case ${atApproval.number}`,
-    );
+    expect(said && "previews" in said.answer && said.answer.previews[0]?.card.blocks).toEqual([]);
+    expect(said && "previews" in said.answer && said.answer.offer).toBeUndefined();
     const stranger = await h.service.chat.unfurl("teams", {
       ...link({ tenantId: "kettle-tenant", userId: "someone-else" }, pageOf(atApproval.id)),
       at: {},

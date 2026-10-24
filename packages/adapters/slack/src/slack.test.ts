@@ -278,6 +278,8 @@ describe("Slack's link previews (wave 7, CMP-7)", () => {
       user: { tenantId: "T0FAKE0001", userId: "U0FAKEAPPR" },
       at: { unfurl_id: "C07QK2C1P0R.1791780000.000200.abcdef", source: "conversations_history" },
       later: true,
+      // A posted message in a channel Slack says is not shared: its poster may be asked (B1).
+      posted: { conversationId: "C07QK2C1P0R", messageId: "1791780000.000200" },
     });
     // Without a composer's id, the message by its channel and timestamp.
     const posted = await read(
@@ -288,6 +290,37 @@ describe("Slack's link previews (wave 7, CMP-7)", () => {
       }),
     );
     expect(posted).toMatchObject({ at: { channel: "C07QK2C1P0R", ts: "1791780000.000200" } });
+  });
+
+  it("asks no one where Slack cannot say the channel is the workspace's own: the composer, or no shared flag (S2)", async () => {
+    const composer = await read(
+      linkShared((e) => {
+        const inner = e.event as Record<string, unknown>;
+        inner.channel = "COMPOSER";
+        inner.source = "composer";
+        inner.message_ts =
+          "U0FAKEAPPR-909b5454-75f8-4ac4-b325-1b40e230bbd8-gryl3kb80b3wm49ihzoo35fyqoq08n2y";
+      }),
+    );
+    expect(composer).toMatchObject({ kind: "link" });
+    expect(composer).not.toHaveProperty("posted");
+    const unsaid = await read(linkShared((e) => delete e.is_ext_shared_channel));
+    expect(unsaid).not.toHaveProperty("posted");
+  });
+
+  it("keys a workspace's install by the installation's workspace, not the event's (N1)", async () => {
+    const elsewhere = await read(linkShared((e) => (e.team_id = "T0ELSEWHERE")));
+    expect(elsewhere).toMatchObject({ user: { tenantId: "T0FAKE0001" } });
+  });
+
+  it("ignores Slack's retry of an event it was answered for (N3)", async () => {
+    const body = JSON.stringify(linkShared());
+    const signed = await sign(body);
+    const again = await port().receive({
+      ...signed,
+      headers: { ...signed.headers, "x-slack-retry-num": "1" },
+    });
+    expect(again).toEqual({ kind: "ignored" });
   });
 
   it("keys an org-wide install by its Enterprise organization, as a press is keyed", async () => {
@@ -348,6 +381,28 @@ describe("Slack's link previews (wave 7, CMP-7)", () => {
       user_auth_url: "https://ofrecord.test/chat/connect/t",
       user_auth_message: "Connect your account.",
     });
+    // The question to the poster goes to them alone, in the channel, where Slack said it was posted.
+    const posted = await read(linkShared());
+    if (posted.kind !== "link") throw new Error(`read as ${posted.kind}`);
+    const question: ChatCard = {
+      summary: "Show where Case 12 stands to everyone here?",
+      title: "Case 12",
+      blocks: [],
+      actions: [
+        { kind: "choose", label: "Show", data: { k: "preview", show: "1" }, primary: true },
+        { kind: "choose", label: "Not now", data: { k: "preview", show: "0" } },
+      ],
+    };
+    await unfurl(
+      posted,
+      { previews: [{ url: SHARED_URL, card: preview }], offer: question },
+      {
+        token,
+      },
+    ).reply?.(() => {});
+    const asked = (await sentCards()).at(-1) as Json;
+    expect(asked).toMatchObject({ channel: "C07QK2C1P0R", user: "U0FAKEAPPR" });
+    expect(JSON.stringify(asked)).toContain('"action_id":"choose:0"');
     // A refusal is said and changes nothing.
     const refused: string[] = [];
     await unfurl(link, { previews: [] }, { token: "xoxb-ended" }).reply?.((m) => refused.push(m));

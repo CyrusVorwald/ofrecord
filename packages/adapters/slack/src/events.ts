@@ -42,7 +42,26 @@ function tenantOf(event: JsonObject): string | undefined {
   const first = Array.isArray(authorizations) ? authorizations[0] : undefined;
   if (jsonAt(first, "is_enterprise_install") === true)
     return textOf(jsonAt(first, "enterprise_id")) ?? textOf(event.enterprise_id);
-  return textOf(event.team_id) ?? textOf(jsonAt(first, "team_id"));
+  // The installation's workspace, which may differ from the one the event happened in: a channel
+  // shared across an Enterprise organization's workspaces (review N1).
+  return textOf(jsonAt(first, "team_id")) ?? textOf(event.team_id);
+}
+
+/**
+ * Where a link was posted, when Slack says it is a posted message (not the composer, whose channel
+ * and timestamp are placeholders) in a channel not shared with another organization: the only
+ * place OfRecord may ask its poster whether to show more (review B1, S2). Unknown otherwise.
+ */
+function postedOf(event: JsonObject, inner: JsonObject) {
+  const channel = textOf(inner.channel);
+  const ts = textOf(inner.message_ts);
+  const known =
+    event.is_ext_shared_channel === false &&
+    inner.source === "conversations_history" &&
+    channel !== undefined &&
+    /^[CGD][A-Z0-9]{4,}$/.test(channel) &&
+    ts !== undefined;
+  return known ? { conversationId: channel, messageId: ts } : undefined;
 }
 
 /** The addresses a `link_shared` names, each once, in order. */
@@ -66,8 +85,8 @@ function placeOf(inner: JsonObject): Record<string, string> | undefined {
 
 /**
  * What a verified event asks. A link shared in a channel another organization also holds (Slack
- * Connect, `is_ext_shared_channel`) is ignored: its people are outside, and a preview would show
- * them what the Case waits on.
+ * Connect, `is_ext_shared_channel`) is ignored: its people are outside. Where that is not known
+ * for certain, the link is read without `posted`, so it gets the minimal preview alone.
  */
 export function eventInboundOf(event: JsonObject): ChatInbound {
   if (event.type === "url_verification") {
@@ -87,5 +106,13 @@ export function eventInboundOf(event: JsonObject): ChatInbound {
   if (!at) throw malformed("the message it is in");
   const urls = urlsOf(inner.links);
   if (!urls.length) return { kind: "ignored" };
-  return { kind: "link", urls, user: { tenantId, userId }, at, later: true };
+  const posted = postedOf(event, inner);
+  return {
+    kind: "link",
+    urls,
+    user: { tenantId, userId },
+    at,
+    later: true,
+    ...(posted ? { posted } : {}),
+  };
 }

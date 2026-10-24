@@ -148,14 +148,27 @@ async function answerLink(
   if (!unfurl) return c.body(null, 200);
   const drawn = () => service.chat.unfurl(port.platform, link);
   if (link.later) {
+    // A few previews are drawn at once; past them a link goes unpreviewed, which changes nothing (N3).
+    if (unfurling >= UNFURLS_AT_ONCE) {
+      logLine(c, "chat.unfurl_skipped", "too many previews at once");
+      return c.body(null, 200);
+    }
+    unfurling += 1;
     void drawn()
       .then((said) => said && unfurl(link, said.answer, said.access).reply?.(logTo(c)))
-      .catch((error: unknown) => logLine(c, "chat.unfurl_failed", String(error)));
+      .catch((error: unknown) => logLine(c, "chat.unfurl_failed", String(error)))
+      .finally(() => {
+        unfurling -= 1;
+      });
     return c.body(null, 200);
   }
   const said = await drawn();
   return said ? sendAnswer(c, unfurl(link, said.answer, said.access)) : c.body(null, 200);
 }
+
+/** How many previews Slack takes out of band are drawn at once, and how many are now. */
+const UNFURLS_AT_ONCE = 8;
+let unfurling = 0;
 
 const logTo = (c: Context) => (reason: string) => logLine(c, "chat.unfurl_failed", reason);
 

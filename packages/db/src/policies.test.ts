@@ -114,7 +114,7 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
       for (const command of recordsAccess[table]?.commands ?? []) {
         const name = `render_probe_records_${command}`;
         await client.query(
-          renderPolicy(table, name, command, recordsPolicy(command), RECORDS_ROLE).replace(
+          renderPolicy(table, name, command, recordsPolicy(command, table), RECORDS_ROLE).replace(
             /;$/,
             "",
           ),

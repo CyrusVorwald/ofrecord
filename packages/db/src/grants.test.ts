@@ -22,7 +22,8 @@ async function anyColumn(client: Client, role: string, table: string, priv: stri
 
 /**
  * The owner's functions `ofrecord_app` may call, each reviewed (wave 6, slice F; ADR 0018,
- * section 8): every one judges legal holds through the one hold check and checks its caller itself.
+ * section 8): the records functions judge legal holds through the one hold check and check their
+ * caller themselves; the two chat lookups answer ids alone (wave 7, CMP-7).
  */
 const reviewedDefiners: Record<string, string> = {
   material_held:
@@ -39,6 +40,10 @@ const reviewedDefiners: Record<string, string> = {
     "What the Audit package prints of a Case's holds and removed transcripts, for whoever row security shows the Case.",
   version_draft_authors:
     "Who else keeps an unsaved draft of a definition and when they last changed it, never its words, asked once row security shows the caller the definition.",
+  chat_workspace_organization:
+    "The Organization that added a chat tenant's live workspace, its id alone, for a link a verified platform request says was pasted there.",
+  chat_account_members:
+    "The Organization and Actor ids of one chat account's live identities, nothing else, for a link a verified platform request says it pasted.",
 };
 
 /** What `ofrecord_records` owns: the one hold check and every function a deletion path goes through. */

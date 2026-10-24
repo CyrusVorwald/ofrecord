@@ -224,6 +224,9 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
     expect(await answered.json()).toEqual({ challenge: "c0ffee" });
     const refused = await event(check, signed(check, "another-secret"));
     expect(refused.status).toBe(401);
+    // A replay past Slack's five minutes is refused as a forgery is (review N7).
+    const old = Math.floor(Date.now() / 1000) - 6 * 60;
+    expect((await event(check, signed(check, secret, old))).status).toBe(401);
     // A link from a workspace no organization added: answered at once, and nothing is sent after.
     const shared = JSON.stringify({
       type: "event_callback",

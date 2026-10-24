@@ -16,6 +16,7 @@ import { identityById, noteHeard, sealConnect } from "./identities.ts";
 import { chatDecide } from "./jobs.ts";
 import { queueCardSync } from "./queue.ts";
 import { renderCurrent } from "./render.ts";
+import { choosePreview } from "./unfurl.ts";
 import { type CardRow, type ChatDeps, cardById } from "./view.ts";
 
 /**
@@ -52,6 +53,8 @@ export async function receiveThenDraw(
     await welcome(deps, platform, inbound);
     return async () => undefined;
   }
+  // An answer to a question OfRecord asked decides nothing (a pasted link's Show, review B1).
+  if (inbound.verb === "choose") return async () => choosePreview(deps, platform, inbound);
   const found = await pressed(deps, platform, inbound);
   return () => drawPressed(deps, platform, inbound, found);
 }
