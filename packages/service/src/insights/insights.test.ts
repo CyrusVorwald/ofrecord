@@ -356,6 +356,27 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(nested.items.map((d) => d.decided_at)).toEqual(
       [...nested.items.map((d) => d.decided_at)].sort().reverse(),
     );
+    // Each Decision's documents named and opened first, against a count read straight from the rows.
+    const every = await h.run<Decisions>("list-decisions", "admin", { project_id: projectId });
+    const counted = await h.sql("admin", (tx) =>
+      rows<{ id: string; named: number; opened: number }>(
+        tx,
+        sql`SELECT d.id,
+                   (SELECT count(*)::int FROM evidence e WHERE e.id = ANY(d.evidence_ids) AND e.document_version_id IS NOT NULL) AS named,
+                   (SELECT count(DISTINCT e.id)::int FROM evidence e JOIN case_opens o ON o.case_id = e.case_id AND o.document_version_id = e.document_version_id
+                     WHERE e.id = ANY(d.evidence_ids) AND o.actor_id = d.actor_id AND o.opened_at < d.occurred_at) AS opened
+              FROM decisions d WHERE d.project_id = ${projectId}`,
+      ),
+    );
+    const byId = new Map(counted.map((c) => [c.id, c]));
+    expect(every.items.length).toBe(counted.length);
+    for (const d of every.items)
+      expect([d.evidence_named, d.evidence_opened]).toEqual([
+        byId.get(d.id)?.named,
+        byId.get(d.id)?.opened,
+      ]);
+    expect(counted.some((c) => c.named > 0 && c.opened > 0)).toBe(true);
+    expect(counted.some((c) => c.named > 0 && c.opened === 0)).toBe(true);
   });
 
   it("keeps a reader's own reading and a View's default for everyone", async () => {
