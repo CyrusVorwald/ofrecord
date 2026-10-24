@@ -309,15 +309,17 @@ Show the inferred value on the result with one-press correction: a chip with a m
 - The primary button names the act ("Invite 3 people", "Update 2 values").
 - ⌘ or Ctrl with Enter presses it.
 - It is disabled only while it is sending, while offline (saying why), or while nothing has changed. It is never disabled because the form is not yet valid.
+- Pressed, it shows "Sending" at once when the form is valid. When the browser's check by the contract refuses the form, nothing is sent for commit: the problems show at once instead, and the server's dry run adds what only it knows in the same round (IN-5; owner, 24 October).
 - *Evidence:*
   - ⌘Enter submits create;
   - "Send invites";
-  - checks before submit never block the send.
+  - Linear and Attio check a form by its schema in the browser and block the send while it fails.
 - *Check:* review and story. *Enforced by:* story.
 
 **IN-5. Forms are validated as the forms rule says** (client-architecture.md, Forms).
 - TanStack Form holds every form with more than one field.
-- The server's zod contract is the one full validator, and it returns every problem in one reply. No zod ships to the browser.
+- The server's zod contract is the one full validator, and it returns every problem in one reply.
+- The browser checks the request by the same contract schema before sending it, and refuses it at once when the contract does (owner, 24 October, superseding "checks before submit never block the send"). In the same moment a dry run asks the server for what only it can find, and those problems merge in, so every problem still shows in one round. zod reaches the browser only in a chunk loaded once the page is idle, never in a first load, and no contract text ships (client-architecture.md, Checking a form).
 - Check on submit first. After a failed submit, re-check or clear a field as it changes.
 - Never check on blur, and never while typing before the first submit.
 - Problems show at their fields. Problems that belong to no field show in one alert at the top.
@@ -325,7 +327,7 @@ Show the inferred value on the result with one-press correction: a chip with a m
 - *Evidence:*
   - Attio's forms set a field's problem from the server and focus it;
   - Linear's settings name field saves on blur. It refuses an empty name with a *toast*, "Workspace name can't be empty", and puts the old name back. OfRecord deliberately differs: the problem shows at the field (FB-3). This is a single field, which IN-5's form rules do not govern.
-- *Check:* story (submit an empty form: every problem shows in one round; typing clears a field's problem). *Enforced by:* story, plus the existing client-build check that fails on zod in the browser.
+- *Check:* story (submit an empty form: every problem shows at once and nothing is sent for commit; the dry run's refusal joins it; typing clears a field's problem: `Settings/Projects` CheckedInTheBrowser and MergedWithTheServer) and e2e (`forms-instant.spec.ts`: an empty New case's problems within 100 ms of the press, no commit request). *Enforced by:* story, e2e, and the client-build check that fails on zod in a first load or contract text anywhere.
 
 ---
 
@@ -941,7 +943,7 @@ Do the checks at 1440×900 and 390×844, and press, hover and focus every contro
 | 17 | Files can be dropped anywhere on the owning surface, pasted, or chosen several at once, and upload at once | IN-1 | |
 | 18 | Typed text survives reload, Escape and a refused send, with no Save | IN-2 | |
 | 19 | This tab's own saves never show a "changed" notice; comparisons ignore bookkeeping fields | IN-3 | |
-| 20 | One Submit. It is never disabled for invalid input. Validation runs on submit first, then on change | IN-4, IN-5 | |
+| 20 | One Submit. It is never disabled for invalid input. Validation runs on submit first, then on change; what the contract refuses shows at once with nothing sent for commit, the server's dry run merging in | IN-4, IN-5 | |
 | 21 | Soft writes paint at once. A toast shows only when the change may not be seen (the item leaves, a key on a row, several rows); ⌘Z undoes either way; the toast's Undo is never the only way back | FB-1 | |
 | 22 | Decisions, outside effects, and settings that change who may act or what is kept show "Sending" on their control and are never painted before the server answers. A decision has no Undo; another command's Undo is its opposite command | FB-2 | |
 | 23 | Errors show at the field or control, in the server's sentence, never in a toast (except the listed cases). Every toast goes through `say` | FB-3 | |
