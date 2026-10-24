@@ -6,6 +6,7 @@ import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { type SQL, sql } from "drizzle-orm";
 import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
+import { caseIn } from "../cases/rows.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -17,7 +18,6 @@ import {
   type MeetingRow,
   meetingOf,
   ownAttendance,
-  requireCase,
   shown,
 } from "./operations.ts";
 import { appendSegments } from "./segments.ts";
@@ -72,7 +72,7 @@ async function meetingRows(ctx: Ctx, where: SQL, order: SQL) {
 const listMeetings = implement(contracts.listMeetings, {
   scope: "project",
   async handler(ctx, input) {
-    await requireCase(ctx, input);
+    await caseIn(ctx.tx, input);
     return meetingRows(
       ctx,
       sql`EXISTS (SELECT 1 FROM meeting_cases mc WHERE mc.meeting_id = m.id AND mc.case_id = ${input.case_id})`,
@@ -178,7 +178,7 @@ const linkMeeting = implement(contracts.linkMeeting, {
           ? "This meeting belongs to another Microsoft tenant than your organization's."
           : "Your organization has not named its Microsoft tenant yet. An administrator sets it in Settings, Meetings.",
       });
-    await requireCase(ctx, input);
+    await caseIn(ctx.tx, input);
     const hash = sha256(link.joinUrl);
     const [already] = await rows<{ id: string }>(
       ctx.tx,

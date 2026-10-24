@@ -10,7 +10,7 @@ import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { signedFile } from "../documents/files.ts";
-import { invalid, notFound } from "../errors.ts";
+import { caseNotFound, invalid, notFound } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -84,7 +84,7 @@ const generateAuditPackageOperation = implement(contracts.generateAuditPackage, 
       ctx.tx,
       sql`SELECT id, number, started_at FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
     );
-    if (!c) throw notFound("That case was not found.");
+    if (!c) throw caseNotFound();
     return requestPackage(ctx, input, [c], null);
   },
 });

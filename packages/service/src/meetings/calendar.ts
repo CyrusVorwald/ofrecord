@@ -10,6 +10,7 @@ import { calendarProviders } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
+import { caseIn } from "../cases/rows.ts";
 import {
   type ConnectionRow,
   endConnection,
@@ -26,7 +27,6 @@ import type { CallerContext } from "../registry/definition.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
-import { requireCase } from "./operations.ts";
 import { meetingDefaults, meetingSettingsOf, settingsInForce } from "./settings.ts";
 
 /**
@@ -179,7 +179,7 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 /** The case's number, its Record's name, and its linked Teams meetings by their join link's hash. */
 async function caseNames(ctx: Ctx, input: { project_id: string; case_id: string }) {
-  const found = await requireCase(ctx, input);
+  const found = await caseIn(ctx.tx, input);
   const linked = await rows<{ id: string; hash: string }>(
     ctx.tx,
     sql`SELECT m.id, m.platform_meeting->>'join_url_sha256' AS hash

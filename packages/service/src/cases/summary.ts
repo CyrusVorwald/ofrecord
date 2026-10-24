@@ -1,7 +1,7 @@
 import { automaticStart, caseStarted, startSentence } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { notFound } from "../errors.ts";
+import { caseNotFound } from "../errors.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { valueTexter } from "../records/values.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -150,7 +150,7 @@ export async function readCaseHeading(
           FROM cases c JOIN processes p ON p.id = c.process_id LEFT JOIN actors a ON a.id = ${starterOf(sql`c`)}
          WHERE c.id = ${caseId}`,
   );
-  if (!c) throw notFound("That case was not found.");
+  if (!c) throw caseNotFound();
   const { record_id, started_at, by, starter, system, zone, ...heading } = c;
   const text = (await recordDisplayNames(tx, [c], null)).text(record_id);
   const names = starter ? { [by]: starter } : {};
@@ -177,7 +177,7 @@ export async function participantHeading(
           FROM cases c JOIN processes p ON p.id = c.process_id JOIN external_participants ep ON ep.actor_id = ${actorId}
          WHERE c.id = ${caseId}`,
   );
-  if (!c) throw notFound("That case was not found.");
+  if (!c) throw caseNotFound();
   const names = await recordDisplayNames(tx, [c], null);
   const own = names.reference(c.record_id) === c.party;
   return {

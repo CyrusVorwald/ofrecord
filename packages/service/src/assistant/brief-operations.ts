@@ -11,7 +11,7 @@ import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type DraftRow, standingsOf, statusOf, supersedeDrafts } from "../drafts/store.ts";
-import { invalid, notFound, notPermitted, refused } from "../errors.ts";
+import { caseNotFound, invalid, notFound, notPermitted, refused } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
 import {
@@ -64,7 +64,7 @@ async function caseOf(tx: Tx, at: BriefAt) {
           JOIN process_versions pv ON pv.id = c.process_version_id
          WHERE c.id = ${at.caseId} AND c.project_id = ${at.projectId}`,
   );
-  if (!found) throw notFound("That case was not found.");
+  if (!found) throw caseNotFound();
   return found;
 }
 

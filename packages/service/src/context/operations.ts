@@ -8,6 +8,7 @@ import {
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { sql } from "drizzle-orm";
+import { caseIn } from "../cases/rows.ts";
 import { notFound, refused } from "../errors.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, ServiceDeps } from "../registry/definition.ts";
@@ -37,14 +38,6 @@ import {
  */
 type Ctx = OperationContext;
 
-export async function caseIn(ctx: Ctx, projectId: string, caseId: string) {
-  const [found] = await rows<{ id: string }>(
-    ctx.tx,
-    sql`SELECT id FROM cases WHERE id = ${caseId} AND project_id = ${projectId}`,
-  );
-  if (!found) throw notFound("That case was not found.");
-}
-
 const appOf = (source: string) => contextSourceWords[source as ContextSource] ?? source;
 
 /** The item one live tie gives on the Case, as the session reads it. */
@@ -68,7 +61,7 @@ async function mailboxOfCase(ctx: Ctx, caseId: string): Promise<string | null> {
 const listCaseContext = implement(contracts.listCaseContext, {
   scope: "project",
   async handler(ctx, input) {
-    await caseIn(ctx, input.project_id, input.case_id);
+    await caseIn(ctx.tx, input);
     const all = await contextOfCases(ctx, [input.case_id]);
     return {
       items: all.filter((r) => !isSuggestion(r)).map(contextItemOf),
@@ -81,7 +74,7 @@ const listCaseContext = implement(contracts.listCaseContext, {
 const getContextItem = implement(contracts.getContextItem, {
   scope: "project",
   async handler(ctx, input) {
-    await caseIn(ctx, input.project_id, input.case_id);
+    await caseIn(ctx.tx, input);
     const row = await itemOn(ctx, input.case_id, input.context_item_id);
     if (row.origin !== "context_item") throw notFound("That was not found on this case.");
     return { ...contextItemOf(row), text: await contextText(ctx, row.id) };
@@ -169,7 +162,7 @@ const linkContext = implement(contracts.linkContext, {
   scope: "project",
   prepare: (deps, caller, input) => resolveLink(deps, caller, input.url),
   async handler(ctx, input, prepared) {
-    await caseIn(ctx, input.project_id, input.case_id);
+    await caseIn(ctx.tx, input);
     const { port, candidate, prepared: access, files } = prepared as Resolved;
     releaseOnRollback(ctx, files);
     await access.kept(ctx);
@@ -223,7 +216,7 @@ async function tieOf(ctx: Ctx, caseId: string, itemId: string) {
 const confirmContext = implement(contracts.confirmContext, {
   scope: "project",
   async handler(ctx, input) {
-    await caseIn(ctx, input.project_id, input.case_id);
+    await caseIn(ctx.tx, input);
     const tie = await tieOf(ctx, input.case_id, input.context_item_id);
     await confirmTie(ctx, tie, {
       projectId: input.project_id,
@@ -237,7 +230,7 @@ const confirmContext = implement(contracts.confirmContext, {
 const unlinkContext = implement(contracts.unlinkContext, {
   scope: "project",
   async handler(ctx, input) {
-    await caseIn(ctx, input.project_id, input.case_id);
+    await caseIn(ctx.tx, input);
     const tie = await tieOf(ctx, input.case_id, input.context_item_id);
     await unlinkTie(ctx, tie, {
       projectId: input.project_id,

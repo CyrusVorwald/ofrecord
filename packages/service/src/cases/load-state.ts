@@ -16,7 +16,7 @@ import {
   type Requirement,
 } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
-import { notFound } from "../errors.ts";
+import { caseNotFound } from "../errors.ts";
 import { labelled } from "../members.ts";
 import {
   type AttributeDef,
@@ -121,11 +121,11 @@ export async function loadCase(
 ): Promise<LoadedCase> {
   const [found] = await caseRowsOf(deps.tx, [input.caseId], input.forUpdate);
   if (!found || (input.projectId && found.project_id !== input.projectId)) {
-    throw notFound("That case was not found.");
+    throw caseNotFound();
   }
   const asOf = input.asOf ?? null;
   // A Case read as of an instant before it started did not exist yet.
-  if (asOf && asOf < found.started_at) throw notFound("That case was not found.");
+  if (asOf && asOf < found.started_at) throw caseNotFound();
   const [loaded] = await assembleCases(deps, [found], {
     asOf,
     names: input.names,
@@ -360,7 +360,7 @@ async function assembleCase(
   const lastEntry = history.at(-1);
   const processVersionId = versionIdOf(row, history, asOf);
   const version = tables.definitions.get(processVersionId);
-  if (!version) throw notFound("That case was not found.");
+  if (!version) throw caseNotFound();
   const { definition } = version;
   const attributes = tables.attributes.get(row.id) ?? [];
   const lastSequence = lastEntry?.sequence ?? 0;
