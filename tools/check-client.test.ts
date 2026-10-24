@@ -46,6 +46,7 @@ describe("check-client's contents", () => {
     );
     assert.equal(status, 1);
     for (const line of [
+      // With no manifest to say which files a route loads first, zod is refused in any.
       "assets/zz.js ships zod.",
       `assets/zz.js ships contract text: "${description}"`,
       "assets/zz.js names https://evil.example.",
@@ -54,6 +55,42 @@ describe("check-client's contents", () => {
       "No built file carries cmdk's licence, which command-score.ts ports.",
     ])
       assert.ok(out.includes(line), `${line}\n${out}`);
+  });
+
+  it("finds the documentation of the schemas package's leaf schemas too", () => {
+    const leaf = /description:\s*"([^"]{20,})"/.exec(
+      readFileSync(join(import.meta.dirname, "../packages/schemas/src/drafts.ts"), "utf8"),
+    )?.[1];
+    assert.ok(leaf, "a schema's description to plant");
+    const { status, out } = check(build({ "assets/zz.js": `${LICENCE}"${leaf}";` }));
+    assert.equal(status, 1);
+    assert.ok(out.includes(`assets/zz.js ships contract text: "${leaf}"`), out);
+  });
+
+  it("refuses zod in a route's first load and allows it in a chunk loaded later", () => {
+    const manifest = {
+      "client.tsx": { file: "assets/entry.js", isEntry: true },
+      "src/routes/_app.tsx?tsr-split=component": { file: "assets/app.js" },
+      "contracts.ts": { file: "assets/contracts.js" },
+      "pdfium.wasm": { file: "assets/pdfium.wasm" },
+      "src/components/case/pdf-viewer.tsx": {
+        file: "assets/pdf.js",
+        src: "src/components/case/pdf-viewer.tsx",
+      },
+    };
+    const files = (app: string) => ({
+      ".vite/manifest.json": JSON.stringify(manifest),
+      "assets/entry.js": LICENCE,
+      "assets/app.js": app,
+      "assets/contracts.js": "ZodError",
+      "assets/pdfium.wasm": "w",
+      "assets/pdf.js": "p",
+    });
+    const lazy = check(build(files("a")));
+    assert.equal(lazy.status, 0, lazy.out);
+    const first = check(build(files("ZodError")));
+    assert.equal(first.status, 1);
+    assert.ok(first.out.includes("assets/app.js ships zod in a route's first load."), first.out);
   });
 
   it("passes a clean build, and says when no manifest let it check the budget", () => {
