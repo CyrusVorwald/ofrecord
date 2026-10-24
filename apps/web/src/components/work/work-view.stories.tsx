@@ -398,7 +398,8 @@ export const DKeyFocusesTheDecision: Story = {
     );
     // 3 opens Reject's layer for its reason, and sends nothing.
     await userEvent.keyboard("3");
-    await expect(await screen.findByRole("dialog", { name: "Reject" })).toBeVisible();
+    const layer = await screen.findByRole("dialog", { name: "Reject" });
+    await waitFor(() => expect(layer).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.getByRole("button", { name: "Reject" })).toHaveFocus());
   },
