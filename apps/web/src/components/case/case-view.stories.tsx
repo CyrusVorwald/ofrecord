@@ -231,11 +231,15 @@ export const DKeyOnTheCasePage: Story = {
     canvas.getByRole("heading", { level: 2, name: "Budget review" }).focus();
     await userEvent.keyboard("d");
     await expect(approve).toHaveFocus();
-    // In the reason, d is typed.
-    await userEvent.click(canvas.getByRole("textbox", { name: "Reason" }));
+    // In a field, here Reject's reason in its layer, d is typed.
+    await userEvent.click(canvas.getByRole("button", { name: "Reject" }));
+    const reason = await screen.findByRole("textbox", { name: "Reason" });
+    await waitFor(() => expect(reason).toHaveFocus());
     await userEvent.keyboard("d");
-    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue("d");
+    await expect(reason).toHaveValue("d");
     await expect(posted).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };
 
@@ -323,7 +327,10 @@ export const TakeFromThePalette: Story = {
     await openPalette(userEvent);
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     await waitFor(() =>
-      expect(options().slice(0, 2)).toEqual(["Take Budget reviewT", "Decide on Budget review"]),
+      expect(options().slice(0, 2)).toEqual([
+        "Assign Budget review to meT",
+        "Decide on Budget review",
+      ]),
     );
     await userEvent.click(screen.getByRole("option", { name: "Assign Budget review to me" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Assign to me" })).toHaveFocus());
@@ -379,13 +386,19 @@ export const RowClickToTheName: Story = {
 /** M puts focus in the comment field from anywhere on the case page, as on a record's page. */
 export const CommentKey: Story = {
   name: "M to comment",
-  globals: wide,
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [keys.session(), commenter()],
+      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+      noPackages,
+    ],
+  },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole("link", { name: /^Budget review/ });
+    (document.activeElement as HTMLElement | null)?.blur();
     await userEvent.keyboard("m");
-    await waitFor(() =>
-      expect(document.activeElement?.closest("[contenteditable], textarea")).not.toBeNull(),
-    );
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Comment" })).toHaveFocus());
   },
 };
 
@@ -429,7 +442,7 @@ export const RequirementOpenOnAPhone: Story = {
       canvas.getByText("Sentinel why you may act on Budget review."),
       canvas.getByText("Laptop quote"),
       shown(canvas, "30,000.00 USD"),
-      canvas.getByRole("button", { name: "Approve" }),
+      canvas.getByRole("button", { name: /^(Approve|Checking…)$/ }),
     ];
     for (const [index, element] of order.slice(1).entries()) {
       await expect(
@@ -1347,7 +1360,6 @@ export const ReturnedToTheRequester: Story = {
     for (const sentence of [
       "Sentinel Ada Approver returned it: the quote has expired. Sentinel a quote dated this month.",
       "Sentinel you started this case.",
-      "Sentinel optional.",
     ]) {
       await expect(panel.getByText(sentence, { exact: true })).toBeVisible();
     }

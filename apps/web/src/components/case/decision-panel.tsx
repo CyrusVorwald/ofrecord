@@ -155,6 +155,10 @@ if (typeof document !== "undefined") {
   document.addEventListener("pointermove", note, true);
   document.addEventListener("pointerdown", note, true);
 }
+/** The Outcome a decision's send names, for an event on it or inside it. */
+const sendOf = (target: EventTarget) =>
+  (target instanceof Element ? target.closest<HTMLElement>("button") : null)?.dataset.send;
+
 /** How far the pointer must go from where it stood as a case arrived to show fresh intent. */
 const MOVED_PX = 2;
 
@@ -181,8 +185,7 @@ function useFreshIntent(place: string, arrived: boolean) {
     return known;
   });
   const pointer = useRef<string>("mouse");
-  const onSend = (target: EventTarget) =>
-    target instanceof Element && target.closest("[data-send]") !== null;
+  const onSend = (target: EventTarget) => sendOf(target) !== undefined;
   const away = (e: { clientX: number; clientY: number }) =>
     !arrival.from || Math.hypot(e.clientX - arrival.from.x, e.clientY - arrival.from.y) >= MOVED_PX;
   return {
@@ -404,8 +407,8 @@ export function DecisionPanel({
   };
   /** Where a press on a send began: whether what it sends was confirmed on screen then. */
   const began = (target: EventTarget) => {
-    const send = target instanceof Element ? target.closest<HTMLElement>("[data-send]") : null;
-    if (send?.dataset.send) press.began(ready(send.dataset.send));
+    const send = sendOf(target);
+    if (send) press.began(ready(send));
   };
 
   // The conflict cleared, the reason kept, and focus on the drafted Outcome to press again.
