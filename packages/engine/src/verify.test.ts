@@ -1737,6 +1737,16 @@ describe("verify, on steps a case skips or stalls on (wave 7, authoring B2)", ()
       },
     );
     expect(found(manager, defaulted)).toEqual([]);
+    // The process's own facts are set on a case by hand by design.
+    const own = intake(
+      {},
+      {
+        attributes: references.attributes.map((a) =>
+          a.slug === "amount" ? { ...a, own: true } : a,
+        ),
+      },
+    );
+    expect(found(manager, own)).toEqual([]);
     // Without the intake form's fields, what a case starts with is not verified.
     expect(found(manager, references)).toEqual([]);
     // A step added to a running case may find its facts set already.

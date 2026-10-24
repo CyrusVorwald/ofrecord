@@ -220,3 +220,53 @@ test.describe("a process's lifecycle", () => {
     });
   });
 });
+
+test("a step every case would skip blocks the save once the intake form no longer fills its condition, and Try it says what a case you start lacks (authoring B2)", async ({
+  page,
+  signedIn,
+}, testInfo) => {
+  const run = marker();
+  await inOwnProject(signedIn, testInfo, `Skip ${run}`, async (admin, slug) => {
+    // A form whose one field saves nowhere, as the walkthrough's Equipment loan request did.
+    await api(admin.ctx).post("/api/v1/forms", {
+      project_id: await projectId(admin.ctx, slug),
+      name: "Equipment loan request",
+      slug: "equipment-loan-request",
+      schema: { schemaVersion: 1, fields: [{ slug: "item", label: "Item", type: "text" }] },
+    });
+    await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    const intake = page.getByRole("combobox", { name: "Intake form" });
+    const report = page.getByRole("region", { name: "Verification report" });
+    const tryIt = page.getByRole("region", { name: "Try it" });
+    const skipped = report.getByRole("button", {
+      name: "Legal review applies when Amount is at least 25,000, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
+    });
+    await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toBeVisible();
+
+    await intake.selectOption("equipment-loan-request");
+    await expect(skipped).toBeVisible();
+    await expect(report.getByRole("heading", { name: "Blocks saving" })).toBeVisible();
+    await expect(report).not.toContainText("You can save now.");
+    await expect(page.getByRole("button", { name: "Save as version 2" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    // Try it holds no field for Amount, which no case started from that form has, and says so.
+    await expect(tryIt).toContainText(
+      "A case you start has no Amount: Equipment loan request does not ask for it, and it has no default.",
+    );
+    await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toHaveCount(0);
+    await tryIt.getByRole("button", { name: "Try" }).click();
+    const legal = tryIt.getByRole("listitem").filter({ hasText: /^Legal review does not apply/ });
+    await expect(legal).toContainText("So every case skips Legal review");
+    expect(await axe(page)).toEqual([]);
+    // The finding is a way to the step.
+    await skipped.click();
+    await expect(opened(page, "Legal review").getByRole("textbox", { name: "Name" })).toBeFocused();
+
+    // Back on the purchase request form, which saves Amount, nothing blocks.
+    await intake.selectOption("purchase-request");
+    await expect(skipped).toHaveCount(0);
+    await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toBeVisible();
+  });
+});

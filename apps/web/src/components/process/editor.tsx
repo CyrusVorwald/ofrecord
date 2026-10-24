@@ -386,7 +386,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
             definition={definition}
             refusal={refusal}
             blocking={blocking.length}
-            skipped={report?.findings.filter((f) => f.code === "never-applies") ?? []}
+            skipped={editing.findings.filter((f) => f.code === "never-applies")}
           />
         </div>
       }
