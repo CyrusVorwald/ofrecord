@@ -15,7 +15,7 @@ import {
   PopoverTrigger,
 } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { CommandButton } from "@/components/command-button";
 import { LayerForm, SUBMIT_KEY, type Submittable } from "@/components/form-dialog";
 import { useStrayGuard } from "@/lib/stray-press";
@@ -29,7 +29,10 @@ import { useStrayGuard } from "@/lib/stray-press";
  * refusal no field shows, then Cancel and the act, sent by Cmd or Ctrl with Enter too, once at a
  * time. Escape closes it alone and focus returns to the control; while its act is out, only the
  * answer closes it. Its state is the caller's form, so crossing 768 px, which swaps the popover for
- * the sheet, keeps what was typed.
+ * the sheet, keeps what was typed. A decision's layer (docs/client-architecture.md, The Case page)
+ * opens above its control (`side`), so it grows upward and its act stays put; its act reads
+ * "Checking…" (`checking`) until what it sends is confirmed, takes the Outcome's colour
+ * (`variant`), hears where a press began (`actProps`), and the layer puts focus on `initialFocus`.
  */
 export function AnchoredForm({
   open,
@@ -42,6 +45,12 @@ export function AnchoredForm({
   pending,
   error,
   children,
+  side = "bottom",
+  checking = false,
+  variant,
+  actProps,
+  initialFocus,
+  wide = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -54,6 +63,16 @@ export function AnchoredForm({
   pending: boolean;
   error?: Error | null | undefined;
   children: ReactNode;
+  side?: "top" | "bottom";
+  /** The act waits for what it confirms: "Checking…", and a press does nothing. */
+  checking?: boolean;
+  variant?: ComponentProps<typeof CommandButton>["variant"];
+  /** Handlers on the act itself, as a decision hears where its press began. */
+  actProps?: Partial<ComponentProps<typeof CommandButton>> & Record<`data-${string}`, string>;
+  /** The field that takes focus as it opens; the first one otherwise. */
+  initialFocus?: (() => HTMLElement | null) | undefined;
+  /** Room for a list, as a Return's asks. */
+  wide?: boolean;
 }) {
   const phone = useIsMobile();
   const stray = useStrayGuard(open);
@@ -87,8 +106,14 @@ export function AnchoredForm({
             type="submit"
             touch
             pending={pending}
-            aria-describedby={describedBy}
+            checking={checking}
+            steady
+            variant={variant}
             aria-keyshortcuts={SUBMIT_KEY.aria}
+            {...actProps}
+            aria-describedby={
+              [describedBy, actProps?.["aria-describedby"]].filter(Boolean).join(" ") || undefined
+            }
           >
             {act}
           </CommandButton>
@@ -102,7 +127,10 @@ export function AnchoredForm({
     return (
       <Dialog open={open} onOpenChange={change} disablePointerDismissal={pending}>
         <DialogTrigger render={trigger} />
-        <DialogContent {...stray}>
+        <DialogContent
+          {...stray}
+          {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
+        >
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
@@ -114,7 +142,13 @@ export function AnchoredForm({
   return (
     <Popover open={open} onOpenChange={change}>
       <PopoverTrigger render={trigger} />
-      <PopoverContent align="start" className="w-80" {...stray}>
+      <PopoverContent
+        align="start"
+        side={side}
+        className={wide ? "w-96" : "w-80"}
+        {...stray}
+        {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
+      >
         <PopoverTitle>{title}</PopoverTitle>
         {description && <PopoverDescription>{description}</PopoverDescription>}
         {body}
@@ -122,3 +156,6 @@ export function AnchoredForm({
     </Popover>
   );
 }
+
+/** Base UI's `initialFocus` for `element`, or its default where the element is not there. */
+const focusOn = (element: () => HTMLElement | null) => () => element() ?? true;

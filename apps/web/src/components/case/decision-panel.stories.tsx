@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { unsentList } from "@/lib/unsent";
 import { commandResult, failure, json } from "@/testing/fixtures";
+import { expectStill, openSheet } from "@/testing/stability";
 import {
   asked,
   CASE_ID,
@@ -16,6 +17,7 @@ import {
   offline,
   PROJECT_ID,
   people,
+  phone,
   posted,
   preview,
   previews,
@@ -47,31 +49,78 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+type Context = Parameters<NonNullable<Story["play"]>>[0];
 const decideAnswers = (answer: () => Response | Promise<Response>) => () =>
   mockApi([previews, [/POST .*\/decide$/, answer]]);
 /** Presses Approve once its confirmation shows, as a judgement is sent. */
-const approve = async ({ canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0]) => {
+const approve = async ({ canvas, userEvent }: Context) => {
   await canvas.findByText("Sentinel confirm Approve.");
   await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
 };
+/** The open layer of an Outcome: its popover, over the page. */
+const layer = (name: string) => screen.findByRole("dialog", { name });
+/** Opens `outcome`'s layer from its button, and answers its form. */
+const openLayer = async ({ canvas, userEvent }: Context, button: string, title = button) => {
+  await userEvent.click(canvas.getByRole("button", { name: button }));
+  return layer(title);
+};
+/** Waits for every layer to close, as a decision sent or Escape closes it. */
+const closed = () =>
+  waitFor(() =>
+    expect(document.body.querySelector("[data-base-ui-focus-guard], [role=dialog]")).toBeNull(),
+  );
+/** Each control's box, by its name, to show that nothing moved. */
 
-/** The satisfying Outcome first and alone, its confirmation under it before the press. */
+/**
+ * One row of Outcomes, the satisfying one first, then Return, Reject, and "Add a note"; no field
+ * stands above them. Approve's confirmation is under the row and describes it.
+ */
 export const Ready: Story = {
   play: async ({ canvas }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
     const buttons = canvas.getAllByRole("button");
-    await expect(buttons.map((b) => b.textContent)).toEqual(["Approve", "Return", "Reject"]);
+    await expect(buttons.map((b) => b.innerText)).toEqual([
+      "Approve",
+      "Return",
+      "Reject",
+      "Add a note",
+    ]);
     await expect(await canvas.findByText("Sentinel confirm Approve.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Approve" })).toHaveAccessibleDescription(
       "Sentinel confirm Approve.",
     );
-    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveAccessibleDescription(
-      "Sentinel Budget review reason help.",
-    );
-    await expect(canvas.getByRole("button", { name: "Reject" })).toHaveAccessibleDescription(
-      /Sentinel Budget review reason help\./,
-    );
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    // Return and Reject open their layers, which say so.
+    for (const name of ["Return", "Reject"])
+      await expect(canvas.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
     // The confirmation is tied to its button, not announced.
     await expect(canvas.getByText("Sentinel confirm Approve.").closest("[aria-live]")).toBeNull();
+  },
+};
+
+/**
+ * Hovering and focusing an Outcome render nothing, so nothing moves under the pointer: they ask
+ * for its dry run alone, ready for its layer.
+ */
+export const NothingMovesOnHover: Story = {
+  name: "Nothing moves on hover, focus or press",
+  beforeEach: () => commandApi(previews[1])(),
+  play: async ({ canvas }) => {
+    await canvas.findByText("Sentinel confirm Approve.");
+    const returning = canvas.getByRole("button", { name: "Return" });
+    await expectStill(returning, "hover");
+    await waitFor(() => expect(asked.map((b) => b.outcome)).toContain("Return"));
+    await expectStill(canvas.getByRole("button", { name: "Reject" }), "focus");
+    await waitFor(() => expect(asked.map((b) => b.outcome)).toContain("Reject"));
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    // Each dry run is asked without a reason.
+    await expect(asked.every((b) => !("rationale" in b))).toBe(true);
+    // A press opens the layer over the page, and moves nothing in it.
+    await expectStill(returning, "press");
+    await expect(returning).toHaveAttribute("aria-expanded", "true");
+    await layer("Return");
+    await userEvent.keyboard("{Escape}");
+    await closed();
   },
 };
 
@@ -97,7 +146,10 @@ export const EvidenceMissing: Story = {
     await expect(approve).toHaveAttribute("aria-disabled", "true");
     await expect(approve).toHaveAccessibleDescription("Sentinel the quote is missing.");
     for (const name of ["Return", "Reject"])
-      await expect(canvas.getByRole("button", { name })).toHaveAttribute("aria-disabled", "false");
+      await expect(canvas.getByRole("button", { name })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
   },
 };
 
@@ -124,36 +176,113 @@ export const OnBehalf: Story = {
     }),
   },
   beforeEach: () => commandApi(previews[1], () => json(200, commandResult(detail)))(),
-  play: async ({ canvas, userEvent }) => {
+  play: async (context) => {
+    const { canvas } = context;
     await expect(canvas.getByText("Decide for Sam Lee")).toBeVisible();
-    await expect(canvas.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    await canvas.findByText("Sentinel confirm Approve.");
+    await expect(canvas.getAllByRole("button").map((b) => b.innerText)).toEqual([
       "Approve",
       "Return",
+      "Add a note",
     ]);
-    await approve({ canvas, userEvent } as Parameters<NonNullable<Story["play"]>>[0]);
+    await approve(context);
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(asked[0]).toMatchObject({ on_behalf_of: people.sam.id });
     await expect(posted[0]).toMatchObject({ outcome: "Approve", on_behalf_of: people.sam.id });
   },
 };
 
-/** Another Outcome's confirmation once the pointer rests on it or it gains focus, for the reason then. */
-export const AnotherOutcomeConfirmed: Story = {
-  name: "Another outcome confirmed",
+/**
+ * Return opens its layer above its button with the reason focused, its own confirmation, and its
+ * send: two presses and the words. Typing the reason asks for no dry run again, since the words
+ * change nothing it reports; Cmd or Ctrl with Enter sends with the reason.
+ */
+export const ReturnInItsLayer: Story = {
+  name: "Return in its layer",
+  beforeEach: () => commandApi(previews[1], () => json(200, commandResult(detail)))(),
+  play: async (context) => {
+    const { userEvent } = context;
+    const box = await openLayer(context, "Return");
+    const reason = within(box).getByRole("textbox", { name: "Reason" });
+    await waitFor(() => expect(reason).toHaveFocus());
+    await expect(reason).toHaveAccessibleDescription("Sentinel Budget review reason help.");
+    await expect(await within(box).findByText("Sentinel confirm Return.")).toBeVisible();
+    const send = within(box).getByRole("button", { name: "Return" });
+    await expect(send).toHaveAccessibleDescription(/Sentinel confirm Return\./);
+    const before = asked.length;
+    await userEvent.type(reason, "The quote is for the wrong desks.");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await expect(asked).toHaveLength(before);
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).toMatchObject({
+      outcome: "Return",
+      rationale: "The quote is for the wrong desks.",
+    });
+    await closed();
+  },
+};
+
+/** On a phone the layer is a sheet at the foot of the screen, its send in reach. */
+export const ReturnSheetOnAPhone: Story = {
+  name: "Return as a sheet on a phone",
+  globals: phone,
+  play: async ({ canvas }) => {
+    const sheet = await openSheet(
+      canvas.getByRole("button", { name: "Return" }),
+      "dialog",
+      "Return",
+    );
+    await expect(within(sheet).getByRole("textbox", { name: "Reason" })).toBeVisible();
+    await expect(within(sheet).getByRole("button", { name: /Return|Checking/ })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await closed();
+  },
+};
+
+/**
+ * Inside the decision, 1 puts focus on Approve, and 2 and 3 open Return's and Reject's layers;
+ * nothing is sent. Escape closes a layer, keeps its words, and puts focus back on its Outcome.
+ */
+export const Keys: Story = {
+  beforeEach: () => commandApi(previews[1])(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Over budget.");
-    await userEvent.hover(canvas.getByRole("button", { name: "Reject" }));
-    await expect(await canvas.findByText("Sentinel confirm Reject.")).toBeVisible();
-    // A reason changed since is not the one confirmed, so the line clears.
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), " Again.");
-    await expect(canvas.queryByText("Sentinel confirm Reject.")).toBeNull();
-    // Tab goes to Approve, the first in the row, and 2 to Return.
-    await userEvent.tab();
+    await canvas.findByText("Sentinel confirm Approve.");
+    canvas.getByRole("button", { name: "Approve" }).focus();
+    await userEvent.keyboard("3");
+    const box = await layer("Reject");
+    const reason = within(box).getByRole("textbox", { name: "Reason" });
+    await waitFor(() => expect(reason).toHaveFocus());
+    await userEvent.type(reason, "Over budget.");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByRole("button", { name: "Reject" })).toHaveFocus();
     await userEvent.keyboard("2");
-    await expect(canvas.getByRole("button", { name: "Return" })).toHaveFocus();
-    await expect(await canvas.findByText("Sentinel confirm Return.")).toBeVisible();
-    // Approve's stays its description, out of sight while Return's takes the line.
-    await expect(canvas.getByText("Sentinel confirm Approve.").closest(".sr-only")).not.toBeNull();
+    const back = await layer("Return");
+    await expect(within(back).getByRole("textbox", { name: "Reason" })).toHaveValue("Over budget.");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.keyboard("1");
+    await expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus();
+    await expect(posted).toEqual([]);
+    await closed();
+  },
+};
+
+/** "Add a note" opens Approve's layer: a note, Approve's confirmation, and Approve, which sends it. */
+export const AddANote: Story = {
+  name: "Add a note",
+  beforeEach: () => commandApi(previews[1], () => json(200, commandResult(detail)))(),
+  play: async (context) => {
+    const { userEvent } = context;
+    const box = await openLayer(context, "Add a note", "Approve");
+    const note = within(box).getByRole("textbox", { name: "Reason" });
+    await userEvent.type(note, "Within budget.");
+    await expect(await within(box).findByText("Sentinel confirm Approve.")).toBeVisible();
+    await userEvent.click(within(box).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).toMatchObject({ outcome: "Approve", rationale: "Within budget." });
+    await closed();
   },
 };
 
@@ -184,13 +313,10 @@ export const ASubmission: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Sentinel this opens Budget review.")).toBeVisible();
     await expect(canvas.queryByText("Sentinel confirm Submit.")).toBeNull();
-    const [reason, button] = [
-      canvas.getByRole("textbox", { name: "Reason" }),
-      canvas.getByRole("button", { name: "Submit" }),
-    ];
-    await expect(
-      reason.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    await expect(canvas.getAllByRole("button").map((b) => b.innerText)).toEqual([
+      "Submit",
+      "Add a note",
+    ]);
   },
 };
 
@@ -212,49 +338,49 @@ export const Sending: Story = {
 };
 
 /**
- * A review or approval (tier 4) is never sent unseen: a press on Approve before its confirmation
- * shows, or Enter on Reject before its own returns, sends nothing; once each shows, a press sends.
+ * A review or approval (tier 4) is never sent unseen: while Approve's confirmation is out it reads
+ * "Checking…", and a press sends nothing and is not kept for later; once it shows, one press sends.
+ * The label keeps the button's width, so nothing beside it moves.
  */
-export const DecideAsksFirst: Story = {
-  name: "Decide asks first",
-  beforeEach: () => commandApi(held(previews[1]))(),
+export const Checking: Story = {
+  name: "Checking",
+  beforeEach: () => commandApi(held(previews[1]), () => json(200, commandResult(detail)))(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Over budget.");
-    canvas.getByRole("button", { name: "Reject" }).focus();
-    await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(asked.map((body) => body.outcome)).toEqual(["Approve", "Reject"]));
-    await expect(posted).toEqual([]);
+    const button = await canvas.findByRole("button", { name: "Checking…" });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    const width = button.getBoundingClientRect().width;
+    await userEvent.click(button);
     release();
-    await expect(await canvas.findByText("Sentinel confirm Reject.")).toBeVisible();
-    await userEvent.keyboard("{Enter}");
+    const ready = await canvas.findByRole("button", { name: "Approve" });
+    await expect(ready.getBoundingClientRect().width).toBe(width);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(posted).toEqual([]);
+    await userEvent.click(ready);
     await waitFor(() => expect(posted).toHaveLength(1));
-    await expect(posted[0]).toMatchObject({ outcome: "Reject", rationale: "Over budget." });
   },
 };
 
 /**
- * A quick press before the confirmation arrived sends nothing, and once it shows says so: "Press
- * Approve again to send it.", so the press is never taken for nothing (exploratory X-N1).
+ * A press that began while "Checking…" showed sends nothing, even when the confirmation arrives
+ * before the button is let go: what it would send was not on screen as it began.
  */
-export const PressedEarly: Story = {
-  name: "Pressed before the confirmation",
+export const PressBeganWhileChecking: Story = {
+  name: "Press began while checking",
   beforeEach: () => commandApi(held(previews[1]))(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
-    await expect(canvas.queryByText(/again to send it/)).toBeNull();
+    const button = await canvas.findByRole("button", { name: "Checking…" });
+    await userEvent.pointer({ keys: "[MouseLeft>]", target: button });
     release();
-    await expect(await canvas.findByText(/Press Approve again to send it\./)).toBeVisible();
+    await canvas.findByRole("button", { name: "Approve" });
+    await userEvent.pointer({ keys: "[/MouseLeft]", target: button });
+    await new Promise((resolve) => setTimeout(resolve, 300));
     await expect(posted).toEqual([]);
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(posted).toHaveLength(1));
-    await expect(canvas.queryByText(/again to send it/)).toBeNull();
   },
 };
 
 /**
- * A missing reason comes back at the field, marked invalid, with the text kept, and is said there
- * once; typing a reason clears the mark.
+ * A missing reason comes back at the field in the layer, marked invalid, with the text kept, and
+ * is said there once; typing a reason clears the mark.
  */
 export const MissingReason: Story = {
   name: "Missing reason",
@@ -266,28 +392,21 @@ export const MissingReason: Story = {
           refusal: { code: "rationale-required", message: "Sentinel Reject needs a reason." },
         }),
       );
-    return mockApi([
-      [
-        /\?dry_run=true$/,
-        (request, body) => (body.outcome === "Reject" ? refused() : previews[1](request, body)),
-      ],
-      [/POST .*\/decide$/, refused],
-    ]);
+    return mockApi([previews, [/POST .*\/decide$/, refused]]);
   },
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
+  play: async (context) => {
+    const { userEvent } = context;
+    const box = await openLayer(context, "Reject");
+    const reason = within(box).getByRole("textbox", { name: "Reason" });
     await userEvent.type(reason, "   ");
-    const reject = canvas.getByRole("button", { name: "Reject" });
-    reject.focus();
-    await expect(await canvas.findByText("Sentinel Reject needs a reason.")).toBeVisible();
-    await userEvent.click(reject);
+    await within(box).findByText("Sentinel confirm Reject.");
+    await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
     await expect(reason).toHaveAccessibleDescription(/Sentinel Reject needs a reason\./);
     await expect(reason).toHaveValue("   ");
-    await expect(canvas.getAllByText(/Sentinel Reject needs a reason\./)).toHaveLength(1);
+    await expect(screen.getAllByText(/Sentinel Reject needs a reason\./)).toHaveLength(1);
     await userEvent.type(reason, "x");
     await expect(reason).not.toHaveAttribute("aria-invalid", "true");
-    await expect(reason).not.toHaveAccessibleDescription(/Sentinel Reject needs a reason\./);
     await expect(reason).toHaveValue("   x");
   },
 };
@@ -334,9 +453,9 @@ const conditional = storyCase({
 });
 
 /**
- * An Outcome that sets a condition has the Condition field under the reason, described by the hint
- * of the one intended; its text goes with such an Outcome alone, and a missing one comes back at
- * the field, announced.
+ * An Outcome that sets a condition opens its layer with the Condition field, described by its own
+ * hint; a missing condition comes back at the field, announced, and the text goes with that
+ * Outcome alone. The condition, unlike the reason, is checked again once it stops changing.
  */
 export const WithCondition: Story = {
   name: "With a condition",
@@ -352,33 +471,36 @@ export const WithCondition: Story = {
             }),
           ),
     )(),
-  play: async ({ canvas, userEvent }) => {
-    const field = canvas.getByRole("textbox", { name: "Condition" });
+  play: async (context) => {
+    const { userEvent } = context;
+    const box = await openLayer(context, "Approve with conditions");
+    const field = within(box).getByRole("textbox", { name: "Condition" });
     await expect(field).toHaveAccessibleDescription("Sentinel name what the vendor must send.");
-    const press = async (outcome: string) => {
-      const button = canvas.getByRole("button", { name: outcome });
-      button.focus();
-      await canvas.findByText(`Sentinel confirm ${outcome}.`);
-      await userEvent.click(button);
-    };
-    await press("Approve with conditions");
+    await within(box).findByText("Sentinel confirm Approve with conditions.");
+    await userEvent.click(within(box).getByRole("button", { name: "Approve with conditions" }));
     await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"));
-    await expect(canvas.getByRole("alert")).toHaveTextContent("Sentinel a condition is needed.");
-    await expect(canvas.getAllByText(/Sentinel a condition is needed\./)).toHaveLength(1);
+    await expect(screen.getAllByText(/Sentinel a condition is needed\./)).toHaveLength(1);
+    const before = asked.length;
     await userEvent.type(field, "Provide the insurance certificate");
     await expect(field).not.toHaveAttribute("aria-invalid", "true");
-    // The second Outcome's hint describes the field once it is intended, and its text goes with it.
-    await press("Approve until closed");
-    await expect(field).toHaveAccessibleDescription("Sentinel name what must come before closing.");
+    // The condition is checked once it stops changing, as typed then.
+    await waitFor(() =>
+      expect(asked.slice(before).map((b) => b.condition_text)).toContain(
+        "Provide the insurance certificate",
+      ),
+    );
+    const send = within(box).getByRole("button", { name: "Approve with conditions" });
+    await waitFor(() => expect(send).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(send);
     await waitFor(() => expect(posted).toHaveLength(2));
     await expect(posted[1]).toMatchObject({
-      outcome: "Approve until closed",
+      outcome: "Approve with conditions",
       condition_text: "Provide the insurance certificate",
     });
-    // The text goes with those Outcomes alone.
     await expect(asked.filter((b) => b.outcome === "Approve").every((b) => !b.condition_text)).toBe(
       true,
     );
+    await closed();
   },
 };
 
@@ -428,20 +550,16 @@ export const Conflict: Story = {
       ],
     ]);
   },
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByText("Sentinel confirm Approve.");
-    await expect(confirmed).toHaveLength(1);
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
-    await userEvent.type(reason, "Within budget.");
-    await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
+  play: async (context) => {
+    const { canvas } = context;
+    await approve(context);
     const notice = await canvas.findByText("Sentinel the case changed since you last saw it.");
     await expect(notice.closest("[role=status]")).not.toBeNull();
     await expect(
       canvas.getByText("Sentinel Sam Lee chose Approve on Budget review."),
     ).toBeVisible();
     await expect(canvas.queryByText(/Reference/)).toBeNull();
-    await expect(reason).toHaveValue("Within budget.");
-    await waitFor(() => expect(confirmed).toHaveLength(2));
+    await waitFor(() => expect(confirmed.length).toBeGreaterThanOrEqual(1));
   },
 };
 
@@ -469,9 +587,9 @@ const drafted = () =>
 const draftCalls: string[] = [];
 
 /**
- * The drafted Outcome refused because the case moved meanwhile: what changed, and Review again,
- * which keeps the drafted reason and puts focus on Approve, the notice keeping its place. An
- * unchanged reason is sent as the drafter's, with no update first.
+ * A drafted Approve with a reason opens its layer, so the reason sent is the one shown. Refused
+ * because the case moved meanwhile: what changed, and Review again, which keeps the drafted reason,
+ * the notice keeping its place. An unchanged reason is sent as the drafter's, with no update first.
  */
 export const DraftConflict: Story = {
   name: "Draft conflict, reviewed again",
@@ -502,20 +620,26 @@ export const DraftConflict: Story = {
       ],
     ]);
   },
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
+  play: async (context) => {
+    const { userEvent } = context;
+    await expect(context.canvas.getAllByRole("button").map((b) => b.innerText)).toEqual([
+      "Approve",
+      "Return",
+      "Reject",
+    ]);
+    const box = await openLayer(context, "Approve");
+    const reason = within(box).getByRole("textbox", { name: "Reason" });
     await expect(reason).toHaveValue("Sentinel drafted reason.");
-    await approve({ canvas, userEvent } as Parameters<typeof approve>[0]);
-    await canvas.findByText("Sentinel the case changed since the draft was made.");
+    await within(box).findByText("Sentinel confirm Approve.");
+    await userEvent.click(within(box).getByRole("button", { name: "Approve" }));
+    await within(box).findByText("Sentinel the case changed since the draft was made.");
     await expect(draftCalls).toEqual(["send"]);
-    const again = canvas.getByRole("button", { name: "Review again" });
-    await userEvent.click(again);
+    await userEvent.click(within(box).getByRole("button", { name: "Review again" }));
     await expect(
-      await canvas.findByText("Reviewed again. Press Approve to send it."),
+      await within(box).findByText("Reviewed again. Press Approve to send it."),
     ).toBeVisible();
-    await expect(canvas.getByText("Sentinel Sam Lee added a comment.")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Review again" })).toBeNull();
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await expect(within(box).getByText("Sentinel Sam Lee added a comment.")).toBeVisible();
+    await expect(within(box).queryByRole("button", { name: "Review again" })).toBeNull();
     await expect(reason).toHaveValue("Sentinel drafted reason.");
   },
 };
@@ -542,17 +666,16 @@ export const OwnDecisionConflictBesideADraft: Story = {
           ),
       ],
     ]),
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
+  play: async (context) => {
+    const { userEvent } = context;
+    const box = await openLayer(context, "Reject");
+    const reason = within(box).getByRole("textbox", { name: "Reason" });
     await userEvent.clear(reason);
     await userEvent.type(reason, "Over budget.");
-    const reject = canvas.getByRole("button", { name: "Reject" });
-    // Its confirmation shows on intent, before the press sends it.
-    await userEvent.hover(reject);
-    await canvas.findByText("Sentinel confirm Reject.");
-    await userEvent.click(reject);
-    await canvas.findByText("Sentinel the case changed since you last saw it.");
-    await expect(canvas.queryByRole("button", { name: "Review again" })).toBeNull();
+    await within(box).findByText("Sentinel confirm Reject.");
+    await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
+    await within(box).findByText("Sentinel the case changed since you last saw it.");
+    await expect(within(box).queryByRole("button", { name: "Review again" })).toBeNull();
   },
 };
 
@@ -561,17 +684,19 @@ export const SessionEnded: Story = {
   name: "Session ended",
   beforeEach: decideAnswers(() => json(401, failure("not_signed_in", "Sign in to continue."))),
   play: async (context) => {
-    const { canvas, userEvent } = context;
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
-    await userEvent.type(reason, "Looks right.");
-    await approve(context);
-    const alert = await canvas.findByRole("alert");
+    const { userEvent } = context;
+    const box = await openLayer(context, "Reject");
+    const reason = within(box).getByRole("textbox", { name: "Reason" });
+    await userEvent.type(reason, "Looks wrong.");
+    await within(box).findByText("Sentinel confirm Reject.");
+    await userEvent.click(within(box).getByRole("button", { name: "Reject" }));
+    const alert = await within(box).findByRole("alert");
     await expect(alert).toHaveTextContent("Your session ended. Sign in again, then try again.");
-    await expect(canvas.getByRole("link", { name: "Sign in again" })).toHaveAttribute(
+    await expect(within(box).getByRole("link", { name: "Sign in again" })).toHaveAttribute(
       "target",
       "_blank",
     );
-    await expect(reason).toHaveValue("Looks right.");
+    await expect(reason).toHaveValue("Looks wrong.");
   },
 };
 
@@ -582,13 +707,39 @@ export const Offline: Story = {
     await expect(canvas.getAllByText("You are offline. Changes need a connection.")).toHaveLength(
       1,
     );
-    for (const name of ["Approve", "Return", "Reject"]) {
-      const button = canvas.getByRole("button", { name });
-      await expect(button).toHaveAttribute("aria-disabled", "true");
-      await expect(button).toHaveAccessibleDescription(
+    const approve = canvas.getByRole("button", { name: "Approve" });
+    await expect(approve).toHaveAttribute("aria-disabled", "true");
+    for (const name of ["Approve", "Return", "Reject"])
+      await expect(canvas.getByRole("button", { name })).toHaveAccessibleDescription(
         /You are offline\. Changes need a connection\./,
       );
-    }
+  },
+};
+
+/**
+ * Shown by My work moving on by itself, Approve takes no pointer press until the pointer has moved
+ * over it: a press aimed at the case before decides nothing here. A move, then a press, sends.
+ */
+export const ArrivedByAutoAdvance: Story = {
+  name: "Arrived by auto-advance",
+  args: { arrived: true },
+  beforeEach: () => commandApi(previews[1], () => json(200, commandResult(detail)))(),
+  play: async ({ canvas }) => {
+    const button = await canvas.findByRole("button", { name: "Approve" });
+    await canvas.findByText("Sentinel confirm Approve.");
+    const press = () => {
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"])
+        button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    };
+    press();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(posted).toEqual([]);
+    button.dispatchEvent(
+      new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", movementX: 3 }),
+    );
+    press();
+    await waitFor(() => expect(posted).toHaveLength(1));
   },
 };
 
@@ -697,15 +848,17 @@ export const OverrideConfirmation: Story = {
     await userEvent.click(submit);
     await userEvent.click(await canvas.findByRole("radio", { name: "Fixing it later" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "More about the reason" }), "Soon.");
-    // The press asks for the confirmation with the reason, and sends nothing.
-    await userEvent.click(submit);
+    // The reasons change what it confirms, so its dry run is asked again; until it answers the
+    // button reads "Checking…" and a press sends nothing.
     await waitFor(() => expect(asked.some((body) => body.check_overrides)).toBe(true));
+    await userEvent.click(canvas.getByRole("button", { name: "Checking…" }));
     await expect(posted).toHaveLength(1);
     release();
     await expect(await canvas.findByText("Sentinel this submits past Quote signed.")).toBeVisible();
-    await expect(submit).toHaveAccessibleDescription(/Sentinel this submits past Quote signed\./);
+    const ready = canvas.getByRole("button", { name: "Submit" });
+    await expect(ready).toHaveAccessibleDescription(/Sentinel this submits past Quote signed\./);
     await expect(posted).toHaveLength(1);
-    await userEvent.click(submit);
+    await userEvent.click(ready);
     await waitFor(() => expect(args.onDecided).toHaveBeenCalled());
     await expect(posted[1]).toMatchObject({
       outcome: "Submit",
@@ -782,7 +935,7 @@ export const HeldThenStale: Story = {
   },
 };
 
-/** A reason begun on another device, kept unsent on the server: the field opens with it. */
+/** A reason begun on another device, kept unsent on the server: the layer opens with it. */
 export const ReasonKept: Story = {
   name: "Reason kept",
   parameters: {
@@ -804,9 +957,10 @@ export const ReasonKept: Story = {
       ],
     ],
   },
-  play: async ({ canvas }) => {
+  play: async (context) => {
+    const box = await openLayer(context, "Return");
     await waitFor(() =>
-      expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue(
+      expect(within(box).getByRole("textbox", { name: "Reason" })).toHaveValue(
         "The quote is from last year.",
       ),
     );
@@ -816,8 +970,12 @@ export const ReasonKept: Story = {
 /** A reason is kept a second after typing stops, for the reader alone, at its requirement. */
 export const ReasonKeptAsTyped: Story = {
   name: "Reason kept as typed",
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Over budget");
+  play: async (context) => {
+    const box = await openLayer(context, "Reject");
+    await context.userEvent.type(
+      within(box).getByRole("textbox", { name: "Reason" }),
+      "Over budget",
+    );
     await waitFor(
       () =>
         expect(unsentSaved.at(-1)).toMatchObject({

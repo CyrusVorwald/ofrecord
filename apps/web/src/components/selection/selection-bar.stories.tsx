@@ -69,12 +69,12 @@ export const SelectionBar: Story = {
     // Release applies to none of these, so it shows disabled with why rather than leaving.
     await expect(names).toEqual([
       "TakeT",
-      "Release⇧T",
+      "Unassign me⇧T",
       "Decide on 2…D",
       `Actions${PALETTE_KEY.display}`,
       "Clear the selection",
     ]);
-    await expect(bar().getByRole("button", { name: /^Release/ })).toHaveAttribute(
+    await expect(bar().getByRole("button", { name: /^Unassign/ })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -101,13 +101,13 @@ export const BulkTakeResults: Story = {
     await userEvent.keyboard("j");
     await userEvent.keyboard("{Meta>}a{/Meta}");
     await expect(await screen.findByText("3 selected")).toBeVisible();
-    const take = bar().getByRole("button", { name: /^Take/ });
+    const take = bar().getByRole("button", { name: /^Assign/ });
     await expect(take).toHaveAccessibleDescription(
       "2 of 3. Case 34 is not in a pool you may take from.",
     );
     await userEvent.click(take);
     await within(screen.getByRole("region", { name: "Notifications" })).findByRole("dialog", {
-      name: "Took 2 cases. 1 could not be taken: Case 34 is not in a pool you may take from.",
+      name: "Assigned you 2 cases. 1 could not be assigned to you: Case 34 is not in a pool you may take from.",
     });
     await expect(posted).toHaveLength(2);
     await expect(selected(canvas)).toEqual([true, true, true]);

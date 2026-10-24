@@ -200,16 +200,14 @@ export const OwnerMarks: Story = {
     await userEvent.unhover(canvas.getAllByRole("link")[0] as HTMLElement);
     const items = canvas.getAllByRole("listitem") as HTMLElement[];
     const [poolRow, mine, theirs, direct] = items.map((item) => within(item));
-    await expect(
-      poolRow?.getByRole("img", { name: "Anyone with the Approver role" }),
-    ).toBeVisible();
-    const yours = mine?.getByRole("img", { name: "Taken by you" }) as HTMLElement;
+    await expect(poolRow?.getByRole("img", { name: "Unassigned" })).toBeVisible();
+    const yours = mine?.getByRole("img", { name: "Assigned to you" }) as HTMLElement;
     await expect(yours).toHaveTextContent("AA");
     await expect(yours.querySelector(".bg-brand")).not.toBeNull();
-    await expect(theirs?.getByRole("img", { name: "Taken by Rowan Reviewer" })).toHaveTextContent(
-      "RR",
-    );
-    await expect(direct?.queryByRole("img", { name: /^Taken/ })).toBeNull();
+    await expect(
+      theirs?.getByRole("img", { name: "Assigned to Rowan Reviewer" }),
+    ).toHaveTextContent("RR");
+    await expect(direct?.queryByRole("img", { name: /^Assigned/ })).toBeNull();
     for (const item of items) {
       await expect(within(item).queryAllByRole("button")).toEqual([]);
       await expect(within(item).queryAllByRole("checkbox")).toEqual([]);
@@ -232,7 +230,7 @@ export const NothingOnHover: Story = {
     const item = within(second.closest("li") as HTMLElement);
     await expect(item.queryAllByRole("button")).toEqual([]);
     await expect(item.queryAllByRole("checkbox")).toEqual([]);
-    await expect(item.getByRole("img", { name: "Taken by you" })).toBeVisible();
+    await expect(item.getByRole("img", { name: "Assigned to you" })).toBeVisible();
     await expect(item.getByText(/^Waiting since/).parentElement).toBeVisible();
     await userEvent.unhover(second);
   },
@@ -283,7 +281,7 @@ export const TakeFromThePalette: Story = {
   play: async ({ canvas, userEvent }) => {
     await openPalette(userEvent);
     await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(0));
-    await expect(paletteOptions().filter((o) => /^(Take|Release)/.test(o ?? ""))).toEqual([]);
+    await expect(paletteOptions().filter((o) => /^(Assign|Unassign)/.test(o ?? ""))).toEqual([]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.keyboard("j");
@@ -291,9 +289,9 @@ export const TakeFromThePalette: Story = {
     await openPalette(userEvent);
     const first = (await screen.findAllByRole("group"))[0] as HTMLElement;
     await expect(first).toHaveAccessibleName("Case 34");
-    const take = within(first).getByRole("option", { name: /^Take/ });
+    const take = within(first).getByRole("option", { name: /^Assign/ });
     await expect(take).toHaveTextContent(claimKeys.take.display);
-    await expect(paletteOptions().filter((o) => /^Take/.test(o ?? ""))).toEqual(["Take"]);
+    await expect(paletteOptions().filter((o) => /^Assign/.test(o ?? ""))).toEqual(["Assign to me"]);
     await expect(posted).toEqual([]);
     await userEvent.click(take);
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -314,7 +312,7 @@ export const Offline: Story = {
     const [first] = canvas.getAllByRole("link") as HTMLElement[];
     await userEvent.pointer({ keys: "[MouseRight]", target: first as HTMLElement });
     const menu = within(await screen.findByRole("menu"));
-    await expect(menu.getByRole("menuitem", { name: /^Take/ })).toHaveAttribute(
+    await expect(menu.getByRole("menuitem", { name: /^Assign/ })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -372,7 +370,7 @@ export const AllShared: Story = {
   globals: wide,
   args: { rows: [assignmentRow(34, { claimable: true }), assignmentRow(35, { claimable: true })] },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("img", { name: /^Anyone/ })).toBeNull();
+    await expect(canvas.queryByRole("img", { name: /^Unassigned/ })).toBeNull();
   },
 };
 
@@ -600,14 +598,14 @@ export const ContextMenuOnARow: Story = {
     await waitFor(() =>
       expect(within(screen.getByRole("menu")).getByText("Case 34")).toBeVisible(),
     );
-    await userEvent.click(screen.getByRole("menuitem", { name: /^Take/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Assign/ }));
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).not.toHaveProperty("release");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
     await userEvent.pointer({ keys: "[MouseRight]", target: second as HTMLElement });
     await waitFor(async () =>
-      expect(await menuItems()).toContain(`Release${claimKeys.release.display}`),
+      expect(await menuItems()).toContain(`Unassign me${claimKeys.release.display}`),
     );
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());

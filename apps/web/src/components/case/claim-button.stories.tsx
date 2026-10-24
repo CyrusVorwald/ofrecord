@@ -78,12 +78,12 @@ const line = (canvas: { getByText: (text: RegExp) => HTMLElement }, text: RegExp
 export const OwnershipLine: Story = {
   name: "Ownership line",
   play: async ({ canvas }) => {
-    const pool = line(canvas, /^Anyone with the Finance role$/);
-    const take = canvas.getByRole("button", { name: "Take" });
+    const pool = line(canvas, /^Unassigned$/);
+    const take = canvas.getByRole("button", { name: "Assign to me" });
     await expect(pool).toContainElement(take);
     await expect(take).toHaveAttribute("data-variant", "ghost");
     await expect(take).toHaveAttribute("aria-keyshortcuts", "T");
-    await expect(pool).toHaveTextContent(/Take\s*T$/);
+    await expect(pool).toHaveTextContent(/Assign to me\s*T$/);
     const decision = canvas.getByRole("button", { name: "Approve" });
     await expect(
       pool.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -93,24 +93,24 @@ export const OwnershipLine: Story = {
   },
 };
 
-/** The reader's own claim: "Taken by you", with Release. */
+/** The reader's own claim: "Assigned to you", with Release. */
 export const OwnershipLineMine: Story = {
   name: "Ownership line, mine",
   args: shown(claiming({ release: true })),
   play: async ({ canvas }) => {
-    const mine = line(canvas, /^Taken by you$/);
-    await expect(mine).toContainElement(canvas.getByRole("button", { name: "Release" }));
+    const mine = line(canvas, /^Assigned to you$/);
+    await expect(mine).toContainElement(canvas.getByRole("button", { name: "Unassign me" }));
     await expect(mine).toHaveTextContent("AA");
-    await expect(canvas.queryByRole("button", { name: "Take" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Assign to me" })).toBeNull();
   },
 };
 
-/** Another's claim: "Taken by Rowan Reviewer", with nothing to press. */
+/** Another's claim: "Assigned to Rowan Reviewer", with nothing to press. */
 export const OwnershipLineTheirs: Story = {
   name: "Ownership line, theirs",
   args: shown(claiming({ takenBy: people.rowan.id })),
   play: async ({ canvas }) => {
-    const theirs = line(canvas, /^Taken by Rowan Reviewer$/);
+    const theirs = line(canvas, /^Assigned to Rowan Reviewer$/);
     await expect(theirs).toHaveTextContent("RR");
     await expect(theirs.querySelector("button")).toBeNull();
   },
@@ -119,7 +119,7 @@ export const OwnershipLineTheirs: Story = {
 /** Take sends the claim on its press, with nothing confirmed first, and focus goes to the name. */
 export const Take: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Take" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Assign to me" }));
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ requirement_id: "budget" });
     await expect(posted[0]).not.toHaveProperty("release");
@@ -153,7 +153,7 @@ export const Release: Story = {
     await userEvent.keyboard("{Shift>}T{/Shift}");
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ requirement_id: "budget", release: true });
-    await userEvent.click(canvas.getByRole("button", { name: "Release" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Unassign me" }));
     await waitFor(() => expect(posted).toHaveLength(2));
   },
 };
@@ -162,7 +162,7 @@ export const Release: Story = {
 export const Offline: Story = {
   beforeEach: offline,
   play: async ({ canvas }) => {
-    const take = canvas.getByRole("button", { name: "Take" });
+    const take = canvas.getByRole("button", { name: "Assign to me" });
     await expect(take).toHaveAttribute("aria-disabled", "true");
     await expect(take).toHaveAccessibleDescription("You are offline. Changes need a connection.");
   },
@@ -173,7 +173,7 @@ export const NothingToTake: Story = {
   name: "Nothing to take",
   args: shown(storyCase()),
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("button", { name: /^(Take|Release)$/ })).toBeNull();
-    await expect(canvas.queryByText(/^(Anyone with|Taken by)/)).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^(Assign to me|Unassign me)$/ })).toBeNull();
+    await expect(canvas.queryByText(/^(Unassigned|Assigned to)/)).toBeNull();
   },
 };

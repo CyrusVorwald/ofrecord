@@ -26,6 +26,13 @@ export const keys = {
   casePreviews: (id: string) => ["preview", id] as const,
   casePreview: (id: string, command: string, body: Params) =>
     ["preview", id, command, body] as const,
+  /** What a Return of a requirement may ask for, read once per case version, with the dry runs. */
+  returnCandidates: (
+    id: string,
+    requirementId: string,
+    outcome: string | undefined,
+    version: number,
+  ) => ["preview", id, "return-candidates", requirementId, outcome, version] as const,
   /** A start's dry run, by its body, which no case's change makes stale. */
   startPreview: (projectId: string, body: Params) =>
     ["preview", "start-case", projectId, body] as const,

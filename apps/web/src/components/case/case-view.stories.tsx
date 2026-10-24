@@ -325,8 +325,8 @@ export const TakeFromThePalette: Story = {
     await waitFor(() =>
       expect(options().slice(0, 2)).toEqual(["Take Budget reviewT", "Decide on Budget review"]),
     );
-    await userEvent.click(screen.getByRole("option", { name: "Take Budget review" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Take" })).toHaveFocus());
+    await userEvent.click(screen.getByRole("option", { name: "Assign Budget review to me" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Assign to me" })).toHaveFocus());
     await expect(posted).toEqual([]);
   },
 };
@@ -354,8 +354,8 @@ export const DecisionBarOnAPhone: Story = {
 
 /**
  * A click on the reader's own requirement opens it with focus on its name, never on an Outcome, so
- * a press after the click decides nothing (daily walkthrough D-1), its decision shown below; a
- * click on another opens it and leaves focus where the click put it.
+ * a press after the click decides nothing (daily walkthrough D-1), its decision shown below; D then
+ * goes to the decision. A click on another opens it and leaves focus where the click put it.
  */
 export const RowClickToTheName: Story = {
   name: "Row click to the name",
@@ -365,11 +365,27 @@ export const RowClickToTheName: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("heading", { level: 2, name: "Budget review" })).toHaveFocus(),
     );
-    await expect(canvas.getByRole("button", { name: "Approve" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Approve" })).not.toHaveFocus();
+    const approve = canvas.getByRole("button", { name: /^(Approve|Checking…)$/ });
+    await expect(approve).toBeVisible();
+    await expect(approve).not.toHaveFocus();
+    await userEvent.keyboard("d");
+    await waitFor(() => expect(approve).toHaveFocus());
     await userEvent.click(canvas.getByRole("link", { name: /^Approval/ }));
     await expect(await canvas.findByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: /^Approval/ })).toHaveFocus();
+  },
+};
+
+/** M puts focus in the comment field from anywhere on the case page, as on a record's page. */
+export const CommentKey: Story = {
+  name: "M to comment",
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("link", { name: /^Budget review/ });
+    await userEvent.keyboard("m");
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[contenteditable], textarea")).not.toBeNull(),
+    );
   },
 };
 

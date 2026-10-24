@@ -201,7 +201,7 @@ export const PaneTakeAndDelegation: Story = {
   },
   play: async ({ canvas }) => {
     const shown = within(await pane(canvas, 32));
-    await expect(await shown.findByRole("button", { name: "Take" })).toBeVisible();
+    await expect(await shown.findByRole("button", { name: "Assign to me" })).toBeVisible();
     await expect(shown.getByText(/^Decide for/)).toHaveTextContent("Decide for Sam Lee");
     await expect(shown.queryByRole("button", { name: /actions/i })).toBeNull();
     await expect(shown.getByRole("link", { name: "Open case" })).toBeVisible();

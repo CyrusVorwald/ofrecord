@@ -78,17 +78,17 @@ describe("whose a requirement is", () => {
 });
 
 describe("the owner in words", () => {
-  it("says the role, you, or the taker's name", () => {
+  it("says unassigned, you, or the name of whoever was assigned, never a role", () => {
     expect(ownerLabel({ kind: "pool", role: "Approver", action: "take" }, names)).toBe(
-      "Anyone with the Approver role",
+      "Unassigned",
     );
-    expect(ownerLabel({ kind: "pool", role: null, action: "take" }, names)).toBe("Anyone asked");
-    expect(ownerLabel({ kind: "mine", action: "release" }, names)).toBe("Taken by you");
+    expect(ownerLabel({ kind: "pool", role: null, action: "take" }, names)).toBe("Unassigned");
+    expect(ownerLabel({ kind: "mine", action: "release" }, names)).toBe("Assigned to you");
     expect(ownerLabel({ kind: "theirs", actorId: "rowan", action: undefined }, names)).toBe(
-      "Taken by Rowan Reviewer",
+      "Assigned to Rowan Reviewer",
     );
     expect(ownerLabel({ kind: "theirs", actorId: "gone", action: undefined }, names)).toBe(
-      "Taken by Unknown",
+      "Assigned to Unknown",
     );
   });
 

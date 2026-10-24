@@ -20,7 +20,7 @@ import { PagesList } from "@/components/pages/pages-list";
 import { Section } from "@/components/section";
 import { CaseStateBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
-import { type Action, inGroup, useActions } from "@/lib/actions";
+import { type Action, bind, inGroup, useActions } from "@/lib/actions";
 import { useAssistantAvailable } from "@/lib/assistant";
 import { type CaseSearch, isCaseTab, openAct, submitting } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
@@ -99,6 +99,9 @@ const actKeywords = {
 /** An action before its group: its scope and kind default to the page's and navigating. */
 type Item = Parameters<typeof inGroup>[1][number];
 
+/** M puts focus in the comment field, as it does on a record's page (OBJ-X3). */
+const COMMENT_KEY = bind("m");
+
 const caseTabActions = [
   { value: "requirements", label: "Show requirements" },
   { value: "evidence", label: "Show evidence" },
@@ -174,9 +177,11 @@ function historyActions(
     keywords: ["audit", "generate", "report", "pdf", "hash", "export", "zip", "history"],
     run: onHistory(focusAuditPackage),
   };
+  // M, as on a record's page and Linear's issue page; free on the case page (wave 7, core-loop).
   const comment: Item = {
     id: "comment",
     label: "Comment",
+    key: COMMENT_KEY,
     keywords: ["comment", "note", "discuss", "message", "reply"],
     kind: "focus",
     run: toComment,

@@ -51,8 +51,8 @@ const turn = (
 });
 
 /**
- * The reader's Take or Release of requirement `r` (2), which the palette offers before its other
- * turns. Deciding never needs it: a pool's member decides without taking it first.
+ * The reader's Assign to me or Unassign me of requirement `r` (2), which the palette offers before
+ * its other turns. Deciding never needs it: a pool's member decides without being assigned first.
  */
 export function claimTurns(
   { actions }: Evaluation,
@@ -62,8 +62,8 @@ export function claimTurns(
   const claim = actions.find((a) => a.command === "claim-assignment" && a.requirementId === r.id);
   if (!claim) return [];
   const action = claim.release ? "release" : "take";
-  const label = `${claim.release ? "Release" : "Take"} ${r.name}`;
-  return [turn(navigate, r, "claim", label, ["claim", "mine"], claimKeys[action])];
+  const label = claim.release ? `Unassign me from ${r.name}` : `Assign ${r.name} to me`;
+  return [turn(navigate, r, "claim", label, ["assign", "claim", "mine"], claimKeys[action])];
 }
 
 /**

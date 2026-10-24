@@ -67,31 +67,31 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
         .filter({ hasText: "Legal review" });
       const link = row.getByRole("link");
       // A pool no one took shows no owner on its row; the row's menu takes it.
-      await expect(row.getByRole("img", { name: /^Taken by/ })).toHaveCount(0);
+      await expect(row.getByRole("img", { name: /^Assigned to/ })).toHaveCount(0);
       await link.click({ button: "right" });
       const [answer] = await Promise.all([
         page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-        page.getByRole("menuitem", { name: /^Take/ }).click(),
+        page.getByRole("menuitem", { name: /^Assign/ }).click(),
       ]);
       expect(answer.status()).toBe(200);
       // The row keeps its place, says whose it is, and focus returns to it.
-      await expect(row.getByRole("img", { name: "Taken by you" })).toBeVisible();
+      await expect(row.getByRole("img", { name: "Assigned to you" })).toBeVisible();
       await expect(link).toBeFocused();
     });
 
     await test.step("on the case page she releases it, and it is the pool's again", async () => {
       await page.goto(`${casePage}?requirement=legal`);
-      await expect(legal.getByText("You took this requirement.")).toBeVisible();
-      await expect(legal.getByText("Taken by you", { exact: true })).toBeVisible();
-      await legal.getByRole("button", { name: "Release" }).click();
-      await expect(legal.getByText("Anyone with the Legal role", { exact: true })).toBeVisible();
-      await expect(legal.getByRole("button", { name: "Take" })).toBeVisible();
+      await expect(legal.getByText("You assigned yourself this requirement.")).toBeVisible();
+      await expect(legal.getByText("Assigned to you", { exact: true })).toBeVisible();
+      await legal.getByRole("button", { name: "Unassign me" }).click();
+      await expect(legal.getByText("Unassigned", { exact: true })).toBeVisible();
+      await expect(legal.getByRole("button", { name: "Assign to me" })).toBeVisible();
       const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(
         `${casePath}/history?limit=200`,
       );
       expect(entries.items.slice(-2).map((e) => e.sentence)).toEqual([
-        "Ada Approver took Legal review.",
-        "Ada Approver released Legal review.",
+        "Ada Approver assigned themselves Legal review.",
+        "Ada Approver unassigned themselves from Legal review.",
       ]);
     });
 

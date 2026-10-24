@@ -61,15 +61,15 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
   expect(await axe(page)).toEqual([]);
   const [answer] = await Promise.all([
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-    menu.getByRole("menuitem", { name: /^Take/ }).click(),
+    menu.getByRole("menuitem", { name: /^Assign/ }).click(),
   ]);
   expect(answer.status()).toBe(200);
-  await expect(row.getByRole("img", { name: "Taken by you" })).toBeVisible();
+  await expect(row.getByRole("img", { name: "Assigned to you" })).toBeVisible();
 
   // From the keyboard: the menu key on the row in focus.
   await link.focus();
   await page.keyboard.press("Shift+F10");
-  await expect(menu.getByRole("menuitem", { name: /^Release/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Unassign/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Copy link" }).click();
   await expect(menu).toHaveCount(0);
   const copied = await page.evaluate(() => navigator.clipboard.readText());

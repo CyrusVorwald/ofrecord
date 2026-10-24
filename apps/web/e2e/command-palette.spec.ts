@@ -56,7 +56,7 @@ test("leaves out the page already shown and marks the view in force", async ({
     page.getByRole("option", { name: new RegExp(`^Northwind ${atApproval.run}`) }),
   ).toBeVisible();
   // No row is current, so no row's Take is offered (Linear lists the focused issue's alone).
-  await expect(page.getByRole("option", { name: /^Take/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Assign/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("combobox", { name: "Search or go to" })).toHaveCount(0);
   if (!phone(page)) {
@@ -73,12 +73,12 @@ test("leaves out the page already shown and marks the view in force", async ({
     await expect(row).toHaveAccessibleName(new RegExp(`^Case ${atApproval.caseNumber}( in .+)?$`));
     await Promise.all([
       page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-      row.getByRole("option", { name: /^Take/ }).click(),
+      row.getByRole("option", { name: /^Assign/ }).click(),
     ]);
     await expect(
       page
         .getByRole("region", { name: "Waiting on you" })
-        .getByRole("img", { name: "Taken by you" }),
+        .getByRole("img", { name: "Assigned to you" }),
     ).toBeVisible();
   }
 

@@ -178,7 +178,7 @@ test("t takes the active row and the row shows you", async ({ page, atApproval }
   // The approval waits on anyone with the Approver role: the row shows no owner and no control.
   await expect(link).toBeVisible();
   await expect(row.getByRole("button")).toHaveCount(0);
-  await expect(row.getByRole("img", { name: /^Taken by/ })).toHaveCount(0);
+  await expect(row.getByRole("img", { name: /^Assigned to/ })).toHaveCount(0);
 
   // j puts the cursor on the row; t takes it, once the server answers.
   await page.keyboard.press("j");
@@ -188,7 +188,7 @@ test("t takes the active row and the row shows you", async ({ page, atApproval }
     page.keyboard.press("t"),
   ]);
   expect(answer.status()).toBe(200);
-  const mine = row.getByRole("img", { name: "Taken by you" });
+  const mine = row.getByRole("img", { name: "Assigned to you" });
   await expect(mine).toBeVisible();
   await expect(link).toBeFocused();
   const detail = await api(atApproval.approver.ctx).get<{
@@ -208,7 +208,7 @@ test("t takes the active row and the row shows you", async ({ page, atApproval }
   await link.click({ button: "right" });
   await Promise.all([
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-    page.getByRole("menuitem", { name: /^Take/ }).click(),
+    page.getByRole("menuitem", { name: /^Assign/ }).click(),
   ]);
   await expect(mine).toBeVisible();
   await expect(link).toBeFocused();
