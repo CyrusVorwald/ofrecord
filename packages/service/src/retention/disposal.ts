@@ -5,6 +5,7 @@ import { ProcessDefinition, type RetentionClass, retentionRuleFor } from "@ofrec
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { enqueueOncePerDay } from "../jobs/daily.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { holdersOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -163,7 +164,9 @@ export async function startDisposals(
   );
   for (const o of due) {
     const scope = { organizationId: o.id, actorId: o.system_actor_id, now };
-    await withSession(db, scope, (tx) => disposeMaterial.enqueue(tx, scope, {})).catch(onError);
+    await enqueueOncePerDay(db, scope, key, (tx) => disposeMaterial.enqueue(tx, scope, {})).catch(
+      onError,
+    );
   }
   return due.length;
 }
