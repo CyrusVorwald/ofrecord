@@ -37,7 +37,10 @@ test("asks about a case and reads a cited answer, its coverage, and its work log
     "What does this case still need?",
   ]);
   const starter = offered.getByRole("button", { name: "What does this case still need?" });
-  for (const act of ["hover", "focus", "press"] as const) await expectStill(page, starter, act);
+  // Held still once the case page around it has settled: its parts arrive on their own reads.
+  for (const act of ["hover", "focus"] as const)
+    await expect(async () => expectStill(page, starter, act)).toPass();
+  await expectStill(page, starter, "press");
   const box = panel.getByRole("textbox", { name: "Ask the assistant" });
   await expect(box).toHaveValue("What does this case still need?");
   await expect(box).toBeFocused();
