@@ -88,6 +88,18 @@ export const RemindMe: Story = {
   },
 };
 
+/** The Remind me dialog with `text` typed into its field, once the field has focus. */
+const typedIn = async (
+  text: string,
+  userEvent: { type: (e: Element, t: string) => Promise<void> },
+) => {
+  const shown = within(screen.getByRole("dialog", { name: "Remind me at" }));
+  const field = shown.getByRole("textbox", { name: "Remind me at…" });
+  await waitFor(() => expect(field).toHaveFocus());
+  await userEvent.type(field, text);
+  return { shown, field };
+};
+
 /**
  * A time typed, as Linear's command input reads it: "in 2 minutes" becomes the first choice, with
  * when at its right, and Enter takes it; the presets narrow to what is typed.
@@ -96,10 +108,7 @@ export const Typed: Story = {
   name: "A time typed",
   args: { presets: true, purpose: "remind" },
   play: async ({ args, userEvent }) => {
-    const shown = within(screen.getByRole("dialog", { name: "Remind me at" }));
-    const field = shown.getByRole("textbox", { name: "Remind me at…" });
-    await waitFor(() => expect(field).toHaveFocus());
-    await userEvent.type(field, "in 2 minutes");
+    const { shown, field } = await typedIn("in 2 minutes", userEvent);
     await expect(shown.getByRole("button", { name: /^In 2 minutes/ })).toBeVisible();
     await expect(shown.queryByRole("list", { name: "Remind me at" })).toBeNull();
     const before = Date.now();
@@ -124,10 +133,7 @@ export const TypedThenButton: Story = {
   name: "A time typed, then the button",
   args: { presets: true, purpose: "remind" },
   play: async ({ args, userEvent }) => {
-    const shown = within(screen.getByRole("dialog", { name: "Remind me at" }));
-    const field = shown.getByRole("textbox", { name: "Remind me at…" });
-    await waitFor(() => expect(field).toHaveFocus());
-    await userEvent.type(field, "in 2 hours");
+    const { shown } = await typedIn("in 2 hours", userEvent);
     await expect(shown.getByRole("button", { name: /^In 2 hours/ })).toBeVisible();
     const before = Date.now();
     await userEvent.click(shown.getByRole("button", { name: "Remind me" }));

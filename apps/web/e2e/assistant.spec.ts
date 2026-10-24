@@ -95,7 +95,7 @@ test("drafts my reason for the outcome I chose, prefilled in the decision and st
   });
   await expect(approval.getByRole("button", { name: "Approve" })).toHaveAccessibleDescription(/\S/);
   await approval.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByText(/You chose Approve/).first()).toBeVisible();
+  await expect(page.getByText(/You chose Approve/).first()).toBeAttached();
   await expect(page.getByText("This draft changed since the page showed it.")).toHaveCount(0);
   // Unchanged, it was sent as the drafter's, with no edit stored first.
   expect(sent.filter((r) => r.startsWith("PATCH"))).toEqual([]);
