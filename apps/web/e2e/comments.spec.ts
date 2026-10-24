@@ -428,21 +428,26 @@ test("offline, a comment is refused with its reason at the field, keeps its text
   await cleanUp((await person("admin")).ctx, driven.casePath);
 });
 
+/** A requester's case with one comment of theirs, `words` and the run's marker; its History. */
+async function caseWithComment(
+  requester: { ctx: Parameters<typeof startPurchase>[0]["requester"] },
+  words: string,
+) {
+  const run = marker();
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  const body = `${words} ${run}`;
+  await api(requester.ctx).post("/api/v1/comments", { id: uuidv7(), case_id: driven.caseId, body });
+  return { body, history: `/projects/purchasing/cases/${driven.caseId}?tab=history` };
+}
+
 test("a thread resolves, folds to one line, opens in place, and reopens, with Undo (CMP-6)", async ({
   person,
   signedIn,
 }) => {
   test.setTimeout(90_000);
-  const requester = await person("requester");
-  const run = marker();
-  const driven = await startPurchase({ requester: requester.ctx, marker: run });
-  await api(requester.ctx).post("/api/v1/comments", {
-    id: uuidv7(),
-    case_id: driven.caseId,
-    body: `Is this the only quote? ${run}`,
-  });
+  const asked = await caseWithComment(await person("requester"), "Is this the only quote?");
   const { page } = await signedIn("admin");
-  await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=history`);
+  await page.goto(asked.history);
   const thread = rowBy(page, "Riley Requester");
   await expect(thread).toBeVisible({ timeout: 15_000 });
   const resolveFromMenu = async () => {
@@ -454,10 +459,10 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   // Folded at once to who resolved it and how many comments it holds.
   const line = page.getByRole("button", { name: "Resolved by Avery Admin · 1 comment" });
   await expect(line).toBeVisible();
-  await expect(page.getByText(`Is this the only quote? ${run}`)).toHaveCount(0);
+  await expect(page.getByText(asked.body)).toHaveCount(0);
   // Undo in the toast reopens it.
   await toast(page, "Resolved the thread").getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByText(`Is this the only quote? ${run}`)).toBeVisible();
+  await expect(page.getByText(asked.body)).toBeVisible();
   // Resolved again and sent once the toast closes, it stays resolved on a fresh read, with no
   // notice that it changed (review N3), and opens in place.
   await resolveFromMenu();
@@ -470,7 +475,7 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
     await expect(line).toBeVisible({ timeout: 2_000 });
   }).toPass(pollOptions);
   await line.click();
-  await expect(page.getByText(`Is this the only quote? ${run}`)).toBeVisible();
+  await expect(page.getByText(asked.body)).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
 
@@ -483,25 +488,14 @@ test("a resolve in one tab folds the thread in another, and a reopen there opens
 }) => {
   test.setTimeout(120_000);
   const requester = await person("requester");
-  const run = marker();
-  const driven = await startPurchase({ requester: requester.ctx, marker: run });
-  await api(requester.ctx).post("/api/v1/comments", {
-    id: uuidv7(),
-    case_id: driven.caseId,
-    body: `Two tabs ${run}`,
-  });
-  const history = `/projects/purchasing/cases/${driven.caseId}?tab=history`;
+  const said = await caseWithComment(requester, "Two tabs");
   const admin = (await signedIn("admin")).page;
-  const other = await browser.newContext({
-    baseURL: origin,
-    viewport: page.viewportSize(),
-    reducedMotion: "reduce",
-  });
+  const other = await browser.newContext({ baseURL: origin, viewport: page.viewportSize() });
   try {
     await other.addCookies((await requester.ctx.storageState()).cookies);
     const theirs = await other.newPage();
-    await Promise.all([admin.goto(history), theirs.goto(history)]);
-    const words = (p: typeof admin) => p.getByText(`Two tabs ${run}`);
+    await Promise.all([admin.goto(said.history), theirs.goto(said.history)]);
+    const words = (p: typeof admin) => p.getByText(said.body);
     await expect(words(admin)).toBeVisible({ timeout: 15_000 });
     await expect(words(theirs)).toBeVisible({ timeout: 15_000 });
     // The admin resolves, and the toast closing sends it.
