@@ -727,6 +727,7 @@ export const ArrivedByAutoAdvance: Story = {
   play: async ({ canvas }) => {
     const button = await canvas.findByRole("button", { name: "Approve" });
     await canvas.findByText("Sentinel confirm Approve.");
+    // A press with no move, as a double press lands.
     const press = () => {
       for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"])
         button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" }));
@@ -735,8 +736,15 @@ export const ArrivedByAutoAdvance: Story = {
     press();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await expect(posted).toEqual([]);
+    // A move from where the pointer stood as the case arrived.
+    const { x, y } = button.getBoundingClientRect();
     button.dispatchEvent(
-      new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", movementX: 3 }),
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerType: "mouse",
+        clientX: x + 5,
+        clientY: y + 5,
+      }),
     );
     press();
     await waitFor(() => expect(posted).toHaveLength(1));

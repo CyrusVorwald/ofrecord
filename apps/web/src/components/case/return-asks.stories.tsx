@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { forgetTickedAsks } from "@/lib/return-asks";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
@@ -31,7 +32,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 type Context = Parameters<NonNullable<Story["play"]>>[0];
-type Canvas = Context["canvas"];
 
 /** The suggestion bodies a story sent, and the decisions it posted. */
 const suggested: Record<string, unknown>[] = [];
@@ -40,6 +40,7 @@ const answering =
   (suggest: () => Response | Promise<Response>, decide: () => Response = () => json(200, {})) =>
   () => {
     for (const list of [suggested, decided]) list.length = 0;
+    forgetTickedAsks();
     mockApi([
       [/\?dry_run=true$/, (_r, body) => json(200, preview(`Sentinel confirm ${body.outcome}.`))],
       [
@@ -58,114 +59,119 @@ const answering =
       ],
     ]);
   };
-const asks = (canvas: Canvas) => canvas.getByRole("region", { name: "Asks" });
-/** Writes `reason`, then puts Return under intent, which opens the asks. */
+/** The open Return's layer, and its asks. */
+const box = () => screen.findByRole("dialog", { name: "Return" });
+const asks = async () => within(await box()).getByRole("region", { name: "Asks" });
+/** Opens Return's layer, then writes `reason` in it. */
 const open = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">, reason = "") => {
-  if (reason) await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), reason);
-  await userEvent.hover(canvas.getByRole("button", { name: "Return" }));
+  await userEvent.click(canvas.getByRole("button", { name: /^Return/ }));
+  const layer = await box();
+  if (reason) await userEvent.type(within(layer).getByRole("textbox", { name: "Reason" }), reason);
+  return layer;
 };
-/** Presses Return once its confirmation, for the body as it stands, shows. */
-const returnIt = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">) => {
-  await userEvent.unhover(canvas.getByRole("button", { name: "Return" }));
-  await userEvent.hover(canvas.getByRole("button", { name: "Return" }));
-  await canvas.findByText("Sentinel confirm Return.");
-  await userEvent.click(canvas.getByRole("button", { name: "Return" }));
+/** Sends the Return from its layer once its confirmation, for what it sends, shows. */
+const returnIt = async ({ userEvent }: Pick<Context, "userEvent">) => {
+  const layer = await box();
+  const send = within(layer).getByRole("button", { name: /^(Return|Checking…)$/ });
+  await waitFor(() => expect(send).not.toHaveAttribute("aria-disabled", "true"));
+  await within(layer).findByText("Sentinel confirm Return.");
+  await userEvent.click(send);
 };
+/** Waits for the layer to close, as a Return sent or Escape closes it. */
+const closed = () =>
+  waitFor(() =>
+    expect(document.body.querySelector("[data-base-ui-focus-guard], [role=dialog]")).toBeNull(),
+  );
 const LINE = "Sentinel the requester will be asked for these.";
+const row = (layer: HTMLElement, key: string) =>
+  within(layer).getByRole("checkbox", { name: new RegExp(`Sentinel ask about the ${key}\\.`) });
 
-/** Closed until Return is under intent; then, before the first answer, empty with a spinner. */
+/**
+ * The candidates are read once, with no reason, before the layer opens, so it opens with every row
+ * in place; while that read is out the heading shows a spinner and nothing is listed.
+ */
 export const Loading: Story = {
   beforeEach: answering(never),
-  play: async ({ canvas, userEvent }) => {
-    await expect(canvas.queryByRole("region", { name: "Asks" })).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await expect(suggested).toEqual([]);
-    await open({ canvas, userEvent });
+  play: async (context) => {
     await waitFor(() => expect(suggested).toHaveLength(1));
     await expect(suggested[0]).toEqual({ requirement_id: "budget", outcome: "Return" });
-    await waitFor(() => expect(asks(canvas).querySelector('[data-slot="spinner"]')).not.toBeNull());
-    await expect(within(asks(canvas)).queryByRole("listitem")).toBeNull();
-    await expect(canvas.queryByText(LINE)).toBeNull();
+    await open(context);
+    const region = await asks();
+    await waitFor(() => expect(region.querySelector('[data-slot="spinner"]')).not.toBeNull());
+    await expect(within(region).queryByRole("checkbox")).toBeNull();
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
   },
 };
 
-/** Over a blank reason the line waits for one, and nothing is listed. */
+/** Over a blank reason no line shows; every candidate is a row, none ticked. */
 export const BlankReason: Story = {
   name: "Blank reason",
   beforeEach: answering(() => json(200, suggestAnswer([]))),
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent });
-    await within(asks(canvas)).findByRole("combobox", { name: "Ask for" });
-    await expect(canvas.queryByText(LINE)).toBeNull();
-    await expect(within(asks(canvas)).queryByRole("listitem")).toBeNull();
-  },
-};
-
-/** The server's line, then each suggested ask with Remove; the rest to add from, by their sentences. */
-export const Suggested: Story = {
-  beforeEach: answering(() => json(200, suggestAnswer())),
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent }, "Unsigned.");
-    await expect(await canvas.findByText(LINE)).toBeVisible();
-    const region = asks(canvas);
-    await expect(within(region).getByText("Sentinel ask about the quote.")).toBeVisible();
-    await expect(
-      within(region).getByRole("button", { name: "Remove: Sentinel ask about the quote." }),
-    ).toBeVisible();
-    const select = within(region).getByRole("combobox", { name: "Ask for" });
-    await expect([...(select as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
-      "Sentinel ask about the check.",
-      "Sentinel ask about the vendor.",
-    ]);
-    await expect(within(region).getByRole("button", { name: "Add ask" })).toBeVisible();
-    await expect(within(region).getByRole("button", { name: "Add your own ask" })).toBeVisible();
-  },
-};
-
-/** No model: the server says so, nothing is suggested, and every candidate is there to pick. */
-export const Unavailable: Story = {
-  beforeEach: answering(() => json(200, suggestAnswer([], "Sentinel suggestions are away."))),
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent }, "Unsigned.");
-    await expect(await canvas.findByText("Sentinel suggestions are away.")).toBeVisible();
-    await expect(within(asks(canvas)).queryByRole("listitem")).toBeNull();
-    const select = within(asks(canvas)).getByRole("combobox", { name: "Ask for" });
-    await expect((select as HTMLSelectElement).options).toHaveLength(3);
+  play: async (context) => {
+    const layer = await open(context);
+    await within(layer).findAllByRole("checkbox");
+    await expect(within(layer).queryByText(LINE)).toBeNull();
+    for (const key of ["check", "quote", "vendor"]) await expect(row(layer, key)).not.toBeChecked();
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
   },
 };
 
 /**
- * A suggestion removed stays removed as the reason changes, one shown stays when a later answer
- * no longer suggests it, one added is kept, and the Return carries them, a suggestion naming the
- * run that suggested it.
+ * A suggestion is never ticked for the reviewer: once a reason asks for suggestions, the server's
+ * line shows and a suggested row is marked "Suggested", in the list's order, left for them to tick.
  */
-export const Edited: Story = {
-  beforeEach: () => {
-    let calls = 0;
-    answering(() => json(200, suggestAnswer(calls++ === 0 ? ["quote", "vendor"] : ["vendor"])))();
-  },
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent }, "Unsigned");
-    await canvas.findByText(LINE);
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Remove: Sentinel ask about the vendor." }),
-    );
-    await userEvent.selectOptions(
-      canvas.getByRole("combobox", { name: "Ask for" }),
+export const Suggested: Story = {
+  beforeEach: answering(() => json(200, suggestAnswer())),
+  play: async (context) => {
+    const layer = await open(context, "Unsigned.");
+    await expect(await within(layer).findByText(LINE)).toBeVisible();
+    await waitFor(() => expect(row(layer, "quote")).toHaveAccessibleDescription("Suggested"));
+    for (const key of ["check", "quote", "vendor"]) await expect(row(layer, key)).not.toBeChecked();
+    await expect(row(layer, "vendor")).not.toHaveAccessibleDescription("Suggested");
+    await expect(
+      within(layer)
+        .getAllByRole("checkbox")
+        .map((c) => c.closest("li")?.textContent?.replace("Suggested", "")),
+    ).toEqual([
       "Sentinel ask about the check.",
-    );
-    await userEvent.click(within(asks(canvas)).getByRole("button", { name: "Add ask" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), ".");
-    // Sent once 400 ms after the last change to the reason, with the reason as typed.
-    await waitFor(() => expect(suggested).toHaveLength(2));
-    await expect(suggested[1]).toMatchObject({ rationale: "Unsigned." });
-    await expect(
-      canvas.queryByRole("button", { name: "Remove: Sentinel ask about the vendor." }),
-    ).toBeNull();
-    await expect(
-      canvas.getByRole("button", { name: "Remove: Sentinel ask about the quote." }),
-    ).toBeVisible();
-    await returnIt({ canvas, userEvent });
+      "Sentinel ask about the quote.",
+      "Sentinel ask about the vendor.",
+    ]);
+    await expect(context.canvas.getByRole("button", { name: "Return" })).toBeVisible();
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
+  },
+};
+
+/** No model: the server says so, nothing is suggested, and every candidate is there to tick. */
+export const Unavailable: Story = {
+  beforeEach: answering(() => json(200, suggestAnswer([], "Sentinel suggestions are away."))),
+  play: async (context) => {
+    const layer = await open(context, "Unsigned.");
+    await expect(await within(layer).findByText("Sentinel suggestions are away.")).toBeVisible();
+    await expect(within(layer).getAllByRole("checkbox")).toHaveLength(3);
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
+  },
+};
+
+/**
+ * The rows the reviewer ticks, a suggested one naming the run that suggested it, travel with the
+ * Return; the button says how many asks wait ("Return · 2 asks"); each tick asks for the dry run
+ * again, since asks change what the Return does.
+ */
+export const Ticked: Story = {
+  beforeEach: answering(() => json(200, suggestAnswer())),
+  play: async (context) => {
+    const { userEvent, canvas } = context;
+    const layer = await open(context, "Unsigned.");
+    await waitFor(() => expect(row(layer, "quote")).toHaveAccessibleDescription("Suggested"));
+    await userEvent.click(row(layer, "quote"));
+    await userEvent.click(row(layer, "check"));
+    await expect(canvas.getByRole("button", { name: "Return · 2 asks" })).toBeVisible();
+    await returnIt(context);
     await waitFor(() => expect(decided).toHaveLength(1));
     await expect(decided[0]?.asks).toEqual([
       { about: { check: "vendor-on-quote" }, origin: "named" },
@@ -178,47 +184,75 @@ export const Edited: Story = {
   },
 };
 
-/** An ask in the reviewer's own words joins the list and travels as their words. */
+/** Each line of "Anything else to fix" is an ask in the reviewer's own words. */
 export const OwnWords: Story = {
   name: "Own words",
   beforeEach: answering(() => json(200, suggestAnswer([]))),
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent }, "See the asks.");
-    await canvas.findByText(LINE);
-    const words = canvas.getByRole("textbox", { name: "In your own words" });
-    await expect(words).toHaveAttribute("maxlength", "300");
-    await expect(canvas.getByRole("button", { name: "Add your own ask" })).toBeDisabled();
-    await userEvent.type(words, "Sign the second page.{Enter}");
-    await expect(within(asks(canvas)).getByText("Sign the second page.")).toBeVisible();
-    await expect(words).toHaveValue("");
-    await returnIt({ canvas, userEvent });
+  play: async (context) => {
+    const { userEvent, canvas } = context;
+    const layer = await open(context, "See the asks.");
+    const words = within(layer).getByRole("textbox", { name: "Anything else to fix" });
+    await userEvent.type(words, "Sign the second page.{Enter}Date it.");
+    await expect(canvas.getByRole("button", { name: "Return · 2 asks" })).toBeVisible();
+    await returnIt(context);
     await waitFor(() => expect(decided).toHaveLength(1));
     await expect(decided[0]?.asks).toEqual([
       { about: { other: true }, origin: "named", text: "Sign the second page." },
+      { about: { other: true }, origin: "named", text: "Date it." },
     ]);
   },
 };
 
-/** Offline nothing is suggested, and no request goes. */
+/** With many candidates the rows scroll inside the layer; the reason and the send stay in view. */
+export const ManyCandidates: Story = {
+  name: "Many candidates scroll",
+  beforeEach: answering(() => {
+    const answer = suggestAnswer([]);
+    const many = Array.from({ length: 8 }, (_, n) => ({
+      ...answer.candidates[2],
+      about: { field: `field-${n}` },
+      text: `Sentinel ask about field ${n}.`,
+    }));
+    return json(200, { ...answer, candidates: many });
+  }),
+  play: async (context) => {
+    const layer = await open(context);
+    const list = (await within(layer).findAllByRole("checkbox"))[0]?.closest("ul") as HTMLElement;
+    await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    const send = within(layer).getByRole("button", { name: /^(Return|Checking…)$/ });
+    const top = layer.getBoundingClientRect();
+    const at = send.getBoundingClientRect();
+    await expect(at.bottom).toBeLessThanOrEqual(top.bottom);
+    await waitFor(() =>
+      expect(within(layer).getByRole("textbox", { name: "Reason" })).toBeVisible(),
+    );
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
+  },
+};
+
+/** Offline nothing is read or suggested. */
 export const Offline: Story = {
   beforeEach: () => {
     answering(() => json(200, suggestAnswer()))();
     return offline();
   },
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent }, "Unsigned.");
+  play: async ({ canvas }) => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     await expect(suggested).toEqual([]);
-    await expect(canvas.queryByText(LINE)).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Return" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   },
 };
 
-/** Suggesting too often keeps the asks shown and says why beside them. */
+/** Suggesting too often keeps the rows and says why beside them. */
 export const Limited: Story = {
   beforeEach: () => {
     let calls = 0;
     answering(() =>
-      calls++ === 0
+      calls++ < 2
         ? json(200, suggestAnswer())
         : json(
             422,
@@ -228,18 +262,18 @@ export const Limited: Story = {
           ),
     )();
   },
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent }, "Unsigned.");
-    await canvas.findByText(LINE);
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), " Again.");
-    await expect(
-      await within(asks(canvas)).findByText("Sentinel checks ran too often."),
-    ).toBeVisible();
-    await expect(canvas.getByText("Sentinel ask about the quote.")).toBeVisible();
+  play: async (context) => {
+    const layer = await open(context, "Unsigned.");
+    await within(layer).findByText(LINE);
+    await context.userEvent.type(within(layer).getByRole("textbox", { name: "Reason" }), " Again.");
+    await expect(await within(layer).findByText("Sentinel checks ran too often.")).toBeVisible();
+    await expect(row(layer, "quote")).toBeVisible();
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
   },
 };
 
-/** Asks the server refuses at their fields: the decision's problem, and each at the ask it is about. */
+/** Asks the server refuses at their fields: each problem at the row it is about. */
 export const RefusedAtField: Story = {
   name: "Refused at the field",
   beforeEach: answering(
@@ -255,39 +289,49 @@ export const RefusedAtField: Story = {
         }),
       ),
   ),
-  play: async ({ canvas, userEvent }) => {
-    await open({ canvas, userEvent }, "Unsigned.");
-    await canvas.findByText(LINE);
-    await returnIt({ canvas, userEvent });
-    await canvas.findByRole("alert");
-    const [quote, vendor] = within(asks(canvas)).getAllByRole("listitem");
-    await expect(quote).toHaveTextContent("Sentinel the quote is not asked for.");
-    await expect(vendor).toHaveTextContent("Sentinel the vendor is not asked for.");
+  play: async (context) => {
+    const layer = await open(context, "Unsigned.");
+    await context.userEvent.click(row(layer, "quote"));
+    await context.userEvent.click(row(layer, "vendor"));
+    await returnIt(context);
+    await within(layer).findByRole("alert");
+    await expect(row(layer, "quote").closest("li")).toHaveTextContent(
+      "Sentinel the quote is not asked for.",
+    );
+    await expect(row(layer, "vendor").closest("li")).toHaveTextContent(
+      "Sentinel the vendor is not asked for.",
+    );
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
   },
 };
 
-/** A decision that returns nothing, or a process without asks, shows none and asks nothing. */
+/** A process without asks reads no candidates, and Return opens its layer for the reason alone. */
 export const NoAsks: Story = {
   name: "No asks",
   args: { detail: storyCase(), requirement: requirementOf(storyCase(), "budget") },
   beforeEach: answering(() => json(200, suggestAnswer())),
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("region", { name: "Asks" })).toBeNull();
+  play: async (context) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     await expect(suggested).toEqual([]);
+    const layer = await open(context);
+    await expect(within(layer).queryByRole("region", { name: "Asks" })).toBeNull();
+    await context.userEvent.keyboard("{Escape}");
+    await closed();
   },
 };
 
-/** A Return with asks answers the case like any decision. */
+/** A Return with asks answers the case like any decision, and its layer closes. */
 export const Returned: Story = {
   beforeEach: answering(
     () => json(200, suggestAnswer()),
     () => json(200, commandResult(detail)),
   ),
-  play: async ({ canvas, userEvent, args }) => {
-    await open({ canvas, userEvent }, "Unsigned.");
-    await canvas.findByText(LINE);
-    await returnIt({ canvas, userEvent });
-    await waitFor(() => expect(args.onDecided).toHaveBeenCalled());
+  play: async (context) => {
+    const layer = await open(context, "Unsigned.");
+    await context.userEvent.click(row(layer, "quote"));
+    await returnIt(context);
+    await waitFor(() => expect(context.args.onDecided).toHaveBeenCalled());
+    await closed();
   },
 };

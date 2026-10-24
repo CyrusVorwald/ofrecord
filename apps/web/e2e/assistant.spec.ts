@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
+import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 
@@ -82,19 +83,19 @@ test("drafts my reason for the outcome I chose, prefilled in the decision and st
   await page.getByRole("menuitem", { name: "For Approve" }).click();
   // The reason streams in before the Draft is made, so this waits on the whole turn.
   await expect(page).toHaveURL(/draft=/, { timeout: 20_000 });
-  await expect(approval.getByRole("textbox", { name: "Reason" })).toHaveValue(
+  await expect(approval.getByText(/Drafted by the assistant/).first()).toBeVisible();
+  // Nothing was decided: the Approval still waits on the reader. The drafted reason is shown
+  // before it is sent: Approve opens its layer with it.
+  const layer = await openDecision(page, "Approve", approval);
+  await expect(layer.getByRole("textbox", { name: "Reason" })).toHaveValue(
     /The evidence on file supports this outcome\./,
   );
-  await expect(approval.getByText(/Drafted by the assistant/).first()).toBeVisible();
-  // Nothing was decided: the Approval still waits on the reader.
-  await expect(approval.getByRole("button", { name: "Approve" })).toBeVisible();
   // Sent unedited, it is the Draft as the page showed it, never "changed since" (IN-3).
   const sent: string[] = [];
   page.on("request", (r) => {
     if (r.method() !== "GET" && /\/drafts\//.test(r.url())) sent.push(`${r.method()} ${r.url()}`);
   });
-  await expect(approval.getByRole("button", { name: "Approve" })).toHaveAccessibleDescription(/\S/);
-  await approval.getByRole("button", { name: "Approve" }).click();
+  await (await sendOf(layer, "Approve")).click();
   await expect(page.getByText(/You chose Approve/).first()).toBeAttached();
   await expect(page.getByText("This draft changed since the page showed it.")).toHaveCount(0);
   // Unchanged, it was sent as the drafter's, with no edit stored first.

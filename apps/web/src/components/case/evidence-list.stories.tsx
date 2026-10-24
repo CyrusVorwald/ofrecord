@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, within } from "storybook/test";
 import { failure, json } from "@/testing/fixtures";
 import { caseQueries, documentVersion, evidence, mockApi } from "@/testing/stories";
@@ -225,5 +226,65 @@ export const AdviceWithoutResults: Story = {
   args: { advice: "Sentinel a check is advice." },
   play: async ({ canvas }) => {
     await expect(canvas.queryByText("Sentinel a check is advice.")).toBeNull();
+  },
+};
+
+/** Where the reader may return the requirement with asks: what "Ask for this" asks about. */
+const asking = (asked: Set<string>, onToggle: (about: unknown) => void) => ({
+  ready: true,
+  can: (about: object) => JSON.stringify(about) !== JSON.stringify({ check: "check-2" }),
+  asked: (about: object) => asked.has(JSON.stringify(about)),
+  toggle: onToggle as (about: object) => void,
+});
+
+/**
+ * "Ask for this" beside a file and beside a Check's concern, where the Return may ask about them,
+ * as GitHub's pending comments wait for the review; pressed, it is pressed and says so, and its
+ * width stays.
+ */
+export const AskForThis: Story = {
+  name: "Ask for this",
+  args: {
+    items: [
+      {
+        ...newer,
+        checks: [
+          result(1, ["Sentinel Vendor on quote found a concern."]),
+          result(2, ["Sentinel Quoted amount found a concern."]),
+        ],
+      },
+    ],
+    within: "documents",
+    advice: "Sentinel a check is advice.",
+  },
+  render: function Render(args) {
+    const [asked, setAsked] = useState(() => new Set<string>());
+    return (
+      <EvidenceList
+        {...args}
+        asking={asking(asked, (about) =>
+          setAsked((was) => {
+            const next = new Set(was);
+            const key = JSON.stringify(about);
+            if (!next.delete(key)) next.add(key);
+            return next;
+          }),
+        )}
+      />
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const file = canvas
+      .getAllByRole("button", { name: /^Ask for this/ })
+      .find((b) => !b.getAttribute("aria-label")?.includes("Check")) as HTMLElement;
+    // Its place is kept beside Check 2 too, but it shows only where the Return may ask.
+    await expect(canvas.getAllByRole("button", { name: /^Ask for this/ })).toHaveLength(2);
+    await expect(canvas.queryByRole("button", { name: "Ask for this: Check 2" })).toBeNull();
+    const check = canvas.getByRole("button", { name: "Ask for this: Check 1" });
+    // Its label stays as it is pressed; the page's stillness is the e2e's (decision-bar.spec.ts).
+    await userEvent.click(check);
+    await expect(check).toHaveAttribute("aria-pressed", "true");
+    await expect(check).toHaveAccessibleName("Ask for this: Check 1");
+    await expect(file).toHaveAttribute("aria-pressed", "false");
   },
 };

@@ -68,7 +68,7 @@ export const SelectionBar: Story = {
       .map((b) => b.getAttribute("aria-label") ?? b.textContent);
     // Release applies to none of these, so it shows disabled with why rather than leaving.
     await expect(names).toEqual([
-      "TakeT",
+      "Assign to meT",
       "Unassign me⇧T",
       "Decide on 2…D",
       `Actions${PALETTE_KEY.display}`,

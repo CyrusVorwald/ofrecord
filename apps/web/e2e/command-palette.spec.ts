@@ -1,3 +1,4 @@
+import { openDecision } from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
 import { inboxRow } from "./support/work.ts";
@@ -44,7 +45,7 @@ test("goes to a requirement of the case and to its decision by the address", asy
 
 test("leaves out the page already shown and marks the view in force", async ({
   page,
-  atApproval,
+  atPool: atApproval,
 }) => {
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
@@ -102,8 +103,10 @@ test("a search after the session ended leaves the page and what was typed in pla
 }) => {
   const here = `${casePage(atApproval.caseId)}?requirement=approval`;
   await page.goto(here);
-  const reason = page.getByRole("textbox", { name: "Reason" });
-  await reason.fill("Checked against the quote.");
+  const layer = await openDecision(page, "Return");
+  await layer.getByRole("textbox", { name: "Reason" }).fill("Checked against the quote.");
+  await page.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
   await page.context().clearCookies();
   const field = await openPalette(page);
   await field.fill("Case 1");
@@ -113,7 +116,10 @@ test("a search after the session ended leaves the page and what was typed in pla
   await expect(page).toHaveURL(here);
   await expect(field).toHaveValue("Case 1");
   await field.press("Escape");
-  await expect(reason).toHaveValue("Checked against the quote.");
+  const again = await openDecision(page, "Return");
+  await expect(again.getByRole("textbox", { name: "Reason" })).toHaveValue(
+    "Checked against the quote.",
+  );
 });
 
 test("Ctrl or Cmd with K pressed as the app loads opens the palette", async ({

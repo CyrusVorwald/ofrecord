@@ -3,7 +3,7 @@ import { api } from "./support/api.ts";
 import { organizationSlug } from "./support/env.ts";
 import { test as base, expect, marker, onlyWorkOn } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
-import { type DrivenCase, driveToApproval } from "./support/purchase.ts";
+import { type DrivenCase, driveToApproval, poolProject } from "./support/purchase.ts";
 import { type SignedIn, signIn } from "./support/session.ts";
 import { inboxRow } from "./support/work.ts";
 
@@ -39,9 +39,13 @@ const test = base.extend<
     async ({ playwright }, use, workerInfo) => {
       const origin = workerInfo.project.use.baseURL;
       if (!origin) throw new Error("The e2e projects set a baseURL.");
-      const [requester, reviewer] = await Promise.all(
-        ["requester", "reviewer"].map((who) => signIn(playwright, origin, organizationSlug(), who)),
+      const [requester, reviewer, admin] = await Promise.all(
+        ["requester", "reviewer", "admin"].map((who) =>
+          signIn(playwright, origin, organizationSlug(), who),
+        ),
       );
+      // A pool of two decides their Approval, so taking them changes who is asked (only-you).
+      const projectSlug = await poolProject((admin as SignedIn).ctx, marker());
       // One case after another: three at once from each of four workers is load enough to make
       // the database cut waits short.
       const three = async () => {
@@ -53,6 +57,7 @@ const test = base.extend<
               reviewer: (reviewer as SignedIn).ctx,
               marker: marker(),
               baseURL: origin,
+              projectSlug,
             }),
           );
         return cases;
@@ -147,7 +152,9 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
   const { cases } = threeAtApproval;
   const rows = await workOn(page, cases);
   await select(page, rows);
-  await bar(page).getByRole("button", { name: /^Assign/ }).click();
+  await bar(page)
+    .getByRole("button", { name: /^Assign/ })
+    .click();
   await expect(toast(page, "Assigned you 3 cases.")).toBeVisible({ timeout: SERVER_MS });
   // Each row's assignment is new once taken; the selection holds the rows by what waits.
   await expect(page.getByRole("img", { name: "Assigned to you" })).toHaveCount(3);

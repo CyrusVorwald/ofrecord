@@ -1,6 +1,6 @@
 import type { Action, CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor } from "storybook/test";
+import { expect, screen, waitFor } from "storybook/test";
 import { commandResult, json } from "@/testing/fixtures";
 import {
   asked,
@@ -84,7 +84,7 @@ export const OwnershipLine: Story = {
     await expect(take).toHaveAttribute("data-variant", "ghost");
     await expect(take).toHaveAttribute("aria-keyshortcuts", "T");
     await expect(pool).toHaveTextContent(/Assign to me\s*T$/);
-    const decision = canvas.getByRole("button", { name: "Approve" });
+    const decision = canvas.getByRole("button", { name: /^(Approve|Checking…)$/ });
     await expect(
       pool.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -134,9 +134,13 @@ export const Take: Story = {
 export const TakeWithT: Story = {
   name: "Take with t",
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("textbox", { name: /Reason/ }));
+    // In a field, here the reason in Reject's layer, t is a letter.
+    await userEvent.click(canvas.getByRole("button", { name: "Reject" }));
+    await userEvent.click(await screen.findByRole("textbox", { name: /Reason/ }));
     await userEvent.keyboard("t");
     await expect(posted).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     (document.activeElement as HTMLElement | null)?.blur();
     await userEvent.keyboard("t");
     await waitFor(() => expect(posted).toHaveLength(1));

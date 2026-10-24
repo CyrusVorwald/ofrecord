@@ -38,6 +38,12 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
+/** Forgets every ask ticked anywhere, as a new session starts (and each story). */
+export function forgetTickedAsks() {
+  ticked.clear();
+  for (const listener of listeners) listener();
+}
+
 /** The asks ticked on a requirement's Return, and the ways to change them. */
 export function useTickedAsks(caseId: string, requirementId: string) {
   const place = placeOf(caseId, requirementId);
@@ -236,9 +242,11 @@ export function useReturnAsks({
 export type ReturnAsksState = ReturnType<typeof useReturnAsks>;
 
 /**
- * "Ask for this" beside a Check's finding or a file (GitHub's pending comments): whether what it
- * is about is among the candidates of the requirement's Return, whether it is ticked, and its
- * toggle. Null where the reader returns nothing there or the process names no asks.
+ * "Ask for this" beside a Check's finding or a file (GitHub's pending comments): whether the
+ * candidates of the requirement's Return are read (`ready`), whether what it is about is among them,
+ * whether it is ticked, and its toggle. Null where the reader returns nothing there or the process
+ * names no asks, which is known at once, so the place for it is kept from the first render and its
+ * arrival moves nothing (interaction standard ST-3).
  */
 export function useAskFor(scope: {
   projectId: string;
@@ -251,8 +259,9 @@ export function useAskFor(scope: {
   const listed = useReturnCandidates({ ...scope, outcome: scope.returning });
   const mine = useTickedAsks(scope.caseId, scope.requirementId);
   const keys = new Set((listed.data?.candidates ?? []).map(keyOf));
-  if (!scope.enabled || !scope.returning || keys.size === 0) return null;
+  if (!scope.enabled || !scope.returning) return null;
   return {
+    ready: listed.data !== undefined,
     can: (about: About) => keys.has(keyOf({ about })),
     asked: (about: About) => mine.has(keyOf({ about })),
     toggle: (about: About) => mine.toggle(keyOf({ about })),
