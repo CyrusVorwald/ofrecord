@@ -30,7 +30,7 @@ describe.skipIf(!hasDatabase())("the authorization endpoint", () => {
     origin = new URL(t.profile.publicUrl).origin;
     cookie = await t.cookieFor("admin");
   });
-  afterAll(() => t.close());
+  afterAll(() => t?.close());
 
   const register = async (name: string, redirect: string) => {
     const answered = await t.app.request("/oauth/register", {

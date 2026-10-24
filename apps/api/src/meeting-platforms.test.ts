@@ -11,7 +11,7 @@ describe.skipIf(!hasDatabase())("meeting platforms' and calendars' paths", () =>
     t = await testApp();
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   const notify = (organization: string, body: string, query = "") =>

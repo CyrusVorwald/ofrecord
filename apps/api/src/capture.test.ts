@@ -88,9 +88,9 @@ describe.skipIf(!hasDatabase())("the capture socket", () => {
     base = `ws://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   afterAll(async () => {
-    capture.close();
-    await new Promise((r) => server.close(r));
-    await t.close();
+    capture?.close();
+    await new Promise((r) => server?.close(r));
+    await t?.close();
   });
 
   const call = async (path: string, body: unknown) => {

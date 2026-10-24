@@ -15,7 +15,7 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     projectId = (await t.harness.installPurchaseRequest()).projectId;
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   it("refuses decide with a misspelled on_behalf_of rather than record the caller's own act", async () => {

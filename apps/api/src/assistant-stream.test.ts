@@ -16,7 +16,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     const c = started.case as { id: string; project_id: string };
     at = { project_id: c.project_id, case_id: c.id };
   });
-  afterAll(() => t.close());
+  afterAll(() => t?.close());
 
   /** The events of one stream, each its name and data. */
   const events = (text: string) =>

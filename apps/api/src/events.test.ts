@@ -88,7 +88,7 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     await t.harness.installPurchaseRequest();
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   it("requires a session, then delivers the events a command writes, each with its id", async () => {
@@ -440,7 +440,7 @@ describe.skipIf(!hasDatabase())("a stream that resumes (ADR 0011)", () => {
     await t.harness.installPurchaseRequest();
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   it("replays from Last-Event-ID what it missed while closed, in order, then goes on", async () => {
@@ -532,7 +532,7 @@ describe.skipIf(!hasDatabase())("an open stream after sign-out", () => {
     t = await testApp({ streamTiming: { heartbeatMs: 100, pollEveryTicks: 1 } });
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   it("ends at the next poll once its session is revoked", async () => {
