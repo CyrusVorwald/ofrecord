@@ -109,7 +109,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     await h.drain();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("refuses a Contributor and queues a Viewer's request, with the requester recorded", async () => {
@@ -1135,7 +1135,7 @@ describe.skipIf(!hasDatabase())("audit packages of a case with check runs", () =
     h.clock.advance(HOUR);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("A8: prints the stored runs, the hidden one not shown, and asks no model", async () => {

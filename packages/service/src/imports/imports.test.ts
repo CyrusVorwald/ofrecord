@@ -79,7 +79,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     acmeId = acme.id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const csv = [

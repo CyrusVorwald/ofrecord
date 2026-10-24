@@ -28,7 +28,7 @@ describe.skipIf(!hasDatabase())("a returned document ask on the participant's pa
     await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("refuses Submit with no new file after the Return, and takes it once a new one is added", async () => {
