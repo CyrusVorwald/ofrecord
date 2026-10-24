@@ -1,12 +1,16 @@
-# Local services for development and the test suites. Matches what CI brings up.
+# Local services for development and the test suites, the same services CI brings up.
 #   postgres  the schema, service, and API suites (DATABASE_URL)
 #   keycloak  the development identity provider, realm imported from dev/keycloak (OIDC_ISSUER)
 #   mailpit   the development mail sink, UI at http://localhost:8025 (MAILPIT_URL)
-# Named, so every checkout of the repository reaches the one stack (pnpm dev:slot).
+# Named, so every checkout of the repository reaches the one stack (pnpm dev:slot). Every worktree's
+# dev server and test runs share its Postgres, so it allows 200 connections, not the default 100;
+# shared_buffers stays at the default 128 MB, since each test clone's DROP DATABASE checkpoints and
+# scans the whole buffer pool.
 name: ofrecord
 services:
   postgres:
     image: postgres:16
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       POSTGRES_USER: ofrecord
       POSTGRES_PASSWORD: ofrecord
