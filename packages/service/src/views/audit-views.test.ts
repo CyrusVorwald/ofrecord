@@ -11,7 +11,7 @@ describe.skipIf(!hasDatabase())("audit log views", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
   type View = {
     id: string;
