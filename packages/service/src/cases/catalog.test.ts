@@ -30,4 +30,10 @@ describe("requirement catalog", () => {
   it("lists the definition's Requirements, then those added that it lacks, the latest per id", () => {
     expect(catalog.all().map((r) => r.name)).toEqual(["A as added", "C latest"]);
   });
+
+  it("labels a Requirement by its name, and one no version names by its id made readable", () => {
+    expect(catalog.label("a")).toBe("A as added");
+    expect(catalog.label("budget_review")).not.toBe("budget_review");
+    expect(catalog.names()).toEqual({ a: "A as added", b: "B as removed", c: "C latest" });
+  });
 });
