@@ -619,6 +619,54 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     });
   });
 
+  it("drain runs again at once an attempt the busy database turned away, and keeps another failure's backoff", async () => {
+    await h.installPurchaseRequest();
+    const started = await h.startPurchase({ amount: "10", vendor: "Busy", reason: "Busy" });
+    const later = new Date(h.clock.now().getTime() + 5_000);
+    // Two attempts already failed, as the worker leaves them: one turned away, one failed for its own reason.
+    const failed = async (error: string) =>
+      (
+        (
+          await h.sql("admin", (tx) =>
+            tx.execute(
+              sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, attempts, last_error, created_by_actor_id)
+                VALUES (gen_random_uuid(), ${h.organization.organizationId}, 'reevaluate-case',
+                        ${JSON.stringify({ case_id: started.case.id, changed: [] })}::jsonb, ${later}, 1, ${error},
+                        ${h.caller("admin").session.actorId})
+                RETURNING id`,
+            ),
+          )
+        ).rows[0] as { id: string }
+      ).id;
+    const busy = await failed("OfRecord is busy. Try again in a moment.");
+    const own = await failed("The case changed. Try again.");
+    await h.drain();
+    const state = async (id: string) =>
+      (
+        await h.sql("admin", (tx) =>
+          tx.execute(sql`SELECT completed_at, run_at FROM jobs WHERE id = ${id}`),
+        )
+      ).rows[0] as {
+        completed_at: Date | null;
+        run_at: Date;
+      };
+    expect((await state(busy)).completed_at).not.toBeNull();
+    const kept = await state(own);
+    expect(kept.completed_at).toBeNull();
+    expect(new Date(kept.run_at).getTime()).toBe(later.getTime());
+    // Left due, it runs as any job would, so later tests start from an empty queue.
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`UPDATE jobs SET run_at = ${h.clock.now()} WHERE id = ${own}`),
+    );
+    await h.drain();
+    // Its own deadline would otherwise fire in the next test.
+    await h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+      reason: "Withdrawn.",
+    });
+  });
+
   it("fires a deadline once it has passed, and the overdue filters then show the case", async () => {
     await h.installPurchaseRequest();
     const started = await h.startPurchase({ amount: "10", vendor: "Pens", reason: "Pens" });
