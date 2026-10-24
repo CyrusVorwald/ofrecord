@@ -23,7 +23,6 @@ describe.skipIf(!hasDatabase())("conditions", () => {
   let h: Harness;
   let projectId: string;
   let processId: string;
-  let objectId: string;
   let definition: ProcessDefinition;
 
   const hint = "Name what the vendor must send before the order goes out.";
@@ -74,7 +73,7 @@ describe.skipIf(!hasDatabase())("conditions", () => {
   beforeAll(async () => {
     h = await createHarness();
     const purchase = await h.installPurchaseRequest();
-    ({ projectId, processId, objectId } = purchase);
+    ({ projectId, processId } = purchase);
     const current = await h.run<{ current_version: { definition: ProcessDefinition } }>(
       "get-process",
       "admin",
@@ -164,14 +163,19 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     expect(asked).toEqual([{ requirement_id: provide, assignee_role: "Requester", notices: 1 }]);
   });
 
-  it("a condition blocks the named milestone until verified", async () => {
-    const c = await withCondition();
+  it("a closure condition, stored and reloaded, blocks the final milestone and close-case until verified", async () => {
+    // The engine's rules (engine conditions.test.ts); here, that the stored condition Requirements
+    // reload and are decided, and the projection follows.
+    const c = await withCondition("Approve until closed");
     await h.decide("approver", c.id, "approval", "Approve");
     const waiting = await caseOf(c.id);
     expect(waiting.case.final_state).toBeNull();
     expect(waiting.evaluation.milestones.find((m) => m.id === "approved")?.blockedBy).toEqual([
       verify,
     ]);
+    await expect(
+      h.run("close-case", "admin", { project_id: projectId, case_id: c.id, reason: "Done." }),
+    ).rejects.toSatisfy(refusedWith("close-blocked"));
     await h.decide("requester", c.id, provide, "Submit");
     const verified = await h.decide<CaseDetail>("reviewer", c.id, verify, "Accept");
     expect(verified.case.final_state).toBe("approved");
@@ -199,21 +203,6 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     await h.revokeGrants("reviewer", { role: "Requester" });
   });
 
-  it("closure blocks close-case", async () => {
-    const c = await withCondition("Approve until closed");
-    await expect(
-      h.run("close-case", "admin", { project_id: projectId, case_id: c.id, reason: "Done." }),
-    ).rejects.toSatisfy(refusedWith("close-blocked"));
-    await h.decide("requester", c.id, provide, "Submit");
-    await h.decide("reviewer", c.id, verify, "Accept");
-    const closed = await h.run<CaseDetail>("close-case", "admin", {
-      project_id: projectId,
-      case_id: c.id,
-      reason: "Done.",
-    });
-    expect(closed.case.final_state).toBe("closed");
-  });
-
   it("a return on the deciding requirement withdraws its open conditions", async () => {
     const c = await withCondition();
     await h.decide("reviewer", c.id, "legal", "Return", { rationale: "The quote expired." });
@@ -228,77 +217,6 @@ describe.skipIf(!hasDatabase())("conditions", () => {
       ),
     );
     expect(assignments).toEqual([{ status: "cancelled" }]);
-  });
-
-  it("reopen and migration withdraw them too", async () => {
-    const reopened = await withCondition();
-    await h.run("reopen-requirement", "admin", {
-      project_id: projectId,
-      case_id: reopened.id,
-      requirement_id: "legal",
-      reason: "Look again.",
-    });
-    expect(await statusOf(reopened.id, provide)).toBe("withdrawn");
-    const migrated = await withCondition();
-    const saved = await h.run<{ id: string }>("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: processId,
-      definition: {
-        ...definition,
-        requirements: definition.requirements.filter((r) => r.id !== "legal"),
-        stages: definition.stages?.map((s) => ({
-          ...s,
-          requirements: s.requirements.filter((id) => id !== "legal"),
-        })),
-        milestones: definition.milestones.map((m) => ({
-          ...m,
-          requires: m.requires.filter((id) => id !== "legal"),
-        })),
-      },
-    });
-    await h.run("migrate-case", "admin", {
-      project_id: projectId,
-      case_id: migrated.id,
-      process_version_id: saved.id,
-    });
-    expect(await statusOf(migrated.id, provide)).toBe("withdrawn");
-    await h.run("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: processId,
-      definition,
-    });
-  });
-
-  it("a definition taking a reserved id is refused", async () => {
-    const taken = definition.requirements.find((r) => r.id === "documents") as Requirement;
-    await expect(
-      h.run("save-process-version", "admin", {
-        project_id: projectId,
-        process_id: processId,
-        definition: {
-          ...definition,
-          requirements: [...definition.requirements, { ...taken, id: provide, name: "Insurance" }],
-        },
-      }),
-    ).rejects.toSatisfy(refusedWith("blocking-findings"));
-    const report = await h.run<{ findings: { code: string; message: string }[] }>(
-      "check-process",
-      "admin",
-      {
-        project_id: projectId,
-        object_id: objectId,
-        definition: {
-          ...definition,
-          requirements: [...definition.requirements, { ...taken, id: provide, name: "Insurance" }],
-        },
-      },
-    );
-    expect(report.findings).toContainEqual(
-      expect.objectContaining({
-        code: "duplicate-id",
-        message: "Insurance takes the id legal-condition-1-provide, which conditions use.",
-      }),
-    );
   });
 
   it("the audit package names the conditions created, with no bare id, and is deterministic", async () => {
