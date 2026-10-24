@@ -303,9 +303,9 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     const { harness } = t;
     const { home, elsewhere, start } = await twoProjects();
 
-    // A browser that accepts gzip still gets the stream as it is written, never held back.
+    // A browser that accepts Brotli and gzip still gets the stream as it is written, never held back.
     const response = await t.app.request("/api/v1/events/stream", {
-      headers: { cookie: await t.cookieFor("reviewer"), "accept-encoding": "gzip" },
+      headers: { cookie: await t.cookieFor("reviewer"), "accept-encoding": "br, gzip" },
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-encoding")).toBeNull();

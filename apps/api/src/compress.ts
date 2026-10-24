@@ -41,15 +41,6 @@ function compressor(encoding: Encoding, length: number | undefined) {
   });
 }
 
-/**
- * Compresses a response with Brotli or gzip, as the request accepts (runtime audit R4-1). Hono's
- * `compress()` offers gzip alone, and `CompressionStream("brotli")` runs at quality 11, which the
- * zlib docs keep for offline work: a large body would hold the event loop for most of a second.
- * Quality 4 is the on-the-fly choice, about gzip-6's cost and smaller. Hono's rules are kept: no
- * HEAD, partial, already encoded, chunked, `no-transform`, small, or incompressible answer (its list
- * leaves out `text/event-stream`), `Vary: Accept-Encoding` on every answer it could compress, and a
- * strong ETag weakened. zstd waits until Node marks it stable.
- */
 /** Whether a response may be compressed at all, by Hono's compress's rules. */
 function compressible(res: Response, method: string): boolean {
   const length = res.headers.get("Content-Length");
@@ -73,6 +64,15 @@ function varyOnEncoding(headers: Headers) {
   headers.set("Vary", vary ? `${vary}, Accept-Encoding` : "Accept-Encoding");
 }
 
+/**
+ * Compresses a response with Brotli or gzip, as the request accepts (runtime audit R4-1). Hono's
+ * `compress()` offers gzip alone, and `CompressionStream("brotli")` runs at quality 11, which the
+ * zlib docs keep for offline work: a large body would hold the event loop for most of a second.
+ * Quality 4 is the on-the-fly choice, about gzip-6's cost and smaller. Hono's rules are kept: no
+ * HEAD, partial, already encoded, chunked, `no-transform`, small, or incompressible answer (its list
+ * leaves out `text/event-stream`), `Vary: Accept-Encoding` on every answer it could compress, and a
+ * strong ETag weakened. zstd waits until Node marks it stable.
+ */
 export const compress = (): MiddlewareHandler => async (c, next) => {
   await next();
   const res = c.res;
