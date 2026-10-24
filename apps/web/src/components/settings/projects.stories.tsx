@@ -162,6 +162,91 @@ export const NameProblem: Story = {
   },
 };
 
+/** The commits a story's New project sent, not counting the dry runs. */
+let commits = 0;
+/** The dry runs a story's New project sent. */
+let dryRuns = 0;
+const counted = (dryRun: Route[1], commit: Route[1] = never): Route[] => [
+  [
+    /POST \/api\/v1\/projects\?dry_run=true$/,
+    (request, body) => {
+      dryRuns++;
+      return dryRun(request, body);
+    },
+  ],
+  [
+    /POST \/api\/v1\/projects$/,
+    (request, body) => {
+      commits++;
+      return commit(request, body);
+    },
+  ],
+];
+
+/**
+ * Sent empty, the name's problem shows at once, worded as the server words it, from the browser's
+ * own check by the contract (owner, 24 October): focus goes to Name and nothing is sent to create
+ * a project; the dry run, which finds nothing more, adds nothing. Typing clears it.
+ */
+export const CheckedInTheBrowser: Story = {
+  beforeEach: () => {
+    commits = 0;
+    dryRuns = 0;
+    mockApi(
+      counted(() =>
+        json(
+          400,
+          failure("invalid", "The request is not valid.", {
+            issues: [{ path: ["name"], message: "Enter a value." }],
+          }),
+        ),
+      ),
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const form = within(await screen.findByRole("form", { name: "New project" }));
+    await userEvent.click(form.getByRole("button", { name: "Create project" }));
+    const name = form.getByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+    await expect(name).toHaveFocus();
+    await waitFor(() => expect(dryRuns).toBe(1));
+    await expect(commits).toBe(0);
+    await expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.type(name, "F");
+    await waitFor(() => expect(name).not.toHaveAttribute("aria-invalid"));
+  },
+};
+
+/**
+ * The browser's problem and what only the server knows, in one round: Name's problem at once, and
+ * the dry run's refusal, a permission the reader lost since the page loaded, beside it in the
+ * form's alert as it arrives; still nothing sent to create a project.
+ */
+export const MergedWithTheServer: Story = {
+  beforeEach: () => {
+    commits = 0;
+    dryRuns = 0;
+    mockApi(
+      counted(() =>
+        json(403, failure("not_permitted", "Sentinel you may no longer create projects.")),
+      ),
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const form = within(await screen.findByRole("form", { name: "New project" }));
+    await userEvent.click(form.getByRole("button", { name: "Create project" }));
+    const name = form.getByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+    await expect(await form.findByRole("alert")).toHaveTextContent(
+      "Sentinel you may no longer create projects.",
+    );
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(commits).toBe(0);
+  },
+};
+
 /**
  * A taken slug: the server's message at Slug, which takes focus; a cleared slug follows the name
  * again, and a slug the reader typed is theirs, which a name typed after it leaves.
