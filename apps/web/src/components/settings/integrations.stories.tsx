@@ -24,7 +24,12 @@ const queries = (connected: boolean) => [
   ],
   [
     chatWorkspacesOptions.queryKey,
-    { slack: true, items: connected ? [{ name: "Kettle Basin" }] : [] },
+    {
+      slack: true,
+      items: connected
+        ? [{ name: "Kettle Basin", added_by: "Avery Admin", created_at: "2026-10-22T15:00:00Z" }]
+        : [],
+    },
   ],
   [
     organizationSettingsOptions.queryKey,
@@ -55,6 +60,7 @@ const queries = (connected: boolean) => [
 const meta = {
   title: "Settings/Integrations",
   component: IntegrationsPage,
+  args: {},
   parameters: { layout: "fullscreen", queries: queries(true) },
   beforeEach: () => mockApi([]),
   decorators: [withShell],
@@ -72,8 +78,25 @@ export const Connected: Story = {
     await expect(list.getByText(/2 allowed clients/)).toBeVisible();
     await expect(list.getByRole("link", { name: "Manage Slack" })).toHaveAttribute(
       "href",
-      "/settings/organization",
+      "/settings/organization#slack",
     );
+    // Added, but the reader's own Slack is not connected: the second half, one press away.
+    await expect(list.getByText(/Added by Avery Admin on 22 October 2026/)).toBeVisible();
+    await expect(list.getByRole("link", { name: "Connect Slack" })).toHaveAttribute(
+      "href",
+      "/chat/slack/connect?from=integrations",
+    );
+  },
+};
+
+/** Back from Slack's consent: the line says it, at the top, once (wave 7, slice C). */
+export const BackFromSlack: Story = {
+  args: { slack: "added" },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent(
+      "OfRecord is in your Slack workspace.",
+    );
+    await expect(canvas.getByRole("link", { name: "Connect Slack" })).toBeVisible();
   },
 };
 
@@ -82,7 +105,11 @@ export const NothingYet: Story = {
   parameters: { queries: queries(false) },
   play: async ({ canvas }) => {
     const list = within(canvas.getByRole("list", { name: "Integrations" }));
-    await expect(list.getByRole("link", { name: "Add Slack" })).toBeVisible();
+    // Add goes straight to Slack's own page to allow it, a full page there and back.
+    await expect(list.getByRole("link", { name: "Add Slack" })).toHaveAttribute(
+      "href",
+      "/chat/slack/install?from=integrations",
+    );
     await expect(list.getByRole("link", { name: "Connect Microsoft 365 tenant" })).toBeVisible();
     await expect(list.getByText(/Not in a Slack workspace/)).toBeVisible();
   },

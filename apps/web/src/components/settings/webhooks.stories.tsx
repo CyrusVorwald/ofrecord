@@ -193,13 +193,37 @@ export const Add: Story = {
   ]),
   play: async ({ canvasElement, userEvent }) => {
     const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
+    // All events is the one choice at first, and no event box shows until Choose events.
+    await expect(form.getByRole("radio", { name: "All events" })).toBeChecked();
+    await expect(form.queryByRole("checkbox", { name: "A case ended" })).toBeNull();
+    await userEvent.click(form.getByRole("radio", { name: "Choose events" }));
     await userEvent.click(form.getByRole("checkbox", { name: "A case ended" }));
-    await expect(form.getByRole("checkbox", { name: "All events" })).not.toBeChecked();
     await userEvent.click(form.getByRole("button", { name: "Add webhook" }));
     await waitFor(() =>
       expect(sent).toEqual([{ url: "https://hooks.example.com/x", events: ["case.ended"] }]),
     );
     await expect(await within(document.body).findByText("whsec_sentinel")).toBeVisible();
+    // The secret is the one thing to act on, so its Copy has focus (KB-4).
+    await expect(
+      within(document.body).getByRole("button", { name: "Copy the signing secret" }),
+    ).toHaveFocus();
+  },
+};
+
+/**
+ * Choose events with none ticked would send every event, so the form says so at the events on
+ * submit, sends nothing, and clears the line once one is ticked.
+ */
+export const ChooseNone: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
+    await userEvent.click(form.getByRole("radio", { name: "Choose events" }));
+    await userEvent.click(form.getByRole("button", { name: "Add webhook" }));
+    const problem = form.getByText("Choose at least one event, or All events.");
+    await expect(problem).toBeVisible();
+    await expect(sent).toEqual([]);
+    await userEvent.click(form.getByRole("checkbox", { name: "A case ended" }));
+    await expect(form.queryByText("Choose at least one event, or All events.")).toBeNull();
   },
 };
 
@@ -207,6 +231,7 @@ export const Add: Story = {
 export const AddByGroup: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
+    await userEvent.click(form.getByRole("radio", { name: "Choose events" }));
     await userEvent.click(form.getByRole("checkbox", { name: "All assignments" }));
     await expect(form.getByRole("checkbox", { name: "An assignment is overdue" })).toBeChecked();
     await expect(form.getByRole("checkbox", { name: "A case ended" })).not.toBeChecked();

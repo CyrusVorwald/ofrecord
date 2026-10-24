@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { rowId } from "../inputs.ts";
 import { chatIdentityBases, chatPlatforms } from "../lists.ts";
 import { contract } from "../registry.ts";
@@ -111,6 +112,8 @@ export const ChatWorkspaceRow = z
     /** The workspace or organization's name, as the platform showed it when added. */
     name: z.string(),
     created_at: z.string(),
+    /** Who added it, by name, as Linear's integration says "Enabled by" (wave 7). */
+    added_by: since(z.string().nullable(), "2026-10-21"),
   })
   .meta({ id: "ChatWorkspace" });
 export type ChatWorkspaceRow = z.infer<typeof ChatWorkspaceRow>;

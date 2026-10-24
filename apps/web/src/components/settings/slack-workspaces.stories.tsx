@@ -14,6 +14,7 @@ const kettle: Workspaces["items"][number] = {
   tenant_id: "T0FAKE0001",
   name: "Kettle Basin",
   created_at: "2026-10-11T15:00:00.000Z",
+  added_by: "Avery Admin",
 };
 let removed: string[] = [];
 const listing = (): Workspaces => ({ slack: true, items: removed.length ? [] : [kettle] });
@@ -44,7 +45,7 @@ type Story = StoryObj<typeof meta>;
 export const Added: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText("Kettle Basin")).toBeVisible();
-    await expect(canvas.getByText("Added on 11 October 2026.")).toBeVisible();
+    await expect(canvas.getByText("Added by Avery Admin on 11 October 2026.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
     const asked = await layerShown("alertdialog");
     await expect(

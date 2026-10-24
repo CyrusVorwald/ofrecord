@@ -36,7 +36,7 @@ export function SlackWorkspacesSection({ returned }: { returned?: string | undef
   if (!(permitted && listed.data?.slack)) return null;
   const { items } = listed.data;
   return (
-    <Section title="Slack">
+    <Section id="slack" title="Slack">
       {returned && returnWords[returned] && (
         <p role="status" className="text-sm">
           {returnWords[returned]}
@@ -78,7 +78,8 @@ function WorkspaceRow({ workspace }: { workspace: Workspace }) {
         <div className="flex min-w-0 flex-col">
           <span className="font-medium">{workspace.name}</span>
           <span className="text-muted-foreground">
-            Added on {formatDate(workspace.created_at)}.
+            Added {workspace.added_by ? `by ${workspace.added_by} ` : ""}on{" "}
+            {formatDate(workspace.created_at)}.
           </span>
         </div>
         <ConfirmDialog

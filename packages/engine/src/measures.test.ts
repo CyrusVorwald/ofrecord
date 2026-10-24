@@ -370,7 +370,7 @@ describe("time in stage (CMP-9)", () => {
         changes: [
           {
             kind: "ended",
-            state: "cancelled",
+            state: "closed",
             sequence: 0,
             at: "1970-01-01T00:00:00.000Z",
             by: "a",

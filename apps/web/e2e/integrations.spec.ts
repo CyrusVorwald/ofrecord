@@ -1,0 +1,55 @@
+import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
+
+/**
+ * The integrations directory is where integrations are done (wave 7, slice C; walkthrough admin
+ * task 8): Add on Slack goes straight to Slack's page to allow it and comes back to the directory,
+ * which says so and offers the second half, connecting the reader's own account; Manage opens the
+ * section that manages it, focused. The dev profile's fake Slack plays Slack's side. Another run
+ * may have added the workspace already, the fake holding one, so each half runs on what it finds.
+ */
+test("Add on Slack goes to Slack's consent and back to the directory, and Manage lands on the section", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("admin");
+  await page.goto("/settings/integrations");
+  const list = page.getByRole("list", { name: "Integrations" });
+  await expect(list.getByText("Checking")).toHaveCount(0);
+  const add = list.getByRole("link", { name: "Add Slack" });
+  if (await add.isVisible()) {
+    // Two presses from the directory to the workspace added: Add, then Allow on Slack's page.
+    await add.click();
+    await expect(page.getByRole("heading", { name: "Add OfRecord to Kettle Basin" })).toBeVisible();
+    await page.getByRole("button", { name: "Allow" }).click();
+    await page.waitForURL(/\/settings\/integrations\?slack=added$/);
+    await expect(page.getByRole("status")).toHaveText("OfRecord is in your Slack workspace.");
+  }
+  await expect(list.getByText(/In Kettle Basin\. Added (by .+ )?on \d+ \w+ \d{4}\./)).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("integrations.png") });
+
+  // The second half, where the admin's own Slack is not connected yet: one press, then Slack's.
+  const connect = list.getByRole("link", { name: "Connect Slack" });
+  if (await connect.isVisible()) {
+    await connect.click();
+    await expect(page.getByRole("heading", { name: "Sign in to Kettle Basin" })).toBeVisible();
+    const run = marker()
+      .replace(/[^A-Za-z0-9]/g, "")
+      .toUpperCase();
+    await page.getByLabel("Slack user id").fill(`U${run.slice(-12)}`);
+    await page.getByRole("button", { name: "Continue as this user" }).click();
+    await page.waitForURL(/\/settings\/integrations\?slack=connected$/);
+    await expect(page.getByRole("status")).toHaveText(
+      "Your Slack account is connected. Cards that need you now come to Slack.",
+    );
+    await expect(list.getByRole("link", { name: "Connect Slack" })).toHaveCount(0);
+  }
+
+  // Manage opens Organization at its Slack section, which has focus, not the page's top.
+  await list.getByRole("link", { name: "Manage Slack" }).click();
+  await expect(page).toHaveURL(/\/settings\/organization#slack$/);
+  const section = page.getByRole("region", { name: "Slack" });
+  await expect(section).toBeFocused();
+  await expect(section).toBeInViewport();
+});

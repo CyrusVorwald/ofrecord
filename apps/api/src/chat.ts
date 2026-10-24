@@ -11,8 +11,9 @@ import { connectChatIdentity } from "@ofrecord/schemas/contracts/chat";
 import { isServiceError, SESSION_TTL_SECONDS, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { setCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { secure } from "./auth.ts";
 import { callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import {
   connectCodePage,
@@ -53,6 +54,13 @@ const CHAT_BODY_LIMIT = 256 * 1024;
 /** Where the web app's Notifications and Organization settings are, which Slack's returns lead back to. */
 const NOTIFICATIONS = "/settings/notifications";
 const ORGANIZATION = "/settings/organization";
+/**
+ * The integrations directory, which a Slack trip started from it returns to (wave 7, slice C). The
+ * start's `from=integrations` is kept for the return in a cookie on the return's own path: a name
+ * from this one list, never an address, so nothing a request says can send the return elsewhere.
+ */
+const INTEGRATIONS = "/settings/integrations";
+const BACK_COOKIE = "ofrecord_slack_back";
 
 /** A request's headers by lower-case name, as the port reads them. */
 const headersOf = (c: Context): Record<string, string> =>
@@ -307,6 +315,38 @@ const TabRequest = z.object({
   organization: z.string().min(1).max(100).optional(),
 });
 
+/** A Slack trip's start and return, and the settings page it belongs to. */
+interface SlackTrip {
+  start: string;
+  back: string;
+  page: string;
+}
+
+const fromDirectory = (c: Context) => c.req.query("from") === "integrations";
+
+/** The start's own address, `from` kept, for a sign-in to come back to. */
+const startOf = (c: Context, at: SlackTrip) =>
+  fromDirectory(c) ? `${at.start}?from=integrations` : at.start;
+
+/** A start from the integrations directory, kept for the return on its own path for 15 minutes. */
+function keepStart(c: Context, at: SlackTrip, publicUrl: string) {
+  if (!fromDirectory(c)) return;
+  setCookie(c, BACK_COOKIE, "integrations", {
+    path: at.back,
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: secure(publicUrl),
+    maxAge: 15 * 60,
+  });
+}
+
+/** Where the return goes: the directory when the trip started there, else its own page; forgotten once read. */
+function returnPage(c: Context, at: SlackTrip): string {
+  const page = getCookie(c, BACK_COOKIE) === "integrations" ? INTEGRATIONS : at.page;
+  deleteCookie(c, BACK_COOKIE, { path: at.back });
+  return page;
+}
+
 /**
  * Slack's browser sign-ins, each started from settings by a signed-in person and returned to with
  * a code and the state OfRecord sealed: Add to Slack for an administrator, which adds the
@@ -350,7 +390,8 @@ function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
       if (!deps.chat?.slack) return c.json({ error: { code: "not_found" } }, 404);
       const caller = await callerFrom(c, deps);
       if (!caller)
-        return c.redirect(`/auth/sign-in?return_to=${encodeURIComponent(at.start)}`, 302);
+        return c.redirect(`/auth/sign-in?return_to=${encodeURIComponent(startOf(c, at))}`, 302);
+      keepStart(c, at, deps.publicUrl);
       try {
         return c.redirect(await service.chat.slackAuthorizeUrl(caller, kind), 302);
       } catch (error) {
@@ -360,19 +401,20 @@ function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
     });
 
     app.get(at.back, async (c) => {
+      const page = returnPage(c, at);
       const caller = await callerFrom(c, deps);
       const code = c.req.query("code");
       const state = c.req.query("state");
-      if (!caller) return c.redirect(at.page, 302);
+      if (!caller) return c.redirect(page, 302);
       // Slack sends an `error` instead of a code when the person cancelled.
-      if (!code || !state) return c.redirect(`${at.page}?slack=cancelled`, 302);
+      if (!code || !state) return c.redirect(`${page}?slack=cancelled`, 302);
       try {
         await finish(kind, caller, { code, state });
       } catch (error) {
         if (!isServiceError(error) || error.status >= 500) throw error;
-        return slackRefusedPage(c, { kind, why: error.message, back: at.page });
+        return slackRefusedPage(c, { kind, why: error.message, back: page });
       }
-      return c.redirect(`${at.page}?slack=${at.done}`, 302);
+      return c.redirect(`${page}?slack=${at.done}`, 302);
     });
   }
 }

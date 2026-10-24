@@ -251,6 +251,36 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
       "This Slack sign-in has expired or is not yours. Choose Connect Slack again in settings.",
     );
   });
+
+  it("brings a Slack trip started from the integrations directory back there, by a name and never an address", async () => {
+    const admin = await t.cookieFor("admin");
+    const started = await t.app.request("/chat/slack/install?from=integrations", {
+      headers: { cookie: admin },
+    });
+    const kept = started.headers.get("set-cookie") ?? "";
+    expect(kept).toMatch(/^ofrecord_slack_back=integrations;/);
+    expect(kept).toContain("Path=/chat/slack/installed");
+    expect(kept).toContain("HttpOnly");
+    const back = await t.app.request("/chat/slack/installed?error=access_denied", {
+      headers: { cookie: `${admin}; ofrecord_slack_back=integrations` },
+    });
+    expect(back.headers.get("location")).toBe("/settings/integrations?slack=cancelled");
+    // The return forgets it, and any other value is the page Slack's trip belongs to.
+    expect(back.headers.get("set-cookie")).toMatch(/^ofrecord_slack_back=;/);
+    const other = await t.app.request("/chat/slack/installed?error=access_denied", {
+      headers: { cookie: `${admin}; ofrecord_slack_back=https%3A%2F%2Fevil.example` },
+    });
+    expect(other.headers.get("location")).toBe("/settings/organization?slack=cancelled");
+    const strange = await t.app.request("/chat/slack/install?from=https://evil.example", {
+      headers: { cookie: admin },
+    });
+    expect(strange.headers.get("set-cookie") ?? "").not.toContain("ofrecord_slack_back");
+    // Signed out, the sign-in comes back to the same start, still from the directory.
+    const away = await t.app.request("/chat/slack/connect?from=integrations");
+    expect(away.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fchat%2Fslack%2Fconnect%3Ffrom%3Dintegrations",
+    );
+  });
 });
 
 /**

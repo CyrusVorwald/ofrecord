@@ -8,6 +8,7 @@ import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { databaseCode, databaseConstraint, invalid, notFound, ServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
+import { actorNames } from "../members.ts";
 import {
   type CallerContext,
   implement,
@@ -111,8 +112,9 @@ interface WorkspaceRow {
   name: string;
   token_sealed: string | null;
   created_at: Date;
+  created_by_actor_id: string;
 }
-const workspaceColumns = sql`id, platform, tenant_id, team_id, name, token_sealed, created_at`;
+const workspaceColumns = sql`id, platform, tenant_id, team_id, name, token_sealed, created_at, created_by_actor_id`;
 
 /**
  * The session Organization's live workspace on a platform: any, or the one whose tenant, or whose
@@ -185,13 +187,18 @@ export async function workspaceLost(
     });
 }
 
-const asRow = (r: WorkspaceRow): contracts.ChatWorkspaceRow => ({
-  id: r.id,
-  platform: r.platform,
-  tenant_id: r.tenant_id,
-  name: r.name,
-  created_at: r.created_at.toISOString(),
-});
+/** Workspaces as the API answers them, each with who added it by name. */
+async function asRows(tx: Tx, found: WorkspaceRow[]): Promise<contracts.ChatWorkspaceRow[]> {
+  const names = await actorNames(tx, [...new Set(found.map((r) => r.created_by_actor_id))]);
+  return found.map((r) => ({
+    id: r.id,
+    platform: r.platform,
+    tenant_id: r.tenant_id,
+    name: r.name,
+    created_at: r.created_at.toISOString(),
+    added_by: names[r.created_by_actor_id] ?? null,
+  }));
+}
 
 const listChatWorkspaces = implement(contracts.listChatWorkspaces, {
   scope: "organization",
@@ -200,7 +207,7 @@ const listChatWorkspaces = implement(contracts.listChatWorkspaces, {
       ctx.tx,
       sql`SELECT ${workspaceColumns} FROM chat_workspaces WHERE revoked_at IS NULL ORDER BY created_at, id`,
     );
-    return { slack: ctx.ports.chat?.slack !== undefined, items: found.map(asRow) };
+    return { slack: ctx.ports.chat?.slack !== undefined, items: await asRows(ctx.tx, found) };
   },
 });
 
@@ -311,7 +318,8 @@ const addChatWorkspace = implement(contracts.addChatWorkspace, {
         ...(found.added ? {} : { token_replaced: true }),
       },
     });
-    return asRow(found);
+    const [row] = await asRows(ctx.tx, [found]);
+    return row as contracts.ChatWorkspaceRow;
   },
 });
 
