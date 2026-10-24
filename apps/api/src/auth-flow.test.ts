@@ -1,7 +1,8 @@
 import { createDb } from "@ofrecord/db";
+import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { PortError } from "@ofrecord/ports";
 import { ServiceError } from "@ofrecord/service";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { type Pending, SIGN_IN_COOKIE, safeReturnTo, seal } from "./auth.ts";
 import { pagePolicy } from "./pages.ts";
@@ -18,7 +19,10 @@ const pageHeaderNames = [
 /** The parts of sign-in that need no provider and no database. */
 describe("sign-in flow", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
-  const { app, service } = createApp({ profile, db: createDb(profile.databaseUrl).db });
+  // The file's own database, though nothing here should query it.
+  const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, testPoolLimits);
+  afterAll(() => pool.end());
+  const { app, service } = createApp({ profile, db });
 
   it("keeps return_to on this origin", () => {
     const at = (v: string | undefined) => safeReturnTo(v, "http://localhost:3000");
@@ -78,7 +82,7 @@ describe("sign-in flow", async () => {
     // named as such and offers a way on.
     const single = createApp({
       profile: { ...profile, defaultOrganizationSlug: "example" },
-      db: createDb(profile.databaseUrl).db,
+      db,
     }).app;
     const malformed = await single.request("/auth/sign-in?organization=BAD_slug");
     expect(malformed.status).toBe(400);

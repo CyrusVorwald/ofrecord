@@ -2,8 +2,9 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
+import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { PERMISSIONS_POLICY, pagePolicy } from "./pages.ts";
 import { loadProfile } from "./profile.ts";
@@ -15,8 +16,10 @@ const gunzip = (response: Response) =>
 
 describe("api", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
-  // Nothing here queries, so the pool never connects.
-  const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
+  // The file's own database, though nothing here queries, so the pool never connects.
+  const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, testPoolLimits);
+  afterAll(() => pool.end());
+  const { app } = createApp({ profile, db });
 
   it("answers the health check", async () => {
     const response = await app.request("/healthz");
@@ -185,7 +188,7 @@ describe("api", async () => {
     using dir = mkdtempDisposableSync(join(tmpdir(), "ofrecord-web-"));
     const root = dir.path;
     writeFileSync(join(root, "robots.txt"), "User-agent: *\n");
-    const web = createApp({ profile, db: createDb(profile.databaseUrl).db });
+    const web = createApp({ profile, db });
     // A rendered page streams its HTML and the router's data in chunks, which a compressor holds.
     const page = "<!doctype html><p>Cases</p>".padEnd(4096, " ");
     mountWebApp(web.app, {
