@@ -45,6 +45,13 @@ const named: Record<string, string> = {
   "http://localhost": "the router's placeholder origin for a page with none",
   "https://teams.microsoft.com":
     "the Teams SDK's deep links, in the Teams tab's own chunk, which the tab never builds",
+  "https://example.com":
+    'an example address in a contract\'s sentence, such as "Enter a full address, such as https://example.com/1."',
+  "https://example.gov": "an example address in a contract's sentence",
+  "https://hooks.example.com": "an example address in the webhook contract's sentence",
+  "https://json-schema.org":
+    "the JSON Schema dialect zod's schema export names, which the client never calls",
+  "http://json-schema.org": "the older JSON Schema dialects zod's schema export names",
   "https://res.cdn.office.net":
     "the Teams SDK's list of Teams' origins, which connect-src refuses; it falls back to the list it ships, which names the government clouds",
 };
@@ -59,12 +66,18 @@ const KiB = 1024;
  * 650 KiB. Measured on 2026-10-22 (main 88820943): the heaviest first load is a page of a case,
  * 608 KiB with its stylesheets (588 KiB of it JavaScript, the editor's chunk included), and a
  * draft's is about the same; the inbox's is 539 KiB and the median route's 481 KiB. The largest
- * lazy chunk is the editor's, 90 KiB, and the PDF engine is 1,749 KiB.
+ * lazy chunk is the editor's, 90 KiB, and the PDF engine is 1,749 KiB. Measured on 2026-10-24
+ * with the manifest turned on (main 6a493a7c), which until then the build never wrote, so the
+ * budget had not been checked: a page under a case loaded 659 KiB first, a draft's
+ * 657 KiB and a meeting's 639 KiB. The browser's check of a form by its contract (owner, 24
+ * October) loads the contracts and zod lazily, 66 KiB in all, and adds about 4 KiB to every first
+ * load, the modules the contracts share with the pages splitting into chunks of their own; the
+ * heaviest first load is 663 KiB with it.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 608 * KiB,
+  route: 663 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 90 * KiB,
   /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */
@@ -233,11 +246,7 @@ if (import.meta.main) {
   if (existsSync(manifestPath)) {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, Chunk>;
     rmSync(join(dir, ".vite"), { recursive: true, force: true });
-    // The manifest names files from the client's root, the directory above `assets`.
-    const prefix = dir.endsWith("assets") || dir.endsWith("assets/") ? "assets/" : "";
-    const firstLoaded = new Set(
-      firstLoads(manifest).flatMap((l) => l.files.map((f) => f.slice(prefix.length))),
-    );
+    const firstLoaded = new Set(firstLoads(manifest).flatMap((l) => l.files));
     problems.push(...contentProblems(dir, paths, firstLoaded));
     const { failures, report } = overBudget(dir, manifest);
     problems.push(...failures);
