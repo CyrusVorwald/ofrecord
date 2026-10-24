@@ -6,8 +6,9 @@ import { migrate } from "../migrate.ts";
 import { createReaper, TEMPLATE_FORMAT, USED_AT } from "./reaper.ts";
 
 /**
- * Vitest global setup. `DATABASE_URL` must point at a disposable cluster: the owner role persists
- * with a fixed password. Creates a non-superuser owner role and the database it owns that the
+ * Vitest global setup, on the test cluster `TEST_DATABASE_URL` names as its administrator, by
+ * default the compose `postgres-test` in RAM (`TEST_CLUSTER`), never the app's `DATABASE_URL`. It
+ * must be a disposable cluster: the owner role persists with a fixed password. Creates a non-superuser owner role and the database it owns that the
  * migrator brings up to date, named by a hash of the migrations and the migrator, so a run reuses
  * the template any earlier run made from the same ones and migrates only when they change, as
  * pgtestdb does (service T3-9). It hands the tests that template's URL, which each test file clones
@@ -39,12 +40,25 @@ function templateName(): string {
   return `ofrecord_test_${hash.digest("hex").slice(0, 8)}`;
 }
 
+/** The compose test cluster (`postgres-test` in compose.yaml), when TEST_DATABASE_URL is unset. */
+const TEST_CLUSTER = "postgres://ofrecord:ofrecord@127.0.0.1:5433/postgres";
+
+/**
+ * Why global setup cannot start: where it looked, and how to start the cluster there, so a run
+ * never reads as green with every database test skipped. Exported for its test.
+ */
+export function unreachableCluster(url: string, cause: unknown): Error {
+  const { hostname, port } = new URL(url);
+  const where = `${hostname}:${port || "5432"}`;
+  const fix =
+    url === TEST_CLUSTER
+      ? "Start it with `docker compose up -d --wait postgres-test`, or point TEST_DATABASE_URL at one."
+      : "Start the cluster TEST_DATABASE_URL names, or unset it for the compose postgres-test.";
+  return new Error(`No test Postgres at ${where}. ${fix}`, { cause });
+}
+
 export async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    if (process.env.CI) throw new Error("DATABASE_URL is required in CI");
-    return async () => {};
-  }
+  const databaseUrl = process.env.TEST_DATABASE_URL || TEST_CLUSTER;
   const maintenance = new URL(databaseUrl);
   maintenance.pathname = "/postgres";
   const adminUrl = maintenance.href;
@@ -54,7 +68,9 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
   const reaper = createReaper(adminUrl, databaseName, run);
   let databaseNow = "";
   try {
-    const admin = await reaper.client();
+    const admin = await reaper.client().catch((error: unknown) => {
+      throw unreachableCluster(databaseUrl, error);
+    });
     // Created here, not by the migration, because a role is created once per cluster. Setups run
     // in parallel, across worktrees too, and concurrent GRANTs of one role collide, so each takes
     // the lock in turn, on the maintenance database, since an advisory lock is one database's. The

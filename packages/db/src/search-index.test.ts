@@ -1,5 +1,5 @@
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { searchScanNote } from "./health.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
@@ -35,10 +35,10 @@ const queries: [string, string, string][] = [
   ],
 ];
 
-/** This file's database, as the cluster's administrator that `DATABASE_URL` names. */
+/** This file's database, as the cluster's administrator global setup names (`adminUrl`). */
 function asAdministrator(): string {
   const url = new URL(databaseUrl() as string);
-  const admin = new URL(process.env.DATABASE_URL as string);
+  const admin = new URL(inject("adminUrl"));
   url.username = admin.username;
   url.password = admin.password;
   return url.href;
