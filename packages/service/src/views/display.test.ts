@@ -386,4 +386,71 @@ describe.skipIf(!hasDatabase())("display, tabs, and views over records", () => {
       (e) => isServiceError(e, "invalid") && e.message === "Vendor has no list of values to count.",
     );
   });
+
+  describe("tabs pinned and moved at once", () => {
+    // A page of its own, so its tabs start at position 0; six calls at once overlap where two
+    // rarely do.
+    let page: string;
+    const views: ViewRow[] = [];
+    beforeAll(async () => {
+      page = (
+        await h.run<{ id: string }>("create-record", "admin", {
+          object_id: h.organization.partyObjectId,
+          values: { name: "Busy page" },
+        })
+      ).id;
+      for (let i = 0; i < 6; i++)
+        views.push(
+          await h.run<ViewRow>("create-view", "admin", {
+            project_id: projectId,
+            name: `At once ${i}`,
+            definition,
+            is_shared: true,
+          }),
+        );
+    });
+    const pin = (view: ViewRow) =>
+      h.run<Tab>("pin-view", "admin", { project_id: projectId, view_id: view.id, record_id: page });
+    const tabs = async () =>
+      (
+        await h.run<{ items: Tab[] }>("list-view-tabs", "admin", {
+          project_id: projectId,
+          record_id: page,
+        })
+      ).items;
+
+    it("answers every pin of one View at once with its one tab", async () => {
+      const settled = await Promise.allSettled(
+        [1, 2, 3, 4, 5, 6].map(() => pin(views[0] as ViewRow)),
+      );
+      const refused = settled
+        .filter((s): s is PromiseRejectedResult => s.status === "rejected")
+        .map((s) => String(s.reason));
+      expect(refused).toEqual([]);
+      const ids = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.id] : []));
+      expect(new Set(ids).size).toBe(1);
+    });
+
+    it("gives pins of other Views at once each its own position", async () => {
+      await Promise.all(views.slice(1).map((v) => pin(v)));
+      expect((await tabs()).map((t) => t.position)).toEqual([0, 1, 2, 3, 4, 5]);
+    });
+
+    it("leaves the positions 0 to 5 after moves at once", async () => {
+      for (let round = 0; round < 5; round++) {
+        const now = await tabs();
+        await Promise.allSettled(
+          now.map((t, i) =>
+            h.run("move-view-tab", "admin", {
+              project_id: projectId,
+              view_tab_id: t.id,
+              position: (i * 7 + round) % now.length,
+            }),
+          ),
+        );
+        const positions = (await tabs()).map((t) => t.position).sort((a, b) => a - b);
+        expect(positions, `round ${round}`).toEqual([0, 1, 2, 3, 4, 5]);
+      }
+    });
+  });
 });
