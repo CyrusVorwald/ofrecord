@@ -39,20 +39,13 @@ interface Turn {
   /** The turn as it stands, for a client that missed more than the buffer holds. */
   now: { text: string; work: string[] };
   final: Final | null;
-  endedAt: number | null;
   stop: AbortController;
   listeners: Set<(event: Sent | Final) => void>;
 }
 
 /** The turns this process is working; one process serves the API (ADR 0004). */
-class TurnHub {
+export class TurnHub {
   private readonly turns = new Map<string, Turn>();
-
-  /** Forgets turns ended more than `KEPT_AFTER_END_MS` ago. */
-  private sweep(now = Date.now()) {
-    for (const [id, t] of this.turns)
-      if (t.endedAt !== null && now - t.endedAt > KEPT_AFTER_END_MS) this.turns.delete(id);
-  }
 
   running(actorId: string): number {
     return [...this.turns.values()].filter((t) => t.actorId === actorId && t.final === null).length;
@@ -65,7 +58,6 @@ class TurnHub {
     operation: "ask-assistant" | "draft-case-brief",
     input: unknown,
   ): Turn {
-    this.sweep();
     const turn: Turn = {
       id: uuidv7(),
       organizationId: caller.session.organizationId,
@@ -74,7 +66,6 @@ class TurnHub {
       buffer: [],
       now: { text: "", work: [] },
       final: null,
-      endedAt: null,
       stop: new AbortController(),
       listeners: new Set(),
     };
@@ -110,16 +101,22 @@ class TurnHub {
     for (const hear of turn.listeners) hear(sent);
   }
 
+  /**
+   * Ends a turn and forgets it `KEPT_AFTER_END_MS` later, by its own timer, so an ended turn's text
+   * never outlives its minutes when no other turn comes (runtime audit R2-15). The timer forgets
+   * only this turn, never another kept under its id.
+   */
   private end(turn: Turn, final: Final) {
     turn.final = final;
-    turn.endedAt = Date.now();
     for (const hear of turn.listeners) hear(final);
     turn.listeners.clear();
+    setTimeout(() => {
+      if (this.turns.get(turn.id) === turn) this.turns.delete(turn.id);
+    }, KEPT_AFTER_END_MS).unref();
   }
 
   /** The turn, to the person who started it alone, in their Organization; else none. */
   find(id: string, caller: CallerContext): Turn | null {
-    this.sweep();
     const turn = this.turns.get(id);
     return turn &&
       turn.actorId === caller.actor.id &&
