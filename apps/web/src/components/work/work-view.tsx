@@ -104,6 +104,8 @@ export function WorkView({
   // The row an Enter or D opened, and whether D asked for its decision.
   const [turn, setTurn] = useState<{ id: string; decide: boolean } | null>(null);
   const turned = useCallback(() => setTurn(null), []);
+  // The row My work moved on to by itself after a decision, whose Outcomes need fresh intent.
+  const [advanced, setAdvanced] = useState<string | null>(null);
   usePrefetch(wide ? shown : [], selected, (row) => ({
     project_id: row.project_id,
     id: row.case_id,
@@ -139,9 +141,10 @@ export function WorkView({
     setAnnouncement([
       decided?.explanation ?? "",
       following
-        ? `Next: Case ${following.case_number}, ${following.requirement_name}`
+        ? `Next: Case ${following.case_number}, ${following.case_title}, ${following.requirement_name}`
         : "Nothing else is waiting on you.",
     ]);
+    setAdvanced(following?.id ?? null);
     void goTo(following);
   };
   useActions(wide && search.case ? [clearChoice(selected, choose, workRowId)] : []);
@@ -211,6 +214,7 @@ export function WorkView({
               projectSlug: slugOf(chosen),
               project: projectKeyMap.get(chosen.project_id),
               gone: !selected,
+              arrived: chosen.id === advanced,
             }
           }
           missing={search.case !== undefined && !chosen}

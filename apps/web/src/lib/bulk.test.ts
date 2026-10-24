@@ -168,7 +168,7 @@ describe("sendDecisions", () => {
 });
 
 describe("what a bulk action says", () => {
-  const verbs = { done: "Took", failed: "taken" };
+  const verbs = { done: "Assigned you", failed: "assigned to you" };
   const skipped = (n: number) => ({
     id: `row-${n}`,
     caseNumber: n,
@@ -177,11 +177,11 @@ describe("what a bulk action says", () => {
 
   it("counts the cases changed and says why each other could not be", () => {
     expect(bulkSentence(verbs, 7, [skipped(12)])).toBe(
-      "Took 7 cases. 1 could not be taken: Case 12 is not in a pool you may take from.",
+      "Assigned you 7 cases. 1 could not be assigned to you: Case 12 is not in a pool you may take from.",
     );
-    expect(bulkSentence(verbs, 1, [])).toBe("Took 1 case.");
+    expect(bulkSentence(verbs, 1, [])).toBe("Assigned you 1 case.");
     expect(bulkSentence(verbs, 0, [12, 13, 14].map(skipped))).toBe(
-      "3 could not be taken: Case 12 is not in a pool you may take from. Case 13 is not in a pool you may take from. And 1 more.",
+      "3 could not be assigned to you: Case 12 is not in a pool you may take from. Case 13 is not in a pool you may take from. And 1 more.",
     );
   });
 

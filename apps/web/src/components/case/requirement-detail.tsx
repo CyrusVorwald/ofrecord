@@ -21,6 +21,7 @@ import { type Act, type CaseSearch, openAct, submitting } from "@/lib/case";
 import type { LostRace } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
+import { useAskFor } from "@/lib/return-asks";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
 import { AccessCodes } from "./access-codes";
@@ -83,7 +84,7 @@ export function closeRequirement(navigate: UseNavigateResult<string>, id: string
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
  * deadline, the evidence a decision cites, adding a file, `facts`, `context` (whom the case waits
- * on and its latest comments), whose it is with Take or Release (2), the decision.
+ * on and its latest comments), whose it is with Assign to me or Unassign me (2), the decision.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  * Shown away from the case page, as My work shows it: `onDecided` hears a decision in place of
@@ -101,6 +102,7 @@ export function RequirementDetail({
   menu = true,
   ownership = true,
   next,
+  arrived = false,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
@@ -112,10 +114,12 @@ export function RequirementDetail({
   onDecided?: ((result: CaseDetail) => void) | undefined;
   onClose?: (() => void) | undefined;
   menu?: boolean;
-  /** Whose it is with Take or Release (2), which My work's pane shows in its header instead. */
+  /** Whose it is with Assign to me or Unassign me (2), which My work's pane shows in its header instead. */
   ownership?: boolean;
   /** On the case page, what waits on the reader next once they decide here, offered with D. */
   next?: ((evaluation: CaseDetail["evaluation"]) => Next | undefined) | undefined;
+  /** Shown by My work moving on by itself after a decision, so a press needs fresh intent. */
+  arrived?: boolean;
 }) {
   const navigate = useNavigate();
   const reader = useSession().actor.id;
@@ -148,6 +152,17 @@ export function RequirementDetail({
     (a) => a.command === "add-evidence" && a.requirementId === requirement.id,
   );
   const barredReader = requirement.barred.find((b) => b.actorId === reader);
+  // A file or a Check's concern can be asked for in place where the reader may return this.
+  const asking = useAskFor({
+    projectId: detail.case.project_id,
+    caseId: detail.case.id,
+    requirementId: requirement.id,
+    version: detail.case.version,
+    returning: requirement.outcomes.find(
+      (o) => o.effect === "returns" && decides[0]?.outcomes?.includes(o.name),
+    )?.name,
+    enabled: detail.return_asks_setting !== null && deciding && !barredReader,
+  });
   // What is missing or stale is in the explanation, so it is said there alone.
   const { missing, superseded } = requirement.evidence;
   // While documents are missing, adding a file leads where the reader may add one.
@@ -222,6 +237,7 @@ export function RequirementDetail({
               advice={detail.check_advice}
               checks={own}
               submitting={submitting(detail)}
+              asking={asking}
             />
             {superseded.map((sentence) => (
               <p key={sentence} className="text-sm text-pretty text-muted-foreground">
@@ -261,7 +277,7 @@ export function RequirementDetail({
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? decided}
-        quietReason={aboutNotice}
+        arrived={arrived}
       />
 
       <div className="flex flex-col gap-6 empty:hidden">
@@ -514,8 +530,8 @@ function Decision({
   fileLeads: boolean;
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
-  /** A delivery failure's acknowledgement, whose optional reason waits behind "Add a note". */
-  quietReason: boolean;
+  /** Shown by My work moving on by itself, so a press needs fresh intent (DecisionPanel). */
+  arrived: boolean;
 }) {
   const { waiting, shown } = useDraftHere(panel.detail.case.id, panel.requirement.id);
   const navigate = useNavigate();

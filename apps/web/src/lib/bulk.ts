@@ -65,8 +65,8 @@ const cases = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
 const LISTED = 2;
 
 /**
- * What a bulk action says once done: "Took 7 cases." and, for the rows it could not change, "1
- * could not be taken: Case 12 is not in a pool you may take from."
+ * What a bulk action says once done: "Assigned you 7 cases." and, for the rows it could not
+ * change, "1 could not be assigned to you: Case 12 is not in a pool you may take from."
  */
 export function bulkSentence(
   verbs: { done: string; failed: string },

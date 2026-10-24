@@ -37,12 +37,14 @@ export interface PaneRow {
   project: ProjectKey | undefined;
   /** No longer waiting on the reader, gone from the list by another's hand. */
   gone: boolean;
+  /** Chosen by My work moving on by itself after a decision, so a press needs fresh intent. */
+  arrived?: boolean;
 }
 
 /**
  * Beside My work's list from 1280 px, the row chosen, as Linear's pane shows an issue: a header bar
  * held at the top, the case's number and process on the left and on the right whose it is with
- * Take or Release (2) and the way to the case; then its title, the heading's facts, and its
+ * Assign to me or Unassign me (2) and the way to the case; then its title, the heading's facts, and its
  * requirement with the decision, as the case page shows it, whom the case waits on and its latest
  * comments above the decision. Once shown, the pane scrolls the decision into view, what the row
  * was chosen for. A document of its evidence opens in the list's column beside it, the case and
@@ -284,6 +286,7 @@ function PaneBody({
               }
               onDecided={onDecided}
               onClose={file ? closeFile : onClose}
+              arrived={chosen.arrived ?? false}
             />
           </div>
         )}
@@ -308,7 +311,7 @@ export function useDecisionInView(shown: boolean, section: RefObject<HTMLElement
 
 /**
  * The pane's header bar (`PaneHeader`): the case's number and process; on the right, once the
- * requirement shows, whose it is with Take or Release, and the way to the case.
+ * requirement shows, whose it is with Assign to me or Unassign me, and the way to the case.
  */
 function WorkPaneHeader({
   chosen,

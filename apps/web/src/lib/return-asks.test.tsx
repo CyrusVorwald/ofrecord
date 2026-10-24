@@ -1,10 +1,10 @@
-import { onlineManager } from "@tanstack/react-query";
-import { act } from "react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
-import { ApiError, apiFetch, type Output } from "./api";
+import { apiFetch, type Output } from "./api";
 import { LIVE_CHECKS_DELAY_MS } from "./live-checks";
-import { keyOf, useReturnAsks } from "./return-asks";
+import { keyOf, useReturnAsks, useTickedAsks } from "./return-asks";
 
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -24,23 +24,17 @@ const answerOf = (...suggested: string[]): Answer => ({
   line: "Sentinel line.",
 });
 
-let requests: {
-  body: Record<string, unknown>;
-  key: string;
-  settle: (r: unknown) => void;
-  fail: (e: unknown) => void;
-}[];
+let requests: { body: Record<string, unknown>; key: string; settle: (r: unknown) => void }[];
 beforeEach(() => {
   vi.useFakeTimers();
   requests = [];
   vi.mocked(apiFetch).mockImplementation(
     (_name, input, options) =>
-      new Promise((resolve, reject) => {
+      new Promise((resolve) => {
         requests.push({
           body: input as never,
           key: options?.idempotencyKey ?? "",
           settle: resolve as never,
-          fail: reject,
         });
       }) as never,
   );
@@ -52,17 +46,31 @@ afterEach(() => {
   onlineManager.setOnline(true);
 });
 
+let own = "";
 const props = {
   projectId: "p",
   caseId: "c",
   requirementId: "budget",
   returning: ["Return"],
-  intended: "Return" as string | undefined,
+  open: undefined as string | undefined,
   reason: "",
   enabled: true,
+  kept: {
+    get own() {
+      return own;
+    },
+    setOwn: (next: string) => {
+      own = next;
+    },
+  },
 };
 function asks(overrides: Partial<typeof props> = {}) {
-  const hook = renderHook(useReturnAsks, { ...props, ...overrides });
+  own = "";
+  const client = new QueryClient();
+  const wrap = (children: ReactNode) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const hook = renderHook(useReturnAsks, { ...props, ...overrides }, wrap);
   mounted.push(hook.unmount);
   return hook;
 }
@@ -74,21 +82,37 @@ const answer = (i: number, a: unknown) =>
   });
 
 describe("useReturnAsks", () => {
-  it("asks nothing until a returning outcome is under intent, then 400 ms after the last change, a key each", async () => {
-    const hook = asks({ intended: undefined });
-    await wait(LIVE_CHECKS_DELAY_MS * 2);
-    expect(requests).toEqual([]);
-    hook.rerender({ ...props });
-    await wait(LIVE_CHECKS_DELAY_MS - 1);
-    expect(requests).toEqual([]);
-    await wait(1);
+  it("reads the candidates once with no reason, before any layer opens", async () => {
+    const hook = asks();
+    await wait(0);
     expect(requests.map((r) => r.body)).toEqual([
       { project_id: "p", case_id: "c", requirement_id: "budget", outcome: "Return" },
     ]);
-    // Before any answer, as after one, a change waits for the reason to settle.
-    hook.rerender({ ...props, reason: "T" });
-    await wait(LIVE_CHECKS_DELAY_MS - 1);
+    await answer(0, answerOf());
+    expect(hook.result.current.rows.map((r) => r.text)).toEqual([
+      "Sentinel change a.",
+      "Sentinel change b.",
+      "Sentinel change c.",
+    ]);
+    // Typing with the layer shut asks for no suggestion.
     hook.rerender({ ...props, reason: "The quote" });
+    await wait(LIVE_CHECKS_DELAY_MS * 2);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("reads nothing where the process names no asks, or nothing returns", async () => {
+    asks({ enabled: false });
+    asks({ returning: [] });
+    await wait(LIVE_CHECKS_DELAY_MS);
+    expect(requests).toEqual([]);
+  });
+
+  it("asks for suggestions only while the layer is open and the reason is not blank, 400 ms after it last changed, a key each", async () => {
+    const hook = asks({ open: "Return" });
+    await answer(0, answerOf());
+    hook.rerender({ ...props, open: "Return", reason: "T" });
+    await wait(LIVE_CHECKS_DELAY_MS - 1);
+    hook.rerender({ ...props, open: "Return", reason: "The quote" });
     await wait(LIVE_CHECKS_DELAY_MS - 1);
     expect(requests).toHaveLength(1);
     await wait(1);
@@ -96,92 +120,81 @@ describe("useReturnAsks", () => {
     expect(requests[0]?.key).not.toBe(requests[1]?.key);
   });
 
-  it("asks for nothing where the process names no asks, or nothing returns", async () => {
-    asks({ enabled: false });
-    asks({ returning: [] });
-    await wait(LIVE_CHECKS_DELAY_MS);
-    expect(requests).toEqual([]);
-  });
-
-  it("follows the returning outcome under intent", async () => {
-    asks({ returning: ["Return", "Send back"], intended: "Send back" });
-    await wait(LIVE_CHECKS_DELAY_MS);
-    expect(requests[0]?.body).toMatchObject({ outcome: "Send back" });
-  });
-
-  it("shows it is pending while the first answer is out, and not after", async () => {
-    const hook = asks();
-    await wait(LIVE_CHECKS_DELAY_MS);
-    await wait(299);
-    expect(hook.result.current.pending).toBe(false);
-    await wait(1);
-    expect(hook.result.current.pending).toBe(true);
+  it("never ticks a suggestion: it marks its row, in the list's order, for the reviewer to tick", async () => {
+    const hook = asks({ open: "Return", reason: "x" });
     await answer(0, answerOf());
-    expect(hook.result.current.pending).toBe(false);
-  });
-
-  it("drops an older answer that arrives late, and keeps the last answer through a failure", async () => {
-    const hook = asks();
     await wait(LIVE_CHECKS_DELAY_MS);
-    hook.rerender({ ...props, reason: "x" });
-    await wait(LIVE_CHECKS_DELAY_MS);
-    await answer(1, answerOf("b"));
-    await answer(0, answerOf("a"));
-    expect(hook.result.current.chosen.map((a) => a.text)).toEqual(["Sentinel change b."]);
-    hook.rerender({ ...props, reason: "xy" });
-    await wait(LIVE_CHECKS_DELAY_MS);
-    const limited = new ApiError(422, {
-      error: { code: "refused", message: "Sentinel limited.", request_id: null },
-      refusal: { code: "checks-limited", message: "Sentinel limited." },
-    });
-    await act(async () => {
-      requests[2]?.fail(limited);
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(hook.result.current.error).toBe(limited);
-    expect(hook.result.current.chosen.map((a) => a.text)).toEqual(["Sentinel change b."]);
-  });
-
-  it("keeps a suggestion shown and one added until removed, and a removal across answers", async () => {
-    const hook = asks();
-    await wait(LIVE_CHECKS_DELAY_MS);
-    await answer(0, answerOf("a", "b"));
-    act(() => hook.result.current.remove(keyOf(candidate("a", true))));
-    act(() => hook.result.current.add(keyOf(candidate("c", false))));
-    act(() => hook.result.current.addOwn("  Sign it.  "));
-    hook.rerender({ ...props, reason: "again" });
-    await wait(LIVE_CHECKS_DELAY_MS);
-    // A later answer suggests "a" again and no longer "b"; "b" stays, by the run that suggested it.
-    await answer(1, answerOf("a"));
-    const { current } = hook.result;
-    expect(current.chosen.map((a) => a.text)).toEqual([
-      "Sentinel change b.",
-      "Sentinel change c.",
-      "Sign it.",
+    await answer(1, answerOf("c", "a"));
+    const { rows, count, line } = hook.result.current;
+    expect(rows.map((r) => [r.text, r.suggested, r.ticked])).toEqual([
+      ["Sentinel change a.", true, false],
+      ["Sentinel change b.", false, false],
+      ["Sentinel change c.", true, false],
     ]);
-    expect(current.addable.map((c) => c.about)).toEqual([{ field: "a" }]);
-    expect(current.extra("Return")).toEqual({
+    expect(count).toBe(0);
+    expect(line).toBe("Sentinel line.");
+    expect(hook.result.current.extra("Return")).toEqual({});
+  });
+
+  it("sends the rows the reviewer ticked, a suggested one with its run, then their own lines", async () => {
+    const hook = asks({ open: "Return", reason: "x" });
+    await answer(0, answerOf());
+    await wait(LIVE_CHECKS_DELAY_MS);
+    await answer(1, answerOf("a"));
+    act(() => hook.result.current.toggle(keyOf(candidate("a", true))));
+    act(() => hook.result.current.toggle(keyOf(candidate("c", false))));
+    act(() => hook.result.current.setOwn("  Sign it.  \n\n"));
+    hook.rerender({ ...props, open: "Return", reason: "x" });
+    expect(hook.result.current.count).toBe(3);
+    expect(hook.result.current.extra("Return")).toEqual({
       asks: [
-        { about: { field: "b" }, origin: "suggested", check_run_id: "run-b" },
+        { about: { field: "a" }, origin: "suggested", check_run_id: "run-a" },
         { about: { field: "c" }, origin: "named" },
         { about: { other: true }, origin: "named", text: "Sign it." },
       ],
     });
-    expect(current.extra("Approve")).toEqual({});
-    act(() => hook.result.current.remove("own-0"));
-    expect(hook.result.current.chosen.map((a) => a.text)).toEqual([
+    expect(hook.result.current.extra("Approve")).toEqual({});
+    // Ticked again, a row is untied.
+    act(() => hook.result.current.toggle(keyOf(candidate("c", false))));
+    expect(hook.result.current.count).toBe(2);
+    act(() => hook.result.current.clear());
+  });
+
+  it("shares the ticks with an ask made in place, by case and requirement", async () => {
+    const hook = asks();
+    await answer(0, answerOf());
+    const client = new QueryClient();
+    const elsewhere = renderHook(
+      () => useTickedAsks("c", "budget"),
+      undefined,
+      (children) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    );
+    mounted.push(elsewhere.unmount);
+    act(() => elsewhere.result.current.toggle(keyOf(candidate("b", false))));
+    hook.rerender({ ...props });
+    expect(hook.result.current.rows.map((r) => r.ticked)).toEqual([false, true, false]);
+    expect(hook.result.current.count).toBe(1);
+    act(() => hook.result.current.clear());
+    expect(elsewhere.result.current.keys.size).toBe(0);
+  });
+
+  it("drops an older suggestion that arrives late", async () => {
+    const hook = asks({ open: "Return", reason: "x" });
+    await answer(0, answerOf());
+    await wait(LIVE_CHECKS_DELAY_MS);
+    hook.rerender({ ...props, open: "Return", reason: "xy" });
+    await wait(LIVE_CHECKS_DELAY_MS);
+    await answer(2, answerOf("b"));
+    await answer(1, answerOf("a"));
+    expect(hook.result.current.rows.filter((r) => r.suggested).map((r) => r.text)).toEqual([
       "Sentinel change b.",
-      "Sentinel change c.",
     ]);
   });
 
-  it("sends nothing offline, and asks once the page is online again", async () => {
+  it("sends nothing offline", async () => {
     onlineManager.setOnline(false);
     asks();
     await wait(LIVE_CHECKS_DELAY_MS);
     expect(requests).toEqual([]);
-    act(() => onlineManager.setOnline(true));
-    await wait(LIVE_CHECKS_DELAY_MS);
-    expect(requests).toHaveLength(1);
   });
 });

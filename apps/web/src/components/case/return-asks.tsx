@@ -1,104 +1,68 @@
 import { ASK_TEXT_MAX } from "@ofrecord/schemas/limits";
-import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, Select, selectOptions, TextField } from "@/components/fields";
-import { keyOf, type ReturnAsksState } from "@/lib/return-asks";
+import { Check, problemAt, TextareaField } from "@/components/fields";
+import type { ReturnAsksState } from "@/lib/return-asks";
 
 /**
- * What a Return asks the requester to fix, under its reason (docs/client-architecture.md, Checks
- * (A)): the server's line and each ask with Remove, read out as they change, with the problem the
- * decision's `error` finds at it, then Add ask from the candidates not yet asked, each by its
- * sentence, and an ask in the reviewer's own words. A failure to suggest shows here; the asks
- * already shown stay.
+ * What a Return asks the requester to fix, inside its layer under the reason (docs/client-
+ * architecture.md, Checks (A); docs/assisted-submission.md, Return asks): the candidates, every one
+ * a row to tick, none ticked but by the reviewer, a suggestion marked "Suggested" and left for
+ * them to tick, in the closed list's order, so an answer that arrives moves no row; the server's
+ * line once a reason asked for suggestions; then "Anything else to fix", a line each in the
+ * reviewer's own words. The rows scroll inside the layer, so its field and its send stay put. A
+ * problem the decision's `error` finds at an ask shows under it; a failure to suggest shows here.
  */
 export function ReturnAsks({ asks, error }: { asks: ReturnAsksState; error: unknown }) {
   const id = useId();
-  const [picked, setPicked] = useState("");
-  const [words, setWords] = useState("");
-  // The candidate the select shows: the one picked, while it is still to add, else the first.
-  const choice = asks.addable.find((c) => keyOf(c) === picked) ?? asks.addable[0];
   if (!asks.live) return null;
+  // The decision sends the ticked rows first, then the reviewer's own, each by its index there.
+  const ticked = asks.rows.filter((r) => r.ticked).map((r) => r.key);
+  const problemOf = (index: number) =>
+    ["about", "check_run_id", "origin", "text"]
+      .map((field) => problemAt(error, `asks.${index}.${field}`))
+      .find(Boolean);
   return (
-    <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-3 text-sm">
+    <section aria-labelledby={`${id}-heading`} className="flex min-h-0 flex-col gap-2 text-sm">
       <h3 id={`${id}-heading`} className="flex items-center gap-2 font-medium">
         Asks
         {asks.pending && <Spinner aria-hidden className="size-3.5 text-muted-foreground" />}
       </h3>
-      <div aria-live="polite" className="flex flex-col gap-3 empty:hidden">
-        {asks.line && <p className="text-pretty text-muted-foreground">{asks.line}</p>}
-        {asks.chosen.length > 0 && (
-          <ul className="flex flex-col divide-y">
-            {asks.chosen.map((a, i) => (
-              <li key={a.key} className="flex items-center justify-between gap-3 py-1.5">
-                <span className="flex flex-col text-pretty">
-                  {a.text}
-                  <span className="text-destructive empty:hidden">
-                    {["about", "check_run_id", "origin", "text"]
-                      .map((field) => problemAt(error, `asks.${i}.${field}`))
-                      .find(Boolean)}
-                  </span>
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  touch
-                  aria-label={`Remove: ${a.text}`}
-                  onClick={() => asks.remove(a.key)}
-                >
-                  Remove
-                </Button>
+      <p aria-live="polite" className="min-h-5 text-pretty text-muted-foreground">
+        {asks.line}
+      </p>
+      {asks.rows.length > 0 && (
+        <ul className="-mx-1 flex max-h-48 flex-col overflow-y-auto px-1">
+          {asks.rows.map((row) => {
+            const at = ticked.indexOf(row.key);
+            const problem = at >= 0 ? problemOf(at) : undefined;
+            return (
+              <li key={row.key} className="flex flex-col py-0.5">
+                <Check
+                  id={`${id}-${row.key}`}
+                  label={row.text}
+                  checked={row.ticked}
+                  onChange={() => asks.toggle(row.key)}
+                  description={row.suggested ? "Suggested" : undefined}
+                />
+                {problem && <span className="text-destructive">{problem}</span>}
               </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {asks.error !== null && <ErrorMessage error={asks.error} />}
-      {choice && (
-        <div className="flex items-end gap-2">
-          <Select
-            id={`${id}-add`}
-            label="Ask for"
-            className="min-w-0 flex-1"
-            value={keyOf(choice)}
-            onChange={setPicked}
-          >
-            {selectOptions(asks.addable.map((c) => [keyOf(c), c.text]))}
-          </Select>
-          <Button
-            variant="outline"
-            touch
-            onClick={() => {
-              asks.add(keyOf(choice));
-              setPicked("");
-            }}
-          >
-            Add ask
-          </Button>
-        </div>
+            );
+          })}
+        </ul>
       )}
-      <form
-        className="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!words.trim()) return;
-          asks.addOwn(words);
-          setWords("");
-        }}
-      >
-        <TextField
-          id={`${id}-own`}
-          label="In your own words"
-          problem={undefined}
-          value={words}
-          maxLength={ASK_TEXT_MAX}
-          onChange={(event) => setWords(event.target.value)}
-        />
-        <Button type="submit" variant="outline" touch disabled={!words.trim()}>
-          Add your own ask
-        </Button>
-      </form>
+      {asks.error !== null && asks.error !== undefined && <ErrorMessage error={asks.error} />}
+      <TextareaField
+        id={`${id}-own`}
+        label="Anything else to fix"
+        description="One a line, in your own words."
+        problem={problemOf(ticked.length)}
+        value={asks.own}
+        maxLength={ASK_TEXT_MAX * 4}
+        rows={2}
+        onChange={(event) => asks.setOwn(event.target.value)}
+      />
     </section>
   );
 }

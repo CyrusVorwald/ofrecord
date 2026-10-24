@@ -147,16 +147,16 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
   const { cases } = threeAtApproval;
   const rows = await workOn(page, cases);
   await select(page, rows);
-  await bar(page).getByRole("button", { name: /^Take/ }).click();
-  await expect(toast(page, "Took 3 cases.")).toBeVisible({ timeout: SERVER_MS });
+  await bar(page).getByRole("button", { name: /^Assign/ }).click();
+  await expect(toast(page, "Assigned you 3 cases.")).toBeVisible({ timeout: SERVER_MS });
   // Each row's assignment is new once taken; the selection holds the rows by what waits.
-  await expect(page.getByRole("img", { name: "Taken by you" })).toHaveCount(3);
+  await expect(page.getByRole("img", { name: "Assigned to you" })).toHaveCount(3);
   await expect(bar(page)).toContainText("3 selected");
   for (const row of rows) await expectSelected(row);
   await bar(page)
-    .getByRole("button", { name: /^Release/ })
+    .getByRole("button", { name: /^Unassign/ })
     .click();
-  await expect(toast(page, "Released 3 cases.")).toBeVisible({ timeout: SERVER_MS });
+  await expect(toast(page, "Unassigned you from 3 cases.")).toBeVisible({ timeout: SERVER_MS });
   await expect(bar(page)).toContainText("3 selected");
   await bar(page).getByRole("button", { name: "Clear the selection" }).click();
   await expect(bar(page)).toHaveCount(0);

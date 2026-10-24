@@ -1,5 +1,6 @@
 import type { EvidenceCheck, EvidenceItem } from "@ofrecord/schemas";
 import { Badge } from "@ofrecord/ui/components/badge";
+import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useSearch } from "@tanstack/react-router";
 import { ActorName } from "@/components/actor-name";
@@ -7,6 +8,7 @@ import { ErrorMessage } from "@/components/error-message";
 import type { CaseSearch } from "@/lib/case";
 import { canOpen, useDownload, versionLink } from "@/lib/files";
 import { formatDate } from "@/lib/format";
+import type { AskFor } from "@/lib/return-asks";
 import { DownloadButton } from "./download-button";
 
 /**
@@ -18,7 +20,10 @@ import { DownloadButton } from "./download-button";
  * goes without its name. The item `fresh` names, just added by the reader, is marked so. Each item
  * carries its Checks' results, and `checks`, the requirement's own, follow the items, with the
  * server's `advice` once above the list when any does (A); beside a file toward a requirement in
- * `submitting`, which the reader is asked to submit, they are the requester's sentences.
+ * `submitting`, which the reader is asked to submit, they are the requester's sentences. Where the
+ * reader may return the requirement with asks (`asking`), a file and a Check's concern about it
+ * that the Return may ask about each offer "Ask for this", which adds the ask to the Return, as
+ * GitHub's pending comments wait for the review.
  */
 export function EvidenceList({
   items,
@@ -29,6 +34,7 @@ export function EvidenceList({
   advice,
   checks = [],
   submitting = [],
+  asking,
 }: {
   items: EvidenceItem[];
   requirements: { id: string; name: string }[];
@@ -38,6 +44,7 @@ export function EvidenceList({
   advice?: string | null;
   checks?: EvidenceCheck[] | undefined;
   submitting?: string[];
+  asking?: AskFor | null | undefined;
 }) {
   const groups = [{ id: null, name: null }, ...requirements].flatMap((group) => {
     const toward = items
@@ -66,12 +73,13 @@ export function EvidenceList({
                 added={added}
                 fresh={item.id === fresh}
                 requester={submitting.includes(item.requirement_id ?? "")}
+                asking={asking}
               />
             ))}
           </ul>
         </div>
       ))}
-      <CheckResults checks={checks} requester={submitting.includes(within ?? "")} />
+      <CheckResults checks={checks} requester={submitting.includes(within ?? "")} asking={asking} />
     </div>
   );
 }
@@ -82,11 +90,13 @@ function EvidenceRow({
   added,
   fresh,
   requester,
+  asking,
 }: {
   item: EvidenceItem;
   added: boolean;
   fresh: boolean;
   requester: boolean;
+  asking: AskFor | null | undefined;
 }) {
   const name =
     item.kind === "document"
@@ -142,9 +152,24 @@ function EvidenceRow({
         {item.superseded_sentence && (
           <p className="text-pretty text-muted-foreground">{item.superseded_sentence}</p>
         )}
-        <CheckResults checks={item.checks} requester={requester} muted={replaced} />
+        <CheckResults
+          checks={item.checks}
+          requester={requester}
+          muted={replaced}
+          asking={replaced ? undefined : asking}
+        />
         {download.error && <ErrorMessage error={download.error} />}
       </div>
+      {asking && !replaced && item.document_type_slug && (
+        <AskForThis
+          asking={asking}
+          about={{
+            document: item.document_type_slug,
+            ...(item.role ? { role: item.role } : {}),
+          }}
+          what={name}
+        />
+      )}
       {openable && (
         <DownloadButton
           download={download}
@@ -166,7 +191,7 @@ const fileLink = (id: string) =>
  * clear, else the reviewer's sentences and, muted, the Check's track record when the read carries
  * it; muted beside a replaced item.
  */
-function CheckResults({ checks, requester, muted = false }: Results) {
+function CheckResults({ checks, requester, muted = false, asking }: Results) {
   const said = checks.filter((c) => !requester || c.requester_sentence);
   if (said.length === 0) return null;
   return (
@@ -180,9 +205,49 @@ function CheckResults({ checks, requester, muted = false }: Results) {
             <span key={sentence}>{sentence}</span>
           ))}
           {c.track_record && <span className="text-muted-foreground">{c.track_record}</span>}
+          {asking && !requester && c.result === "concern" && (
+            <span>
+              <AskForThis asking={asking} about={{ check: c.check_id }} what={c.check_name} />
+            </span>
+          )}
         </li>
       ))}
     </ul>
   );
 }
-type Results = { checks: EvidenceCheck[]; requester: boolean; muted?: boolean };
+type Results = {
+  checks: EvidenceCheck[];
+  requester: boolean;
+  muted?: boolean;
+  asking?: AskFor | null | undefined;
+};
+
+/**
+ * "Ask for this": adds what it is about to the Return's asks, or takes it off, pressed again; shown
+ * only where the Return may ask about it. Its label stays, so pressing moves nothing.
+ */
+function AskForThis({
+  asking,
+  about,
+  what,
+}: {
+  asking: AskFor;
+  about: Parameters<AskFor["can"]>[0];
+  what: string;
+}) {
+  if (!asking.can(about)) return null;
+  const asked = asking.asked(about);
+  return (
+    <Button
+      variant={asked ? "secondary" : "ghost"}
+      size="xs"
+      touch
+      aria-pressed={asked}
+      aria-label={`Ask for this: ${what}`}
+      onClick={() => asking.toggle(about)}
+      className="-mx-1 shrink-0"
+    >
+      Ask for this
+    </Button>
+  );
+}

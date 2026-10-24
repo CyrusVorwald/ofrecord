@@ -14,20 +14,20 @@ import { useSession } from "@/lib/session";
 import { useActorNames } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 
-// Taking a pool and giving it back (2): one unconfirmed press, since it changes only who is asked,
+// Assigning a pool to oneself and giving it back (2): one unconfirmed press, since it changes only who is asked,
 // said in a toast whose Undo does the other, as Linear's assignee change is.
 
-/** The case page's Take or Release, which the palette puts focus on. */
+/** The case page's Assign to me or Unassign me, which the palette puts focus on. */
 const CLAIM = "claim";
 
 export const focusClaim = () => focusShown(document.getElementById(CLAIM));
 
-/** The keys that take and release, from anywhere but a field, a dialog, or a menu. */
+/** The keys that assign to the reader and unassign them, from anywhere but a field, a dialog, or a menu. */
 export const claimKeys = { take: bind("t"), release: bind("T", { shift: true }) } as const;
-const verbs = { take: "Take", release: "Release" } as const;
+const verbs = { take: "Assign to me", release: "Unassign me" } as const;
 
 /**
- * Taking or releasing as an action (2): sent on one press, of the list's current row before the
+ * Assigning to the reader or unassigning them as an action (2): sent on one press, of the list's current row before the
  * requirement open beside it, the same one, so the key follows the row the reader is on. Offline or
  * sending, it says why it waits.
  */
@@ -55,7 +55,8 @@ export function claimAction(
 
 /**
  * Sends `claim-assignment` for one requirement: `take`, or `release` the reader's own claim. Once
- * applied, a toast says "Took Budget review" or "Released Budget review" with Undo, which sends the other; an undo that fails
+ * applied, a toast says "Assigned Budget review to you" or "Unassigned you from Budget review" with
+ * Undo, which sends the other; an undo that fails
  * says why at the control, as any press of it does.
  */
 export function useClaim(
@@ -76,10 +77,11 @@ export function useClaim(
     });
     if (!result) return false;
     onDone(result);
-    // Named as Linear names an undo's subject: "Took Budget review".
+    // Named as Linear names an undo's subject: "Assigned Budget review to you".
     const name = result.evaluation.requirements.find((r) => r.id === requirementId)?.name;
-    const act = release ? "Released" : "Took";
-    if (undoable) say(name ? `${act} ${name}` : act, { undo: () => send(!release, false) });
+    const what = name ?? "it";
+    const said = release ? `Unassigned you from ${what}` : `Assigned ${what} to you`;
+    if (undoable) say(said, { undo: () => send(!release, false) });
     return true;
   };
   return {
@@ -140,10 +142,10 @@ export function OwnerMark({ owner, pools = false }: { owner: Owner | null; pools
 }
 
 /**
- * Whose the requirement is, one quiet line above the decision (2): "Anyone with the Approver role"
- * with Take, "Taken by you" with Release, or "Taken by Rowan Reviewer"; nothing when no one holds a
- * pool. Take and Release send on one press, and t and Shift with T press them while the
- * requirement is shown.
+ * Whose the requirement is, one quiet line above the decision (2): "Unassigned" with Assign to me,
+ * "Assigned to you" with Unassign me, or "Assigned to Rowan Reviewer", by name, never by role
+ * (whoDecides names who may decide); nothing when no one holds a pool. Each sends on one press,
+ * and t and Shift with T press them while the requirement is shown.
  */
 export function OwnershipLine({
   detail,
@@ -154,7 +156,7 @@ export function OwnershipLine({
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   onDone: (result: CaseDetail) => void;
-  /** As a pane's header shows it: the glyph named by its words, then Take or Release. */
+  /** As a pane's header shows it: the glyph named by its words, then Assign to me or Unassign me. */
   compact?: boolean;
 }) {
   const offline = `${useId()}-offline`;

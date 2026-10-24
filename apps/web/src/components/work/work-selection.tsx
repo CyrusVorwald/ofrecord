@@ -53,8 +53,8 @@ const bulkRowOf = (row: Row): BulkRow => ({
 
 /** What each bulk write is called once done, and for the rows it could not change. */
 const verbs = {
-  take: { done: "Took", failed: "taken" },
-  release: { done: "Released", failed: "released" },
+  take: { done: "Assigned you", failed: "assigned to you" },
+  release: { done: "Unassigned you from", failed: "unassigned" },
 };
 type Verb = (typeof verbs)[keyof typeof verbs];
 
@@ -99,7 +99,7 @@ const waitingFor = (busy: boolean, online: boolean) =>
 
 /**
  * The rows selected on My work and what may be done to all of them (docs/client-architecture.md,
- * Selection and bulk actions): Take, Release, and Decide on N, which opens the bulk decide panel,
+ * Selection and bulk actions): Assign to me, Unassign me, and Decide on N, which opens the bulk decide panel,
  * in the bar, and Copy links in the palette. Each is in the registry, so the single row's key, ranked under it, and the palette
  * act on the rows selected; the bar shows once two or more are. A write goes per row, four at a
  * time, said in one toast with how many changed and why any could not, whose Undo reverses those
@@ -142,7 +142,7 @@ export function WorkSelection({
   const actions: BarAction[] = [
     barAction({
       id: "bulk-take",
-      label: "Take",
+      label: "Assign to me",
       key: claimKeys.take,
       kind: "command",
       ...of(take),
@@ -150,7 +150,7 @@ export function WorkSelection({
     }),
     barAction({
       id: "bulk-release",
-      label: "Release",
+      label: "Unassign me",
       key: claimKeys.release,
       kind: "command",
       ...of(release),

@@ -1,35 +1,123 @@
-import { useEffect, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { apiFetch, type Output } from "./api";
 import type { Body } from "./command";
 import { uuidv7 } from "./ids";
+import { keys } from "./keys";
 import { LIVE_CHECKS_DELAY_MS } from "./live-checks";
 import { useNewest } from "./newest";
 import { useOnline } from "./online";
 import { usePendingIndicator } from "./pending";
 
-// The asks a Return carries, as the reviewer writes its reason (docs/client-architecture.md, Checks (A)).
+// The asks a Return carries (docs/client-architecture.md, Checks (A); docs/assisted-submission.md,
+// Return asks): the candidates, each ticked only by the reviewer, never by a suggestion.
 
 type Answer = Output<"suggest-return-asks">;
 export type Candidate = Answer["candidates"][number];
 type Ask = NonNullable<Body<"decide">["asks"]>[number];
+type About = Candidate["about"];
 
 /** A candidate's key: what it is about. */
-export const keyOf = (c: Pick<Candidate, "about">) => JSON.stringify(c.about);
+export const keyOf = (c: { about: About }) => JSON.stringify(c.about);
+
+// The asks ticked for a requirement's Return, by case and requirement, each with the run that
+// suggested it when it was suggested as it was ticked: shared by the Return's layer and the "Ask
+// for this" beside a finding or a file, as GitHub keeps a review's pending comments.
+type Ticked = ReadonlyMap<string, string | null>;
+const ticked = new Map<string, Ticked>();
+const listeners = new Set<() => void>();
+const none: Ticked = new Map();
+const placeOf = (caseId: string, requirementId: string) => `${caseId}:${requirementId}`;
+function setTicked(place: string, next: Ticked) {
+  if (next.size) ticked.set(place, next);
+  else ticked.delete(place);
+  for (const listener of listeners) listener();
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** The asks ticked on a requirement's Return, and the ways to change them. */
+export function useTickedAsks(caseId: string, requirementId: string) {
+  const place = placeOf(caseId, requirementId);
+  const current = useSyncExternalStore(
+    subscribe,
+    () => ticked.get(place) ?? none,
+    () => none,
+  );
+  return {
+    keys: current,
+    has: (key: string) => current.has(key),
+    toggle: (key: string, run: string | null = null) => {
+      const next = new Map(ticked.get(place) ?? none);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, run);
+      setTicked(place, next);
+    },
+    clear: () => setTicked(place, none),
+  };
+}
 
 /**
- * The asks of a Return of `requirementId`, open while an Outcome that returns is under intent:
- * `suggest-return-asks` is sent 400 ms after it comes under intent or the reason last changed,
- * each request a write of its own, never retried; the latest answer stays while the next is read,
- * and an answer or failure older than the last applied is dropped. A suggestion once shown is kept,
- * with the run that suggested it, until the reviewer removes it, and a removal holds across
- * answers. `extra(outcome)` is what the decision sends for that Outcome.
+ * The candidates a Return of `requirementId` by `outcome` may ask for, read with no reason, which
+ * suggests nothing and records no run: read once while the decision shows a returning Outcome, so
+ * its layer opens with every row in place and a finding or a file can say "Ask for this". Read again
+ * as the case moves. Never retried, as every `suggest-return-asks` is a write of its own.
+ */
+export function useReturnCandidates({
+  projectId,
+  caseId,
+  requirementId,
+  outcome,
+  version,
+  enabled,
+}: {
+  projectId: string;
+  caseId: string;
+  requirementId: string;
+  outcome: string | undefined;
+  version: number;
+  enabled: boolean;
+}) {
+  const online = useOnline();
+  return useQuery({
+    queryKey: keys.returnCandidates(caseId, requirementId, outcome, version),
+    queryFn: () =>
+      apiFetch(
+        "suggest-return-asks",
+        {
+          project_id: projectId,
+          case_id: caseId,
+          requirement_id: requirementId,
+          outcome: outcome as string,
+        },
+        { idempotencyKey: uuidv7() },
+      ),
+    enabled: enabled && outcome !== undefined && online,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    // The rows stay while the case's next version is read, so nothing shown collapses.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The asks of a Return of `requirementId` (docs/client-architecture.md, Checks (A)). The
+ * candidates are `useReturnCandidates`'s; while the Return's layer is open (`open`) and the reason
+ * is not blank, `suggest-return-asks` is sent with it 400 ms after it last changed, each request a
+ * write of its own, never retried, an answer older than the last applied dropped, and the newest
+ * answer marks which candidates it suggests. A suggestion is never ticked for the reviewer: only
+ * their own press ticks a row (`toggle`), in the layer or by "Ask for this" (`useTickedAsks`). The
+ * reviewer's own asks are the lines of `kept.own`. `extra(outcome)` is what the decision sends.
  */
 export function useReturnAsks({
   projectId,
   caseId,
   requirementId,
+  version = 0,
   returning,
-  intended,
+  open,
   reason,
   enabled,
   kept,
@@ -37,36 +125,39 @@ export function useReturnAsks({
   projectId: string;
   caseId: string;
   requirementId: string;
+  /** The case's version, which reads the candidates again as it moves. */
+  version?: number;
   /** The Outcomes the reader may choose that return. */
   returning: string[];
-  /** The Outcome under intent, if any. */
-  intended: string | undefined;
+  /** The returning Outcome whose layer is open, if any. */
+  open: string | undefined;
   reason: string;
   /** Whether the process names asks on a return. */
   enabled: boolean;
-  /** Where the reviewer's own asks are kept, when not in the hook's own state. */
-  kept?: { own: string[]; setOwn: (own: string[]) => void } | undefined;
+  /** The reviewer's own asks, one a line, kept unsent by the caller. */
+  kept: { own: string; setOwn: (own: string) => void };
 }) {
-  const outcome = returning.find((o) => o === intended);
+  const outcome = returning.find((o) => o === open) ?? returning[0];
+  const listed = useReturnCandidates({
+    projectId,
+    caseId,
+    requirementId,
+    outcome,
+    version,
+    enabled,
+  });
   const online = useOnline();
   const newest = useNewest();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [out, setOut] = useState(0);
-  // Each suggestion shown, by key, with the run that first suggested it.
-  const [shown, setShown] = useState<Record<string, string>>({});
-  const [added, setAdded] = useState<string[]>([]);
-  const [removed, setRemoved] = useState<string[]>([]);
-  // The reviewer's own asks, where the caller keeps them (unsent on the server), else here.
-  const [ownHere, setOwnHere] = useState<string[]>([]);
-  const own = kept?.own ?? ownHere;
-  const setOwn = (next: (was: string[]) => string[]) =>
-    kept ? kept.setOwn(next(kept.own)) : setOwnHere(next);
+  const mine = useTickedAsks(caseId, requirementId);
   const live = enabled && outcome !== undefined;
-  const pending = usePendingIndicator(out > 0 && answer === null);
+  const suggesting = live && open === outcome && reason.trim() !== "";
+  const pending = usePendingIndicator(out > 0 || listed.isFetching);
 
   useEffect(() => {
-    if (!live || !online) return;
+    if (!suggesting || !online) return;
     const send = () => {
       const n = newest.next();
       setOut((was) => was + 1);
@@ -77,7 +168,7 @@ export function useReturnAsks({
           case_id: caseId,
           requirement_id: requirementId,
           outcome: outcome as string,
-          ...(reason.trim() ? { rationale: reason } : {}),
+          rationale: reason,
         },
         { idempotencyKey: uuidv7() },
       )
@@ -85,56 +176,86 @@ export function useReturnAsks({
           if (!newest.apply(n)) return;
           setAnswer(a);
           setError(null);
-          const suggested = a.candidates.flatMap((c) =>
-            c.suggested && c.check_run_id ? [[keyOf(c), c.check_run_id]] : [],
-          );
-          setShown((was) => ({ ...Object.fromEntries(suggested), ...was }));
         })
         .catch((failed: unknown) => newest.apply(n) && setError(failed))
         .finally(() => setOut((was) => was - 1));
     };
     const timer = setTimeout(send, LIVE_CHECKS_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [live, online, reason, outcome]);
+  }, [suggesting, online, reason, outcome]);
 
-  const candidates = answer?.candidates ?? [];
-  const asked = (key: string) => !removed.includes(key) && (key in shown || added.includes(key));
-  const chosen = candidates.filter((c) => asked(keyOf(c)));
+  // The rows are the closed list, in its order; the newest answer for the reason only marks them.
+  const base = listed.data?.candidates ?? [];
+  const suggested = new Map(
+    (suggesting ? (answer?.candidates ?? []) : []).flatMap((c) =>
+      c.suggested && c.check_run_id ? [[keyOf(c), c.check_run_id] as const] : [],
+    ),
+  );
+  const rows = base.map((c) => ({
+    key: keyOf(c),
+    text: c.text,
+    suggested: suggested.has(keyOf(c)),
+    ticked: mine.has(keyOf(c)),
+  }));
+  const own = kept.own.split("\n").filter((line) => line.trim() !== "");
   const asks: Ask[] = [
-    ...chosen.map((c): Ask => {
-      const run = shown[keyOf(c)];
-      return run
-        ? { about: c.about, origin: "suggested", check_run_id: run }
-        : { about: c.about, origin: "named" };
+    ...base.flatMap((c): Ask[] => {
+      const key = keyOf(c);
+      if (!mine.keys.has(key)) return [];
+      const run = mine.keys.get(key);
+      return [
+        run
+          ? { about: c.about, origin: "suggested", check_run_id: run }
+          : { about: c.about, origin: "named" },
+      ];
     }),
-    ...own.map((text): Ask => ({ about: { other: true }, origin: "named", text })),
+    ...own.map((text): Ask => ({ about: { other: true }, origin: "named", text: text.trim() })),
   ];
   return {
     live,
     pending,
-    // Over a blank reason nothing is suggested, so the line waits for one.
-    line: reason.trim() ? (answer?.line ?? null) : null,
-    error,
-    /** The asks shown, each by its key, in the server's order, then the reviewer's own. */
-    chosen: [
-      ...chosen.map((c) => ({ key: keyOf(c), text: c.text })),
-      ...own.map((text, i) => ({ key: `own-${i}`, text })),
-    ],
-    /** The candidates not yet asked, for Add ask. */
-    addable: candidates.filter((c) => !asked(keyOf(c))),
-    add: (key: string) => {
-      setAdded((was) => [...was, key]);
-      setRemoved((was) => was.filter((k) => k !== key));
-    },
-    addOwn: (text: string) => setOwn((was) => [...was, text.trim()]),
-    remove: (key: string) => {
-      const mine = /^own-(\d+)$/.exec(key);
-      if (mine) setOwn((was) => was.filter((_, i) => i !== Number(mine[1])));
-      setRemoved((was) => [...was, key]);
+    /** The server's line, once a reason asked for suggestions. */
+    line: suggesting ? (answer?.line ?? null) : null,
+    error: error ?? listed.error,
+    rows,
+    /** How many asks the Return carries: the rows ticked and the reviewer's own. */
+    count: asks.length,
+    toggle: (key: string) => mine.toggle(key, suggested.get(key) ?? null),
+    own: kept.own,
+    setOwn: kept.setOwn,
+    /** Forgets every ask, once the decision is sent. */
+    clear: () => {
+      mine.clear();
+      kept.setOwn("");
     },
     /** What a decision with `chosen` carries: the asks, for the returning Outcome. */
-    extra: (chosenOutcome: string): { asks?: Ask[] } =>
-      live && chosenOutcome === outcome && asks.length ? { asks } : {},
+    extra: (chosen: string): { asks?: Ask[] } =>
+      live && chosen === outcome && asks.length ? { asks } : {},
   };
 }
 export type ReturnAsksState = ReturnType<typeof useReturnAsks>;
+
+/**
+ * "Ask for this" beside a Check's finding or a file (GitHub's pending comments): whether what it
+ * is about is among the candidates of the requirement's Return, whether it is ticked, and its
+ * toggle. Null where the reader returns nothing there or the process names no asks.
+ */
+export function useAskFor(scope: {
+  projectId: string;
+  caseId: string;
+  requirementId: string;
+  version: number;
+  returning: string | undefined;
+  enabled: boolean;
+}) {
+  const listed = useReturnCandidates({ ...scope, outcome: scope.returning });
+  const mine = useTickedAsks(scope.caseId, scope.requirementId);
+  const keys = new Set((listed.data?.candidates ?? []).map(keyOf));
+  if (!scope.enabled || !scope.returning || keys.size === 0) return null;
+  return {
+    can: (about: About) => keys.has(keyOf({ about })),
+    asked: (about: About) => mine.has(keyOf({ about })),
+    toggle: (about: About) => mine.toggle(keyOf({ about })),
+  };
+}
+export type AskFor = NonNullable<ReturnType<typeof useAskFor>>;

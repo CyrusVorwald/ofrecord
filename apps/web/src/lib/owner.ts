@@ -53,12 +53,15 @@ export function requirementOwner(
     : { kind: "theirs", actorId: taker, action: undefined };
 }
 
-/** The owner in words: "Anyone with the Approver role", "Taken by you", "Taken by Rowan Reviewer". */
+/**
+ * The owner in words, by name and never by role, as Linear's assignee reads: "Unassigned" for a
+ * pool no one has taken (the requirement's `whoDecides` names who may), "Assigned to you",
+ * "Assigned to Rowan Reviewer".
+ */
 export function ownerLabel(owner: Owner, nameOf: (id: string) => string | null): string {
-  if (owner.kind === "pool")
-    return owner.role ? `Anyone with the ${owner.role} role` : "Anyone asked";
-  if (owner.kind === "mine") return "Taken by you";
-  return `Taken by ${nameOf(owner.actorId) ?? "Unknown"}`;
+  if (owner.kind === "pool") return "Unassigned";
+  if (owner.kind === "mine") return "Assigned to you";
+  return `Assigned to ${nameOf(owner.actorId) ?? "Unknown"}`;
 }
 
 /** A name's initials, its first and last words' first letters: "Rowan Reviewer" is RR, "Ada" A. */
