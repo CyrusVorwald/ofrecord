@@ -21,7 +21,10 @@ export interface JobSpec {
    * What the key merges (graphile-worker's job key modes): `unfinished`, the default, any job with it
    * that has not completed; `waiting`, only one not yet claimed, for work that reads the world when it
    * runs, so a job already running, which read it before this change, loses its key and this one
-   * queues behind it.
+   * queues behind it. A kind with an `unfinished` key must carry in its payload all it acts on and
+   * read no state newer than its enqueue: a write merged into a job that a worker claims before the
+   * write commits is never read by it (runtime audit R1-1), so only a `waiting` key suits a job that
+   * reads the world.
    */
   keyMode?: "unfinished" | "waiting";
   /** Claimed lowest first among due jobs: `PRIORITY.person` when absent. */
