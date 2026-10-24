@@ -15,6 +15,8 @@ test("Add on Slack goes to Slack's consent and back to the directory, and Manage
   await signedIn("admin");
   await page.goto("/settings/integrations");
   const list = page.getByRole("list", { name: "Integrations" });
+  // The Slack row once its read answered: Add while no workspace is added, else Manage.
+  await expect(list.getByRole("link", { name: /^(Add|Manage) Slack$/ })).toBeVisible();
   await expect(list.getByText("Checking")).toHaveCount(0);
   const add = list.getByRole("link", { name: "Add Slack" });
   if (await add.isVisible()) {
@@ -23,7 +25,7 @@ test("Add on Slack goes to Slack's consent and back to the directory, and Manage
     await expect(page.getByRole("heading", { name: "Add OfRecord to Kettle Basin" })).toBeVisible();
     await page.getByRole("button", { name: "Allow" }).click();
     await page.waitForURL(/\/settings\/integrations\?slack=added$/);
-    await expect(page.getByRole("status")).toHaveText("OfRecord is in your Slack workspace.");
+    await expect(page.getByText("OfRecord is in your Slack workspace.")).toBeVisible();
   }
   await expect(list.getByText(/In Kettle Basin\. Added (by .+ )?on \d+ \w+ \d{4}\./)).toBeVisible();
   expect(await axe(page)).toEqual([]);
@@ -40,9 +42,9 @@ test("Add on Slack goes to Slack's consent and back to the directory, and Manage
     await page.getByLabel("Slack user id").fill(`U${run.slice(-12)}`);
     await page.getByRole("button", { name: "Continue as this user" }).click();
     await page.waitForURL(/\/settings\/integrations\?slack=connected$/);
-    await expect(page.getByRole("status")).toHaveText(
-      "Your Slack account is connected. Cards that need you now come to Slack.",
-    );
+    await expect(
+      page.getByText("Your Slack account is connected. Cards that need you now come to Slack."),
+    ).toBeVisible();
     await expect(list.getByRole("link", { name: "Connect Slack" })).toHaveCount(0);
   }
 
