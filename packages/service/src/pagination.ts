@@ -69,16 +69,41 @@ export const idKey = (column: SQL, direction?: Direction): SortKey => ({
 
 /**
  * An instant key, carried as epoch microseconds, since a JavaScript Date keeps milliseconds only
- * and would skip or repeat rows.
+ * and would skip or repeat rows. One encoding for every instant a cursor carries.
  */
 export const instantKey = (column: SQL): SortKey => ({
   column,
   cursor: { text: sql`(extract(epoch FROM ${column}) * 1000000)::bigint::text` },
-  // Non-negative and at most 17 digits, so every accepted value is an instant Postgres holds.
+  // At most 18 digits after 1970 and 17 before it, so every accepted value is an instant Postgres
+  // holds (4713 BC to 294276 AD), and every date a value holds (years 1 to 9999) is one.
   parse: (v) =>
-    /^\d{1,17}$/.test(v)
+    /^(-\d{1,17}|\d{1,18})$/.test(v)
       ? sql`('epoch'::timestamptz + ${v}::bigint * interval '1 microsecond')`
       : null,
+});
+
+/** An instant key that may be null, nulls last in either direction: past every date a value holds. */
+export const nullableInstantKey = (column: SQL, direction: Direction): SortKey =>
+  instantKey(
+    sql`COALESCE(${column}, ${direction === "asc" ? sql`'9999-12-31T23:59:59Z'` : sql`'0001-01-01T00:00:00Z'`}::timestamptz)`,
+  );
+
+/** A number key that may be null, nulls last in either direction. */
+export const nullableNumberKey = (column: SQL, direction: Direction): SortKey => {
+  const filled = sql`COALESCE(${column}, ${direction === "asc" ? sql`1e30` : sql`-1e30`}::numeric)`;
+  return {
+    column: filled,
+    cursor: { text: sql`${filled}::text` },
+    parse: (v) => (/^-?\d{1,40}(\.\d{1,40})?$/.test(v) ? sql`${v}::numeric` : null),
+  };
+};
+
+/** A whole-number rank, ascending. */
+export const rankKey = (column: SQL): SortKey => ({
+  column,
+  cursor: { text: sql`${column}::text` },
+  parse: (v) => (/^\d{1,6}$/.test(v) ? sql`${Number(v)}::int` : null),
+  direction: "asc",
 });
 
 /**
@@ -91,6 +116,13 @@ export const textKey = (column: SQL, direction?: Direction): SortKey => ({
   parse: (v) => (v.includes("\0") ? null : sql`${v}::text COLLATE "C"`),
   ...(direction ? { direction } : {}),
 });
+
+/** The highest code point: what an empty text key sorts as, so it comes last. */
+export const LAST_TEXT = sql`chr(1114111)`;
+
+/** A text key that may be null, nulls last in either direction. */
+export const nullableTextKey = (column: SQL, direction: Direction): SortKey =>
+  textKey(sql`COALESCE(${column}, ${direction === "asc" ? LAST_TEXT : sql`''`})`);
 
 const Cursor = z.object({ s: z.string(), k: z.array(z.string()) });
 

@@ -2,9 +2,26 @@ import { caseStates, caseTimeliness } from "@ofrecord/schemas/lists";
 import { attributeRef } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import { invalid, ServiceError } from "../errors.ts";
-import { idKey, instantKey, type KeysetSort, type SortKey, textKey } from "../pagination.ts";
+import {
+  idKey,
+  instantKey,
+  type KeysetSort,
+  LAST_TEXT,
+  nullableInstantKey,
+  nullableNumberKey,
+  nullableTextKey,
+  rankKey,
+  type SortKey,
+  textKey,
+} from "../pagination.ts";
 import { inForce, type QueryAttribute } from "../query/attributes.ts";
-import { assignmentOpenAt, endedAt, requirementOpenAt } from "../query/case-fields.ts";
+import {
+  assignmentOpenAt,
+  deadlinePausedAt,
+  dueTimeliness,
+  endedAt,
+  requirementOpenAt,
+} from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import type { QueryCatalog } from "../query/index.ts";
 import { displayNameOf } from "../records/display-name.ts";
@@ -19,9 +36,6 @@ import { unattendedAt } from "./unattended-at.ts";
  * so the keyset is unique in the Project. Every key is read at the list's instant and is never
  * null, so a Case with no value sorts last in its order and groups under an empty key.
  */
-
-/** The highest code point: what an empty text key sorts as, so it comes last. */
-const LAST_TEXT = sql`chr(1114111)`;
 
 /**
  * A group: its key and name as the counts name it, and the keys it heads each page with. A grouping
@@ -41,14 +55,6 @@ export const nameKeys = (name: SQL, id: SQL): SortKey[] => [
   textKey(name, "asc"),
   { ...idKey(id, "asc"), cursor: { text: sql`${id}::text` } },
 ];
-
-/** A whole-number rank, ascending. */
-const rankKey = (column: SQL): SortKey => ({
-  column,
-  cursor: { text: sql`${column}::text` },
-  parse: (v) => (/^\d{1,6}$/.test(v) ? sql`${Number(v)}::int` : null),
-  direction: "asc",
-});
 
 /** A name heading a group, ascending, an empty one last, then its key. */
 const namedGroup = (key: SQL, name: SQL): Grouping => ({
@@ -95,21 +101,26 @@ const everyWaitedOn = (time: QueryTime, alias: SQL) =>
          WHERE NOT ${endedAt(time)} AND EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id
                  AND ${unattendedAt(time.asOf ? time.at : undefined)})) w) ${alias} ON true`;
 
-/** The soonest due time of a Requirement still to be worked at the list's instant. */
+/** The Requirements of Case `c` still to be worked at the list's instant, as `r`. */
+const toWork = (time: QueryTime) =>
+  sql`FROM case_requirements r WHERE r.case_id = c.id AND ${requirementOpenAt(time)} AND NOT ${endedAt(time)}`;
+
+/** The soonest running deadline of a Requirement still to be worked: one a Return paused waits. */
 const soonestDue = (time: QueryTime) =>
-  sql`(SELECT min(r.due_at) FROM case_requirements r WHERE r.case_id = c.id AND ${requirementOpenAt(time)} AND NOT ${endedAt(time)})`;
+  sql`(SELECT min(r.due_at) ${toWork(time)} AND NOT ${deadlinePausedAt(time)})`;
 
 /** When the longest-waiting Requirement still to be worked opened. */
-const oldestOpen = (time: QueryTime) =>
-  sql`(SELECT min(r.opened_at) FROM case_requirements r WHERE r.case_id = c.id AND ${requirementOpenAt(time)} AND NOT ${endedAt(time)})`;
+const oldestOpen = (time: QueryTime) => sql`(SELECT min(r.opened_at) ${toWork(time)})`;
 
-/** A Case's timeliness at the list's instant, by its soonest due open Requirement (design 3.4). */
+/**
+ * A Case's timeliness at the list's instant (design 3.4): the most urgent of its Requirements still
+ * to be worked, by the rule a Requirement's own timeliness follows, so a Case the row flags overdue
+ * groups under overdue. With none, nothing is due.
+ */
 const timelinessOf = (time: QueryTime) => {
-  const due = soonestDue(time);
-  const at = sql`${time.at}::timestamptz`;
-  return sql`(CASE WHEN ${due} IS NULL THEN 'no_due' WHEN ${due} < ${at} THEN 'overdue'
-                   WHEN ${due} <= ${at} + interval '1 day' THEN 'due_within_day'
-                   WHEN ${due} <= ${at} + interval '7 days' THEN 'due_within_week' ELSE 'not_due' END)`;
+  const order = textArray([...caseTimeliness]);
+  const each = dueTimeliness(time, sql`r.due_at`, deadlinePausedAt(time));
+  return sql`(SELECT COALESCE((${order})[min(array_position(${order}, ${each}))], 'no_due') ${toWork(time)})`;
 };
 
 const stateOf = (time: QueryTime) =>
@@ -250,31 +261,6 @@ function groupingOf(
       return attributeGrouping(attributeOf(catalog, attribute, path), time, path, alias);
   }
 }
-
-/** An instant key that may be null, nulls last in either direction, carried as ISO text. */
-const nullableInstantKey = (column: SQL, direction: "asc" | "desc"): SortKey => {
-  const filled = sql`COALESCE(${column}, ${direction === "asc" ? sql`'9999-12-31T00:00:00Z'` : sql`'0001-01-01T00:00:00Z'`}::timestamptz)`;
-  return {
-    column: filled,
-    cursor: { text: sql`to_char(${filled} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')` },
-    parse: (v) =>
-      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(v) ? sql`${v}::timestamptz` : null,
-  };
-};
-
-/** A number key that may be null, nulls last in either direction. */
-const nullableNumberKey = (column: SQL, direction: "asc" | "desc"): SortKey => {
-  const filled = sql`COALESCE(${column}, ${direction === "asc" ? sql`1e30` : sql`-1e30`}::numeric)`;
-  return {
-    column: filled,
-    cursor: { text: sql`${filled}::text` },
-    parse: (v) => (/^-?\d{1,40}(\.\d{1,40})?$/.test(v) ? sql`${v}::numeric` : null),
-  };
-};
-
-/** A text key that may be null, nulls last in either direction. */
-const nullableTextKey = (column: SQL, direction: "asc" | "desc"): SortKey =>
-  textKey(sql`COALESCE(${column}, ${direction === "asc" ? LAST_TEXT : sql`''`})`);
 
 /** The Case number, unique in its Project: every order's last key. */
 export const numberKey: SortKey = {

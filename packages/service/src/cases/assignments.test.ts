@@ -863,9 +863,11 @@ describe.skipIf(!hasDatabase())("assignments", () => {
   });
 
   it("answers a tampered cursor whose instant is out of range as not valid", async () => {
+    // One case at least, so a cursor from before every instant has a row after it.
+    await h.startPurchase({ amount: "10", vendor: "Cursor" });
     const cursor = (k: string[]) =>
       Buffer.from(JSON.stringify({ s: "list-cases:none:updated:asc", k })).toString("base64url");
-    for (const micros of ["-99999999999999999", "999999999999999999", "-1"]) {
+    for (const micros of ["-999999999999999999", "9999999999999999999", "1.5"]) {
       await expect(
         h.run("list-cases", "admin", {
           project_id: projectId,
@@ -874,14 +876,19 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         }),
       ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     }
-    // The largest value the cursor takes is an instant Postgres holds.
-    await expect(
-      h.run("list-cases", "admin", {
+    // The largest and smallest values the cursor takes are instants Postgres holds.
+    for (const [micros, items] of [
+      ["999999999999999999", 0],
+      ["-99999999999999999", 1],
+    ] as const) {
+      const page = await h.run<Page<CaseListItem>>("list-cases", "admin", {
         project_id: projectId,
         sort: "updated",
-        cursor: cursor(["99999999999999999", uuidv7()]),
-      }),
-    ).resolves.toMatchObject({ items: [] });
+        limit: 1,
+        cursor: cursor([micros, uuidv7()]),
+      });
+      expect(page.items).toHaveLength(items);
+    }
     // A text key holding NUL, which `text` cannot hold, is not valid either.
     const nul = Buffer.from(JSON.stringify({ s: "list-views", k: ["\u0000", uuidv7()] }));
     await expect(
@@ -1065,6 +1072,30 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       const parallelRow = listed.items.find((c) => c.id === parallel);
       expect(parallelRow?.summary.active_stages.map((s) => s.id)).toEqual(["finance", "counsel"]);
       expect(parallelRow?.summary.overdue).toBe(true);
+      // The reconfirmation is its only work past due, and the list keeps it as the flag does: now
+      // and as of now, it groups under overdue, sorts first by due, and is an open Requirement.
+      for (const asOf of [{}, { as_of: h.clock.now().toISOString() }]) {
+        const grouped = await h.run<Page<CaseListItem> & { group_keys: Record<string, string> }>(
+          "list-cases",
+          "admin",
+          { project_id: projectId, limit: 200, group: "timeliness", ...asOf },
+        );
+        expect(grouped.group_keys[reconfirming], "timeliness").toBe("overdue");
+        const due = (await listCases("admin", { sort: "due", direction: "asc", ...asOf })).items;
+        const reconfirmingAt = due.findIndex((c) => c.id === reconfirming);
+        expect(
+          due.slice(reconfirmingAt + 1).filter((c) => c.summary.overdue),
+          "sorted by due",
+        ).toEqual([]);
+        const budget = await listCases("admin", {
+          filter: { field: "open_requirement", op: "any_of", value: ["budget"] },
+          ...asOf,
+        });
+        expect(
+          budget.items.map((c) => c.id),
+          "open_requirement",
+        ).toContain(reconfirming);
+      }
     });
 
     it("keeps each group whole across pages: by Process, every row once", async () => {
