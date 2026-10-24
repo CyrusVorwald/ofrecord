@@ -28,10 +28,12 @@ import {
   lead,
   type Markup,
   notice,
+  type PageProblem,
   type PageStatus,
   page,
   signOutPolicy,
   textLink,
+  titleOf,
 } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -73,6 +75,21 @@ function alert(variant: keyof typeof alertStyles, title: string, description?: s
   const { classes, icon, role } = alertStyles[variant];
   return html`<div class="${classes}"${role ? html` role="${role}"` : ""}>${raw(icon)}<div data-slot="alert-title" class="${ui.alertTitle}">${title}</div>${description ? html`<div data-slot="alert-description" class="${ui.alertDescription}">${description}</div>` : ""}</div>`;
 }
+
+/**
+ * GOV.UK's error summary (design-system.service.gov.uk/components/error-summary; owner, 24
+ * October), drawn as the destructive alert: at the top of a refused form, "There is a problem",
+ * each problem in the field's own words and a link to its field, so a reader with no script, whom
+ * the form's action brings back to the form, lands on the list and reaches each field from it.
+ */
+const errorSummary = (problems: readonly PageProblem[]) =>
+  problems.length
+    ? html`<div id="problems">${alert(
+        "destructive",
+        "There is a problem",
+        html`<ul class="flex flex-col">${problems.map((p) => html`<li>${p.field ? html`<a href="#${p.field}" class="${textLink}">${p.text}</a>` : p.text}</li>`)}</ul>`,
+      )}</div>`
+    : "";
 
 /** Why something was not recorded or added, above the form it concerns. */
 const refusal = (title: string, sentence: string) => alert("destructive", title, sentence);
@@ -439,6 +456,7 @@ const outcomeButton = (
 
 /**
  * The decision's form, posting to the link's decide path and opening at `#decision` when refused,
+ * on the summary of its problems (GOV.UK's error summary),
  * with the Evidence it cites; as multipart only where the page takes a file, so a decision alone
  * stays a small form. Enter in a field submits the form by its first button, which, by the dialog
  * method, posts nothing.
@@ -448,8 +466,10 @@ const decisionShell = (
   evidence: { id: string }[],
   inner: Markup,
   takesFile: boolean,
+  typed: Typed,
 ) =>
   html`<form method="post" action="${base(secret)}/decide#decision" id="decision"${takesFile ? html` enctype="multipart/form-data"` : ""} class="flex flex-col gap-3">
+${errorSummary(decisionProblems(typed))}
 <button type="submit" formmethod="dialog" formnovalidate hidden></button>
 ${evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
 ${inner}
@@ -472,6 +492,34 @@ function notRecorded(typed: Typed, saidAtField: (code: string) => boolean, more?
 }
 
 /**
+ * Every problem a refused decision left on its form, for the summary that opens it
+ * (`errorSummary`; owner, 24 October): each at the field that shows it, and a refusal no field
+ * shows as words alone.
+ */
+function decisionProblems(typed: Typed): PageProblem[] {
+  const code = typed.refusal?.code ?? "";
+  const at = code === "rationale-required" ? "reason" : atCondition(code) ? "condition" : null;
+  const checks = Object.entries(typed.checks?.problems ?? {}).map(([id, text]) => ({
+    field: `check-reason-${id}`,
+    text,
+  }));
+  return [
+    ...(typed.refusal && at ? [{ field: at, text: typed.refusal.message }] : []),
+    ...checks,
+    ...(typed.asks?.problem ? [{ field: "asks", text: typed.asks.problem }] : []),
+    ...(typed.uploadRefusal ? [{ field: "upload-file", text: typed.uploadRefusal }] : []),
+    ...(typed.refusal && !at ? [{ text: typed.refusal.message }] : []),
+  ];
+}
+
+/** Every problem on the page, which its title says first ("Error: "). */
+const pageProblems = (typed: Typed): PageProblem[] => [
+  ...decisionProblems(typed),
+  ...(typed.comment?.problem ? [{ field: "comment-body", text: typed.comment.problem }] : []),
+  ...(typed.cant?.problem ? [{ field: "cant-reason", text: typed.cant.problem }] : []),
+];
+
+/**
  * The decision (DECISIONS.md, the emailed decision page): one form whose buttons each post their
  * Outcome's name, so the choice arrives with the reason and needs no script. The buttons sit in a
  * bar held at the foot of the screen (`decisionBar`), as DocuSign keeps Finish in view, and post
@@ -489,6 +537,7 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
     html`${checksList(view, typed)}
 ${reason}${asksFieldset(view, typed)}`,
     view.upload.allowed,
+    typed,
   );
 }
 
@@ -730,7 +779,7 @@ export function landingPage(
   return page(
     c,
     status,
-    view.case.title,
+    titleOf(view.case.title, pageProblems(typed)),
     html`${header(view.organization.name, view.recipient.name)}
 ${caseHeading(view.case)}
 ${view.case.ended ? alert("default", view.case.ended) : ""}
@@ -879,6 +928,7 @@ ${reasonField("Note", view.noteHelp, typed)}
 <div class="mt-3 flex flex-col gap-3">${view.outcomes.filter((o) => o.effect === "satisfies").map((o) => outcomeButton(o, view.blocked))}
 ${view.outcomes.filter((o) => o.effect !== "satisfies").map((o) => outcomeButton(o, view.blocked))}</div>`,
     view.upload.allowed && view.upload.accepts.length > 0,
+    typed,
   )}`;
 }
 
@@ -900,7 +950,7 @@ export function participantPage(
   return page(
     c,
     status,
-    r.name,
+    titleOf(r.name, pageProblems(typed)),
     html`${header(view.organization.name, view.recipient.name, true)}
 ${headed(view.ask, view.caseLine)}
 ${returnedTo(view)}

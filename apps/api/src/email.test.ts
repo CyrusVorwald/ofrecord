@@ -1423,7 +1423,8 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
       /aria-describedby="asks-help asks-error">\s*<legend[^>]*>Asks<\/legend>\s*<p id="asks-help"[^>]*>[^<]*<\/p>\s*<p id="asks-error"[^>]*>That is not something this return can ask for\.<\/p>/,
     );
     expect(shown).toContain(`value="${escapeHtml(quote[1])}" checked`);
-    expect(shown).not.toContain('role="alert"');
+    // Said at the group, and linked to it from the form's summary of its problems (GOV.UK).
+    expect(shown).toMatch(/<div id="problems">[\s\S]*?<a href="#asks"/);
     expect(shown).toContain(">The quote is not signed.</textarea>");
     // Nothing was recorded: the newest decision is still the review's.
     expect((await asksOf(caseId))[0]?.outcome).not.toBe("Return");
