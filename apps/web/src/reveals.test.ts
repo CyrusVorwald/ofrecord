@@ -30,6 +30,9 @@ const INLINE_CONFIRM: readonly string[] = [
  * file may still hold: reveals of open lanes, and read-only disclosures that move to `Collapsible`.
  */
 const HAND_SET_EXPANDED: Readonly<Record<string, number>> = {
+  // Read-only disclosures of resolved comment threads, merged with p2-case: to Collapsible.
+  "components/case/comment-feed.tsx": 2,
+  "components/case/decision-context.tsx": 1,
   "components/records/value-history.tsx": 1,
   "components/settings/apps.tsx": 1,
   "components/settings/audit-log.tsx": 1,
@@ -50,7 +53,8 @@ const importsInlineConfirm = (source: string) =>
   /from\s+["'](?:@\/components\/|\.{1,2}\/(?:[\w-]+\/)*)inline-confirm["']/.test(source);
 
 /** How many times a source sets `aria-expanded` by hand on a JSX element. */
-const handSetExpanded = (source: string) => source.match(/\saria-expanded=\{/g)?.length ?? 0;
+const handSetExpanded = (source: string) =>
+  source.match(/\saria-expanded(?=[\s=>/])/g)?.length ?? 0;
 
 describe("layers, not reveals", () => {
   it("reads the app's sources", () => {

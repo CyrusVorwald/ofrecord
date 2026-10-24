@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react";
 // not reveals). Nothing here reads a click's `detail` or asks for a `pointerdown` first.
 
 /** How long after opening from a pointer's release a layer ignores clicks on its controls. */
-export const STRAY_MS = 300;
+const STRAY_MS = 300;
 /** A release this recent opened the layer. */
 const OPENED_BY_RELEASE_MS = 300;
 /** A click this soon after a key is that key's activation. */

@@ -6,10 +6,10 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
-import { focusShown, useFocusOn } from "@/lib/focus";
+import { focusShown } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { keepsDraft, keptDraftList } from "@/lib/version-drafts";
@@ -54,7 +54,7 @@ const target = (kind: DefinitionKind, id: string, projectId: string) =>
 /**
  * "Edit from this version" on an earlier version's page (AU-3), to a reader who may save versions:
  * it opens the editor with the version as the draft, based on the current one. While the reader
- * keeps a draft, it asks first, in place, as Attio warns that the draft will be replaced.
+ * keeps a draft, it asks first, in a dialog, as Attio warns that the draft will be replaced.
  */
 export function useEditFromVersion({
   kind,
@@ -73,7 +73,6 @@ export function useEditFromVersion({
   const read = useQuery({ ...keptDraftList(kind, id), enabled: editable });
   const kept = read.data?.items;
   const [asking, setAsking] = useState(false);
-  const focusOn = useFocusOn();
   if (!editable) return { action: null, confirm: null };
   return {
     action: (
@@ -81,28 +80,28 @@ export function useEditFromVersion({
         id="edit-from-version"
         variant="outline"
         touch
-        aria-expanded={asking || undefined}
         // Until the kept draft is read, a press could replace it without asking (review nit).
         disabled={read.isPending}
         onClick={() => {
           if (!keepsDraft(kept)) return open({ restore: number });
           setAsking(true);
-          focusOn("replace-draft-cancel");
         }}
       >
         Edit from this version
       </Button>
     ),
-    confirm: asking && (
-      <InlineConfirm
+    confirm: (
+      <ConfirmDialog
+        open={asking}
+        title="Replace your draft?"
         text={`Your draft will be replaced with version ${number}. Its unsaved changes will be lost.`}
         action="Replace draft"
-        cancelId="replace-draft-cancel"
-        onConfirm={() => open({ restore: number, asked: true })}
-        onCancel={() => {
+        finalFocus={() => document.getElementById("edit-from-version")}
+        onConfirm={() => {
           setAsking(false);
-          focusOn("edit-from-version");
+          open({ restore: number, asked: true });
         }}
+        onCancel={() => setAsking(false)}
       />
     ),
   };

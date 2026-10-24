@@ -197,7 +197,7 @@ export interface Submittable {
  * first send is out does nothing, whatever the render has caught up with. A refusal stays with
  * the write that shows it, and the draft with it; the form clears its draft once its write lands.
  */
-export function useOneSend(form: Submittable, pending: boolean) {
+function useOneSend(form: Submittable, pending: boolean) {
   const out = useRef(false);
   return async () => {
     if (out.current || pending) return;
@@ -219,6 +219,57 @@ export const onSubmitKey = (event: KeyboardEvent<HTMLFormElement>) => {
   event.stopPropagation();
   event.currentTarget.requestSubmit();
 };
+
+/**
+ * A layer's form: its fields, the refusal no field shows, the offline line, then `footer`, given
+ * what the act is described by. It sends once at a time (`useOneSend`), never offline, and keeps
+ * its events from the page's forms around it.
+ */
+export function LayerForm({
+  form,
+  label,
+  pending,
+  error,
+  className,
+  footer,
+  children,
+}: {
+  form: Submittable;
+  label: string;
+  pending: boolean;
+  error?: Error | null | undefined;
+  className?: string;
+  footer: (describedBy: string | undefined) => ReactNode;
+  children: ReactNode;
+}) {
+  const online = useOnline();
+  const offline = useId();
+  const send = useOneSend(form, pending);
+  return (
+    <form
+      noValidate
+      aria-label={label}
+      className={cn("flex min-w-0 flex-col", className)}
+      onKeyDown={onSubmitKey}
+      onSubmit={(event) => {
+        // A layer's form is portalled, but React bubbles its events through the page's tree:
+        // a form the layer sits inside must not send too.
+        event.preventDefault();
+        event.stopPropagation();
+        if (online) void send();
+      }}
+    >
+      {children}
+      {error && <ErrorMessage error={error} />}
+      {!online && (
+        <p id={offline} className="text-sm text-muted-foreground">
+          {OFFLINE_REASON}
+        </p>
+      )}
+      {footer(online ? undefined : offline)}
+    </form>
+  );
+}
 
 /**
  * The form of a `FormDialog`: its fields (TanStack Form's, as every form of more than one field
@@ -251,55 +302,42 @@ export function DialogForm({
   className?: string;
   children: ReactNode;
 }) {
-  const online = useOnline();
-  const offline = useId();
   const setBusy = useContext(Busy);
-  const send = useOneSend(form, pending);
   useEffect(() => {
     setBusy(pending);
     return () => setBusy(false);
   }, [pending, setBusy]);
   return (
-    <form
-      noValidate
-      aria-label={label}
-      className={cn("flex min-w-0 flex-col gap-4", className)}
-      onKeyDown={onSubmitKey}
-      onSubmit={(event) => {
-        // A layer's form is portalled, but React bubbles its events through the page's tree:
-        // a form the layer sits inside must not send too.
-        event.preventDefault();
-        event.stopPropagation();
-        if (online) void send();
-      }}
+    <LayerForm
+      form={form}
+      label={label}
+      pending={pending}
+      error={error}
+      className={cn("gap-4", className)}
+      footer={(describedBy) => (
+        <DialogFooter>
+          {secondary}
+          <DialogClose
+            render={<Button type="button" variant="ghost" touch disabled={pending} />}
+            onClick={() => form.reset?.()}
+          >
+            Cancel
+          </DialogClose>
+          <CommandButton
+            type="submit"
+            touch
+            variant={destructive ? "destructive" : "default"}
+            pending={pending}
+            aria-describedby={describedBy}
+            aria-keyshortcuts={SUBMIT_KEY.aria}
+            title={`${act} (${SUBMIT_KEY.display})`}
+          >
+            {act}
+          </CommandButton>
+        </DialogFooter>
+      )}
     >
       {children}
-      {error && <ErrorMessage error={error} />}
-      {!online && (
-        <p id={offline} className="text-sm text-muted-foreground">
-          {OFFLINE_REASON}
-        </p>
-      )}
-      <DialogFooter>
-        {secondary}
-        <DialogClose
-          render={<Button type="button" variant="ghost" touch disabled={pending} />}
-          onClick={() => form.reset?.()}
-        >
-          Cancel
-        </DialogClose>
-        <CommandButton
-          type="submit"
-          touch
-          variant={destructive ? "destructive" : "default"}
-          pending={pending}
-          aria-describedby={online ? undefined : offline}
-          aria-keyshortcuts={SUBMIT_KEY.aria}
-          title={`${act} (${SUBMIT_KEY.display})`}
-        >
-          {act}
-        </CommandButton>
-      </DialogFooter>
-    </form>
+    </LayerForm>
   );
 }
