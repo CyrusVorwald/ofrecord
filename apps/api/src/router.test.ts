@@ -1,5 +1,6 @@
 import { createDb } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { PortError } from "@ofrecord/ports";
 import { pathFields } from "@ofrecord/schemas";
 import { ServiceError } from "@ofrecord/service";
@@ -14,7 +15,10 @@ import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 /** Every entry appears in the router and the document, and no route exists outside the registry (docs/api-surface.md). */
 describe("registry binding", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
-  const { app, service } = createApp({ profile, db: createDb(profile.databaseUrl).db });
+  // The file's own database, though nothing here queries, so the pool never connects.
+  const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, testPoolLimits);
+  afterAll(() => pool.end());
+  const { app, service } = createApp({ profile, db });
   const operations = service.registry.definitions();
   const routes = app.routes
     .filter((r) => r.method !== "ALL" && r.path.startsWith("/api/"))
@@ -220,7 +224,7 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
     projectId = (await t.harness.installPurchaseRequest()).projectId;
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   const definition = {
