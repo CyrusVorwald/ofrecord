@@ -1,3 +1,4 @@
+import { addSlackWorkspace } from "./support/chat.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
@@ -25,17 +26,7 @@ test("a posted case link unfurls for a connected member who reads it, and asks a
   const stranger = `W${id.slice(-12)}`;
 
   await test.step("the workspace is added and the approver's own Slack account connected", async () => {
-    const admin = await signedIn("admin");
-    await admin.page.goto("/settings/organization");
-    // The section shows once its read answered: Add to Slack while no workspace is added.
-    const slack = admin.page.getByRole("region", { name: "Slack" });
-    await expect(slack).toBeVisible();
-    const add = slack.getByRole("link", { name: "Add to Slack" });
-    if (await add.isVisible()) {
-      await add.click();
-      await admin.page.getByRole("button", { name: "Allow" }).click();
-      await admin.page.waitForURL(/\/settings\/organization/);
-    }
+    await addSlackWorkspace((await signedIn("admin")).page);
     const approver = await signedIn("approver");
     await approver.page.goto("/chat/slack/connect");
     await approver.page.getByLabel("Slack user id").fill(slackUser);
