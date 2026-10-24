@@ -1,11 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { MAX_PACKAGE_CASES } from "@ofrecord/schemas/contracts/audit";
 import * as contracts from "@ofrecord/schemas/contracts/exports";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { requestPackage } from "../audit-package/index.ts";
-import type { PackageCase } from "../audit-package/selection.ts";
+import { requestProjectPackages } from "../audit-package/index.ts";
 import { signedFile } from "../documents/files.ts";
 import { databaseCode, notFound, refused } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
@@ -76,20 +74,11 @@ const exportOrganization = implement(contracts.exportOrganization, {
         });
         continue;
       }
-      const cases = await rows<PackageCase>(
-        ctx.tx,
-        sql`SELECT id, number, started_at FROM cases WHERE project_id = ${project.id} ORDER BY number`,
-      );
-      for (let at = 0; at < cases.length; at += MAX_PACKAGE_CASES) {
-        await requestPackage(
-          ctx,
-          { project_id: project.id, as_of: ctx.now, include_file_content: include },
-          cases.slice(at, at + MAX_PACKAGE_CASES),
-          null,
-          id,
-        );
-        packages += 1;
-      }
+      packages += await requestProjectPackages(ctx, {
+        projectId: project.id,
+        includeFileContent: include,
+        exportId: id,
+      });
     }
     await ctx.tx.execute(
       sql`UPDATE exports SET left_out = ${jsonb(leftOut)}, counts = ${jsonb({ packages })} WHERE id = ${id}`,

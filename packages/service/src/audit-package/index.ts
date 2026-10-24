@@ -7,6 +7,7 @@ import {
   auditPackageFormats,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
+import { MAX_PACKAGE_CASES } from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { signedFile } from "../documents/files.ts";
@@ -15,7 +16,7 @@ import { idKey, pagedRowsBy } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
-import { textArray } from "../sql.ts";
+import { textArray, uuidArray } from "../sql.ts";
 import { generateAuditPackage } from "./job.ts";
 import { type PackageCase, packageCases } from "./selection.ts";
 
@@ -75,6 +76,55 @@ export async function requestPackage(
     );
   }
   return row;
+}
+
+/**
+ * Records a package of every 100 of a Project's cases, in number order, for an organization
+ * export, and queues their jobs (runtime audit R2-10): a fixed number of statements however many
+ * cases, and no case id read into the process. A chunk of one case is that case's package, as
+ * `requestPackage` makes it. The Project's row is held FOR SHARE first, so no case starts in it
+ * between the count and the inserts. Answers how many packages it recorded.
+ */
+export async function requestProjectPackages(
+  ctx: OperationContext,
+  input: { projectId: string; includeFileContent: boolean; exportId: string },
+): Promise<number> {
+  const counted = await exactlyOne<{ n: number }>(
+    ctx.tx,
+    sql`SELECT (SELECT count(*)::int FROM cases WHERE project_id = p.id) AS n
+          FROM projects p WHERE p.id = ${input.projectId} FOR SHARE OF p`,
+    "project",
+  );
+  const n = counted.n;
+  if (n === 0) return 0;
+  const packages = Array.from({ length: Math.ceil(n / MAX_PACKAGE_CASES) }, () => uuidv7());
+  // Only the last chunk can hold one case.
+  const lastAlone = n % MAX_PACKAGE_CASES === 1;
+  const numbered = sql`SELECT id, row_number() OVER (ORDER BY number) - 1 AS at
+                         FROM cases WHERE project_id = ${input.projectId}`;
+  await ctx.tx.execute(
+    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, include_file_content, export_id, created_at, created_by_actor_id)
+        SELECT p.id, ${ctx.session.organizationId}, ${input.projectId},
+               CASE WHEN ${lastAlone} AND p.k = ${packages.length}
+                    THEN (SELECT id FROM cases WHERE project_id = ${input.projectId} ORDER BY number DESC LIMIT 1) END,
+               NULL, ${ctx.now}, ${textArray(normalizeFormats(undefined))}, ${input.includeFileContent}, ${input.exportId},
+               ${ctx.now}, ${ctx.actor.id}
+          FROM unnest(${uuidArray(packages)}) WITH ORDINALITY AS p(id, k)`,
+  );
+  await ctx.tx.execute(
+    sql`INSERT INTO audit_package_cases (id, organization_id, project_id, audit_package_id, case_id, position, created_by_actor_id)
+        SELECT ids.id, ${ctx.session.organizationId}, ${input.projectId},
+               (${uuidArray(packages)})[c.at / ${MAX_PACKAGE_CASES} + 1], c.id, c.at % ${MAX_PACKAGE_CASES}, ${ctx.actor.id}
+          FROM (${numbered}) c
+          JOIN unnest(${uuidArray(Array.from({ length: n }, () => uuidv7()))}) WITH ORDINALITY AS ids(id, k) ON ids.k = c.at + 1
+         WHERE NOT (${lastAlone} AND c.at = ${n - 1})`,
+  );
+  await generateAuditPackage.enqueueAll(
+    ctx.tx,
+    scopeOf(ctx),
+    packages.map((id) => ({ audit_package_id: id })),
+  );
+  return packages.length;
 }
 
 const generateAuditPackageOperation = implement(contracts.generateAuditPackage, {
