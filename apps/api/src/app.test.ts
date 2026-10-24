@@ -115,6 +115,27 @@ describe("api", async () => {
     expect(await response.json()).toMatchObject({ openapi: "3.1.0" });
   });
 
+  it("refuses a request another site's page started on /api, navigations included, before any handler (runtime R4-4)", async () => {
+    const path = "/api/v1/openapi.json";
+    for (const headers of [
+      { "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors" },
+      {
+        "sec-fetch-site": "cross-site",
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-dest": "document",
+      },
+      { "sec-fetch-site": "same-site", "sec-fetch-mode": "cors" },
+    ]) {
+      const response = await app.request(path, { headers });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({
+        error: { code: "forbidden", message: "Requests from other sites are refused." },
+      });
+    }
+    for (const headers of [{ "sec-fetch-site": "same-origin" }, { "sec-fetch-site": "none" }, {}])
+      expect((await app.request(path, { headers })).status).toBe(200);
+  });
+
   // RFC 9110, 15.5.6: a method the path does not take is 405 with the methods it does in `Allow`.
   it("answers a method no operation binds on a known path with 405 and the methods it takes", async () => {
     const origin = new URL(profile.publicUrl).origin;

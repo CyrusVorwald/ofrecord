@@ -113,6 +113,22 @@ export function createApp(options: AppOptions): App {
     c.header("Permissions-Policy", PERMISSIONS_POLICY);
     c.header("Cross-Origin-Resource-Policy", "same-origin");
   });
+  // A browser's request another site started is refused before anything reads who sent it
+  // (Fetch Metadata, web.dev's resource isolation policy; runtime audit R4-4): the web session's Lax
+  // cookie rides a cross-site navigation, and the Teams tab's partitioned cookie any request another
+  // frame in Teams makes, so a search's answer size or timing would otherwise leak to that site.
+  // `/api` is never a navigation target from elsewhere and no sibling host calls it, so navigations
+  // and same-site requests are refused too. A request with no Sec-Fetch-Site (a program, a server,
+  // an old browser) and one the person typed (`none`) pass.
+  app.use("/api/*", async (c, next) => {
+    const site = c.req.header("sec-fetch-site");
+    if (site === undefined || site === "same-origin" || site === "none") return next();
+    return errorResponse(c, {
+      status: 403,
+      code: "forbidden",
+      message: "Requests from other sites are refused.",
+    });
+  });
   app.use(
     "/api/*",
     apiVersion(profile.release, async (c) => (await appTokenOf(c, service))?.app.apiVersion),
