@@ -76,28 +76,50 @@ export async function purgeUnsent(db: Db): Promise<number> {
 }
 
 /**
- * A webhook's delivery log is kept 30 days (owner 2026-10-14; docs/data-model.md, Retention): each
- * try made by then, then each settled delivery last tried by then, which row-level security shows
- * the worker alone. A delivery still being tried stays, with its tries.
+ * One batch of a purge: a statement that deletes or clears at most `limit` rows, each in its own
+ * worker-session transaction (runtime audit R2-12). No row lock is taken to choose them: the
+ * append-only tables grant no UPDATE, and a row another pass deleted first is simply not deleted again.
  */
-export async function purgeDeliveryLog(tx: Tx): Promise<number> {
-  await tx.execute(
-    sql`DELETE FROM webhook_delivery_attempts a USING webhook_deliveries d
-         WHERE a.delivery_id = d.id AND a.created_at < now() - interval '30 days'`,
-  );
-  const deleted = await tx.execute(
-    sql`DELETE FROM webhook_deliveries d WHERE d.updated_at < now() - interval '30 days' AND d.status <> 'pending'`,
-  );
-  return deleted.rowCount ?? 0;
-}
+export type PurgeBatch = (limit: number) => SQL;
 
-export async function purgeExpired(
-  tx: Tx,
-  table: "magic_links" | "sessions" | "installation_tokens",
+/** The ids of at most `limit` rows of `table` matching `where`, oldest by `age` first. */
+const batchOf = (table: string, where: SQL, age: string, limit: number) =>
+  sql`SELECT id FROM ${sql.identifier(table)} WHERE ${where} ORDER BY ${sql.identifier(age)} LIMIT ${limit}`;
+
+/** Deletes rows of `table` matching `where`, a batch at a time, oldest by `age` first. */
+export const deleteBatch =
+  (table: string, where: SQL, age: string): PurgeBatch =>
+  (limit) =>
+    sql`DELETE FROM ${sql.identifier(table)} WHERE id IN (${batchOf(table, where, age, limit)})`;
+
+/** Sets `set` on rows of `table` matching `where`, a batch at a time, oldest by `age` first. */
+export const updateBatch =
+  (table: string, set: SQL, where: SQL, age: string): PurgeBatch =>
+  (limit) =>
+    sql`UPDATE ${sql.identifier(table)} SET ${set} WHERE id IN (${batchOf(table, where, age, limit)})`;
+
+/**
+ * A webhook's delivery log is kept 30 days (owner 2026-10-14; docs/data-model.md, Retention): each
+ * try made by then, then each settled delivery last tried by then with no try left, which row-level
+ * security shows the worker alone. A delivery still being tried stays, with its tries.
+ */
+export const purgeDeliveryLog: PurgeBatch[] = [
+  deleteBatch(
+    "webhook_delivery_attempts",
+    sql`created_at < now() - interval '30 days'`,
+    "created_at",
+  ),
+  deleteBatch(
+    "webhook_deliveries",
+    sql`updated_at < now() - interval '30 days' AND status <> 'pending'
+        AND NOT EXISTS (SELECT 1 FROM webhook_delivery_attempts a WHERE a.delivery_id = webhook_deliveries.id)`,
+    "updated_at",
+  ),
+];
+
+/** Rows of `table` expired `days` ago by the database clock, as the worker's policies judge them. */
+export const purgeExpired = (
+  table: "magic_links" | "sessions" | "installation_tokens" | "idempotency_keys",
   days = 1,
-): Promise<number> {
-  const deleted = await tx.execute(
-    sql`DELETE FROM ${sql.identifier(table)} WHERE expires_at < now() - make_interval(days => ${days})`,
-  );
-  return deleted.rowCount ?? 0;
-}
+): PurgeBatch =>
+  deleteBatch(table, sql`expires_at < now() - make_interval(days => ${days})`, "expires_at");

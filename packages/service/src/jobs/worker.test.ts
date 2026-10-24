@@ -370,6 +370,30 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
 
   // A fencing token per attempt (Kleppmann): every slot of a worker shares its id, so only the
   // attempt number tells a late attempt from the one now holding the job (service G-1).
+  it("purges old succeeded jobs a batch at a time, each run stopping once its time is spent", async () => {
+    // Runtime audit R2-12: one unbounded DELETE ... RETURNING id held a whole backlog in one transaction.
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`INSERT INTO jobs (id, organization_id, kind, payload, run_at, completed_at, created_by_actor_id)
+            SELECT gen_random_uuid(), ${h.organization.organizationId}, 'test-backlog', '{}', '2000-01-01', '2000-01-01', ${h.people.admin.id}
+              FROM generate_series(1, 12000)`),
+    );
+    const left = async () =>
+      (
+        await h.sql("admin", (tx) =>
+          rows<{ n: number }>(
+            tx,
+            sql`SELECT count(*)::int AS n FROM jobs WHERE kind = 'test-backlog'`,
+          ),
+        )
+      )[0]?.n;
+    const worker = workerFor("purging", {}, { purge: { batch: 5_000, budgetMs: 0 } });
+    expect((await worker.maintenance())?.deleted).toBe(5_000);
+    expect(await left()).toBe(7_000);
+    await worker.maintenance();
+    await worker.maintenance();
+    expect(await left()).toBe(0);
+  });
+
   it("lets an attempt whose lease lapsed settle nothing when it ends late, though its own worker claimed the job again", async () => {
     const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const released = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];

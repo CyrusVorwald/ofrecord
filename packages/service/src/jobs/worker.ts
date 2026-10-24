@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { StoragePort } from "@ofrecord/ports";
 import type { Channel } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { startRenewals } from "../audit-package/renewal.ts";
@@ -12,8 +11,8 @@ import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { startDisposals } from "../retention/disposal.ts";
-import { one, type Tx, withSession } from "../session/index.ts";
-import { purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
+import { one, withSession } from "../session/index.ts";
+import { type PurgeBatch, purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
 import { endExpiredWaits } from "../webhooks/waits.ts";
 import type { JobKind, RegistryExecute, WorkerView } from "./kind.ts";
 import {
@@ -24,8 +23,8 @@ import {
   type LapsedJob,
   lapsedBefore,
   lapsedLeases,
+  purgeSucceededJobs,
   renew,
-  retention,
 } from "./queue.ts";
 import {
   failedJobOf,
@@ -48,6 +47,11 @@ export const ENDED = {
   /** The worker was stopped and its grace ran out first. */
   shutDown: "The worker stopped while it ran.",
 } as const;
+
+/** The rows one purge batch touches, as pg-boss deletes completed jobs a batch at a time. */
+const PURGE_BATCH = 5_000;
+/** How long one maintenance run keeps starting purge batches. */
+const PURGE_BUDGET_MS = 10_000;
 
 /** How long `stop()` waits for in-flight jobs before it aborts them, as graphile-worker's gracefulShutdownAbortTimeout. */
 const STOP_GRACE_MS = 30_000;
@@ -88,6 +92,11 @@ export interface WorkerOptions extends ServiceDeps {
   /** How often maintenance runs; default one minute. */
   maintenanceMs?: number;
   retentionDays?: number;
+  /**
+   * The rows one purge batch deletes, 5,000 when absent, and how long one maintenance run keeps
+   * starting batches, 10 seconds when absent: what is left waits for the next run (runtime R2-12).
+   */
+  purge?: { batch?: number; budgetMs?: number };
   /** Told of a claim, a settle, or a maintenance run that failed; each is tried again later. */
   onError?: (where: string, error: unknown) => void;
   /** The registry, for a kind that runs an operation as a person (`WorkerView.execute`). */
@@ -503,28 +512,28 @@ export function createWorker(options: WorkerOptions): Worker {
 
   // The ceilings are told after the purges commit, so no Organization's failure undoes them.
   const maintenance: Worker["maintenance"] = async () => {
-    const turn = await withSession(options.db, { worker: true }, async (tx) => {
+    const lapsed = await withSession(options.db, { worker: true }, async (tx) => {
       const lock = await one<{ ok: boolean }>(
         tx,
         sql`SELECT pg_try_advisory_xact_lock(hashtext('ofrecord_maintenance')) AS ok`,
       );
       if (!lock?.ok) return null;
       const now = options.clock.now();
-      const lapsed: { job: LapsedJob; before: Date }[] = [];
+      const found: { job: LapsedJob; before: Date }[] = [];
       for (const [kind, spec] of Object.entries(known)) {
         const before = lapsedBefore({ now, leaseSeconds: spec.leaseSeconds });
-        for (const job of await lapsedLeases(tx, { before, kind })) lapsed.push({ job, before });
+        for (const job of await lapsedLeases(tx, { before, kind })) found.push({ job, before });
       }
-      const purged = await purge(tx, options.ports.storage, now, options.retentionDays ?? 7);
-      return { lapsed, purged };
+      return found;
     });
-    if (!turn) return null;
-    await settleLapsed(turn.lapsed);
+    if (!lapsed) return null;
+    await settleLapsed(lapsed);
+    const purged = await purge(options, options.clock.now());
     const told = (error: unknown) => options.onError?.("worker: ceiling", error);
     const started = (error: unknown) => options.onError?.("worker: digests", error);
     return {
-      lapsed: turn.lapsed.length,
-      ...turn.purged,
+      lapsed: lapsed.length,
+      ...purged,
       unsent: await purgeUnsent(options.db),
       waits: await endWaitsHourly(),
       ceilings: await noticeCeilingChanges(options, told),
@@ -568,31 +577,44 @@ export function createWorker(options: WorkerOptions): Worker {
 }
 
 /**
- * The purges of one maintenance run, in its transaction under the worker session: old succeeded
- * jobs, expired keys, sessions, links and App tokens, the delivery log, abandoned uploads and
- * import drafts. Answers each count.
+ * The purges of one maintenance run, each a batch at a time in a transaction of its own under the
+ * worker session, so no purge holds locks or WAL for a whole backlog, and a statement timeout in one
+ * batch loses that batch alone (runtime audit R2-12): old succeeded jobs, expired keys, sessions,
+ * links and App tokens, the delivery log, abandoned uploads and import drafts. Batches are started
+ * until the run's time budget is spent; each purge runs at least one. Answers each count.
  */
-async function purge(tx: Tx, storage: StoragePort, now: Date, retentionDays: number) {
-  const deleted = await retention(tx, { now, days: retentionDays });
-  // Expiry is judged by the database clock, as the policies that show the worker expired rows do.
-  const keys = await tx.execute(sql`DELETE FROM idempotency_keys WHERE expires_at < now()`);
-  const sessions = await purgeExpired(tx, "sessions");
-  const magicLinks = await purgeExpired(tx, "magic_links");
-  // An App's token a month after it expired, its last use long shown (static review B17).
-  const appTokens = await purgeExpired(tx, "installation_tokens", 30);
-  /** Webhook deliveries settled and last tried 30 days ago, with their tries (wave 5). */
-  const deliveries = await purgeDeliveryLog(tx);
-  const uploads = await purgeAbandonedUploads(tx, storage);
-  /** Import drafts untouched for 30 days, and applied imports' file copies once their Undo is over (wave 7). */
-  const imports = await purgeImports(tx);
+async function purge(options: WorkerOptions, now: Date) {
+  const size = options.purge?.batch ?? PURGE_BATCH;
+  const until = performance.now() + (options.purge?.budgetMs ?? PURGE_BUDGET_MS);
+  const run = async (batches: PurgeBatch | PurgeBatch[]) => {
+    let total = 0;
+    for (const batch of [batches].flat()) {
+      for (;;) {
+        const done = await withSession(options.db, { worker: true }, (tx) =>
+          tx.execute(batch(size)),
+        );
+        const n = done.rowCount ?? 0;
+        total += n;
+        if (n < size || performance.now() >= until) break;
+      }
+    }
+    return total;
+  };
   return {
-    deleted,
-    keys: keys.rowCount ?? 0,
-    sessions,
-    magicLinks,
-    appTokens,
-    deliveries,
-    uploads,
-    imports,
+    deleted: await run(purgeSucceededJobs({ now, days: options.retentionDays ?? 7 })),
+    // Expiry is judged by the database clock, as the policies that show the worker expired rows do.
+    keys: await run(purgeExpired("idempotency_keys", 0)),
+    sessions: await run(purgeExpired("sessions")),
+    magicLinks: await run(purgeExpired("magic_links")),
+    // An App's token a month after it expired, its last use long shown (static review B17).
+    appTokens: await run(purgeExpired("installation_tokens", 30)),
+    /** Webhook deliveries settled and last tried 30 days ago, with their tries (wave 5). */
+    deliveries: await run(purgeDeliveryLog),
+    // Already bounded by its own limit; its storage deletes roll its batch back when one fails.
+    uploads: await withSession(options.db, { worker: true }, (tx) =>
+      purgeAbandonedUploads(tx, options.ports.storage),
+    ),
+    /** Import drafts untouched for 30 days, and applied imports' file copies once their Undo is over (wave 7). */
+    imports: await run(purgeImports),
   };
 }
