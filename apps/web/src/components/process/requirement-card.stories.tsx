@@ -189,6 +189,7 @@ const checking = api(
           changes: [],
           checks_unavailable: null,
           role_holders: {},
+          starts_with: null,
         });
       },
     ],
@@ -741,6 +742,7 @@ export const AccessCodeForAParty: Story = {
             changes: [],
             checks_unavailable: null,
             role_holders: {},
+            starts_with: null,
           });
         },
       ],
@@ -795,6 +797,7 @@ export const WhoIsAskedCounts: Story = {
               Legal: [people.ada.id],
               Viewer: [],
             },
+            starts_with: null,
           }),
       ],
     ],

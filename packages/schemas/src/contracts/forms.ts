@@ -129,7 +129,7 @@ export const saveFormVersion = contract({
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation: "Save a new version of the form.",
-  errors: ["form-archived", "form-changed", "project-archived"],
+  errors: ["form-archived", "form-changed", "form-in-use", "project-archived"],
   description: "Saves a new form version and makes it current; earlier versions stay.",
 });
 

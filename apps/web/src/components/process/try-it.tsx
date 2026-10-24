@@ -1,6 +1,6 @@
 import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
 import { useForm } from "@tanstack/react-form";
-import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, Fragment, type ReactNode, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
@@ -13,8 +13,8 @@ import { ValueControl } from "@/components/value-control";
 import { apiFetch, type Output } from "@/lib/api";
 import { fieldOfAttribute, formValues } from "@/lib/intake";
 import { keys } from "@/lib/keys";
-import { attributeList, bySlugProjectFirst, formList, useFormFields } from "@/lib/tables";
-import { factsRead, noneAtStart, startsWith } from "@/lib/try-out";
+import { attributeList } from "@/lib/tables";
+import { factsRead } from "@/lib/try-out";
 
 type Tried = Output<"try-process">;
 type Replayed = Output<"replay-process">;
@@ -32,6 +32,11 @@ interface TryProps {
   blocking: number;
   /** The draft's findings of a step every case skips (`never-applies`), said under that step. */
   skipped: Finding[];
+  /**
+   * The server's check of the draft, whose `starts_with` says what a case started from the intake
+   * holds; undefined while the check is out.
+   */
+  checked: Pick<Output<"check-process">, "starts_with"> | undefined;
 }
 
 /**
@@ -61,6 +66,7 @@ function TrySection({
   definition,
   blocking,
   skipped,
+  checked,
 }: Omit<TryProps, "refusal">) {
   const [source, setSource] = useState<Source>("facts");
   const tried = useMutation({
@@ -111,7 +117,7 @@ function TrySection({
       </fieldset>
       {source === "facts" && (
         <SampleFacts
-          projectId={projectId}
+          startsWith={checked?.starts_with}
           objectId={objectId}
           processId={processId}
           definition={definition}
@@ -192,13 +198,13 @@ function PastAnswer({ replayed, projectSlug }: { replayed: Replayed; projectSlug
 }
 
 /**
- * A field for each attribute the draft's rules read that a case you start can hold, held in
- * TanStack Form; the server checks every value and answers each problem at its field, re-checked
- * only on the next Try. A fact the intake form does not fill and no default gives is said once in
- * place of its field, since a case you start never has it (authoring B2).
+ * A field for each attribute the draft's rules read, held in TanStack Form; the server checks every
+ * value and answers each problem at its field, re-checked only on the next Try. Those a case started
+ * from the intake does not hold, as the server's check counts them, stand apart under "Set during
+ * the case", since someone sets them on the case by hand (authoring review S1, S2).
  */
 function SampleFacts({
-  projectId,
+  startsWith,
   objectId,
   processId,
   definition,
@@ -206,7 +212,7 @@ function SampleFacts({
   error,
   onTry,
 }: {
-  projectId: string;
+  startsWith: readonly string[] | null | undefined;
   objectId: string;
   processId: string;
   definition: ProcessDefinition;
@@ -217,22 +223,17 @@ function SampleFacts({
   // Read by the editor's route; elsewhere the fields show once the read is in.
   const attributes =
     useQuery(attributeList({ object_id: objectId, process_id: processId })).data?.items ?? [];
-  const intake = bySlugProjectFirst(
-    useSuspenseQuery(formList(projectId)).data.items,
-    definition.intake,
-  );
-  const intakeFields = useFormFields(projectId, definition.intake);
-  // Unknown until the intake form and its current version are found; then every fact read is offered.
-  const holds = intake?.current_version_id ? startsWith(intakeFields, attributes) : undefined;
-  const read = factsRead(definition).flatMap((slug) => {
-    const a = attributes.find((x) => x.slug === slug && !x.archived_at);
-    return a ? [a] : [];
-  });
+  // The last answer is kept while the next check is out, so no field moves between groups.
+  const known = useRef<readonly string[] | null>(null);
+  if (startsWith !== undefined) known.current = startsWith;
+  const holds = known.current;
   // Sample facts are optional: a fact left empty is one the case does not have.
-  const fields = read
-    .filter((a) => !holds || holds.has(a.slug))
-    .map((a) => ({ ...fieldOfAttribute(a), required: false }));
-  const none = holds ? read.filter((a) => !holds.has(a.slug)).map((a) => a.name) : [];
+  const fields = factsRead(definition).flatMap((slug) => {
+    const a = attributes.find((x) => x.slug === slug && !x.archived_at);
+    return a ? [{ ...fieldOfAttribute(a), required: false }] : [];
+  });
+  const atStart = holds ? fields.filter((f) => holds.includes(f.slug)) : fields;
+  const later = holds ? fields.filter((f) => !holds.includes(f.slug)) : [];
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   const form = useForm({
     defaultValues: {} as Record<string, unknown>,
@@ -248,6 +249,14 @@ function SampleFacts({
     if (name) setEdited((was) => new Set(was).add(name.split(".")[0] ?? name));
     form.reset(values, { keepDefaultValues: true });
   };
+  const control = (f: (typeof fields)[number]) => (
+    <ValueControl
+      key={f.slug}
+      field={f}
+      id={`try-${f.slug}`}
+      problem={edited.has(f.slug) ? undefined : problemAt(error, `values.${f.slug}`)}
+    />
+  );
   return (
     <form
       noValidate
@@ -260,21 +269,19 @@ function SampleFacts({
       }}
     >
       <p className="text-xs text-muted-foreground">Tried as a case you start.</p>
-      {intake && none.length > 0 && (
-        <p className="text-muted-foreground">{noneAtStart(none, intake.name)}</p>
+      {fields.length === 0 && (
+        <p className="text-muted-foreground">No rule of this draft reads a fact.</p>
       )}
-      {fields.length
-        ? fields.map((f) => (
-            <ValueControl
-              key={f.slug}
-              field={f}
-              id={`try-${f.slug}`}
-              problem={edited.has(f.slug) ? undefined : problemAt(error, `values.${f.slug}`)}
-            />
-          ))
-        : none.length === 0 && (
-            <p className="text-muted-foreground">No rule of this draft reads a fact.</p>
-          )}
+      {atStart.map(control)}
+      {later.length > 0 && (
+        <fieldset className="flex flex-col gap-3" aria-describedby="try-later-note">
+          <legend className="font-medium">Set during the case</legend>
+          <p id="try-later-note" className="text-xs text-muted-foreground">
+            No case starts with these. Fill one in to try the case once someone sets it.
+          </p>
+          {later.map(control)}
+        </fieldset>
+      )}
       <CommandButton type="submit" variant="outline" touch pending={pending} className="self-start">
         Try
       </CommandButton>

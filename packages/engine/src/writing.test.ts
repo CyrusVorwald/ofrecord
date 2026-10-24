@@ -228,7 +228,9 @@ describe("how the engine writes", () => {
       findings.unknownCompletion(name.other),
       findings.unsatisfiable(r.name, "no one is asked to decide it", "r"),
       findings.unsatisfiableParty({ requirement: r, attribute: name.attribute, intake: name.form }),
-      findings.neverApplies(r, `${name.attribute} is more than 1,000`),
+      findings.neverApplies(r, `${name.attribute} is more than 1,000`, ["m"]),
+      findings.setOnCase(r, [name.attribute]),
+      findings.partySetOnCase(r, name.attribute),
       findings.neverAppliesUnfilled({
         requirement: r,
         sentence: `${name.attribute} is more than 1,000`,
@@ -262,7 +264,6 @@ describe("how the engine writes", () => {
       findings.sodUnordered({ requirement: r, other: o }),
       findings.sodSubmitter(r.name, "r"),
       findings.sodUnverified(),
-      findings.unreachableMilestone({ milestone: m, requirement: r }),
       findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }),
       findings.plannableNotDiscretionary(r.name, "r"),
       findings.returnEmpty(r.name, "r"),
@@ -344,8 +345,9 @@ describe("how the engine writes", () => {
     // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
     // for too few choices, and duplicate-id two, for a reserved id and a retired one; one factory
     // writes rule-overlap and rule-conflict, and one the fact type of a deadline and of an opening day;
-    // unsatisfiable has a second form, for a party nothing fills, and never-applies two factories.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 4);
+    // unsatisfiable has a second form, for a party nothing fills; never-applies and set-on-case
+    // two factories each.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 5);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -362,7 +364,9 @@ describe("how the engine writes", () => {
       ["unknown-reference", "blocking", [], [], []],
       ["unsatisfiable", "blocking", ["r"], [], []],
       ["unsatisfiable", "blocking", ["r"], [], []],
-      ["never-applies", "blocking", ["r"], [], []],
+      ["never-applies", "blocking", ["r"], ["m"], []],
+      ["set-on-case", "warning", ["r"], [], []],
+      ["set-on-case", "warning", ["r"], [], []],
       ["never-applies", "blocking", ["r"], [], []],
       ["never-applies", "blocking", ["r"], [], []],
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
@@ -385,7 +389,6 @@ describe("how the engine writes", () => {
       ["sod-unordered", "warning", ["r", "o"], [], []],
       ["sod-submitter", "warning", ["r"], [], []],
       ["sod-unverified", "ok", [], [], []],
-      ["unreachable-milestone", "warning", ["r"], ["m"], []],
       ["milestone-requires-discretionary", "warning", ["r"], ["m"], []],
       ["plannable-not-discretionary", "warning", ["r"], [], []],
       ["return-empty", "warning", ["r"], [], []],

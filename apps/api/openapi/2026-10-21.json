@@ -23078,14 +23078,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-records: list-attribute-uses with its hidden count, and New record's unsent words on an object",
-      "date": "2026-10-24",
-      "allowed_breaking": {
-        "reason": "save-unsent-text's body gains an object subject, so each one-subject alternative also names object_id among those it excludes; an addition to the unreleased 2026-10-21",
-        "changes": [
-          "request-body-one-of-removed"
-        ]
-      }
+      "reason": "check-process answers starts_with and save-form-version may refuse form-in-use (wave 7, authoring review S1, S6)",
+      "date": "2026-10-24"
     }
   },
   "openapi": "3.1.0",
@@ -36946,6 +36940,7 @@
         "x-ofrecord-refusals": [
           "form-archived",
           "form-changed",
+          "form-in-use",
           "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
@@ -71233,6 +71228,16 @@
                         },
                         "sentences": {
                           "$ref": "#/components/schemas/DefinitionSentences"
+                        },
+                        "starts_with": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
@@ -71242,7 +71247,8 @@
                         "changes",
                         "checks_unavailable",
                         "outcomes",
-                        "role_holders"
+                        "role_holders",
+                        "starts_with"
                       ],
                       "type": "object"
                     },

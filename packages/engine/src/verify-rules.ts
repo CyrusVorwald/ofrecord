@@ -44,13 +44,17 @@ function numberLine(literals: Literal[], type: string): number[] {
   );
 }
 
-/** Each day bound and the day either side of it, in order. */
+/**
+ * Each day bound and the day either side of it, in order; with no bound, one day, so a condition
+ * that only asks whether a day is set can hold (authoring review B1), as a number line always has
+ * a number.
+ */
 function dayLine(literals: Literal[]): string[] {
   const days = literals.filter(isDateLiteral).flatMap((l) => {
     const day = parseDay(l.date);
     return day ? [-1, 0, 1].map((d) => addCalendar(day, 0, d).toISOString().slice(0, 10)) : [];
   });
-  return [...new Set(days)].sort(byCodeUnit);
+  return days.length ? [...new Set(days)].sort(byCodeUnit) : ["2000-01-01"];
 }
 
 const texts = (literals: Literal[]): string[] => [

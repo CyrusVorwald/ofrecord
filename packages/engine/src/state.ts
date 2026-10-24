@@ -187,8 +187,9 @@ export interface References {
   /**
    * `multiValue`: the Attribute holds several values, which a Check compares as a list; `party`: a
    * `record_reference` to the built-in Party Object, which `partyAttribute` names (2); `hasDefault`:
-   * a new Record takes a value for it when none is given, so a case starts with it; `own`: the
-   * Process's own, set on a case by hand by design, never from the intake (wave 7).
+   * a new Record takes a value for it when none is given, so a case starts with it; `watched`: the
+   * single audit watch fills it without a person, where the watch starts this Process; `own`: the
+   * Process's own, set on a case by hand, never from the intake (wave 7).
    */
   attributes: {
     slug: string;
@@ -197,6 +198,7 @@ export interface References {
     multiValue?: boolean;
     party?: boolean;
     hasDefault?: boolean;
+    watched?: boolean;
     own?: boolean;
   }[];
   members: string[];

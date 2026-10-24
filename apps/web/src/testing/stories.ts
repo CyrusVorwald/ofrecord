@@ -1479,6 +1479,7 @@ export const editorApi =
             changes: ["Sentinel the draft changes."],
             checks_unavailable: null,
             role_holders: {},
+            starts_with: null,
           }),
       ],
     ]);

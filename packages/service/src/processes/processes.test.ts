@@ -351,7 +351,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect((await skips(switched)).map((f) => [f.level, f.message])).toEqual(
       ["Legal review", "Manager approval"].map((step, i) => [
         "blocking",
-        `${step} applies when Amount is ${i ? "more than 1,000" : "at least 25,000"}, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips ${step} unless someone sets Amount by hand.`,
+        `${step} applies when Amount is ${i ? "more than 1,000" : "at least 25,000"}, but no case starts with Amount: Equipment loan request does not save an answer to it, and it has no default. So every case skips ${step} unless someone sets Amount by hand.`,
       ]),
     );
     await expect(
@@ -361,6 +361,35 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         definition: switched,
       }),
     ).rejects.toSatisfy(refusedWith("blocking-findings"));
+  });
+
+  it("refuses a version of the intake form that would leave a step skipped on every case (authoring review S6)", async () => {
+    const { current_version: current } = await h.run<{
+      current_version: {
+        id: string;
+        schema: { schemaVersion: 1; fields: { attribute?: string }[] };
+      };
+    }>("get-form", "admin", { form_id: installed.form_id });
+    const save = (fields: object[]) =>
+      h.run("save-form-version", "admin", {
+        form_id: installed.form_id,
+        schema: { schemaVersion: 1, fields },
+        base_version_id: current.id,
+      });
+    // Amount kept as a field, but saving nowhere.
+    const nowhere = current.schema.fields.map((f) =>
+      f.attribute === "amount" ? { ...f, attribute: undefined } : f,
+    );
+    const refused = save(nowhere);
+    await expect(refused).rejects.toSatisfy(refusedWith("form-in-use"));
+    await expect(refused).rejects.toHaveProperty(
+      "message",
+      "Purchase request takes this form in, so this version is refused. Legal review applies when Amount is at least 25,000, but no case starts with Amount: Purchase request does not save an answer to it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
+    );
+    // Removing the field is the same.
+    await expect(
+      save(current.schema.fields.filter((f) => f.attribute !== "amount")),
+    ).rejects.toSatisfy(refusedWith("form-in-use"));
   });
 
   it("checks a definition only against an object of its project or of the organization", async () => {

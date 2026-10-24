@@ -36936,6 +36936,7 @@
         "x-ofrecord-refusals": [
           "form-archived",
           "form-changed",
+          "form-in-use",
           "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
@@ -71223,6 +71224,16 @@
                         },
                         "sentences": {
                           "$ref": "#/components/schemas/DefinitionSentences"
+                        },
+                        "starts_with": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
@@ -71232,7 +71243,8 @@
                         "changes",
                         "checks_unavailable",
                         "outcomes",
-                        "role_holders"
+                        "role_holders",
+                        "starts_with"
                       ],
                       "type": "object"
                     },

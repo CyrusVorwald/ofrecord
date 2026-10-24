@@ -569,7 +569,7 @@ describe("verify", () => {
     expect(messages(purchaseRequest, "sod-unordered")).toEqual([]);
   });
 
-  it("unreachable-milestone", () => {
+  it("never-applies", () => {
     const never = withRequirement("legal", {
       appliesWhen: {
         all: [
@@ -578,23 +578,33 @@ describe("verify", () => {
         ],
       },
     });
-    expect(messages(never, "unreachable-milestone")).toEqual([
-      "The Reviewed milestone requires Legal review, which never applies.",
+    // Said once, on the step and on the milestone that requires it.
+    expect(
+      verify(never, references)
+        .findings.filter((f) => f.code === "never-applies")
+        .map((f) => [f.level, f.requirementIds, f.milestoneIds, f.message]),
+    ).toEqual([
+      [
+        "blocking",
+        ["legal"],
+        ["reviewed"],
+        "Legal review applies when Amount is at least 25,000 and Amount is less than 1,000, which no case can meet, so it never applies.",
+      ],
     ]);
     const nullAndValue = withRequirement("legal", {
       appliesWhen: { all: [when("vendor", [null]), when("vendor", ["Acme"])] },
     });
-    expect(messages(nullAndValue, "unreachable-milestone")).toHaveLength(1);
+    expect(messages(nullAndValue, "never-applies")).toHaveLength(1);
     const notCovers = withRequirement("legal", {
       appliesWhen: { all: [when("vendor", ["Acme"]), when("vendor", { not: ["Acme"] })] },
     });
-    expect(messages(notCovers, "unreachable-milestone")).toHaveLength(1);
+    expect(messages(notCovers, "never-applies")).toHaveLength(1);
     // A currency holds nothing below 0.
     const negative = withRequirement("legal", {
       appliesWhen: { all: [when("amount", [{ op: "<", value: -5 }])] },
     });
-    expect(messages(negative, "unreachable-milestone")).toHaveLength(1);
-    expect(messages(purchaseRequest, "unreachable-milestone")).toEqual([]);
+    expect(messages(negative, "never-applies")).toHaveLength(1);
+    expect(messages(purchaseRequest, "never-applies")).toEqual([]);
     // Each is met only by a value beside a literal or between two of them.
     for (const all of [
       [when("amount", [{ op: ">", value: 5 }])],
@@ -608,9 +618,9 @@ describe("verify", () => {
       [when("vendor", ["Acme"])],
       [when("urgent", { not: [true] })],
     ]) {
-      expect(
-        messages(withRequirement("legal", { appliesWhen: { all } }), "unreachable-milestone"),
-      ).toEqual([]);
+      expect(messages(withRequirement("legal", { appliesWhen: { all } }), "never-applies")).toEqual(
+        [],
+      );
     }
   });
 
@@ -1216,15 +1226,18 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     expect(found(twice, "duplicate-id")).toEqual([["blocking", "Two tables share the id risk."]]);
   });
 
-  it("unreachable-milestone reads an any by its parts and a date test by its days", () => {
+  it("never-applies reads an any by its parts and a date test by its days", () => {
     const never = {
       all: [
         { attribute: "amount", is: [1] },
         { attribute: "amount", is: [2] },
       ],
     };
-    expect(found(applying({ any: [never, never] }), "unreachable-milestone")).toEqual([
-      ["warning", "The Reviewed milestone requires Legal review, which never applies."],
+    expect(found(applying({ any: [never, never] }), "never-applies")).toEqual([
+      [
+        "blocking",
+        "Legal review applies when both Amount is 1 and Amount is 2, or both Amount is 1 and Amount is 2, which no case can meet, so it never applies.",
+      ],
     ]);
     for (const a of [
       { any: [never, largeOrNew] },
@@ -1238,7 +1251,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
       },
       { all: [{ attribute: "start", is: [{ op: "<", value: day }] }] },
     ] as Applicability[])
-      expect(found({ ...applying(a), tables: [vendorRisk] }, "unreachable-milestone")).toEqual([]);
+      expect(found({ ...applying(a), tables: [vendorRisk] }, "never-applies")).toEqual([]);
     const adjacent = {
       all: [
         {
@@ -1247,7 +1260,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
         },
       ],
     };
-    expect(found(applying(adjacent as Applicability), "unreachable-milestone")).toHaveLength(1);
+    expect(found(applying(adjacent as Applicability), "never-applies")).toHaveLength(1);
   });
 
   it("names the table, not the requirements that test it, for an attribute the table reads", () => {
@@ -1379,9 +1392,9 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     expect(reads(["vendor"], [[{ not: ["a"] }], [{ not: ["b"] }], [[null]]])).toHaveLength(1);
     // All three values in one list make an applicability over them apply.
     const all = { all: ["a", "b", "c"].map((v) => when("tags", [v])) };
-    expect(found(applying(all), "unreachable-milestone")).toEqual([]);
+    expect(found(applying(all), "never-applies")).toEqual([]);
     const allButD = { all: [...all.all, { not: { all: [when("tags", ["d"])] } }] };
-    expect(found(applying(allButD), "unreachable-milestone")).toEqual([]);
+    expect(found(applying(allButD), "never-applies")).toEqual([]);
     // A rating holds whole numbers, 2 and 3 between 1 and 4.
     const score = withTable({
       inputs: [{ attribute: "score" }],
@@ -1590,7 +1603,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     ]);
   });
 
-  it("unreachable-milestone evaluates not and a table test", () => {
+  it("never-applies evaluates not and a table test", () => {
     const large: Applicability = { all: [when("amount", [{ op: ">=", value: 25000 }])] };
     const cases: [Applicability, number][] = [
       [{ table: "risk", is: ["extreme"] }, 1],
@@ -1634,14 +1647,12 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     }));
     const counted = (d: ProcessDefinition) =>
       verify(d, { ...refs, attributes: [...refs.attributes, ...numbers] }).findings.filter(
-        (f) => f.code === "unreachable-milestone",
+        (f) => f.code === "never-applies",
       );
     expect(counted(wide(["w", "x", "y"]))).toHaveLength(1);
     expect(counted(wide(["w", "x", "y", "z"]))).toEqual([]);
     for (const [a, n] of cases)
-      expect(found({ ...applying(a), tables: [vendorRisk] }, "unreachable-milestone")).toHaveLength(
-        n,
-      );
+      expect(found({ ...applying(a), tables: [vendorRisk] }, "never-applies")).toHaveLength(n);
   });
 });
 
@@ -1722,7 +1733,7 @@ describe("verify, on steps a case skips or stalls on (wave 7, authoring B2)", ()
       [
         "blocking",
         ["manager"],
-        "Manager approval applies when Amount is more than 1,000, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips Manager approval unless someone sets Amount by hand.",
+        "Manager approval applies when Amount is more than 1,000, but no case starts with Amount: Equipment loan request does not save an answer to it, and it has no default. So every case skips Manager approval unless someone sets Amount by hand.",
       ],
     ]);
     expect(verify(manager, nowhere).blocking).toBe(true);
@@ -1737,16 +1748,16 @@ describe("verify, on steps a case skips or stalls on (wave 7, authoring B2)", ()
       },
     );
     expect(found(manager, defaulted)).toEqual([]);
-    // The process's own facts are set on a case by hand by design.
-    const own = intake(
+    // Filled by the single audit watch where it starts the process (review S4).
+    const watched = intake(
       {},
       {
         attributes: references.attributes.map((a) =>
-          a.slug === "amount" ? { ...a, own: true } : a,
+          a.slug === "amount" ? { ...a, watched: true } : a,
         ),
       },
     );
-    expect(found(manager, own)).toEqual([]);
+    expect(found(manager, watched)).toEqual([]);
     // Without the intake form's fields, what a case starts with is not verified.
     expect(found(manager, references)).toEqual([]);
     // A step added to a running case may find its facts set already.
@@ -1770,15 +1781,123 @@ describe("verify, on steps a case skips or stalls on (wave 7, authoring B2)", ()
     const risky = withTable();
     expect(found(risky, intake({ amount: "amount" }))).toEqual([]);
     expect(found(risky, nowhere).map((f) => f.message)).toEqual([
-      "Legal review applies when Vendor risk is high, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
+      "Legal review applies when Vendor risk is high, but no case starts with Amount: Equipment loan request does not save an answer to it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
     ]);
     // Several facts are named together.
     const both = extra({
       all: [when("amount", [{ op: ">", value: 1000 }]), when("category", ["it"])],
     });
     expect(found(both, intake({ item: "item" })).at(-1)?.message).toBe(
-      "Manager approval applies when Amount is more than 1,000 and Category is it, but no case starts with Amount and Category: Equipment loan request asks for neither, and neither has a default. So every case skips Manager approval unless someone sets Amount and Category by hand.",
+      "Manager approval applies when Amount is more than 1,000 and Category is it, but no case starts with Amount and Category: Equipment loan request saves an answer to neither, and neither has a default. So every case skips Manager approval unless someone sets Amount and Category by hand.",
     );
+  });
+
+  it("a fact of the process's own, set on the case by hand, is a warning, not a block (review S5)", () => {
+    const own = intake(
+      { amount: "amount" },
+      {
+        attributes: [
+          ...references.attributes,
+          { slug: "rush", name: "Rush", type: "checkbox" as const, own: true },
+        ],
+      },
+    );
+    const rush = extra({ all: [when("rush", [true])] });
+    expect(found(rush, own)).toEqual([]);
+    expect(found(rush, own, "set-on-case")).toEqual([
+      findings.setOnCase({ id: "manager", name: "Manager approval" }, ["Rush"]),
+    ]);
+    expect(found(rush, own, "set-on-case")[0]?.message).toBe(
+      "Manager approval applies only once someone sets Rush on the case.",
+    );
+    expect(verify(rush, own).blocking).toBe(false);
+    // Where the Record's own fact already blocks it, that is what is said.
+    const both = extra({ all: [when("rush", [true]), when("category", ["it"])] });
+    expect(found(both, own).map((f) => f.message)).toEqual([
+      expect.stringContaining("no case starts with Category:"),
+    ]);
+    expect(found(both, own, "set-on-case")).toEqual([]);
+  });
+
+  it("names only the facts that would let the step apply (review S3)", () => {
+    // Urgent is not yes holds while Urgent is not set, so only Amount is the cause.
+    const d = extra({
+      all: [when("amount", [{ op: ">", value: 5 }]), when("urgent", { not: [true] })],
+    });
+    expect(found(d, intake({ item: "item" })).at(-1)?.message).toBe(
+      "Manager approval applies when Amount is more than 5 and Urgent is no or not set, but no case starts with Amount: Equipment loan request does not save an answer to it, and it has no default. So every case skips Manager approval unless someone sets Amount by hand.",
+    );
+  });
+
+  it("leaves out a step added only when needed, but not its contradiction (review B2)", () => {
+    const nowhere = intake({ item: "item" });
+    const added = (patch: Partial<Requirement>): ProcessDefinition => ({
+      ...purchaseRequest,
+      requirements: [
+        ...purchaseRequest.requirements,
+        {
+          id: "extra",
+          name: "Extra check",
+          kind: "submission",
+          satisfiedBy: { any: true },
+          assignment: { role: "Requester" },
+          discretionary: true,
+          plannableBy: ["Requester"],
+          ...patch,
+        },
+      ],
+    });
+    const on = (d: ProcessDefinition, code: string) =>
+      found(d, nowhere, code).filter((f) => f.requirementIds?.includes("extra"));
+    expect(on(added({ appliesWhen: moreThan(5) }), "never-applies")).toEqual([]);
+    const party = {
+      slug: "supplier",
+      name: "Supplier",
+      type: "record_reference" as const,
+      party: true,
+    };
+    const asked = added({ assignment: { partyAttribute: "supplier" } });
+    expect(
+      verify(asked, { ...nowhere, attributes: [...references.attributes, party] }).findings.filter(
+        (f) => f.code === "unsatisfiable" && f.requirementIds?.includes("extra"),
+      ),
+    ).toEqual([]);
+    const never = added({
+      appliesWhen: {
+        all: [when("amount", [{ op: ">", value: 10 }]), when("amount", [{ op: "<", value: 5 }])],
+      },
+    });
+    expect(on(never, "never-applies").map((f) => f.level)).toEqual(["blocking"]);
+  });
+
+  it("a day only asked to be set can hold, on a date or a timestamp, one value or several (review B1)", () => {
+    const days = [
+      { slug: "ends", name: "Ends on", type: "date" as const },
+      { slug: "stamped", name: "Stamped", type: "timestamp" as const },
+      { slug: "dates", name: "Dates", type: "date" as const, multiValue: true },
+      { slug: "stamps", name: "Stamps", type: "timestamp" as const, multiValue: true },
+    ];
+    const refs = { ...references, attributes: [...references.attributes, ...days] };
+    for (const { slug } of days)
+      for (const is of ["-", { not: [null] }] as Test["is"][]) {
+        const d = extra({ all: [when(slug, is)] });
+        expect(found(d, refs), `${slug} ${JSON.stringify(is)}`).toEqual([]);
+        const added = d.requirements.at(-1) as Requirement;
+        expect(
+          verifyRequirement(added, purchaseRequest, refs).findings.filter(
+            (f) => f.code === "never-applies",
+          ),
+        ).toEqual([]);
+      }
+  });
+
+  it("says once what a condition naming what does not exist, or of the wrong type, already says (review N2)", () => {
+    const unknown = extra({ all: [when("colour", ["red"])] });
+    expect(found(unknown, references)).toEqual([]);
+    expect(found(unknown, references, "unknown-reference")).toHaveLength(1);
+    const mistyped = extra({ all: [when("amount", ["many"])] });
+    expect(found(mistyped, references)).toEqual([]);
+    expect(found(mistyped, references, "test-type-mismatch")).toHaveLength(1);
   });
 
   it("unsatisfiable for a step asking a party's people when nothing fills the party", () => {
@@ -1808,7 +1927,7 @@ describe("verify, on steps a case skips or stalls on (wave 7, authoring B2)", ()
       [
         "blocking",
         ["questionnaire"],
-        "Supplier questionnaire asks the people invited for Supplier, but no case starts with Supplier: Equipment loan request does not ask for it, and it has no default. So no one is asked unless someone sets Supplier by hand.",
+        "Supplier questionnaire asks the people invited for Supplier, but no case starts with Supplier: Equipment loan request does not save an answer to it, and it has no default. So no one is asked unless someone sets Supplier by hand.",
       ],
     ]);
     expect(
@@ -1818,5 +1937,26 @@ describe("verify, on steps a case skips or stalls on (wave 7, authoring B2)", ()
         "unsatisfiable",
       ),
     ).toEqual([]);
+    // Where its condition already needs the party set, that is said once (review N2).
+    const needs: ProcessDefinition = {
+      ...asked,
+      requirements: asked.requirements.map((r) =>
+        r.id === "questionnaire"
+          ? { ...r, appliesWhen: { all: [when("supplier", { not: [null] })] } }
+          : r,
+      ),
+    };
+    const refs = intake({ amount: "amount" }, { attributes });
+    expect(found(needs, refs, "unsatisfiable")).toEqual([]);
+    expect(found(needs, refs).map((f) => f.requirementIds)).toEqual([["questionnaire"]]);
+    // A party of the process's own is set on the case by hand: a warning.
+    const own = intake(
+      { amount: "amount" },
+      { attributes: [...references.attributes, { ...party, own: true }] },
+    );
+    expect(found(asked, own, "unsatisfiable")).toEqual([]);
+    expect(found(asked, own, "set-on-case").map((f) => f.message)).toEqual([
+      "Supplier questionnaire asks the people invited for Supplier, so it asks no one until someone sets Supplier on the case.",
+    ]);
   });
 });

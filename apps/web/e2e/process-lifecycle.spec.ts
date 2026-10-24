@@ -239,7 +239,7 @@ test("a step every case would skip blocks the save once the intake form no longe
     const report = page.getByRole("region", { name: "Verification report" });
     const tryIt = page.getByRole("region", { name: "Try it" });
     const skipped = report.getByRole("button", {
-      name: "Legal review applies when Amount is at least 25,000, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
+      name: "Legal review applies when Amount is at least 25,000, but no case starts with Amount: Equipment loan request does not save an answer to it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
     });
     await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toBeVisible();
 
@@ -251,11 +251,9 @@ test("a step every case would skip blocks the save once the intake form no longe
       "aria-disabled",
       "true",
     );
-    // Try it holds no field for Amount, which no case started from that form has, and says so.
-    await expect(tryIt).toContainText(
-      "A case you start has no Amount: Equipment loan request does not ask for it, and it has no default.",
-    );
-    await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toHaveCount(0);
+    // Try it offers Amount, which no case started from that form has, apart, as set during the case.
+    const later = tryIt.getByRole("group", { name: "Set during the case" });
+    await expect(later.getByRole("textbox", { name: /^Amount/ })).toBeVisible();
     await tryIt.getByRole("button", { name: "Try" }).click();
     const legal = tryIt.getByRole("listitem").filter({ hasText: /^Legal review does not apply/ });
     await expect(legal).toContainText("So every case skips Legal review");
@@ -267,6 +265,7 @@ test("a step every case would skip blocks the save once the intake form no longe
     // Back on the purchase request form, which saves Amount, nothing blocks.
     await intake.selectOption("purchase-request");
     await expect(skipped).toHaveCount(0);
+    await expect(later).toHaveCount(0);
     await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toBeVisible();
   });
 });

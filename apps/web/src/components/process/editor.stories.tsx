@@ -2,15 +2,12 @@ import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { formList, formVersionList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
   caseListExtras,
   caseRow,
   editorMeta,
-  FORM_ID,
-  formVersion,
   inPalette,
   never,
   offline,
@@ -42,6 +39,7 @@ const answer = (fields: object = {}) => ({
   changes: [],
   checks_unavailable: null,
   role_holders: {},
+  starts_with: null,
   ...fields,
 });
 const checking = /POST .*\/process-check$/;
@@ -823,45 +821,18 @@ const skipped = {
   message: "Sentinel budget review is skipped by every case.",
   requirementIds: ["budget"],
 };
-/** The intake form's current version, whose one field saves to Urgent and not to Amount. */
-const urgentOnly = formVersion(1, {
-  schemaVersion: 1,
-  fields: [{ slug: "urgent", label: "Urgent", type: "checkbox", attribute: "urgent" }],
-});
-
 /**
  * A step every case skips (authoring B2): the report says so under Blocks saving and Save waits;
  * Try it offers no field for Amount, which a case you start never has, and says why; and the
  * answer says the finding under the step that does not apply.
  */
 export const TryItSaysWhatACaseStartsWithout: Story = {
-  parameters: {
-    queries: [
-      ...queries(),
-      [
-        formList(PROJECT_ID).queryKey,
-        {
-          items: [
-            {
-              id: FORM_ID,
-              name: "Sentinel loan form",
-              slug: "purchase-request",
-              project_id: PROJECT_ID,
-              current_version_id: urgentOnly.id,
-              archived_at: null,
-              created_at: "2026-09-01T09:00:00.000Z",
-              updated_at: "2026-09-01T09:00:00.000Z",
-            },
-          ],
-          next_cursor: null,
-        },
-      ],
-      [formVersionList(FORM_ID).queryKey, page([urgentOnly])],
-    ],
-  },
   beforeEach: api(
     [
-      [checking, () => json(200, answer({ blocking: true, findings: [skipped] }))],
+      [
+        checking,
+        () => json(200, answer({ blocking: true, findings: [skipped], starts_with: ["urgent"] })),
+      ],
       [
         /^POST .*\/process-try$/,
         () =>
@@ -887,12 +858,12 @@ export const TryItSaysWhatACaseStartsWithout: Story = {
     await expect(report(canvas).getByRole("heading", { name: "Blocks saving" })).toBeVisible();
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
     const tryIt = within(canvas.getByRole("region", { name: "Try it" }));
-    await expect(
-      tryIt.getByText(
-        "A case you start has no Sentinel amount: Sentinel loan form does not ask for it, and it has no default.",
-      ),
-    ).toBeVisible();
-    await expect(tryIt.queryByRole("textbox", { name: /Sentinel amount/ })).toBeNull();
+    // Amount, which no case starts with, is offered apart, as set during the case.
+    const group = await tryIt.findByRole("group", { name: "Set during the case" });
+    await expect(group).toHaveAccessibleDescription(
+      "No case starts with these. Fill one in to try the case once someone sets it.",
+    );
+    await expect(within(group).getByRole("textbox", { name: /Sentinel amount/ })).toBeVisible();
     await userEvent.click(tryIt.getByRole("button", { name: "Try" }));
     const why = await tryIt.findByText(
       "Sentinel budget review does not apply because Amount is not set.",

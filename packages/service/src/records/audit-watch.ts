@@ -24,6 +24,7 @@ import { subawardSlugs } from "../templates/subaward-monitoring.ts";
 import { recordDisplayNames } from "./display-name.ts";
 import { updateRecord } from "./index.ts";
 import { type AttributeDef, attributesOfObject } from "./values.ts";
+import type { watchedFacts } from "./watched-facts.ts";
 
 /**
  * The single audit watch (docs/public-records-plan.md, The jobs): each day at 06:00 UTC a sweep per
@@ -244,7 +245,7 @@ function reported(
   const listings = listingsIn(held.get("assistance_listings")?.value);
   const expended = filing.federalExpenditures;
   const met = listings.some((l) => filing.listingsWithFindings.includes(l));
-  const facts = {
+  const facts: Record<(typeof watchedFacts)[number], unknown> = {
     fac_report_id: filing.reportId,
     audit_accepted: filing.acceptedOn,
     federal_expenditures:
