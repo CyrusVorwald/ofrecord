@@ -45,7 +45,9 @@ export async function receiveThenDraw(
   platform: ChatPlatform,
   inbound: ChatInbound,
 ): Promise<() => Promise<ChatCard | undefined>> {
-  if (inbound.kind === "ignored") return async () => undefined;
+  // A pasted link and the platform's handshake are answered by their own paths (unfurl.ts, the API).
+  if (inbound.kind === "ignored" || inbound.kind === "link" || inbound.kind === "handshake")
+    return async () => undefined;
   if (inbound.kind === "installed") {
     await welcome(deps, platform, inbound);
     return async () => undefined;

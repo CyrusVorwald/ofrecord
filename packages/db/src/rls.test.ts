@@ -476,6 +476,30 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await visibleIds(table, { auditPackageHash })).toEqual([]);
   });
 
+  it("shows one chat account's live identities, and its tenant's live workspace, before a session is bound, and nothing else (CMP-7)", async () => {
+    const [p] = fx.A.projects;
+    const account = { chatPlatform: "teams", chatTenantId: p.id, chatUserId: fx.A.adminActorId };
+    const identities = await visibleIds("chat_identities", account);
+    expect(identities).toHaveLength(1);
+    // The account named whole: no person, another platform, or another person finds nothing.
+    const { chatUserId: _, ...tenantOnly } = account;
+    expect(await visibleIds("chat_identities", tenantOnly)).toEqual([]);
+    expect(await visibleIds("chat_identities", { ...account, chatPlatform: "slack" })).toEqual([]);
+    expect(
+      await visibleIds("chat_identities", { ...account, chatUserId: fx.B.adminActorId }),
+    ).toEqual([]);
+    const tenant = { chatPlatform: "slack", chatTenantId: `T${p.id}` };
+    expect(await visibleIds("chat_workspaces", tenant)).toHaveLength(1);
+    expect(await visibleIds("chat_workspaces", { ...tenant, chatPlatform: "teams" })).toEqual([]);
+    // Bound, the settings widen nothing: B's Admin naming A's tenant sees B's workspaces alone.
+    const b = await visibleIds("chat_workspaces", { ...fx.B.admin, ...tenant });
+    expect(b).toEqual(await visibleIds("chat_workspaces", fx.B.admin));
+    expect(b).not.toEqual(expect.arrayContaining(await visibleIds("chat_workspaces", tenant)));
+    // No other table opens to the settings.
+    for (const table of ["cases", "chat_cards", "actors", "members", "assignments"] as const)
+      expect(await visibleIds(table, { ...account, ...tenant })).toEqual([]);
+  });
+
   it("shows a notice to its recipient alone, never to another reader of its Project (ADR 0012)", async () => {
     const [mine, other] = fx.B.projects;
     const seen = await visibleIds("notifications", reader);

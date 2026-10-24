@@ -2,12 +2,15 @@ import {
   boundedFetch,
   type ChatAccess,
   type ChatCard,
+  type ChatInbound,
   type ChatOAuth,
   type ChatPort,
+  type ChatUnfurl,
   type Clock,
   PortError,
 } from "@ofrecord/ports";
-import { messageOf } from "./blocks.ts";
+import { blocksOf, messageOf } from "./blocks.ts";
+import { eventInboundOf, eventOf } from "./events.ts";
 import type { SlackHost } from "./hosts.ts";
 import { forApp, inboundOf, payloadOf } from "./payload.ts";
 import { verifySignature } from "./verify.ts";
@@ -36,8 +39,13 @@ const TIMEOUT_MS = 5000;
 /** The longest wait Slack may name for a call tried again in place; a longer one is the job's to wait. */
 const MAX_WAIT_MS = 5000;
 
-/** What the bot token may do: open a direct message with a person, and write in it. */
-const BOT_SCOPES = ["chat:write", "im:write"];
+/**
+ * What the bot token may do: open a direct message with a person, and write in it; and hear an
+ * address on the app's domain posted where it is, and preview it (wave 7, CMP-7). Nothing reads
+ * a message. A workspace added before previews holds the first two until it is added again, and
+ * its previews are refused and logged, nothing else.
+ */
+const BOT_SCOPES = ["chat:write", "im:write", "links:read", "links:write"];
 
 /**
  * Slack's error codes (`{ ok: false, error }`) as the port's refusals
@@ -202,6 +210,39 @@ export function slackChat(options: SlackOptions): ChatPort {
     }
   }
 
+  /**
+   * `chat.unfurl` for a link shared (https://docs.slack.dev/reference/methods/chat.unfurl): each
+   * address's preview as Block Kit, or, for a person not connected, Slack's own private prompt to
+   * connect (`user_auth_required`, with OfRecord's Connect link and a sentence). A refusal is said
+   * in `log` and changes nothing: a preview never marks a workspace lost.
+   */
+  async function previewIn(
+    link: Extract<ChatInbound, { kind: "link" }>,
+    answer: ChatUnfurl,
+    access: ChatAccess | undefined,
+    log: (message: string) => void,
+  ) {
+    const body =
+      "previews" in answer
+        ? {
+            ...link.at,
+            unfurls: Object.fromEntries(
+              answer.previews.map((p) => [p.url, { blocks: blocksOf(p.card) }]),
+            ),
+          }
+        : {
+            ...link.at,
+            user_auth_required: true,
+            user_auth_url: answer.connect.url,
+            user_auth_message: answer.connect.text,
+          };
+    try {
+      await withToken("chat.unfurl", body, access);
+    } catch (error) {
+      log(`chat.unfurl_failed: ${(error as Error).message}`);
+    }
+  }
+
   const oauth: ChatOAuth = {
     authorizeUrl(kind, { state, redirectUri, nonce }) {
       const url = new URL(kind === "install" ? host.installUrl : host.signInUrl);
@@ -290,9 +331,23 @@ export function slackChat(options: SlackOptions): ChatPort {
     async receive({ headers, body }) {
       // The signature first: the body is parsed only once it holds.
       verifySignature({ secret: options.signingSecret, headers, body, now: clock.now() });
+      // The Events API posts JSON; Interactivity posts a form with a `payload` field.
+      if (body.trimStart().startsWith("{")) {
+        const event = eventOf(body);
+        if (event.type !== "url_verification") forApp(event, options.appId);
+        return eventInboundOf(event);
+      }
       const payload = payloadOf(body);
       forApp(payload, options.appId);
       return inboundOf(payload, host);
+    },
+
+    unfurl(link, answer, access) {
+      return {
+        status: 200,
+        body: "",
+        reply: (log) => previewIn(link, answer, access, log),
+      };
     },
 
     answer(card, to) {

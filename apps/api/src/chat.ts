@@ -23,7 +23,12 @@ import {
   connectSignInPage,
   slackRefusedPage,
 } from "./chat-pages.ts";
-import { SLACK_ACTIONS_PATH, TEAMS_MESSAGES_PATH, type TeamsApp } from "./profile.ts";
+import {
+  SLACK_ACTIONS_PATH,
+  SLACK_EVENTS_PATH,
+  TEAMS_MESSAGES_PATH,
+  type TeamsApp,
+} from "./profile.ts";
 import { TEAMS_APP_PATH, teamsAppPackage } from "./teams-app.ts";
 
 /**
@@ -127,6 +132,33 @@ async function answerFirst(
   return c.body(null, 200);
 }
 
+/**
+ * A pasted link (wave 7, CMP-7): its previews, or the offer to connect, drawn by the service and
+ * answered in the HTTP answer (Teams) or, where the platform takes them out of band (Slack's
+ * `chat.unfurl`), after an empty 200, so drawing never runs into Slack's three seconds. Nothing to
+ * show is an empty answer.
+ */
+async function answerLink(
+  c: Context,
+  service: Service,
+  port: ChatPort,
+  link: Extract<ChatInbound, { kind: "link" }>,
+): Promise<Response> {
+  const unfurl = port.unfurl?.bind(port);
+  if (!unfurl) return c.body(null, 200);
+  const drawn = () => service.chat.unfurl(port.platform, link);
+  if (link.later) {
+    void drawn()
+      .then((said) => said && unfurl(link, said.answer, said.access).reply?.(logTo(c)))
+      .catch((error: unknown) => logLine(c, "chat.unfurl_failed", String(error)));
+    return c.body(null, 200);
+  }
+  const said = await drawn();
+  return said ? sendAnswer(c, unfurl(link, said.answer, said.access)) : c.body(null, 200);
+}
+
+const logTo = (c: Context) => (reason: string) => logLine(c, "chat.unfurl_failed", reason);
+
 /** A verified request answered: a press Slack replies to out of band first, anything else at once. */
 async function answerInbound(
   c: Context,
@@ -134,6 +166,9 @@ async function answerInbound(
   port: ChatPort,
   read: ChatInbound,
 ): Promise<Response> {
+  // Slack's check of its Events URL, answered with its challenge.
+  if (read.kind === "handshake") return c.json(read.answer as object, 200);
+  if (read.kind === "link") return answerLink(c, service, port, read);
   if (read.kind === "action" && read.replyUrl) return answerFirst(c, service, port, read);
   const card = await service.chat.receive(port.platform, read);
   if (!card) return c.body(null, 200);
@@ -157,6 +192,7 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
     });
   endpoint("teams", TEAMS_MESSAGES_PATH);
   endpoint("slack", SLACK_ACTIONS_PATH);
+  endpoint("slack", SLACK_EVENTS_PATH);
 
   const connectPath = (c: Context) => `/chat/connect/${c.req.param("token")}`;
 

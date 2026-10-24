@@ -95,6 +95,7 @@ beforeAll(async () => {
     ...CLIENT,
     signingSecret: SECRET,
     actionsEndpoint: `${origin}/actions`,
+    eventsEndpoint: `${origin}/events`,
   });
   surface = fake.surface.fetch;
 });
@@ -129,6 +130,16 @@ function pressBody(
   payload.response_url = fake.replyUrl("D07QK2C1P0R", "1791780000.000100");
   edit(payload);
   return formOf(payload);
+}
+
+const SHARED_URL =
+  "https://ofrecord.test/projects/purchasing/cases/0199d0a1-0000-7000-8000-0000000000c1";
+
+/** The `link_shared` fixture, edited as a case needs. */
+function linkShared(edit: (e: Record<string, unknown>) => void = () => {}) {
+  const event = fixture("event-link-shared.json");
+  edit(event);
+  return event;
 }
 
 /** The request Slack would send with `body`, signed, or forged as asked. */
@@ -211,6 +222,8 @@ chatContract("slack", async (): Promise<ChatFixture> => {
           card,
         ),
       update: (at, card) => chat.update(at, card, { token }),
+      unfurl: (link, answer) =>
+        (chat.unfurl as NonNullable<typeof chat.unfurl>)(link, answer, { token }),
     },
     sign,
     forgeries: ["unsigned", "other-key", "expired"],
@@ -220,6 +233,7 @@ chatContract("slack", async (): Promise<ChatFixture> => {
       elsewhere: pressBody("block-actions.json", (p) => {
         p.trigger_id = "1791780099.1.ffff";
       }),
+      link: { body: JSON.stringify(linkShared()), url: SHARED_URL },
     },
     pressData: JSON.parse(String((fixture("block-actions.json").actions as Json[])[0]?.value)),
     problems,
@@ -242,6 +256,103 @@ chatContract("slack", async (): Promise<ChatFixture> => {
       provider_error: refuseWith("fatal_error"),
     },
   };
+});
+
+describe("Slack's link previews (wave 7, CMP-7)", () => {
+  const read = async (event: unknown) => port().receive(await sign(JSON.stringify(event)));
+
+  it("answers the Events URL's check with its challenge, once its signature holds", async () => {
+    const check = fixture("event-url-verification.json");
+    expect(await read(check)).toEqual({
+      kind: "handshake",
+      answer: { challenge: check.challenge },
+    });
+    const unsigned = port().receive(await sign(JSON.stringify(check), "unsigned"));
+    await expect(unsigned).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
+  });
+
+  it("reads link_shared as the link, who posted it, the workspace, and where the previews go", async () => {
+    expect(await read(linkShared())).toEqual({
+      kind: "link",
+      urls: [SHARED_URL],
+      user: { tenantId: "T0FAKE0001", userId: "U0FAKEAPPR" },
+      at: { unfurl_id: "C07QK2C1P0R.1791780000.000200.abcdef", source: "conversations_history" },
+      later: true,
+    });
+    // Without a composer's id, the message by its channel and timestamp.
+    const posted = await read(
+      linkShared((e) => {
+        const inner = e.event as Record<string, unknown>;
+        delete inner.unfurl_id;
+        delete inner.source;
+      }),
+    );
+    expect(posted).toMatchObject({ at: { channel: "C07QK2C1P0R", ts: "1791780000.000200" } });
+  });
+
+  it("keys an org-wide install by its Enterprise organization, as a press is keyed", async () => {
+    const org = await read(
+      linkShared((e) => {
+        e.enterprise_id = "E0FAKE0001";
+        e.authorizations = [
+          { enterprise_id: "E0FAKE0001", team_id: null, is_enterprise_install: true },
+        ];
+      }),
+    );
+    expect(org).toMatchObject({ kind: "link", user: { tenantId: "E0FAKE0001" } });
+  });
+
+  it("ignores a channel shared with another organization, every other event, and refuses another app's", async () => {
+    expect(await read(linkShared((e) => (e.is_ext_shared_channel = true)))).toEqual({
+      kind: "ignored",
+    });
+    expect(
+      await read(linkShared((e) => ((e.event as Record<string, unknown>).type = "app_mention"))),
+    ).toEqual({ kind: "ignored" });
+    const other = read(linkShared((e) => (e.api_app_id = "A0SOMEONEELSE")));
+    await expect(other).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
+    const broken = port().receive(await sign("{ not json"));
+    await expect(broken).rejects.toSatisfy((e) => isPortError(e, "invalid_input"));
+  });
+
+  it("previews by chat.unfurl after the answer, or asks Slack to prompt the person to connect", async () => {
+    const token = await botToken();
+    const link = await read(linkShared());
+    if (link.kind !== "link") throw new Error(`read as ${link.kind}`);
+    const chat = port();
+    const unfurl = chat.unfurl as NonNullable<typeof chat.unfurl>;
+    const preview: ChatCard = {
+      summary: "Purchase request, case 12. In Review.",
+      eyebrow: "Purchase request",
+      title: "Case 12",
+      blocks: [{ kind: "text", text: "Waiting on Rowan Reviewer for Legal review." }],
+      actions: [{ kind: "open", label: "Open in OfRecord", url: SHARED_URL }],
+    };
+    const answered = unfurl(link, { previews: [{ url: SHARED_URL, card: preview }] }, { token });
+    expect(answered).toMatchObject({ status: 200, body: "" });
+    const said: string[] = [];
+    await answered.reply?.((m) => said.push(m));
+    expect(said).toEqual([]);
+    const sent = (await sentCards()).at(-1) as Json;
+    expect(sent).toMatchObject({ unfurl_id: link.at.unfurl_id, source: "conversations_history" });
+    expect(JSON.stringify((sent.unfurls as Json)[SHARED_URL])).toContain(
+      "Waiting on Rowan Reviewer for Legal review.",
+    );
+    await unfurl(
+      link,
+      { connect: { url: "https://ofrecord.test/chat/connect/t", text: "Connect your account." } },
+      { token },
+    ).reply?.(() => {});
+    expect((await sentCards()).at(-1)).toMatchObject({
+      user_auth_required: true,
+      user_auth_url: "https://ofrecord.test/chat/connect/t",
+      user_auth_message: "Connect your account.",
+    });
+    // A refusal is said and changes nothing.
+    const refused: string[] = [];
+    await unfurl(link, { previews: [] }, { token: "xoxb-ended" }).reply?.((m) => refused.push(m));
+    expect(refused).toEqual([expect.stringMatching(/^chat\.unfurl_failed: /)]);
+  });
 });
 
 describe("the Slack adapter", () => {
@@ -452,7 +563,7 @@ describe("the Slack adapter", () => {
     );
     expect(Object.fromEntries(install.searchParams)).toEqual({
       client_id: CLIENT.clientId,
-      scope: "chat:write,im:write",
+      scope: "chat:write,im:write,links:read,links:write",
       redirect_uri: `${origin}/i`,
       state: "st",
     });

@@ -9,7 +9,7 @@ import {
   OpenUrlAction,
   TextBlock,
 } from "@microsoft/teams.cards";
-import type { ChatAction, ChatBlock, ChatCard } from "@ofrecord/ports";
+import type { ChatAction, ChatBlock, ChatCard, ChatUnfurl } from "@ofrecord/ports";
 
 /**
  * OfRecord's card drawn as an Adaptive Card with Microsoft's Teams SDK card builders (ADR 0014,
@@ -124,3 +124,32 @@ export const messageOf = (card: ChatCard) => ({
   summary: card.summary,
   attachments: [{ contentType: CARD_TYPE, content: adaptiveCard(card) }],
 });
+
+/** The small card Teams lists a preview by, before it is expanded: a thumbnail card's title and text. */
+const THUMBNAIL_TYPE = "application/vnd.microsoft.card.thumbnail";
+
+/**
+ * A messaging extension's answer to a pasted link (wave 7, CMP-7;
+ * https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/link-unfurling):
+ * each preview as the Adaptive Card the pasted message carries, with a thumbnail's title and
+ * summary for the list; or, for an account not connected, Teams' own sign-in prompt (`auth`) whose
+ * one action opens OfRecord's Connect link.
+ */
+export function composeAnswer(answer: ChatUnfurl) {
+  if ("connect" in answer)
+    return {
+      type: "auth",
+      suggestedActions: {
+        actions: [{ type: "openUrl", value: answer.connect.url, title: answer.connect.text }],
+      },
+    };
+  return {
+    type: "result",
+    attachmentLayout: "list",
+    attachments: answer.previews.map(({ card }) => ({
+      contentType: CARD_TYPE,
+      content: adaptiveCard(card),
+      preview: { contentType: THUMBNAIL_TYPE, content: { title: card.title, text: card.summary } },
+    })),
+  };
+}

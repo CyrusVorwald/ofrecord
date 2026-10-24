@@ -1,0 +1,35 @@
+{
+  "token": "deprecated-verification-token",
+  "team_id": "T0FAKE0001",
+  "api_app_id": "A07R1D2F3GH",
+  "event": {
+    "type": "link_shared",
+    "channel": "C07QK2C1P0R",
+    "is_bot_user_member": true,
+    "user": "U0FAKEAPPR",
+    "message_ts": "1791780000.000200",
+    "unfurl_id": "C07QK2C1P0R.1791780000.000200.abcdef",
+    "thread_ts": "1791780000.000100",
+    "source": "conversations_history",
+    "links": [
+      {
+        "domain": "ofrecord.test",
+        "url": "https://ofrecord.test/projects/purchasing/cases/0199d0a1-0000-7000-8000-0000000000c1"
+      }
+    ],
+    "event_ts": "1791780000.000300"
+  },
+  "type": "event_callback",
+  "authorizations": [
+    {
+      "enterprise_id": null,
+      "team_id": "T0FAKE0001",
+      "user_id": "U0FAKEBOT0",
+      "is_bot": true,
+      "is_enterprise_install": false
+    }
+  ],
+  "event_id": "Ev08MFMKH6TA",
+  "event_time": 1791780000,
+  "is_ext_shared_channel": false
+}

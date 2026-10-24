@@ -13,7 +13,7 @@ import {
   vendorClient,
 } from "@ofrecord/ports";
 import { activityOf, fromTeams, inboundOf, serviceUrlOf } from "./activity.ts";
-import { adaptiveCard, CARD_TYPE, messageOf } from "./cards.ts";
+import { adaptiveCard, CARD_TYPE, composeAnswer, messageOf } from "./cards.ts";
 import type { TeamsCloud } from "./cloud.ts";
 import { appLink, tabSignIn } from "./tab.ts";
 import { appToken, withToken } from "./token.ts";
@@ -35,7 +35,8 @@ import { sameServiceUrl, verifier } from "./verify.ts";
  * (`jwt-validator.ts`, `validateIssuer`); this holds the person to the bot's own.
  */
 function ofTenant(inbound: ChatInbound, tenantId: string): ChatInbound {
-  if (inbound.kind !== "ignored" && inbound.user.tenantId !== tenantId)
+  if (inbound.kind === "ignored" || inbound.kind === "handshake") return inbound;
+  if (inbound.user.tenantId !== tenantId)
     throw new PortError(
       "invalid_token",
       "The request to Teams was refused: it came from a tenant this deployment does not serve.",
@@ -164,6 +165,10 @@ export function teamsChat(options: TeamsOptions): ChatPort {
 
     answer(card: ChatCard) {
       return { status: 200, body: { statusCode: 200, type: CARD_TYPE, value: adaptiveCard(card) } };
+    },
+
+    unfurl(_link, answer) {
+      return { status: 200, body: { composeExtension: composeAnswer(answer) } };
     },
 
     async post(to, card) {

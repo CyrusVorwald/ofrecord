@@ -164,6 +164,9 @@ export const TEAMS_MESSAGES_PATH = "/chat/teams/messages";
 /** Slack's Interactivity URL: where it posts each press, on the API process (chat.ts). */
 export const SLACK_ACTIONS_PATH = "/chat/slack/actions";
 
+/** Slack's Event Subscriptions Request URL: where it posts `link_shared` (wave 7, CMP-7). */
+export const SLACK_EVENTS_PATH = "/chat/slack/events";
+
 /** What every port builder reads: the file's selections, the environment, and whether this is dev. */
 interface Loading {
   spec: ProfileFile;
@@ -633,6 +636,7 @@ async function buildSlack(
       clientSecret,
       signingSecret,
       actionsEndpoint: `${origin}${SLACK_ACTIONS_PATH}`,
+      eventsEndpoint: `${origin}${SLACK_EVENTS_PATH}`,
     });
     const port = slackChat({
       host: fake.host,

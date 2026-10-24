@@ -233,6 +233,13 @@ const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[
 const ANY_ORGANIZATION_IDENTITY = `${ACTOR} IS NULL AND ${ORGANIZATION} IS NULL AND status = 'active' AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")}`;
 const IDENTITY_ORGANIZATIONS = `${ACTOR} IS NULL AND ${ORGANIZATION} IS NULL AND id IN (SELECT organization_id FROM members)`;
 
+/**
+ * An unbound request with no Organization: the live rows of the chat platform and tenant it names
+ * (wave 7, CMP-7), as its verified request named them, so a pasted link finds the Organization
+ * that added the workspace, or whose Member connected the account, before any session is bound.
+ */
+const CHAT_TENANT = `${ACTOR} IS NULL AND ${ORGANIZATION} IS NULL AND revoked_at IS NULL AND platform = ${setting("chatPlatform")} AND tenant_id = ${setting("chatTenantId")}`;
+
 /** A row found by its token hash alone, before any Actor is bound. */
 const byHash = (column: string, key: keyof Session) =>
   `(${ACTOR} IS NULL AND ${column} = ${setting(key)})`;
@@ -534,10 +541,15 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    * card and to let a verified Entra sign-in take an account back (static review, chat_identities).
    */
   chat_identities: {
-    select: read(`(actor_id = ${ACTOR} OR ${ADMINISTERS} OR ${WORKER}) AND (${HOME})`),
+    // And one account's own live rows, unbound, for a link it pasted (CMP-7).
+    select: read(
+      `((actor_id = ${ACTOR} OR ${ADMINISTERS} OR ${WORKER}) AND (${HOME})) OR (${CHAT_TENANT} AND user_id = ${setting("chatUserId")})`,
+    ),
     insert: write(`(actor_id = ${ACTOR} OR ${ADMINISTERS}) AND (${HOME})`),
     update: both(`(actor_id = ${ACTOR} OR ${ADMINISTERS} OR ${WORKER}) AND (${HOME})`),
   },
+  /** A tenant's one live workspace, unbound, for a link pasted in it (CMP-7). */
+  chat_workspaces: { select: read(`${HOME} OR (${CHAT_TENANT})`) },
   /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {
     insert: write(
