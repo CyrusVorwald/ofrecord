@@ -199,14 +199,16 @@ const namesOf = (n: Normalized, references: References) => ({
 
 /**
  * What a case starts with, by Attribute slug (wave 7, authoring B2): what the intake Form's fields
- * save to and the Attributes with a default; undefined when the intake Form's fields are not known.
+ * save to and the Attributes with a default; the Process's own count too, since they are made to be
+ * set on a case by hand, so a condition on one is the author's choice. Undefined when the intake
+ * Form's fields are not known.
  */
 function filledAtStart(d: ProcessDefinition, references: References) {
   const intake = references.formFields?.find((f) => f.slug === d.intake);
   if (!intake) return undefined;
   const slugs = new Set([
     ...intake.fields.flatMap((f) => (f.attribute ? [f.attribute] : [])),
-    ...references.attributes.filter((a) => a.hasDefault).map((a) => a.slug),
+    ...references.attributes.filter((a) => a.hasDefault || a.own).map((a) => a.slug),
   ]);
   return { intake: intake.name, has: (slug: string) => slugs.has(slug) };
 }

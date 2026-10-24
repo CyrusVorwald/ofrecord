@@ -45,7 +45,9 @@ test("an administrator adds a required field, moves it above the last, keeps the
     await page.getByRole("textbox", { name: "Label" }).press("Escape");
     await expect(card("Cost centre")).toBeFocused();
     await page.keyboard.press("Alt+ArrowUp");
+    // The purchase request asks its Item first (intake-signup, OWN-4).
     await expect(cards.getByRole("button")).toHaveText([
+      /^Item/,
       /^Amount/,
       /^Vendor/,
       /^Urgent/,
@@ -65,7 +67,7 @@ test("an administrator adds a required field, moves it above the last, keeps the
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await expect(card("Cost centre")).toHaveText("Cost centre · Text · Required");
-    await expect(cards.getByRole("button").nth(4)).toHaveText(/^Cost centre/);
+    await expect(cards.getByRole("button").nth(5)).toHaveText(/^Cost centre/);
 
     await page.getByRole("button", { name: "Save as version 2" }).click();
     await expect(page).toHaveURL(`/projects/${slug}/forms/purchase-request`);

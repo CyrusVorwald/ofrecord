@@ -26,7 +26,7 @@ export async function resolveReferences(
   );
   const attributes = await rows<References["attributes"][number]>(
     tx,
-    sql`SELECT slug, name, type, is_multi_value AS "multiValue", default_value IS NOT NULL AS "hasDefault",
+    sql`SELECT slug, name, type, is_multi_value AS "multiValue", default_value IS NOT NULL AS "hasDefault", process_id IS NOT NULL AS own,
                type = 'record_reference' AND config->>'object_id' IN (
                  SELECT id::text FROM objects WHERE slug = 'party' AND is_builtin AND project_id IS NULL) AS party
           FROM attributes
