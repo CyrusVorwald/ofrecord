@@ -1,7 +1,16 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { recordStatements } from "@ofrecord/db/testing";
 import type { ViewRow } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import { asSystem } from "../permissions.ts";
+import type { OperationContext } from "../registry/definition.ts";
 import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing/harness.ts";
+import { judgeSubscriptions } from "./judge.ts";
+import { JUDGE_SUBSCRIPTIONS_JOB } from "./judge-queue.ts";
+
+/** The judge job's handler, called directly over a recorded transaction. */
+type JudgeHandler = { handler(ctx: OperationContext, job: object): Promise<void> };
 
 /**
  * A reader's favourite Views and their subscriptions to Views (docs/api-surface.md, Collaboration;
@@ -248,5 +257,54 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
         e.message ===
           "Delivery failed is known only now, so a subscription cannot tell when a case newly matches.",
     );
+  });
+
+  it("judges a change with the same statements for each subscription, and one more for each Case (I-1)", async () => {
+    // Two subscriptions to a View of its own, neither asking about state changes.
+    const big = await h.run<ViewRow>("create-view", "admin", {
+      project_id: projectId,
+      name: "Big purchases",
+      definition: {
+        ...definition,
+        filter: { field: "attribute:amount", op: "more_than", value: 40000 },
+      },
+      is_shared: true,
+    });
+    for (const person of ["requester", "admin"] as const)
+      await h.run("subscribe-view", person, { project_id: projectId, view_id: big.id });
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++)
+      ids.push((await h.startPurchase({ amount: "50000", vendor: `Counted ${i}` })).case.id);
+    await h.drain();
+    // Judged a minute on, so each Case matched just before the change as well as at it.
+    h.clock.advance(60_000);
+    const statementsFor = async (caseIds: string[]) => {
+      const statements: string[] = [];
+      const job = {
+        id: uuidv7(),
+        organization_id: h.organization.organizationId,
+        kind: JUDGE_SUBSCRIPTIONS_JOB,
+        payload: { case_ids: caseIds, record_ids: [], at: h.clock.now().toISOString() },
+        key: null,
+        run_at: h.clock.now(),
+        attempts: 1,
+        created_by_actor_id: h.people.admin.id,
+      };
+      // As the worker runs it: the System, which reads every subscription.
+      await h.inContext("admin", (ctx) =>
+        asSystem(ctx.tx, ctx.session, (tx) =>
+          (judgeSubscriptions as unknown as JudgeHandler).handler(
+            { ...ctx, tx: recordStatements(tx, statements) },
+            job,
+          ),
+        ),
+      );
+      return statements.length;
+    };
+    const one = await statementsFor(ids.slice(0, 1));
+    const four = await statementsFor(ids);
+    // Each Case adds only the read of who may read it; the subscriptions, the catalog, the zone
+    // and each subscription's two filters run once for all four.
+    expect(four - one).toBe(3);
   });
 });
