@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
-import { askRow, openDecision, rowButton, sendOf } from "./support/decide.ts";
+import { askRow, openDecision, sendOf, shownLabel } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
@@ -57,7 +57,7 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   await (await row("Replace the quote\\.")).check();
   await (await row("Change Vendor\\.")).check();
   await asks.getByRole("textbox", { name: "Anything else to fix" }).fill("Sign the second page.");
-  await expect(rowButton(page, "Return")).toHaveAccessibleName("Return · 3 asks");
+  await expect.poll(() => shownLabel(page, "Return")).toBe("Return · 3 asks");
   expect(await axe(page)).toEqual([]);
   const sent = answered(page, false);
   await (await sendOf(layer, "Return")).click();
