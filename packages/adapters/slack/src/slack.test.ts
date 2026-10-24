@@ -101,7 +101,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  server.close();
+  server?.close();
 });
 
 const clock = { now: () => new Date() };
