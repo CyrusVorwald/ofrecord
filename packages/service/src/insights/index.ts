@@ -174,6 +174,7 @@ function queryOfSpec(stored: Record<string, unknown>, asOf: Date): InsightInput 
     percentiles: spec.percentiles.length ? spec.percentiles : undefined,
     since: spec.since === null ? undefined : new Date(spec.since),
     drill: given(spec.drill),
+    stages: spec.stages,
     as_of: asOf,
   } as InsightInput;
 }

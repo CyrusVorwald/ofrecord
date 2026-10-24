@@ -27,6 +27,7 @@ export const insightMeasures = [
   "decisions",
   "time_to_decide",
   "time_open",
+  "time_in_stage",
   "returns",
   "draft_outcomes",
   "evidence_opened",
@@ -72,6 +73,8 @@ export interface MeasureDefinition {
   judgements?: boolean;
   /** Why it reads nothing yet, said under its chart. */
   later?: string;
+  /** Whether it reads the stages a spec names, at least one (Linear's time in status). */
+  stages?: boolean;
 }
 
 /** The measures (design 3.2), their subject, chart, and the rows they imply. */
@@ -114,6 +117,17 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     chart: "dots",
     slice: "requirement",
     implied: { field: "status", op: "any_of", value: ["open", "blocked", "needs_reconfirmation"] },
+  },
+  // Linear's "Time in status" over the statuses chosen (`measureIssueStates`), as a duration per
+  // case: from history, the hours each case spent in any stage chosen (wave 7, CMP-9).
+  time_in_stage: {
+    name: "Time in stage",
+    description:
+      "Hours each case spent in the stages chosen, from its history; a case still in one counts to now.",
+    subject: "cases",
+    chart: "dots",
+    slice: "process",
+    stages: true,
   },
   returns: {
     name: "Returns",
@@ -186,6 +200,8 @@ export interface InsightSpec {
   bucket?: InsightBucket | undefined;
   percentiles?: readonly number[] | undefined;
   since?: string | Date | undefined;
+  /** The stages a measure of time in stage reads, by id. */
+  stages?: readonly string[] | undefined;
 }
 
 const dateKinds = new Set(["date", "instant"]);
@@ -223,7 +239,7 @@ export function sliceable(f: QueryField, as: "slice" | "segment") {
 
 /** A refusal of a spec, said as the sentence the pane shows, at the part it names. */
 export interface SpecRefusal {
-  path: "slice" | "segment" | "bucket" | "measure";
+  path: "slice" | "segment" | "bucket" | "measure" | "stages";
   message: string;
 }
 
@@ -286,11 +302,24 @@ function segmentRefusal(spec: InsightSpec, m: MeasureDefinition, fieldOf: FieldO
  */
 export function specRefusal(spec: InsightSpec, fieldOf: FieldOf): SpecRefusal | null {
   const m = measures[spec.measure];
+  const stages = stagesRefusal(spec, m);
+  if (stages) return stages;
   if (m.chart !== "burn_up")
     return sliceRefusal(spec, m, fieldOf) ?? segmentRefusal(spec, m, fieldOf);
   return (spec.slice && spec.slice !== NO_SLICE) || spec.segment
     ? { path: "slice", message: `${m.name} is drawn over time; it takes no slice or segment.` }
     : null;
+}
+
+/** What a measure of time in stage says with no stage chosen, as Linear's "Select at least one status". */
+export const CHOOSE_A_STAGE = "Choose at least one stage.";
+
+/** Stages are read only by a measure of time in stage, which needs at least one. */
+function stagesRefusal(spec: InsightSpec, m: MeasureDefinition): SpecRefusal | null {
+  if (m.stages && !spec.stages?.length) return { path: "stages", message: CHOOSE_A_STAGE };
+  if (!m.stages && spec.stages?.length)
+    return { path: "stages", message: `${m.name} is not read by stage.` };
+  return null;
 }
 
 /** Values whose colours mean something, fixed in every chart (Linear's `dimensionsWithSemanticColors`). */

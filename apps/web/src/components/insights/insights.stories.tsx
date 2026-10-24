@@ -1,8 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, type Mock, within } from "storybook/test";
+import { expect, fn, type Mock, waitFor, within } from "storybook/test";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import type { Insight } from "@/lib/insights";
+import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
+import { processList } from "@/lib/tables";
+import {
+  PROCESS_ID,
+  PROJECT_ID,
+  page,
+  processListItem,
+  processVersion,
+  purchaseDefinition,
+  purchaseSentences,
+} from "@/testing/stories";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
 import { DotChart } from "./dot-chart";
@@ -423,5 +434,97 @@ export const Later: Story = {
   ),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/sampling comes with agents/)).toBeVisible();
+  },
+};
+
+/** The Project's processes, whose stages time in stage offers. */
+const processQueries = [
+  [processList(PROJECT_ID).queryKey, page([processListItem()])],
+  [
+    processOptions(PROJECT_ID, PROCESS_ID).queryKey,
+    {
+      process: processListItem(),
+      current_version: processVersion(2, {
+        definition: purchaseDefinition,
+        sentences: purchaseSentences,
+      }),
+      intake_form: null,
+      object_attributes: [],
+    },
+  ],
+] as const;
+const staged = { project_id: PROJECT_ID, measure: "time_in_stage", stages: ["review"] } as const;
+
+/**
+ * Time in stage (CMP-9), as Linear's Time in status: the stages it reads in a menu that names the
+ * ones chosen, a dot per case with the median and the 90th; unticking the last asks for one.
+ */
+export const TimeInStage: Story = {
+  parameters: {
+    queries: [
+      ...processQueries,
+      [
+        keys.insight(PROJECT_ID, staged),
+        {
+          ...durations,
+          measure: "time_in_stage",
+          subject: "cases",
+          slice: { key: "process", name: "Process" },
+          coverage: { ...base.coverage, note: "Counted over 6 cases you can read now." },
+        },
+      ],
+    ],
+  },
+  render: (args) => (
+    <InsightsPane
+      projectSlug="purchasing"
+      reading={{ measure: "time_in_stage", stages: ["review"] }}
+      onReading={args.onReading}
+      input={() => staged}
+      attributes={[]}
+      menu={[]}
+      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
+      onOpenCase={fn()}
+      onOpenList={fn()}
+      onClose={fn()}
+    />
+  ),
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByLabelText("Measure")).toHaveValue("time_in_stage");
+    const stages = await canvas.findByRole("button", { name: "Stages Sentinel review" });
+    await expect(canvas.getByText("Counted over 6 cases you can read now.")).toBeVisible();
+    await userEvent.click(stages);
+    const menu = within(document.body);
+    const review = await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" });
+    await expect(review).toBeChecked();
+    await userEvent.click(review);
+    await expect(args.onReading).toHaveBeenCalledWith({ measure: "time_in_stage" });
+    // Ticking keeps the menu open, as Linear's does; Escape closes it on its button.
+    await expect(review).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(stages).toHaveFocus());
+  },
+};
+
+/** Time in stage with none chosen reads nothing and says what to do, as Linear's does. */
+export const TimeInNoStage: Story = {
+  parameters: { queries: [...processQueries] },
+  render: (args) => (
+    <InsightsPane
+      projectSlug="purchasing"
+      reading={{ measure: "time_in_stage" }}
+      onReading={args.onReading}
+      input={() => ({ project_id: PROJECT_ID, measure: "time_in_stage" })}
+      attributes={[]}
+      menu={[]}
+      run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
+      onOpenCase={fn()}
+      onOpenList={fn()}
+      onClose={fn()}
+    />
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Choose at least one stage.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Stages None chosen" })).toBeVisible();
   },
 };

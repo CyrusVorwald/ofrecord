@@ -108,6 +108,30 @@ describe("insights in the browser", () => {
     expect(readReading(null)).toBeUndefined();
   });
 
+  it("keeps the stages of time in stage only, and opens it on the stage offered (CMP-9)", () => {
+    expect(readReading({ measure: "time_in_stage", stages: ["review", "review", 4] })).toEqual({
+      measure: "time_in_stage",
+      stages: ["review"],
+    });
+    expect(readReading({ measure: "time_open", stages: ["review"] })).toEqual({
+      measure: "time_open",
+    });
+    const reading = { measure: "time_to_decide" as const, display: "table" as const };
+    expect(changeReading(reading, { measure: "time_in_stage", stages: ["review"] })).toEqual({
+      measure: "time_in_stage",
+      display: "table",
+      stages: ["review"],
+    });
+    const staged = { measure: "time_in_stage" as const, stages: ["review"] };
+    expect(changeReading(staged, { stages: ["review", "decision"] }).stages).toEqual([
+      "review",
+      "decision",
+    ]);
+    // Unticking the last one leaves none, which the pane says to choose.
+    expect(changeReading(staged, { stages: [] })).toEqual({ measure: "time_in_stage" });
+    expect(decodeReading(encodeReading(staged))).toEqual(staged);
+  });
+
   it("carries a reading in the address and ignores a broken one", () => {
     const reading = {
       measure: "time_to_decide" as const,

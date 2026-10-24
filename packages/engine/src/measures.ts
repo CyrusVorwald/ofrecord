@@ -168,6 +168,64 @@ export function satisfySpans(entries: ScanEntry[], id: string) {
   return { closed, open };
 }
 
+/** Whether a Case ended in `e`, or, reopened in it, no longer has (docs/case-model.md, Case lifecycle). */
+const endsIn = (e: ScanEntry, ended: boolean) =>
+  e.detail.changes.reduce(
+    (now, c) => (c.kind === "ended" ? true : c.kind === "case_reopened" ? false : now),
+    ended,
+  );
+
+/**
+ * Whether any stage of `ids` is active after `e`: the version in force there defines it, and it is
+ * active from its entry Milestone (from the start when it names none) until its completing one, so
+ * a Return that loses a Milestone puts the Case back in the stage (glossary, Stage).
+ */
+function inStages(e: ScanEntry, versions: Map<string, ScanVersion>, ids: readonly string[]) {
+  const reached = new Set(e.milestones_after);
+  return (versions.get(e.process_version_id)?.definition.stages ?? []).some(
+    (st) =>
+      ids.includes(st.id) &&
+      (st.entersWhen === undefined || reached.has(st.entersWhen)) &&
+      !reached.has(st.completesAt),
+  );
+}
+
+/**
+ * How long one Case spent in any of the stages `ids` up to `at`, from its history (wave 7, CMP-9; as
+ * Linear's Time in status sums an issue's time in the statuses chosen): each span from the entry
+ * that puts it in one of them to the entry that takes it out of all of them, or ends the Case, and a
+ * span still open counted to `at`; time in two of them at once counts once. With when it last left
+ * them, or null while it is still in one; null when it was never in any.
+ */
+export function stageTime(
+  entries: ScanEntry[],
+  versions: Map<string, ScanVersion>,
+  ids: readonly string[],
+  at: Date,
+): { ms: number; left: number | null } | null {
+  let ms = 0;
+  let start: number | null = null;
+  let left: number | null = null;
+  let entered = false;
+  let ended = false;
+  for (const e of entries) {
+    ended = endsIn(e, ended);
+    const active = !ended && inStages(e, versions, ids);
+    const t = time(e.occurred_at);
+    if (active && start === null) {
+      start = t;
+      entered = true;
+    } else if (!active && start !== null) {
+      ms += t - start;
+      left = t;
+      start = null;
+    }
+  }
+  if (!entered) return null;
+  if (start === null) return { ms, left };
+  return { ms: ms + Math.max(0, at.getTime() - start), left: null };
+}
+
 /** Every Requirement's spans to decide on one Case. */
 export function decideSpans(entries: ScanEntry[]): DecideSpan[] {
   const ids = new Set(entries.flatMap((e) => Object.keys(e.requirement_statuses_after)));

@@ -12,11 +12,13 @@ import {
   sliceOf,
 } from "@ofrecord/schemas/insights";
 import { allOf, builtInFields, type QueryField, type QueryFilter } from "@ofrecord/schemas/query";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import { type CasesSearch, caseQuery, type ListDisplay, listInput } from "./case-list";
 import type { Reading } from "./display";
+import { processOptions } from "./intake";
 import { keys } from "./keys";
+import { processList } from "./tables";
 
 // Insights on a list (docs/client-architecture.md, Insights; wave 6): the list's own filter is the
 // data set, as Linear's Insights reads the view it opens on, and the reading is the measure, slice,
@@ -47,6 +49,9 @@ export function readReading(raw: unknown): Reading | undefined {
         (insightPercentiles as readonly unknown[]).includes(p),
       )
     : [];
+  const stages = Array.isArray(r.stages)
+    ? [...new Set(r.stages.filter((st): st is string => key(st) !== undefined))].slice(0, 50)
+    : [];
   const parts: Reading = {
     measure,
     slice: key(r.slice),
@@ -55,6 +60,7 @@ export function readReading(raw: unknown): Reading | undefined {
     percentiles: percentiles.length ? (percentiles as Reading["percentiles"]) : undefined,
     display: oneOf(r.display, insightDisplays),
     log: r.log === true ? true : undefined,
+    stages: stages.length && measures[measure].stages ? stages : undefined,
   };
   return Object.fromEntries(Object.entries(parts).filter(([, v]) => v !== undefined)) as Reading;
 }
@@ -113,6 +119,23 @@ export function useInsight(input: InsightInput, enabled = true) {
   });
 }
 
+/**
+ * The stages time in stage may read: every stage of the Project's processes as their current
+ * versions define them, by id, each once, named as the first process to define it names it.
+ * Read while `enabled`, as the Filter menu reads the requirements.
+ */
+export function useStageChoices(projectId: string, enabled: boolean): Choice[] {
+  const processes = useQuery({ ...processList(projectId), enabled }).data?.items ?? [];
+  const versions = useQueries({
+    queries: processes.map((p) => ({ ...processOptions(projectId, p.id), enabled })),
+  });
+  const named = new Map<string, string>();
+  for (const v of versions)
+    for (const st of v.data?.current_version?.definition.stages ?? [])
+      if (!named.has(st.id)) named.set(st.id, st.name);
+  return [...named].map(([key, name]) => ({ key, name }));
+}
+
 /** A choice of a select: a field by key and name, or none. */
 export interface Choice {
   key: string;
@@ -160,6 +183,10 @@ export function changeReading(reading: Reading, change: Partial<Reading>): Readi
       measure: change.measure,
       ...(reading.display ? { display: reading.display } : {}),
       ...(reading.log ? { log: true } : {}),
+      // Time in stage opens on the stage the pane offers first, never on none (CMP-9).
+      ...(change.stages?.length && measures[change.measure].stages
+        ? { stages: change.stages }
+        : {}),
     };
   const next = { ...reading, ...change };
   if (change.slice !== undefined) {

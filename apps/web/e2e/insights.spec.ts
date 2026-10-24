@@ -69,6 +69,27 @@ test("a count's bar drills into the list as one more filter, and Escape closes t
   }
 });
 
+test("time in stage reads the stages chosen, a dot per case, and a stage ticked joins them (CMP-9)", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(
+    `${list}?q=${atApproval.run}&insights=${reading({ measure: "time_in_stage", stages: ["review"] })}`,
+  );
+  const insights = pane(page);
+  await expect(insights.getByLabel("Measure")).toHaveValue("time_in_stage");
+  const stages = insights.getByRole("button", { name: "Stages Review" });
+  await expect(stages).toBeVisible();
+  // The one case the search keeps went through Review on its way to Approval.
+  await expect(insights.getByText(/^Counted over 1 case you can read now/)).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await stages.click();
+  await page.getByRole("menuitemcheckbox", { name: "Decision" }).click();
+  await page.keyboard.press("Escape");
+  await expect(insights.getByRole("button", { name: "Stages Review, Decision" })).toBeVisible();
+  await expect(page).toHaveURL(/insights=/);
+});
+
 test("the Decisions list shows how each decision was made, filtered by evidence opened", async ({
   page,
   atApproval,

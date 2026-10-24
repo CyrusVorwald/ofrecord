@@ -173,6 +173,54 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(budget?.segments.map((s) => s.key)).toEqual(expect.arrayContaining(["overdue"]));
   });
 
+  it("reads the hours each case spent in the stages chosen, from history (CMP-9)", async () => {
+    // The returned case left Review when its budget review was approved, 10 hours in, and has been
+    // in Decision since; the other two have been in Review since they started, 90 and 80 hours.
+    const review = await read("admin", at({ measure: "time_in_stage", stages: ["review"] }));
+    expect(review.chart).toBe("dots");
+    expect(review.slice).toEqual({ key: "process", name: "Process" });
+    expect(review.points.map((p) => p.value).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([
+      10, 80, 90,
+    ]);
+    expect(review.number).toBe(80);
+    expect(review.coverage.note).toMatch(/^Counted over 3 cases you can read now/);
+    // A query string carries one stage as a word, and the drill keeps the rows of the group.
+    const drilled = await read(
+      "admin",
+      at({
+        measure: "time_in_stage",
+        stages: "review",
+        drill: { field: "process", op: "any_of", value: [processId] },
+      }),
+    );
+    expect(drilled.total).toBe(3);
+    const decision = await read("admin", at({ measure: "time_in_stage", stages: ["decision"] }));
+    expect(decision.points.map((p) => [p.case_id, p.value])).toEqual([[returned, 90]]);
+    // Both stages: each case's whole time, the move from one to the next counted once.
+    const both = await read(
+      "admin",
+      at({ measure: "time_in_stage", stages: ["review", "decision"] }),
+    );
+    expect(both.points.find((p) => p.case_id === returned)?.value).toBe(100);
+    // A window keeps a case by when it left: the returned case left Review before it.
+    const lately = await read(
+      "admin",
+      at({
+        measure: "time_in_stage",
+        stages: ["review"],
+        since: new Date(end.getTime() - 50 * HOUR).toISOString(),
+      }),
+    );
+    expect(lately.points.map((p) => p.value).sort()).toEqual([80, 90]);
+    const never = await read("admin", at({ measure: "time_in_stage", stages: ["no-such-stage"] }));
+    expect(never.total).toBe(0);
+    expect(never.note).toBe("None of these cases was in the stages chosen.");
+    await expect(read("admin", at({ measure: "time_in_stage" }))).rejects.toMatchObject({
+      status: 400,
+      message: "Choose at least one stage.",
+    });
+  });
+
   it("drills with the slice's own condition, keeping exactly the rows of its group", async () => {
     const whole = await read("admin", at({ measure: "cases", slice: "process" }));
     for (const group of whole.groups) {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { identificationMethodEnum } from "../actors.ts";
-import { since } from "../api-versions.ts";
+import { enumSince, since } from "../api-versions.ts";
 import { filterFor, QueryCoverage, QueryFilter } from "../case-query.ts";
 import { Channel } from "../history.ts";
 import { instant, optionalInstant, rowId } from "../inputs.ts";
@@ -31,6 +31,9 @@ const percentileValue = z.coerce
     error: "Choose the 25th, 50th, 75th, 90th, or 95th percentile.",
   });
 
+/** A stage of the Project's processes, by id. */
+const stageId = z.string().min(1).max(100);
+
 /** A reading of the list (design 3.6, `InsightSpec`): measure, slice, segment, bucket, percentiles, window. */
 const {
   display: _display,
@@ -47,6 +50,14 @@ const insightSpec = {
     .optional(),
   /** Only rows dated after this instant: a duration by the event that ends it, a count by its own date. */
   since: optionalInstant,
+  /** The stages time in stage reads, as a query string carries one or several (CMP-9). */
+  stages: since(
+    z
+      .union([stageId, z.array(stageId).min(1).max(50)])
+      .transform((s) => [...new Set(Array.isArray(s) ? s : [s])])
+      .optional(),
+    "2026-10-21",
+  ),
 };
 
 /**
@@ -110,7 +121,7 @@ const InsightPoint = z.object({
 
 export const Insight = z
   .object({
-    measure: z.enum(insightMeasures),
+    measure: enumSince(z.enum(insightMeasures), { time_in_stage: "2026-10-21" }),
     subject: z.enum(["cases", "requirements", "decisions"]),
     chart: z.enum(chartKinds),
     /** The slice and segment read, by field key and name; null for none. */
@@ -301,13 +312,15 @@ export const StoredQuerySpec = z.strictObject({
   /** The list's filter as one tree, an empty `and` for none. */
   filter: QueryFilter,
   q: z.string().nullable(),
-  measure: z.enum(insightMeasures),
+  measure: enumSince(z.enum(insightMeasures), { time_in_stage: "2026-10-21" }),
   slice: z.string().nullable(),
   segment: z.string().nullable(),
   bucket: z.enum(insightBuckets).nullable(),
   percentiles: z.array(z.int()),
   since: z.string().nullable(),
   drill: QueryFilter.nullable(),
+  /** Time in stage's stages; absent for every other measure, so their hashes stay as they were. */
+  stages: since(z.array(z.string()).optional(), "2026-10-21"),
 });
 export type StoredQuerySpec = z.infer<typeof StoredQuerySpec>;
 
