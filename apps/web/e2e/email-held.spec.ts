@@ -119,7 +119,11 @@ test("a requester submits past a held check from the emailed page with JavaScrip
         .getByRole("group", { name: "Vendor on quote" })
         .getByLabel("More about the reason");
       await expect(field).toHaveAttribute("aria-invalid", "true");
-      await expect(form.getByText("Enter a reason.")).toBeVisible();
+      await expect(field).toHaveAccessibleDescription(/Enter a reason\.$/);
+      // The form opens on GOV.UK's summary, which links the problem to its field (owner, 24 October).
+      await expect(
+        form.locator("#problems").getByRole("link", { name: "Enter a reason." }),
+      ).toHaveAttribute("href", /^#check-reason-/);
       await expect(
         form.getByRole("group", { name: "Vendor on quote" }).getByLabel("Other", { exact: true }),
       ).toBeChecked();

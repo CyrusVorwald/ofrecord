@@ -492,9 +492,9 @@ function notRecorded(typed: Typed, saidAtField: (code: string) => boolean, more?
 }
 
 /**
- * Every problem a refused decision left on its form, for the summary that opens it
- * (`errorSummary`; owner, 24 October): each at the field that shows it, and a refusal no field
- * shows as words alone.
+ * Every problem a refused decision left at a field of its form, for the summary that opens it
+ * (`errorSummary`; owner, 24 October), each linked to its field. A refusal no field shows is said
+ * once, in "Not recorded" above the form, and not again here (interaction standard FB-5).
  */
 function decisionProblems(typed: Typed): PageProblem[] {
   const code = typed.refusal?.code ?? "";
@@ -508,13 +508,13 @@ function decisionProblems(typed: Typed): PageProblem[] {
     ...checks,
     ...(typed.asks?.problem ? [{ field: "asks", text: typed.asks.problem }] : []),
     ...(typed.uploadRefusal ? [{ field: "upload-file", text: typed.uploadRefusal }] : []),
-    ...(typed.refusal && !at ? [{ text: typed.refusal.message }] : []),
   ];
 }
 
 /** Every problem on the page, which its title says first ("Error: "). */
 const pageProblems = (typed: Typed): PageProblem[] => [
   ...decisionProblems(typed),
+  ...(typed.refusal ? [{ text: typed.refusal.message }] : []),
   ...(typed.comment?.problem ? [{ field: "comment-body", text: typed.comment.problem }] : []),
   ...(typed.cant?.problem ? [{ field: "cant-reason", text: typed.cant.problem }] : []),
 ];
