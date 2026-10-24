@@ -1,4 +1,5 @@
 import type { Db } from "@ofrecord/db";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import { rows, type Tx, withSession } from "./session/index.ts";
 
@@ -32,7 +33,7 @@ const literal = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 export const orgOrProject = (projectId: string | null | undefined, ctx: Readable) =>
   sql`(${projectId ?? null}::uuid IS NULL OR project_id IS NULL OR project_id = ${projectId ?? null}::uuid)
       AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})`;
-type Readable = { permissions: { projectFilter(permission: string): SQL } };
+type Readable = { permissions: { projectFilter(permission: PermissionName): SQL } };
 
 /**
  * Holds a lock on `kind:id` until the transaction ends, keyed by its 64-bit hash: with a 32-bit one,

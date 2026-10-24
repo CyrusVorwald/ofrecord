@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
+import { type PermissionName, permissionNames } from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import { notFound, notPermitted } from "./errors.ts";
 import type { Scope } from "./scope.ts";
@@ -14,7 +15,7 @@ import { uuidArray } from "./sql.ts";
 export interface EffectivePermissions {
   organization: ReadonlySet<string>;
   project(projectId: string): ReadonlySet<string>;
-  require(permission: string, projectId: string | null): void;
+  require(permission: PermissionName, projectId: string | null): void;
   /**
    * The check for a row that may be Organization-level (DECISIONS.md): reading needs `project.read`
    * in the row's Project and nothing at the Organization level, which every Project reads; writing
@@ -24,7 +25,10 @@ export interface EffectivePermissions {
    */
   requireOn(projectId: string | null, access: RowAccess): void;
   /** The Projects whose rows a list may show: every visible one when a permission is held Organization-wide, else those granted. */
-  projectFilter(permission: string, column?: ReturnType<typeof sql>): ReturnType<typeof sql>;
+  projectFilter(
+    permission: PermissionName,
+    column?: ReturnType<typeof sql>,
+  ): ReturnType<typeof sql>;
   /** The permissions granted in each Project by a Project grant, sorted; Organization-wide grants are in `organization`. */
   projects(): Record<string, string[]>;
 }
@@ -112,7 +116,11 @@ export const activeGrants = grantsInForce();
  * The active Members holding `permission` across the Organization or, with `projects`, in the
  * Projects it names (`= id`, `IN (...)`), by Actor id.
  */
-export const holdersOf = async (tx: Tx, permission: string, projects?: SQL): Promise<string[]> =>
+export const holdersOf = async (
+  tx: Tx,
+  permission: PermissionName,
+  projects?: SQL,
+): Promise<string[]> =>
   (
     await rows<{ actor_id: string }>(
       tx,
@@ -124,7 +132,7 @@ export const holdersOf = async (tx: Tx, permission: string, projects?: SQL): Pro
 
 type RowAccess = "read" | "write" | "definitions";
 
-const permissionFor = (projectId: string | null, access: RowAccess): string | null => {
+const permissionFor = (projectId: string | null, access: RowAccess): PermissionName | null => {
   if (access === "read") return projectId === null ? null : "project.read";
   if (projectId === null) return "org.definitions.manage";
   return access === "definitions" ? "project.definitions.manage" : "project.write";
@@ -161,7 +169,7 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
   }
   const project = (projectId: string): ReadonlySet<string> =>
     new Set([...organization, ...(byProject.get(projectId) ?? [])]);
-  const require = (permission: string, projectId: string | null): void => {
+  const require = (permission: PermissionName, projectId: string | null): void => {
     if (projectId === null) {
       if (!organization.has(permission)) throw notPermitted();
       return;
@@ -195,7 +203,7 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
 export async function holds(
   tx: Tx,
   actorId: string,
-  permission: string,
+  permission: PermissionName,
   projectId: string | null,
 ): Promise<boolean> {
   const permissions = await effectivePermissions(tx, actorId);
@@ -205,28 +213,12 @@ export async function holds(
 }
 
 /** Reading every Case of a Project, not only one's own (docs/tenancy-and-authorization.md). */
-export const readAllCases = "project.cases.read_all";
+export const readAllCases = "project.cases.read_all" satisfies PermissionName;
 
 /** The built-in Roles every Organization starts with (docs/tenancy-and-authorization.md, Roles). */
 export const builtinRoles = {
-  Admin: [
-    "org.manage",
-    "org.members.manage",
-    "org.definitions.manage",
-    "org.audit.read",
-    "org.records.manage",
-    "project.manage",
-    "project.definitions.manage",
-    "project.read",
-    readAllCases,
-    "project.write",
-    "project.assignments.complete",
-    "project.assignments.manage",
-    "project.route",
-    "project.waive",
-    "project.audit_package.generate",
-    "project.override",
-  ],
+  // Every permission there is: the list schemas owns.
+  Admin: permissionNames,
   Contributor: ["project.read", readAllCases, "project.write", "project.assignments.complete"],
   "Project admin": [
     "project.read",
