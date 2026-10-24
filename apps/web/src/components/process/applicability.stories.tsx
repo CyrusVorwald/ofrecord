@@ -8,6 +8,7 @@ import {
   purchaseDefinition,
   sentinelOutcomes,
   sentinelSentences,
+  unfolded,
 } from "@/testing/stories";
 
 /** The purchase request with its budget review applying from an amount of 25,000. */
@@ -62,10 +63,10 @@ const openBudget = async (canvas: ReturnType<typeof within>) => {
   );
   if (!canvas.queryByRole("group", group))
     await userEvent.click(canvas.getByRole("button", opener));
-  return within(canvas.getByRole("group", group));
+  return unfolded(canvas, "Sentinel budget review");
 };
 const test = (card: ReturnType<typeof within>, n: number) =>
-  within(card.getByRole("group", { name: `Test ${n}` }));
+  within(card.getByRole("group", { name: `Condition ${n}` }));
 
 /**
  * A test is an attribute, a comparison, and a value; a number compares by more or less, and what is
@@ -90,14 +91,14 @@ export const Compares: Story = {
 };
 
 /**
- * Add test adds one after an "and", focused on its attribute to choose, its labels for a screen
+ * Add condition adds one after an "and", focused on its attribute to choose, its labels for a screen
  * reader alone; a yes or no attribute is only "is", its value Yes or No, and a choice starts at its
  * first option, chosen by its label and sent by its id.
  */
 export const AddTest: Story = {
   play: async ({ canvas }) => {
     const card = await openBudget(canvas);
-    await userEvent.click(card.getByRole("button", { name: "Add test" }));
+    await userEvent.click(card.getByRole("button", { name: "Add condition" }));
     const second = test(card, 2);
     const attribute = second.getByRole("combobox", { name: "Attribute" });
     await waitFor(() => expect(attribute).toHaveFocus());
@@ -131,14 +132,14 @@ export const AddTest: Story = {
   },
 };
 
-/** Removing the last test leaves the requirement applying to every case, with focus on Add test. */
+/** Removing the last test leaves the requirement applying to every case, with focus on Add condition. */
 export const RemoveLast: Story = {
   play: async ({ canvas }) => {
     const card = await openBudget(canvas);
-    await userEvent.click(card.getByRole("button", { name: "Remove test 1" }));
-    await expect(card.queryByRole("group", { name: "Test 1" })).toBeNull();
+    await userEvent.click(card.getByRole("button", { name: "Remove condition 1" }));
+    await expect(card.queryByRole("group", { name: "Condition 1" })).toBeNull();
     await waitFor(() => expect(sent).toBeUndefined());
-    await expect(card.getByRole("button", { name: "Add test" })).toHaveFocus();
+    await expect(card.getByRole("button", { name: "Add condition" })).toHaveFocus();
   },
 };
 
@@ -199,6 +200,6 @@ export const EditedThroughTheApi: Story = {
     const card = await openBudget(canvas);
     await expect(await card.findByText(explained.message)).toBeVisible();
     await expect(card.getByText("When it applies is edited through the API.")).toBeVisible();
-    await expect(card.queryByRole("button", { name: "Add test" })).toBeNull();
+    await expect(card.queryByRole("button", { name: "Add condition" })).toBeNull();
   },
 };

@@ -76,11 +76,28 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
   const marked = problems.fields[index] ?? {};
   const { moves, move } = movesOf(editing, slug, moveField, field.label || UNNAMED);
   const update = (patch: Partial<FormField>) => change((s) => updateField(s, slug, patch));
+  const remove = () =>
+    removeCard(
+      editing,
+      {
+        id: slug,
+        name: `the field ${field.label || UNNAMED}`,
+        order: definition.fields.map((f) => f.slug),
+        fallback: "add-field",
+      },
+      (s) => removeField(s, slug),
+    );
   if (editing.openId !== slug)
     return (
       // Required is a switch beside the closed card, one press, as Tally's toggle is (A23).
       <div className="flex items-start gap-3">
-        <ClosedCard id={slug} stack={editing} move={move} className="flex flex-1 flex-col gap-0.5">
+        <ClosedCard
+          id={slug}
+          stack={editing}
+          move={move}
+          remove={remove}
+          className="flex flex-1 flex-col gap-0.5"
+        >
           <FieldSummary field={field} targets={editing.targets} />
           {Object.values(marked).map((message) => (
             <span key={message} className="text-destructive">
@@ -100,17 +117,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
         />
       </div>
     );
-  const remove = () =>
-    removeCard(
-      editing,
-      {
-        id: slug,
-        name: `the field ${field.label || UNNAMED}`,
-        order: definition.fields.map((f) => f.slug),
-        fallback: "add-field",
-      },
-      (s) => removeField(s, slug),
-    );
+
   const saved = editing.saved.has(slug);
   return (
     <OpenCard

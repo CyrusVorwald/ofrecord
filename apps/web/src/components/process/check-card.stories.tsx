@@ -18,6 +18,7 @@ import {
   purchaseDefinition,
   sentinelOutcomes,
   sentinelSentences,
+  unfolded,
 } from "@/testing/stories";
 
 const reasonNamed: Check = {
@@ -125,7 +126,8 @@ type Canvas = ReturnType<typeof within>;
 const budget = async (canvas: Canvas) => {
   const card = await canvas.findByRole("button", { name: /^Sentinel budget review/ });
   await userEvent.click(card);
-  return opened(canvas, "Sentinel budget review");
+  // Its Checks are a folded row (A15).
+  return unfolded(canvas, "Sentinel budget review");
 };
 const card = (canvas: Canvas, name: RegExp) => canvas.getByRole("button", { name });
 /** The intake form's check "Sentinel reason named", opened in the intake's card. */

@@ -9,6 +9,7 @@ import {
   purchaseDefinition,
   sentinelOutcomes,
   sentinelSentences,
+  unfolded,
 } from "@/testing/stories";
 
 /** The purchase request with the budget review waiting for the submitted milestone. */
@@ -65,7 +66,7 @@ export const RemovePrunes: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Sentinel budget review: sentinel review." }),
     );
-    const budget = opened(canvas, "Sentinel budget review");
+    const budget = await unfolded(canvas, "Sentinel budget review");
     await expect(
       budget.getByRole("combobox", { name: "Waits for" }).parentElement,
     ).toHaveTextContent("Sentinel documents");

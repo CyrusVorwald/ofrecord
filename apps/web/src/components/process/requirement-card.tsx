@@ -22,14 +22,29 @@ import {
   moveRequirement,
   removeRequirement,
   satisfactionOf,
+  setSameTime,
   setStageOf,
   stackOf,
   stageOf,
+  stepAbove,
   updateRequirement,
 } from "@/lib/process-draft";
 import { useSession } from "@/lib/session";
+import {
+  checksSummary,
+  decidersSummary,
+  descriptionSummary,
+  documentsSummary,
+  escalationSummary,
+  orderSummary,
+  policySummary,
+  type StepNames,
+  whenNeededSummary,
+  whenSummary,
+} from "@/lib/step-summaries";
 import { attributeList, documentTypeList, formList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
+import { checkCardId } from "./check-card";
 import { CheckStack } from "./check-stack";
 import { OutcomesSetting } from "./outcomes-table";
 import { type Editing, Marks, partNotes, renewOf, unnamed } from "./part-card";
@@ -39,6 +54,7 @@ import {
   EvidenceSetting,
   PolicyField,
   RequirementImpactSetting,
+  Setting,
   SignInSetting,
 } from "./requirement-settings";
 
@@ -60,13 +76,26 @@ export const citeOptions = (
   ];
 };
 
+/** Removes a step, said with Undo, focus going to the next card (AU-2). */
+const removeStep = (editing: Editing, id: string) =>
+  removeCard(
+    editing,
+    {
+      id,
+      name: editing.definition.requirements.find((x) => x.id === id)?.name || unnamed.requirements,
+      order: stackOf(editing.definition).flatMap((g) => g.tiers.flat()),
+      fallback: "editor-heading",
+    },
+    (def) => removeRequirement(def, id),
+  );
+
 export function RequirementCard({ id, editing }: { id: string; editing: Editing }) {
   const named = editing.definition.requirements.find((x) => x.id === id)?.name;
   const { moves, move } = movesOf(editing, id, moveRequirement, named || unnamed.requirements);
   if (editing.openId === id)
     return <OpenRequirement id={id} editing={editing} moves={moves} move={move} />;
   return (
-    <ClosedCard id={id} stack={editing} move={move}>
+    <ClosedCard id={id} stack={editing} move={move} remove={() => removeStep(editing, id)}>
       {editing.sentenceOf("requirements", id)}
       <Marks
         problems={editing.problems.filter(
@@ -120,17 +149,8 @@ function OpenRequirement({
   const documents = r.requires?.documents ?? [];
   const findings = findingsOf(editing, id);
   const settings = { id, requirement: r, editing, problems, update };
-  const remove = () =>
-    removeCard(
-      editing,
-      {
-        id,
-        name: r.name || unnamed.requirements,
-        order: stackOf(definition).flatMap((g) => g.tiers.flat()),
-        fallback: "editor-heading",
-      },
-      (def) => removeRequirement(def, id),
-    );
+  const names = useStepNames(editing, policies, types);
+  const remove = () => removeStep(editing, id);
   const picker = (
     name: string,
     props: Omit<ComponentProps<typeof ReferencePicker>, "id" | "className">,
@@ -170,116 +190,200 @@ function OpenRequirement({
         description={askedNow(r.assignment, editing.holders)}
         onChange={(assignment) => assignment && update({ assignment })}
       />
-      <Select
-        id={fieldId(id, "satisfiedBy")}
-        problem={problems.satisfiedBy}
-        label="Decisions needed"
-        value={decisions}
-        onChange={(value) => update({ satisfiedBy: satisfactionOf(value) })}
-      >
-        {selectOptions(
-          [...new Set(["1", "2", "3", "4", "5", decisions])].map((n) => [
-            n,
-            n === "all" ? "Everyone asked" : n,
-          ]),
-        )}
-      </Select>
-      <Select
-        id={fieldId(id, "stage")}
-        label="Stage"
-        value={stageOf(definition, id)?.id ?? ""}
-        onChange={(stage) => {
-          change((def) => setStageOf(def, id, stage || null));
-          focusOn(fieldId(id, "stage"));
-        }}
-      >
-        <NativeSelectOption value="">No stage</NativeSelectOption>
-        {selectOptions((definition.stages ?? []).map((s) => [s.id, s.name || unnamed.stages]))}
-      </Select>
-      {picker("dependsOn", {
-        label: "Waits for",
-        problem: problems.dependsOn,
-        options: [
-          ...asOptions(others, "Requirements"),
-          ...asOptions(definition.milestones, "Milestones"),
-        ],
-        value: r.dependsOn ?? [],
-        onChange: (dependsOn) => update({ dependsOn }),
-      })}
-      <Applicability
-        id={fieldId(id, "appliesWhen")}
-        requirement={r}
-        editing={editing}
-        problem={problems.appliesWhen}
-        onChange={(appliesWhen) => update({ appliesWhen })}
-      />
-      {picker("distinctFrom", {
-        label: "Different decider from",
-        problem: problems.distinctFrom,
-        options: asOptions(others),
-        value: r.distinctFrom ?? [],
-        onChange: (distinctFrom) => update({ distinctFrom }),
-      })}
-      {picker("requires", {
-        label: "Documents",
-        problem: problems.requires,
-        options: types.map((t) => ({ value: t.slug, label: t.name })),
-        value: [...new Set(documents.map((d) => d.type))],
-        onChange: (chosen) =>
-          update({
-            requires: {
-              ...r.requires,
-              documents: [
-                ...documents.filter((d) => chosen.includes(d.type)),
-                ...chosen
-                  .filter((t) => !documents.some((d) => d.type === t))
-                  .map((type) => ({ type })),
-              ],
-            },
-          }),
-      })}
-      <Forms id={id} requirement={r} editing={editing} problems={problems} update={update} />
-      {picker("cites", {
-        label: "Cites",
-        problem: problems.cites,
-        options: citeOptions(policies),
-        value: r.cites ?? [],
-        onChange: (cites) => update({ cites }),
-      })}
-      <Opens id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <Deadline id={id} requirement={r} editing={editing} problems={problems} update={update} />
-      <Fallback id={id} requirement={r} editing={editing} problems={problems} update={update} />
-      <div className="flex flex-col gap-3 md:justify-end">
-        <Separation
-          id={id}
+      {/* The rest folded, each row closed to what it holds (authoring A15), as ServiceNow's
+          approval step keeps five inputs in view and Outcomes here is already one row. */}
+      <Setting
+        id={fieldId(id, "when-row")}
+        title="When it applies"
+        summary={whenSummary(r)}
+        opened={!!problems.appliesWhen}
+      >
+        <Applicability
+          id={fieldId(id, "appliesWhen")}
           requirement={r}
-          saved={editing.saved?.requirements.find((p) => p.id === r.id)}
-          update={update}
+          editing={editing}
+          problem={problems.appliesWhen}
+          onChange={(appliesWhen) => update({ appliesWhen })}
         />
-        <Check
-          label="Mandatory"
-          id={fieldId(id, "mandatory")}
-          checked={r.enforcement === "mandatory"}
-          onChange={(on) => update({ enforcement: on ? "mandatory" : undefined })}
-        />
+      </Setting>
+      <Setting
+        id={fieldId(id, "order-row")}
+        title="Order and stage"
+        summary={orderSummary(r, stageOf(definition, id)?.name, names)}
+        opened={!!problems.dependsOn}
+      >
+        <Select
+          id={fieldId(id, "stage")}
+          label="Stage"
+          value={stageOf(definition, id)?.id ?? ""}
+          onChange={(stage) => {
+            change((def) => setStageOf(def, id, stage || null));
+            focusOn(fieldId(id, "stage"));
+          }}
+        >
+          <NativeSelectOption value="">No stage</NativeSelectOption>
+          {selectOptions((definition.stages ?? []).map((s) => [s.id, s.name || unnamed.stages]))}
+        </Select>
+        <SameTime id={id} editing={editing} />
+        {picker("dependsOn", {
+          label: "Waits for",
+          problem: problems.dependsOn,
+          options: [
+            ...asOptions(others, "Steps"),
+            ...asOptions(definition.milestones, "Milestones"),
+          ],
+          value: r.dependsOn ?? [],
+          onChange: (dependsOn) => update({ dependsOn }),
+        })}
+      </Setting>
+      <Setting
+        id={fieldId(id, "deciders-row")}
+        title="Who decides"
+        summary={decidersSummary(r, names)}
+        opened={!!(problems.satisfiedBy || problems.distinctFrom)}
+      >
+        <Select
+          id={fieldId(id, "satisfiedBy")}
+          problem={problems.satisfiedBy}
+          label="Decisions needed"
+          value={decisions}
+          onChange={(value) => update({ satisfiedBy: satisfactionOf(value) })}
+        >
+          {selectOptions(
+            [...new Set(["1", "2", "3", "4", "5", decisions])].map((n) => [
+              n,
+              n === "all" ? "Everyone asked" : n,
+            ]),
+          )}
+        </Select>
+        {picker("distinctFrom", {
+          label: "Different decider from",
+          problem: problems.distinctFrom,
+          options: asOptions(others),
+          value: r.distinctFrom ?? [],
+          onChange: (distinctFrom) => update({ distinctFrom }),
+        })}
+        <div className="flex flex-col gap-3">
+          <Separation
+            id={id}
+            requirement={r}
+            saved={editing.saved?.requirements.find((p) => p.id === r.id)}
+            update={update}
+          />
+          <Check
+            label="Mandatory"
+            id={fieldId(id, "mandatory")}
+            checked={r.enforcement === "mandatory"}
+            onChange={(on) => update({ enforcement: on ? "mandatory" : undefined })}
+          />
+          <AccessCodeCheck id={id} requirement={r} update={update} />
+        </div>
+      </Setting>
+      <Setting
+        id={fieldId(id, "documents-row")}
+        title="Documents and forms"
+        summary={documentsSummary(r, names)}
+        opened={!!(problems.requires || problems["requires.forms"])}
+      >
+        {picker("requires", {
+          label: "Documents",
+          problem: problems.requires,
+          options: types.map((t) => ({ value: t.slug, label: t.name })),
+          value: [...new Set(documents.map((d) => d.type))],
+          onChange: (chosen) =>
+            update({
+              requires: {
+                ...r.requires,
+                documents: [
+                  ...documents.filter((d) => chosen.includes(d.type)),
+                  ...chosen
+                    .filter((t) => !documents.some((d) => d.type === t))
+                    .map((type) => ({ type })),
+                ],
+              },
+            }),
+        })}
+        <Forms id={id} requirement={r} editing={editing} problems={problems} update={update} />
+      </Setting>
+      <Setting
+        id={fieldId(id, "policy-row")}
+        title="Policy"
+        summary={policySummary(r, names)}
+        opened={!!problems.cites}
+      >
+        {picker("cites", {
+          label: "Cites",
+          problem: problems.cites,
+          options: citeOptions(policies),
+          value: r.cites ?? [],
+          onChange: (cites) => update({ cites }),
+        })}
+      </Setting>
+      <Setting
+        id={fieldId(id, "escalation-row")}
+        title="Opening, escalation and fallback"
+        summary={escalationSummary(r)}
+        opened={!!(problems.opensFrom || problems.escalation || problems.fallback)}
+      >
+        <Opens id={id} requirement={r} editing={editing} problems={problems} update={update} />
+        {dueKindOf(r) ? (
+          <Escalation
+            id={id}
+            requirement={r}
+            editing={editing}
+            problems={problems}
+            update={update}
+          />
+        ) : (
+          <p className="text-muted-foreground md:col-span-2">
+            A step with a deadline can escalate once it is overdue.
+          </p>
+        )}
+        <Fallback id={id} requirement={r} editing={editing} problems={problems} update={update} />
+      </Setting>
+      <Setting
+        id={fieldId(id, "when-needed-row")}
+        title="Added only when needed"
+        summary={whenNeededSummary(r)}
+        opened={!!problems.plannableBy}
+      >
         <Check
           label="Added only when needed"
           id={fieldId(id, "discretionary")}
           checked={r.discretionary === true}
           onChange={(on) => update({ discretionary: on })}
         />
-        <AccessCodeCheck id={id} requirement={r} update={update} />
-      </div>
-      <MayBeAddedBy id={id} requirement={r} roles={roles} problems={problems} update={update} />
-      <CheckStack place={{ section: "requirements", id }} label="Checks" editing={editing} />
-      <TextareaField
-        id={fieldId(id, "description")}
-        label="Description"
-        problem={problems.description}
-        value={r.description ?? ""}
-        onChange={(event) => update({ description: event.target.value })}
-        className="md:col-span-2"
-      />
+        <MayBeAddedBy id={id} requirement={r} roles={roles} problems={problems} update={update} />
+      </Setting>
+      <Setting
+        id={fieldId(id, "checks-row")}
+        title="Checks"
+        summary={checksSummary(r)}
+        // Open while one of its Checks is, as when a finding opens it (reachTarget).
+        opened={checksAt(definition, { section: "requirements", id }).some(
+          (c) => editing.checkOpen[0] === checkCardId({ section: "requirements", id }, c.id),
+        )}
+      >
+        <div className="md:col-span-2">
+          <CheckStack place={{ section: "requirements", id }} label="Checks" editing={editing} />
+        </div>
+      </Setting>
+      <Setting
+        id={fieldId(id, "description-row")}
+        title="Description"
+        summary={descriptionSummary(r)}
+        opened={!!problems.description}
+      >
+        <TextareaField
+          id={fieldId(id, "description")}
+          label="Description"
+          problem={problems.description}
+          value={r.description ?? ""}
+          onChange={(event) => update({ description: event.target.value })}
+          className="md:col-span-2"
+        />
+      </Setting>
       <OutcomesSetting {...settings} />
       <EvidenceSetting {...settings} />
       <SignInSetting {...settings} />
@@ -573,9 +677,6 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
           />
         </>
       )}
-      {due && (
-        <Escalation id={id} requirement={r} editing={editing} problems={problems} update={update} />
-      )}
     </>
   );
 }
@@ -649,11 +750,49 @@ export function AddRequirementButton({
   return (
     <AddButton
       onClick={() => editing.add(stage?.id ?? null)}
-      aria-label={stage ? `Add requirement to ${stage.name || unnamed.stages}` : undefined}
+      aria-label={stage ? `Add step to ${stage.name || unnamed.stages}` : undefined}
     >
-      {stage || !editing.definition.stages?.length
-        ? "Add requirement"
-        : "Add requirement with no stage"}
+      {stage || !editing.definition.stages?.length ? "Add step" : "Add step with no stage"}
     </AddButton>
+  );
+}
+
+/** The names a folded row's summary reads, by id (authoring A15). */
+function useStepNames(
+  editing: Editing,
+  policies: { slug: string; name: string }[],
+  types: { slug: string; name: string }[],
+): StepNames {
+  const forms = useSuspenseQuery(formList(editing.projectId)).data.items;
+  const byId = (rows: { id: string; name: string }[]) =>
+    Object.fromEntries(rows.map((p) => [p.id, p.name || unnamed.requirements]));
+  const bySlug = (rows: { slug: string; name: string }[]) =>
+    Object.fromEntries(rows.map((p) => [p.slug, p.name]));
+  const { definition } = editing;
+  return {
+    parts: { ...byId(definition.requirements), ...byId(definition.milestones) },
+    stages: byId(definition.stages ?? []),
+    policies: bySlug(policies),
+    types: bySlug(types),
+    forms: bySlug(forms),
+  };
+}
+
+/**
+ * "At the same time as Budget review" (authoring A12): on, the step waits for what the step above
+ * waits for, so the two run together; off, it waits for that step. Absent for the column's first.
+ */
+function SameTime({ id, editing }: { id: string; editing: Editing }) {
+  const above = stepAbove(editing.definition, id);
+  if (!above) return null;
+  const name =
+    editing.definition.requirements.find((r) => r.id === above.id)?.name || unnamed.requirements;
+  return (
+    <Check
+      label={`At the same time as ${name}`}
+      id={fieldId(id, "same-time")}
+      checked={above.sameTime}
+      onChange={(on) => editing.change((def) => setSameTime(def, id, on))}
+    />
   );
 }

@@ -2,7 +2,7 @@ import type { ImpactPolicy, Requirement } from "@ofrecord/schemas";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { ActorName } from "@/components/actor-name";
 import { fieldId } from "@/components/card-stack";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
@@ -37,15 +37,28 @@ export function Setting({
   id,
   title,
   summary,
+  opened = false,
   children,
 }: {
   id: string;
   title: string;
   summary: string;
+  /** Open as it is drawn, as when a problem the server named sits in it. */
+  opened?: boolean;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(opened);
+  // Opened when a problem or a finding arrives in it, so the field it names is in view; never
+  // closed but by the reader.
+  useEffect(() => {
+    if (opened) setOpen(true);
+  }, [opened]);
   return (
-    <Collapsible className="flex flex-col gap-3 border-t pt-3 md:col-span-2">
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="flex flex-col gap-3 border-t pt-3 md:col-span-2"
+    >
       <DisclosureTrigger>
         <span id={id} className="text-left text-sm">
           <span className="font-medium text-foreground">{title}</span>
@@ -72,7 +85,7 @@ const policyKind = (p: Policy): PolicyKind =>
 const policyLabels: Record<PolicyKind, string> = {
   role: "Anyone with a role",
   members: "People by name",
-  partyAttribute: "The people invited for a party",
+  partyAttribute: "The people invited for a record",
   app: "An app",
 };
 
@@ -265,7 +278,7 @@ function PartyValue({
       onChange={(slug) => onChange({ partyAttribute: slug })}
     >
       {!policy.partyAttribute && (
-        <NativeSelectOption value="">Choose a party attribute</NativeSelectOption>
+        <NativeSelectOption value="">Choose a record attribute</NativeSelectOption>
       )}
       {selectOptions([
         ...parties.map((a): [string, string] => [a.slug, a.name]),

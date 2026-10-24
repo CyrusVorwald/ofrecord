@@ -23,12 +23,13 @@ import { PolicyField, Setting } from "./requirement-settings";
 // outcome. Below 768 px each row stacks with its labels. Unset, the rows are the outcomes the server
 // says the engine offers, and the first edit makes them the requirement's own.
 
+// What each outcome does in the author's words (authoring A19), not the engine's "satisfies".
 const effectLabels: Record<Outcome["effect"], string> = {
-  satisfies: "Satisfies it",
-  returns: "Sends back for changes",
+  satisfies: "Completes the step",
+  returns: "Sends it back",
   rejects: "Rejects the case",
-  vetoes: "Vetoes it",
-  satisfies_with_condition: "Satisfies it with a condition",
+  vetoes: "Stops the case",
+  satisfies_with_condition: "Completes it, with a condition",
 };
 
 /** A cell's label: for a screen reader beside the header row from 768 px, shown above it on a phone. */
@@ -154,9 +155,11 @@ function OutcomesTable({
     event.preventDefault();
     move(i, event.key === "ArrowUp" ? -1 : 1);
   };
+  // The default is said as text beside an empty choice, never as a placeholder that reads as a
+  // setting (authoring A18).
   const waitsFor = defaultReturns.length
-    ? `What it waits for: ${defaultReturns.join(", ")}`
-    : "What it waits for";
+    ? `Sends back to what it waits for: ${defaultReturns.join(", ")}`
+    : "Sends back to what it waits for";
   return (
     <div className="flex flex-col gap-2 md:col-span-2">
       <div
@@ -218,12 +221,17 @@ function OutcomesTable({
                         id={fieldId(id, `${at}.returns`)}
                         label={`What ${o.name || `outcome ${i + 1}`} sends back`}
                         labelHidden
-                        placeholder={waitsFor}
+                        describedBy={o.returns?.length ? undefined : `${row}-returns-default`}
                         problem={problems[`${at}.returns`]}
                         options={others.map((x) => ({ value: x.id, label: x.name }))}
                         value={o.returns ?? []}
                         onChange={(returns) => change(i, { returns })}
                       />
+                      {!o.returns?.length && (
+                        <p id={`${row}-returns-default`} className="text-xs text-muted-foreground">
+                          {waitsFor}
+                        </p>
+                      )}
                     </>
                   )}
                 </div>

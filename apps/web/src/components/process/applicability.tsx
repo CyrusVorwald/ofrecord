@@ -95,7 +95,7 @@ export function Applicability({
           <Fragment key={i}>
             {i > 0 && <p className="text-muted-foreground">and</p>}
             <fieldset
-              aria-label={`Test ${i + 1}`}
+              aria-label={`Condition ${i + 1}`}
               className="flex flex-col gap-2 max-md:rounded-md max-md:border max-md:p-2 md:flex-row md:items-end"
             >
               <Select
@@ -177,7 +177,7 @@ export function Applicability({
                 variant="ghost"
                 size="sm"
                 touch
-                aria-label={`Remove test ${i + 1}`}
+                aria-label={`Remove condition ${i + 1}`}
                 onClick={() => {
                   set(i, null);
                   const next = i < conditions.length - 1 ? i : i - 1;
@@ -199,7 +199,7 @@ export function Applicability({
           editing.focusOn(at(conditions.length, "attribute"));
         }}
       >
-        Add test
+        Add condition
       </AddButton>
       {conditions.every((c) => c.attribute) && <FieldProblem id={id} problem={problem} />}
     </FieldSet>

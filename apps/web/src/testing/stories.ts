@@ -1570,6 +1570,19 @@ export const editorMeta = (beforeEach = editorApi()) => ({
 export const opened = (canvas: ReturnType<typeof within>, name: string) =>
   within(canvas.getByRole("group", { name }));
 
+/**
+ * An open step's card with every folded row opened (authoring A15), for a story about a field in
+ * one of them: Outcomes and the other settings stay as they are.
+ */
+export async function unfolded(canvas: ReturnType<typeof within>, name: string) {
+  const group = canvas.getByRole("group", { name }) as HTMLElement;
+  for (const row of Array.from(group.querySelectorAll('[id$="-row"]'))) {
+    const trigger = row.closest("button");
+    if (trigger?.getAttribute("aria-expanded") === "false") await userEvent.click(trigger);
+  }
+  return within(group);
+}
+
 /** The purchase request's attributes as its records' stories read them: a name, an amount, a choice. */
 export const recordAttributes = [
   attributeRow(1, "vendor", "text", {}, { is_required: true }),

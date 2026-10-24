@@ -30,7 +30,7 @@ import { FindingsByLevel } from "./report";
 
 /** What a part with no name is called where its name would show. */
 export const unnamed: Record<PartKind, string> = {
-  requirements: "Unnamed requirement",
+  requirements: "Unnamed step",
   stages: "Unnamed stage",
   milestones: "Unnamed milestone",
 };
