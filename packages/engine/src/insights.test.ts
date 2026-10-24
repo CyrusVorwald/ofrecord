@@ -1,6 +1,18 @@
+import { OTHER_GROUP } from "@ofrecord/schemas/insights";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { bucketLabel, burnUp, groupItems, nextBucket, overall, percentile } from "./insights.ts";
+import {
+  bucketLabel,
+  emptyGroupName,
+  foldItems,
+  groupItems,
+  markDrill,
+  nextBucket,
+  overall,
+  percentile,
+  replaySentence,
+  rowNoun,
+} from "./insights.ts";
 
 describe("insights", () => {
   it("reads the nearest rank, ⌈p × n⌉, and nothing of an empty list", () => {
@@ -79,27 +91,6 @@ describe("insights", () => {
     expect(bucketLabel("2026-01-01", "year")).toBe("2026");
   });
 
-  it("draws a burn-up from the first bucket to the last, every bucket between, counted from the start", () => {
-    const points = burnUp(
-      [
-        { opened: "2026-09-28", closed: "2026-10-12" },
-        { opened: "2026-09-28", closed: null },
-        { opened: "2026-10-12", closed: "2026-10-12" },
-        { opened: "2026-10-26", closed: null },
-      ],
-      "week",
-      "2026-10-19",
-    );
-    expect(points).toEqual([
-      { key: "2026-09-28", opened: 2, closed: 0 },
-      { key: "2026-10-05", opened: 2, closed: 0 },
-      { key: "2026-10-12", opened: 3, closed: 2 },
-      { key: "2026-10-19", opened: 3, closed: 2 },
-    ]);
-    expect(burnUp([], "week", "2026-10-19")).toEqual([]);
-    expect(burnUp([{ opened: "2000-01-01", closed: null }], "day", "2026-10-19")).toHaveLength(400);
-  });
-
   it("names every month as the axis writes it", () => {
     const names = [
       "Jan",
@@ -153,23 +144,6 @@ describe("insights", () => {
     ]);
   });
 
-  it("draws no burn-up for rows that never opened or closed, and skips a row's missing end", () => {
-    expect(burnUp([{ opened: null, closed: null }], "week", "2026-10-19")).toEqual([]);
-    expect(
-      burnUp(
-        [
-          { opened: null, closed: "2026-10-12" },
-          { opened: "2026-10-05", closed: null },
-        ],
-        "week",
-        "2026-10-12",
-      ),
-    ).toEqual([
-      { key: "2026-10-05", opened: 1, closed: 0 },
-      { key: "2026-10-12", opened: 1, closed: 1 },
-    ]);
-  });
-
   it("holds each row in each of its groups once, and every timed row at or under the top line or over it", async () => {
     const item = fc.record({
       id: fc.uuid(),
@@ -193,5 +167,103 @@ describe("insights", () => {
         }
       }),
     );
+  });
+
+  it("folds a slice by size to its largest keys, a row with none of them into Other, never the empty key", () => {
+    const items = [
+      { id: "1", groups: ["a", "b"], segment: "x", value: null },
+      { id: "2", groups: ["a"], segment: "y", value: null },
+      { id: "3", groups: ["c"], segment: "z", value: null },
+      { id: "4", groups: ["b", "c"], segment: null, value: null },
+      { id: "5", groups: [""], segment: "z", value: null },
+      { id: "6", groups: ["d"], segment: "z", value: null },
+    ];
+    // a, b and c hold two rows each, d one: a tie at the cap breaks by key, so a and b are kept.
+    const folded = foldItems(items, { groups: true, segments: true, cap: 2 });
+    expect(folded.map((i) => i.groups)).toEqual([
+      ["a", "b"],
+      ["a"],
+      [OTHER_GROUP],
+      ["b"],
+      [""],
+      [OTHER_GROUP],
+    ]);
+    // z holds three rows, then x and y one each, tied, so x is kept and y is Other.
+    expect(folded.map((i) => i.segment)).toEqual(["x", OTHER_GROUP, "z", null, "z", "z"]);
+    const groups = groupItems(folded, []);
+    expect(groups.find((g) => g.key === OTHER_GROUP)?.count).toBe(2);
+    expect(foldItems(items, { groups: false, segments: false, cap: 2 })).toEqual(items);
+  });
+
+  it("names a slice's empty group with a built-in's noun lowercased and an Attribute's name as written", () => {
+    expect(emptyGroupName({ name: "Assignee", attribute: false })).toBe("No assignee");
+    expect(emptyGroupName({ name: "Cost Center", attribute: true })).toBe("No Cost Center");
+  });
+
+  it("says a replay in the rows' own noun, its counts' digits grouped", () => {
+    const none = { added: [], unreadable: [], no_longer_match: [], same_numbers: true };
+    expect(replaySentence(none, 47, rowNoun("cases"))).toBe(
+      "Replayed: same 47 cases, same numbers.",
+    );
+    expect(replaySentence(none, 1200, rowNoun("cases"))).toBe(
+      "Replayed: same 1,200 cases, same numbers.",
+    );
+    expect(replaySentence({ ...none, same_numbers: false }, 2, rowNoun("time_to_decide"))).toBe(
+      "Replayed: the same decisions, but the numbers differ, so how they are counted has changed.",
+    );
+    expect(
+      replaySentence(
+        { added: ["c"], unreadable: ["a", "b"], no_longer_match: ["d"], same_numbers: false },
+        3,
+        rowNoun("cases"),
+      ),
+    ).toBe(
+      "Replayed: 2 cases counted then are not readable now, 1 case no longer matches, and 1 case matches now that did not then.",
+    );
+    expect(replaySentence({ ...none, unreadable: ["a"] }, 0, rowNoun("draft_outcomes"))).toBe(
+      "Replayed: 1 draft counted then is not readable now.",
+    );
+  });
+
+  it("drills into a value, the empty value, Other, a date bucket, and a fixed segment by a filter", () => {
+    const reading = {
+      slice: { key: "decided", kind: "instant" as const },
+      segment: { key: "returned" },
+      bucket: "month" as const,
+      timeZone: "America/New_York",
+      groups: [{ key: "2026-10-01" }],
+      segments: [{ key: "returned" }, { key: "not_returned" }],
+    };
+    expect(markDrill(reading, { group: "2026-10-01", segment: "returned" })).toEqual({
+      and: [
+        { not: { field: "decided", op: "before", value: "2026-10-01T04:00:00.000Z" } },
+        { field: "decided", op: "before", value: "2026-11-01T04:00:00.000Z" },
+        { field: "returned", op: "any_of", value: ["returned"] },
+      ],
+    });
+    const byDate = { ...reading, slice: { key: "attribute:due", kind: "date" as const } };
+    expect(markDrill(byDate, { group: "2026-02-01" })).toEqual({
+      field: "attribute:due",
+      op: "between",
+      value: ["2026-02-01", "2026-02-28"],
+    });
+    const byPerson = {
+      ...reading,
+      slice: { key: "decided_by", kind: "person" as const },
+      bucket: null,
+      groups: [{ key: "p1" }, { key: "" }, { key: OTHER_GROUP }],
+    };
+    expect(markDrill(byPerson, { group: "p1" })).toEqual({
+      field: "decided_by",
+      op: "any_of",
+      value: ["p1"],
+    });
+    expect(markDrill(byPerson, { group: "" })).toEqual({ field: "decided_by", op: "is_empty" });
+    expect(markDrill(byPerson, { group: OTHER_GROUP })).toEqual({
+      and: [
+        { field: "decided_by", op: "none_of", value: ["p1"] },
+        { field: "decided_by", op: "is_not_empty" },
+      ],
+    });
   });
 });
