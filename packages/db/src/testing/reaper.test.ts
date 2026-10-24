@@ -223,6 +223,13 @@ describe.skipIf(!databaseUrl())("the test database reaper", () => {
       ];
       const starting = new Client({ connectionString: inject("adminUrl") });
       await starting.connect();
+      // An open ALTER DATABASE holds each template's lock, so the sweep's first drop waits on it
+      // however fast the cluster drops, until the run below has started.
+      const blocking = new Client({ connectionString: inject("adminUrl") });
+      await blocking.connect();
+      await blocking.query("BEGIN");
+      for (const t of stale)
+        await blocking.query(`ALTER DATABASE ${t} SET ofrecord.test_blocked = 'on'`);
       const held: string[] = [];
       try {
         // As soon as the sweep drops one of them, a run starts on every one it can, as setup does.
@@ -246,10 +253,12 @@ describe.skipIf(!databaseUrl())("the test database reaper", () => {
           );
           if (rows[0]?.ok) held.push(t);
         }
+        await blocking.query("ROLLBACK");
         await sweeping;
         expect(held.length).toBeGreaterThan(0);
         expect(await existing(held)).toEqual([...held].sort());
       } finally {
+        await blocking.end();
         await starting.end();
       }
     },
