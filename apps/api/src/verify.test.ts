@@ -96,6 +96,17 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
     const none = await chosen(new FormData());
     expect(none.status).toBe(400);
     expect(await none.text()).toContain("Choose the package&#39;s package.json.");
+    // Past the limit, 413 before a byte is read, as its length says.
+    const huge = await t.app.request("/verify", {
+      method: "POST",
+      body: "x",
+      headers: {
+        "content-type": "multipart/form-data; boundary=b",
+        "content-length": String(64 * 1024 * 1024),
+      },
+    });
+    expect(huge.status).toBe(413);
+    expect(await huge.text()).toContain("That file is larger than");
   });
 
   it("publishes every key it sealed with, and the key that sealed a package is one of them", async () => {

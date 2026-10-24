@@ -1,12 +1,11 @@
-import { createHash } from "node:crypto";
 import { formatInstant, joinNames } from "@ofrecord/engine";
 import { fileSizeText, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { errorResponse } from "./caller.ts";
-import { fieldProblem, lead, page } from "./pages.ts";
+import { fieldProblem, lead, type PageStatus, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
+import { boundaryOf, hashFirstPart, oneOfFew } from "./verify-upload.ts";
 
 /**
  * The public check of an Audit package (docs/security.md, Verifying a package; docs/audit-package.md,
@@ -22,10 +21,11 @@ const KEYS_PATH = "/verify/keys";
 const TITLE = "Check an audit package";
 
 /**
- * The most a chosen package.json may hold. It is hashed as it arrives and nothing of it is kept; a
- * larger one is checked by its hash, computed by the reader.
+ * The most a chosen package.json may hold (review S4): a package of many cases with long
+ * histories stays well under it. It is hashed as it arrives, a few at a time, and nothing of it
+ * is kept; a larger one is checked by its hash, computed by the reader.
  */
-const VERIFY_FILE_LIMIT = 32 * 1024 * 1024;
+const VERIFY_FILE_LIMIT = 16 * 1024 * 1024;
 
 const FILE_PROBLEM = "verify-file-problem";
 
@@ -58,10 +58,14 @@ const whenText = (instants: string[]) =>
   joinNames(instants.map((at) => formatInstant(new Date(at))));
 
 /** No hash yet: what the page is for, and the form; or a file that could not be read, and why. */
-export const verifyFormPage = (c: Context, fileProblem?: string) =>
+export const verifyFormPage = (
+  c: Context,
+  fileProblem?: string,
+  status: PageStatus = fileProblem ? 400 : 200,
+) =>
   page(
     c,
-    fileProblem ? 400 : 200,
+    status,
     TITLE,
     lead(TITLE, [
       html`<p class="text-pretty">Enter a package's hash, or choose its package.json, to see whether OfRecord generated it.</p>`,
@@ -155,6 +159,9 @@ export const keysPage = (c: Context, keys: readonly PublishedKey[]) =>
     ]),
   );
 
+const chooseOne = "Choose the package's package.json.";
+const tooLarge = `That file is larger than ${fileSizeText(VERIFY_FILE_LIMIT)}. Compute its SHA-256 and enter it above.`;
+
 export function bindVerify(app: Hono<Env>, deps: { service: Service }): void {
   app.get(KEYS_PATH, async (c: Context) => {
     const keys = await deps.service.signingKeys();
@@ -164,27 +171,19 @@ export function bindVerify(app: Hono<Env>, deps: { service: Service }): void {
   // A chosen package.json: hashed, then the check by its hash, which the address then names, so
   // the answer is the page the package's own link opens. Nothing is stored and nothing changes,
   // so a post from another site can do no harm (app.ts lets it through).
-  app.post(
-    VERIFY_PATH,
-    bodyLimit({
-      maxSize: VERIFY_FILE_LIMIT,
-      onError: (c) =>
-        verifyFormPage(
-          c,
-          `That file is larger than ${fileSizeText(VERIFY_FILE_LIMIT)}. Compute its SHA-256 and enter it above.`,
-        ),
-    }),
-    async (c: Context) => {
-      const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
-      const file = (form as Record<string, unknown>).package;
-      if (!(file instanceof File) || file.size === 0)
-        return verifyFormPage(c, "Choose the package's package.json.");
-      const hash = createHash("sha256")
-        .update(new Uint8Array(await file.arrayBuffer()))
-        .digest("hex");
-      return c.redirect(`${VERIFY_PATH}?package_hash=${hash}`, 303);
-    },
-  );
+  app.post(VERIFY_PATH, async (c: Context) => {
+    const boundary = boundaryOf(c.req.header("content-type"));
+    const declared = Number(c.req.header("content-length") ?? 0);
+    if (declared > VERIFY_FILE_LIMIT) return verifyFormPage(c, tooLarge, 413);
+    if (!boundary) return verifyFormPage(c, chooseOne);
+    const hashed = await oneOfFew(() => hashFirstPart(c.req.raw.body, boundary, VERIFY_FILE_LIMIT));
+    if (hashed === "busy")
+      return verifyFormPage(c, "Many packages are being checked now. Try again in a moment.", 503);
+    if (hashed.ok) return c.redirect(`${VERIFY_PATH}?package_hash=${hashed.hash}`, 303);
+    return hashed.reason === "too_large"
+      ? verifyFormPage(c, tooLarge, 413)
+      : verifyFormPage(c, chooseOne);
+  });
   app.get(VERIFY_PATH, async (c: Context) => {
     const hash = (c.req.query("package_hash") ?? "").trim().toLowerCase();
     const wantsJson = /\bapplication\/json\b/i.test(c.req.header("accept") ?? "");
