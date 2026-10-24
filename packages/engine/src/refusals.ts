@@ -332,6 +332,13 @@ export const refusals = {
       ? refusal("policy-archived", message)
       : refusal("form-archived", message);
   },
+  /**
+   * A form version that would leave a step of a current process that takes the form in skipped or
+   * asking no one (wave 7, authoring review S6): the process named, then the finding, which names
+   * the step.
+   */
+  formSkipsStep: (process: string, finding: string) =>
+    refusal("form-in-use", `${process} takes this form in, so this version is refused. ${finding}`),
   /** A form a current process still takes in or asks for, each named, refused archiving (AU-4). */
   formInUse: (form: string, processes: string[]) =>
     refusal(

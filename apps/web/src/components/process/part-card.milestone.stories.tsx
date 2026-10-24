@@ -84,7 +84,7 @@ export const AddMilestone: Story = {
 };
 
 const unreachable = {
-  code: "unreachable-milestone",
+  code: "never-applies",
   level: "blocking",
   message: "Sentinel no case can reach the approved milestone.",
   milestoneIds: ["approved"],
@@ -104,6 +104,7 @@ export const FindingOpens: Story = {
             outcomes: sentinelOutcomes(waiting),
             changes: [],
             checks_unavailable: null,
+            starts_with: null,
             role_holders: {},
           }),
       ],

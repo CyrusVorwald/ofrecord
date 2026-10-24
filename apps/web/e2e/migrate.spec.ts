@@ -30,7 +30,12 @@ test("criterion 5: an administrator saves version 2 with a new review and moves 
     await page.getByRole("button", { name: "Save as version 2" }).click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
 
-    // Version 1's open case, followed from its count, moved with its own preview.
+    // Version 1's open case, followed from its count on the Versions tab, moved with its own preview.
+    await page
+      .getByRole("navigation", { name: "Process" })
+      .getByRole("link", { name: "Versions" })
+      .click();
+    await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/versions`);
     const versions = page.getByRole("list", { name: "Versions" }).getByRole("listitem");
     await versions.nth(1).getByRole("link", { name: "1", exact: true }).click();
     await expect(page).toHaveURL(

@@ -7,6 +7,7 @@ import {
   refusals,
   restoredSentence,
   separationTurnedOff,
+  startsWith,
   unavailableSentence,
   verify,
   watchStopped,
@@ -117,6 +118,7 @@ async function check(
     settingChanges: checks.changes,
     figures: checks.figures,
     report: verify(definition, references),
+    startsWith: startsWith(definition, references),
     unavailable: unavailableSentence(references.checks),
     sentences: definitionSentences(definition, references),
     changes:
@@ -392,7 +394,14 @@ const checkProcess = implement(contracts.checkProcess, {
       if (input.process_id && version.process_id !== input.process_id)
         throw notFound("That process version was not found.");
     }
-    const { report, sentences, changes, unavailable, holders } = await check(
+    const {
+      report,
+      sentences,
+      changes,
+      unavailable,
+      holders,
+      startsWith: start,
+    } = await check(
       ctx,
       {
         projectId: input.project_id,
@@ -409,6 +418,7 @@ const checkProcess = implement(contracts.checkProcess, {
       checks_unavailable: unavailable,
       outcomes: offeredOutcomes(definition),
       role_holders: holders,
+      starts_with: start ? [...start.slugs] : null,
     };
   },
 });

@@ -114,7 +114,7 @@ export {
   stop,
 } from "./text.ts";
 export { tryOut } from "./try-out.ts";
-export { memberKey, verify } from "./verify.ts";
+export { memberKey, startsWith, verify } from "./verify.ts";
 export { PROVEN_AT, raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };
 

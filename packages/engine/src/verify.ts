@@ -180,14 +180,35 @@ function requirementFindings(
       : []),
     ...(stages.length > 1 ? [findings.stageMembership(r.name, r.id)] : []),
     ...applicabilityFindings(r, references),
-    ...(satisfiable(r, references)
-      ? []
-      : [
-          findings.neverApplies(
-            r,
-            describeApplicability(r.appliesWhen as Applicability, namesOf(n, references)),
-          ),
-        ]),
+    ...contradictionFindings(r, n, references),
+  ];
+}
+
+/**
+ * Whether a condition names only Attributes and tables that exist, with literals of their types:
+ * otherwise its own finding says so, and whether it can apply is not said again (review N2).
+ */
+const conditionSound = (r: NormalizedRequirement, references: References) =>
+  r.reads.every((slug) => attributeOf(references, slug)) &&
+  applicabilityFindings(r, references).length === 0;
+
+/**
+ * `never-applies` for a condition no facts meet, pointing at each Milestone that requires the step
+ * too (wave 7, authoring B2; it replaces `unreachable-milestone`, so the cause is said once).
+ */
+function contradictionFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+): Finding[] {
+  if (!r.appliesWhen || !conditionSound(r, references) || satisfiable(r, references)) return [];
+  const milestones = [...n.milestones.values()].filter((m) => m.requires.includes(r.id));
+  return [
+    findings.neverApplies(
+      r,
+      describeApplicability(r.appliesWhen, namesOf(n, references)),
+      milestones.map((m) => m.id),
+    ),
   ];
 }
 
@@ -198,59 +219,90 @@ const namesOf = (n: Normalized, references: References) => ({
 });
 
 /**
- * What a case starts with, by Attribute slug (wave 7, authoring B2): what the intake Form's fields
- * save to and the Attributes with a default; the Process's own count too, since they are made to be
- * set on a case by hand, so a condition on one is the author's choice. Undefined when the intake
- * Form's fields are not known.
+ * What a case started from the intake holds, or is given without a person, by Attribute slug (wave
+ * 7, authoring B2): what the intake Form's current fields save to, the Attributes with a default,
+ * and those the single audit watch fills where it starts this Process (review S4). A Process's own
+ * Attributes are not among them: they are set on a case by hand. Undefined when the intake Form's
+ * fields are not known.
  */
-function filledAtStart(d: ProcessDefinition, references: References) {
+export function startsWith(d: ProcessDefinition, references: References) {
   const intake = references.formFields?.find((f) => f.slug === d.intake);
   if (!intake) return undefined;
   const slugs = new Set([
     ...intake.fields.flatMap((f) => (f.attribute ? [f.attribute] : [])),
-    ...references.attributes.filter((a) => a.hasDefault || a.own).map((a) => a.slug),
+    ...references.attributes.filter((a) => a.hasDefault || a.watched).map((a) => a.slug),
   ]);
-  return { intake: intake.name, has: (slug: string) => slugs.has(slug) };
+  return { intake: intake.name, slugs };
+}
+
+/**
+ * Of `candidates`, those that alone would let the condition apply with the rest of `unset` still
+ * not set (review S3); all of them when no one alone does.
+ */
+function decisive(
+  r: NormalizedRequirement,
+  references: References,
+  unset: string[],
+  candidates: string[],
+) {
+  const alone = candidates.filter((slug) =>
+    satisfiable(r, references, new Set(unset.filter((s) => s !== slug))),
+  );
+  return alone.length ? alone : candidates;
+}
+
+/**
+ * Whether a step that is on every case can apply, read from what the case starts with (wave 7,
+ * authoring B2): `never-applies` when it cannot while the Record's facts nothing fills are not set;
+ * the warning `set-on-case` when it can only once a fact of the Process's own is set on the case
+ * (review S5). A step added only when needed is added once its facts may be set, so it is left out
+ * (review B2), as is a condition that never holds or names what does not exist.
+ */
+function skipFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+  filled: ReadonlySet<string>,
+  intake: string,
+): Finding[] {
+  const unset = r.reads.filter((slug) => attributeOf(references, slug) && !filled.has(slug));
+  if (!unset.length || !conditionSound(r, references) || !satisfiable(r, references)) return [];
+  if (satisfiable(r, references, new Set(unset))) return [];
+  const name = (slug: string) => attributeName(slug, references);
+  const record = unset.filter((slug) => !attributeOf(references, slug)?.own);
+  if (!satisfiable(r, references, new Set(record)))
+    return [
+      findings.neverAppliesUnfilled({
+        requirement: r,
+        sentence: describeApplicability(r.appliesWhen as Applicability, namesOf(n, references)),
+        attributes: decisive(r, references, record, record).map(name),
+        intake,
+      }),
+    ];
+  const own = unset.filter((slug) => !record.includes(slug));
+  return [findings.setOnCase(r, decisive(r, references, unset, own).map(name))];
 }
 
 /**
  * The steps a case started from the intake skips or stalls on (wave 7, authoring B2): a condition
- * that can apply only once a fact nothing fills at the start is set, and a party's people asked
- * when nothing fills the party. A condition no facts meet at all is `never-applies` already.
+ * that holds only once a fact nothing fills is set, and a party's people asked when nothing fills
+ * the party, which is said once where the step's condition already needs the party.
  */
 function startFindings(n: Normalized, references: References): Finding[] {
-  const filled = filledAtStart(n.definition, references);
-  if (!filled) return [];
-  const missing = (slug: string) => !!attributeOf(references, slug) && !filled.has(slug);
-  const name = (slug: string) => attributeName(slug, references);
+  const start = startsWith(n.definition, references);
+  if (!start) return [];
   return [...n.requirements.values()].flatMap((r) => {
-    const unset = r.reads.filter(missing);
-    const skipped =
-      unset.length > 0 && satisfiable(r, references) && !satisfiable(r, references, new Set(unset));
+    if (r.discretionary) return [];
+    const skipped = skipFindings(r, n, references, start.slugs, start.intake);
     const party = "partyAttribute" in r.assignment ? r.assignment.partyAttribute : undefined;
+    const a = party ? attributeOf(references, party) : undefined;
+    if (!a || start.slugs.has(a.slug) || skipped.some((f) => f.level === "blocking"))
+      return skipped;
     return [
-      ...(skipped
-        ? [
-            findings.neverAppliesUnfilled({
-              requirement: r,
-              sentence: describeApplicability(
-                r.appliesWhen as Applicability,
-                namesOf(n, references),
-              ),
-              attributes: unset.map(name),
-              intake: filled.intake,
-            }),
-          ]
-        : []),
-      ...(party && missing(party)
-        ? [
-            findings.unsatisfiableParty({
-              requirement: r,
-              attribute: name(party),
-              intake: filled.intake,
-            }),
-          ]
-        : []),
+      ...skipped,
+      a.own
+        ? findings.partySetOnCase(r, a.name)
+        : findings.unsatisfiableParty({ requirement: r, attribute: a.name, intake: start.intake }),
     ];
   });
 }
@@ -565,17 +617,14 @@ function sodOrderFindings(
     .map((other) => findings.sodUnordered({ requirement: r, other }));
 }
 
-/** Each Requirement a Milestone requires that is discretionary or never applies. */
-const milestoneFindings = (n: Normalized, references: References): Finding[] =>
+/** Each Requirement a Milestone requires that is discretionary; one that never applies is `never-applies`. */
+const milestoneFindings = (n: Normalized): Finding[] =>
   [...n.milestones.values()].flatMap((m) =>
     m.requires.flatMap((id) => {
       const r = n.requirements.get(id);
-      if (!r) return [];
-      const i = { milestone: m, requirement: r };
-      return [
-        ...(r.discretionary ? [findings.milestoneRequiresDiscretionary(i)] : []),
-        ...(satisfiable(r, references) ? [] : [findings.unreachableMilestone(i)]),
-      ];
+      return r?.discretionary
+        ? [findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r })]
+        : [];
     }),
   );
 
@@ -622,7 +671,7 @@ function structureFindings(n: Normalized, references: References): Finding[] {
       ? [findings.sodUnverified()]
       : []),
     ...reminderFindings(n, requirements),
-    ...milestoneFindings(n, references),
+    ...milestoneFindings(n),
     ...endingFindings(n, edges),
     ...requirements.flatMap((r) =>
       r.appliesWhen

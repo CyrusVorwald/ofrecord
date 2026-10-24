@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { refusals } from "@ofrecord/engine";
+import { refusals, verify } from "@ofrecord/engine";
 import type {
   FormField,
   FormResponseRow,
@@ -7,6 +7,7 @@ import type {
   FormSchema,
   FormVersionRow,
   Issue,
+  ProcessDefinition,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/forms";
 import { sql } from "drizzle-orm";
@@ -20,6 +21,7 @@ import {
 import { invalid, invalidFields, isServiceError, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { idPage } from "../pagination.ts";
+import { resolveReferences } from "../processes/references.ts";
 import { mayDefine } from "../projects.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -283,12 +285,65 @@ async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, sc
   if (issues.length) throw invalidFields(issues);
 }
 
+/**
+ * Refuses a version that would leave a step of a process taking the form in skipped on every case
+ * or asking no one (wave 7, authoring review S6): each open process whose current version names the
+ * form's slug as its intake, where the form is the one that slug finds, verified with the form's
+ * current fields and then with these; a `never-applies` or `unsatisfiable` finding only these give
+ * is refused, naming the process and, through the finding, the step.
+ */
+async function refuseSkippedSteps(tx: Tx, form: z.input<typeof FormRow>, schema: FormSchema) {
+  const taking = await rows<{
+    name: string;
+    project_id: string;
+    object_id: string;
+    process_id: string;
+    definition: ProcessDefinition;
+  }>(
+    tx,
+    sql`SELECT p.name, p.project_id, p.object_id, p.id AS process_id, v.definition
+          FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+         WHERE p.archived_at IS NULL AND v.definition->>'intake' = ${form.slug}
+           AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id)`}
+         ORDER BY p.name, p.id`,
+  );
+  const skips = (report: { findings: { code: string; level: string; message: string }[] }) =>
+    report.findings.filter(
+      (f) => f.level === "blocking" && (f.code === "never-applies" || f.code === "unsatisfiable"),
+    );
+  for (const p of taking) {
+    const references = await resolveReferences(tx, {
+      projectId: p.project_id,
+      objectId: p.object_id,
+      processId: p.process_id,
+    });
+    const before = new Set(skips(verify(p.definition, references)).map((f) => f.message));
+    const fields = schema.fields.map(({ slug, label, type, attribute }) => ({
+      slug,
+      label,
+      type,
+      ...(attribute ? { attribute } : {}),
+    }));
+    const after = skips(
+      verify(p.definition, {
+        ...references,
+        formFields: [
+          ...(references.formFields ?? []).filter((f) => f.slug !== form.slug),
+          { slug: form.slug, name: form.name, fields },
+        ],
+      }),
+    ).find((f) => !before.has(f.message));
+    if (after) throw refused(refusals.formSkipsStep(p.name, after.message));
+  }
+}
+
 const saveFormVersion = implement(contracts.saveFormVersion, {
   scope: "handler",
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
     await mayDefine(ctx, form.project_id);
     await refuseMissingAttributes(ctx.tx, form, input.schema);
+    await refuseSkippedSteps(ctx.tx, form, input.schema);
     const saved = await insertVersion(
       ctx,
       form,

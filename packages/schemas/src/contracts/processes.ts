@@ -188,6 +188,13 @@ export const checkProcess = contract({
      * now, by actor id (wave 7, AU-8): who "Who is asked" would reach today.
      */
     role_holders: since(z.record(z.string(), z.array(z.string())), "2026-10-21"),
+    /**
+     * The attributes, by slug, a case started from the intake form holds, or the single audit watch
+     * fills without a person: what the intake's current fields save to and what has a default; null
+     * while the intake form has no current version (wave 7, authoring B2). Try it asks for these as
+     * a case you start, and for the rest as set during the case.
+     */
+    starts_with: since(z.array(z.string()).nullable(), "2026-10-21"),
   }),
   permissions: ["project.definitions.manage"],
   description:

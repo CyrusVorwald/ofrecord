@@ -69,10 +69,10 @@ const onParty =
 /** Why a case starts without some facts: its intake form asks for none of them and none has a default. */
 const unfilled = (intake: string, attributes: string[]): string =>
   attributes.length === 1
-    ? `${intake} does not ask for it, and it has no default.`
+    ? `${intake} does not save an answer to it, and it has no default.`
     : attributes.length === 2
-      ? `${intake} asks for neither, and neither has a default.`
-      : `${intake} asks for none of them, and none has a default.`;
+      ? `${intake} saves an answer to neither, and neither has a default.`
+      : `${intake} saves an answer to none of them, and none has a default.`;
 
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
@@ -106,11 +106,32 @@ export const findings = {
       `${i.requirement.name} asks the people invited for ${i.attribute}, but no case starts with ${i.attribute}: ${unfilled(i.intake, [i.attribute])} So no one is asked unless someone sets ${i.attribute} by hand.`,
       i.requirement.id,
     ),
-  /** A condition no facts can meet (wave 7, authoring B2): the step is skipped on every case. */
-  neverApplies: (requirement: Named, sentence: string) =>
+  /**
+   * A condition no facts can meet (wave 7, authoring B2): the step is skipped on every case, and
+   * each milestone that requires it, named by `milestoneIds`, waits on a step that never applies.
+   */
+  neverApplies: (requirement: Named, sentence: string, milestoneIds?: string[]) =>
     blocking(
       "never-applies",
       `${requirement.name} applies when ${sentence}, which no case can meet, so it never applies.`,
+      requirement.id,
+      milestoneIds?.length ? milestoneIds : undefined,
+    ),
+  /**
+   * A condition that holds only once someone sets a fact of the process's own on the case (wave 7,
+   * authoring review S5): saveable, since such a fact exists to be set by hand, but said.
+   */
+  setOnCase: (requirement: Named, attributes: string[]) =>
+    warning(
+      "set-on-case",
+      `${requirement.name} applies only once someone sets ${joinNames(attributes)} on the case.`,
+      requirement.id,
+    ),
+  /** A party's people asked where the party is a fact of the process's own, set on the case by hand. */
+  partySetOnCase: (requirement: Named, attribute: string) =>
+    warning(
+      "set-on-case",
+      `${requirement.name} asks the people invited for ${attribute}, so it asks no one until someone sets ${attribute} on the case.`,
       requirement.id,
     ),
   /**
@@ -276,13 +297,6 @@ export const findings = {
     ok(
       "sod-unverified",
       "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.",
-    ),
-  unreachableMilestone: (i: { milestone: Named; requirement: Named }) =>
-    warning(
-      "unreachable-milestone",
-      `${capitalize(theMilestone(i.milestone.name))} requires ${i.requirement.name}, which never applies.`,
-      i.requirement.id,
-      i.milestone.id,
     ),
   milestoneRequiresDiscretionary: (i: { milestone: Named; requirement: Named }) =>
     warning(

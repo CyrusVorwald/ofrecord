@@ -165,6 +165,26 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     ]);
   });
 
+  it("counts what the watch fills as filled on the process it watches (authoring review S4)", async () => {
+    const { process, current_version: current } = await h.run<{
+      process: { object_id: string };
+      current_version: { definition: ProcessDefinition };
+    }>("get-process", "admin", { project_id: projectId, process_id: processId });
+    const definition = {
+      ...current.definition,
+      requirements: current.definition.requirements.map((r, i) =>
+        i === 1 ? { ...r, appliesWhen: { all: [{ attribute: "fac_findings", is: ["yes"] }] } } : r,
+      ),
+    };
+    const checked = await h.run<{ findings: { code: string }[]; starts_with: string[] | null }>(
+      "check-process",
+      "admin",
+      { project_id: projectId, object_id: process.object_id, process_id: processId, definition },
+    );
+    expect(checked.starts_with).toEqual(expect.arrayContaining(["fac_findings", "audit_accepted"]));
+    expect(checked.findings.filter((f) => f.code === "never-applies")).toEqual([]);
+  });
+
   it("a FAC acceptance sets Audit accepted as the System on channel fac, and the deadline move is recorded", async () => {
     const id = await party("Ferncliff Housing Alliance", "DEMO0000FH01");
     answers.DEMO0000FH01 = [filing("2025-12-31")];

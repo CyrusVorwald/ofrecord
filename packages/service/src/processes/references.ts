@@ -1,6 +1,7 @@
 import type { References } from "@ofrecord/engine";
 import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { watchedFacts } from "../records/watched-facts.ts";
 import { rows, type Tx } from "../session/index.ts";
 
 /**
@@ -27,6 +28,8 @@ export async function resolveReferences(
   const attributes = await rows<References["attributes"][number]>(
     tx,
     sql`SELECT slug, name, type, is_multi_value AS "multiValue", default_value IS NOT NULL AS "hasDefault", process_id IS NOT NULL AS own,
+               slug = ANY(string_to_array(${watchedFacts.join(",")}, ',')) AND EXISTS (
+                 SELECT 1 FROM project_audit_watches w WHERE w.process_id = ${scope.processId ?? null}::uuid) AS watched,
                type = 'record_reference' AND config->>'object_id' IN (
                  SELECT id::text FROM objects WHERE slug = 'party' AND is_builtin AND project_id IS NULL) AS party
           FROM attributes
@@ -62,16 +65,23 @@ export async function resolveReferences(
     attributes,
     members: members.map((m) => m.email),
     documentTypes,
-    formFields: formFields.map(({ slug, name, schema }) => ({
-      slug,
-      name,
-      fields: (schema?.fields ?? []).map(({ slug, label, type, attribute }) => ({
-        slug,
-        label,
-        type,
-        ...(attribute ? { attribute } : {}),
-      })),
-    })),
+    // A form with no current version is left out, so what it fills is not said (review N3).
+    formFields: formFields.flatMap(({ slug, name, schema }) =>
+      schema
+        ? [
+            {
+              slug,
+              name,
+              fields: schema.fields.map(({ slug, label, type, attribute }) => ({
+                slug,
+                label,
+                type,
+                ...(attribute ? { attribute } : {}),
+              })),
+            },
+          ]
+        : [],
+    ),
   };
 }
 
