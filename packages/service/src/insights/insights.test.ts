@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
+import { bindQuote } from "../testing/checks.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 
 type Insight = z.output<typeof getInsight.output>;
@@ -71,12 +72,14 @@ describe.skipIf(!hasDatabase())("insights", () => {
       asks: [{ about: { document: "quote" }, origin: "named" }],
     });
     wait(1);
+    // The Return's document ask is answered by a new quote, new bytes, before the second submission.
+    const newQuote = await bindQuote(h, returned, "Quote, updated after the Return");
     await submit(returned);
     wait(1);
     const [quote] = await h.sql("reviewer", (tx) =>
       rows<{ id: string }>(
         tx,
-        sql`SELECT id FROM evidence WHERE case_id = ${returned} AND kind = 'document' ORDER BY id LIMIT 1`,
+        sql`SELECT id FROM evidence WHERE case_id = ${returned} AND document_version_id = ${newQuote}`,
       ),
     );
     await h.run(
