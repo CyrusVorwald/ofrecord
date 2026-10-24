@@ -143,6 +143,44 @@ export const WhoDecides: Story = {
   },
 };
 
+const DANA = "0190a000-0000-7000-8000-0000000000d1";
+const withTask = storyCase({
+  access_codes: [
+    {
+      actor_id: DANA,
+      name: "Dana Reyes",
+      state: "unset",
+      set_by_name: null,
+      set_at: null,
+      waiting: true,
+      may_set: true,
+    },
+  ],
+});
+
+/**
+ * A task to set a participant's access code (wave 7): no decision to make, the code's field open,
+ * filled, and focused, so Set code is the one press.
+ */
+export const AccessCodeTask: Story = {
+  args: {
+    detail: withTask,
+    requirement: requirementOf(withTask, "budget", {
+      name: "Set Dana Reyes's access code",
+      kind: "acknowledgement",
+      outcomes: [],
+      completedBy: { setAccessCode: DANA },
+      explanation: "Sentinel waiting on you.",
+    }),
+  },
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("textbox", { name: "Access code" });
+    await expect(field).toHaveFocus();
+    await expect(canvas.queryByRole("button", { name: "Acknowledge" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Set code" })).toBeEnabled();
+  },
+};
+
 /** After a decision the new explanation is announced and focus moves to the requirement's name. */
 export const AfterADecision: Story = {
   name: "After a decision",

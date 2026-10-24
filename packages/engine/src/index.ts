@@ -38,6 +38,8 @@ export {
 export { definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
 export { checkOutcome, commandAuthority, isPerson, permissions } from "./evaluate/actions.ts";
+/** A list row's words for an ask held for its access code, as the case page says them (wave 7). */
+export { codeHoldWords } from "./evaluate/code-holds.ts";
 /** What a list of delegations says of each, and where it stands now (2). */
 export { delegationSentence, delegationStanding } from "./evaluate/delegations.ts";
 /**

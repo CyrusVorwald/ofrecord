@@ -33,12 +33,12 @@ export const refusals = {
   notEnded: () => refusal("not-ended", "This case has not ended, so it cannot be reopened."),
   permission: (actor: string, verb: string) =>
     refusal("not-permitted", `${capitalize(actor)} does not have permission to ${verb}.`),
-  /** A task an operation completes, as setting an access code completes its own (wave 7). */
+  /**
+   * A task only an operation completes, as setting an access code completes its own (wave 7):
+   * no one decides, waives, or removes it but the System.
+   */
   completedByOperation: (requirement: string) =>
-    refusal(
-      "completed-by-operation",
-      `${requirement} is done by setting the access code, not by a decision.`,
-    ),
+    refusal("completed-by-operation", `${requirement} is done by setting the access code.`),
   /** `act` as `permission` takes its verb: "decide Legal review", "override the veto on Legal review". */
   notHuman: (actor: string, act: string) =>
     refusal("not-a-person", `${capitalize(actor)} is not a person, so it cannot ${act}.`),

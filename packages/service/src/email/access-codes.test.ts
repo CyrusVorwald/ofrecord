@@ -86,6 +86,19 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     expect(detail.evaluation.headline).toBe(
       "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 2 reports.",
     );
+    // A case-list row says the same, naming her alone where the row's title is her Party (S4).
+    const listed = await h.run<{
+      items: {
+        id: string;
+        summary: { open_requirements: Record<string, unknown>[] };
+      }[];
+    }>("list-cases", "admin", { project_id: f.projectId, limit: 200 });
+    const row = listed.items.find((c) => c.id === caseId);
+    expect(row?.summary.open_requirements.find((r) => r.id === REPORTS)).toMatchObject({
+      waiting_on: "waiting on you to set the access code Dana Reyes needs",
+      waiting_on_you: true,
+      waiting_on_actor_ids: [h.people.admin.id],
+    });
   });
 
   it("makes setting the code a task no decision completes, its email through sign-in to the code", async () => {
@@ -116,8 +129,7 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     await expect(h.decide("admin", caseId, task, "Acknowledge")).rejects.toSatisfy(
       (e) =>
         isServiceError(e, "refused") &&
-        e.message ===
-          "Set Dana Reyes's access code is done by setting the access code, not by a decision.",
+        e.message === "Set Dana Reyes's access code is done by setting the access code.",
     );
   });
 
@@ -150,7 +162,10 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     const { message } = await f.linkTo(address);
     expect(message.text).toContain("gives you another way. It is not in this email.");
     expect(message.text).not.toMatch(/KB742QX/i);
-    expect((await raised(caseId, "access-code-needed-"))[0]?.status).not.toBe("open");
+    // Setting the code completes the task, as the System records it done, not withdrawn.
+    expect(await raised(caseId, "access-code-needed-")).toEqual([
+      { name: "Set Dana Reyes's access code", status: "satisfied" },
+    ]);
   });
 
   it("refuses the page and every post without the code's proof, and records the code on the decision", async () => {
@@ -230,7 +245,9 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     ]);
     // A new code completes the task, and voids every earlier proof, through the link check too.
     await setOn(c, "admin", "NEWCODE8");
-    expect((await raised(c, "access-code-locked-"))[0]?.status).not.toBe("open");
+    expect(await raised(c, "access-code-locked-")).toEqual([
+      { name: "Set a new access code for Dana Reyes", status: "satisfied" },
+    ]);
     const old = await proofOf(l, "newcode8");
     await setOn(c, "admin", "THIRD999");
     await expect(
@@ -243,6 +260,24 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
       (e) =>
         isServiceError(e, "not_permitted") && e.details.link_rejection === "access_code_required",
     );
+  });
+
+  it("withdraws the task once no ask is held for the code, and still sets the code after (S2)", async () => {
+    const c = (await f.start(f.ferncliff)).id;
+    await h.drain();
+    expect(await raised(c, "access-code-needed-")).toEqual([
+      { name: "Set Dana Reyes's access code", status: "open" },
+    ]);
+    await h.run("waive-requirement", "admin", {
+      project_id: f.projectId,
+      case_id: c,
+      requirement_id: REPORTS,
+      reason: "The reports came by post.",
+    });
+    expect(await raised(c, "access-code-needed-")).toEqual([
+      { name: "Set Dana Reyes's access code", status: "withdrawn" },
+    ]);
+    await expect(setOn(c, "admin", "LATE4CODE")).resolves.toMatchObject({ state: "set" });
   });
 
   it("tells whoever manages the case of a lock when the setter can no longer complete it", async () => {

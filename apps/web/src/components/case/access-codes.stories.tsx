@@ -78,12 +78,24 @@ export const OpenOnArrival: Story = {
   },
 };
 
-/** Opening on arrival leaves a code already set closed, and a reader who may not set it unasked. */
+/** Opening on arrival leaves a code already set closed. */
 export const OpenOnArrivalSet: Story = {
   args: { detail: detailWith(code("set")), openFirst: true },
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("textbox")).toBeNull();
     await expect(canvas.getByRole("button", { name: "Set a new code" })).toBeVisible();
+  },
+};
+
+/** Opening on arrival opens nothing for a reader who may not set the code, and offers no Set code. */
+export const OpenOnArrivalMayNotSet: Story = {
+  args: { detail: detailWith(code("unset", false, true)), openFirst: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Set code" })).toBeNull();
+    await expect(
+      canvas.getByText("Dana Reyes needs an access code. Their email waits for it."),
+    ).toBeVisible();
   },
 };
 

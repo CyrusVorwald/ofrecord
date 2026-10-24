@@ -164,23 +164,28 @@ interface CaseTables {
 }
 
 /**
- * Of the External Participants an open Assignment on each Case asks, those with no current code
- * a wrong try has not locked, whose ask waits for one where its Requirement asks for a code (wave
- * 7; the engine reads only those). Now only: as of an instant, none.
+ * Of the External Participants an open Assignment on each Case asks, those with no current code a
+ * wrong try has not locked, whose ask waits for one where its Requirement asks for a code (wave
+ * 7; the engine reads only those); as of an instant, by the Assignments open and the codes in force
+ * then, so a past read says what the page said.
  */
-async function readWithoutCode(
+export async function readWithoutCode(
   tx: Tx,
   ids: readonly string[],
   asOf: Date | null | undefined,
 ): Promise<Map<string, string[]>> {
-  if (asOf) return new Map();
+  const at = sql`${asOf ?? null}::timestamptz`;
   const found = await rows<{ of_case: string; actor_id: string }>(
     tx,
     sql`SELECT DISTINCT a.case_id AS of_case, a.assignee_actor_id AS actor_id
           FROM assignments a JOIN actors ac ON ac.id = a.assignee_actor_id
-         WHERE a.case_id = ANY(${uuidArray([...ids])}) AND a.status = 'open' AND ac.kind = 'external_participant'
+         WHERE a.case_id = ANY(${uuidArray([...ids])}) AND ac.kind = 'external_participant'
+           AND (CASE WHEN ${at} IS NULL THEN a.status = 'open'
+                     ELSE a.created_at <= ${at} AND (a.closed_at IS NULL OR a.closed_at > ${at}) END)
            AND NOT EXISTS (SELECT 1 FROM access_codes k WHERE k.case_id = a.case_id AND k.actor_id = a.assignee_actor_id
-                            AND k.replaced_at IS NULL AND k.locked_at IS NULL)
+                            AND (${at} IS NULL OR k.created_at <= ${at})
+                            AND (k.replaced_at IS NULL OR k.replaced_at > coalesce(${at}, 'infinity'))
+                            AND (k.locked_at IS NULL OR k.locked_at > coalesce(${at}, 'infinity')))
          ORDER BY a.case_id, a.assignee_actor_id`,
   );
   const out = new Map<string, string[]>();
@@ -548,11 +553,13 @@ async function readEvidence(
                CASE WHEN dv.source_changed_at <= ${until} THEN true END AS "sourceChanged",
                CASE WHEN d.archived_at <= ${until} THEN true END AS "documentArchived",
                fv.form_id AS "formId", f.slug AS "formSlug", e.form_response_id AS "formResponseId",
-               h.actor_id AS "addedBy", d.name AS "documentName", e.case_id AS of_case
+               h.actor_id AS "addedBy", d.name AS "documentName", e.case_id AS of_case,
+               fl.sha256 AS "fileSha256"
           FROM evidence e
           JOIN case_history h ON h.id = e.history_id
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
           LEFT JOIN document_versions dv ON dv.id = e.document_version_id
+          LEFT JOIN files fl ON fl.id = dv.file_id
           LEFT JOIN documents d ON d.id = dv.document_id
           LEFT JOIN form_responses fr ON fr.id = e.form_response_id
           LEFT JOIN form_versions fv ON fv.id = fr.form_version_id

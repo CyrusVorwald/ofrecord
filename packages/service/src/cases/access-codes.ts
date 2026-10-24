@@ -97,7 +97,12 @@ const codeAskingSpecs = (loaded: Pick<CodeCase, "definition" | "state">) =>
  */
 async function codePeople(tx: Tx, loaded: CodeCase): Promise<Map<string, string>> {
   const specs = codeAskingSpecs(loaded);
-  if (!specs.length) return new Map();
+  // Whoever a task to set a code was raised for stays listed, so their code can still be set after
+  // a migration that no longer asks for one (wave 7).
+  const raisedFor = loaded.state.changes.flatMap((c) =>
+    c.kind === "added" && c.spec?.completedBy ? [c.spec.completedBy.setAccessCode] : [],
+  );
+  if (!specs.length && !raisedFor.length) return new Map();
   const parties = [
     ...new Set(
       specs.flatMap((s) => {
@@ -116,7 +121,9 @@ async function codePeople(tx: Tx, loaded: CodeCase): Promise<Map<string, string>
           JOIN actors ac ON ac.id = a.assignee_actor_id
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
          WHERE a.case_id = ${loaded.row.id} AND ac.kind = 'external_participant'
-           AND cr.requirement_id = ANY(${textArray([...ids])})`,
+           AND cr.requirement_id = ANY(${textArray([...ids])})
+        UNION
+        SELECT a.id, a.display_name FROM actors a WHERE a.id = ANY(${uuidArray(raisedFor)})`,
   );
   return new Map(found.map((f) => [f.actor_id, f.name]));
 }

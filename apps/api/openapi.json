@@ -71343,6 +71343,20 @@
                               },
                               "type": "array"
                             },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
+                            },
                             "deadlineBusinessDays": {
                               "maximum": 3660,
                               "minimum": 1,
@@ -74980,6 +74994,20 @@
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            "completedBy": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "setAccessCode": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "setAccessCode"
+                              ],
+                              "type": "object",
+                              "x-ofrecord-since": "2026-10-21"
                             },
                             "deadlineBusinessDays": {
                               "maximum": 3660,

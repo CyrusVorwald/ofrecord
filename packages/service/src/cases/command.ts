@@ -179,9 +179,12 @@ async function mapDocumentEvidence(
     document_id: string;
     source: string;
     source_changed_at: Date | null;
+    sha256: string;
   }>(
     ctx.tx,
-    sql`SELECT id, document_id, source, source_changed_at FROM document_versions WHERE id = ${b.document_version_id} FOR SHARE`,
+    sql`SELECT dv.id, dv.document_id, dv.source, dv.source_changed_at, f.sha256
+          FROM document_versions dv JOIN files f ON f.id = dv.file_id
+         WHERE dv.id = ${b.document_version_id} FOR SHARE OF dv`,
   );
   if (!v) throw notFound("That document version was not found.");
   const d = await one<{
@@ -208,6 +211,8 @@ async function mapDocumentEvidence(
       documentVersionId: v.id,
       documentTypeSlug: d.document_type_slug,
       ...(d.current_version_id ? { documentCurrentVersionId: d.current_version_id } : {}),
+      // The bytes, by which the file a Return sent back is known when bound again (A).
+      fileSha256: v.sha256,
       // Bound after its source changed: stale from the start (docs/documents.md, Sources).
       ...(v.source_changed_at ? { sourceChanged: true as const } : {}),
     },
