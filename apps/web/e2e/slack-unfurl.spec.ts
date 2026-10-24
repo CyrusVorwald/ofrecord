@@ -84,9 +84,7 @@ test("a posted case link unfurls for a connected member who reads it, and asks a
       const sent = (await (await page.request.get(`${origin}/fake-slack/sent`)).json()) as Json[];
       const found = sent.findLast(
         (s) =>
-          s.unfurls &&
-          JSON.stringify(s.unfurls).includes(`Case ${driven.caseNumber}.`) &&
-          JSON.stringify(s).includes("As of"),
+          Boolean((s.unfurls as Json | undefined)?.[url]) && JSON.stringify(s).includes("As of"),
       );
       return found && JSON.stringify((found.unfurls as Json)[url]);
     };
