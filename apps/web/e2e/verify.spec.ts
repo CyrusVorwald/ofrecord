@@ -19,7 +19,8 @@ test("the check answers a hash in its address, and a chosen package.json by its 
 
   await page.goto("/verify");
   await expect(page.getByRole("heading", { name: "Check an audit package" })).toBeVisible();
-  expect(await axe(page)).toEqual([]);
+  // axe runs as a script in the page, which the no-script project turns off; the others scan.
+  if (test.info().project.name !== "phone-no-js") expect(await axe(page)).toEqual([]);
   await page.getByLabel("Or choose package.json").setInputFiles({
     name: "package.json",
     mimeType: "application/json",

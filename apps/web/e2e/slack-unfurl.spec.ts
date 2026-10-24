@@ -26,9 +26,10 @@ test("a posted case link unfurls for a connected member who reads it, and asks a
   await test.step("the workspace is added and the approver's own Slack account connected", async () => {
     const admin = await signedIn("admin");
     await admin.page.goto("/settings/organization");
-    const add = admin.page.getByRole("region", { name: "Slack" }).getByRole("link", {
-      name: "Add to Slack",
-    });
+    // The section shows once its read answered: Add to Slack while no workspace is added.
+    const slack = admin.page.getByRole("region", { name: "Slack" });
+    await expect(slack).toBeVisible();
+    const add = slack.getByRole("link", { name: "Add to Slack" });
     if (await add.isVisible()) {
       await add.click();
       await admin.page.getByRole("button", { name: "Allow" }).click();
