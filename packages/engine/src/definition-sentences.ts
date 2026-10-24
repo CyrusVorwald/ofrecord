@@ -214,6 +214,21 @@ function documentWords(r: Requirement, names: SentenceNames) {
 }
 
 /** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
+/**
+ * The outcomes of its own that end the case, said last, so the sentence says what a decider can do
+ * beyond completing it (wave 7, authoring A21): "Reject rejects the case", "Withdraw stops the case".
+ */
+function endingWords(r: Requirement): string | undefined {
+  const ending = (r.outcomes ?? []).flatMap((o) =>
+    o.effect === "rejects"
+      ? [`${o.name} rejects the case`]
+      : o.effect === "vetoes"
+        ? [`${o.name} stops the case`]
+        : [],
+  );
+  return ending.length ? joinNames(ending) : undefined;
+}
+
 export function requirementClauses(r: Requirement, names: SentenceNames): string {
   const who = askedWords(r, names.attributes);
   const several =
@@ -242,6 +257,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),
     r.requireAccessCode && "with an access code",
+    endingWords(r),
   ]
     .filter(Boolean)
     .join(", ");

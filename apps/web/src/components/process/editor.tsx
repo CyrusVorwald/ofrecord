@@ -173,7 +173,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
   const add = (stageId: string | null) => {
     const id = mintId(definition, "requirement", saved);
     change((def) => addRequirement(def, id, stageId), {
-      said: "Added a requirement",
+      said: "Added a step",
       redoFocus: cardFocus(id),
     });
     open(id);
@@ -264,7 +264,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
         </div>
       }
       adds={[
-        { id: "add-requirement", label: "Add requirement", run: () => add(null) },
+        { id: "add-requirement", label: "Add step", run: () => add(null) },
         ...(definition.milestones.length > 0
           ? [{ id: "add-stage", label: "Add stage", run: () => addOne("stages") }]
           : []),

@@ -43,7 +43,7 @@ export function DefinitionView({
         <Group
           key={stage?.id ?? ""}
           level={level}
-          title={stage?.name ?? (staged ? "No stage" : "Requirements")}
+          title={stage?.name ?? (staged ? "No stage" : "Steps")}
           sentence={stage && sentences?.stages[stage.id]}
           header={stage && header ? (id) => header(stage, id) : undefined}
         >

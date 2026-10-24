@@ -35,6 +35,7 @@ export function ReferencePicker({
   className,
   labelHidden,
   placeholder,
+  describedBy,
 }: {
   id: string;
   label: string;
@@ -47,6 +48,8 @@ export function ReferencePicker({
   className?: string;
   /** Shown while nothing is chosen: what nothing chosen means. */
   placeholder?: string;
+  /** The id of text beside it that says what nothing chosen means. */
+  describedBy?: string | undefined;
 }) {
   const anchor = useComboboxAnchor();
   const chosen = value.map((v) => options.find((o) => o.value === v) ?? { value: v, label: v });
@@ -91,7 +94,9 @@ export function ReferencePicker({
                   placeholder={value.length ? undefined : placeholder}
                   aria-label={label}
                   aria-invalid={problem ? true : undefined}
-                  aria-describedby={problem ? `${id}-error` : undefined}
+                  aria-describedby={
+                    [problem && `${id}-error`, describedBy].filter(Boolean).join(" ") || undefined
+                  }
                   className="max-md:min-h-11"
                 />
               </>

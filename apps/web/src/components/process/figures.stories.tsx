@@ -161,9 +161,7 @@ export const ProcessHealth: Story = {
     ),
   },
   play: async ({ canvas }) => {
-    const rows = within(canvas.getByRole("list", { name: "Requirements" })).getAllByRole(
-      "listitem",
-    );
+    const rows = within(canvas.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
     const first = within(rows[0] as HTMLElement);
     for (const [term, value] of [
       ["Hours to satisfy, median and 90th", "12.5 h and 40 h"],

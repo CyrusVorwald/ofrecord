@@ -331,23 +331,83 @@ export function stackOf(def: Definition): { stage: Stage | null; tiers: string[]
 }
 
 /**
- * Swaps a requirement with the one beside it in its tier, before it (-1) or after it (1), in
- * definition order, the case page's order; `def` itself when there is none.
+ * Moves a step up (-1) or down (1) in the column, as Zapier's and Make's step lists run in the
+ * order shown (authoring A12): beside another that runs at the same time, the two swap places; past
+ * the step it waits for, the two swap the order they run in: the moved step waits for what that
+ * step waited for, that step now waits for it, and whatever waited for the moved step waits for the
+ * other; `def` itself when there is no move.
  */
 export function moveRequirement(def: Definition, id: string, delta: -1 | 1): Definition {
-  const tier = stackOf(def)
-    .flatMap((g) => g.tiers)
-    .find((t) => t.includes(id));
-  const other = tier?.[tier.indexOf(id) + delta];
-  const at = (x: string | undefined) => def.requirements.findIndex((r) => r.id === x);
-  const [i, j] = [at(id), at(other)];
-  if (j < 0) return def;
+  const tiers = stackOf(def).find((g) => g.tiers.flat().includes(id))?.tiers ?? [];
+  const at = tiers.findIndex((t) => t.includes(id));
+  const tier = tiers[at] ?? [];
+  const beside = tier[tier.indexOf(id) + delta];
+  if (beside) return swapPlaces(def, id, beside);
+  if (delta < 0) {
+    const before = tiers[at - 1]?.filter((p) => waitsOn(def, id).includes(p)) ?? [];
+    return before.length === 1 ? swapRuns(def, before[0] as string, id) : def;
+  }
+  const after = tiers[at + 1]?.filter((q) => waitsOn(def, q).includes(id)) ?? [];
+  return after.length === 1 && tier.length === 1 ? swapRuns(def, id, after[0] as string) : def;
+}
+
+const waitsOn = (def: Definition, id: string) =>
+  def.requirements.find((r) => r.id === id)?.dependsOn ?? [];
+
+/** Two steps that run at the same time, swapped in the definition's order, the case page's. */
+function swapPlaces(def: Definition, a: string, b: string): Definition {
+  const at = (x: string) => def.requirements.findIndex((r) => r.id === x);
+  const [i, j] = [at(a), at(b)];
   const requirements = [...def.requirements];
   [requirements[i], requirements[j]] = [
     requirements[j] as Requirement,
     requirements[i] as Requirement,
   ];
   return { ...def, requirements };
+}
+
+/** `later`, which waits for `first`, now runs before it, as `moveRequirement` says. */
+function swapRuns(def: Definition, first: string, later: string): Definition {
+  const earlier = waitsOn(def, first);
+  const others = waitsOn(def, later).filter((d) => d !== first);
+  const requirements = def.requirements.map((r) => {
+    if (r.id === later) return withDependsOn(r, [...new Set([...earlier, ...others])]);
+    if (r.id === first) return withDependsOn(r, [later]);
+    const deps = r.dependsOn ?? [];
+    return deps.includes(later)
+      ? withDependsOn(r, [...new Set(deps.map((d) => (d === later ? first : d)))])
+      : r;
+  });
+  return { ...def, requirements };
+}
+
+const withDependsOn = (r: Requirement, dependsOn: string[]): Requirement => {
+  const { dependsOn: _, ...rest } = r;
+  return dependsOn.length ? { ...rest, dependsOn } : rest;
+};
+
+/** The step just above `id` in the column, and whether `id` runs at the same time as it (A12). */
+export function stepAbove(def: Definition, id: string) {
+  const tiers = stackOf(def).find((g) => g.tiers.flat().includes(id))?.tiers ?? [];
+  const order = tiers.flat();
+  const above = order[order.indexOf(id) - 1];
+  if (above === undefined) return undefined;
+  const sameTime = tiers.some((t) => t.includes(id) && t.includes(above));
+  return { id: above, sameTime };
+}
+
+/**
+ * "At the same time as the one above" (A12): on, the step waits for what the step above waits
+ * for, so the two run together; off, it waits for the step above.
+ */
+export function setSameTime(def: Definition, id: string, on: boolean): Definition {
+  const above = stepAbove(def, id);
+  if (!above) return def;
+  const dependsOn = on ? waitsOn(def, above.id) : [above.id];
+  return {
+    ...def,
+    requirements: def.requirements.map((r) => (r.id === id ? withDependsOn(r, dependsOn) : r)),
+  };
 }
 
 /** Decisions needed as the editor offers them: 1 for any, n for at least n, "all" for everyone. */

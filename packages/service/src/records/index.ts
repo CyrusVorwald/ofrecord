@@ -425,7 +425,8 @@ async function nameByFirst(ctx: OperationContext, objectId: string, attributeId:
                   AND NOT a.is_multi_value AND a.type IN ('text', 'record_reference')
                 ORDER BY a.id LIMIT 1) = ${attributeId}`,
   );
-  if (first) await openNaming(ctx, { id: objectId, project_id: first.project_id }, attributeId, ctx.now);
+  if (first)
+    await openNaming(ctx, { id: objectId, project_id: first.project_id }, attributeId, ctx.now);
 }
 
 /** Where a new Attribute belongs: its Object's or Process's Project, and the Object either names. */

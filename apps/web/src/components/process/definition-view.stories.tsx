@@ -101,11 +101,11 @@ export const ParallelAndLoose: Story = {
   },
 };
 
-/** A version with no stages lists its requirements under "Requirements", in tiers as staged ones are. */
+/** A version with no stages lists its steps under "Steps", in tiers as staged ones are. */
 export const Unstaged: Story = {
   args: { definition: { ...purchaseDefinition, stages: undefined } },
   play: async ({ canvas }) => {
-    await expect(tiersOf("Requirements")).toEqual([
+    await expect(tiersOf("Steps")).toEqual([
       [purchaseSentences.requirements.documents],
       [purchaseSentences.requirements.budget],
     ]);

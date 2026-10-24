@@ -23,8 +23,10 @@ import {
   setDescription,
   setImpact,
   setRequirementImpact,
+  setSameTime,
   setStageOf,
   stackOf,
+  stepAbove,
   uniqueId,
   updatePart,
   updateRequirement,
@@ -248,16 +250,43 @@ describe("the process draft", () => {
     expect(patched(score, { min: 0 }, kept)).toEqual({ ...score, min: 0 });
   });
 
-  it("moves a requirement past its neighbour in its tier, and no further", () => {
+  it("moves a step past its neighbour in its tier, which keeps when it runs", () => {
     expect(ids(moveRequirement(purchase, "legal", -1))).toEqual([
       "documents",
       "legal",
       "budget",
       "approval",
     ]);
-    expect(moveRequirement(purchase, "budget", -1)).toBe(purchase);
     expect(moveRequirement(purchase, "legal", 1)).toBe(purchase);
     expect(moveRequirement(purchase, "approval", 1)).toBe(purchase);
+  });
+
+  it("moves a step past the one it waits for, which swaps the order they run in (A12)", () => {
+    const dependsOn = (def: ProcessDefinition, id: string) =>
+      def.requirements.find((r) => r.id === id)?.dependsOn;
+    // Budget review above the quote: it runs first, and the quote waits for it.
+    const up = moveRequirement(purchase, "budget", -1);
+    expect(dependsOn(up, "budget")).toBeUndefined();
+    expect(dependsOn(up, "documents")).toEqual(["budget"]);
+    expect(dependsOn(up, "legal")).toEqual(["documents"]);
+    // The quote has two steps after it, so moving it down is no single swap.
+    expect(moveRequirement(purchase, "documents", 1)).toBe(purchase);
+    // In a chain, down past the one after it, and whatever waited for that one waits for it.
+    const chain = setSameTime(purchase, "legal", false);
+    expect(dependsOn(chain, "legal")).toEqual(["budget"]);
+    const down = moveRequirement(chain, "budget", 1);
+    expect(dependsOn(down, "legal")).toEqual(["documents"]);
+    expect(dependsOn(down, "budget")).toEqual(["legal"]);
+  });
+
+  it("says the step above and runs a step at the same time as it, or after it (A12)", () => {
+    expect(stepAbove(purchase, "legal")).toEqual({ id: "budget", sameTime: true });
+    expect(stepAbove(purchase, "budget")).toEqual({ id: "documents", sameTime: false });
+    expect(stepAbove(purchase, "documents")).toBeUndefined();
+    const after = setSameTime(purchase, "legal", false);
+    expect(stepAbove(after, "legal")).toEqual({ id: "budget", sameTime: false });
+    const again = setSameTime(after, "legal", true);
+    expect(again.requirements.find((r) => r.id === "legal")?.dependsOn).toEqual(["documents"]);
   });
 
   it("puts a requirement in one stage at most, in definition order", () => {

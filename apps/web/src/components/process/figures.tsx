@@ -147,7 +147,7 @@ export function ProcessHealth({
       ) : totals.cases === 0 ? (
         <p className="text-sm text-muted-foreground">No case has started on this process yet.</p>
       ) : (
-        <ul aria-label="Requirements" className="flex flex-col divide-y">
+        <ul aria-label="Steps" className="flex flex-col divide-y">
           {totals.requirements.map((r) => (
             <RequirementRow key={r.requirement_id} r={r} />
           ))}

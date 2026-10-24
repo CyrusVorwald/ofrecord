@@ -17,6 +17,7 @@ import {
   purchaseDefinition,
   sentinelOutcomes,
   sentinelSentences,
+  unfolded,
   unsentSaved,
   withShell,
   withToaster,
@@ -89,8 +90,18 @@ export const OpenWithEveryField: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
     await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
-    await expect(fields.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await expect(
+      opened(canvas, "Sentinel budget review").getByRole("textbox", { name: "Name" }),
+    ).toHaveFocus();
+    // Five controls in view, the rest folded into rows that say what they hold (A15).
+    const rows = canvas.getAllByRole("button", { expanded: false }).map((b) => b.textContent);
+    await expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^When it applies · /),
+        expect.stringMatching(/^Who decides · 2 decisions/),
+      ]),
+    );
+    const fields = await unfolded(canvas, "Sentinel budget review");
     await expect(fields.getByRole("textbox", { name: "Name" })).toHaveValue(
       "Sentinel budget review",
     );
@@ -132,7 +143,7 @@ export const Forms: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
     await userEvent.click(card(canvas, "legal"));
-    const fields = opened(canvas, "Sentinel legal review");
+    const fields = await unfolded(canvas, "Sentinel legal review");
     await userEvent.click(fields.getByRole("combobox", { name: "Forms" }));
     await userEvent.click(
       within(document.body).getByRole("option", { name: "Sentinel purchase form" }),
@@ -152,7 +163,7 @@ export const MayBeAddedBy: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
     await userEvent.click(card(canvas, "legal"));
-    const fields = opened(canvas, "Sentinel legal review");
+    const fields = await unfolded(canvas, "Sentinel legal review");
     await expect(fields.queryByRole("combobox", { name: "May be added by" })).toBeNull();
     await userEvent.click(fields.getByRole("checkbox", { name: "Added only when needed" }));
     await userEvent.click(fields.getByRole("combobox", { name: "May be added by" }));
@@ -209,14 +220,14 @@ async function openOutcomes(canvas: Parameters<typeof card>[0]) {
 async function openLegal(canvas: Parameters<typeof card>[0]) {
   await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
   await userEvent.click(card(canvas, "legal"));
-  return opened(canvas, "Sentinel legal review");
+  return await unfolded(canvas, "Sentinel legal review");
 }
 
 async function openBudget(canvas: Parameters<typeof card>[0]) {
   checked.length = 0;
   await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
   await userEvent.click(card(canvas, "budget"));
-  return opened(canvas, "Sentinel budget review");
+  return await unfolded(canvas, "Sentinel budget review");
 }
 
 /**
@@ -229,7 +240,7 @@ export const SeparationFromSubmitter: Story = {
     checked.length = 0;
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
     await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
+    const fields = await unfolded(canvas, "Sentinel budget review");
     const rule = fields.getByRole("checkbox", {
       name: "Not decided by the person who submitted the case",
     });
@@ -270,7 +281,7 @@ export const SeparationOwnerOnly: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
     await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
+    const fields = await unfolded(canvas, "Sentinel budget review");
     await expect(fields.getByText("Only an organization owner can turn this off.")).toBeVisible();
     await userEvent.click(
       fields.getByRole("checkbox", { name: "Not decided by the person who submitted the case" }),
@@ -326,7 +337,7 @@ export const DueInBusinessDays: Story = {
     checked.length = 0;
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
     await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
+    const fields = await unfolded(canvas, "Sentinel budget review");
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "business");
     await userEvent.type(fields.getByRole("spinbutton", { name: "Due within business days" }), "5");
     const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
@@ -401,7 +412,7 @@ export const NoDateAttribute: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
     await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
+    const fields = await unfolded(canvas, "Sentinel budget review");
     await expect(fields.getByRole("option", { name: "Hours after it opens" })).toBeInTheDocument();
     await expect(fields.queryByRole("option", { name: "After a date" })).toBeNull();
     await expect(fields.queryByRole("combobox", { name: "Opens" })).toBeNull();
@@ -434,7 +445,7 @@ export const Members: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "documents")).toBeVisible());
     await userEvent.click(card(canvas, "documents"));
-    const fields = opened(canvas, "Sentinel documents");
+    const fields = await unfolded(canvas, "Sentinel documents");
     const who = fields.getByRole("combobox", { name: "Who is asked" });
     await expect(who).toHaveValue("#members");
     for (const person of ["ana@example.org", "sam@example.org"])
@@ -456,10 +467,10 @@ export const Outcomes: Story = {
     await openOutcomes(canvas);
     const table = within(canvas.getByRole("list", { name: "Outcomes" }));
     await expect(table.getAllByRole("textbox", { name: /^Name of outcome/ })).toHaveLength(2);
-    await expect(table.getByRole("combobox", { name: "What Return sends back" })).toHaveAttribute(
-      "placeholder",
-      "What it waits for: Sentinel documents",
-    );
+    // The default said as text beside the empty choice, never as a placeholder (A18).
+    await expect(
+      table.getByRole("combobox", { name: "What Return sends back" }),
+    ).toHaveAccessibleDescription("Sends back to what it waits for: Sentinel documents");
     await userEvent.click(canvas.getByRole("button", { name: "Add outcome" }));
     const names = table.getAllByRole("textbox", { name: /^Name of outcome/ });
     await userEvent.type(names.at(-1) as HTMLElement, "Sentinel escalate");
@@ -569,11 +580,10 @@ export const AddEmpty: Story = {
     { draft: parallel },
   ),
   play: async ({ canvas }) => {
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Add requirement to Sentinel review" }),
-    );
-    const added = opened(canvas, "Unnamed requirement");
+    await userEvent.click(canvas.getByRole("button", { name: "Add step to Sentinel review" }));
+    const added = opened(canvas, "Unnamed step");
     await waitFor(() => expect(added.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await unfolded(canvas, "Unnamed step");
     await expect(added.getByRole("combobox", { name: "Stage" })).toHaveValue("review");
     const role = added.getByRole("combobox", { name: "Who is asked" });
     await expect(role).toHaveValue("");
@@ -595,6 +605,7 @@ export const WaitsKeepsList: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
     await userEvent.click(card(canvas, "legal"));
+    await unfolded(canvas, "Sentinel legal review");
     const waits = () =>
       opened(canvas, "Sentinel legal review").getByRole("combobox", { name: "Waits for" });
     await userEvent.click(waits());
@@ -604,7 +615,7 @@ export const WaitsKeepsList: Story = {
     await waitFor(() => expect(waits()).toHaveFocus());
     await expect(waits()).toHaveAttribute("aria-expanded", "true");
     await expect(
-      opened(canvas, "Sentinel legal review").getByRole("button", {
+      (await unfolded(canvas, "Sentinel legal review")).getByRole("button", {
         name: "Remove Sentinel budget review",
       }),
     ).toBeVisible();
@@ -755,12 +766,12 @@ export const AccessCodeForAParty: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: named.legal })).toBeVisible());
     await userEvent.click(canvas.getByRole("button", { name: named.legal }));
     await expect(
-      opened(canvas, "Sentinel legal review").queryByRole("checkbox", {
+      (await unfolded(canvas, "Sentinel legal review")).queryByRole("checkbox", {
         name: /^Ask for an access code/,
       }),
     ).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: named.documents }));
-    const box = opened(canvas, "Sentinel documents").getByRole("checkbox", {
+    const box = (await unfolded(canvas, "Sentinel documents")).getByRole("checkbox", {
       name: /^Ask for an access code/,
     });
     await expect(box).not.toBeChecked();
@@ -807,7 +818,7 @@ export const WhoIsAskedCounts: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
     await userEvent.click(card(canvas, "legal"));
-    const fields = opened(canvas, "Sentinel legal review");
+    const fields = await unfolded(canvas, "Sentinel legal review");
     const asked = fields.getByRole("combobox", { name: "Who is asked" });
     await waitFor(() =>
       expect(within(asked).getByRole("option", { name: "Legal · 1 person" })).toBeTruthy(),

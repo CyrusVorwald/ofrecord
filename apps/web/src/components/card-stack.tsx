@@ -64,6 +64,14 @@ const opening: Action[] = [
 ];
 const movingOnly: Action[] = [
   {
+    id: "card-remove",
+    label: "Remove",
+    key: bind("Delete", { local: true }),
+    scope: "page",
+    kind: "focus",
+    run: () => {},
+  },
+  {
     id: "card-up",
     label: "Move up",
     key: bind("ArrowUp", { alt: true, local: true }),
@@ -115,6 +123,7 @@ export function ClosedCard({
   id,
   stack,
   move,
+  remove,
   bare,
   className,
   ...props
@@ -122,6 +131,8 @@ export function ClosedCard({
   id: string;
   stack: CardStack;
   move?: (delta: -1 | 1) => void;
+  /** Delete or Backspace on the closed card removes it, said with Undo, as Linear deletes by key (A14). */
+  remove?: () => void;
   bare?: boolean;
 } & ComponentProps<"button">) {
   const { onKeyDown, ...roving } = stack.itemProps(id);
@@ -135,6 +146,9 @@ export function ClosedCard({
         if (move && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
           event.preventDefault();
           move(event.key === "ArrowUp" ? -1 : 1);
+        } else if (remove && (event.key === "Delete" || event.key === "Backspace")) {
+          event.preventDefault();
+          remove();
         } else onKeyDown(event);
       }}
       onClick={() => stack.open(id)}
@@ -180,7 +194,12 @@ export function OpenCard({
 }) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (event.target instanceof Element && event.target.closest('[aria-expanded="true"]')) return;
+    // An open list inside takes Escape first; a folded row's open trigger does not (A15).
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[aria-expanded="true"]:not([data-panel-open])')
+    )
+      return;
     event.preventDefault();
     stack.close(id);
   };
