@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { apple } from "@/lib/send-keys";
 
 // One model for what the reader can do, as Linear's contextual actions are: a screen registers its
@@ -57,6 +57,11 @@ export interface Action {
   icon?: LucideIcon | undefined;
   current?: boolean | undefined;
   keywords?: string[] | undefined;
+  /**
+   * Found in the palette by the starts of its words alone, as a filter's value: "courier" never
+   * finds "From: Jonah Whitlock of Quillon County Youth Works" (D-8).
+   */
+  strict?: boolean | undefined;
   key?: ActionKey | undefined;
   /** A key that does the same from the page, shown beside it in the palette; never pressed from here. */
   hint?: ActionKey | undefined;
@@ -109,6 +114,50 @@ export function bind(key: string, options: Omit<Partial<ActionKey>, "key"> = {})
     display: options.display ?? shown,
     ...(options.sequence ? {} : { aria: options.aria ?? aria }),
   };
+}
+
+/** `[` folds the sidebar and unfolds it, as Linear's "Collapse navigation sidebar" does. */
+export const SIDEBAR_KEY = bind("[");
+
+// Single-key shortcuts (interaction standard KB-7, WCAG 2.1.4): on unless the person turned them
+// off in Preferences; the shell sets this from their session.
+let singleKeys = true;
+const singleKeyWatchers = new Set<() => void>();
+
+/** Turns the page's single-character keys on or off, as the person's preference says. */
+export function setSingleKeys(on: boolean) {
+  if (on === singleKeys) return;
+  singleKeys = on;
+  for (const watcher of singleKeyWatchers) watcher();
+}
+
+/**
+ * A key that is one character typed with no Ctrl, Cmd, or Alt, alone or after others (G then W,
+ * Shift with H, ?), which WCAG 2.1.4 asks a person be able to turn off; a named key (Escape, an
+ * arrow, Enter, F10) is not one.
+ */
+export const isSingleKey = (key: ActionKey) =>
+  !key.mod && !key.alt && (key.key.length === 1 || !!key.sequence);
+
+/** The actions whose keys are heard: all, or with single keys off, those held with a modifier (KB-7). */
+export const heard = (actions: Action[], singleKeysOn: boolean): Action[] =>
+  singleKeysOn ? actions : actions.filter((a) => !a.key || !isSingleKey(a.key));
+
+/** Whether single-character keys are on, kept current as the preference changes. */
+export const useSingleKeys = () =>
+  useSyncExternalStore(
+    (watch) => {
+      singleKeyWatchers.add(watch);
+      return () => singleKeyWatchers.delete(watch);
+    },
+    () => singleKeys,
+    () => true,
+  );
+
+/** `key` as the page shows it where it acts, or nothing while single keys are off and it is one. */
+export function useKeyShown(key: ActionKey): ActionKey | undefined {
+  const on = useSingleKeys();
+  return on || !isSingleKey(key) ? key : undefined;
 }
 
 /** G then I goes to the Inbox, G then W to My work, G then S to Settings, and G then C to the cases of the Project shown, as in Linear. */
@@ -367,7 +416,13 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", (event) => {
     const chord = chordOf(event);
     if (!chord) return;
-    const next = resolve(everyAction(), chord, pending, event.timeStamp, onScreen);
+    const next = resolve(
+      heard(everyAction(), singleKeys),
+      chord,
+      pending,
+      event.timeStamp,
+      onScreen,
+    );
     pending = next.pending;
     if (pending) return event.preventDefault();
     const { action } = next;

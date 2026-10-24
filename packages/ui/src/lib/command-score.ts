@@ -153,30 +153,89 @@ export function commandScore(
 export interface Scored {
   label: string;
   keywords?: readonly string[] | undefined;
+  /**
+   * Found by the starts of its words alone (`startsWords`), as a filter's value should never answer
+   * a word typed for something else.
+   */
+  strict?: boolean | undefined;
+}
+
+/** The words of `text`, lowercase, split at anything not a letter or a digit. */
+const wordsOf = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * Whether every word typed starts a word of the item's label or keywords: "cour" in "Courier
+ * account", not "courier" spread across "From: Jonah Whitlock of Quillon County Youth Works".
+ */
+export function startsWords(item: Scored, query: string): boolean {
+  const typed = wordsOf(query);
+  const words = wordsOf([item.label, ...(item.keywords ?? [])].join(" "));
+  return typed.length > 0 && typed.every((t) => words.some((w) => w.startsWith(t)));
 }
 
 /**
- * The items of each group that match `query`, best first, and the groups by their best item, as
- * cmdk orders them; a group with none is left out. An empty query keeps every item and the groups'
- * order. An `unfiltered` group, found elsewhere, is kept as it is, even empty, after the rest.
+ * A group of items: `unfiltered` ones were found elsewhere (the server's search) and stay as they
+ * are; a `trailing` one comes last whatever is typed, as "Search all cases for …" does.
  */
-export function rankGroups<
-  Item extends Scored,
-  Group extends { items: readonly Item[]; unfiltered?: boolean },
->(groups: readonly Group[], query: string): Group[] {
+interface RankedGroup<Item extends Scored> {
+  items: readonly Item[];
+  unfiltered?: boolean | undefined;
+  trailing?: boolean | undefined;
+}
+
+/**
+ * The items of each group that match `query`, best first, and the groups in three bands, as Linear
+ * ranks an issue whose words match above a command that matches by scattered letters: the groups
+ * whose best item starts the words typed, by that item's score as cmdk orders them; then those
+ * found elsewhere; then the groups that match only by scattered letters; a trailing group last. A
+ * group with none is left out. An empty query keeps every item and the groups' order; a group found
+ * elsewhere is kept even empty.
+ */
+export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>(
+  groups: readonly Group[],
+  query: string,
+  /**
+   * Whether what is found elsewhere goes last instead, so it arrives below every row shown and the
+   * row the reader moved the highlight to keeps its place (Slack's rule).
+   */
+  foundLast = false,
+): Group[] {
   const typed = query.trim();
   if (typed === "") return groups.filter((group) => group.items.length > 0 || group.unfiltered);
   const ranked = groups
     .filter((group) => !group.unfiltered)
     .map((group) => {
       const scored = group.items
+        .filter((item) => !item.strict || startsWords(item, typed))
         .map((item) => ({ item, score: commandScore(item.label, typed, item.keywords) }))
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score);
-      return { group: { ...group, items: scored.map(({ item }) => item) }, best: scored[0]?.score };
+      const best = scored[0];
+      return {
+        group: { ...group, items: scored.map(({ item }) => item) },
+        best: best?.score,
+        words: !!best && startsWords(best.item, typed),
+      };
     })
     .filter((entry): entry is typeof entry & { best: number } => entry.best !== undefined)
-    .sort((a, b) => b.best - a.best)
-    .map(({ group }) => group);
-  return [...ranked, ...groups.filter((group) => group.unfiltered)];
+    .sort((a, b) => b.best - a.best);
+  const found = groups.filter((group) => group.unfiltered);
+  const local = (words: boolean) =>
+    ranked.filter((entry) => entry.words === words).map(({ group }) => group);
+  return foundLast
+    ? [
+        ...ranked.map(({ group }) => group),
+        ...found.filter((g) => g.trailing),
+        ...found.filter((g) => !g.trailing),
+      ]
+    : [
+        ...local(true),
+        ...found.filter((g) => !g.trailing),
+        ...local(false),
+        ...found.filter((g) => g.trailing),
+      ];
 }

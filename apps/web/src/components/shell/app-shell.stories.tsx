@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { favouriteViews } from "@/lib/follows";
 import { setSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
+import { workCount } from "@/lib/work-count";
 import { administrator, objectRow, partyObject, session } from "@/testing/stories";
 import { NotHere } from "../empty-states";
 import { AppShell } from "./app-shell";
@@ -491,5 +492,44 @@ export const OfflineWithChangesWaiting: Story = {
         name: "You are offline. What you see is what was loaded. 2 changes will be sent when you reconnect, if this tab stays open.",
       }),
     ).toHaveTextContent("Offline2");
+  },
+};
+
+/**
+ * On a phone the places a person goes to and from have a tab bar at the screen's foot (wave 7, D-9,
+ * D-11), as Linear Mobile's: Inbox with its unread count, My work with how many wait, and Search;
+ * the page header leaves its own Search to the bar, so the Inbox's name keeps its room (SHE-X4).
+ */
+export const TabBarOnAPhone: Story = {
+  name: "Tab bar on a phone",
+  globals: { viewport: { value: "phone" } },
+  args: {
+    unread: 3,
+    children: <PageHeader crumbs={[{ label: "Inbox" }]} />,
+  },
+  parameters: { url: "/inbox", queries: [[workCount().queryKey, 18]] },
+  play: async ({ canvas }) => {
+    const bar = within(await canvas.findByRole("navigation", { name: "Tabs" }));
+    await expect(bar.getByRole("link", { name: /^Inbox/ })).toHaveTextContent("Inbox3 unread");
+    await expect(bar.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
+    await expect(bar.getByRole("link", { name: /^My work/ })).toHaveTextContent(
+      "My work18 waiting on you",
+    );
+    await expect(bar.getByRole("button", { name: "Search or go to" })).toHaveTextContent("Search");
+    for (const target of bar.getAllByRole("link"))
+      await expect(target.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    // One Search on the screen: the bar's.
+    await expect(canvas.getAllByRole("button", { name: "Search or go to" })).toHaveLength(1);
+  },
+};
+
+/** The tab bar is a phone's, and only where a person goes to and from: not from 768 px. */
+export const NoTabBarFromATablet: Story = {
+  name: "No tab bar from 768 px",
+  args: { children: <PageHeader crumbs={[{ label: "Inbox" }]} /> },
+  parameters: { url: "/inbox" },
+  play: async ({ canvas }) => {
+    await canvas.findByRole("navigation", { name: "Main" });
+    await expect(canvas.queryByRole("navigation", { name: "Tabs" })).toBeNull();
   },
 };

@@ -46,7 +46,10 @@ test("sign out ends the session", async ({ page, signedIn }) => {
   await page.getByRole("button", { name: new RegExp(reviewer.memberEmail) }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   // The server ends the session and sends the browser through the identity provider's sign-out,
-  // back to the app, which sends it to sign in.
+  // back to the app's page that says so, and Sign in again goes to sign in.
+  await expect(page).toHaveURL(/\/auth\/signed-out$/);
+  await expect(page.getByRole("heading", { name: "You have signed out" })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in again" }).click();
   await expect(page.locator("#kc-form-login")).toBeVisible();
   expect((await reviewer.ctx.get("/api/v1/whoami")).status()).toBe(401);
   expect((await page.request.get("/api/v1/whoami")).status()).toBe(401);

@@ -4,9 +4,11 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { Select } from "@/components/fields";
+import { Check, Select } from "@/components/fields";
 import { Section } from "@/components/section";
+import { setSingleKeys } from "@/lib/actions";
 import { keys } from "@/lib/keys";
+import { apple } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
 import { viewList } from "@/lib/views";
@@ -140,7 +142,46 @@ export function PreferencesPage() {
           onSave={(home_view, saved) => save.mutate({ home_view }, { onSuccess: saved })}
         />
       </Section>
+      <SingleKeysSection on={session.member?.single_key_shortcuts ?? true} />
     </SettingsLayout>
+  );
+}
+
+/**
+ * Single-key shortcuts (interaction standard KB-7, WCAG 2.1.4), as GitHub's "Character keys": on
+ * by default; off, J, C, G then I and every other key typed alone do nothing, and keys held with
+ * Ctrl or Cmd still act, so nothing is out of reach. A person's own soft write: it applies at once
+ * and goes back if the server refuses it.
+ */
+function SingleKeysSection({ on }: { on: boolean }) {
+  const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
+  const [shown, setShown] = useState<boolean>();
+  const checked = shown ?? on;
+  const offline = useOfflineReason();
+  return (
+    <Section title="Keyboard">
+      <Check
+        id="single-key-shortcuts"
+        label="Single-key shortcuts"
+        description={`Keys typed alone, such as J, C, and G then I. Off, only keys held with ${apple ? "⌘" : "Ctrl"} act.`}
+        checked={checked}
+        disabled={!!offline}
+        onChange={(next) => {
+          setShown(next);
+          setSingleKeys(next);
+          save.mutate(
+            { single_key_shortcuts: next },
+            {
+              onError: () => {
+                setShown(undefined);
+                setSingleKeys(on);
+              },
+            },
+          );
+        }}
+      />
+      {save.error ? <ErrorMessage error={save.error} /> : null}
+    </Section>
   );
 }
 

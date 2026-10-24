@@ -32,6 +32,17 @@ html[data-save-bar] #main {
   padding-bottom: calc(var(--save-bar, 0px) + --spacing(24));
 }
 
+/* A bar held at the top of a phone's screen (`data-sticky-top`), or the phone's tab bar at its foot
+   (`data-tab-bar`): a focused control scrolls clear of it (WCAG 2.4.11). */
+@media (width < 48rem) {
+  html:has([data-sticky-top]) {
+    scroll-padding-top: --spacing(16);
+  }
+  html:has([data-tab-bar]) {
+    scroll-padding-bottom: calc(--spacing(16) + env(safe-area-inset-bottom));
+  }
+}
+
 /* A phone's full sheet, sized to the visual viewport (`useVisualViewport`), which the on-screen
    keyboard shrinks; before the hook runs, the dynamic viewport. */
 @utility top-vv {

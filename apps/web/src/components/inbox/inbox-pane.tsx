@@ -19,6 +19,7 @@ import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requir
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
+import { KeyTip } from "@/components/key-tip";
 import {
   DueCell,
   ListGroup,
@@ -56,6 +57,7 @@ import { useRecordOpen } from "@/lib/opens";
 import type { ProjectKey } from "@/lib/project-key";
 import { useSeenIdle } from "@/lib/read-marker";
 import type { Project } from "@/lib/tables";
+import { workCount } from "@/lib/work-count";
 import { useUndoableWrite } from "@/lib/writes";
 import { SnoozeItems } from "./snooze";
 
@@ -111,7 +113,9 @@ export function InboxPane({
             ? `${unread} unread ${unread === 1 ? "notice" : "notices"}`
             : "No unread notices"
         }
-      />
+      >
+        <WaitingOnYou />
+      </EmptyPane>
     );
   const theCase = row.case;
   if (!theCase)
@@ -430,7 +434,7 @@ function InboxPaneHeader({
       <div className="flex shrink-0 items-center gap-1">
         {row.case && detail && <FollowButton detail={detail} />}
         <DropdownMenu open={controls.snoozeOpen} onOpenChange={controls.onSnoozeOpenChange}>
-          <Tip label="Snooze" shortcut={controls.keys.snooze.display}>
+          <KeyTip label="Snooze" bound={controls.keys.snooze}>
             <DropdownMenuTrigger
               render={
                 <Button
@@ -438,14 +442,13 @@ function InboxPaneHeader({
                   size="icon-sm"
                   touch
                   aria-label="Snooze"
-                  aria-keyshortcuts={controls.keys.snooze.aria}
                   className="rounded-full text-muted-foreground"
                 />
               }
             >
               <ClockIcon aria-hidden />
             </DropdownMenuTrigger>
-          </Tip>
+          </KeyTip>
           <DropdownMenuContent align="end" className="w-auto min-w-60">
             <DropdownMenuGroup>
               <SnoozeItems
@@ -457,19 +460,18 @@ function InboxPaneHeader({
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Tip label="Done" shortcut={controls.keys.done.display}>
+        <KeyTip label="Done" bound={controls.keys.done}>
           <Button
             variant="ghost"
             size="icon-sm"
             touch
             aria-label="Done"
-            aria-keyshortcuts={controls.keys.done.aria}
             onClick={controls.onDone}
             className="rounded-full text-muted-foreground"
           >
             <CheckIcon aria-hidden />
           </Button>
-        </Tip>
+        </KeyTip>
       </div>
     </PaneHeader>
   );
@@ -532,5 +534,24 @@ function FollowButton({ detail }: { detail: CaseDetail }) {
         <Icon aria-hidden />
       </Toggle>
     </Tip>
+  );
+}
+
+/**
+ * What waits on the reader beside what is new (wave 7, D-11), as Slack keeps its asks apart from
+ * its activity: "18 wait on you · 7 overdue" and the way to My work; nothing while none waits.
+ */
+function WaitingOnYou() {
+  const asks = useQuery(workCount()).data;
+  const overdue = useQuery(workCount("overdue")).data;
+  if (!asks) return null;
+  return (
+    <>
+      {asks} {asks === 1 ? "waits" : "wait"} on you
+      {overdue ? ` · ${overdue} overdue` : ""}.{" "}
+      <Link to="/work" className={textLink}>
+        Open My work
+      </Link>
+    </>
   );
 }

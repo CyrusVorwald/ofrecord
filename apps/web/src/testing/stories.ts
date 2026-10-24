@@ -128,6 +128,7 @@ export function session(
       email: "approver@example.com",
       time_zone: "Europe/London",
       home_view: null,
+      single_key_shortcuts: true,
     },
     home: { kind: "inbox", project_slug: null, view_id: null, from: "default" },
     channel: "web",

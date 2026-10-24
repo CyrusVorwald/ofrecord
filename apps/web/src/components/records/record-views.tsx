@@ -2,6 +2,7 @@ import type { ViewRow } from "@ofrecord/schemas";
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { Input } from "@ofrecord/ui/components/input";
+import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
@@ -96,9 +97,9 @@ export function RecordViewsBar({
       <div
         className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${saved.length || changed ? "border-b" : "hidden"}`}
       >
-        <nav
-          aria-label="Record views"
-          className={`flex min-w-0 items-center gap-4 overflow-x-auto ${saved.length ? "" : "hidden"}`}
+        <ScrollStrip
+          render={<nav aria-label="Record views" />}
+          className={`items-center gap-4 ${saved.length ? "" : "hidden"}`}
         >
           {[{ id: null, name: "All" } as const, ...saved].map((view) => (
             <button
@@ -111,7 +112,7 @@ export function RecordViewsBar({
               <span className="truncate">{view.name}</span>
             </button>
           ))}
-        </nav>
+        </ScrollStrip>
         {current && !changed && <FavouriteToggle projectId={projectId} view={current} />}
         {changed && (
           <div className="ml-auto flex items-center gap-1">

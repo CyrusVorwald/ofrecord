@@ -6,6 +6,7 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette, openValueHistory, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
+import { listCount } from "./support/records.ts";
 
 /** The run's marker, the administrator's API, and a project of the test's own named for it. */
 async function ownProject(admin: { ctx: APIRequestContext }, name: string) {
@@ -65,7 +66,7 @@ test("the records table shows each request's case, counts, orders by a column, h
 
     await page.goto(`/projects/${slug}/objects/purchase-request`);
     await expect(page.getByRole("heading", { level: 1, name: "Purchase requests" })).toBeVisible();
-    await expect(page.getByText("2 purchase requests")).toBeVisible();
+    await expect(listCount(page, "2 purchase requests")).toBeVisible();
     if (phone(page)) {
       // Two lines a record: its name, then where its case stands.
       const rows = page.getByRole("list", { name: "Purchase requests" });
@@ -106,7 +107,7 @@ test("the records table shows each request's case, counts, orders by a column, h
     await search.fill("alder");
     await expect(page).toHaveURL(/q=alder/);
     await expect(names).toHaveText([`Alder ${run}`]);
-    await expect(page.getByText("1 purchase request", { exact: true })).toBeVisible();
+    await expect(listCount(page, "1 purchase request")).toBeVisible();
 
     // The Filter menu offers one Name for Parties, where the built-in name and the attribute were two.
     await page.goto(`/projects/${slug}/objects/party`);

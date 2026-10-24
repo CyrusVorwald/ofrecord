@@ -3,7 +3,7 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { archiveParties, partyObjectId } from "./support/records.ts";
+import { archiveParties, listCount, partyObjectId } from "./support/records.ts";
 
 // A record's place in the list it was opened from, the record page's keys, its order on a phone,
 // New record's form, and Party's attributes as the organization's (wave 7, OR-8, OR-9, OBJ-X3,
@@ -241,7 +241,7 @@ test("New record opens over the list, which does not move, and Escape hands focu
 }) => {
   await signedIn("admin");
   await page.goto("/projects/purchasing/objects/party");
-  const count = page.getByText(/^\d+ part(y|ies)$/);
+  const count = listCount(page, /^\d+ part(y|ies)$/);
   const before = await count.boundingBox();
   await page.locator("#new-record").click();
   const dialog = page.getByRole("dialog", { name: "New party" });

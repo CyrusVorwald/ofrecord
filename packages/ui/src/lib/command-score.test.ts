@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandScore, rankGroups } from "./command-score.ts";
+import { commandScore, rankGroups, startsWords } from "./command-score.ts";
 
 // cmdk's filtering tests (test/basic, test/group, test/numeric) as scores, and the orderings the
 // constants in command-score.ts are chosen for.
@@ -86,12 +86,63 @@ describe("rankGroups", () => {
   it("keeps a group found elsewhere as it is, even empty", () => {
     const found = { value: "Matching cases", unfiltered: true, items: [{ label: "Case 4" }] };
     const waiting = { value: "Matching cases", unfiltered: true, items: [] };
+    // "A" starts a word; "Giraffe" holds an a only inside one, so it follows what was found.
     expect(rankGroups([found, ...groups], "a").map((g) => g.value)).toEqual([
       "Letters",
-      "Animals",
       "Matching cases",
+      "Animals",
     ]);
     expect(rankGroups([...groups, found], "#4")).toEqual([found]);
     expect(rankGroups([waiting], "")).toEqual([waiting]);
+  });
+
+  it("puts a case found by its words above a command that matches by scattered letters (D-8)", () => {
+    const filters = {
+      value: "Filter and display",
+      items: [
+        {
+          label: "From: Jonah Whitlock of Quillon County Youth Works",
+          keywords: ["filter"],
+          strict: true,
+        },
+      ],
+    };
+    const go = {
+      value: "Go to",
+      items: [{ label: "Cases in Purchasing" }, { label: "Courier pool" }],
+    };
+    const found = {
+      value: "Matching cases",
+      unfiltered: true,
+      items: [{ label: "Case 15", keywords: ["Courier account"] }],
+    };
+    const search = { value: "Search", unfiltered: true, trailing: true, items: [{ label: "All" }] };
+    expect(rankGroups([filters, go, found, search], "courier").map((g) => g.value)).toEqual([
+      "Go to",
+      "Matching cases",
+      "Search",
+    ]);
+    // Once the reader moved the highlight, what is found arrives last, so nothing shifts under it.
+    expect(rankGroups([filters, go, found, search], "courier", true).map((g) => g.value)).toEqual([
+      "Go to",
+      "Search",
+      "Matching cases",
+    ]);
+    // A filter matches by the start of its value's words, as typed for it.
+    expect(rankGroups([filters, found, search], "quil").map((g) => g.value)).toEqual([
+      "Filter and display",
+      "Matching cases",
+      "Search",
+    ]);
+  });
+});
+
+describe("startsWords", () => {
+  it("is every typed word starting a word of the label or keywords, however written", () => {
+    expect(startsWords({ label: "Courier account" }, "cour")).toBe(true);
+    expect(startsWords({ label: "Case 15", keywords: ["Courier account"] }, "ACC cou")).toBe(true);
+    expect(startsWords({ label: "From: Jonah Whitlock" }, "courier")).toBe(false);
+    expect(startsWords({ label: "Order: Newest" }, "newest order")).toBe(true);
+    expect(startsWords({ label: "Anything" }, "  ")).toBe(false);
   });
 });

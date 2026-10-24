@@ -1,6 +1,8 @@
 import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useParams } from "@tanstack/react-router";
+import { ListTreeIcon } from "lucide-react";
 import { RecordList } from "@/components/records/record-list";
 import { ProjectPage, projectCrumb, projectPageStates } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
@@ -79,7 +81,11 @@ export function useMayChange(
   return (where === undefined || !project.archived_at) && mayRun(session, operation, where);
 }
 
-/** An object's page: its plural name over two tabs, its records and its attributes. */
+/**
+ * An object's page. Its records are a list in the frame every list has (wave 7, SC-7): the header
+ * names the object with its count and offers Attributes, Import, and New record. Its attributes are
+ * a reading page under its plural name, with the way back to the records beside them.
+ */
 export function ObjectPage({
   project,
   slug,
@@ -93,12 +99,34 @@ export function ObjectPage({
   const params = { projectSlug: project.slug, objectSlug: object.slug };
   const mayDefine = useMayChange(project, object, "create-attribute");
   const mayCreate = useMayChange(project, object, "create-record");
+  const crumbs = useObjectCrumbs(project, object);
+  if (tab === "records")
+    return (
+      <RecordList
+        project={project}
+        object={object}
+        mayCreate={mayCreate}
+        frame={{
+          // As the case list's: no crumb links, so a phone's header names the list itself.
+          crumbs: crumbs.map(({ label }) => ({ label })),
+          actions: (
+            <Link
+              to="/projects/$projectSlug/objects/$objectSlug/attributes"
+              params={params}
+              className={buttonVariants({ variant: "ghost", size: "sm", touch: true })}
+            >
+              <ListTreeIcon aria-hidden />
+              <span className="max-md:sr-only">Attributes</span>
+            </Link>
+          ),
+        }}
+      />
+    );
   return (
     <ProjectPage
-      crumbs={useObjectCrumbs(project, object)}
+      crumbs={[...crumbs, { label: "Attributes" }]}
       heading={object.plural_name}
       headingId="object-heading"
-      fill={tab === "records"}
     >
       <nav aria-label={object.plural_name} className="-mt-2 flex gap-4 border-b">
         <Link
@@ -117,15 +145,7 @@ export function ObjectPage({
           Attributes
         </Link>
       </nav>
-      {tab === "records" ? (
-        <RecordList project={project} object={object} mayCreate={mayCreate} />
-      ) : (
-        <AttributeList
-          owner={{ object_id: object.id }}
-          projectId={project.id}
-          editable={mayDefine}
-        />
-      )}
+      <AttributeList owner={{ object_id: object.id }} projectId={project.id} editable={mayDefine} />
     </ProjectPage>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overflowEdges, tabInView } from "./overflow-edges";
+import { itemInView, overflowEdges } from "./scroll-strip.ts";
 
 describe("overflowEdges", () => {
   it("says which edges hide content, a pixel's rounding aside", () => {
@@ -22,7 +22,7 @@ describe("overflowEdges", () => {
   });
 });
 
-describe("tabInView", () => {
+describe("itemInView", () => {
   /** A strip 300 wide over 800 of tabs, scrolled to `scrollLeft`, and a tab at `left` of it. */
   const strip = (scrollLeft: number, scrollWidth = 800) =>
     ({
@@ -38,16 +38,24 @@ describe("tabInView", () => {
 
   it("scrolls the strip alone, the least it takes, clear of the fade, and only when it overflows", () => {
     const end = strip(0);
-    tabInView(end, tab(end, 600));
+    itemInView(end, tab(end, 600));
     expect(end.scrollLeft).toBe(600 + 80 + 32 - 300);
     const start = strip(400);
-    tabInView(start, tab(start, 100));
+    itemInView(start, tab(start, 100));
     expect(start.scrollLeft).toBe(68);
     const shown = strip(0);
-    tabInView(shown, tab(shown, 100));
+    itemInView(shown, tab(shown, 100));
     expect(shown.scrollLeft).toBe(0);
+    // Right to left, `scrollLeft` counts down from 0: a tab past the start's edge is brought in.
+    const rtl = strip(-400);
+    itemInView(rtl, tab(rtl, -500));
+    expect(rtl.scrollLeft).toBe(-532);
+    expect(overflowEdges({ scrollLeft: -100, scrollWidth: 500, clientWidth: 300 })).toEqual({
+      start: true,
+      end: true,
+    });
     const fits = strip(0, 300);
-    tabInView(fits, tab(fits, 600));
+    itemInView(fits, tab(fits, 600));
     expect(fits.scrollLeft).toBe(0);
   });
 });

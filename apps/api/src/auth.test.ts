@@ -115,6 +115,15 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     const logout = new URL(out.headers.get("location") as string);
     expect(logout.pathname).toContain("/protocol/openid-connect/logout");
     expect(logout.searchParams.get("id_token_hint")?.split(".")).toHaveLength(3);
+    // The provider returns to a page that says the person signed out, with the way back in.
+    expect(new URL(logout.searchParams.get("post_logout_redirect_uri") ?? "").pathname).toBe(
+      "/auth/signed-out",
+    );
+    const said = await t.app.request("/auth/signed-out");
+    expect(said.status).toBe(200);
+    const text = await said.text();
+    expect(text).toContain("You have signed out");
+    expect(text).toContain('href="/"');
     expect(browser.has(SESSION_COOKIE)).toBe(false);
     const gone = await t.app.request("/api/v1/whoami", { headers: { cookie: browser.header() } });
     expect(gone.status).toBe(401);

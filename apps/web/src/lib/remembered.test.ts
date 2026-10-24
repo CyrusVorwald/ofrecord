@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { session } from "@/testing/stories";
-import { recall, remember, shownProject } from "./remembered";
+import { openGroups, recall, remember, shownProject } from "./remembered";
 
 const p = (id: string, slug: string) => ({ id, slug });
 const purchasing = p("1", "purchasing");
@@ -43,5 +43,18 @@ describe("recall and remember", () => {
     const ada = session();
     localStorage.setItem(`ofrecord.shell.project:${ada.organization.id}:${ada.actor.id}`, "{");
     expect(recall(ada, "project")).toBeUndefined();
+  });
+});
+
+describe("openGroups", () => {
+  it("are the groups the reader left open, else the Project shown alone", () => {
+    const ada = session();
+    expect(openGroups(ada, [purchasing, finance], [purchasing, finance], "finance")).toEqual([
+      finance,
+    ]);
+    remember(ada, "groups", { "1": true, "2": false });
+    expect(openGroups(ada, [purchasing, finance], [purchasing, finance], "finance")).toEqual([
+      purchasing,
+    ]);
   });
 });

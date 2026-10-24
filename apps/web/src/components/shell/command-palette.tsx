@@ -11,7 +11,6 @@ import {
 } from "@ofrecord/ui/components/command";
 import { DialogClose } from "@ofrecord/ui/components/dialog";
 import { useSidebar } from "@ofrecord/ui/components/sidebar";
-import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { type NavigateOptions, useMatch, useMatchRoute, useNavigate } from "@tanstack/react-router";
@@ -40,7 +39,9 @@ import { caseMarks } from "@/components/cases/case-row";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
+import { KeyTip } from "@/components/key-tip";
 import { useFoundRecords } from "@/components/shell/matching-records";
+import { useTabBar } from "@/hooks/use-tab-bar";
 import {
   type DraftSummary,
   draftLabel,
@@ -89,7 +90,12 @@ import { useViewRows, viewList } from "@/lib/views";
  * An action as the palette lists it, `value` its key within its group; a case found in another
  * Project names it (`project`), as its list rows do.
  */
-type PaletteItem = Action & { value: string; project?: ProjectKey | undefined };
+type PaletteItem = Action & {
+  value: string;
+  project?: ProjectKey | undefined;
+  /** The detail is for the eye alone, since a status region says it once already. */
+  detailSeen?: boolean;
+};
 
 /**
  * Items under a heading, which also names the group, with the heading's icon when it has one.
@@ -101,6 +107,8 @@ interface PaletteGroup {
   items: PaletteItem[];
   icon?: LucideIcon | undefined;
   unfiltered?: boolean;
+  /** Last whatever is typed. */
+  trailing?: boolean;
   status?: string | undefined;
 }
 
@@ -191,8 +199,8 @@ if (typeof document !== "undefined") {
 
 /**
  * Opens the palette: in a phone's document toolbar, and, with `header`, at the end of the page
- * header only where the sidebar, whose Search opens it, is not shown, on a phone or with the
- * sidebar folded, so one control at a time offers it.
+ * header only where neither the sidebar's Search nor the phone's tab bar is shown, so one control
+ * at a time offers it.
  */
 export function PaletteButton({
   className,
@@ -211,23 +219,24 @@ export function PaletteButton({
 
 function HeaderPaletteButton({ className }: { className?: string | undefined }) {
   const { isMobile, open } = useSidebar();
-  return open && !isMobile ? null : <PaletteControl className={className} />;
+  // On a phone the tab bar's Search offers it where the bar shows (wave 7, D-9, SHE-X4).
+  const tabBar = useTabBar();
+  return (open && !isMobile) || tabBar ? null : <PaletteControl className={className} />;
 }
 
 function PaletteControl({ className }: { className?: string | undefined }) {
   return (
-    <Tip label="Search or go to" shortcut={PALETTE_KEY.display}>
+    <KeyTip label="Search or go to" bound={PALETTE_KEY}>
       <Button
         variant="ghost"
         size="icon"
         aria-label="Search or go to"
-        aria-keyshortcuts={PALETTE_KEY.aria}
         onClick={() => setOpen(true)}
         className={cn("max-md:size-11", className)}
       >
         <SearchIcon aria-hidden />
       </Button>
-    </Tip>
+    </KeyTip>
   );
 }
 
@@ -567,7 +576,14 @@ function PaletteList({
   onChoose: (group: string, item: PaletteItem, found: boolean) => void;
 }) {
   const navigate = useNavigate();
-  const [query, setQuery] = useState("");
+  const [query, setTyped] = useState("");
+  // Whether an arrow moved the highlight since the last key typed: then cases found arrive below
+  // every row shown, so the row the reader moved to keeps its place (D-8, Slack's rule).
+  const [arrowed, setArrowed] = useState(false);
+  const setQuery = (next: string) => {
+    setTyped(next);
+    setArrowed(false);
+  };
   const typed = query.trim();
   const keyed = useMemo(() => projectKeys(projects), [projects]);
   const found = useFound(projects, keyed, typed);
@@ -628,7 +644,7 @@ function PaletteList({
   };
 
   return (
-    <Command items={groups} value={query} onValueChange={setQuery}>
+    <Command items={groups} value={query} onValueChange={setQuery} foundLast={arrowed}>
       {scoped && target && (
         <div className="flex px-3 pt-3">
           <span
@@ -645,6 +661,7 @@ function PaletteList({
         aria-describedby={scoped ? "palette-target" : undefined}
         onKeyDown={(event) => {
           if (scoped && event.key === "Backspace" && query === "") setScoped(false);
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") setArrowed(true);
         }}
       >
         <DialogClose render={<Button variant="ghost" size="touch" className="-mr-3 md:hidden" />}>
@@ -733,7 +750,14 @@ function PaletteRow({
         {choice.label}
         {choice.project && <span className="sr-only"> in {choice.project.name}</span>}
       </span>
-      {detail && <span className="min-w-0 truncate text-muted-foreground">{detail}</span>}
+      {detail && (
+        <span
+          aria-hidden={choice.detailSeen || undefined}
+          className="min-w-0 truncate text-muted-foreground"
+        >
+          {detail}
+        </span>
+      )}
       {choice.marks && (
         <span className="flex shrink-0 items-baseline gap-1 text-xs text-muted-foreground">
           {choice.marks}
@@ -749,8 +773,12 @@ function PaletteRow({
 const waiting = (searching: boolean, paused: boolean) =>
   searching ? (paused ? "Waiting for a connection" : "Searching") : undefined;
 
+/** What the search row says when the search found nothing. */
+const NO_CASES = "No cases match";
+
 /** How many cases the search found, said once it has. */
-const matches = (total: number) => `${total} ${total === 1 ? "case matches" : "cases match"}`;
+const matches = (total: number) =>
+  total === 0 ? NO_CASES : `${total} ${total === 1 ? "case matches" : "cases match"}`;
 
 /**
  * The last row whenever something is typed, as Slack's "Show results for" and Linear's "Go to
@@ -764,13 +792,15 @@ const searchAll = (
   value: "Search",
   icon: SearchIcon,
   unfiltered: true,
+  trailing: true,
   items: [
     goes(
       `search:${typed}`,
       `Search all cases for ${typed}`,
       go({ to: "/search", search: { q: typed } }),
-      // Once the search found nothing, it says so, as Linear's "No results found".
-      { keywords: [typed], ...(none ? { detail: "No cases match" } : {}) },
+      // Once the search found nothing, it says so, as Linear's "No results found"; the status
+      // region says it to a screen reader, so the row's words say it to the eye alone.
+      { keywords: [typed], ...(none ? { detail: NO_CASES, detailSeen: true } : {}) },
     ),
   ],
 });

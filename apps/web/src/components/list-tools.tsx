@@ -16,6 +16,7 @@ import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { KeyTip } from "@/components/key-tip";
 import { type Action, bind, inGroup } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
 import { organizationProcessList, type Project } from "@/lib/tables";
@@ -51,7 +52,8 @@ export function useProcessValues(projects: Project[]): ListFilter<string>["value
 
 /**
  * What a list's tools offer the keys and the palette: f opens Filter, `filterId`; each filter's
- * values under "Filter and display", then `display`, the list's own order and display choices.
+ * values under "Filter and display", then `display`, the list's own order and display choices, each
+ * found by the starts of its words, so a word typed for a case never lands on a filter (D-8).
  */
 export function filterActions<K extends string>(
   filters: ListFilter<K>[],
@@ -77,11 +79,12 @@ export function filterActions<K extends string>(
           label: `${filter.name}: ${v.label}`,
           current: chosenOf(filter.key) === v.value,
           keywords: ["filter"],
+          strict: true,
           kind: "soft" as const,
           run: () => set(filter.key, v.value),
         })),
       ),
-      ...display.map((item) => ({ ...item, kind: "soft" as const })),
+      ...display.map((item) => ({ ...item, strict: true, kind: "soft" as const })),
     ]),
   ];
 }
@@ -155,7 +158,7 @@ export function FilterMenu<K extends string>({
 }) {
   return (
     <DropdownMenu>
-      <Tip label="Filter" shortcut={FILTER_KEY.display}>
+      <KeyTip label="Filter" bound={FILTER_KEY}>
         <DropdownMenuTrigger
           render={
             <Button
@@ -164,14 +167,13 @@ export function FilterMenu<K extends string>({
               size="icon-sm"
               touch
               aria-label={any ? "Filter, filters set" : "Filter"}
-              aria-keyshortcuts={FILTER_KEY.aria}
               className={headerIcon}
             />
           }
         >
           <ListFilterIcon aria-hidden />
         </DropdownMenuTrigger>
-      </Tip>
+      </KeyTip>
       <DropdownMenuContent align="end" className="min-w-52">
         {filters.map((filter, index) => (
           <DropdownMenuRadioGroup

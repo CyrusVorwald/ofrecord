@@ -1,5 +1,6 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
+import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@ofrecord/ui/components/tabs";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
@@ -28,12 +29,6 @@ import { contextList } from "@/lib/context";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
-import {
-  selectedTabInView,
-  tabInView,
-  useOverflowEdges,
-  useSelectedInView,
-} from "@/lib/overflow-edges";
 import { pageList } from "@/lib/pages";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
@@ -763,32 +758,16 @@ function CaseTabs({
   onAnnounce: (lines: string[]) => void;
 }) {
   const navigate = useNavigate();
-  const strip = useRef<HTMLDivElement>(null);
-  const edges = useOverflowEdges(strip);
-  // The selected tab is in view on a phone, never cut at an edge (CP-8): as the page opens, and
-  // once a tab is chosen.
-  useSelectedInView(strip);
-  const selectedInView = () => selectedTabInView(strip.current);
   return (
     <Tabs
       value={tab}
-      onValueChange={(value: string) => {
-        void showTab(navigate, value);
-        requestAnimationFrame(selectedInView);
-      }}
+      onValueChange={(value: string) => void showTab(navigate, value)}
       className="gap-4"
     >
-      <TabsList
-        ref={strip}
-        variant="line"
-        data-more-before={edges.start || undefined}
-        data-more-after={edges.end || undefined}
-        // A tab reached by the keys shows whole, clear of the fade, its focus ring with it (N7).
-        onFocus={(event) => {
-          if (strip.current && event.target instanceof HTMLElement)
-            tabInView(strip.current, event.target);
-        }}
-        className="max-w-full justify-start scroll-px-4 overflow-x-auto data-more-after:edge-fade-end data-more-before:edge-fade-start md:-ml-1.5"
+      {/* The selected tab is in view on a phone, never cut at an edge (CP-8): as the page opens,
+          once a tab is chosen, and as the keys reach one, its focus ring with it (N7). */}
+      <ScrollStrip
+        render={<TabsList variant="line" className="max-w-full justify-start md:-ml-1.5" />}
       >
         <TabsTrigger value="requirements" className="max-md:h-11">
           Requirements
@@ -803,7 +782,7 @@ function CaseTabs({
         <TabsTrigger value="history" className="max-md:h-11">
           History
         </TabsTrigger>
-      </TabsList>
+      </ScrollStrip>
       <TabsContent value="requirements" className={panel}>
         <h2 className="sr-only">Requirements</h2>
         <div className="flex flex-col gap-4">

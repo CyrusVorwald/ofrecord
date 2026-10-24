@@ -23235,6 +23235,10 @@
               "id": {
                 "type": "string"
               },
+              "single_key_shortcuts": {
+                "type": "boolean",
+                "x-ofrecord-since": "2026-10-21"
+              },
               "time_zone": {
                 "type": [
                   "string",
@@ -23246,7 +23250,8 @@
               "id",
               "email",
               "time_zone",
-              "home_view"
+              "home_view",
+              "single_key_shortcuts"
             ],
             "type": [
               "object",
@@ -44014,7 +44019,7 @@
     },
     "/api/v1/me/preferences": {
       "patch": {
-        "description": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read; null returns them to the organization's default. Answers the choice and where they land now.",
+        "description": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; and whether the page's single-character keys act for them. Answers the choices and where they land now.",
         "operationId": "update-my-preferences",
         "parameters": [
           {
@@ -44044,6 +44049,10 @@
                 "properties": {
                   "home_view": {
                     "$ref": "#/components/schemas/HomeViewInput"
+                  },
+                  "single_key_shortcuts": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "type": "object"
@@ -44065,11 +44074,16 @@
                         },
                         "home_view": {
                           "$ref": "#/components/schemas/HomeView"
+                        },
+                        "single_key_shortcuts": {
+                          "type": "boolean",
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
                         "home_view",
-                        "home"
+                        "home",
+                        "single_key_shortcuts"
                       ],
                       "type": "object"
                     },

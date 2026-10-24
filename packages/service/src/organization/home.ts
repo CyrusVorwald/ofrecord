@@ -159,7 +159,21 @@ const updateMyPreferences = implement(contracts.updateMyPreferences, {
              WHERE actor_id = ${ctx.actor.id}`,
       );
     }
-    return { home_view: await ownHomeView(ctx), home: await homeOf(ctx) };
+    // The caller's own keys: on or off, a person's choice that changes no record (KB-7).
+    if (input.single_key_shortcuts !== undefined)
+      await ctx.tx.execute(
+        sql`UPDATE members SET single_key_shortcuts = ${input.single_key_shortcuts}
+             WHERE actor_id = ${ctx.actor.id}`,
+      );
+    const keys = await one<{ single_key_shortcuts: boolean }>(
+      ctx.tx,
+      sql`SELECT single_key_shortcuts FROM members WHERE actor_id = ${ctx.actor.id}`,
+    );
+    return {
+      home_view: await ownHomeView(ctx),
+      home: await homeOf(ctx),
+      single_key_shortcuts: keys?.single_key_shortcuts ?? true,
+    };
   },
 });
 

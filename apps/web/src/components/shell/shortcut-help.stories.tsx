@@ -4,7 +4,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { apple } from "@/lib/send-keys";
 import type { Project } from "@/lib/tables";
-import { PROJECT_ID, session } from "@/testing/stories";
+import { PROJECT_ID, session, withShell } from "@/testing/stories";
 import { GlobalKeys } from "./shortcut-help";
 
 const purchasing: Project = {
@@ -47,6 +47,7 @@ const meta = {
   title: "Shell/Shortcut help",
   component: GlobalKeys,
   parameters: { layout: "fullscreen" },
+  decorators: [withShell],
   args: { project: purchasing, projects: [purchasing], session: session() },
   render: (args) => (
     <>
@@ -96,6 +97,10 @@ export const ShortcutHelp: Story = {
     await expect(line("Next row")).toHaveTextContent("Jor↓");
     await expect(line("Take")).toHaveTextContent("T");
     await expect(line("Close the requirement")).toHaveTextContent("Esc");
+    // Home is the Inbox here, so G then H is on the Inbox's line, not a line of its own.
+    await expect(line("Go to Inbox")).toHaveTextContent(/Gthen I.*orGthen H/);
+    await expect(dialog.queryByText("Go home", { exact: true })).toBeNull();
+    await expect(line("Collapse sidebar")).toHaveTextContent("[");
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(help()).toBeNull());
@@ -147,6 +152,47 @@ export const SearchShortcuts: Story = {
     await userEvent.clear(field);
     await userEvent.type(field, "zzz");
     await expect(await dialog.findByText("No shortcuts match.")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(help()).toBeNull());
+  },
+};
+
+/**
+ * With single-key shortcuts off (KB-7, WCAG 2.1.4), no key typed alone acts: J, G then W, and [ do
+ * nothing; the help lists only the keys held with a modifier and says where to turn the rest on;
+ * Ctrl or Cmd with "/" still opens it.
+ */
+export const SingleKeysOff: Story = {
+  name: "Single-key shortcuts off",
+  args: {
+    session: (() => {
+      const reader = session();
+      return {
+        ...reader,
+        member: reader.member && { ...reader.member, single_key_shortcuts: false },
+      };
+    })(),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const address = canvas.getByRole("status", { name: "Address" });
+    const before = address.textContent;
+    canvas.getByRole("button", { name: "Somewhere on the page" }).focus();
+    await userEvent.keyboard("gw?");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(address).toHaveTextContent(before ?? "");
+    await expect(help()).toBeNull();
+    await userEvent.keyboard(apple ? "{Meta>}/{/Meta}" : "{Control>}/{/Control}");
+    const dialog = within(
+      (await screen.findByRole("dialog", { name: "Keyboard shortcuts" })) as HTMLElement,
+    );
+    await expect(dialog.getByText(/Single-key shortcuts are off/)).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Turn them on in Preferences" })).toBeVisible();
+    const labels = dialog
+      .queryAllByRole("listitem")
+      .map((item) => item.firstElementChild?.textContent);
+    await expect(labels).not.toContain("Go to My work");
+    await expect(labels).not.toContain("Take");
+    await expect(labels).toContain("Keyboard shortcuts");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(help()).toBeNull());
   },

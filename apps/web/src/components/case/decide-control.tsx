@@ -1,7 +1,7 @@
 import type { CaseDetail, Evaluation, RequirementEvaluation } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { Tip } from "@ofrecord/ui/components/tip";
 import { type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
+import { KeyTip } from "@/components/key-tip";
 import type { Action, ActionKey } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
@@ -179,7 +179,6 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
       touch
       className={bar ? "w-full" : "max-md:hidden"}
       onClick={() => void lead.run()}
-      aria-keyshortcuts={DECIDE_KEY.aria}
     >
       {lead.label}
     </Button>
@@ -192,8 +191,8 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
       {button}
     </div>
   ) : (
-    <Tip label={lead.label} shortcut={DECIDE_KEY.display}>
+    <KeyTip label={lead.label} bound={DECIDE_KEY}>
       {button}
-    </Tip>
+    </KeyTip>
   );
 }

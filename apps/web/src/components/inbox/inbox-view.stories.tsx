@@ -5,6 +5,7 @@ import type { InboxNotice, InboxRow } from "@/lib/inbox";
 import { StandingsContext } from "@/lib/inbox-standings";
 import { keys } from "@/lib/keys";
 import { commentList } from "@/lib/tables";
+import { workCount } from "@/lib/work-count";
 import { json } from "@/testing/fixtures";
 import {
   assignmentRow,
@@ -103,6 +104,15 @@ const failed = row({
 const rows = [mention, decided, snoozed, failed];
 const pages = { hasNextPage: false, isFetchingNextPage: false, fetchNextPage: () => {} };
 
+/** The case a row opens in the pane, with its comments. */
+const openCase = () => [
+  [keys.caseDetail(CASE_ID), storyCase()] as const,
+  [
+    commentList({ case_id: CASE_ID }).queryKey,
+    { ...page([comment(1), comment(2)]), read_through: null },
+  ] as const,
+];
+
 const meta = {
   title: "Inbox/Split",
   component: InboxView,
@@ -112,11 +122,9 @@ const meta = {
       projectsQuery(),
       ...caseQueries(),
       [keys.inboxCount(), 3],
-      [keys.caseDetail(CASE_ID), storyCase()],
-      [
-        commentList({ case_id: CASE_ID }).queryKey,
-        { ...page([comment(1), comment(2)]), read_through: null },
-      ],
+      [workCount().queryKey, 18],
+      [workCount("overdue").queryKey, 7],
+      ...openCase(),
     ],
   },
   globals: { viewport: { value: "wide" } },
@@ -164,6 +172,12 @@ export const Loaded: Story = {
     for (const link of links(canvas))
       await expect(within(link).queryAllByRole("button")).toHaveLength(0);
     await expect(canvas.getByText("3 unread notices")).toBeVisible();
+    // What waits on the reader beside what is new (D-11), and the way to it.
+    await expect(canvas.getByText(/^18 wait on you · 7 overdue\./)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Open My work" })).toHaveAttribute(
+      "href",
+      "/work",
+    );
   },
 };
 
@@ -216,16 +230,7 @@ export const SeveralProjects: Story = {
   },
   parameters: {
     url: `/?group=${encodeURIComponent(mention.id)}`,
-    queries: [
-      projectsQuery(grants),
-      ...caseQueries(),
-      [keys.inboxCount(), 2],
-      [keys.caseDetail(CASE_ID), storyCase()],
-      [
-        commentList({ case_id: CASE_ID }).queryKey,
-        { ...page([comment(1), comment(2)]), read_through: null },
-      ],
-    ],
+    queries: [projectsQuery(grants), ...caseQueries(), [keys.inboxCount(), 2], ...openCase()],
   },
   play: async ({ canvas }) => {
     const [here, there] = links(canvas) as [HTMLElement, HTMLElement];

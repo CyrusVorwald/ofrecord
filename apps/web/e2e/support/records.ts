@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { api } from "./api.ts";
 import { requireService } from "./env.ts";
 
@@ -50,3 +50,10 @@ export async function partyObjectId(ctx: APIRequestContext): Promise<string> {
   if (!party) throw new Error("The organization has no Party object.");
   return party.id;
 }
+
+/**
+ * The count a list of records says under its rows, not the header's count beside its name, which a
+ * screen reader hears with the same words.
+ */
+export const listCount = (page: Page, text: string | RegExp) =>
+  page.getByText(text, { exact: true }).and(page.locator(":not(#main header *)"));

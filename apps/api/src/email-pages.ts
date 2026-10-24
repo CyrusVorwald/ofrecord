@@ -6,6 +6,7 @@ import {
   type AccessGate,
   type Blocked,
   type CaseHeading,
+  type ClosedAsk,
   commentHtml,
   fileSizeText,
   type LandingComment,
@@ -106,10 +107,29 @@ export function rejectionPage(
   reason: LinkRejection,
   usedStatus?: 409 | 410,
   shown?: RejectedLinkView,
+  closed?: ClosedAsk,
 ) {
   const title = linkRejectionMessages[reason];
   if (reason === "unknown") {
     return notice(c, 404, title, "Check that you opened the whole link from the email.");
+  }
+  // An ask that closed needs no new link: the page says so and offers the case through sign-in,
+  // naming no one, since whoever holds the link may not be its recipient (wave 7, D-17).
+  if (closed) {
+    const params = new URLSearchParams({
+      organization: closed.organizationSlug,
+      return_to: closed.path,
+      login_hint: closed.email,
+    });
+    return page(
+      c,
+      410,
+      title,
+      html`${shown ? header(shown.organization) : ""}
+${heading(title)}
+<p class="text-pretty">What this link asked for is no longer open. Nothing waits on you here.</p>
+<a href="/auth/sign-in?${params.toString()}" class="${ui.buttonOutline}">Sign in to see the case</a>`,
+    );
   }
   const used = shown?.used;
   return page(

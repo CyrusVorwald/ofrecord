@@ -20,6 +20,9 @@ import { type CallerDeps, callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./call
 import { header, lead, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
+/** The page sign-out ends on. */
+const SIGNED_OUT = "/auth/signed-out";
+
 /**
  * Sign-in through the identity port and the session cookie (docs/api-surface.md, Authentication;
  * docs/security.md, sessions). The values the two halves of the OIDC flow share travel in a short
@@ -325,10 +328,24 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     }
   });
 
+  // Where sign-out ends: a page that says so, as Slack's sign-in page does, with the way back in
+  // (wave 7); the identity provider returns here after its own sign-out.
+  app.get(SIGNED_OUT, (c) =>
+    page(
+      c,
+      200,
+      "You have signed out",
+      lead("You have signed out", [
+        html`<p class="text-pretty">You are no longer signed in to OfRecord on this browser.</p>`,
+        html`<a href="/" class="${ui.button}">Sign in again</a>`,
+      ]),
+    ),
+  );
+
   app.post("/auth/sign-out", async (c) => {
     const caller = await callerFrom(c, deps);
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
-    if (!caller) return c.redirect("/", 303);
+    if (!caller) return c.redirect(SIGNED_OUT, 303);
     const { idToken } = await deps.service.sessions.revoke({
       resolved: { id: caller.sessionId, session: caller.session, actor: caller.actor },
       channel: WEB_CHANNEL,
@@ -337,12 +354,12 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
     let provider: string | null = null;
     try {
       provider = await deps.ports.identity.signOutUrl({
-        postSignOutRedirectUri: `${new URL(deps.publicUrl).origin}/`,
+        postSignOutRedirectUri: `${new URL(deps.publicUrl).origin}${SIGNED_OUT}`,
       });
     } catch (error) {
       if (!isPortError(error)) throw error;
     }
-    if (!provider) return c.redirect("/", 303);
+    if (!provider) return c.redirect(SIGNED_OUT, 303);
     const url = new URL(provider);
     if (idToken) url.searchParams.set("id_token_hint", idToken);
     return c.redirect(url.toString(), 303);

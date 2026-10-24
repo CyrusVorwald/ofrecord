@@ -361,6 +361,11 @@ export const members = pgTable(
     homeViewTargetId: uuid("home_view_target_id"),
     /** When the Member last looked at My work, which marks what is new or changed since (wave 7). */
     workSeenAt: timestamptz("work_seen_at"),
+    /**
+     * Whether the page's single-character keys (j, k, c, g then i, [, ?) act for the Member; off,
+     * only keys held with Ctrl, Cmd, or Alt do (WCAG 2.1.4, interaction standard KB-7; wave 7).
+     */
+    singleKeyShortcuts: boolean("single_key_shortcuts").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),

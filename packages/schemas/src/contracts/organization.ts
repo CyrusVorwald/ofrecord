@@ -175,6 +175,11 @@ const WhoamiOutput = z
         time_zone: z.string().nullable(),
         /** Their own home view as chosen; null, the Organization's default (wave 7). */
         home_view: since(HomeView.nullable(), "2026-10-21"),
+        /**
+         * Whether the page's single-character keys act for them; off, only keys held with Ctrl,
+         * Cmd, or Alt do (WCAG 2.1.4; wave 7).
+         */
+        single_key_shortcuts: since(z.boolean(), "2026-10-21"),
       })
       .nullable(),
     /** Where they land on opening OfRecord (wave 7, OWN-1). */
@@ -212,14 +217,20 @@ export const updateMyPreferences = contract({
   input: z.strictObject({
     /** Where the caller lands on opening OfRecord; null, the Organization's default. */
     home_view: HomeViewInput.nullable().optional(),
+    /** Whether the page's single-character keys act for the caller (wave 7, KB-7). */
+    single_key_shortcuts: since(z.boolean().optional(), "2026-10-21"),
   }),
-  output: z.object({ home_view: HomeView.nullable(), home: ResolvedHome }),
+  output: z.object({
+    home_view: HomeView.nullable(),
+    home: ResolvedHome,
+    single_key_shortcuts: since(z.boolean(), "2026-10-21"),
+  }),
   permissions: [],
   // A person's own preference changes no record.
   archived: "allowed",
   errors: ["home-view-unavailable"],
   description:
-    "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read; null returns them to the organization's default. Answers the choice and where they land now.",
+    "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; and whether the page's single-character keys act for them. Answers the choices and where they land now.",
 });
 
 export const markWorkSeen = contract({

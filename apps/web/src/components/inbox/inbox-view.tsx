@@ -259,7 +259,7 @@ export function InboxView({
       },
       {
         id: "inbox-read-done",
-        label: "Done for all read",
+        label: "Done for every read notice",
         key: INBOX_KEYS.readDone,
         kind: "soft",
         run: () => {

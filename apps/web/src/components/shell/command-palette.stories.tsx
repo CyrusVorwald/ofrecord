@@ -403,6 +403,87 @@ export const Searching: Story = {
   },
 };
 
+/** The cases the server will find for a search, held until the story lets them arrive. */
+let arrive: Record<string, () => void> = {};
+const held = (q: string, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Promise<Response>] => [
+  new RegExp(`GET .*\\/api\\/v1\\/cases\\?(.*&)?q=${q}(&|$)`),
+  () =>
+    new Promise<Response>((resolve) => {
+      arrive[q] = () => resolve(json(200, { items: rows, total: rows.length }));
+    }),
+];
+
+/**
+ * A word typed for a case finds the case first (D-8): a filter's value is found only by the starts
+ * of its words, a command that matches by scattered letters follows the cases found, and the
+ * highlight moves to the case as it arrives unless the reader has moved it with an arrow, as
+ * Slack's does. ⌘K, "courier", Enter: three presses to the case.
+ */
+export const RanksTheCaseFirst: Story = {
+  name: "Ranks the case first",
+  beforeEach: () => {
+    arrive = {};
+    show([
+      ...inGroup("Filter and display", [
+        {
+          id: "from",
+          label: "From: Jonah Whitlock of Quillon County Youth Works",
+          keywords: ["filter"],
+          strict: true,
+          kind: "soft",
+          run: () => ran.push("from"),
+        },
+      ]),
+      ...inGroup("Reviews", [
+        { id: "count", label: "Count our reviewers", run: () => ran.push("count") },
+      ]),
+    ]);
+    return mockApi([
+      held("courier", [caseRow(15, { title: "Courier account" })]),
+      held("courie", [caseRow(15, { title: "Courier account" })]),
+      [
+        /GET .*\/cases\?/,
+        () =>
+          json(200, {
+            items: [],
+            next_cursor: null,
+            total: 0,
+            group_totals: null,
+            ...caseListExtras,
+          }),
+      ],
+    ]);
+  },
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("courier");
+    await waitFor(() =>
+      expect(options()).toEqual(["Count our reviewers", "Search all cases for courier"]),
+    );
+    await waitFor(() => expect(arrive.courier).toBeDefined());
+    arrive.courier?.();
+    await waitFor(() =>
+      expect(options()).toEqual([
+        "Case 15Courier account",
+        "Count our reviewers",
+        "Search all cases for courier",
+      ]),
+    );
+    await waitFor(() => expect(highlighted()).toBe("Case 15Courier account"));
+
+    // Moved by an arrow, the highlight stays where the reader put it as the cases arrive.
+    await userEvent.keyboard("{Backspace}");
+    await waitFor(() => expect(arrive.courie).toBeDefined());
+    const first = highlighted();
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(highlighted()).not.toBe(first));
+    const moved = highlighted();
+    arrive.courie?.();
+    await waitFor(() => expect(options().at(-1)).toBe("Case 15Courier account"));
+    await expect(highlighted()).toBe(moved);
+  },
+};
+
 let searches = 0;
 /** The cases found stay while a live event has them read again. */
 export const ReadAgain: Story = {

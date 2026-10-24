@@ -131,6 +131,7 @@ import { webhookOperations } from "./webhooks/operations.ts";
 
 export type { ResolvedAppToken } from "./apps/tokens.ts";
 export {
+  type ClosedAsk,
   type LinkRejection,
   linkRejectionMessages,
   type ResolvedLink,
