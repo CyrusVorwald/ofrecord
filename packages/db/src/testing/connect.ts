@@ -30,7 +30,9 @@ export const databaseNow = (): string => inject("databaseNow");
  * A test file's pool: the server's limits but at most four sessions, not ten (`serverPoolLimits`).
  * A file needs only the concurrency its own race tests use, the most a held lock, two commands
  * blocked on it, and the probe that sees them wait; the server's ten is a production sizing, and
- * every worktree's test files share one development cluster.
+ * every worktree's test files share one development cluster. A job worker on the same pool needs
+ * its slots plus two, as graphile-worker sizes its pool, or its slots wait on the pool's clients
+ * past the client wait and fail as busy: a worker on this pool runs at most two slots.
  */
 export const testPoolLimits: Partial<PoolLimits> = { max: 4 };
 
