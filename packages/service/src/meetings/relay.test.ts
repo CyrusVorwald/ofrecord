@@ -97,7 +97,7 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     caseId = (await h.submittedPurchase()).id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const relay = () => h.service.capture;

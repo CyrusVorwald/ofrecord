@@ -119,7 +119,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     objectId = installed.objectId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   /**

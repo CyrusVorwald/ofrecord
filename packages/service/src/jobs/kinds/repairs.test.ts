@@ -15,7 +15,7 @@ describe.skipIf(!hasDatabase())("repairs after role changes", () => {
   beforeAll(async () => {
     h = await createHarness();
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   it("queue one repair per open case for a burst of grants, behind the work a person waits on", async () => {
     await h.purchaseToApproval();

@@ -35,7 +35,7 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
     ({ projectId, processId, objectId } = await h.installPurchaseRequest());
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const newest = async () =>

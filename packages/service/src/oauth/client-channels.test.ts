@@ -12,7 +12,7 @@ describe.skipIf(!hasDatabase())("a client's channel", () => {
   beforeAll(async () => {
     h = await createHarness();
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   // A loopback port does not tell clients apart (RFC 8252), so each test client has its own path.
   const clientNamed = (name: string, path: number) => {

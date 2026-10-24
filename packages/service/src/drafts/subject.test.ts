@@ -27,7 +27,7 @@ describe.skipIf(!hasDatabase())("what a Draft acts on and who would see it", () 
     h = await createHarness();
     f = await partyFixture(h);
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const mcp = { channel: "mcp:claude-code" as const };
   const draftOf = async (operation: string, input: Record<string, unknown>) => {

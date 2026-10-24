@@ -42,7 +42,7 @@ describe.skipIf(!hasDatabase())("favourite and subscribed views", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   /** Each view match the person's Inbox holds, by case. */

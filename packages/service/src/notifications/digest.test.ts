@@ -24,7 +24,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const at = (person: Person) => mentionMarkdown(h.people[person].displayName, h.people[person].id);

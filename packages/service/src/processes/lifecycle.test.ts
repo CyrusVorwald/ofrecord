@@ -57,7 +57,7 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
     formId = installed.formId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   describe("restore and compare (AU-3)", () => {

@@ -139,7 +139,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     await grant("admin", h.people.reviewer.memberId, "Project admin", projectId);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("create-project derives its slug, answers 409 at a taken one, and is for organization administrators", async () => {

@@ -24,7 +24,7 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
     await h.noticesAtOnce();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const project_id = () => h.organization.projectId;

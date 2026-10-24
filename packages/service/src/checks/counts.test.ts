@@ -23,7 +23,7 @@ describe.skipIf(!hasDatabase())("what the checks found, on My work's rows", () =
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   /** A model of its own version, so no run an earlier test stored is reused. */

@@ -26,7 +26,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const upload = async (bytes: Uint8Array, contentType = "text/plain", name = "quote.txt") => {
@@ -514,8 +514,8 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     other = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
-    await other.close();
+    await h?.close();
+    await other?.close();
   });
 
   const newDocument = async (name: string, type = "quote") =>

@@ -30,7 +30,7 @@ describe.skipIf(!hasDatabase())("authority before the body", () => {
     await h.grantRole("reviewer", "Viewer", purchase.projectId);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const at = () => ({ project_id: purchase.projectId, case_id: caseId });

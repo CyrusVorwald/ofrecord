@@ -106,8 +106,8 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     hooks = await receiver();
   });
   afterAll(async () => {
-    await hooks.close();
-    await h.close();
+    await hooks?.close();
+    await h?.close();
   });
 
   const deliveries = async (webhookId: string, person: "admin" | "requester" = "admin") =>

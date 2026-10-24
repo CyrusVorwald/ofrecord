@@ -53,7 +53,7 @@ describe.skipIf(!hasDatabase())("pages", () => {
     policyVersionId = version.id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const quoteOf = (over: Partial<ReferenceAttrs> = {}): ReferenceAttrs => ({

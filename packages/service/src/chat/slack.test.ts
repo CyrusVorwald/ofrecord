@@ -90,7 +90,7 @@ describeDb("approval cards in Slack", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("adds the workspace for an administrator from the state OfRecord sealed for them, and keeps its token sealed", async () => {

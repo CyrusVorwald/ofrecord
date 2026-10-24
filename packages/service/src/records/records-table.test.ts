@@ -96,7 +96,7 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     }
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const list = (input: Record<string, unknown> = {}) =>

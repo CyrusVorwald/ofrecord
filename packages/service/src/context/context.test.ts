@@ -83,7 +83,7 @@ describe.skipIf(!hasDatabase())("context items", () => {
       .id;
     for (const id of ["a", "b", "c", "d", "e", "f", "g"]) teams.items.set(id, thread(id));
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const at = (c = caseId) => ({ project_id: projectId, case_id: c });
   const list = (person: "requester" | "reviewer" | "admin", c = caseId) =>

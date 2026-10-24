@@ -55,7 +55,7 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   let n = 0;

@@ -27,7 +27,7 @@ describe.skipIf(!hasDatabase())("list-organization-processes", () => {
     objectThere = enabled.object_id;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("lists the processes of every project the caller reads, each with its project", async () => {

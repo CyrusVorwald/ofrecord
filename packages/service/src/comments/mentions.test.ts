@@ -23,7 +23,7 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
     await h.noticesAtOnce();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const at = (person: Person) => mentionMarkdown(h.people[person].displayName, h.people[person].id);

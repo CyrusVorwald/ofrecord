@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
     end = h.clock.now();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("measures spans by nearest rank, open and overdue, returns, and waiting, the same bytes twice", async () => {

@@ -12,7 +12,7 @@ describe.skipIf(!hasDatabase())("a sealed grant", () => {
   beforeAll(async () => {
     h = await createHarness();
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   it("opens only for the row and organization it was sealed for", async () => {
     const kms = h.deps.ports.kms;

@@ -53,7 +53,7 @@ describe.skipIf(!hasDatabase())("editor drafts", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const subjects = () => [

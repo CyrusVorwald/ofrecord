@@ -33,7 +33,7 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
     projectId = (await h.installPurchaseRequest()).projectId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   /** A row an interrupted request left in flight, `ageMs` ago. */

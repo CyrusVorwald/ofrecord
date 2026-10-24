@@ -25,7 +25,7 @@ describe.skipIf(!hasDatabase())("what a check sends", () => {
     }));
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("sends the named inputs with their labels, and no id, name, email, or field it does not read", async () => {

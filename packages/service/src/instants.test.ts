@@ -24,7 +24,7 @@ describe.skipIf(!hasDatabase())("an instant with an offset past fifteen hours", 
   beforeAll(async () => {
     h = await createHarness();
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   it("is refused by mark-case-read", async () => {
     const c = await h.purchaseToApproval();

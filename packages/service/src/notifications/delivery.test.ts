@@ -32,7 +32,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     await h.noticesAtOnce();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const failures = (caseId: string) =>

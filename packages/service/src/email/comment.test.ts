@@ -22,7 +22,7 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
     ({ link } = await h.linkFor("approver", "Approval is waiting on you."));
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const signedIn = () => ({ signedInAs: h.people.approver.id });
@@ -139,7 +139,7 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     ({ link } = await h.linkFor("approver", "Approval is waiting on you."));
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("tells the person who started the case why, by a mention, and leaves the person asked", async () => {

@@ -90,7 +90,7 @@ describe.skipIf(!hasDatabase())("sampling", () => {
     h.useModel(answersOnTerms(1));
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("A12: stores each run's sample flag as the record recomputes it", async () => {
@@ -332,7 +332,7 @@ describe.skipIf(!hasDatabase())("proving", () => {
     h.useModel(answersOnTerms(1));
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("A12, A18: samples at the proving rate until 60 submissions are scored, and again after a new model or question", async () => {

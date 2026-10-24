@@ -35,7 +35,7 @@ describe.skipIf(!hasDatabase())("a case an App files", () => {
     h = await createHarness();
     processId = (await h.installPurchaseRequest()).processId;
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   it("waits on the Member it was filed for, and uninstalling the App counts it", async () => {
     const installed = await h.run<{ id: string; client_id: string; client_secret: string }>(

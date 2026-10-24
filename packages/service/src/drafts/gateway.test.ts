@@ -91,7 +91,7 @@ describe.skipIf(!hasDatabase())("Apps pass the one gateway", () => {
     h = await createHarness();
     processId = (await h.installPurchaseRequest()).processId;
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   let n = 0;
   async function appCaller(operations: string[], sensitive: string[] = []) {
@@ -309,7 +309,7 @@ describe.skipIf(!hasDatabase())("an outside client and the person's Drafts", () 
   beforeAll(async () => {
     h = await createHarness();
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const mcp = { channel: "mcp:claude-code" as const };
   interface Drafted {

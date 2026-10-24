@@ -23,7 +23,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
     pr = await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const refusedAt = (field: string, message?: string) => (e: unknown) =>

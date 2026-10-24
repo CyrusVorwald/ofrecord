@@ -163,7 +163,7 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     end = h.clock.now();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("A11: follows the definitions for each check, and gives the same bytes for the same instant", async () => {

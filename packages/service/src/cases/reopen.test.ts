@@ -29,7 +29,7 @@ describe.skipIf(!hasDatabase())("reopen-case, requires.forms, and plannableBy", 
     purchase = (await h.installPurchaseRequest()) as typeof purchase;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const at = (caseId: string) => ({ project_id: purchase.projectId, case_id: caseId });

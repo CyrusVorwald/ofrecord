@@ -46,7 +46,7 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
     projectId = h.organization.projectId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const create = (attendees: unknown[] = [], title = "Budget review") =>
@@ -321,7 +321,7 @@ describe.skipIf(!hasDatabase())("capture where the profile selects no transcript
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("keeps meetings and says capture is unavailable in this deployment (ADR 0005, section 7)", async () => {

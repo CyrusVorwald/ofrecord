@@ -66,7 +66,7 @@ describe.skipIf(!hasDatabase())("search-cases", () => {
     await h.run("archive-project", "admin", { project_id: archived.id });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const search = (person: Parameters<Harness["run"]>[1], q: string, limit?: number) =>

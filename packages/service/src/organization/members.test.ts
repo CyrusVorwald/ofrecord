@@ -51,7 +51,7 @@ describe.skipIf(!hasDatabase())("the members table", () => {
     roleId = await h.roleId("Requester");
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("invites without a name, the address naming them, and says when each joined and was last seen", async () => {

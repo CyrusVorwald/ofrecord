@@ -55,7 +55,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
       .replace(/\s+/g, " ");
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const text = (path: string) => new TextDecoder().decode(files.get(path));

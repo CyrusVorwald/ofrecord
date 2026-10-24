@@ -108,7 +108,7 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("records the failure on its own subject before it is raised, once", async () => {

@@ -212,7 +212,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
     processId = (await h.installPurchaseRequest()).processId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   let n = 0;
@@ -615,7 +615,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       hooks = await receiver();
     });
     afterAll(async () => {
-      await hooks.close();
+      await hooks?.close();
     });
 
     it("delivers what its owner reads, thin and signed, with a log, and sends again by hand", async () => {

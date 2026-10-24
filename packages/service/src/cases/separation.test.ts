@@ -14,7 +14,7 @@ describe.skipIf(!hasDatabase())("separation of duties on waive, remove, and over
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const on = (caseId: string, requirement_id: string) => ({

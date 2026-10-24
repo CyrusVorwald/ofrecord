@@ -30,7 +30,7 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
   beforeAll(async () => {
     h = await createHarness();
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const session = (person: "approver" | "reviewer") => ({
     organizationId: h.organization.organizationId,

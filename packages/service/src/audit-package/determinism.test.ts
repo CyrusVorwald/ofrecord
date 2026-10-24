@@ -51,7 +51,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     s = await auditScenario(h);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("gives identical files for the same inputs at the same instant", async () => {
@@ -919,7 +919,7 @@ describe.skipIf(!hasDatabase())("audit package determinism with an External Part
     f = await partyFixture(h);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("gives the same bytes twice and names the participant's party", async () => {

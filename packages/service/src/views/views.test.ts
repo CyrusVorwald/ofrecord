@@ -42,7 +42,7 @@ describe.skipIf(!hasDatabase())("views", () => {
     processId = installed.processId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("creates a view, keeping the id the client minted, and refuses a reused id and a bad definition", async () => {

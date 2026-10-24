@@ -199,7 +199,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       }),
     );
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const at = {
     get project_id() {

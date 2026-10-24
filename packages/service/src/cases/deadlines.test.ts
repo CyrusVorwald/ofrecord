@@ -132,7 +132,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("a record change that moves only a deadline records it and queues a new deadline job, and a decision after it stands", async () => {

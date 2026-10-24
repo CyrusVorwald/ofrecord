@@ -32,7 +32,7 @@ describe.skipIf(!hasDatabase())("asking a party's people", () => {
     }
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const asked = (caseId: string, requirementId: string) =>

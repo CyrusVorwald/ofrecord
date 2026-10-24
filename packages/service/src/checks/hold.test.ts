@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     processVersionId = installed.processVersionId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const startInput = (vendor: string, extra: Record<string, unknown> = {}) => ({

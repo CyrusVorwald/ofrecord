@@ -22,7 +22,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("lists the built-in Party object and creates a project object with attributes", async () => {

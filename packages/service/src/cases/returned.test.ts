@@ -26,7 +26,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     purchase = await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const approvalOf = async (caseId: string, id = "approval") =>

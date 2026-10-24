@@ -184,7 +184,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("holds no fact, comment, other requirement, or member's name but her inviter's, and credits a member's file to the organization", async () => {

@@ -38,7 +38,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("runs after-commit work once a handler's transaction holds, and rollback work when it fails", async () => {

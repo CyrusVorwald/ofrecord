@@ -31,7 +31,7 @@ describe.skipIf(!hasDatabase())("a notice's email and its transaction", () => {
       GRANT ALL ON SEQUENCE fail_once_seq TO ofrecord_app;`),
     );
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const opens = async (m: OutboundEmail) =>
     (await h.service.resolveMagicLink(h.linkIn(m))) as { ok: boolean; reason?: string };

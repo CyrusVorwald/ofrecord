@@ -39,7 +39,7 @@ describe.skipIf(!hasDatabase())("text written to steer a check", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const submitted = async (quote: string) => {
