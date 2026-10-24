@@ -2,7 +2,7 @@ import { scriptedModel } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { purchaseWithChecks, quoteTotal, yesNoCheck } from "../testing/checks.ts";
+import { addFile, purchaseWithChecks, quoteTotal, yesNoCheck } from "../testing/checks.ts";
 import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
 
 /**
@@ -47,23 +47,15 @@ describe.skipIf(!hasDatabase())("what a check sends", () => {
       vendor: "MARK-vendor",
       reason: planted,
     });
-    const { versionIds } = await h.seedDocument({
-      name: documentName,
-      typeSlug: "quote",
-      projectId,
+    const { versionId } = await addFile(h, started.case.id, {
       text: "Total USD 1,200.00",
-    });
-    await h.run("add-evidence", "requester", {
-      project_id: projectId,
-      case_id: started.case.id,
-      kind: "document",
-      document_version_id: versionIds[0],
-      requirement_id: "documents",
+      name: documentName,
+      projectId,
     });
     // The upload's run is asked first, so the quote's run at submit is the one reused.
     await h.run("run-checks", "requester", {
       project_id: projectId,
-      document_version_id: versionIds[0],
+      document_version_id: versionId,
       case_id: started.case.id,
     });
     await h.run("run-checks", "requester", {
