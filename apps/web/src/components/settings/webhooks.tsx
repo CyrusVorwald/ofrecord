@@ -199,9 +199,6 @@ function WebhookItem({
 
 type Made = Output<"create-webhook">;
 
-/** What Add webhook says when Choose events has nothing ticked: none would send every event. */
-const CHOOSE_ONE = "Choose at least one event, or All events.";
-
 /**
  * Which events a webhook sends, as GitHub's form asks it: All events, or Choose events, whose boxes
  * show only once chosen, so nothing reads ticked and unticked at once (wave 7, slice C). A group's
@@ -293,17 +290,11 @@ function AddWebhook() {
   const id = useId();
   const navigate = useNavigate();
   const [made, setMade] = useState<Made | null>(null);
-  // Choose events with none ticked: the server reads no events as all of them, so this one
-  // problem is the form's own, said on submit and cleared as an event is ticked (IN-5).
-  const [unchosen, setUnchosen] = useState(false);
   const create = useWrite("create-webhook", { invalidates });
   const form = useForm({
     defaultValues: { url: "", description: "", choosing: false, events: [] as string[] },
     onSubmit: ({ value }) => {
-      if (value.choosing && value.events.length === 0) {
-        setUnchosen(true);
-        return;
-      }
+      // Choose events sends what is ticked, none included, which the server refuses at the events.
       const description = value.description.trim();
       create.mutate(
         {
@@ -318,6 +309,7 @@ function AddWebhook() {
   const { problems, unshown } = useProblems(create.error, [
     ["url", `${id}-url`],
     ["description", `${id}-description`],
+    ["events", `${id}-events-choose`],
   ]);
   if (made)
     return (
@@ -369,15 +361,9 @@ function AddWebhook() {
                 id={`${id}-events`}
                 choosing={choosing.state.value}
                 chosen={field.state.value}
-                problem={unchosen ? CHOOSE_ONE : undefined}
-                onChoosing={(on) => {
-                  choosing.handleChange(on);
-                  if (!on) setUnchosen(false);
-                }}
-                onChange={(next) => {
-                  field.handleChange(next);
-                  if (next.length) setUnchosen(false);
-                }}
+                problem={problems.events}
+                onChoosing={choosing.handleChange}
+                onChange={field.handleChange}
               />
             )}
           </form.Field>

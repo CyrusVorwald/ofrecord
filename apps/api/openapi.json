@@ -89605,6 +89605,7 @@
                       }
                     },
                     "maxItems": 51,
+                    "minItems": 1,
                     "type": "array"
                   },
                   "url": {
@@ -90165,6 +90166,7 @@
                       }
                     },
                     "maxItems": 51,
+                    "minItems": 1,
                     "type": "array"
                   },
                   "url": {

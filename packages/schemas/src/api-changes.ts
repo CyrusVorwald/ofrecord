@@ -1,4 +1,5 @@
 import type { ApiVersion } from "./api-versions.ts";
+import { eventTypes } from "./events.ts";
 
 /**
  * Change modules (ADR 0015, section 2): each a breaking change dated with the API version it
@@ -17,6 +18,8 @@ export interface ChangeModule {
   operations: readonly string[];
   /** The current answer of `operation` back to the shape before `date`. */
   back: (operation: string, body: Record<string, unknown>) => Record<string, unknown>;
+  /** A request in the shape before `date`, made into the current one, where the request changed. */
+  forward?: (operation: string, input: Record<string, unknown>) => Record<string, unknown>;
 }
 
 type Rows = { id?: unknown; group_key?: unknown; model?: unknown }[];
@@ -72,8 +75,51 @@ const remindersGroup: ChangeModule = {
   },
 };
 
+/** The events a webhook may ask for: every event but the four that are their owners' alone. */
+const webhookEvents = eventTypes.filter(
+  (t) => !["draft.changed", "meeting.changed", "transcript.changed", "context.changed"].includes(t),
+);
+
+/**
+ * Wave 7, slice C: a webhook's `events`, when given, names at least one event, since an empty list
+ * read as every event, the opposite of a person who chose none. A caller pinned to 2026-10-11 keeps
+ * its meaning: an empty list on create is left out (every event), and on update names every event
+ * a webhook may ask for today.
+ */
+const chosenEvents: ChangeModule = {
+  date: "2026-10-21",
+  title: "A webhook's chosen events name at least one",
+  reason:
+    "`events: []` read as every event; `events` now names at least one, and leaving it out sends every event. A caller pinned to 2026-10-11 sending an empty list is served as before.",
+  operations: ["create-webhook", "update-webhook"],
+  back: (_operation, body) => body,
+  forward(operation, input) {
+    if (!Array.isArray(input.events) || input.events.length > 0) return input;
+    const { events: _, ...rest } = input;
+    return operation === "update-webhook" ? { ...rest, events: [...webhookEvents] } : rest;
+  },
+};
+
 /** Every change module, oldest first. */
-export const changeModules: readonly ChangeModule[] = [remindersGroup];
+export const changeModules: readonly ChangeModule[] = [remindersGroup, chosenEvents];
+
+/**
+ * A request from a caller pinned to `version` in the current shape: every module dated after that
+ * version converts it forward, the oldest first.
+ */
+export function requestAt(
+  operation: string,
+  input: Record<string, unknown>,
+  version: string,
+  modules: readonly ChangeModule[] = changeModules,
+): Record<string, unknown> {
+  return modules
+    .filter((m) => m.date > version && m.operations.includes(operation) && m.forward)
+    .reduce(
+      (request, m) => (m.forward as NonNullable<ChangeModule["forward"]>)(operation, request),
+      input,
+    );
+}
 
 /**
  * `operation`'s answer as a caller pinned to `version` knows it: every module dated after that

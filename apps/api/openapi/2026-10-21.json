@@ -23419,8 +23419,15 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-integrations, regenerated at rebase",
-      "date": "2026-10-24"
+      "reason": "wave 7 p2-integrations: chosen webhook events name at least one",
+      "date": "2026-10-24",
+      "allowed_breaking": {
+        "reason": "2026-10-21 is not released; the change module serves 2026-10-11 callers",
+        "changes": [
+          "request-property-min-items-set",
+          "request-property-min-items-set"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -89609,6 +89616,7 @@
                       }
                     },
                     "maxItems": 51,
+                    "minItems": 1,
                     "type": "array"
                   },
                   "url": {
@@ -90169,6 +90177,7 @@
                       }
                     },
                     "maxItems": 51,
+                    "minItems": 1,
                     "type": "array"
                   },
                   "url": {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerAt, changeModules } from "./api-changes.ts";
+import { answerAt, changeModules, requestAt } from "./api-changes.ts";
 import { apiVersions } from "./api-versions.ts";
 
 // Each change module's round trip (ADR 0015, section 11): the current answer converted back holds
@@ -48,5 +48,24 @@ describe("the automatic reminders' group (2026-10-21)", () => {
     expect(answerAt("list-cases", body, "2026-10-11")).toBe(body);
     for (const m of changeModules)
       expect(apiVersions.find((v) => v.version === m.date)?.breaking).toBe(true);
+  });
+});
+
+describe("a webhook's chosen events (2026-10-21)", () => {
+  it("serves a caller pinned to 2026-10-11 an empty list as before: every event", () => {
+    expect(requestAt("create-webhook", { url: "u", events: [] }, "2026-10-11")).toEqual({
+      url: "u",
+    });
+    const updated = requestAt("update-webhook", { webhook_id: "w", events: [] }, "2026-10-11");
+    expect(updated.events).toContain("case.ended");
+    expect(updated.events).not.toContain("draft.changed");
+  });
+
+  it("leaves a chosen list, a current caller, and every other operation alone", () => {
+    const chosen = { url: "u", events: ["case.ended"] };
+    expect(requestAt("create-webhook", chosen, "2026-10-11")).toBe(chosen);
+    const empty = { url: "u", events: [] };
+    expect(requestAt("create-webhook", empty, "2026-10-21")).toBe(empty);
+    expect(requestAt("list-cases", empty, "2026-10-11")).toBe(empty);
   });
 });

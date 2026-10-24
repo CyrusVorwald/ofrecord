@@ -211,19 +211,28 @@ export const Add: Story = {
 };
 
 /**
- * Choose events with none ticked would send every event, so the form says so at the events on
- * submit, sends nothing, and clears the line once one is ticked.
+ * Choose events with none ticked is sent as chosen, and the server's refusal shows at the events,
+ * since the API reads at least one event when `events` is given (slice C, S5).
  */
 export const ChooseNone: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/webhooks$/,
+      () =>
+        json(
+          400,
+          failure("invalid", "Choose at least one event, or All events.", {
+            issues: [{ path: ["events"], message: "Choose at least one event, or All events." }],
+          }),
+        ),
+    ],
+  ]),
   play: async ({ canvasElement, userEvent }) => {
     const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
     await userEvent.click(form.getByRole("radio", { name: "Choose events" }));
     await userEvent.click(form.getByRole("button", { name: "Add webhook" }));
-    const problem = form.getByText("Choose at least one event, or All events.");
-    await expect(problem).toBeVisible();
-    await expect(sent).toEqual([]);
-    await userEvent.click(form.getByRole("checkbox", { name: "A case ended" }));
-    await expect(form.queryByText("Choose at least one event, or All events.")).toBeNull();
+    await expect(await form.findByText("Choose at least one event, or All events.")).toBeVisible();
+    await expect(sent).toEqual([{ url: "https://hooks.example.com/x", events: [] }]);
   },
 };
 

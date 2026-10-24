@@ -35,8 +35,10 @@ const webhookEvent = enumSince(
     "comment.unresolved": "2026-10-21",
   },
 );
+/** The events chosen, at least one; leaving `events` out sends every event (wave 7: an empty list was read as every event). */
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })
+  .min(1, "Choose at least one event, or All events.")
   .max(webhookEvent.options.length);
 
 const description = z.string().trim().max(200, "A description is at most 200 characters.");

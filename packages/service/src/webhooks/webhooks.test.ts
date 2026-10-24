@@ -126,6 +126,17 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     return resolved;
   }
 
+  it("refuses chosen events that name none, at the events, with every other problem in one answer", async () => {
+    const refused = await failure(
+      h.run("create-webhook", "admin", { url: "not an address", events: [] }),
+    );
+    expect(refused.code).toBe("invalid");
+    const paths = (refused.details?.issues as { path: string[] }[] | undefined)?.map((i) =>
+      i.path.join("."),
+    );
+    expect(paths).toEqual(expect.arrayContaining(["events", "url"]));
+  });
+
   it("pings a new webhook, signed and in its log, and again whenever its owner asks", async () => {
     hooks.received.length = 0;
     hooks.answer = () => 200;
