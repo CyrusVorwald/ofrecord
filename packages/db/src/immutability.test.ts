@@ -81,7 +81,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   /** A stored response of A's Admin expiring `hours` from now. */
