@@ -190,7 +190,7 @@ export function RecordList({
         <DialogContent
           initialFocus={false}
           finalFocus={() => document.getElementById(NEW)}
-          className="max-h-svh max-w-full overflow-y-auto sm:max-w-full md:top-24 md:max-w-lg md:translate-y-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none"
+          className="max-h-svh max-w-full overflow-y-auto sm:max-w-full md:top-24 md:max-h-3/4 md:max-w-lg md:translate-y-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none"
         >
           <DialogTitle>New {object.name.toLowerCase()}</DialogTitle>
           <RecordForm
