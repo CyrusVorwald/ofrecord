@@ -1,5 +1,6 @@
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
+import { expectStill } from "./support/stability.ts";
 
 /**
  * The integrations directory is where integrations are done (wave 7, slice C; walkthrough admin
@@ -18,6 +19,9 @@ test("Add on Slack goes to Slack's consent and back to the directory, and Manage
   // The Slack row once its read answered: Add while no workspace is added, else Manage.
   await expect(list.getByRole("link", { name: /^(Add|Manage) Slack$/ })).toBeVisible();
   await expect(list.getByText("Checking")).toHaveCount(0);
+  // Each row's action holds still under hover and focus (ST-1); a press leaves the page.
+  for (const act of ["hover", "focus"] as const)
+    await expectStill(page, list.getByRole("link", { name: /^(Add|Manage) Slack$/ }), act);
   const add = list.getByRole("link", { name: "Add Slack" });
   if (await add.isVisible()) {
     // Two presses from the directory to the workspace added: Add, then Allow on Slack's page.
@@ -34,6 +38,7 @@ test("Add on Slack goes to Slack's consent and back to the directory, and Manage
   // The second half, where the admin's own Slack is not connected yet: one press, then Slack's.
   const connect = list.getByRole("link", { name: "Connect Slack" });
   if (await connect.isVisible()) {
+    for (const act of ["hover", "focus"] as const) await expectStill(page, connect, act);
     await connect.click();
     await expect(page.getByRole("heading", { name: "Sign in to Kettle Basin" })).toBeVisible();
     const run = marker()

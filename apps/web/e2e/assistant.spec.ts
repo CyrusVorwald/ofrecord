@@ -3,6 +3,7 @@ import { api } from "./support/api.ts";
 import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
+import { expectStill } from "./support/stability.ts";
 
 /**
  * The assistant (ADR 0013, section 2; docs/client-architecture.md, The assistant) against the
@@ -27,9 +28,20 @@ test("asks about a case and reads a cited answer, its coverage, and its work log
 }) => {
   await page.goto(casePage(atApproval.caseId));
   const panel = await openAsk(page, atApproval.caseNumber);
-  await panel
-    .getByRole("textbox", { name: "Ask the assistant" })
-    .fill("What does this case still need?");
+  // An empty conversation offers questions from the case (CMP-11); one press fills the box, held
+  // still, and nothing is asked until Ask. The approval waits on this reader.
+  const offered = panel.getByRole("list", { name: "Suggested questions" });
+  await expect(offered.getByRole("button")).toHaveText([
+    "Summarize this case.",
+    "What should I check before I decide?",
+    "What does this case still need?",
+  ]);
+  const starter = offered.getByRole("button", { name: "What does this case still need?" });
+  for (const act of ["hover", "focus", "press"] as const) await expectStill(page, starter, act);
+  const box = panel.getByRole("textbox", { name: "Ask the assistant" });
+  await expect(box).toHaveValue("What does this case still need?");
+  await expect(box).toBeFocused();
+  await expect(panel.getByRole("article", { name: "Answer from the assistant" })).toHaveCount(0);
   await panel.getByRole("button", { name: "Ask", exact: true }).click();
   // Followed as it is written, then the stored answer with its citations.
   const answer = panel.getByRole("article", { name: "Answer from the assistant" });
