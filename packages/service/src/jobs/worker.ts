@@ -176,6 +176,7 @@ export function createWorker(options: WorkerOptions): Worker {
     fn: (ctx: OperationContext) => Promise<T>,
     actor: ActingActor = { id: system.id, kind: "system", displayName: system.displayName },
     channel: Channel = actor.kind === "check" ? "check" : "system",
+    signal?: AbortSignal,
   ): Promise<T> =>
     runInContext(
       options,
@@ -189,7 +190,16 @@ export function createWorker(options: WorkerOptions): Worker {
         auditSubject: { kind: "job", id: job.id, detail: { kind: job.kind } },
         now,
       },
-      fn,
+      // An attempt cut off (its time limit, the worker's stop, or a lost lease) opens nothing more
+      // and commits nothing it was doing: it rolls back, since its job was settled without it.
+      signal
+        ? async (ctx) => {
+            signal.throwIfAborted();
+            const result = await fn(ctx);
+            signal.throwIfAborted();
+            return result;
+          }
+        : fn,
     );
 
   /** The view a job's code has of the worker: the kinds it knows and its own transactions. */
@@ -200,20 +210,34 @@ export function createWorker(options: WorkerOptions): Worker {
     signal: AbortSignal,
   ): WorkerView => ({
     kinds: known,
-    transaction: (fn, channel) => inTransaction(job, system, now, fn, undefined, channel),
-    actingAs: (actor, fn) => inTransaction(job, system, now, fn, actor),
+    transaction: (fn, channel) => inTransaction(job, system, now, fn, undefined, channel, signal),
+    actingAs: (actor, fn) => inTransaction(job, system, now, fn, actor, undefined, signal),
     ...(options.execute ? { execute: options.execute } : {}),
     deps: options,
     signal,
   });
 
-  /** Renews the job's lease a third of the way through it, until it settles (`renew`). */
-  const keepLease = (job: ClaimedJob, kind: JobKind) => {
+  /**
+   * Renews the job's lease a third of the way through it, until it settles (`renew`). A renewal
+   * that finds the lease gone, settled as lapsed or taken by a later attempt, calls `lost`, as
+   * BullMQ fails a job whose lock was lost.
+   */
+  const keepLease = (job: ClaimedJob, kind: JobKind, lost: () => void) => {
     const timer = setInterval(
       () =>
         void withSession(options.db, { worker: true }, (tx) =>
-          renew(tx, { jobId: job.id, workerId: id, now: options.clock.now() }),
-        ).catch((error) => options.onError?.("worker: renew", error)),
+          renew(tx, {
+            jobId: job.id,
+            workerId: id,
+            attempt: job.attempts,
+            now: options.clock.now(),
+          }),
+        ).then(
+          (held) => {
+            if (!held) lost();
+          },
+          (error) => options.onError?.("worker: renew", error),
+        ),
       (kind.leaseSeconds * 1000) / 3,
     );
     timer.unref();
@@ -237,7 +261,8 @@ export function createWorker(options: WorkerOptions): Worker {
     const kind = known[job.kind] as JobKind; // claim takes only known kinds
     const abort = new AbortController();
     let system: System | undefined;
-    const release = keepLease(job, kind);
+    let onLost = () => {};
+    const release = keepLease(job, kind, () => onLost());
     const attempt = (async (): Promise<Failure | undefined> => {
       try {
         system = await systemActorFor(job.organization_id);
@@ -254,9 +279,10 @@ export function createWorker(options: WorkerOptions): Worker {
     // The attempt races its time limit and the worker's stop; whichever ends first settles it.
     let timer: NodeJS.Timeout | undefined;
     let onStop = () => {};
-    const cut = new Promise<{ cut: string }>((resolve) => {
+    const cut = new Promise<{ cut: string } | { lost: true }>((resolve) => {
       timer = setTimeout(() => resolve({ cut: ENDED.tooLong }), timeoutMs(kind));
       timer.unref();
+      onLost = () => resolve({ lost: true });
       onStop = () => resolve({ cut: ENDED.shutDown });
       if (shutDown.signal.aborted) onStop();
       else shutDown.signal.addEventListener("abort", onStop);
@@ -266,6 +292,11 @@ export function createWorker(options: WorkerOptions): Worker {
     shutDown.signal.removeEventListener("abort", onStop);
     release();
     let failure: Failure | undefined;
+    if ("lost" in ended) {
+      // Settled without it, as lapsed, or its job claimed again: it stops, and settles nothing.
+      abort.abort(new Error(ENDED.stopped));
+      return;
+    }
     if ("failed" in ended) failure = ended.failed;
     else {
       abort.abort(new Error(ended.cut));
@@ -274,7 +305,12 @@ export function createWorker(options: WorkerOptions): Worker {
     try {
       if (failure === undefined) {
         await withSession(options.db, { worker: true }, (tx) =>
-          complete(tx, { jobId: job.id, workerId: id, now: options.clock.now() }),
+          complete(tx, {
+            jobId: job.id,
+            workerId: id,
+            attempt: job.attempts,
+            now: options.clock.now(),
+          }),
         );
         return;
       }
@@ -314,6 +350,7 @@ export function createWorker(options: WorkerOptions): Worker {
       ...failure,
       jobId: job.id,
       workerId: lapsed?.holder ?? id,
+      attempt: job.attempts,
       maxAttempts: kind.maxAttempts,
       ...(lapsed ? { lapsedBefore: lapsed.before } : {}),
     };

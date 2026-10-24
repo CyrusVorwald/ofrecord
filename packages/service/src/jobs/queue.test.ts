@@ -80,7 +80,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     ).find((j) => j.id === first);
     expect(job?.id).toBe(first);
     await withSession(h.db, workerSession, (tx) =>
-      complete(tx, { jobId: first as string, workerId: "w", now: h.clock.now() }),
+      complete(tx, { jobId: first as string, workerId: "w", attempt: 1, now: h.clock.now() }),
     );
     const third = await add("test-keyed", { n: 3 }, { key: "k1" });
     expect(third).toBeTruthy();
@@ -181,8 +181,8 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(claimed.map((j) => j.id)).toContain(id);
     const at = (minutes: number) => new Date(h.clock.now().getTime() + minutes * 60_000);
     const renewed = await withSession(h.db, workerSession, async (tx) => ({
-      holder: await renew(tx, { jobId: id, workerId: "busy", now: at(9) }),
-      other: await renew(tx, { jobId: id, workerId: "someone", now: at(9) }),
+      holder: await renew(tx, { jobId: id, workerId: "busy", attempt: 1, now: at(9) }),
+      other: await renew(tx, { jobId: id, workerId: "someone", attempt: 1, now: at(9) }),
     }));
     expect(renewed).toEqual({ holder: true, other: false });
     // Ten minutes after the claim, but one after the renewal: a one-minute-and-a-half lease holds.
@@ -195,7 +195,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(lapsed.map((j) => j.id)).not.toContain(id);
     expect((await h.sql("admin", (tx) => jobById(tx, id)))?.locked_by).toBe("busy");
     await withSession(h.db, workerSession, (tx) =>
-      complete(tx, { jobId: id, workerId: "busy", now: at(10) }),
+      complete(tx, { jobId: id, workerId: "busy", attempt: 1, now: at(10) }),
     );
   });
 
@@ -215,6 +215,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
       return fail(tx, {
         jobId: id,
         workerId: "slow",
+        attempt: 1,
         now: later,
         error: ENDED.stopped,
         maxAttempts: 5,
@@ -235,13 +236,20 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(again?.id).toBe(id);
     expect(again?.attempts).toBe(2);
     const stale = await withSession(h.db, workerSession, (tx) =>
-      complete(tx, { jobId: id, workerId: "slow", now: after }),
+      complete(tx, { jobId: id, workerId: "slow", attempt: 1, now: after }),
     );
     expect(stale).toBe(false);
     expect((await h.sql("admin", (tx) => jobById(tx, id)))?.locked_by).toBe("fast");
     expect(
       await withSession(h.db, workerSession, (tx) =>
-        fail(tx, { jobId: id, workerId: "slow", now: after, error: "late", maxAttempts: 5 }),
+        fail(tx, {
+          jobId: id,
+          workerId: "slow",
+          attempt: 1,
+          now: after,
+          error: "late",
+          maxAttempts: 5,
+        }),
       ),
     ).toBe("ignored");
     // A lease its holder renewed after the cut is not settled as lapsed.
@@ -250,6 +258,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         fail(tx, {
           jobId: id,
           workerId: "fast",
+          attempt: 2,
           now: after,
           error: ENDED.stopped,
           maxAttempts: 5,
@@ -259,7 +268,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     ).toBe("ignored");
     expect(
       await withSession(h.db, workerSession, (tx) =>
-        complete(tx, { jobId: id, workerId: "fast", now: after }),
+        complete(tx, { jobId: id, workerId: "fast", attempt: 2, now: after }),
       ),
     ).toBe(true);
   });
@@ -319,6 +328,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         fail(tx, {
           jobId: id,
           workerId: "w",
+          attempt: attempt,
           now: at,
           error: `boom ${attempt}`,
           maxAttempts: 3,
@@ -344,7 +354,14 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     await withSession(h.db, workerSession, async (tx) => {
       await tx.execute(sql`UPDATE jobs SET attempts = 20, locked_by = 'w' WHERE id = ${late}`);
       const at = h.clock.now();
-      await fail(tx, { jobId: late, workerId: "w", now: at, error: "boom", maxAttempts: 30 });
+      await fail(tx, {
+        jobId: late,
+        workerId: "w",
+        attempt: 20,
+        now: at,
+        error: "boom",
+        maxAttempts: 30,
+      });
     });
     const capped = await h.sql("admin", (tx) => jobById(tx, late));
     expect(capped?.run_at).toEqual(new Date(h.clock.now().getTime() + 3_600_000));
@@ -415,7 +432,15 @@ describe.skipIf(!hasDatabase())("job queue", () => {
         claim(tx, { workerId: "w", now: at, limit: 50 }),
       );
       const outcome = await withSession(h.db, workerSession, (tx) =>
-        fail(tx, { jobId: id, workerId: "w", now: at, error: "x", maxAttempts: 5, ...extra }),
+        fail(tx, {
+          jobId: id,
+          workerId: "w",
+          attempt: 1,
+          now: at,
+          error: "x",
+          maxAttempts: 5,
+          ...extra,
+        }),
       );
       return { outcome, row: await h.sql("admin", (tx) => jobById(tx, id)) };
     };

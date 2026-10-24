@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { systemActorOf } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
+import { scopeOf } from "../scope.ts";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
 import { jobById } from "../testing/jobs.ts";
@@ -365,5 +366,72 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
       locked_by: null,
       last_error: ENDED.shutDown,
     });
+  });
+
+  // A fencing token per attempt (Kleppmann): every slot of a worker shares its id, so only the
+  // attempt number tells a late attempt from the one now holding the job (service G-1).
+  it("lets an attempt whose lease lapsed settle nothing when it ends late, though its own worker claimed the job again", async () => {
+    const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const released = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const kinds: Record<string, JobKind> = {
+      "test-fenced": {
+        maxAttempts: 3,
+        leaseSeconds: 60,
+        async perform(job) {
+          const n = job.attempts - 1;
+          entered[n]?.resolve();
+          await released[n]?.promise;
+        },
+      },
+    };
+    const worker = workerFor("fenced", kinds, { concurrency: 2 });
+    const other = workerFor("fenced-maintenance", kinds);
+    const id = await add("test-fenced");
+    const first = worker.runOnce();
+    await entered[0]?.promise;
+    // The first attempt's lease lapses while it still runs; another worker settles it.
+    h.clock.advance(61_000);
+    await other.maintenance();
+    expect(await jobRow(id)).toMatchObject({ last_error: ENDED.stopped, locked_by: null });
+    // After the backoff the same worker's free slot claims it again.
+    h.clock.advance(60_000);
+    const second = worker.runOnce();
+    await entered[1]?.promise;
+    // The first attempt ends late and settles: the job is still the second attempt's.
+    released[0]?.resolve();
+    await first;
+    expect(await jobRow(id)).toMatchObject({
+      attempts: 2,
+      completed_at: null,
+      locked_by: "fenced",
+    });
+    released[1]?.resolve();
+    await second;
+    expect((await jobRow(id))?.completed_at).not.toBeNull();
+  });
+
+  it("rolls back what an attempt cut off by its time limit was writing, so its work never commits after it was settled", async () => {
+    const ended = Promise.withResolvers<"committed" | "rolled back">();
+    const worker = workerFor("cut-commit", {
+      "test-cut-writes": {
+        maxAttempts: 2,
+        leaseSeconds: 60,
+        timeoutSeconds: 0.2,
+        async handler(ctx) {
+          ctx.afterCommit(async () => ended.resolve("committed"));
+          ctx.onRollback(async () => ended.resolve("rolled back"));
+          await new Promise((r) => setTimeout(r, 600));
+          await enqueue(ctx.tx, scopeOf(ctx), { kind: "test-cut-marker", payload: {} });
+        },
+      },
+    });
+    const id = await add("test-cut-writes");
+    await worker.runOnce();
+    expect((await jobRow(id))?.last_error).toBe(ENDED.tooLong);
+    expect(await ended.promise).toBe("rolled back");
+    const markers = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id FROM jobs WHERE kind = 'test-cut-marker'`),
+    );
+    expect(markers).toEqual([]);
   });
 });
