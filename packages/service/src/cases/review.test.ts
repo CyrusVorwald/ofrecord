@@ -28,7 +28,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     processId = installed.processId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("previews start-case without writing anything", async () => {

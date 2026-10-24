@@ -122,7 +122,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     };
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("a registry the deployment lacks is refused at update, and so is a process without the fixed slugs", async () => {

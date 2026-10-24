@@ -57,7 +57,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     processId = installed.processId;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const suggest = (caseId: string, rationale?: string, extra: Record<string, unknown> = {}) =>

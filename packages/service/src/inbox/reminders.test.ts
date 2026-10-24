@@ -29,7 +29,7 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   type Page = { items: InboxRow[]; next_cursor: string | null; total: number | null };

@@ -39,7 +39,7 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   /** A person at a domain of their own, so no test's domain count reaches another's. */

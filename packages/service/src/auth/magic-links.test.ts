@@ -38,7 +38,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   /** A Case at Approval, with the approver's newest emailed link to it. */
@@ -489,7 +489,7 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("refuses a decision without a session when the profile requires sign-in", async () => {
@@ -533,7 +533,7 @@ describe.skipIf(!hasDatabase())("an External Participant's link", () => {
     dana = await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const rejections = (actorId: string) =>
