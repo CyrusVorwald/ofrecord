@@ -151,6 +151,17 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
     expect((await issue(installed.client_id, installed.client_secret)).ok).toBe(true);
   });
 
+  it("answers invalid_client to a client id no Installation has, however often, and never slow_down", async () => {
+    // Runtime audit R2-2: unknown ids filled the limiter, and a stranger's flood evicted a slowed client.
+    for (let i = 0; i < 11; i++)
+      expect(await issue("app_nobodyhasthisclientid", "appsecret_wrong")).toMatchObject({
+        error: "invalid_client",
+      });
+    expect(await issue(`app_${"x".repeat(60 * 1024)}`, "appsecret_wrong")).toMatchObject({
+      error: "invalid_client",
+    });
+  });
+
   it("refuses an RSA key under 2048 bits, and an assertion with no time it was made, or one made later", async () => {
     // Static review B10.
     const small = generateKeyPairSync("rsa", { modulusLength: 1024 });

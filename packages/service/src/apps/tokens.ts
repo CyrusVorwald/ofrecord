@@ -148,10 +148,13 @@ const SKEW_SECONDS = 60;
 /**
  * Failed token requests per client, counted for a minute: past ten, a request is refused unchecked
  * and unrecorded until the minute is over, so an unauthenticated endpoint can be made neither to
- * check secrets nor to write audit rows without limit (static review B9). Kept in the process, the
- * one that serves `/oauth/token`.
+ * check secrets nor to write audit rows without limit (static review B9). Only an Installation's
+ * own failures count. Kept in the process, the one that serves `/oauth/token`.
  */
 const failures = windowLimiter(10, 60_000);
+/** The longest client id looked up: far above an issued one's 28 characters. */
+const CLIENT_ID_MAX = 255;
+const notInstalled = () => refuse("invalid_client", "That client is not an installed app.");
 const slowed = failures.slowed;
 const failed = failures.count;
 
@@ -258,13 +261,15 @@ async function authenticated(
     now: Date;
   },
 ): Promise<{ installation: InstallationCredential; proof: { jti: string | null } } | Refusal> {
+  // An unknown client id is answered at once and never counted: it checks no secret and writes no
+  // row, and a client id is no secret (RFC 6749, section 2.2), so the limiter holds only the ids of
+  // real Installations, which no caller can mint (runtime audit R2-2). An issued id is `app_` and 24
+  // characters, so a longer one is not looked up.
+  if (input.clientId.length > CLIENT_ID_MAX) return notInstalled();
   if (slowed(input.clientId, input.now))
     return refuse("slow_down", "Too many failed requests for this app. Try again in a minute.");
   const installation = await byClientId(db, input.clientId);
-  if (!installation || installation.uninstalled_at) {
-    failed(input.clientId, input.now);
-    return refuse("invalid_client", "That client is not an installed app.");
-  }
+  if (!installation || installation.uninstalled_at) return notInstalled();
   const proof = await proven(db, installation, input);
   if ("ok" in proof) {
     failed(input.clientId, input.now);
