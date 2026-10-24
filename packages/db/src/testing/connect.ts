@@ -16,7 +16,7 @@ declare module "vitest" {
 
 /**
  * The template global setup migrated, shared by every run of the same migrations; undefined when
- * DATABASE_URL is unset locally.
+ * global setup did not run.
  */
 export const templateUrl = (): string | undefined => inject("templateUrl");
 
@@ -30,7 +30,7 @@ export const databaseNow = (): string => inject("databaseNow");
  * A test file's pool: the server's limits but at most four sessions, not ten (`serverPoolLimits`).
  * A file needs only the concurrency its own race tests use, the most a held lock, two commands
  * blocked on it, and the probe that sees them wait; the server's ten is a production sizing, and
- * every worktree's test files share one development cluster. A job worker on the same pool needs
+ * every worktree's test files share one test cluster. A job worker on the same pool needs
  * its slots plus two, as graphile-worker sizes its pool, or its slots wait on the pool's clients
  * past the client wait and fail as busy: a worker on this pool runs at most two slots.
  */
