@@ -3,7 +3,8 @@ import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 /**
  * A bounded ZIP writer for the Audit package (ADR 0007: in-house, following yazl's layout). Every
  * entry is a regular file written in the order given: a local file header with the CRC and sizes
- * known up front (no data descriptors), the data deflated at level 6 unless storing is no larger,
+ * known up front (no data descriptors), the data deflated at level 6 unless it is already compressed
+ * or storing is no larger (`bodyOf`),
  * UTF-8 names flagged by bit 11, no extra fields, no comments. One timestamp, `modifiedAt` in UTC,
  * goes on every entry, so the same entries always give the same bytes. No ZIP64: more than 65,535
  * entries or an archive past 4 GiB is refused.
@@ -11,6 +12,42 @@ import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 export interface ZipEntry {
   path: string;
   data: Uint8Array;
+  /** The bytes' media type where the caller knows it, which decides whether deflate is tried. */
+  contentType?: string;
+}
+
+/**
+ * Media types whose bytes are already compressed, stored without a try (runtime audit R4-3):
+ * images, audio and video, archives, and the ZIP-based office formats. PDFs are not among them:
+ * many still shrink by a quarter.
+ */
+const COMPRESSED_TYPES =
+  /^(image\/(jpeg|png|webp|gif|heic|heif|avif)|audio\/|video\/|application\/(zip|gzip|x-gzip|zstd|x-7z-compressed|vnd\.openxmlformats-officedocument\.|vnd\.oasis\.opendocument\.|epub\+zip))/i;
+/** The same by name, as Info-ZIP's `zip -n` stores files with these suffixes untried. */
+const COMPRESSED_SUFFIXES =
+  /\.(jpe?g|png|webp|gif|heic|heif|avif|mp3|m4a|aac|ogg|opus|mp4|m4v|mov|webm|zip|gz|tgz|zst|7z|docx|xlsx|pptx|odt|ods|odp|epub)$/i;
+/** How much of an entry of unknown kind is deflated to judge it, and the saving that earns the rest. */
+const TRIAL_BYTES = 64 * 1024;
+const TRIAL_SAVING = 0.05;
+
+/**
+ * The entry's bytes as written: stored when its kind is known to be compressed, or when deflating
+ * its first 64 KiB saves under 5 percent, which costs about 3 ms where deflating 16 MiB of a JPEG
+ * scan to save nothing held the event loop a third of a second; else deflated at level 6, and still
+ * stored if that is no smaller. A function of the bytes and the name alone, so the same entries
+ * always give the same archive.
+ */
+function bodyOf(entry: ZipEntry): Uint8Array {
+  const data = entry.data;
+  if (data.byteLength === 0) return data;
+  if (COMPRESSED_TYPES.test(entry.contentType ?? "") || COMPRESSED_SUFFIXES.test(entry.path))
+    return data;
+  if (data.byteLength > TRIAL_BYTES) {
+    const trial = deflateRawSync(data.subarray(0, TRIAL_BYTES), { level: 6 });
+    if (trial.byteLength > TRIAL_BYTES * (1 - TRIAL_SAVING)) return data;
+  }
+  const deflated = deflateRawSync(data, { level: 6 });
+  return deflated.byteLength < data.byteLength ? deflated : data;
 }
 
 const LOCAL_FILE_HEADER = 0x04034b50;
@@ -109,9 +146,7 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
   const chunks: Uint8Array[] = [];
   let offset = 0;
   for (const entry of entries) {
-    const deflated = entry.data.byteLength > 0 ? deflateRawSync(entry.data, { level: 6 }) : null;
-    const body =
-      deflated !== null && deflated.byteLength < entry.data.byteLength ? deflated : entry.data;
+    const body = bodyOf(entry);
     const p: Prepared = {
       name: Buffer.from(entry.path, "utf8"),
       method: body === entry.data ? STORE : DEFLATE,

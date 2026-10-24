@@ -28,7 +28,7 @@ csv/               actors, assignments, attribute_history, cases, comments, comm
 files/             with include_file_content: <sha256>-<name>, the bytes of each cited Version, once per SHA-256
 ```
 
-Entries are written in that order: `manifest.json`, `manifest.sig`, `signing-key.pem`, `package.json`, `package.tsr` when stamped, `package.html` and `package.pdf` when the PDF is asked, then the CSV files sorted by name, then the files under `files/` sorted by path. Every entry carries `generated_at` as its time, so the same files at the same instant give the same ZIP bytes.
+Entries are written in that order: `manifest.json`, `manifest.sig`, `signing-key.pem`, `package.json`, `package.tsr` when stamped, `package.html` and `package.pdf` when the PDF is asked, then the CSV files sorted by name, then the files under `files/` sorted by path. Every entry carries `generated_at` as its time, so the same files at the same instant give the same ZIP bytes. A file already compressed (an image, audio or video, an archive, an Office or OpenDocument file) is stored as it is; any other entry is deflated, unless deflating its first 64 KiB saves under 5 percent, when it is stored too. PDFs are deflated, since many still shrink.
 
 Generation metadata lives in `manifest.json` and in the cover's generated line of the PDF, nowhere else. The hashes:
 

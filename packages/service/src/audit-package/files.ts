@@ -24,6 +24,7 @@ export interface PackageFile {
   sha256: string;
   sizeBytes: number;
   path: string;
+  contentType: string;
 }
 
 export interface PackageFilePlan {
@@ -78,6 +79,7 @@ export function planPackageFiles(
           sha256: sha,
           sizeBytes: d.file.size_bytes,
           path: packageFilePath(sha, d.file.original_name),
+          contentType: d.file.content_type,
         });
       } else {
         full = true;
@@ -123,7 +125,7 @@ export async function readPackageFiles(
     if (sha256Hex(data) !== f.sha256 || data.byteLength !== f.sizeBytes) {
       throw new Error(`The stored bytes of file ${f.fileId} do not match its SHA-256.`);
     }
-    entries.push({ path: f.path, data });
+    entries.push({ path: f.path, data, contentType: f.contentType });
   }
   return entries;
 }
