@@ -114,7 +114,8 @@ describe.skipIf(!databaseUrl())("the test database reaper", () => {
     const connect = vi.spyOn(Client.prototype, "connect");
     for (let pass = 0; pass < 2; pass++) {
       const clones = [];
-      for (let i = 0; i < 3; i++) clones.push(await clone(`${tpl}_${run}`));
+      // Two, so the old one-connection-per-drop reaper opens three: one per name and its list.
+      for (let i = 0; i < 2; i++) clones.push(await clone(`${tpl}_${run}`));
       connect.mockClear();
       await reaper.tick();
       expect(await existing(clones)).toEqual([]);
