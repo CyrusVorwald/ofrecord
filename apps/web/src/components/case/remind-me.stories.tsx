@@ -8,7 +8,8 @@ import { RemindMe } from "./remind-me";
 // "Remind me" on a case (wave 7, IW-7): ⇧H opens the snooze choices as "Remind me at"; once set, a
 // chip says when and its cross removes it.
 
-const at = "2026-10-23T09:00:00.000Z";
+// A time after any day the stories run, since the chip leaves once its time has come.
+const at = "2099-10-23T09:00:00.000Z";
 const where = { projectId: PROJECT_ID, caseId: CASE_ID };
 const cancelled: unknown[] = [];
 
