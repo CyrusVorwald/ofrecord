@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { segmentsOf, splitEvents, workedFor } from "./assistant";
+import { segmentsOf, splitEvents, startersFor, workedFor } from "./assistant";
 
 describe("an answer's citations", () => {
   it("cuts the text at each span, numbering each cited run by its citation", () => {
@@ -51,5 +51,39 @@ describe("a followed turn's events", () => {
       ],
       rest: "event: wo",
     });
+  });
+});
+
+describe("the questions an empty conversation offers", () => {
+  const onCase = { kind: "case", project_id: "p", case_id: "c" } as const;
+  const open = { waitingOnYou: [] };
+
+  it("asks what an open case still needs, and what to check where a step waits on the reader", () => {
+    expect(startersFor(onCase, open)).toEqual([
+      "Summarize this case.",
+      "What does this case still need?",
+    ]);
+    expect(startersFor(onCase, { waitingOnYou: ["approval"] })).toEqual([
+      "Summarize this case.",
+      "What should I check before I decide?",
+      "What does this case still need?",
+    ]);
+  });
+
+  it("asks what was decided once the case ended, and offers only Summarize while the case is read", () => {
+    expect(
+      startersFor(onCase, {
+        waitingOnYou: [],
+        ended: { state: "approved", at: "2026-10-20T00:00:00Z" },
+      }),
+    ).toEqual(["Summarize this case.", "What was decided, and on what evidence?"]);
+    expect(startersFor(onCase, undefined)).toEqual(["Summarize this case."]);
+  });
+
+  it("asks about a party's cases", () => {
+    expect(startersFor({ kind: "party", record_id: "r" }, undefined)).toEqual([
+      "Summarize this party's cases.",
+      "Which of its cases are still open?",
+    ]);
   });
 });

@@ -1,6 +1,13 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import {
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
 import {
@@ -8,10 +15,12 @@ import {
   type Lost,
   latestConversation,
   type Scope,
+  startersFor,
   type Turn,
   useAskStream,
   useAssistantAvailable,
 } from "@/lib/assistant";
+import { caseOptions } from "@/lib/case";
 import { useOnline } from "@/lib/online";
 import { AssistantAnswer } from "./assistant-answer";
 
@@ -21,12 +30,23 @@ import { AssistantAnswer } from "./assistant-answer";
  * they happen and the text as it is written, labelled the assistant's and carrying no citation,
  * until the server has kept the turn, whose stored answer then takes its place with its citations,
  * coverage note, and Drafts. A dropped connection or a closed pane leaves the turn running, and the
- * page comes back to it; Stop ends it, and then nothing of it is kept.
+ * page comes back to it; Stop ends it, and then nothing of it is kept. An empty conversation offers
+ * two or three questions from the case as it stands, which fill the box and send nothing (CMP-11).
  */
 export function Conversation({ scope }: { scope: Scope }) {
   const available = useAssistantAvailable();
   const latest = useQuery({ ...latestConversation(scope), enabled: available === true });
+  // The case page has read the case already; the pane reads that copy.
+  const read = useQuery({
+    ...caseOptions(
+      scope.kind === "case" ? scope.project_id : "",
+      scope.kind === "case" ? scope.case_id : "",
+    ),
+    enabled: scope.kind === "case" && available === true,
+  });
   const [fresh, setFresh] = useState(false);
+  const [text, setText] = useState("");
+  const boxId = useId();
   const stream = useAskStream(scope);
   if (available === false)
     return (
@@ -61,9 +81,18 @@ export function Conversation({ scope }: { scope: Scope }) {
           </li>
         )}
         {!conversation?.turns.length && !stream.following && (
-          <li className="text-sm text-pretty text-muted-foreground">
-            Ask what this case still needs, what a document says, or what was decided before.
-            Answers cite what they rest on.
+          <li className="flex flex-col gap-3">
+            <p className="text-sm text-pretty text-muted-foreground">
+              Ask what this case still needs, what a document says, or what was decided before.
+              Answers cite what they rest on.
+            </p>
+            <Starters
+              questions={startersFor(scope, read.data?.evaluation)}
+              onPick={(question) => {
+                setText(question);
+                document.getElementById(boxId)?.focus();
+              }}
+            />
           </li>
         )}
       </ol>
@@ -72,6 +101,9 @@ export function Conversation({ scope }: { scope: Scope }) {
         {stream.following ? "The assistant is answering" : ""}
       </p>
       <Ask
+        id={boxId}
+        text={text}
+        onText={setText}
         error={stream.error}
         lost={lost}
         following={stream.following !== null}
@@ -122,8 +154,42 @@ function Followed({ following }: { following: Following }) {
   );
 }
 
+/**
+ * The questions offered before the first, labelled as suggestions: one press puts its words in the
+ * box and focuses it, to send or change, as Copilot's prompts do; nothing is asked until Ask.
+ */
+function Starters({
+  questions,
+  onPick,
+}: {
+  questions: string[];
+  onPick: (question: string) => void;
+}) {
+  return (
+    <ul aria-label="Suggested questions" className="flex flex-col items-start gap-1.5">
+      {questions.map((question) => (
+        <li key={question} className="max-w-full">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            touch
+            className="h-auto max-w-full py-1.5 text-left whitespace-normal"
+            onClick={() => onPick(question)}
+          >
+            {question}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The field to ask in, with Ask, and Stop while a turn is followed. */
 function Ask({
+  id,
+  text,
+  onText,
   error,
   lost,
   following,
@@ -131,6 +197,10 @@ function Ask({
   onStop,
   onNew,
 }: {
+  /** The box's id, which a suggested question focuses. */
+  id: string;
+  text: string;
+  onText: Dispatch<SetStateAction<string>>;
   error: Error | null;
   lost: Lost | null;
   following: boolean;
@@ -138,16 +208,14 @@ function Ask({
   onStop: () => void;
   onNew: (() => void) | undefined;
 }) {
-  const id = useId();
-  const [text, setText] = useState("");
   const online = useOnline();
   useEffect(() => {
-    if (lost) setText((now) => now || lost.asked);
-  }, [lost]);
+    if (lost) onText((now) => now || lost.asked);
+  }, [lost, onText]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim() || following) return;
-    if (await onAsk(text)) setText("");
+    if (await onAsk(text)) onText("");
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 border-t p-4">
@@ -158,12 +226,12 @@ function Ask({
         </p>
       )}
       <TextareaField
-        id={`${id}-ask`}
+        id={id}
         label="Ask the assistant"
         problem={undefined}
         value={text}
         rows={2}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit(event);
         }}
