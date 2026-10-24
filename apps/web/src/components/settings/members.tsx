@@ -123,12 +123,12 @@ export function MembersPage() {
   const [again, setAgain] = useState<InviteAgain>();
   // The member an invitation made, whose row takes focus as the dialog closes; else Invite.
   const landed = useRef<string | null>(null);
+  const inviteButton = useRef<HTMLButtonElement>(null);
   const landing = () => {
     const id = landed.current;
     landed.current = null;
-    return id
-      ? (document.getElementById(rowId(id))?.firstElementChild as HTMLElement | null)
-      : null;
+    const row = id && (document.getElementById(rowId(id))?.firstElementChild as HTMLElement | null);
+    return row || inviteButton.current;
   };
   const openInvite = (prefill?: InviteAgain) => {
     setAgain(prefill);
@@ -176,7 +176,12 @@ export function MembersPage() {
               title="Invite people"
               finalFocus={landing}
               trigger={
-                <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+                <Button
+                  ref={inviteButton}
+                  variant="outline"
+                  touch
+                  aria-keyshortcuts={SECTION_ACTION_KEY.aria}
+                >
                   <PlusIcon aria-hidden />
                   Invite
                 </Button>

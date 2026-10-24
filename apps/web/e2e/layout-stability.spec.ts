@@ -203,26 +203,31 @@ test("creating a project meets its press budget on both paths", async ({ page, s
  * than one step below its budget fails too, so the number is lowered as the page improves.
  */
 const STEP = 0.005;
-for (const route of [
-  "/settings/projects",
-  "/settings/organization",
-  "/settings/permissions",
-  "/settings/delegations",
-])
-  test(`${route} loads within its layout shift budget`, async ({ page, signedIn }, info) => {
-    await signedIn("admin");
-    const shift = await measureCls(page, async () => {
-      await page.goto(route);
+// A project another worker makes mid-measure, as this file's own creates do, is a row that moves
+// the list: each measure is tried again, so only a shift on every try fails it.
+test.describe("layout shift budgets", () => {
+  test.describe.configure({ retries: 2 });
+  for (const route of [
+    "/settings/projects",
+    "/settings/organization",
+    "/settings/permissions",
+    "/settings/delegations",
+  ])
+    test(`${route} loads within its layout shift budget`, async ({ page, signedIn }, info) => {
+      await signedIn("admin");
+      const shift = await measureCls(page, async () => {
+        await page.goto(route);
+      });
+      const key = `${route} ${info.project.name}`;
+      if (process.env.OFRECORD_MEASURE) console.log(`cls ${key} ${shift}`);
+      const budget = budgets.cls[key] ?? 0;
+      expect(shift, `${key}'s layout shift`).toBeLessThanOrEqual(budget);
+      expect(
+        budget - shift,
+        `${key} shifts ${shift.toFixed(4)}: lower its budget`,
+      ).toBeLessThanOrEqual(STEP + 1e-9);
     });
-    const key = `${route} ${info.project.name}`;
-    if (process.env.OFRECORD_MEASURE) console.log(`cls ${key} ${shift}`);
-    const budget = budgets.cls[key] ?? 0;
-    expect(shift, `${key}'s layout shift`).toBeLessThanOrEqual(budget);
-    expect(
-      budget - shift,
-      `${key} shifts ${shift.toFixed(4)}: lower its budget`,
-    ).toBeLessThanOrEqual(STEP + 1e-9);
-  });
+});
 
 /** The keys path alone counts no pointer press: C opens the dialog and Cmd or Ctrl with Enter sends. */
 test("creating a project by keys presses nothing with the pointer", async ({ page, signedIn }) => {

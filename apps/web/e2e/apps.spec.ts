@@ -49,7 +49,7 @@ test("an administrator installs an app, then uninstalls it", async ({ page, sign
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await expect(page.getByText("Allowed by name.")).toBeVisible();
   await page.getByRole("button", { name: "Uninstall" }).click();
-  const confirm = page.getByRole("group", { name: "Uninstall" });
+  const confirm = page.getByRole("alertdialog");
   await expect(confirm.getByText(`Uninstall ${name}. Its tokens stop at once.`)).toBeVisible();
   await confirm.getByRole("button", { name: "Uninstall" }).click();
   await expect(page.getByText("Uninstalled", { exact: true })).toBeVisible();
@@ -122,10 +122,7 @@ test("a webhook delivers, signed, and its log sends a delivery again", async ({
     await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(1);
     await expect(log.getByText(/^Try 2/)).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Delete" }).click();
-    await page
-      .getByRole("group", { name: "Delete" })
-      .getByRole("button", { name: "Delete" })
-      .click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await expect(page).toHaveURL(/\/settings\/webhooks$/);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

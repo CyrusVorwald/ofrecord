@@ -133,17 +133,19 @@ test("an administrator invites a member, grants and revokes a role, and removes 
       await page.getByRole("menuitem", { name: item }).click();
     };
     await choose("Grant a role");
-    const grant = row.getByRole("form", { name: "Grant a role to Ines Invitee" });
+    // In a dialog over the page (review S8).
+    const grant = page.getByRole("form", { name: "Grant a role to Ines Invitee" });
     await grant.getByRole("combobox", { name: "Role" }).selectOption({ label: "Approver" });
     await grant.getByRole("combobox", { name: "Where" }).selectOption({ label: "Purchasing" });
     await grant.getByRole("button", { name: "Grant" }).click();
     await expect(row).toContainText("Approver in Purchasing");
 
-    // Revoke opens with an optional reason, is made at once, and is said in a toast whose Undo
-    // grants it again and puts focus back on the row (SA-1).
+    // Revoke asks over the page with an optional reason, is made at once, and is said in a toast
+    // whose Undo grants it again and puts focus back on the row (SA-1).
     await choose("Revoke Approver in Purchasing");
-    await row.getByRole("textbox", { name: "Reason (optional)" }).fill("Covered by Rowan");
-    await row.getByRole("button", { name: "Revoke Approver in Purchasing" }).click();
+    const revoke = page.getByRole("alertdialog");
+    await revoke.getByRole("textbox", { name: "Reason (optional)" }).fill("Covered by Rowan");
+    await revoke.getByRole("button", { name: "Revoke" }).click();
     const toast = page
       .getByRole("region", { name: "Notifications" })
       .getByText("Revoked Approver in Purchasing from Ines Invitee");
@@ -155,7 +157,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     await expect(row.locator("> *").first()).toBeFocused();
 
     await choose("Cancel invitation");
-    await row.getByRole("button", { name: "Cancel invitation" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invitation" }).click();
     await expect(page.getByRole("heading", { name: /^Removed \d+$/ })).toBeVisible();
     await expect(page.locator('li[id^="member-"]').filter({ hasText: email })).toContainText(
       "No roles",

@@ -37,8 +37,15 @@ export function AuditViews({
   open,
 }: {
   search: AuditSearch;
-  /** Puts a view's filters, or none, in the address, with the view's id. */
-  open: (definition: Record<string, unknown>, viewId: string | undefined) => void;
+  /**
+   * Puts a view's filters, or none, in the address, with the view's id; `replace` takes the
+   * place of the current entry, as a view saved from its dialog takes the dialog's.
+   */
+  open: (
+    definition: Record<string, unknown>,
+    viewId: string | undefined,
+    replace?: boolean,
+  ) => unknown;
 }) {
   const views = useQuery(auditViewList).data?.items ?? [];
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -141,9 +148,11 @@ export function AuditViews({
       >
         <SaveView
           definition={shown}
-          onDone={(made) => {
+          onDone={async (made) => {
+            // The saved view's address takes the dialog's history entry, then the dialog closes,
+            // so its closing takes no step back over the address just opened.
+            await open(made.definition, made.id, true);
             setSaving(false);
-            open(made.definition, made.id);
           }}
         />
       </FormDialog>
@@ -157,7 +166,7 @@ function SaveView({
   onDone,
 }: {
   definition: Record<string, unknown>;
-  onDone: (made: AuditView) => void;
+  onDone: (made: AuditView) => unknown;
 }) {
   const id = useId();
   const create = useWrite("create-audit-view", { invalidates });

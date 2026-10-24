@@ -143,10 +143,11 @@ export function AuditLogPage() {
       </p>
       <AuditViews
         search={search}
-        open={(definition, view) =>
-          void navigate({
+        open={(definition, view, replace = false) =>
+          navigate({
             to: ".",
             search: { ...definition, ...(view ? { view } : {}) },
+            replace,
           } as Parameters<typeof navigate>[0])
         }
       />

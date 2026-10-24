@@ -37,9 +37,9 @@ test("Profile holds the name, the address, the time zone, and the other sessions
   await expect(page.getByText(/^requester@example\.com\. You sign in/)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Time zone" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out of other sessions" }).click();
-  // Asked first; Cancel leaves every session as it was.
-  const asked = page.getByRole("group", { name: "Sign out of other sessions" });
-  await expect(asked).toContainText("Anyone signed in as you elsewhere must sign in again.");
+  // Asked first, over the page; Cancel leaves every session as it was.
+  const asked = page.getByRole("alertdialog");
+  await expect(asked).toContainText("Anyone signed in as you elsewhere must sign in again;");
   await asked.getByRole("button", { name: "Cancel" }).click();
   expect(await axe(page)).toEqual([]);
 });
@@ -107,10 +107,7 @@ test("Members lists the people outside the organization and disables one", async
   expect(await axe(page)).toEqual([]);
   await outside.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "Disable" }).click();
-  await page
-    .getByRole("group", { name: "Disable" })
-    .getByRole("button", { name: "Disable" })
-    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disable" }).click();
   await expect(page.getByText(`Disabled ${name}. Their links no longer work.`)).toBeVisible();
   await expect(outside).toContainText("Disabled");
 });
@@ -148,10 +145,7 @@ test("the audit log's filters are saved as a view and opened again", async ({ pa
   await expect(page).toHaveURL(/kind=role\.granted/);
   await expect(page).toHaveURL(/own=true/);
   await page.getByRole("button", { name: "Delete view" }).click();
-  await page
-    .getByRole("group", { name: "Delete view" })
-    .getByRole("button", { name: "Delete view" })
-    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete view" }).click();
   await expect(page.getByText(`Deleted Own grants ${run}`)).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
