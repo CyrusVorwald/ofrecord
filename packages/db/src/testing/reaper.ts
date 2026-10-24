@@ -16,14 +16,17 @@ import { Client } from "pg";
  * what dead runs left: a closed clone of a run whose lock is free; the open clones of a run whose
  * lock it can take and to which no session is connected, as when a run is killed before its
  * teardown; and a template of older migrations, unused for a day (`USED_AT`), that no run holds,
- * has no clone left, and nothing is connected to. Only a template of this format (`TEMPLATE_FORMAT`,
- * hashed into its name and written as its mark) and its clones are swept that far: a run on code
- * from before these locks never shares a template with one on this code, so it is never taken for a
- * dead one; of its runs only closed clones go, which nothing opens again. Advisory locks are local
- * to a database, so every one is taken on the maintenance database.
+ * has no clone left, and nothing is connected to. Only a template of this format
+ * (`TEMPLATE_FORMAT`, hashed into its name and written as its mark) and its clones are swept that
+ * far: a run on code from before these locks never shares a template with one on this code, so it
+ * is never taken for a dead one; of its runs only closed clones go, which nothing opens again.
+ * Advisory locks are local to a database, so every one is taken on the maintenance database.
  */
 export interface Reaper {
-  /** The first connection, opened and the run's locks taken on first use; setup's admin work runs on it. */
+  /**
+   * The first connection, opened and the run's locks taken on first use; setup's admin work runs
+   * on it.
+   */
   client(): Promise<Client>;
   /** One pass: drops this run's closed clones, two at a time, however many there are. */
   tick(): Promise<void>;
@@ -145,11 +148,14 @@ export function createReaper(maintenanceUrl: string, template: string, run: stri
       for (const c of opened) await c.end().catch(() => {});
     }
   };
-  /** The clones whose names start with `prefix`, closed ones only if `closedOnly`. */
+  /**
+   * The clones, by `CLONE`'s exact pattern, whose names start with `prefix`; closed ones only if
+   * `closedOnly`.
+   */
   const clonesOf = (prefix: string, closedOnly: boolean) =>
     names(
-      `SELECT datname FROM pg_database WHERE starts_with(datname, $1)${closedOnly ? " AND NOT datallowconn" : ""}`,
-      [prefix],
+      `SELECT datname FROM pg_database WHERE starts_with(datname, $1) AND datname ~ $2${closedOnly ? " AND NOT datallowconn" : ""}`,
+      [prefix, CLONE],
     );
   const own = `${template}_${run}`;
   const tick = async () => drop(await clonesOf(own, true));
