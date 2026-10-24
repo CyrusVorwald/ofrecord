@@ -371,6 +371,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     defaults: {
       require_sign_in_for_decisions: false,
       sign_in: { provider: "oidc", issuer_host: "id.example.com" },
+      sign_up: { offered: true, blocked_domains: ["burner.example"] },
       mcp_tier4_enabled: true,
       checks_ceiling: "decide",
       checks_organization_default: "profile",
@@ -408,6 +409,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       displayName: "Avery Admin",
       issuer: "https://idp.test",
       subject: "admin",
+    },
+    // UTC, every day, no holidays: the calendar the deadline tests count in, each setting its own.
+    calendar: {
+      time_zone: "UTC",
+      working_days: [0, 1, 2, 3, 4, 5, 6],
+      holidays: "none",
+      closed_days: [],
     },
   });
   if (!created.projectId) throw new Error("The organization has no project.");

@@ -1,227 +1,185 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
-import { useForm } from "@tanstack/react-form";
-import { useState } from "react";
-import { CommandButton } from "@/components/command-button";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
-import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
-import { DialogForm, FormDialog } from "@/components/form-dialog";
+import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import {
   calendarSentence,
   holidayOptions,
-  suggestedCalendar,
   type WorkingCalendar,
   weekdays,
+  workingDaysWords,
 } from "@/lib/calendar";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { useRoundKey, useWrite } from "@/lib/writes";
+import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { useOfflineReason } from "./settings-layout";
 
+/** One part of the working calendar, as each control sends it (review S4). */
+type Part = Partial<WorkingCalendar>;
+
+/** What a toast says of one part saved, by what it changed. */
+function changedWords(was: WorkingCalendar, part: Part): string {
+  if (part.time_zone) return `Deadlines now count in ${part.time_zone}`;
+  if (part.holidays)
+    return part.holidays === "none"
+      ? "Deadlines now skip no holidays"
+      : `Deadlines now skip ${holidayOptions.find(([h]) => h === part.holidays)?.[1] ?? "holidays"}`;
+  if (part.closed_days) {
+    const added = part.closed_days.find((d) => !was.closed_days.includes(d));
+    if (added) return `Deadlines now skip ${formatDate(added)}`;
+    const removed = was.closed_days.find((d) => !part.closed_days?.includes(d));
+    if (removed) return `Deadlines now count ${formatDate(removed)}`;
+  }
+  return `Deadlines now count ${workingDaysWords(part.working_days ?? was.working_days)}`;
+}
+
+/** The part of `calendar` a change of `part` replaces, which its Undo sends back. */
+const before = (calendar: WorkingCalendar, part: Part): Part =>
+  Object.fromEntries(Object.keys(part).map((k) => [k, calendar[k as keyof WorkingCalendar]]));
+
 /**
- * The Organization's working calendar (docs/client-architecture.md, Settings): one sentence,
- * "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays." Until an
- * owner confirms one, the sentence is the browser's zone, Monday to Friday, and US federal holidays,
- * filled in already, with Confirm and Change; once confirmed, the sentence with Change, which opens
- * the calendar's fields in a dialog over the page. Anyone who may not change it reads the sentence
- * alone.
+ * The Organization's working calendar (docs/client-architecture.md, Settings), set when the
+ * organization was made (owner, 22 October): the sentence in force, then, for whoever may change
+ * it, each part saved on its own as Linear saves a setting, said in a toast with Undo: the time
+ * zone, the working days, the holidays, and the closed days. Each control sends its own part
+ * alone, which the server merges, the controls wait while one is saving, and an Undo sends back
+ * only the part its change replaced (review S4). A change reaches cases started after it; when
+ * open deadlines would move, the section says how many with Move them, the one confirmed step
+ * (`recompute-deadlines`). Anyone who may not change it reads the sentence alone.
  */
 export function CalendarSection({
   calendar,
   manages,
 }: {
-  calendar: WorkingCalendar | null;
+  calendar: WorkingCalendar;
   manages: boolean;
 }) {
-  const [editing, setEditing] = useState(false);
-  const shown = calendar ?? suggestedCalendar();
-  const save = useWrite("update-organization-settings", {
+  const offline = useOfflineReason();
+  const queryClient = useQueryClient();
+  const preview = useWrite("recompute-deadlines", { invalidates: [] });
+  const ask = () => preview.mutate({ dry_run: true });
+  // What the part being saved replaced, read by its toast's Undo: one save at a time.
+  const replaced = useRef<{ was: WorkingCalendar; part: Part } | null>(null);
+  const save = useUndoableWrite("update-organization-settings", {
     // Deadlines in business days and from a fact count in it, so every case reads again.
     invalidates: [keys.organizationSettings(), keys.lists("cases"), keys.lists("assignments")],
+    undo: (input) => {
+      const at = replaced.current;
+      if (!at || !input.calendar) return undefined;
+      const back = before(at.was, at.part);
+      return {
+        title: changedWords(at.was, at.part),
+        revert: async (send) => {
+          await send("update-organization-settings", { calendar: back });
+          ask();
+        },
+      };
+    },
   });
-  const offline = useOfflineReason();
-  if (!manages)
-    return (
-      <Section title="Working calendar">
-        <p>
-          {calendar
-            ? calendarSentence(calendar)
-            : "Deadlines count in UTC, every day, until an organization owner confirms a working calendar."}
-        </p>
-      </Section>
+  const set = (part: Part) => {
+    replaced.current = { was: calendar, part };
+    save.mutate(
+      { calendar: part },
+      {
+        onSuccess: (settings) => {
+          // The next control reads the calendar this save answered, before the list refetches.
+          queryClient.setQueryData(keys.organizationSettings(), settings);
+          ask();
+        },
+      },
     );
-  const setOpen = (open: boolean) => {
-    // A refusal belongs to the dialog it answered, so it never shows again on the next Change.
-    save.reset();
-    setEditing(open);
   };
+  const waiting = offline !== undefined || save.isPending;
+  const days = new Set(calendar.working_days);
+  const problem = (path: string) => problemAt(save.error, `calendar.${path}`);
   return (
     <Section title="Working calendar">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col gap-1">
-          <p>{calendarSentence(shown)}</p>
-          {!calendar && (
-            <p className="text-muted-foreground">
-              Until you confirm it, deadlines count in UTC, every day.
-            </p>
-          )}
-        </div>
-        <div className="flex gap-2">
-          {!calendar && (
-            <CommandButton
-              touch
-              pending={save.isPending && !editing}
-              aria-describedby={offline}
-              onClick={() => save.mutate({ calendar: shown })}
-            >
-              Confirm
-            </CommandButton>
-          )}
-          <FormDialog
-            open={editing}
-            onOpenChange={setOpen}
-            title="Working calendar"
-            description="Deadlines in business days count on these days, in this zone."
-            trigger={
-              <Button variant="outline" touch aria-label="Change the working calendar">
-                Change
-              </Button>
-            }
-          >
-            <CalendarForm initial={shown} save={save} onDone={() => setEditing(false)} />
-          </FormDialog>
-        </div>
-      </div>
-      {save.error && !editing && <ErrorMessage error={save.error} />}
-      {calendar && <Recompute />}
-    </Section>
-  );
-}
-
-const calendarPaths = (id: string): [string, string][] => [
-  ["calendar.time_zone", `${id}-time-zone`],
-  ["calendar.working_days", `${id}-day-1`],
-  ["calendar.closed_days", `${id}-closed-day`],
-];
-
-/**
- * The calendar's three parts as fields: the zone, chosen by typing; the working days, a checkbox
- * each in the week's order; and the holidays, with the organization's own closed days. Save sends
- * them, and the server's problems show at their fields, focus on the first.
- */
-function CalendarForm({
-  initial,
-  save,
-  onDone,
-}: {
-  initial: WorkingCalendar;
-  save: ReturnType<typeof useWrite<"update-organization-settings">>;
-  onDone: () => void;
-}) {
-  const id = "calendar";
-  const round = useRoundKey();
-  const form = useForm({
-    defaultValues: initial,
-    onSubmit: ({ value }) =>
-      round.send((key) => save.mutateAsync({ calendar: value }, key)).then(onDone),
-  });
-  const { problems, unshown } = useProblems(save.error, calendarPaths(id));
-  const problem = (path: string) => problems[`calendar.${path}`];
-  return (
-    <DialogForm
-      form={form}
-      label="Working calendar"
-      act="Save calendar"
-      pending={save.isPending}
-      error={unshown}
-    >
-      <div className="grid gap-4 md:grid-cols-2">
-        <form.Field name="time_zone">
-          {(field) => (
+      <p role="status">{calendarSentence(calendar)}</p>
+      {manages && (
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 md:grid-cols-2">
             <TimeZonePicker
-              id={`${id}-time-zone`}
+              id="calendar-time-zone"
               label="Time zone"
-              value={field.state.value}
+              value={calendar.time_zone}
               problem={problem("time_zone")}
-              onChange={field.handleChange}
+              disabled={waiting}
+              onChange={(time_zone) => set({ time_zone })}
             />
-          )}
-        </form.Field>
-        <form.Field name="holidays">
-          {(field) => (
             <Select
-              id={`${id}-holidays`}
+              id="calendar-holidays"
               label="Holidays"
-              value={field.state.value}
-              onChange={(holidays) => field.handleChange(holidays as WorkingCalendar["holidays"])}
+              value={calendar.holidays}
+              disabled={waiting}
+              onChange={(holidays) => set({ holidays: holidays as WorkingCalendar["holidays"] })}
             >
               {selectOptions(holidayOptions)}
             </Select>
-          )}
-        </form.Field>
-      </div>
-      <form.Field name="working_days">
-        {(field) => {
-          const days = new Set(field.state.value);
-          const toggle = (day: number, on: boolean) => {
-            const next = new Set(days);
-            if (on) next.add(day);
-            else next.delete(day);
-            field.handleChange([...next].sort((a, b) => a - b));
-          };
-          return (
-            <FieldSet data-invalid={problem("working_days") ? true : undefined}>
-              <FieldLegend variant="label">Working days</FieldLegend>
-              <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {weekdays.map(([day, name]) => (
-                  <Check
-                    key={day}
-                    id={`${id}-day-${day}`}
-                    label={name}
-                    checked={days.has(day)}
-                    onChange={(on) => toggle(day, on)}
-                  />
-                ))}
-              </div>
-              {problem("working_days") && (
-                <p className="text-destructive">{problem("working_days")}</p>
-              )}
-            </FieldSet>
-          );
-        }}
-      </form.Field>
-      <form.Field name="closed_days">
-        {(field) => (
+          </div>
+          <FieldSet data-invalid={problem("working_days") ? true : undefined}>
+            <FieldLegend variant="label">Working days</FieldLegend>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {weekdays.map(([day, name]) => (
+                <Check
+                  key={day}
+                  id={`calendar-day-${day}`}
+                  label={name}
+                  checked={days.has(day)}
+                  disabled={waiting}
+                  onChange={(on) => {
+                    const next = new Set(days);
+                    if (on) next.add(day);
+                    else next.delete(day);
+                    set({ working_days: [...next].sort((a, b) => a - b) });
+                  }}
+                />
+              ))}
+            </div>
+            {problem("working_days") && (
+              <p className="text-destructive">{problem("working_days")}</p>
+            )}
+          </FieldSet>
           <ClosedDays
-            days={field.state.value}
+            days={calendar.closed_days}
             problem={problem("closed_days")}
-            onChange={field.handleChange}
+            disabled={waiting}
+            onChange={(closed_days) => set({ closed_days })}
           />
-        )}
-      </form.Field>
-    </DialogForm>
+          {save.error &&
+            !problem("time_zone") &&
+            !problem("working_days") &&
+            !problem("closed_days") && <ErrorMessage error={save.error} />}
+          <MoveDeadlines plan={preview.data} onDone={() => preview.reset()} />
+        </div>
+      )}
+    </Section>
   );
 }
 
 /**
  * The Organization's own closed days besides the holidays, as Jira, Zendesk, and Freshservice list
- * them: each listed by its date with Remove, and a date field with Add under them. Kept sorted and
- * once each; they are saved with the rest of the calendar.
+ * them: each listed by its date, as the day itself whatever the reader's zone, with Remove, and a
+ * date field with Add under them; each Add and Remove saves. Kept sorted and once each.
  */
 function ClosedDays({
   days,
   problem,
+  disabled,
   onChange,
 }: {
   days: string[];
   problem: string | undefined;
+  disabled: boolean;
   onChange: (days: string[]) => void;
 }) {
   const [adding, setAdding] = useState("");
   const add = () => {
+    if (disabled) return;
     if (adding && !days.includes(adding)) onChange([...days, adding].sort());
     setAdding("");
   };
@@ -231,15 +189,16 @@ function ClosedDays({
       {days.length > 0 && (
         <ul className="flex flex-col">
           {days.map((day) => {
-            const named = formatDate(`${day}T00:00:00Z`);
+            const named = formatDate(day);
             return (
               <li key={day} className="flex items-center justify-between gap-2">
                 <span>{named}</span>
                 <Button
                   type="button"
                   variant="ghost"
-                  touch
+                  data-touch
                   aria-label={`Remove ${named}`}
+                  disabled={disabled}
                   onClick={() => onChange(days.filter((d) => d !== day))}
                 >
                   Remove
@@ -264,7 +223,13 @@ function ClosedDays({
             add();
           }}
         />
-        <Button type="button" variant="outline" touch disabled={!adding} onClick={add}>
+        <Button
+          type="button"
+          variant="outline"
+          data-touch
+          disabled={!adding || disabled}
+          onClick={add}
+        >
           Add
         </Button>
       </div>
@@ -273,57 +238,66 @@ function ClosedDays({
 }
 
 /**
- * A change of the calendar reaches only cases started after it, so open deadlines keep the day
- * they were set; an owner may count them again in it, which the audit log records with how many
- * moved (docs/process-definition.md, Deadlines). Recompute asks the server what would move, then
- * asks first in a dialog naming how many, when any would.
+ * After a change, the open deadlines that would move to the new calendar (the dry run of
+ * `recompute-deadlines`): how many, with Move them, asked first in a `ConfirmDialog` naming how
+ * many in how many cases, the one step here that changes open cases' dates (docs/process-definition.md,
+ * Deadlines); nothing when none would.
  */
-function Recompute() {
-  const preview = useWrite("recompute-deadlines", { invalidates: [] });
+function MoveDeadlines({
+  plan,
+  onDone,
+}: {
+  plan: { cases: number; moved: number } | undefined;
+  onDone: () => void;
+}) {
   const recompute = useWrite("recompute-deadlines", {
     invalidates: [keys.lists("cases"), keys.lists("assignments")],
   });
   const offline = useOfflineReason();
-  const [plan, setPlan] = useState<{ cases: number; moved: number } | null>(null);
-  const done = recompute.data;
+  const [asking, setAsking] = useState(false);
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  return (
-    <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-      <p className="text-muted-foreground" role="status">
-        {done
-          ? `${done.moved} open ${done.moved === 1 ? "deadline" : "deadlines"} moved in ${done.cases} ${done.cases === 1 ? "case" : "cases"}.`
-          : plan
-            ? "No open deadline would move."
-            : "A change reaches cases started after it. Open deadlines keep the day they were set."}
+  const done = recompute.data;
+  if (done)
+    return (
+      <p role="status" className="text-muted-foreground">
+        {`Moved ${plural(done.moved, "open deadline", "open deadlines")} in ${plural(done.cases, "case", "cases")}.`}
       </p>
-      <CommandButton
-        variant="ghost"
-        touch
-        pending={preview.isPending}
-        aria-describedby={offline}
-        onClick={() => preview.mutate({ dry_run: true }, { onSuccess: setPlan })}
-      >
-        Recompute open deadlines
-      </CommandButton>
-      {preview.error && <ErrorMessage error={preview.error} />}
+    );
+  if (!plan || plan.moved === 0) return null;
+  const moved = plural(plan.moved, "open deadline", "open deadlines");
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border p-3 md:flex-row md:items-center md:justify-between">
+      <p role="status">{`${moved} still count on the earlier calendar.`}</p>
       <ConfirmDialog
-        open={plan !== null && plan.moved > 0}
-        title="Recompute open deadlines?"
-        text={
-          plan
-            ? `This moves ${plural(plan.moved, "open deadline", "open deadlines")} in ${plural(plan.cases, "case", "cases")} to the days they fall on in this calendar.`
-            : ""
+        open={asking}
+        trigger={
+          <Button variant="outline" touch>
+            Move them
+          </Button>
         }
-        action={plan ? `Move ${plural(plan.moved, "deadline", "deadlines")}` : "Move deadlines"}
+        onOpen={() => setAsking(true)}
+        title="Move the open deadlines?"
+        text={`This moves ${moved} in ${plural(plan.cases, "case", "cases")} to the days they fall on in this calendar.`}
+        action={`Move ${plural(plan.moved, "deadline", "deadlines")}`}
         destructive={false}
         pending={recompute.isPending}
         error={recompute.error}
         describedBy={offline}
         onCancel={() => {
           recompute.reset();
-          setPlan(null);
+          setAsking(false);
         }}
-        onConfirm={() => recompute.mutate({}, { onSuccess: () => setPlan(null) })}
+        onConfirm={() =>
+          recompute.mutate(
+            {},
+            {
+              onSuccess: () => {
+                setAsking(false);
+                onDone();
+              },
+            },
+          )
+        }
       />
     </div>
   );

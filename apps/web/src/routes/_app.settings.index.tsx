@@ -1,9 +1,15 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { SettingsIndex } from "@/components/settings/settings-nav";
 import { firstSection } from "@/lib/settings-sections";
 
-/** The settings open on the first section the reader sees. */
+/**
+ * The settings: from 768 px the first section the reader sees; on a phone the list of every section
+ * (wave 7, SET-X2). Rendered on the server, the list decides once it knows the width.
+ */
 export const Route = createFileRoute("/_app/settings/")({
   beforeLoad: ({ context: { session } }) => {
-    throw redirect({ to: firstSection(session), replace: true });
+    if (typeof window !== "undefined" && window.matchMedia("(width >= 48rem)").matches)
+      throw redirect({ to: firstSection(session), replace: true });
   },
+  component: SettingsIndex,
 });

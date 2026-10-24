@@ -259,6 +259,37 @@ describe.skipIf(!hasDatabase())("external participants", () => {
       "not_permitted",
     );
   });
+  it("lists everyone outside the organization across parties, with their party, last ask, and what disabling would close (wave 7)", async () => {
+    const lena = await f.invite(f.ferncliff, "lena@ferncliff.example", "Lena Ortiz");
+    const pia = await f.invite(f.marrow, "pia@marrow.example", "Pia Lund");
+    await h.run("disable-external-participant", "admin", { actor_id: pia.actor_id });
+    type Listed = {
+      items: {
+        actor_id: string;
+        party_name: string;
+        last_asked_at: string | null;
+        disabled_at: string | null;
+        disabling: { confirmation: string } | null;
+      }[];
+    };
+    const enabled = await h.run<Listed>("list-participants", "admin", {});
+    const lenaRow = enabled.items.find((p) => p.actor_id === lena.actor_id);
+    expect(lenaRow).toMatchObject({
+      party_name: "Ferncliff Housing Alliance",
+      last_asked_at: null,
+      disabled_at: null,
+      disabling: { confirmation: expect.any(String) },
+    });
+    expect(enabled.items.some((p) => p.actor_id === pia.actor_id)).toBe(false);
+    const disabled = await h.run<Listed>("list-participants", "admin", { status: "disabled" });
+    expect(disabled.items.map((p) => p.actor_id)).toContain(pia.actor_id);
+    expect(disabled.items.every((p) => p.disabled_at !== null && p.disabling === null)).toBe(true);
+    const found = await h.run<Listed>("list-participants", "admin", { status: "any", q: "Marrow" });
+    expect(found.items.map((p) => p.actor_id)).toContain(pia.actor_id);
+    expect(found.items.some((p) => p.actor_id === lena.actor_id)).toBe(false);
+    await fails(h.run("list-participants", "reviewer", {}), "not_permitted");
+  });
+
   it("names a participant with their Party in the history, the inbox, a notice, and a mention", async () => {
     await h.run("update-notification-preferences", "reviewer", { decided: "immediate" });
     const nora = await f.invite(f.ferncliff, "nora@ferncliff.example", "Nora Vance");

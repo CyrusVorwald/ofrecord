@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useId, useState } from "react";
-import { problemAt, Select, selectOptions } from "@/components/fields";
+import { useId } from "react";
+import { Select, selectOptions } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { objectList, type ProcessListItem, type Project, processList } from "@/lib/tables";
@@ -79,7 +79,6 @@ function CreateProcess({
 }) {
   const id = useId();
   const navigate = useNavigate();
-  const [objectId, setObjectId] = useState(objects[0]?.id ?? "");
   const create = useWrite("create-process", {
     invalidates: [keys.lists("processes", { project_id: project.id })],
   });
@@ -90,28 +89,29 @@ function CreateProcess({
       prefix="process"
       act="Create process"
       write={create}
-      paths={["object_id"]}
-      after={
-        <Select
-          id={`${id}-object_id`}
-          label="Object"
-          value={objectId}
-          onChange={setObjectId}
-          problem={problemAt(create.error, "object_id")}
-          className="md:w-auto"
-        >
-          {selectOptions(objects.map((o) => [o.id, o.name]))}
-        </Select>
-      }
+      extra={[
+        {
+          path: "object_id",
+          at: "after",
+          initial: objects[0]?.id ?? "",
+          field: ({ id: fieldId, value, onChange, problem }) => (
+            <Select
+              id={fieldId}
+              label="Object"
+              value={value}
+              onChange={onChange}
+              problem={problem}
+              className="md:w-auto"
+            >
+              {selectOptions(objects.map((o) => [o.id, o.name]))}
+            </Select>
+          ),
+        },
+      ]}
       onClose={onClose}
-      onSubmit={(data) =>
+      onSubmit={({ name, slug, extra }) =>
         create.mutate(
-          {
-            project_id: project.id,
-            object_id: objectId,
-            name: String(data.get("name")),
-            slug: String(data.get("slug")),
-          },
+          { project_id: project.id, object_id: extra.object_id ?? "", name, slug },
           {
             onSuccess: async (process) => {
               await navigate({

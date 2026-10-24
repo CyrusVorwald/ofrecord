@@ -22,7 +22,11 @@ import { policies } from "./policies.ts";
 import { processes } from "./processes.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-export const viewTargets = ["cases", "records"] as const;
+/**
+ * What a View may target: Cases and an Object's Records, in a Project; and the Organization's audit
+ * log (owner, 22 October), a View of no Project, read by whoever reads the audit log.
+ */
+export const viewTargets = ["cases", "records", "audit_events"] as const;
 
 export const comments = pgTable(
   "comments",
@@ -240,7 +244,8 @@ export const views = pgTable(
   {
     id: id(),
     organizationId: organizationId(),
-    projectId: uuid("project_id").notNull(),
+    /** Null only for a View of the audit log, which is the Organization's. */
+    projectId: uuid("project_id"),
     name: text("name").notNull(),
     target: text("target", { enum: viewTargets }).notNull(),
     processId: uuid("process_id"),
@@ -263,8 +268,9 @@ export const views = pgTable(
       c.oneOf(t.target, viewTargets),
       c.check(
         "subject",
-        sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.processId} is null)`,
+        sql`(${t.target} = 'cases' and ${t.objectId} is null) or (${t.target} = 'records' and ${t.processId} is null) or (${t.target} = 'audit_events' and ${t.processId} is null and ${t.objectId} is null)`,
       ),
+      c.check("project", sql`(${t.target} = 'audit_events') = (${t.projectId} is null)`),
       c.index(t.projectId),
       c.index(t.ownerActorId),
     ];

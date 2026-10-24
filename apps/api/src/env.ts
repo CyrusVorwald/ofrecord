@@ -61,7 +61,7 @@ export const envSchema = z.object({
         .filter(Boolean),
     )
     .optional(),
-  /** Where a .gov or .mil sign-up is told to write for an assisted install; unset, the page names none. */
+  /** Where a government address's sign-up (.gov, .mil, fed.us, a state's .us) is told to write for an assisted install; unset, the page names none. */
   OFRECORD_ASSISTED_INSTALL_EMAIL: z.email().optional(),
   MAILPIT_URL: z.url(),
   /**

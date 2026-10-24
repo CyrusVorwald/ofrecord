@@ -4,7 +4,15 @@ import { expect, waitFor, within } from "storybook/test";
 import { GlobalKeys } from "@/components/shell/shortcut-help";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { grantList, installationList, memberList, projectList, roleList } from "@/lib/tables";
+import {
+  grantList,
+  installationList,
+  memberList,
+  type Participant,
+  participantList,
+  projectList,
+  roleList,
+} from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
@@ -751,5 +759,81 @@ export const OwnProjectAdministration: Story = {
       ),
     ).toBeVisible();
     await expect(body.queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
+const participant = (n: number, name: string, party: string, extra: Partial<Participant> = {}) =>
+  ({
+    actor_id: id(600 + n),
+    display_name: name,
+    email: `${name.split(" ")[0]?.toLowerCase()}@${party.split(" ")[0]?.toLowerCase()}.example`,
+    party_record_id: id(700 + n),
+    party_name: party,
+    invited_by_actor_id: people.ada.id,
+    invited_at: at,
+    last_acted_at: null,
+    last_asked_at: "2026-10-19T09:00:00.000Z",
+    disabled_at: null,
+    disabled_by_actor_id: null,
+    email_state: null,
+    disabling: {
+      open_cases: 1,
+      unasked_cases: 1,
+      confirmation: `Sentinel disable confirmation for ${name}.`,
+    },
+    ...extra,
+  }) satisfies Participant;
+const outside = [
+  participant(1, "Nora Vance", "Ferncliff Housing Alliance"),
+  participant(2, "Owen Pruitt", "Marrow Hill Senior Services", {
+    disabled_at: at,
+    disabling: null,
+    last_asked_at: null,
+  }),
+];
+
+/**
+ * The people outside the organization after the members (SET-X4), as Slack's admin lists its
+ * guests: each with their party and when a case last asked them, the disabled muted; Disable, in
+ * the row's menu, asks first with the server's sentence and is sent once confirmed, with no Undo.
+ */
+export const OutsideParticipants: Story = {
+  parameters: {
+    queries: [...queries(everyone), [participantList.queryKey, page(outside)]],
+  },
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/participants\/[^/]+\/disable$/,
+      () => json(200, { ...outside[0], disabled_at: at, disabling: undefined }),
+    ],
+    [/GET \/api\/v1\/participants/, () => json(200, page(outside))],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const group = within(canvas.getByRole("list", { name: "Outside participants" }));
+    await expect(group.getByText("Ferncliff Housing Alliance")).toBeVisible();
+    await expect(group.getByText(/^Last asked/)).toBeVisible();
+    await expect(group.getByText("Disabled")).toBeVisible();
+    await userEvent.click(group.getByRole("button", { name: "Actions for Nora Vance" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Disable" }));
+    const confirm = within(canvas.getByRole("group", { name: "Disable" }));
+    await expect(confirm.getByText("Sentinel disable confirmation for Nora Vance.")).toBeVisible();
+    await userEvent.click(confirm.getByRole("button", { name: "Disable" }));
+    await expect(
+      await body.findByText("Disabled Nora Vance. Their links no longer work."),
+    ).toBeVisible();
+    await expect(body.queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
+/** Searching the members searches the people outside too, by name, address, or party. */
+export const OutsideParticipantsSearched: Story = {
+  parameters: {
+    url: "/settings/members?q=Marrow",
+    queries: [...queries(everyone), [participantList.queryKey, page(outside)]],
+  },
+  play: async ({ canvas }) => {
+    const group = within(canvas.getByRole("list", { name: "Outside participants" }));
+    await expect(group.getAllByRole("listitem")).toHaveLength(1);
+    await expect(group.getByText("Owen Pruitt")).toBeVisible();
   },
 };

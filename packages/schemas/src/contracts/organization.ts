@@ -23,7 +23,7 @@ import {
 } from "../meetings.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { ParticipantRow } from "./data.ts";
+import { ParticipantListRow, ParticipantRow } from "./data.ts";
 
 /** A Member's standing: invited until first sign-in, active, or removed. */
 export const memberStatuses = ["invited", "active", "removed"] as const;
@@ -162,7 +162,8 @@ const WhoamiOutput = z
       slug: z.string(),
       /**
        * The IANA time zone of the Organization's working calendar, which deadline days are counted
-       * and named in; null until a calendar is confirmed, when they count in UTC (wave 7, CMP-3).
+       * and named in (wave 7, CMP-3); set when the organization was made, so never null since
+       * the owner's decision of 22 October, kept nullable as released.
        */
       time_zone: since(z.string().nullable(), "2026-10-21"),
     }),
@@ -598,6 +599,238 @@ export const exportMembers = contract({
     "The members as CSV, those whose name or email holds `q` and of the status named when given, each with their roles, when they joined, and when they were last seen. Recorded in the audit log.",
 });
 
+/** Renames the caller (wave 7, SA-13), as Linear's Profile edits a person's own full name. */
+export const updateMyProfile = contract({
+  name: "update-my-profile",
+  group: "organization",
+  kind: "write",
+  tier: 1,
+  since: "2026-10-21",
+  idempotent: true,
+  method: "PATCH",
+  path: "/me",
+  input: z.strictObject({ display_name: named() }),
+  output: z.object({ display_name: z.string() }).meta({ id: "MyProfile" }),
+  permissions: [],
+  // A person's own name changes no record of a project.
+  archived: "allowed",
+  confirmation: "Change your name to {display_name}.",
+  description:
+    "Changes the caller's own name, which every page, notice, and history entry shows. Recorded in the audit log.",
+});
+
+/**
+ * Signs the caller out everywhere but here (wave 7, SA-13), as Slack's "Sign out all other
+ * sessions": every other OfRecord session of theirs ends at once. Their connected clients are
+ * ended in Connected clients.
+ */
+export const endOtherSessions = contract({
+  name: "end-other-sessions",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  idempotent: true,
+  method: "POST",
+  path: "/me/sessions/end-others",
+  input: z.strictObject({}),
+  output: z.object({ ended: z.int() }).meta({ id: "EndedSessions" }),
+  permissions: [],
+  archived: "allowed",
+  confirmation:
+    "Sign out of every other session in this organization. Anyone signed in as you elsewhere must sign in again; connected apps and assistants stay connected.",
+  description:
+    "Ends every other browser session of the caller's in this organization, on other browsers and devices, and answers how many; connected MCP and OAuth clients keep their connections, which the caller disconnects on their own. Called from an MCP client or an App, which has no browser session, it ends every one of the caller's browser sessions, so it is asked first there. Recorded in the audit log.",
+});
+
+/** Who outside the organization acts by link, across every party (wave 7, SET-X4). */
+export const listParticipants = contract({
+  name: "list-participants",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/participants",
+  input: z.strictObject({
+    /** Enabled people by default; `disabled`, those whose links were stopped; `any`, both. */
+    status: z.enum(["enabled", "disabled", "any"]).default("enabled"),
+    q: searchQuery.optional(),
+    ...pageInput,
+  }),
+  output: page(ParticipantListRow),
+  permissions: ["org.members.manage"],
+  description:
+    "The people outside the organization invited for a party to act by link, those whose name, email, or party holds `q`, the enabled first: their party, when a case last asked them and when they last acted, and what disabling one would close.",
+});
+
+/** How busy each project is, as the projects list shows it (wave 7, SA-10). */
+export const listProjectCounts = contract({
+  name: "list-project-counts",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/project-counts",
+  input: z.strictObject({}),
+  output: z
+    .object({
+      items: z.array(
+        z.object({
+          project_id: z.string(),
+          /** Open cases the caller can read. */
+          open_cases: z.int(),
+          processes: z.int(),
+          /** Members holding a role in the project itself, not across the organization. */
+          people: z.int(),
+        }),
+      ),
+    })
+    .meta({ id: "ProjectCounts" }),
+  permissions: [],
+  description:
+    "For each project the caller can see: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
+});
+
+/**
+ * A domain an organization lets people join by (owner, 22 October; review B1): verified by the TXT
+ * record `record` at the domain (`dns`) or by the adding administrator's own verified address
+ * there (`address`); one still waiting for its record lets no one in.
+ */
+export const JoinDomain = z
+  .object({
+    domain: z.string(),
+    verified_by: z.enum(["address", "dns"]).nullable(),
+    verified_at: z.string().nullable(),
+    /** The TXT record to publish at the domain: `ofrecord-domain-verification=<token>`. */
+    record: z.string(),
+  })
+  .meta({ id: "JoinDomain" });
+
+/**
+ * Joining by email domain (owner, 22 October), as Linear's allowed email domains and Slack's
+ * approved domains: the domains, the role people who join get across the organization, the domain
+ * of the caller's own verified address when it is on no public list, and whether this deployment
+ * offers the sign-up page people join from.
+ */
+export const JoinDomains = z
+  .object({
+    domains: z.array(JoinDomain),
+    role_id: z.string().nullable(),
+    own_domain: z.string().nullable(),
+    offered: z.boolean(),
+    /** Whether this deployment can read a domain's TXT records. */
+    dns: z.boolean(),
+  })
+  .meta({ id: "JoinDomains" });
+
+/** A domain as typed: lowercase letters, digits, dots and dashes, with a dot. */
+const joinDomain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, { error: "Type a domain, such as agency.org." })
+  .max(253);
+
+export const getJoinDomains = contract({
+  name: "get-join-domains",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/organization/join-domains",
+  input: z.strictObject({}),
+  output: JoinDomains,
+  permissions: ["org.manage"],
+  description:
+    "The email domains whose verified addresses may join the organization, each verified or waiting for its TXT record, the role people who join get, and the caller's own domain.",
+});
+
+export const addJoinDomain = contract({
+  name: "add-join-domain",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  // Who may join and with what role is access.
+  sensitive: ["access"],
+  method: "POST",
+  path: "/organization/join-domains",
+  input: z.strictObject({
+    domain: joinDomain,
+    /** The role people who join get; required while the organization has none. */
+    role_id: rowId.optional(),
+  }),
+  output: JoinDomains,
+  permissions: ["org.manage", "org.members.manage"],
+  archived: "allowed",
+  confirmation: "Let anyone with a verified address at this domain join, with this role.",
+  errors: ["join-domain-public", "join-domain-taken"],
+  description:
+    "Adds an email domain people may join by. It is verified at once when the caller's own verified address is there and the domain is on no public list; otherwise it waits for its TXT record (verify-join-domain). A free or public mail service's domain is refused, and so is one another organization has verified. Recorded in the audit log.",
+});
+
+export const verifyJoinDomain = contract({
+  name: "verify-join-domain",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  idempotent: true,
+  method: "POST",
+  path: "/organization/join-domains/{domain}/verify",
+  input: z.strictObject({ domain: joinDomain }),
+  output: JoinDomains,
+  permissions: ["org.manage", "org.members.manage"],
+  archived: "allowed",
+  confirmation: "Check the domain's TXT record and, when it is there, let people at it join.",
+  errors: ["join-domain-unverified", "join-domain-taken"],
+  description:
+    "Looks up the domain's TXT records and verifies it when one is `ofrecord-domain-verification=<token>` with the token get-join-domains shows. Recorded in the audit log.",
+});
+
+export const removeJoinDomain = contract({
+  name: "remove-join-domain",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  idempotent: true,
+  method: "DELETE",
+  path: "/organization/join-domains/{domain}",
+  input: z.strictObject({ domain: joinDomain }),
+  output: JoinDomains,
+  permissions: ["org.manage", "org.members.manage"],
+  archived: "allowed",
+  confirmation: "Stop letting people at this domain join. Those who joined stay members.",
+  description:
+    "Removes a domain people may join by; members who joined by it stay. Recorded in the audit log.",
+});
+
+export const updateJoinRole = contract({
+  name: "update-join-role",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  idempotent: true,
+  method: "PATCH",
+  path: "/organization/join-domains",
+  input: z.strictObject({ role_id: rowId }),
+  output: JoinDomains,
+  permissions: ["org.manage", "org.members.manage"],
+  archived: "allowed",
+  confirmation: "Give people who join by their address's domain this role.",
+  description:
+    "Sets the role people who join by their address's domain are granted across the organization: never one that manages or administers anything. Recorded in the audit log.",
+});
+
 /** Renames the Organization (wave 7, SA-8), as Linear's Workspace page names its workspace. */
 export const updateOrganization = contract({
   name: "update-organization",
@@ -652,6 +885,18 @@ const WorkingCalendar = z
       .default([]),
   })
   .meta({ id: "WorkingCalendar" });
+
+/**
+ * A change of the working calendar (the owner's walkthrough of 22 October; review S4): each part
+ * given replaces that part and the rest stay, so a change of one part never overwrites another
+ * made meanwhile.
+ */
+const WorkingCalendarChange = z.strictObject({
+  time_zone: WorkingCalendar.shape.time_zone.optional(),
+  working_days: WorkingCalendar.shape.working_days.optional(),
+  holidays: WorkingCalendar.shape.holidays.optional(),
+  closed_days: WorkingCalendar.shape.closed_days.unwrap().optional(),
+});
 
 /** A count of working days in a reminder default, from `min`. */
 const days = (min: number, what: string) =>
@@ -737,7 +982,11 @@ const OrganizationSettings = z
     checks_ceiling_default: ceiling,
     checks_ceiling_profile: ceiling,
     checks_ceiling_in_force: ceiling,
-    /** The working calendar as confirmed; null until an owner confirms one, and deadlines count in UTC, every day. */
+    /**
+     * The working calendar in force, set when the organization was made from its creator's time
+     * zone, Monday to Friday, and the zone's country's holidays (owner, 22 October). Never null
+     * since then; the schema keeps null so the shared calendar shape stays as released.
+     */
     calendar: WorkingCalendar.nullable(),
     /** The default reminders as set; null when unset, and `reminders_default` applies. */
     reminders: RemindersSetting.nullable(),
@@ -787,7 +1036,7 @@ export const getOrganizationSettings = contract({
   output: OrganizationSettings,
   permissions: [],
   description:
-    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar, null until one is confirmed; the default reminders as set, with the deployment's; and the meeting settings as set, with the deployment's.",
+    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar in force, set when the organization was made; the default reminders as set, with the deployment's; and the meeting settings as set, with the deployment's.",
 });
 
 export const updateOrganizationSettings = contract({
@@ -801,7 +1050,11 @@ export const updateOrganizationSettings = contract({
   path: "/organization/settings",
   input: z.strictObject({
     checks_ceiling: ceiling.nullable().optional(),
-    calendar: WorkingCalendar.optional(),
+    /**
+     * The parts of the working calendar given; each left out stays as it is. Null, which unset it
+     * before every organization had one (2026-10-11), is refused: it is never unset now.
+     */
+    calendar: WorkingCalendarChange.nullable().optional(),
     reminders: RemindersSetting.nullable().optional(),
     /** The meeting settings given; each null unsets it, each left out keeps it (wave 6). */
     meetings: MeetingSettings.omit({ teams_tenant_id: true }).partial().optional(),
@@ -819,7 +1072,7 @@ export const updateOrganizationSettings = contract({
   confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile", "home-view-unavailable"],
   description:
-    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; the Case mailbox mail forwarded to a case lands from; and the home view a member who chose none lands on.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; each part of the working calendar given, the others kept, a change reaching the cases started after it until recompute-deadlines moves the open ones; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; the Case mailbox mail forwarded to a case lands from; and the home view a member who chose none lands on.",
 });
 
 export const connectMicrosoftTenant = contract({
@@ -955,6 +1208,8 @@ export const getSignInSettings = contract({
 export const organizationContracts = [
   whoami,
   updateMyPreferences,
+  updateMyProfile,
+  endOtherSessions,
   markWorkSeen,
   getStartChecklist,
   listMembers,
@@ -975,6 +1230,13 @@ export const organizationContracts = [
   updateOrganization,
   inviteExternalParticipant,
   disableExternalParticipant,
+  listParticipants,
+  listProjectCounts,
+  getJoinDomains,
+  addJoinDomain,
+  verifyJoinDomain,
+  removeJoinDomain,
+  updateJoinRole,
   getOrganizationSettings,
   updateOrganizationSettings,
   recomputeDeadlines,

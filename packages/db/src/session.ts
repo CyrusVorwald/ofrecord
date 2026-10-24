@@ -25,8 +25,9 @@ export interface Session {
   /** Shows a request the Installation token with this hash, before an Actor is bound. */
   installationTokenHash?: string;
   /**
-   * Shows an Organization administrator the one Draft named here, set by the audit read only after
-   * it has recorded the opening and checked `org.audit.read` (ADR 0013, section 6).
+   * Shows an Organization administrator holding `org.audit.read` the one Draft named here, set by
+   * the audit read in the transaction that records the opening, whose statement is the first to
+   * read it (ADR 0013, section 6; owner, 22 October).
    */
   draftAuditId?: string;
 }

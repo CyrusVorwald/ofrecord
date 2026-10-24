@@ -23,13 +23,25 @@ const ADD_TO_SLACK = "/chat/slack/install";
  * confirmed in place by the operation's own sentence. Only to a reader who may add one, and only
  * where the deployment draws cards in Slack. A removal shows once the server answers.
  */
-export function SlackWorkspacesSection() {
+/** What Add to Slack's return said, by the address it came back to (SA-12). */
+const returnWords: Record<string, string> = {
+  added:
+    "OfRecord is in your Slack workspace. Members connect their own accounts in Notifications.",
+  cancelled: "Adding to Slack was cancelled. Nothing changed.",
+};
+
+export function SlackWorkspacesSection({ returned }: { returned?: string | undefined } = {}) {
   const permitted = mayRun(useSession(), "add-chat-workspace");
   const listed = useQuery({ ...chatWorkspacesOptions, enabled: permitted });
   if (!(permitted && listed.data?.slack)) return null;
   const { items } = listed.data;
   return (
     <Section title="Slack">
+      {returned && returnWords[returned] && (
+        <p role="status" className="text-sm">
+          {returnWords[returned]}
+        </p>
+      )}
       <p className="text-muted-foreground">
         Members approve from Slack once OfRecord is in your workspace and each connects their own
         account in their notification settings. Return, reject, and anything that needs a reason

@@ -4,6 +4,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Separator } from "@ofrecord/ui/components/separator";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
@@ -19,9 +20,18 @@ import { firstView } from "@/lib/case-list";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesDefinitions, managesProject, mayRun, useSession } from "@/lib/session";
-import { type Project, projectList, roleList, templateList } from "@/lib/tables";
+import {
+  grantList,
+  memberList,
+  type Project,
+  processList,
+  projectList,
+  roleList,
+  templateList,
+} from "@/lib/tables";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { Forms, Objects, Policies } from "./definitions";
+import { GrantForm } from "./member-forms";
 import { NameSetting } from "./name-setting";
 import { Processes } from "./processes";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
@@ -113,6 +123,8 @@ function ProjectSettings({ project }: { project: Project }) {
           {restore.error && <ErrorMessage error={restore.error} />}
         </div>
       )}
+      {/* With no process yet, enabling a template is the next step, so it comes first (SA-10). */}
+      {!archived && <TemplatesAt project={project} first />}
       {!archived && managesDefinitions(session, project.id) && (
         <>
           <Processes project={project} />
@@ -121,9 +133,8 @@ function ProjectSettings({ project }: { project: Project }) {
           <Policies project={project} />
         </>
       )}
-      {!archived && mayRun(session, "enable-template", project.id) && (
-        <Templates project={project} />
-      )}
+      {!archived && <People project={project} />}
+      {!archived && <TemplatesAt project={project} first={false} />}
       {!archived && mayArchive && (
         <>
           <Separator />
@@ -164,6 +175,19 @@ function ProjectSettings({ project }: { project: Project }) {
       )}
     </SettingsLayout>
   );
+}
+
+/**
+ * The templates, for a reader who may enable one in the project: first while it has no process, as
+ * enabling one is then the next step (SA-10), after its definitions otherwise.
+ */
+function TemplatesAt({ project, first }: { project: Project; first: boolean }) {
+  const may = mayRun(useSession(), "enable-template", project.id);
+  const none = useSuspenseQuery(processList(project.id)).data.items.length === 0;
+  // Where the page opened them, they stay: enabling one makes a process, and moving the block
+  // then would drop its report and the focus on it.
+  const [atFirst] = useState(none);
+  return may && atFirst === first ? <Templates project={project} /> : null;
 }
 
 /** The templates the project may enable, for a reader who may enable one in it. */
@@ -280,5 +304,119 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
         </CommandButton>
       )}
     </ListRow>
+  );
+}
+
+/**
+ * Who holds a role in the project (wave 7, SA-10), as Linear's team settings list its members: each
+ * role with the members holding it here, a role granted across the organization left to Members;
+ * Grant a role, for a reader who may grant here, chooses a member and opens the grant form fixed to
+ * this project. Revoking stays on Members, where each grant is one row of its member's.
+ */
+function People({ project }: { project: Project }) {
+  const session = useSession();
+  const grants = useQuery(grantList).data?.items ?? [];
+  const members = (useQuery(memberList).data?.items ?? []).filter((m) => m.status !== "removed");
+  const roles = useQuery(roleList).data?.items ?? [];
+  const [choosing, setChoosing] = useState(false);
+  const [memberId, setMemberId] = useState("");
+  const id = useId();
+  const focusOn = useFocusOn();
+  const mayGrantHere = mayRun(session, "grant-role", project.id);
+  const here = grants.filter((g) => g.project_id === project.id && g.revoked_at === null);
+  const byRole = roles
+    .map((role) => ({
+      role,
+      holders: members.filter((m) =>
+        here.some((g) => g.role_id === role.id && g.member_id === m.id),
+      ),
+    }))
+    .filter((r) => r.holders.length > 0);
+  const people = new Set(here.map((g) => g.member_id)).size;
+  const chosen = members.find((m) => m.id === memberId);
+  const close = () => {
+    setChoosing(false);
+    setMemberId("");
+    focusOn(`${id}-grant`);
+  };
+  return (
+    <Section
+      title={`People${people ? ` (${people})` : ""}`}
+      actions={
+        mayGrantHere &&
+        !choosing && (
+          <Button
+            id={`${id}-grant`}
+            variant="ghost"
+            size="sm"
+            touch
+            onClick={() => setChoosing(true)}
+          >
+            <PlusIcon aria-hidden />
+            Grant a role
+          </Button>
+        )
+      }
+    >
+      <FormDialog open={choosing} title={`Grant a role in ${project.name}`} onClose={close}>
+        <div className="flex flex-col gap-3">
+          <Select
+            id={`${id}-member`}
+            label="Member"
+            value={memberId}
+            onChange={setMemberId}
+            className="md:w-auto"
+            autoFocus
+          >
+            <NativeSelectOption value="">Choose a member</NativeSelectOption>
+            {selectOptions(members.map((m) => [m.id, `${m.display_name} (${m.email})`]))}
+          </Select>
+          {chosen ? (
+            <GrantForm
+              key={chosen.id}
+              member={chosen}
+              project={project}
+              roles={roles}
+              projects={[project]}
+              onDone={close}
+              onCancel={close}
+            />
+          ) : (
+            <div>
+              <Button variant="ghost" touch onClick={close}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      </FormDialog>
+      {byRole.length === 0 ? (
+        <p className="text-muted-foreground">
+          No one holds a role in {project.name} itself. Roles granted across the organization apply
+          here too.
+        </p>
+      ) : (
+        <ListGroup name={`People in ${project.name}`} layout="plain">
+          {byRole.map(({ role, holders }) => (
+            <ListRow
+              key={role.id}
+              layout="plain"
+              render={<li />}
+              className="items-start max-md:flex-col"
+            >
+              <ItemContent className="min-w-0 gap-0.5">
+                <span className="font-medium">{role.name}</span>
+                <span className="text-muted-foreground">
+                  {holders.map((m) => m.display_name).join(", ")}
+                </span>
+              </ItemContent>
+            </ListRow>
+          ))}
+        </ListGroup>
+      )}
+      <Link to="/settings/members" className={`${textLink} self-start`}>
+        Manage people in Members
+      </Link>
+    </Section>
   );
 }

@@ -85,6 +85,31 @@ export async function openSettings(page: Page) {
 }
 
 /**
+ * The settings' navigation, in the sidebar's place while Settings is open (wave 7, SA-13): on a
+ * phone the sidebar is a sheet, which the page header's toggle opens first.
+ */
+export async function settingsNav(page: Page): Promise<Locator> {
+  const nav = page.getByRole("navigation", { name: "Settings" });
+  if (phone(page) && !(await nav.isVisible()))
+    await page.locator("#main").getByRole("button", { name: "Toggle sidebar" }).click();
+  await expect(nav).toBeVisible();
+  return nav;
+}
+
+/** The settings' sections the navigation lists, Back to app left out. */
+export const settingsSections = (nav: Locator) => nav.getByRole("listitem").getByRole("link");
+
+/**
+ * Opens the settings' first page as the Organization's menu does: from 768 px the first section the
+ * reader sees, on a phone the list of every section (SET-X2).
+ */
+export async function openSettingsAt(page: Page, firstOnDesktop: string) {
+  await openSettings(page);
+  if (phone(page)) await expect(page).toHaveURL(/\/settings$/);
+  else await expect(page).toHaveURL(new RegExp(`/settings/${firstOnDesktop}$`));
+}
+
+/**
  * Opens the command palette with Ctrl or Cmd with K on a desktop and by the Search or go to control in
  * `scope`, the page's own header unless named, on a phone, and gives its focused field.
  */

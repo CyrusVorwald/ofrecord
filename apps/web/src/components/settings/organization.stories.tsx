@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { zoneLabel } from "@/lib/time-zones";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
@@ -10,6 +9,7 @@ import {
   never,
   offline,
   projectAdministrator,
+  session,
   withShell,
   withToaster,
 } from "@/testing/stories";
@@ -25,7 +25,12 @@ const unset: Settings = {
   case_mailbox: "cases@example.com",
   case_mailbox_available: true,
   default_home_view: null,
-  calendar: null,
+  calendar: {
+    time_zone: "America/New_York",
+    working_days: [1, 2, 3, 4, 5],
+    holidays: "us_federal",
+    closed_days: [],
+  },
   reminders: null,
   reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
   meetings: {
@@ -74,7 +79,15 @@ const meta = {
             ...("checks_ceiling" in body
               ? { checks_ceiling: body.checks_ceiling as Settings["checks_ceiling"] }
               : {}),
-            ...("calendar" in body ? { calendar: body.calendar as Settings["calendar"] } : {}),
+            // Each part given replaces its own, as the server merges them (review S4).
+            ...("calendar" in body
+              ? {
+                  calendar: {
+                    ...(current.calendar as NonNullable<Settings["calendar"]>),
+                    ...(body.calendar as Partial<NonNullable<Settings["calendar"]>>),
+                  },
+                }
+              : {}),
             ...("reminders" in body ? { reminders: body.reminders as Settings["reminders"] } : {}),
             ...("assistant_enabled" in body
               ? { assistant_enabled: body.assistant_enabled as Settings["assistant_enabled"] }
@@ -255,140 +268,164 @@ const newYork: NonNullable<Settings["calendar"]> = {
   holidays: "us_federal",
   closed_days: [],
 };
+const calendar = (canvas: ReturnType<typeof within>) =>
+  within(canvas.getByRole("region", { name: "Working calendar" }));
 
 /**
- * Before an owner confirms one, the calendar is one sentence filled in already, the browser's zone,
- * Monday to Friday, and US federal holidays, said to count in UTC until confirmed; Confirm sends it
- * as it reads, and the sentence then stands with Change alone.
+ * The calendar in force, set when the organization was made (owner, 22 October): its sentence and
+ * each part, with nothing to confirm.
  */
-export const CalendarToConfirm: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const sentence = await canvas.findByText(
-      /^Deadlines count in .+, Monday to Friday, skipping US federal holidays\.$/,
-    );
-    await expect(sentence).toBeVisible();
+export const CalendarInForce: Story = {
+  play: async ({ canvas }) => {
+    const section = calendar(canvas);
     await expect(
-      canvas.getByText("Until you confirm it, deadlines count in UTC, every day."),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Confirm" }));
-    await waitFor(() =>
-      expect(sent).toEqual({
-        calendar: {
-          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          working_days: [1, 2, 3, 4, 5],
-          holidays: "us_federal",
-          closed_days: [],
-        },
-      }),
-    );
-    await waitFor(() => expect(canvas.queryByRole("button", { name: "Confirm" })).toBeNull());
-    // The settings read again after the save, which a loaded machine may take a moment over.
-    await waitFor(() =>
-      expect(
-        canvas.queryByText("Until you confirm it, deadlines count in UTC, every day."),
-      ).toBeNull(),
-    );
-    await expect(canvas.getByRole("button", { name: "Change the working calendar" })).toBeVisible();
-  },
-};
-
-/**
- * Change opens the calendar's fields in a dialog over the page: the zone, a checkbox for each day
- * in the week's order, and the holidays. Save sends what they say, the sentence reads it back, and
- * focus returns to Change.
- */
-export const CalendarChange: Story = {
-  parameters: { queries: queries({ ...unset, calendar: newYork }) },
-  play: async ({ canvas, userEvent }) => {
-    await expect(
-      canvas.getByText(
+      section.getByText(
         "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays.",
       ),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
-    const form = within(await body.findByRole("form", { name: "Working calendar" }));
-    await expect(form.getByRole("combobox", { name: "Time zone" })).toHaveValue(
-      zoneLabel("America/New_York"),
-    );
-    await expect(form.getAllByRole("checkbox")).toHaveLength(7);
-    await userEvent.click(form.getByRole("checkbox", { name: "Friday" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Holidays" }), "none");
-    await userEvent.click(form.getByRole("button", { name: "Save calendar" }));
-    await waitFor(() =>
-      expect(sent).toEqual({
-        calendar: {
-          time_zone: "America/New_York",
-          working_days: [1, 2, 3, 4],
-          holidays: "none",
-          closed_days: [],
-        },
-      }),
-    );
-    await expect(
-      await canvas.findByText(
-        "Deadlines count in America/New_York, Monday to Thursday, with no holidays.",
-        {},
-        { timeout: 5000 },
-      ),
-    ).toBeVisible();
-    await waitFor(() =>
-      expect(canvas.getByRole("button", { name: "Change the working calendar" })).toHaveFocus(),
-    );
-    // Escape from the first field, the zone, closes the dialog, focus back on Change.
-    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
-    await waitFor(() => expect(body.getByRole("combobox", { name: "Time zone" })).toHaveFocus());
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+    await expect(section.queryByText(/confirm/i)).toBeNull();
+    await expect(section.queryByRole("button", { name: "Confirm" })).toBeNull();
+    await expect(section.getByRole("checkbox", { name: "Saturday" })).not.toBeChecked();
   },
 };
 
 /**
- * The Organization's own closed days: a date field with Add puts one in the list, each with
- * Remove; Save sends them sorted with the rest, and the sentence names them after the holidays.
+ * Each part saves on its own, said in a toast with Undo (the owner's walkthrough, 22 October): a
+ * day off saved at once; when open deadlines would move, the section says how many with Move them,
+ * confirmed in place, the one step that changes open cases' dates.
  */
-export const CalendarClosedDays: Story = {
+export const CalendarSavesEachPart: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/organization\/settings$/,
+        (_request, body) => {
+          sent = body;
+          return json(200, {
+            ...unset,
+            calendar: { ...unset.calendar, ...(body.calendar as Partial<Settings["calendar"]>) },
+          });
+        },
+      ],
+      [
+        /POST \/api\/v1\/organization\/recompute-deadlines$/,
+        () => json(200, { cases: 3, moved: 7 }),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const section = calendar(canvas);
+    await userEvent.click(section.getByRole("checkbox", { name: "Friday" }));
+    await waitFor(() => expect(sent).toEqual({ calendar: { working_days: [1, 2, 3, 4] } }));
+    await expect(await body.findByText("Deadlines now count Monday to Thursday")).toBeVisible();
+    await expect(body.getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect(
+      await section.findByText("7 open deadlines still count on the earlier calendar."),
+    ).toBeVisible();
+    await userEvent.click(section.getByRole("button", { name: "Move them" }));
+    // Asked first in a dialog over the page, the one step that changes open cases' dates.
+    const question = within(await body.findByRole("alertdialog"));
+    await expect(
+      question.getByText(
+        "This moves 7 open deadlines in 3 cases to the days they fall on in this calendar.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(question.getByRole("button", { name: "Move 7 deadlines" }));
+    await expect(await section.findByText("Moved 7 open deadlines in 3 cases.")).toBeVisible();
+  },
+};
+
+/**
+ * A closed day is the day typed, whatever the reader's zone (the walkthrough's 6.2): 24 December
+ * reads "24 December 2026", saved at once.
+ */
+export const CalendarClosedDay: Story = {
   parameters: {
     queries: queries({ ...unset, calendar: { ...newYork, closed_days: ["2026-11-27"] } }),
   },
   play: async ({ canvas, userEvent }) => {
-    await expect(
-      canvas.getByText(
-        "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays and 27 November 2026.",
-      ),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
-    const form = within(await body.findByRole("form", { name: "Working calendar" }));
-    await waitFor(() => expect(form.getByText("27 November 2026")).toBeVisible());
-    const add = form.getByRole("button", { name: "Add" });
-    await expect(add).toBeDisabled();
-    await userEvent.type(form.getByLabelText("Add a closed day"), "2026-12-24");
-    await userEvent.click(add);
-    await expect(form.getByText("24 December 2026")).toBeVisible();
-    await userEvent.click(form.getByRole("button", { name: "Remove 27 November 2026" }));
-    await expect(form.queryByText("27 November 2026")).toBeNull();
-    await userEvent.selectOptions(
-      form.getByRole("combobox", { name: "Holidays" }),
-      "us_federal_dc",
-    );
-    await userEvent.click(form.getByRole("button", { name: "Save calendar" }));
+    const section = calendar(canvas);
+    await expect(section.getByText("27 November 2026")).toBeVisible();
+    const field = section.getByLabelText("Add a closed day");
+    await userEvent.type(field, "2026-12-24");
+    await userEvent.click(section.getByRole("button", { name: "Add" }));
     await waitFor(() =>
-      expect(sent).toEqual({
-        calendar: { ...newYork, holidays: "us_federal_dc", closed_days: ["2026-12-24"] },
-      }),
+      expect(sent).toEqual({ calendar: { closed_days: ["2026-11-27", "2026-12-24"] } }),
     );
-    await expect(
-      await canvas.findByText(
-        "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays, Inauguration Day, and 24 December 2026.",
-        {},
-        { timeout: 5000 },
-      ),
-    ).toBeVisible();
   },
 };
 
-/** A refused working day shows at the days, and the form stays open. */
-export const CalendarProblem: Story = {
-  parameters: { queries: queries({ ...unset, calendar: newYork }) },
+let calendarSends: { bodies: Record<string, unknown>[]; release: () => void } | undefined;
+
+/**
+ * Two changes in a row (review S4): the controls wait while the first saves, the second sends its
+ * own part from the calendar the first answered, and the first's Undo sends back only its part.
+ */
+export const CalendarTwoChangesInARow: Story = {
+  beforeEach: () => {
+    const bodies: Record<string, unknown>[] = [];
+    let current = { ...newYork };
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    calendarSends = { bodies, release: () => release() };
+    mockApi([
+      [
+        /PATCH \/api\/v1\/organization\/settings$/,
+        async (_request, body) => {
+          bodies.push(body);
+          // The first save answers only once released, so the second control is tried meanwhile.
+          if (bodies.length === 1) await gate;
+          current = { ...current, ...(body.calendar as Partial<typeof current>) };
+          return json(200, { ...unset, calendar: current });
+        },
+      ],
+      [
+        /POST \/api\/v1\/organization\/recompute-deadlines$/,
+        () => json(200, { cases: 0, moved: 0 }),
+      ],
+      [/GET \/api\/v1\/organization\/settings$/, () => json(200, { ...unset, calendar: current })],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const section = calendar(canvas);
+    await userEvent.click(section.getByRole("checkbox", { name: "Friday" }));
+    // While the first saves, every part waits.
+    await waitFor(() =>
+      expect(section.getByRole("checkbox", { name: "Thursday" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      ),
+    );
+    await expect(section.getByRole("combobox", { name: "Holidays" })).toBeDisabled();
+    calendarSends?.release();
+    await waitFor(() =>
+      expect(section.getByRole("checkbox", { name: "Thursday" })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      ),
+    );
+    await userEvent.selectOptions(section.getByRole("combobox", { name: "Holidays" }), "none");
+    await waitFor(() =>
+      expect(calendarSends?.bodies).toEqual([
+        { calendar: { working_days: [1, 2, 3, 4] } },
+        { calendar: { holidays: "none" } },
+      ]),
+    );
+    // The first toast's Undo sends back the working days alone, leaving the holidays changed.
+    // The first toast: the nearest box around its title that holds an Undo.
+    let first: HTMLElement | null = await body.findByText("Deadlines now count Monday to Thursday");
+    while (first && !within(first).queryByRole("button", { name: "Undo" }))
+      first = first.parentElement;
+    await userEvent.click(within(first as HTMLElement).getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(calendarSends?.bodies.at(-1)).toEqual({ calendar: { working_days: [1, 2, 3, 4, 5] } }),
+    );
+  },
+};
+
+/** A refused change shows at its part, the server's sentence. */
+export const CalendarRefused: Story = {
   beforeEach: () =>
     mockApi([
       [
@@ -404,26 +441,27 @@ export const CalendarProblem: Story = {
           ),
       ],
     ]),
+  parameters: {
+    queries: queries({ ...unset, calendar: { ...newYork, working_days: [1] } }),
+  },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
-    const form = within(await body.findByRole("form", { name: "Working calendar" }));
-    for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"])
-      await userEvent.click(form.getByRole("checkbox", { name: day }));
-    await userEvent.click(form.getByRole("button", { name: "Save calendar" }));
-    await expect(await form.findByText("Choose at least one working day.")).toBeVisible();
+    const section = calendar(canvas);
+    await userEvent.click(section.getByRole("checkbox", { name: "Monday" }));
+    await expect(await section.findByText("Choose at least one working day.")).toBeVisible();
   },
 };
 
-/** A reader who may not change it reads the calendar as its sentence, or that UTC counts until one is confirmed. */
+/** A reader who may not change it reads the calendar as its sentence, with no control. */
 export const CalendarReadOnly: Story = {
-  parameters: { queries: queries(unset, projectAdministrator()) },
+  parameters: { queries: queries(unset, session()) },
   play: async ({ canvas }) => {
+    const section = calendar(canvas);
     await expect(
-      canvas.getByText(
-        "Deadlines count in UTC, every day, until an organization owner confirms a working calendar.",
+      section.getByText(
+        "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays.",
       ),
     ).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Change the working calendar" })).toBeNull();
+    await expect(section.queryByRole("checkbox")).toBeNull();
   },
 };
 
@@ -453,35 +491,6 @@ export const RemindersChange: Story = {
     await expect(
       await canvas.findByText(/at most 3 to each assignment\. A process may set its own\.$/),
     ).toBeVisible();
-  },
-};
-
-/**
- * Once confirmed, a change reaches new cases only, said under the sentence; Recompute open deadlines
- * asks first, in a dialog, with how many would move, then counts the open ones again and says how many moved.
- */
-export const CalendarRecompute: Story = {
-  parameters: { queries: queries({ ...unset, calendar: newYork }) },
-  beforeEach: () =>
-    mockApi([
-      [
-        /POST \/api\/v1\/organization\/recompute-deadlines$/,
-        () => json(200, { cases: 3, moved: 7 }),
-      ],
-    ]),
-  play: async ({ canvas, userEvent }) => {
-    await expect(
-      canvas.getByText(
-        "A change reaches cases started after it. Open deadlines keep the day they were set.",
-      ),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Recompute open deadlines" }));
-    const dialog = await body.findByRole("alertdialog", { name: "Recompute open deadlines?" });
-    await expect(dialog).toHaveAccessibleDescription(
-      "This moves 7 open deadlines in 3 cases to the days they fall on in this calendar.",
-    );
-    await userEvent.click(within(dialog).getByRole("button", { name: "Move 7 deadlines" }));
-    await expect(await canvas.findByText("7 open deadlines moved in 3 cases.")).toBeVisible();
   },
 };
 

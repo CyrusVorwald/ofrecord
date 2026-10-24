@@ -421,6 +421,28 @@ describe("the Slack adapter", () => {
     await expect(chat.update(at, card)).rejects.toSatisfy((e) => isPortError(e, "access_revoked"));
   });
 
+  it("stands in for Slack's consent pages, saying so, and returns a cancel as Slack does, with an error for a code", async () => {
+    const redirectUri = `${origin}/installed`;
+    const query = `redirect_uri=${encodeURIComponent(redirectUri)}&state=s`;
+    const consent = await (
+      await fetch(`${origin}${FAKE_SLACK_PATH}/oauth/v2/authorize?${query}`)
+    ).text();
+    expect(consent).toContain("This page stands in for Slack in the demo.");
+    expect(consent).toContain(`${FAKE_SLACK_PATH}/oauth/v2/cancel?`);
+    for (const path of ["oauth/v2/cancel", "openid/connect/cancel"]) {
+      const cancelled = await fetch(`${origin}${FAKE_SLACK_PATH}/${path}?${query}`, {
+        redirect: "manual",
+      });
+      const back = new URL(cancelled.headers.get("location") ?? "");
+      expect([
+        back.pathname,
+        back.searchParams.get("error"),
+        back.searchParams.get("state"),
+      ]).toEqual(["/installed", "access_denied", "s"]);
+      expect(back.searchParams.has("code")).toBe(false);
+    }
+  });
+
   it("adds the app by OAuth v2, signs a person in by OpenID Connect with the sign-in's nonce, and revokes a token", async () => {
     const chat = port();
     const oauth = chat.oauth;

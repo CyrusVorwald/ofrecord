@@ -54,9 +54,6 @@ export function RolesPage() {
   );
   return (
     <SettingsLayout section="Roles">
-      <p className="text-sm text-muted-foreground">
-        What each role lets its holders do. Grant a role from Members.
-      </p>
       <ListGroup name="Roles" layout="plain">
         {roles.map((role) => {
           const shown = open === role.id;

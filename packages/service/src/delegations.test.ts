@@ -94,6 +94,23 @@ describe.skipIf(!hasDatabase())("delegation", () => {
       "not_permitted",
     );
     await revoke("admin", made.id);
+    // Made and revoked for another, each names the delegator as the person acted on, and the
+    // delegate (review S5); one's own delegation is self-service and names no one.
+    const own = await delegate("approver", "reviewer", ["review"]);
+    await revoke("approver", own.id);
+    const entries = await h.sql("admin", (tx) =>
+      rows<{ subject_id: string; kind: string; affected_actor_id: string | null; to: string }>(
+        tx,
+        sql`SELECT subject_id, kind, affected_actor_id, detail->>'to_actor_id' AS to FROM audit_events
+             WHERE subject_id IN (${made.id}, ${own.id}) ORDER BY subject_id = ${made.id} DESC, kind`,
+      ),
+    );
+    expect(entries.map((e) => [e.subject_id, e.kind, e.affected_actor_id, e.to])).toEqual([
+      [made.id, "delegation.created", h.people.approver.id, h.people.reviewer.id],
+      [made.id, "delegation.revoked", h.people.approver.id, h.people.reviewer.id],
+      [own.id, "delegation.created", null, h.people.reviewer.id],
+      [own.id, "delegation.revoked", null, h.people.reviewer.id],
+    ]);
   });
 
   it("delegate, list-delegations, and revoke-delegation say each delegation as its reader reads it", async () => {
@@ -436,7 +453,11 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     ).items.filter((d) => d.group_id === made[0]?.group_id);
     expect(listed.map((d) => d.standing)).toEqual(["revoked", "revoked"]);
     expect(await h.auditDetails("delegation.revoked", made[0]?.id ?? "")).toEqual([
-      { reason: "Back early" },
+      {
+        reason: "Back early",
+        from_actor_id: h.people.approver.id,
+        to_actor_id: made[0]?.to_actor_id,
+      },
     ]);
   });
 

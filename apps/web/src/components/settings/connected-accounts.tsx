@@ -36,9 +36,6 @@ export function ConnectedAccountsPage({ returned }: { returned?: string | undefi
   const { items } = useSuspenseQuery(contextAccounts()).data;
   return (
     <SettingsLayout section="Connected accounts">
-      <p className="text-sm text-pretty text-muted-foreground">
-        Read only. A case searches these as you, and keeps only what you attach.
-      </p>
       {returned && returnWords[returned] && (
         <p role="status" className="text-sm">
           {returnWords[returned]}

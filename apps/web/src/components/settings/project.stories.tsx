@@ -3,10 +3,13 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import {
   formList,
+  grantList,
+  memberList,
   objectList,
   policyList,
   processList,
   projectList,
+  roleList,
   templateList,
 } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -404,10 +407,15 @@ export const Processes: Story = {
   },
 };
 
-/** No process yet: the section says so, and New process stays. */
+/**
+ * No process yet: the section says so, and New process stays; Templates come first, since enabling
+ * one is then the next step (SA-10).
+ */
 export const NoProcesses: Story = {
   parameters: { queries: [...queries(), [processList(PROJECT_ID).queryKey, page([])]] },
   play: async ({ canvas }) => {
+    const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    await expect(headings.indexOf("Templates")).toBeLessThan(headings.indexOf("Processes"));
     await expect(canvas.getByText("No processes")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
   },
@@ -444,7 +452,7 @@ export const DefinitionManager: Story = {
 export const NewProcess: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New process" }));
-    const form = within(canvas.getByRole("form", { name: "New process" }));
+    const form = within(within(document.body).getByRole("form", { name: "New process" }));
     await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await userEvent.keyboard("Travel request");
     await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-request");
@@ -471,8 +479,8 @@ export const SlugTaken: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New process" }));
     await userEvent.keyboard("Purchase request");
-    await userEvent.click(canvas.getByRole("button", { name: "Create process" }));
-    const slug = canvas.getByRole("textbox", { name: "Slug" });
+    await userEvent.click(within(document.body).getByRole("button", { name: "Create process" }));
+    const slug = within(document.body).getByRole("textbox", { name: "Slug" });
     await waitFor(() => expect(slug).toHaveAccessibleDescription("Sentinel slug taken."));
     await expect(slug).toHaveFocus();
     await expect(canvas.queryByRole("alert")).toBeNull();
@@ -485,8 +493,8 @@ export const CreatingProcess: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New process" }));
     await userEvent.keyboard("Travel request");
-    await userEvent.click(canvas.getByRole("button", { name: "Create process" }));
-    await expect(canvas.getByRole("button", { name: "Sending" })).toHaveAttribute(
+    await userEvent.click(within(document.body).getByRole("button", { name: "Create process" }));
+    await expect(within(document.body).getByRole("button", { name: "Sending" })).toHaveAttribute(
       "aria-busy",
       "true",
     );
@@ -494,19 +502,25 @@ export const CreatingProcess: Story = {
 };
 
 /**
- * The objects, each a link to its attributes, the organization's marked, then the forms and the
+ * The objects, each a link to its attributes, the organization's folded under one line, then the forms and the
  * policies, each a link to its page, the project's policy hiding the organization's of its slug;
  * New object, New form, and New policy in their heading rows.
  */
 export const Definitions: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    // The project's own first; the organization's fold under one line that opens them (SA-10).
     const objectRows = within(canvas.getByRole("list", { name: "Objects" }));
-    const [party, purchase] = objectRows.getAllByRole("link");
+    const purchase = objectRows.getByRole("link");
     await expect(purchase).toHaveAttribute(
       "href",
       "/projects/purchasing/objects/purchase-request/attributes",
     );
-    await expect(party).toHaveTextContent("PartypartyAcross the organization");
+    const more = canvas.getByRole("button", { name: "1 organization object applies here" });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(more);
+    await expect(
+      within(canvas.getByRole("list", { name: "Organization objects" })).getByRole("link"),
+    ).toHaveTextContent("Partyparty");
     await expect(canvas.getByRole("button", { name: "New object" })).toBeVisible();
     const forms = within(canvas.getByRole("list", { name: "Forms" }));
     await expect(forms.getByRole("link", { name: /Sentinel purchase form/ })).toHaveAttribute(
@@ -538,7 +552,7 @@ export const NewPolicy: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New policy" }));
-    const form = within(canvas.getByRole("form", { name: "New policy" }));
+    const form = within(within(document.body).getByRole("form", { name: "New policy" }));
     await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await userEvent.keyboard("Travel policy");
     await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-policy");
@@ -559,7 +573,7 @@ export const NewPolicy: Story = {
 export const NewObject: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New object" }));
-    const form = within(canvas.getByRole("form", { name: "New object" }));
+    const form = within(within(document.body).getByRole("form", { name: "New object" }));
     await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await userEvent.keyboard("Vendor site");
     await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("vendor-site");
@@ -585,7 +599,7 @@ export const NewForm: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New form" }));
-    const form = within(canvas.getByRole("form", { name: "New form" }));
+    const form = within(within(document.body).getByRole("form", { name: "New form" }));
     await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
     await userEvent.keyboard("Travel request");
     const slug = form.getByRole("textbox", { name: "Slug" });
@@ -612,7 +626,7 @@ export const ObjectSlugTaken: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "New object" }));
-    const form = within(canvas.getByRole("form", { name: "New object" }));
+    const form = within(within(document.body).getByRole("form", { name: "New object" }));
     await userEvent.keyboard("Purchase request");
     await userEvent.type(form.getByRole("textbox", { name: "Plural name" }), "Purchase requests");
     await userEvent.click(form.getByRole("button", { name: "Create object" }));
@@ -744,7 +758,7 @@ export const NotFound: Story = {
     await expect(
       canvas.getByText("This project does not exist, or you cannot configure it"),
     ).toBeVisible();
-    await expect(canvas.getByRole("navigation", { name: "Settings" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Settings" })).toBeVisible();
   },
 };
 
@@ -765,3 +779,106 @@ export const Phone: Story = {
 };
 
 export const Loading: StoryObj = { render: () => <SettingsLoading section="Projects" /> };
+
+const ROLE = "0190a000-0000-7000-8000-00000000c001";
+const ADMIN_ROLE = "0190a000-0000-7000-8000-00000000c002";
+const member = (n: number, name: string) => ({
+  id: `0190a000-0000-7000-8000-00000000e00${n}`,
+  actor_id: `0190a000-0000-7000-8000-00000000e10${n}`,
+  email: `${name.split(" ")[0]?.toLowerCase()}@example.com`,
+  display_name: name,
+  status: "active" as const,
+  created_at: at,
+  joined_at: at,
+  last_seen_at: null,
+  away_until: null,
+  email_state: null,
+});
+const members = [member(1, "Ada Approver"), member(2, "Lee Park")];
+const peopleQueries = [
+  ...queries(),
+  [memberList.queryKey, page(members)],
+  [
+    roleList.queryKey,
+    page([
+      {
+        id: ROLE,
+        name: "Approver",
+        permissions: ["project.read", "project.assignments.complete"],
+        is_builtin: true,
+        created_at: at,
+      },
+      {
+        id: ADMIN_ROLE,
+        name: "Admin",
+        permissions: ["org.manage"],
+        is_builtin: true,
+        created_at: at,
+      },
+    ]),
+  ],
+  [
+    grantList.queryKey,
+    page([
+      {
+        id: "0190a000-0000-7000-8000-00000000d001",
+        member_id: members[0]?.id,
+        role_id: ROLE,
+        project_id: PROJECT_ID,
+        created_at: at,
+        revoked_at: null,
+      },
+    ]),
+  ],
+];
+let granted: Record<string, unknown> | undefined;
+
+/**
+ * The project's people by role (SA-10), as Linear's team settings list members; Grant a role
+ * chooses a member, then the grant form fixed to this project, offering no role that is granted
+ * across the organization only.
+ */
+export const People: Story = {
+  parameters: { queries: peopleQueries },
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/role-grants$/,
+      (_request, body) => {
+        granted = body;
+        return json(201, {
+          id: "0190a000-0000-7000-8000-00000000d002",
+          ...body,
+          created_at: at,
+          revoked_at: null,
+        });
+      },
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    granted = undefined;
+    const people = within(canvas.getByRole("list", { name: "People in Purchasing" }));
+    await expect(people.getByText("Approver")).toBeVisible();
+    await expect(people.getByText("Ada Approver")).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "People (1)" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Grant a role" }));
+    await userEvent.selectOptions(
+      within(document.body).getByRole("combobox", { name: "Member" }),
+      "Lee Park (lee@example.com)",
+    );
+    const form = within(
+      within(document.body).getByRole("form", { name: "Grant a role to Lee Park" }),
+    );
+    const role = form.getByRole("combobox", { name: "Role" });
+    await expect(within(role).queryByRole("option", { name: "Admin" })).toBeNull();
+    await userEvent.selectOptions(role, "Approver");
+    await expect(
+      within(form.getByRole("combobox", { name: "Where" }))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Purchasing"]);
+    await userEvent.click(form.getByRole("button", { name: "Grant" }));
+    await waitFor(() =>
+      expect(granted).toEqual({ member_id: members[1]?.id, role_id: ROLE, project_id: PROJECT_ID }),
+    );
+  },
+};

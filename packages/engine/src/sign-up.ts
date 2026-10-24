@@ -2,6 +2,7 @@
  * What self-serve sign-up judges of an address and a name (DECISIONS.md, Self-serve sign-up for
  * the commercial cloud profile): pure, so the service and its tests read one rule.
  */
+import { freeMailDomainList } from "./free-mail-domains.gen.ts";
 import { throwawayDomainList } from "./throwaway-domains.gen.ts";
 
 /** The domain of an address, lowercased, a trailing dot dropped, or null when it has none. */
@@ -26,13 +27,7 @@ const throwaway = new Set(throwawayDomainList.split("\n"));
 /** An address at a throwaway mail service, or at one of its subdomains; `more` adds a deployment's own. */
 export function isThrowawayAddress(email: string, more: readonly string[] = []): boolean {
   const domain = emailDomain(email);
-  if (!domain) return false;
-  const extra = new Set(more.map((d) => d.trim().toLowerCase()));
-  const parts = domain.split(".");
-  return parts.some((_, i) => {
-    const suffix = parts.slice(i).join(".");
-    return throwaway.has(suffix) || extra.has(suffix);
-  });
+  return domain !== null && under(domain, throwaway, more);
 }
 
 /**
@@ -48,33 +43,35 @@ export function mailboxOf(email: string): string | null {
 }
 
 /**
- * The public mailbox services, where everyone has an address: a sign-up limit per email domain
- * would stop everyone at once, so the limit per person stands for them instead.
+ * The public mailbox services, where anyone may have an address: the maintained list of free mail
+ * services, vendored (`pnpm refresh:free-mail-domains`; review B1), and the few it lacks. Joining
+ * by email domain refuses them, since a domain anyone may sign up at proves no organization; and a
+ * sign-up limit per email domain would stop everyone at once there, so the limit per person stands
+ * for them instead.
  */
 const publicMailboxes = new Set([
-  "aol.com",
-  "fastmail.com",
-  "gmail.com",
-  "gmx.com",
-  "googlemail.com",
+  ...freeMailDomainList.split("\n"),
   "hey.com",
-  "hotmail.com",
-  "icloud.com",
-  "live.com",
-  "mail.com",
-  "me.com",
-  "msn.com",
-  "outlook.com",
   "proton.me",
-  "protonmail.com",
-  "yahoo.com",
-  "zoho.com",
+  "tuta.com",
+  "tuta.io",
+  "tutanota.com",
 ]);
 
-/** An address at a public mailbox service. */
+/** Whether `domain` or a domain it is under is in `set` or in `more`. */
+const under = (domain: string, set: ReadonlySet<string>, more: readonly string[]) => {
+  const extra = new Set(more.map((d) => d.trim().toLowerCase()));
+  const parts = domain.split(".");
+  return parts.some((_, i) => {
+    const suffix = parts.slice(i).join(".");
+    return set.has(suffix) || extra.has(suffix);
+  });
+};
+
+/** An address at a public mailbox service, or at one of its subdomains. */
 export function isPublicMailbox(email: string): boolean {
   const domain = emailDomain(email);
-  return domain !== null && publicMailboxes.has(domain);
+  return domain !== null && under(domain, publicMailboxes, []);
 }
 
 /** The longest slug an Organization's name gives, so its sign-in address stays short. */

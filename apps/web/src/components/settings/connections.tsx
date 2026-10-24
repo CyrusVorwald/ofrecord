@@ -42,9 +42,6 @@ export function ConnectionsPage() {
   const admin = administersOrganization(useSession());
   return (
     <SettingsLayout section="Connected clients">
-      <p className="text-sm text-pretty text-muted-foreground">
-        A connected client acts as you. Anything sensitive it does waits as a draft for you to send.
-      </p>
       {connections.length === 0 ? (
         <p className="py-3 text-sm text-muted-foreground">
           No connected clients. When you connect an MCP client such as Claude Code, it shows here.

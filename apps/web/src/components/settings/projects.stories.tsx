@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { projectList } from "@/lib/tables";
+import { projectCounts, projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import { openSheet } from "@/testing/stability";
 import {
@@ -31,8 +31,16 @@ const projects = [
   project("0190a000-0000-7000-8000-00000000a301", "Field office", "field-office"),
   project("0190a000-0000-7000-8000-00000000a302", "Retired", "retired", true),
 ];
+/** Each project's counts (SA-10): Purchasing busy, Field office new. */
+const counts = {
+  items: [
+    { project_id: PROJECT_ID, open_cases: 12, processes: 2, people: 1 },
+    { project_id: "0190a000-0000-7000-8000-00000000a301", open_cases: 0, processes: 0, people: 0 },
+  ],
+};
 const queries = (listed: typeof projects, reader = administrator()) => [
   [projectList.queryKey, page(listed)],
+  [projectCounts.queryKey, counts],
   [keys.session(), reader],
 ];
 
@@ -67,16 +75,17 @@ const create = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent
 };
 
 /**
- * The open projects by name, each with its slug and a link to its page, then the archived under
- * their own heading; j moves from one list into the next. New project opens its dialog over the
- * list, focused on Name, and Escape closes it, focus returning to New project.
+ * The open projects by name, each with how many open cases, processes and people it has, its slug,
+ * and a link to its page, then the archived under their own heading; j moves from one list into
+ * the next. New project opens its dialog over the list, focused on Name, and Escape closes it,
+ * focus returning to New project.
  */
 export const List: Story = {
   play: async ({ canvas, userEvent }) => {
     const open = within(canvas.getByRole("list", { name: "Projects" }));
     await expect(open.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Field officefield-office",
-      "Purchasingpurchasing",
+      "Field office0 open cases · 0 processes · 0 people",
+      "Purchasing12 open cases · 2 processes · 1 person",
     ]);
     await expect(open.getByRole("link", { name: /Purchasing/ })).toHaveAttribute(
       "href",
@@ -84,11 +93,11 @@ export const List: Story = {
     );
     await expect(canvas.getByRole("heading", { name: "Archived", level: 2 })).toBeVisible();
     const archived = within(canvas.getByRole("list", { name: "Archived projects" }));
-    await expect(archived.getByRole("link")).toHaveTextContent("Retiredretired");
+    await expect(archived.getByRole("link")).toHaveTextContent(/^Retired/);
     open.getByRole("link", { name: /Purchasing/ }).focus();
     await userEvent.keyboard("j");
     await expect(archived.getByRole("link")).toHaveFocus();
-    await expect(canvas.queryByRole("form", { name: "New project" })).toBeNull();
+    await expect(within(document.body).queryByRole("form", { name: "New project" })).toBeNull();
     const button = canvas.getByRole("button", { name: "New project" });
     await userEvent.click(button);
     await screen.findByRole("dialog", { name: "New project" });
@@ -227,7 +236,8 @@ export const Phone: Story = {
         hidden: true,
       })[0],
     ]) {
-      await expect(control?.getBoundingClientRect().height).toBe(44);
+      // Measured once the dialog has finished opening, at its full size.
+      await waitFor(() => expect(control?.getBoundingClientRect().height).toBe(44));
     }
     const page = document.documentElement;
     await expect(page.scrollWidth).toBe(page.clientWidth);

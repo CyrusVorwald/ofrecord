@@ -54,6 +54,7 @@ export const tableGrants = {
       "case_mailbox",
       "default_home_view",
       "default_home_view_target_id",
+      "join_role_id",
     ],
     delete: false,
   },
@@ -63,7 +64,8 @@ export const tableGrants = {
     delete: false,
   },
   /** `disabled_at` of an External Participant (2), whom disabling stops and inviting again brings back. */
-  actors: { policy: "actors", update: ["disabled_at"], delete: false },
+  /** `display_name`: a Member renames their own Actor (wave 7, SA-13). */
+  actors: { policy: "actors", update: ["disabled_at", "display_name"], delete: false },
   members: {
     policy: "home",
     update: [
@@ -83,6 +85,8 @@ export const tableGrants = {
    */
   external_participants: { policy: "home", update: ["email"], delete: false },
   roles: { policy: "organization", update: [], delete: false },
+  /** Added, verified, and removed by whoever manages the Organization (owner, 22 October). */
+  join_domains: { policy: "organization", update: ["verified_by", "verified_at"], delete: true },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
   role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
   /** The Check Actor's grant in a Project (A); `revoked_at` once, from null, as a Role grant. */

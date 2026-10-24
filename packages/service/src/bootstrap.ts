@@ -3,6 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { isGovernmentAddress } from "@ofrecord/engine";
 import type { IdentityClaims } from "@ofrecord/ports";
 import type { ChecksCeiling } from "@ofrecord/schemas";
+import { type DefaultCalendar, defaultCalendar } from "@ofrecord/schemas/working-calendar";
 import { sql } from "drizzle-orm";
 import { recordEntraIdentity } from "./chat/identities.ts";
 import { invalid, notFound } from "./errors.ts";
@@ -63,6 +64,14 @@ export interface CreateOrganizationInput {
    */
   governmentEntity?: boolean;
   /**
+   * The creator's time zone (owner, 22 October), as their browser or the operator's machine says
+   * it: the working calendar it is made with counts there, Monday to Friday, with the zone's
+   * country's holidays (`defaultCalendar`); UTC when none is given.
+   */
+  timeZone?: string | undefined;
+  /** A calendar of the caller's own, in place of the default, as the test harness's every day. */
+  calendar?: DefaultCalendar | undefined;
+  /**
    * A self-serve sign-up (wave 7, OWN-2): its sealed id, once only, and the keys its limits count,
    * kept on the settings row; `before` runs first in the transaction that makes the Organization,
    * where sign-up checks its limits under their locks, and `after` last, where it records the
@@ -90,7 +99,21 @@ export interface CreatedOrganization {
 /** An Organization's slug, which addresses its sign-in. */
 export const organizationSlug = /^[a-z][a-z0-9-]*$/;
 
-/** The new Organization's settings row, with the sign-up that made it, if one did. */
+/** A zone this runtime knows, else UTC: a calendar never counts in a zone nothing can read. */
+const knownZone = (zone: string | undefined): string => {
+  if (!zone) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return zone;
+  } catch {
+    return "UTC";
+  }
+};
+
+/**
+ * The new Organization's settings row, with the sign-up that made it, if one did, and the working
+ * calendar it is made with (owner, 22 October).
+ */
 function insertSettings(
   tx: Tx,
   input: CreateOrganizationInput,
@@ -98,13 +121,17 @@ function insertSettings(
   by: string,
 ) {
   const signUp = input.signUp;
+  const calendar = input.calendar ?? defaultCalendar(knownZone(input.timeZone));
   return tx.execute(
     sql`INSERT INTO organization_settings (id, organization_id, profile_ceiling_seen, government_entity,
-          sign_up_id, sign_up_identity, sign_up_mailbox, sign_up_domain, created_at, created_by_actor_id)
+          sign_up_id, sign_up_identity, sign_up_mailbox, sign_up_domain,
+          calendar_time_zone, calendar_working_days, calendar_holidays, created_at, created_by_actor_id)
         VALUES (${uuidv7()}, ${organizationId}, ${input.ceilingSeen},
           ${input.governmentEntity ?? isGovernmentAddress(input.admin.email)},
           ${signUp ? signUp.id : null}::uuid, ${signUp ? signUp.identity : null},
-          ${signUp ? signUp.mailbox : null}, ${signUp ? signUp.domain : null}, ${input.now}, ${by})`,
+          ${signUp ? signUp.mailbox : null}, ${signUp ? signUp.domain : null},
+          ${calendar.time_zone}, ${`{${calendar.working_days.join(",")}}`}::smallint[], ${calendar.holidays},
+          ${input.now}, ${by})`,
   );
 }
 

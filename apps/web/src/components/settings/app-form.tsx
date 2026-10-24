@@ -1,6 +1,8 @@
 import type { AppManifest } from "@ofrecord/schemas";
+import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
+import { useForm, useStore } from "@tanstack/react-form";
 import { PlusIcon, XIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Select, selectOptions, TextareaField, TextField } from "@/components/fields";
@@ -8,8 +10,13 @@ import { Select, selectOptions, TextareaField, TextField } from "@/components/fi
 /** The API version a manifest made here names: the one this deployment serves. */
 const API_VERSION = "2026-10-11";
 
-/** Every operation by name, for a Scope's choice; the server refuses one no app may hold. */
-const operationNames = (Object.keys(operations) as OperationName[]).sort();
+/**
+ * Every operation, for a Scope's choice, by its plain title with its name after it (SA-11); the
+ * server refuses one no app may hold.
+ */
+const operationChoices = (Object.keys(operations) as OperationName[])
+  .sort()
+  .map((op) => [op, `${operationTitle(op)} (${op})`] as const);
 
 /** A name as an app's slug: lowercase letters, digits, and dashes, at most 40. */
 export const slugOf = (name: string): string =>
@@ -169,7 +176,8 @@ export function ManifestForm({
 /**
  * Describing an app by a form (parity P-B2), as Linear creates an OAuth application: its name,
  * slug, publisher, what it asks for and why, where it sends, and its key; Review then shows the
- * same consent a pasted manifest does, and nothing is granted until Install.
+ * same consent a pasted manifest does, and nothing is granted until Install, where the server
+ * checks it. Held by TanStack Form (SET-X5); the one thing checked here is that the key is JSON.
  */
 export function DescribeApp({
   onRead,
@@ -181,100 +189,142 @@ export function DescribeApp({
   onCancel: () => void;
 }) {
   const id = useId();
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState<string | null>(null);
-  const [scopes, setScopes] = useState<Row[]>([{ key: 1, first: "list-cases", purpose: "" }]);
-  const [hosts, setHosts] = useState<Row[]>([]);
   const [problem, setProblem] = useState<string>();
+  const form = useForm({
+    defaultValues: {
+      name: "",
+      slug: null as string | null,
+      publisher: "",
+      description: "",
+      scopes: [{ key: 1, first: "list-cases", purpose: "" }] as Row[],
+      hosts: [] as Row[],
+      public_key: "",
+    },
+    onSubmit: ({ value }) =>
+      handOn(
+        manifestOf({
+          ...value,
+          slug: value.slug ?? slugOf(value.name),
+          publicKey: value.public_key,
+        }),
+        setProblem,
+        onRead,
+      ),
+  });
+  const name = useStore(form.store, (state) => state.values.name);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const read = manifestOf({
-      name,
-      slug: slug ?? slugOf(name),
-      description: String(data.get("description") ?? ""),
-      publisher: String(data.get("publisher") ?? ""),
-      scopes,
-      hosts,
-      publicKey: String(data.get("public_key") ?? ""),
-    });
-    handOn(read, setProblem, onRead);
+    void form.handleSubmit();
   };
   return (
     <ManifestForm label="Describe an app" onSubmit={submit} onCancel={onCancel}>
       <div className="flex flex-col gap-4 md:flex-row">
-        <TextField
-          problem={undefined}
-          id={`${id}-name`}
-          name="name"
-          label="Name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-required
-          autoFocus
-        />
-        <TextField
-          problem={undefined}
-          id={`${id}-slug`}
-          name="slug"
-          label="Slug"
-          description={`Its channel is app:${slug ?? (slugOf(name) || "…")}.`}
-          value={slug ?? slugOf(name)}
-          onChange={(event) => setSlug(event.target.value)}
-        />
+        <form.Field name="name">
+          {(field) => (
+            <TextField
+              problem={undefined}
+              id={`${id}-name`}
+              label="Name"
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+              aria-required
+              autoFocus
+            />
+          )}
+        </form.Field>
+        <form.Field name="slug">
+          {(field) => (
+            <TextField
+              problem={undefined}
+              id={`${id}-slug`}
+              label="Slug"
+              description={`Its channel is app:${field.state.value ?? (slugOf(name) || "…")}.`}
+              value={field.state.value ?? slugOf(name)}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+          )}
+        </form.Field>
       </div>
       <div className="flex flex-col gap-4 md:flex-row">
-        <TextField id={`${id}-publisher`} name="publisher" label="Publisher" problem={undefined} />
-        <TextField
-          id={`${id}-description`}
-          name="description"
-          label="Description"
-          problem={undefined}
-        />
+        <form.Field name="publisher">
+          {(field) => (
+            <TextField
+              id={`${id}-publisher`}
+              label="Publisher"
+              problem={undefined}
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+          )}
+        </form.Field>
+        <form.Field name="description">
+          {(field) => (
+            <TextField
+              id={`${id}-description`}
+              label="Description"
+              problem={undefined}
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+          )}
+        </form.Field>
       </div>
-      <Rows
-        id={`${id}-scopes`}
-        legend="It asks to"
-        rows={scopes}
-        add="Add a scope"
-        onChange={setScopes}
-        first={(row, change) => (
-          <Select
-            id={`${id}-scope-${row.key}`}
-            label="Operation"
-            value={row.first}
-            onChange={change}
-            className="md:flex-1"
-          >
-            {selectOptions(operationNames.map((op) => [op, op] as const))}
-          </Select>
-        )}
-      />
-      <Rows
-        id={`${id}-hosts`}
-        legend="It sends to"
-        rows={hosts}
-        add="Add a host"
-        onChange={setHosts}
-        first={(row, change) => (
-          <TextField
-            problem={undefined}
-            id={`${id}-host-${row.key}`}
-            label="Host"
-            placeholder="hooks.example.com"
-            value={row.first}
-            onChange={(event) => change(event.target.value)}
+      <form.Field name="scopes">
+        {(field) => (
+          <Rows
+            id={`${id}-scopes`}
+            legend="It asks to"
+            rows={field.state.value}
+            add="Add a scope"
+            onChange={field.handleChange}
+            first={(row, change) => (
+              <Select
+                id={`${id}-scope-${row.key}`}
+                label="Operation"
+                value={row.first}
+                onChange={change}
+                className="md:flex-1"
+              >
+                {selectOptions(operationChoices)}
+              </Select>
+            )}
           />
         )}
-      />
-      <TextareaField
-        id={`${id}-key`}
-        name="public_key"
-        label="Public key"
-        description="Optional. A P-256 or RSA key of at least 2048 bits, as a JWK, if the app signs its token requests."
-        problem={problem}
-        rows={3}
-      />
+      </form.Field>
+      <form.Field name="hosts">
+        {(field) => (
+          <Rows
+            id={`${id}-hosts`}
+            legend="It sends to"
+            rows={field.state.value}
+            add="Add a host"
+            onChange={field.handleChange}
+            first={(row, change) => (
+              <TextField
+                problem={undefined}
+                id={`${id}-host-${row.key}`}
+                label="Host"
+                placeholder="hooks.example.com"
+                value={row.first}
+                onChange={(event) => change(event.target.value)}
+              />
+            )}
+          />
+        )}
+      </form.Field>
+      <form.Field name="public_key">
+        {(field) => (
+          <TextareaField
+            id={`${id}-key`}
+            label="Public key"
+            description="Optional. A P-256 or RSA key of at least 2048 bits, as a JWK, if the app signs its token requests."
+            problem={problem}
+            rows={3}
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+          />
+        )}
+      </form.Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" touch>
           Review

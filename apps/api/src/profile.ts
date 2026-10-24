@@ -50,6 +50,7 @@ import {
   type KmsPort,
   type ModelPort,
   type Ports,
+  systemDomainRecords,
   type TextCompletionPort,
   type TranscriptionPort,
 } from "@ofrecord/ports";
@@ -838,8 +839,12 @@ export async function loadProfile({
     ...(meetingTeams && { meetingPlatforms: { teams: meetingTeams } }),
     ...(Object.keys(calendars).length && { calendars }),
     ...(microsoftTenant && { microsoftTenant }),
+    // Every profile resolves names for its own mail and identity provider; a domain's TXT records
+    // verify the domains an Organization lets people join by (owner, 22 October).
+    domainRecords: systemDomainRecords(),
   };
   const shape = shapes[spec.shape];
+  const signUp = signUpOf(l);
   return {
     name: spec.profile,
     defaults: {
@@ -848,6 +853,7 @@ export async function loadProfile({
         provider: spec.adapters.identity,
         issuer_host: new URL(l.settings.OIDC_ISSUER).host,
       },
+      sign_up: { offered: signUp.offered, blocked_domains: signUp.blockedDomains },
       checks_ceiling: spec.defaults.checks_ceiling ?? shape.checks_ceiling,
       checks_organization_default: shape.organization_default,
       external_participant_links: participantLinks(spec),
@@ -871,7 +877,7 @@ export async function loadProfile({
       (s): s is HttpSurface => s !== undefined,
     ),
     ...(chat.teamsApp ? { teamsApp: chat.teamsApp } : {}),
-    signUp: signUpOf(l),
+    signUp,
   };
 }
 

@@ -265,7 +265,7 @@ const reviewedWidenings: Record<string, string> = {
   "project_audit_watches.delete":
     "The project class deletes nothing; turning a single audit watch off deletes its row, by whoever manages the Project.",
   "actors.update":
-    "An External Participant's Actor is disabled and brought back in its home Organization; no other Actor changes (2).",
+    "An External Participant's Actor is disabled and brought back in its home Organization, an App's is disabled by an administrator, and a Member renames only their own (2; wave 7).",
   "pending_uploads.select":
     "The System Actor reads back the upload it reserved for an External Participant (2).",
   "pending_uploads.insert":

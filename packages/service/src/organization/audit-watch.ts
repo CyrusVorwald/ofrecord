@@ -69,10 +69,19 @@ const updateProjectAuditWatch = implement(contracts.updateProjectAuditWatch, {
                 ON CONFLICT (project_id) DO UPDATE SET process_id = EXCLUDED.process_id, starts_cases = EXCLUDED.starts_cases`
           : sql`DELETE FROM project_audit_watches WHERE project_id = ${projectId}`,
       );
+      // Each with its process's name, as the audit log says it (review S6).
+      const named = async (w: Watch | null | undefined) => {
+        if (!w) return null;
+        const found = await one<{ name: string }>(
+          ctx.tx,
+          sql`SELECT name FROM processes WHERE id = ${w.process_id}`,
+        );
+        return { ...w, ...(found ? { process_name: found.name } : {}) };
+      };
       await record(ctx, "settings.changed", "project", projectId, {
         setting: "audit_watch",
-        from,
-        to,
+        from: await named(from),
+        to: await named(to),
       });
     }
     // Saving starts the Organization's chain, keyed by the day, so a pending sweep is not doubled.

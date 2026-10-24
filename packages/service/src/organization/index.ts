@@ -6,15 +6,17 @@ import { notFound } from "../errors.ts";
 import { idPage } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
 import { implement } from "../registry/definition.ts";
-import { one } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
 import { uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, memberColumns, projectColumns, seenBy } from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
 import { calendarOf } from "./calendar.ts";
 import { homeOf, homeOperations, ownHomeView } from "./home.ts";
+import { joinOperations } from "./join.ts";
 import { memberExportOperations } from "./members-export.ts";
 import { metaOperations } from "./meta.ts";
 import { microsoftTenantOperations } from "./microsoft-tenant.ts";
+import { profileOperations } from "./profile.ts";
 import { settingsOperations } from "./settings.ts";
 import { signInOperations } from "./sign-in.ts";
 
@@ -103,6 +105,32 @@ const listProjects = implement(contracts.listProjects, {
     ),
 });
 
+/**
+ * How busy each project the caller sees is (wave 7, SA-10), each count under their row security: the
+ * open cases they read, the processes not archived, and the members holding a role in the project.
+ */
+const listProjectCounts = implement(contracts.listProjectCounts, {
+  scope: "organization",
+  async handler(ctx) {
+    const items = await rows<{
+      project_id: string;
+      open_cases: number;
+      processes: number;
+      people: number;
+    }>(
+      ctx.tx,
+      sql`SELECT p.id AS project_id,
+            (SELECT count(*)::int FROM cases c WHERE c.project_id = p.id AND c.final_state IS NULL) AS open_cases,
+            (SELECT count(*)::int FROM processes r WHERE r.project_id = p.id AND r.archived_at IS NULL) AS processes,
+            (SELECT count(DISTINCT g.member_id)::int FROM role_grants g JOIN members m ON m.id = g.member_id
+              WHERE g.project_id = p.id AND g.revoked_at IS NULL AND m.status <> 'removed') AS people
+          FROM projects p WHERE ${visibleProject}
+          ORDER BY p.id`,
+    );
+    return { items };
+  },
+});
+
 const getProject = implement(contracts.getProject, {
   scope: "project",
   handler: (ctx, input) => projectDetail(ctx.tx, input.project_id),
@@ -111,10 +139,13 @@ const getProject = implement(contracts.getProject, {
 export const organizationOperations = [
   whoami,
   ...homeOperations,
+  ...profileOperations,
+  ...joinOperations,
   listMembers,
   listActors,
   listRoles,
   listProjects,
+  listProjectCounts,
   getProject,
   ...adminOperations,
   ...memberExportOperations,

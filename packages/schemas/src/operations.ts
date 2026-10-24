@@ -1,10 +1,11 @@
 /**
  * Each operation's method, path, the input fields its path names, the permissions it needs, a
  * soft write's confirmation template, a command's tier where it is fixed, and `sensitive` on a
- * tier 2 write an App holds only when ticked by name (ADR 0014), as plain data with
- * no zod, for the browser. Written from the contracts by `pnpm --filter @ofrecord/schemas
- * operations:write` and held equal to them by operations.test.ts. A client types an operation's
- * input and output with `InputOf` and `OutputOf` of its contract, which a bundler erases.
+ * tier 2 write an App holds only when ticked by name (ADR 0014), with its reasons (wave 7, SA-11),
+ * as plain data with no zod, for the browser. Written from the contracts by
+ * `pnpm --filter @ofrecord/schemas operations:write` and held equal to them by operations.test.ts.
+ * A client types an operation's input and output with `InputOf` and `OutputOf` of its
+ * contract, which a bundler erases.
  */
 export const operations = {
   whoami: {
@@ -18,6 +19,22 @@ export const operations = {
     path: "/me/preferences",
     pathFields: [],
     permissions: [],
+  },
+  "update-my-profile": {
+    method: "PATCH",
+    path: "/me",
+    pathFields: [],
+    permissions: [],
+    confirmation: "Change your name to {display_name}.",
+  },
+  "end-other-sessions": {
+    method: "POST",
+    path: "/me/sessions/end-others",
+    pathFields: [],
+    permissions: [],
+    confirmation:
+      "Sign out of every other session in this organization. Anyone signed in as you elsewhere must sign in again; connected apps and assistants stay connected.",
+    sensitive: ["access"],
   },
   "mark-work-seen": {
     method: "POST",
@@ -81,7 +98,7 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.manage"],
     confirmation: "Archive the project. Its cases stay readable and no case starts in it.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "restore-project": {
     method: "POST",
@@ -96,7 +113,7 @@ export const operations = {
     pathFields: [],
     permissions: ["project.manage"],
     confirmation: "Invite {email}.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "remove-member": {
     method: "POST",
@@ -104,7 +121,7 @@ export const operations = {
     pathFields: ["member_id"],
     permissions: ["org.members.manage"],
     confirmation: "Remove this member. Their roles are revoked and they can no longer sign in.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "list-role-grants": {
     method: "GET",
@@ -118,7 +135,7 @@ export const operations = {
     pathFields: [],
     permissions: ["project.manage"],
     confirmation: "Grant this role.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "revoke-role": {
     method: "POST",
@@ -126,7 +143,7 @@ export const operations = {
     pathFields: ["role_grant_id"],
     permissions: ["project.manage"],
     confirmation: "Revoke this role.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "export-members": {
     method: "POST",
@@ -134,7 +151,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.members.manage"],
     confirmation: "Export the members as CSV.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "update-organization": {
     method: "PATCH",
@@ -142,7 +159,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Rename the organization to {name}.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "invite-external-participant": {
     method: "POST",
@@ -150,7 +167,7 @@ export const operations = {
     pathFields: ["record_id"],
     permissions: ["org.members.manage"],
     confirmation: "Each open case that asks for their party asks them by email.",
-    sensitive: true,
+    sensitive: ["outside", "access"],
   },
   "disable-external-participant": {
     method: "POST",
@@ -159,7 +176,57 @@ export const operations = {
     permissions: ["org.members.manage"],
     confirmation:
       "Disable this person. Their links stop working, and no open case asks them again.",
-    sensitive: true,
+    sensitive: ["access"],
+  },
+  "list-participants": {
+    method: "GET",
+    path: "/participants",
+    pathFields: [],
+    permissions: ["org.members.manage"],
+  },
+  "list-project-counts": {
+    method: "GET",
+    path: "/project-counts",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-join-domains": {
+    method: "GET",
+    path: "/organization/join-domains",
+    pathFields: [],
+    permissions: ["org.manage"],
+  },
+  "add-join-domain": {
+    method: "POST",
+    path: "/organization/join-domains",
+    pathFields: [],
+    permissions: ["org.manage", "org.members.manage"],
+    confirmation: "Let anyone with a verified address at this domain join, with this role.",
+    sensitive: ["access"],
+  },
+  "verify-join-domain": {
+    method: "POST",
+    path: "/organization/join-domains/{domain}/verify",
+    pathFields: ["domain"],
+    permissions: ["org.manage", "org.members.manage"],
+    confirmation: "Check the domain's TXT record and, when it is there, let people at it join.",
+    sensitive: ["access"],
+  },
+  "remove-join-domain": {
+    method: "DELETE",
+    path: "/organization/join-domains/{domain}",
+    pathFields: ["domain"],
+    permissions: ["org.manage", "org.members.manage"],
+    confirmation: "Stop letting people at this domain join. Those who joined stay members.",
+    sensitive: ["access"],
+  },
+  "update-join-role": {
+    method: "PATCH",
+    path: "/organization/join-domains",
+    pathFields: [],
+    permissions: ["org.manage", "org.members.manage"],
+    confirmation: "Give people who join by their address's domain this role.",
+    sensitive: ["access"],
   },
   "get-organization-settings": {
     method: "GET",
@@ -173,7 +240,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Change the organization's settings.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "recompute-deadlines": {
     method: "POST",
@@ -181,7 +248,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Count the open deadlines again in the organization's working calendar.",
-    sensitive: true,
+    sensitive: ["irreversible"],
   },
   "connect-microsoft-tenant": {
     method: "POST",
@@ -189,7 +256,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Connect the organization's Microsoft tenant.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "disconnect-microsoft-tenant": {
     method: "DELETE",
@@ -197,7 +264,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Disconnect the organization's Microsoft tenant.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "update-project-audit-watch": {
     method: "PATCH",
@@ -205,7 +272,7 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.manage"],
     confirmation: "Change how this project watches single audits.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "get-sign-in-settings": {
     method: "GET",
@@ -265,7 +332,7 @@ export const operations = {
     pathFields: ["attribute_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Archive the attribute. Its values stay readable.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "list-attribute-uses": {
     method: "GET",
@@ -415,7 +482,7 @@ export const operations = {
     permissions: ["project.definitions.manage"],
     confirmation:
       "Save a new version of the process. Cases in progress stay on their version until migrated.",
-    sensitive: true,
+    sensitive: ["irreversible"],
   },
   "list-templates": {
     method: "GET",
@@ -430,7 +497,7 @@ export const operations = {
     permissions: ["project.definitions.manage", "org.definitions.manage"],
     confirmation:
       "Install the {template} template: its process, forms, policies, roles, and document types.",
-    sensitive: true,
+    sensitive: ["irreversible"],
   },
   "get-process-health": {
     method: "GET",
@@ -452,7 +519,7 @@ export const operations = {
     permissions: ["project.definitions.manage"],
     confirmation:
       "Archive the process. No new case starts under it, an audit watch's yearly starts included, whose managers are told; open cases run on.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "restore-process": {
     method: "POST",
@@ -686,7 +753,7 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.assignments.complete"],
     confirmation: "Delegate these decisions.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "delegate-across-projects": {
     method: "POST",
@@ -694,7 +761,7 @@ export const operations = {
     pathFields: [],
     permissions: ["project.assignments.complete"],
     confirmation: "Delegate these decisions in every project named.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "revoke-delegation": {
     method: "POST",
@@ -702,7 +769,7 @@ export const operations = {
     pathFields: ["project_id", "delegation_id"],
     permissions: ["project.read"],
     confirmation: "Revoke this delegation.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "send-notice-again": {
     method: "POST",
@@ -710,7 +777,7 @@ export const operations = {
     pathFields: ["project_id", "case_id", "delivery_failure_id"],
     permissions: ["project.assignments.manage"],
     confirmation: "Send the notice again, with a new link.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "set-access-code": {
     method: "POST",
@@ -718,7 +785,7 @@ export const operations = {
     pathFields: ["project_id", "case_id", "actor_id"],
     permissions: ["project.assignments.complete"],
     confirmation: "Set the access code.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "list-forms": {
     method: "GET",
@@ -751,7 +818,7 @@ export const operations = {
     pathFields: ["form_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Save a new version of the form.",
-    sensitive: true,
+    sensitive: ["irreversible"],
   },
   "submit-form": {
     method: "POST",
@@ -779,7 +846,7 @@ export const operations = {
     pathFields: ["form_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Archive the form. No process can take it in.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "restore-form": {
     method: "POST",
@@ -813,7 +880,7 @@ export const operations = {
     pathFields: ["policy_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Save a new version of the policy, in force from {effective_from}.",
-    sensitive: true,
+    sensitive: ["text"],
   },
   "rename-policy": {
     method: "PATCH",
@@ -828,7 +895,7 @@ export const operations = {
     pathFields: ["policy_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Archive the policy. No requirement can cite it.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "restore-policy": {
     method: "POST",
@@ -883,7 +950,7 @@ export const operations = {
     permissions: ["project.write"],
     confirmation:
       "Archive the document. It can no longer be added as evidence; existing evidence stays.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "list-document-versions": {
     method: "GET",
@@ -943,7 +1010,7 @@ export const operations = {
     pathFields: [],
     permissions: ["project.write"],
     confirmation: "Post the comment.",
-    sensitive: true,
+    sensitive: ["text"],
   },
   "list-comments": {
     method: "GET",
@@ -963,7 +1030,7 @@ export const operations = {
     pathFields: ["comment_id"],
     permissions: ["project.write"],
     confirmation: "Change your comment.",
-    sensitive: true,
+    sensitive: ["text"],
   },
   "list-comment-versions": {
     method: "GET",
@@ -977,7 +1044,7 @@ export const operations = {
     pathFields: ["comment_id"],
     permissions: ["project.write"],
     confirmation: "Delete the comment.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "resolve-comment": {
     method: "POST",
@@ -1047,7 +1114,7 @@ export const operations = {
     pathFields: ["project_id", "view_id"],
     permissions: ["project.read"],
     confirmation: "Delete the view.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "list-view-preferences": {
     method: "GET",
@@ -1262,6 +1329,34 @@ export const operations = {
     pathFields: [],
     permissions: ["project.definitions.manage"],
   },
+  "list-audit-views": {
+    method: "GET",
+    path: "/audit-events/views",
+    pathFields: [],
+    permissions: ["org.audit.read"],
+  },
+  "create-audit-view": {
+    method: "POST",
+    path: "/audit-events/views",
+    pathFields: [],
+    permissions: ["org.audit.read"],
+    confirmation: "Save the view {name}.",
+  },
+  "update-audit-view": {
+    method: "PATCH",
+    path: "/audit-events/views/{view_id}",
+    pathFields: ["view_id"],
+    permissions: ["org.audit.read"],
+    confirmation: "Change the view.",
+  },
+  "delete-audit-view": {
+    method: "DELETE",
+    path: "/audit-events/views/{view_id}",
+    pathFields: ["view_id"],
+    permissions: ["org.audit.read"],
+    confirmation: "Delete the view.",
+    sensitive: ["removes"],
+  },
   "list-audit-events": {
     method: "GET",
     path: "/audit-events",
@@ -1274,7 +1369,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.audit.read"],
     confirmation: "Export the audit log as CSV.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "generate-audit-package": {
     method: "POST",
@@ -1313,7 +1408,7 @@ export const operations = {
     permissions: ["org.manage", "org.audit.read"],
     confirmation:
       "Export everything the organization holds. It is built in the background, you are emailed a link, and the export is recorded.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "list-exports": {
     method: "GET",
@@ -1381,7 +1476,7 @@ export const operations = {
     pathFields: [],
     permissions: [],
     confirmation: "Connect this account. It can then decide as you on approval cards.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "disconnect-chat-identity": {
     method: "DELETE",
@@ -1402,7 +1497,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Add OfRecord to this Slack workspace. Its members can then connect their accounts and approve from Slack.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "remove-chat-workspace": {
     method: "DELETE",
@@ -1411,7 +1506,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Remove OfRecord from this Slack workspace. Approval cards stop reaching anyone in it, and cards already sent stop working.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "list-oauth-clients": {
     method: "GET",
@@ -1426,7 +1521,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Allow this client to connect. Each member who connects it acts through it as themselves.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "revoke-oauth-client": {
     method: "POST",
@@ -1435,7 +1530,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Revoke this client. Every member connected through it is signed out of it at once.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "list-connections": {
     method: "GET",
@@ -1449,7 +1544,7 @@ export const operations = {
     pathFields: ["oauth_client_id"],
     permissions: [],
     confirmation: "Disconnect this client. It stops acting as you at once.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "list-installations": {
     method: "GET",
@@ -1470,7 +1565,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Install {name}. It acts as itself in the projects chosen, with the scopes shown, until it is uninstalled.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "update-installation": {
     method: "PATCH",
@@ -1478,7 +1573,7 @@ export const operations = {
     pathFields: ["installation_id"],
     permissions: ["org.manage"],
     confirmation: "Change what this app may do.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "submit-app-version": {
     method: "POST",
@@ -1486,7 +1581,7 @@ export const operations = {
     pathFields: ["installation_id"],
     permissions: [],
     confirmation: "Submit a new version of this app.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "uninstall-app": {
     method: "POST",
@@ -1495,7 +1590,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Uninstall this app. Its tokens and webhooks stop at once, and what waits on it is cancelled.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "list-webhooks": {
     method: "GET",
@@ -1515,7 +1610,7 @@ export const operations = {
     pathFields: [],
     permissions: [],
     confirmation: "Send events to {url}. Each names only what changed, never its content.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "update-webhook": {
     method: "PATCH",
@@ -1523,7 +1618,7 @@ export const operations = {
     pathFields: ["webhook_id"],
     permissions: [],
     confirmation: "Change where and what this webhook sends.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "delete-webhook": {
     method: "DELETE",
@@ -1531,7 +1626,7 @@ export const operations = {
     pathFields: ["webhook_id"],
     permissions: [],
     confirmation: "Delete this webhook. Nothing more is sent to its address.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "rotate-webhook-secret": {
     method: "POST",
@@ -1539,7 +1634,7 @@ export const operations = {
     pathFields: ["webhook_id"],
     permissions: [],
     confirmation: "Make a new secret for this webhook. The old one still signs until it expires.",
-    sensitive: true,
+    sensitive: ["irreversible"],
   },
   "list-webhook-deliveries": {
     method: "GET",
@@ -1553,7 +1648,7 @@ export const operations = {
     pathFields: ["webhook_id", "delivery_id"],
     permissions: [],
     confirmation: "Send this delivery again, with the same id.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "ping-webhook": {
     method: "POST",
@@ -1561,7 +1656,7 @@ export const operations = {
     pathFields: ["webhook_id"],
     permissions: [],
     confirmation: "Send a test event to this webhook's address.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "cancel-case-callback": {
     method: "POST",
@@ -1569,7 +1664,7 @@ export const operations = {
     pathFields: ["case_callback_id"],
     permissions: [],
     confirmation: "Stop telling the waiting system about this case.",
-    sensitive: true,
+    sensitive: ["outside"],
   },
   "list-drafts": {
     method: "GET",
@@ -1620,7 +1715,7 @@ export const operations = {
     pathFields: [],
     permissions: [],
     confirmation: "Save the rule {name}.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "remove-permission-rule": {
     method: "POST",
@@ -1628,7 +1723,7 @@ export const operations = {
     pathFields: ["rule_id"],
     permissions: [],
     confirmation: "Remove this rule.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "set-permission-mode": {
     method: "POST",
@@ -1636,7 +1731,7 @@ export const operations = {
     pathFields: [],
     permissions: [],
     confirmation: "Change how the assistant and outside clients may act.",
-    sensitive: true,
+    sensitive: ["access"],
   },
   "explain-permission": {
     method: "GET",
@@ -1674,7 +1769,7 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.write"],
     confirmation: "Start the page {title}.",
-    sensitive: true,
+    sensitive: ["text"],
   },
   "save-page-revision": {
     method: "POST",
@@ -1682,7 +1777,7 @@ export const operations = {
     pathFields: ["project_id", "case_id", "page_id"],
     permissions: ["project.write"],
     confirmation: "Save the page.",
-    sensitive: true,
+    sensitive: ["text"],
   },
   "take-page-writer": {
     method: "POST",
@@ -1696,7 +1791,7 @@ export const operations = {
     pathFields: ["project_id", "case_id", "page_id", "revision_id"],
     permissions: ["project.write"],
     confirmation: "Restore the page as it was.",
-    sensitive: true,
+    sensitive: ["removes"],
   },
   "suggest-page-edit": {
     method: "POST",
@@ -1711,7 +1806,7 @@ export const operations = {
     pathFields: ["project_id", "case_id", "page_id"],
     permissions: ["project.write"],
     confirmation: "Freeze the page as a version.",
-    sensitive: true,
+    sensitive: ["irreversible"],
   },
   "list-cited-by": {
     method: "GET",
@@ -1929,7 +2024,7 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.write"],
     confirmation: "Attach this to the case.",
-    sensitive: true,
+    sensitive: ["lead"],
   },
   "list-conversations": {
     method: "GET",

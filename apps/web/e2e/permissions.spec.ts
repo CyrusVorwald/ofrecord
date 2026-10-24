@@ -83,15 +83,25 @@ test("an administrator adds a permission rule, checks an operation against it, a
   await expect(rules.getByText(name)).toHaveCount(0);
 });
 
-/** On a phone, every settings tab is on screen: the tabs wrap rather than run off its edge. */
-test("the settings tabs fit a phone's width", async ({ page, signedIn }) => {
+/**
+ * On a phone, `/settings` lists every section the reader sees, each within the screen's width, as
+ * Linear's mobile settings open on their index (SET-X2).
+ */
+test("a phone opens the settings on a list of every section", async ({ page, signedIn }) => {
   test.skip(test.info().project.name !== "phone", "A phone's width only.");
   await signedIn("admin");
-  await page.goto("/settings/permissions");
-  const tabs = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
   const width = page.viewportSize()?.width ?? 390;
-  for (const tab of await tabs.all()) {
-    const box = await tab.boundingBox();
-    expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+  const rows = page.getByRole("list", { name: "Organization" }).getByRole("link");
+  await expect(rows.first()).toBeVisible();
+  for (const row of [
+    ...(await rows.all()),
+    ...(await page.getByRole("list", { name: "Your account" }).getByRole("link").all()),
+  ]) {
+    const box = await row.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= width && box.height >= 44).toBe(true);
   }
+  await page.getByRole("link", { name: /^Delegations/ }).click();
+  await expect(page).toHaveURL(/\/settings\/delegations$/);
 });

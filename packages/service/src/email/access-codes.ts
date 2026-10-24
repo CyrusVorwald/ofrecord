@@ -195,6 +195,7 @@ export async function tryAccessCode(
       channel: "email",
       subjectKind: "access_code",
       subjectId: row.id,
+      affected: { actorId: link.actor.id },
     } as const;
     if (await matches(code, row.code_hash)) {
       // A right code clears no wrong try: the count is the code's, reset only by a new one.
@@ -371,6 +372,7 @@ const setAccessCode = implement(contracts.setAccessCode, {
       channel: ctx.channel,
       subjectKind: "access_code",
       subjectId: id,
+      affected: { actorId: input.actor_id },
       detail: { case_id: c.id, recipient_actor_id: input.actor_id, replaced: before !== undefined },
     });
     // What waited for the code goes now.

@@ -14,7 +14,7 @@ export interface CalendarShown {
 
 /**
  * An Organization's working calendar, or that of a Project's Organization (docs/process-definition.md,
- * Deadlines); undefined until one is confirmed, when deadlines count in UTC, every day a working day.
+ * Deadlines), set when it was made (owner, 22 October); undefined only for an Organization not found.
  */
 const reported = new Set<string>();
 

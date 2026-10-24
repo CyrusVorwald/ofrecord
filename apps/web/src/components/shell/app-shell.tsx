@@ -33,7 +33,12 @@ import {
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
+import {
+  Link,
+  useMatchRoute,
+  useNavigate,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -53,6 +58,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
+import { SettingsNav } from "@/components/settings/settings-nav";
 import { Toaster } from "@/components/toaster";
 import { GO_KEYS, NEW_CASE_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
@@ -65,6 +71,19 @@ import { AwayItems, useAway } from "./away-status";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavouriteViews } from "./favourite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
+
+/**
+ * Whether Settings is shown, whose navigation then takes the sidebar's place (wave 7, SA-13), and
+ * the page the reader was on before it, where Back to app returns: home when they came straight in.
+ */
+function useSettingsPlace() {
+  const href = useRouterState({ select: (state) => state.location.href });
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const inSettings = pathname === "/settings" || pathname.startsWith("/settings/");
+  const [back, setBack] = useState("/");
+  if (!inSettings && back !== href) setBack(href);
+  return { inSettings, back };
+}
 
 /**
  * How current the screen is: live, reconnecting, offline (the browser says so), unreachable (the
@@ -102,6 +121,7 @@ export function AppShell({
   // Folded or not as the reader last left it, read before the first paint (`_app` renders here),
   // and changed by the reader alone: opening a document leaves it as it is (ST-6, as Linear's).
   const [open, setOpen] = useState(() => recall(session, "folded") !== true);
+  const { inSettings, back } = useSettingsPlace();
   return (
     <SidebarProvider
       className="md:h-svh"
@@ -131,41 +151,20 @@ export function AppShell({
           Skip to main content
         </a>
         <Sidebar variant="inset">
-          <SidebarHeader>
-            <header className="flex items-center gap-1">
-              <OrganizationMenu session={session} />
-              <ConnectionPill connection={connection} waiting={waiting} where="sidebar" />
-              <Tip label="Search or go to" shortcut={PALETTE_KEY.display}>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  touch
-                  aria-label="Search or go to"
-                  aria-keyshortcuts={PALETTE_KEY.aria}
-                  onClick={openPalette}
-                  className="ml-auto"
-                >
-                  <SearchIcon aria-hidden />
-                </Button>
-              </Tip>
-              <NewCase session={session} project={project} projects={projects} />
-              <CloseSheet />
-            </header>
-          </SidebarHeader>
-          <SidebarContent>
-            <nav aria-label="Main">
-              <SidebarGroup>
-                <SidebarMenu>
-                  <Inbox unread={unread} />
-                  <NavItem to="/work" label="My work" icon={ListChecksIcon} />
-                </SidebarMenu>
-              </SidebarGroup>
-              <FavouriteViews projectCount={projects.length} />
-              {projects.length > 0 && (
-                <ProjectGroups session={session} projects={projects} shown={project} />
-              )}
-            </nav>
-          </SidebarContent>
+          {inSettings ? (
+            <SidebarContent>
+              <SettingsNav back={back} />
+            </SidebarContent>
+          ) : (
+            <AppNav
+              session={session}
+              projects={projects}
+              project={project}
+              connection={connection}
+              waiting={waiting}
+              unread={unread}
+            />
+          )}
           <SidebarFooter className="flex-row items-center gap-1">
             <UserMenu session={session} offline={notConnected(connection)} />
             <Tip label="Keyboard shortcuts" shortcut={HELP_KEY.display}>
@@ -198,6 +197,63 @@ export function AppShell({
         <Toaster />
       </CommandPalette>
     </SidebarProvider>
+  );
+}
+
+/** The app's own navigation in the sidebar: the Organization, search, New case, then the places. */
+function AppNav({
+  session,
+  projects,
+  project,
+  unread,
+  waiting,
+  connection,
+}: {
+  session: Session;
+  projects: Project[];
+  project: Project | undefined;
+  unread: number | undefined;
+  waiting: number;
+  connection: Connection;
+}) {
+  return (
+    <>
+      <SidebarHeader>
+        <header className="flex items-center gap-1">
+          <OrganizationMenu session={session} />
+          <ConnectionPill connection={connection} waiting={waiting} where="sidebar" />
+          <Tip label="Search or go to" shortcut={PALETTE_KEY.display}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              touch
+              aria-label="Search or go to"
+              aria-keyshortcuts={PALETTE_KEY.aria}
+              onClick={openPalette}
+              className="ml-auto"
+            >
+              <SearchIcon aria-hidden />
+            </Button>
+          </Tip>
+          <NewCase session={session} project={project} projects={projects} />
+          <CloseSheet />
+        </header>
+      </SidebarHeader>
+      <SidebarContent>
+        <nav aria-label="Main">
+          <SidebarGroup>
+            <SidebarMenu>
+              <Inbox unread={unread} />
+              <NavItem to="/work" label="My work" icon={ListChecksIcon} />
+            </SidebarMenu>
+          </SidebarGroup>
+          <FavouriteViews projectCount={projects.length} />
+          {projects.length > 0 && (
+            <ProjectGroups session={session} projects={projects} shown={project} />
+          )}
+        </nav>
+      </SidebarContent>
+    </>
   );
 }
 

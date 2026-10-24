@@ -188,16 +188,7 @@ export const List: Story = {
     ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
-    const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Preferences",
-      "Notifications",
-      "Delegations",
-      "Webhooks",
-      "Connected accounts",
-      "Connected clients",
-    ]);
-    await expect(nav.getByText("Your account")).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Delegations" })).toBeVisible();
   },
 };
 

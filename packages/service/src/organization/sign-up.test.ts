@@ -60,6 +60,7 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
   const named = (n: string) => ({
     organization_name: `${n} ${uuidv7().slice(-8)}`,
     display_name: "Ana",
+    time_zone: "America/New_York",
   });
   const madeOf = (outcome: Awaited<ReturnType<typeof signUp>>) => {
     if (!("signedIn" in outcome)) throw new Error(`not made: ${JSON.stringify(outcome)}`);
@@ -71,7 +72,11 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     const name = `Ferncliff ${claims.subject.slice(-8)}`;
     const signUpId = uuidv7();
     const made = madeOf(
-      await signUp(claims, { organization_name: name, display_name: "Ana Ruiz" }, signUpId),
+      await signUp(
+        claims,
+        { organization_name: name, display_name: "Ana Ruiz", time_zone: "America/New_York" },
+        signUpId,
+      ),
     );
     expect(made.organization).toEqual({ slug: `ferncliff-${claims.subject.slice(-8)}`, name });
     expect(made.again).toBe(false);
@@ -157,13 +162,21 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
 
   it("takes the next free slug when the name's own is taken, and never a reserved one", async () => {
     const suffix = uuidv7().slice(-8);
-    const form = { organization_name: `Kettle ${suffix}`, display_name: "Ana Ruiz" };
+    const form = {
+      organization_name: `Kettle ${suffix}`,
+      display_name: "Ana Ruiz",
+      time_zone: "America/New_York",
+    };
     const first = madeOf(await signUp(identity(), form));
     const second = madeOf(await signUp(identity(), form));
     expect(first.organization.slug).toBe(`kettle-${suffix}`);
     expect(second.organization.slug).toBe(`kettle-${suffix}-2`);
     const reserved = madeOf(
-      await signUp(identity(), { organization_name: "OfRecord", display_name: "Ana" }),
+      await signUp(identity(), {
+        organization_name: "OfRecord",
+        display_name: "Ana",
+        time_zone: "America/New_York",
+      }),
     );
     expect(reserved.organization.slug).not.toBe("ofrecord");
   });
@@ -189,7 +202,12 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
   it("answers every problem of the form at once, and makes nothing", async () => {
     const claims = identity();
     expect(
-      await signUp(claims, { organization_name: "", organization_slug: "1x", display_name: " " }),
+      await signUp(claims, {
+        organization_name: "",
+        organization_slug: "1x",
+        display_name: " ",
+        time_zone: "America/New_York",
+      }),
     ).toEqual({
       issues: [
         {

@@ -30,6 +30,8 @@ export interface SectionAction {
 export const SETTINGS_SECTIONS = {
   Members: {
     path: "/settings/members",
+    description:
+      "Who belongs to the organization, what each may do, and who outside it acts by link.",
     sees: administers,
     keywords: ["people", "invite", "roles", "grant", "remove"],
     action: {
@@ -42,11 +44,13 @@ export const SETTINGS_SECTIONS = {
   // What each role allows, read only (wave 7, SA-4).
   Roles: {
     path: "/settings/roles",
+    description: "What each role lets its holders do. Grant a role from Members.",
     sees: administers,
     keywords: ["roles", "permissions", "what can", "who may", "access"],
   },
   Projects: {
     path: "/settings/projects",
+    description: "Each project's processes, templates, and the people who hold its roles.",
     sees: administers,
     keywords: ["new project", "processes", "templates", "archive", "forms", "policies"],
     action: {
@@ -58,17 +62,21 @@ export const SETTINGS_SECTIONS = {
   },
   Organization: {
     path: "/settings/organization",
+    description: "The organization's name, working calendar, checks, and connections.",
     sees: administers,
     keywords: ["checks", "ceiling", "calendar", "holidays", "time zone", "tenant"],
   },
   // One row per integration, each linking where it is managed (wave 7, SA-5).
   Integrations: {
     path: "/settings/integrations",
+    description: "What OfRecord is connected to, and where each is managed.",
     sees: administersOrganization,
     keywords: ["integrations", "connect", "teams", "slack", "microsoft", "mcp", "webhooks"],
   },
   Apps: {
     path: "/settings/apps",
+    description:
+      "Apps act as themselves, in the projects you choose. They never decide a review or an approval.",
     sees: (s: Session) => mayRun(s, "install-app"),
     keywords: ["install", "integrations", "scopes", "teams", "slack"],
     action: {
@@ -80,12 +88,16 @@ export const SETTINGS_SECTIONS = {
   },
   Permissions: {
     path: "/settings/permissions",
+    description:
+      "What the assistant and outside clients, such as Claude Code, may do by themselves. A project or a person may only tighten what the organization sets. Nothing here lets a client decide a review or an approval.",
     sees: setsPermissions,
     keywords: ["roles", "access", "who can"],
   },
   // How members sign in, from the deployment profile (wave 7, SA-14).
   "Sign-in": {
     path: "/settings/sign-in",
+    description:
+      "How people sign in to OfRecord here. These come from how OfRecord is deployed for you.",
     sees: (s: Session) => mayRun(s, "get-sign-in-settings"),
     keywords: [
       "sign in",
@@ -100,6 +112,7 @@ export const SETTINGS_SECTIONS = {
   // Who did what across the organization (wave 7, SA-3).
   "Audit log": {
     path: "/settings/audit-log",
+    description: "Who did what across the organization, newest first. Reading it is recorded too.",
     sees: (s: Session) => mayRun(s, "list-audit-events"),
     keywords: ["audit", "log", "activity", "who did", "history", "security"],
     action: {
@@ -112,6 +125,8 @@ export const SETTINGS_SECTIONS = {
   // The organization's exports, and the whole organization as one (wave 7, SET-X6).
   Exports: {
     path: "/settings/exports",
+    description:
+      "The organization's exports, each kept for 7 days and downloaded by whoever asked for it.",
     sees: (s: Session) => mayRun(s, "list-exports"),
     keywords: ["export", "download", "data", "backup", "archive", "records request"],
     action: {
@@ -124,6 +139,9 @@ export const SETTINGS_SECTIONS = {
   // Records officers' (wave 6, slice F; ADR 0018, section 8).
   "Legal holds": {
     path: "/settings/holds",
+    audience: "records officers",
+    description:
+      "Records kept from deletion while a matter is open, whatever their retention says.",
     sees: (s: Session) => mayRun(s, "list-legal-holds"),
     keywords: ["hold", "records", "custodian", "retention"],
     action: {
@@ -133,15 +151,26 @@ export const SETTINGS_SECTIONS = {
       keywords: ["hold", "legal", "records request", "preserve"],
     },
   },
+  // The reader's own name, time zone, and sessions (wave 7, SA-13), first under Your account.
+  Profile: {
+    path: "/settings/profile",
+    description: "Your name, your time zone, and where you are signed in.",
+    sees: isMember,
+    account: true,
+    keywords: ["name", "time zone", "sign out", "sessions", "email", "account"],
+  },
   // The reader's own (wave 7, OWN-1): the home view they land on.
   Preferences: {
     path: "/settings/preferences",
+    description: "Where OfRecord opens for you.",
     sees: isMember,
     account: true,
     keywords: ["home", "start page", "landing"],
   },
   Notifications: {
     path: "/settings/notifications",
+    description:
+      "How you hear of each kind of notice: in Slack or Teams, by email at once, or in a daily summary.",
     sees: isMember,
     account: true,
     keywords: ["email", "daily summary", "mentions", "time zone"],
@@ -149,6 +178,8 @@ export const SETTINGS_SECTIONS = {
   // OfRecord's own meetings are paused; the page shows only where a deployment turns them on.
   Calendar: {
     path: "/settings/calendar",
+    description:
+      "Read only. A case offers your meetings of the next two weeks about it, and nothing else is kept.",
     sees: isMember,
     account: true,
     native: true,
@@ -156,6 +187,8 @@ export const SETTINGS_SECTIONS = {
   },
   Delegations: {
     path: "/settings/delegations",
+    audience: "members who decide",
+    description: "Who decides for you while you are away, and for whom you decide.",
     sees: mayDelegate,
     account: true,
     keywords: ["delegate", "away", "leave", "on behalf"],
@@ -170,6 +203,7 @@ export const SETTINGS_SECTIONS = {
   // organization's, with each webhook's owner (ADR 0014; wave 7, SA-5).
   Webhooks: {
     path: "/settings/webhooks",
+    description: "Events sent to an address you choose, each delivery kept with its response.",
     sees: isMember,
     account: (s: Session) => !administersOrganization(s),
     keywords: ["webhook", "events", "deliveries", "signing secret"],
@@ -183,12 +217,15 @@ export const SETTINGS_SECTIONS = {
   // The reader's own accounts a case searches and reads as them (wave 6, slice K2).
   "Connected accounts": {
     path: "/settings/accounts",
+    description: "Read only. A case searches these as you, and keeps only what you attach.",
     sees: isMember,
     account: true,
     keywords: ["microsoft", "google", "outlook", "sharepoint", "connect"],
   },
   "Connected clients": {
     path: "/settings/connections",
+    description:
+      "A connected client acts as you. Anything sensitive it does waits as a draft for you to send.",
     sees: isMember,
     account: true,
     keywords: ["mcp", "oauth", "claude", "disconnect"],
@@ -217,6 +254,12 @@ export const sectionsFor = (session: Session, native = false) => {
     ...shown.filter((s) => !isAccount(s, session)),
     ...shown.filter((s) => isAccount(s, session)),
   ];
+};
+
+/** Who a section is for, as a reader who may not open it is told: administrators unless it says. */
+export const audienceOf = (section: SettingsSection): string => {
+  const entry = SETTINGS_SECTIONS[section];
+  return "audience" in entry ? entry.audience : "administrators";
 };
 
 /** The first section the reader sees, which `/settings` opens. */

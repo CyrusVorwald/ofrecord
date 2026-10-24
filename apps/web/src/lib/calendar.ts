@@ -1,6 +1,5 @@
 import type { Output } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { browserTimeZone } from "@/lib/notifications";
 
 export type WorkingCalendar = NonNullable<Output<"get-organization-settings">["calendar"]>;
 export type HolidaySet = WorkingCalendar["holidays"];
@@ -41,7 +40,8 @@ const listWords = (names: string[]): string =>
 function closedDaysWords(days: string[]): string[] {
   if (days.length === 0) return [];
   if (days.length > 3) return [`${days.length} closed days`];
-  return [...days].sort().map((d) => formatDate(`${d}T00:00:00Z`));
+  // The day as itself, never midnight UTC read in the reader's zone (the walkthrough's 6.2).
+  return [...days].sort().map((d) => formatDate(d));
 }
 
 /**
@@ -66,20 +66,6 @@ export function calendarSentence(c: WorkingCalendar): string {
   const skipped = [...holidayNames[c.holidays], ...closedDaysWords(c.closed_days)];
   const skips = skipped.length ? `skipping ${listWords(skipped)}` : "with no holidays";
   return `Deadlines count in ${c.time_zone}, ${workingDaysWords(c.working_days)}, ${skips}.`;
-}
-
-/**
- * The calendar an owner is asked to confirm, filled in already (docs/client-architecture.md,
- * Settings): the browser's time zone, Monday to Friday, and US federal holidays, as the owner
- * decided; another holiday set is a change away.
- */
-export function suggestedCalendar(zone = browserTimeZone() ?? "UTC"): WorkingCalendar {
-  return {
-    time_zone: zone,
-    working_days: [1, 2, 3, 4, 5],
-    holidays: "us_federal",
-    closed_days: [],
-  };
 }
 
 /**

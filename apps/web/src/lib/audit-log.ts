@@ -10,6 +10,8 @@ export interface AuditSearch {
   time?: AuditWindow;
   own?: true;
   open?: true;
+  /** The saved view the filters came from (owner, 22 October). */
+  view?: string;
 }
 
 /** The time windows the log offers, newest first, as Klaviyo's activity log's Timeframe. */
@@ -43,6 +45,8 @@ export const auditKindNames: Record<string, string> = {
   "organization.exported": "Organization exported",
   "export.downloaded": "Exports downloaded",
   "members.exported": "Members exported",
+  "profile.renamed": "Names changed",
+  "sessions.ended": "Other sessions ended",
 };
 
 const one = <T extends string>(value: unknown, allowed: readonly T[]) =>
@@ -62,8 +66,24 @@ export function validateAuditSearch(search: Record<string, unknown>): AuditSearc
     ...(time ? { time } : {}),
     ...(yes(search.own) ? { own: true as const } : {}),
     ...(yes(search.open) ? { open: true as const } : {}),
+    ...(text(search.view) ? { view: text(search.view) as string } : {}),
   };
 }
+
+/** A saved view's definition: the search and filters, nothing of the page's own state. */
+export function viewDefinition(s: AuditSearch) {
+  return {
+    ...(s.q ? { q: s.q } : {}),
+    ...(s.actor ? { actor: s.actor } : {}),
+    ...(s.kind ? { kind: s.kind } : {}),
+    ...(s.time ? { time: s.time } : {}),
+    ...(s.own ? { own: true as const } : {}),
+  };
+}
+
+/** Whether the filters shown are a view's own, the order of their keys aside. */
+export const sameDefinition = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+  JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 /** Whether any filter or words narrow the log. */
 export const narrowed = (s: AuditSearch) => Boolean(s.q || s.actor || s.kind || s.time || s.own);

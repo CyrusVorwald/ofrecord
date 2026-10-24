@@ -21,6 +21,7 @@ const plain: Record<string, readonly string[]> = {
   limits: [],
   lists: [],
   operations: [],
+  "operation-text": [],
   "page-text": [],
   "permission-text": [],
   provenance: [],
@@ -30,6 +31,7 @@ const plain: Record<string, readonly string[]> = {
   slug: [],
   uuid: [],
   "wall-time": [],
+  "working-calendar": [],
 };
 
 /**

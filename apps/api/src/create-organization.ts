@@ -1,5 +1,7 @@
 import { parseArgs } from "node:util";
 import { createDb } from "@ofrecord/db";
+import { calendarWords } from "@ofrecord/engine";
+import { defaultCalendar } from "@ofrecord/schemas/working-calendar";
 import type { Service } from "@ofrecord/service";
 import { loadProfile, serviceFor } from "./profile.ts";
 
@@ -22,6 +24,8 @@ export interface CreateOrganizationArgs {
   adminEmail: string;
   adminName: string;
   government?: boolean;
+  /** The time zone its working calendar counts in (owner, 22 October); the machine's when absent. */
+  timeZone?: string;
 }
 
 export async function createOrganizationCommand(
@@ -35,14 +39,16 @@ export async function createOrganizationCommand(
       organizationId: existing.id,
       systemActorId: existing.systemActorId,
     };
+  const timeZone = args.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const created = await service.createOrganization({
     name: args.name,
     slug: args.slug,
     ...(args.project ? { project: { name: args.project, slug: args.projectSlug } } : {}),
     admin: { email: args.adminEmail, displayName: args.adminName },
     ...(args.government ? { governmentEntity: true } : {}),
+    timeZone,
   });
-  return { created: true as const, ...created };
+  return { created: true as const, ...created, calendar: defaultCalendar(timeZone) };
 }
 
 if (import.meta.main) {
@@ -55,6 +61,7 @@ if (import.meta.main) {
       "admin-email": { type: "string" },
       "admin-name": { type: "string" },
       government: { type: "boolean" },
+      "time-zone": { type: "string" },
     },
   });
   if (
@@ -65,7 +72,7 @@ if (import.meta.main) {
     (values["project-slug"] && !values.project)
   ) {
     console.error(
-      "usage: create-organization --name <name> --slug <slug> [--project <name> [--project-slug <slug>]] --admin-email <email> --admin-name <name> [--government]",
+      "usage: create-organization --name <name> --slug <slug> [--project <name> [--project-slug <slug>]] --admin-email <email> --admin-name <name> [--government] [--time-zone <IANA zone>]",
     );
     process.exit(2);
   }
@@ -80,12 +87,24 @@ if (import.meta.main) {
       adminEmail: values["admin-email"],
       adminName: values["admin-name"],
       ...(values.government ? { government: true } : {}),
+      ...(values["time-zone"] ? { timeZone: values["time-zone"] } : {}),
     });
-    console.log(
-      result.created
-        ? `created organization ${values.slug} (${result.organizationId}); the admin signs in with ${values["admin-email"]}`
-        : `organization ${values.slug} already exists (${result.organizationId})`,
-    );
+    if (!result.created)
+      console.log(`organization ${values.slug} already exists (${result.organizationId})`);
+    else {
+      console.log(
+        `created organization ${values.slug} (${result.organizationId}); the admin signs in with ${values["admin-email"]}`,
+      );
+      // The calendar it was made with, said, since a container's zone is UTC (review N9).
+      const { calendar } = result;
+      console.log(
+        `deadlines count ${calendarWords({ timeZone: calendar.time_zone, workingDays: calendar.working_days, holidays: calendar.holidays })}; change it in Settings, Organization`,
+      );
+      if (!values["time-zone"] && calendar.time_zone === "UTC")
+        console.warn(
+          "no --time-zone was given and this machine's zone is UTC, so the calendar counts in UTC with no holidays; pass --time-zone <IANA zone> to make it count in the organization's own",
+        );
+    }
   } finally {
     await pool.end();
   }

@@ -183,8 +183,7 @@ export const List: Story = {
     await expect(
       canvas.getByRole("button", { name: "Export what Ferncliff claim 1 covers" }),
     ).toBeVisible();
-    const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(nav.getByRole("link", { name: "Legal holds" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Legal holds" })).toBeVisible();
   },
 };
 

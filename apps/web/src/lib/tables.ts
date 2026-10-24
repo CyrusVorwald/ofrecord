@@ -253,6 +253,20 @@ export const organizationSettingsOptions = queryOptions({
   queryFn: ({ signal }) => apiFetch("get-organization-settings", {}, { signal }),
 });
 
+/** Who may join by email domain (owner, 22 October), for whoever may change it. */
+export const joinDomains = queryOptions({
+  queryKey: keys.joinDomains(),
+  queryFn: ({ signal }) => apiFetch("get-join-domains", {}, { signal }),
+});
+/** How busy each project is, as the projects list says it (wave 7, SA-10), read again with the projects. */
+export const projectCounts = readUnder("projects", "list-project-counts", {});
+/** Everyone outside the organization invited for a party, for whoever manages members (wave 7, SET-X4). */
+export const participantList = readUnder("participants", "list-participants", {
+  status: "any",
+  limit: 200,
+});
+export type Participant = Output<"list-participants">["items"][number];
+
 /** The Organization's legal holds, for records officers (wave 6, slice F). */
 export const legalHoldList = readUnder("legal-holds", "list-legal-holds", {});
 /**
@@ -330,6 +344,9 @@ export type Delivery = Output<"list-webhook-deliveries">["items"][number];
 
 /** The audit log, newest first, page by page, filtered as the page asks (wave 7, SA-3). */
 const auditEvents = defineCollection("audit-events", "list-audit-events");
+/** The saved views of the audit log the reader can use (owner, 22 October). */
+export const auditViewList = readUnder("audit-views", "list-audit-views", { limit: 200 });
+export type AuditView = Output<"list-audit-views">["items"][number];
 export const auditEventList = (params: Input<"list-audit-events">) =>
   auditEvents.infiniteListOptions(params);
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { permissionNames } from "./lists.ts";
 import {
+  joinableRole,
   organizationOnly,
   organizationOnlyText,
   permissionText,
@@ -19,6 +20,19 @@ describe("what a role allows, in plain words (SA-4)", () => {
     expect(organizationOnly(["project.read", "org.audit.read"])).toBe(true);
     expect(organizationOnly(["project.read", "project.manage"])).toBe(false);
     expect(organizationOnlyText("Admin")).toBe("Admin is granted across the organization.");
+  });
+
+  it("lets people who join by domain take only a role that manages nothing (review S3)", () => {
+    expect(joinableRole(["project.read", "project.write", "project.assignments.complete"])).toBe(
+      true,
+    );
+    for (const manages of [
+      "org.audit.read",
+      "project.manage",
+      "project.definitions.manage",
+      "project.assignments.manage",
+    ])
+      expect(joinableRole(["project.read", manages]), manages).toBe(false);
   });
 
   it("sums a role up in one line", () => {

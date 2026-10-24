@@ -1,3 +1,4 @@
+import { calendarWords } from "./history-sentence.ts";
 /**
  * The audit log in plain sentences (wave 7, SA-3; docs/security.md, Application audit log): one
  * sentence per event, what was done and to whom, as Slack's audit log reads an action and its
@@ -23,6 +24,146 @@ type Sentence = (
 
 const where = (n: AuditTextNames) => (n.project ? ` in ${n.project}` : " across the organization");
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+/** A working calendar as a settings entry keeps it, in words: "America/New_York, Monday to Friday, …". */
+function calendarText(v: unknown): string {
+  const c = v as {
+    time_zone?: string;
+    working_days?: number[];
+    holidays?: "us_federal" | "us_federal_dc" | "none";
+    closed_days?: string[];
+  } | null;
+  if (!c?.time_zone || !c.working_days || !c.holidays) return "none";
+  return calendarWords({
+    timeZone: c.time_zone,
+    workingDays: c.working_days,
+    holidays: c.holidays,
+    ...(c.closed_days?.length ? { closedDays: c.closed_days } : {}),
+  }).replace(/^in /, "");
+}
+
+/** A setting's value in words: a text or number as it is, a yes or no as on or off, unset as "not set". */
+const valueText = (v: unknown) =>
+  v === null || v === undefined
+    ? "not set"
+    : typeof v === "boolean"
+      ? v
+        ? "on"
+        : "off"
+      : typeof v === "object"
+        ? "a new value"
+        : String(v);
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** The reminders as a settings entry keeps them, in words, or the deployment's when unset. */
+function remindersText(v: unknown): string {
+  const r = v as {
+    first_after_days?: number;
+    every_days?: number;
+    warn_before_days?: number;
+    max?: number;
+  } | null;
+  if (!r || r.first_after_days === undefined || r.every_days === undefined) return "the default";
+  if (r.max === 0) return "none";
+  return [
+    `first after ${plural(r.first_after_days, "working day")}`,
+    `then every ${plural(r.every_days, "working day")}`,
+    ...(r.warn_before_days
+      ? [`a warning ${plural(r.warn_before_days, "working day")} before the deadline`]
+      : []),
+    `at most ${r.max ?? 0}`,
+  ].join(", ");
+}
+
+/** A home view as a settings entry keeps it: its kind, and the project's or view's name. */
+function homeText(v: unknown): string {
+  const h = v as { kind?: string; name?: string } | null;
+  if (!h?.kind) return "the Inbox";
+  if (h.kind === "inbox") return "the Inbox";
+  if (h.kind === "work") return "My work";
+  const noun = h.kind === "project" ? "the project" : "the view";
+  return h.name ? `${noun} ${h.name}` : `a ${h.kind}`;
+}
+
+/** Joining by email domain as a settings entry keeps it: the verified domains and the role. */
+function joinText(d: Record<string, unknown>): string {
+  const to = d.to as { domains?: string[]; role?: string | null } | null;
+  const domains = to?.domains ?? [];
+  if (!domains.length) return "Turned off joining by email domain.";
+  return `Let anyone with a verified address at ${domains.join(", ")} join as ${to?.role ?? "the join role"}.`;
+}
+
+/** The audit watch as a settings entry keeps it: the process, and whether it starts cases. */
+function watchText(d: Record<string, unknown>): string {
+  const to = d.to as { process_name?: string; starts_cases?: boolean } | null;
+  if (!to) return "Turned off the audit watch.";
+  const process = to.process_name ?? "a process";
+  return to.starts_cases
+    ? `Set the audit watch to start ${process} for each new filing.`
+    : `Set the audit watch to note new filings for ${process}.`;
+}
+
+/**
+ * The sentence of each setting a settings entry names (wave 7; review S6): what changed, from what
+ * to what, in words. `settingSentenceNames` lists them, which a test holds against every setting
+ * the service records, so a new one is given its sentence.
+ */
+const settingSentences: Record<string, (d: Record<string, unknown>) => string> = {
+  name: (d) => `Renamed the organization to ${str(d.to) ?? "a new name"}.`,
+  calendar: (d) =>
+    `Changed the working calendar from ${calendarText(d.from)} to ${calendarText(d.to)}.`,
+  join_domains: joinText,
+  reminders: (d) =>
+    `Changed the reminders from ${remindersText(d.from)} to ${remindersText(d.to)}.`,
+  default_home_view: (d) =>
+    `Changed the default home view from ${homeText(d.from)} to ${homeText(d.to)}.`,
+  audit_watch: watchText,
+  assistant_enabled: (d) =>
+    d.to === true ? "Turned the assistant on." : "Turned the assistant off.",
+  case_mailbox: (d) =>
+    str(d.to) ? `Set the case mailbox to ${str(d.to)}.` : "Turned off the case mailbox.",
+  checks_ceiling: (d) =>
+    `Changed the check ceiling from ${valueText(d.from)} to ${valueText(d.to)}.`,
+  checks_ceiling_profile: (d) =>
+    `The deployment changed its check ceiling from ${valueText(d.from)} to ${valueText(d.to)}.`,
+  teams_tenant_id: (d) =>
+    str(d.to) ? "Connected the Microsoft tenant." : "Disconnected the Microsoft tenant.",
+  meeting_capture: (d) =>
+    `Changed meeting capture from ${valueText(d.from)} to ${valueText(d.to)}.`,
+  meeting_ai: (d) => `Changed meeting notes by AI from ${valueText(d.from)} to ${valueText(d.to)}.`,
+  meeting_capture_rules: (d) =>
+    `Changed the meeting capture rules to ${plural(Array.isArray(d.to) ? d.to.length : 0, "rule")}.`,
+  meeting_notice_text: (d) =>
+    str(d.to)
+      ? "Changed the notice read when a meeting is captured."
+      : "Returned the notice read when a meeting is captured to the default.",
+  meeting_acknowledgement: (d) =>
+    `Changed how attendees acknowledge capture from ${valueText(d.from)} to ${valueText(d.to)}.`,
+  calendar_reading: (d) =>
+    d.to === true
+      ? "Let people connect their own calendars."
+      : d.to === false
+        ? "Stopped people connecting their own calendars."
+        : "Returned calendar reading to the deployment's default.",
+};
+
+/** The settings `settingChanged` has a sentence of its own for. */
+export const settingSentenceNames = Object.keys(settingSentences);
+
+/**
+ * What a settings change changed (wave 7; the owner's walkthrough of 22 October; review S6): each
+ * setting's own sentence, else the setting by name with its value before and after.
+ */
+function settingChanged(d: Record<string, unknown>): string {
+  const setting = String(d.setting ?? "");
+  const own = settingSentences[setting];
+  if (own) return own(d);
+  const name = (setting || "a setting of the organization").replaceAll("_", " ");
+  return "from" in d || "to" in d
+    ? `Changed ${name} from ${valueText(d.from)} to ${valueText(d.to)}.`
+    : `Changed the setting ${name}.`;
+}
 const num = (v: unknown) => (typeof v === "number" ? v : undefined);
 const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -46,7 +187,12 @@ const sentences: Record<string, Sentence> = {
   "audit_package.renewed": () => "Renewed an audit package's timestamp.",
   "member.invited": (d, n) => `${d.returning === true ? "Invited back" : "Invited"} ${n.affected}.`,
   "member.removed": (_, n) => `Removed ${n.affected}.`,
+  "member.joined": (d) =>
+    `Joined by their address at ${str(d.email_domain) ?? "an approved domain"}.`,
   "members.exported": (d) => `Exported ${count(num(d.count) ?? 0, "member")} as CSV.`,
+  "profile.renamed": (d) =>
+    `Changed their name from ${str(d.from) ?? "another"} to ${str(d.to) ?? "a new one"}.`,
+  "sessions.ended": (d) => `Signed out of ${count(num(d.ended) ?? 0, "other session")}.`,
   "external_participant.invited": (_, n) => `Invited ${n.affected} to take part from outside.`,
   "external_participant.disabled": (_, n) => `Disabled ${n.affected}'s links.`,
   "external_participant.address_corrected": () => "Corrected an outside participant's address.",
@@ -72,10 +218,7 @@ const sentences: Record<string, Sentence> = {
     return `Renamed ${from ? `the ${noun} ${from}` : `a ${noun}`} to ${name ?? "a new name"}.`;
   },
 
-  "settings.changed": (d) =>
-    d.setting === "name"
-      ? `Renamed the organization to ${str(d.to) ?? "a new name"}.`
-      : `Changed the setting ${String(d.setting ?? "of the organization").replaceAll("_", " ")}.`,
+  "settings.changed": (d) => settingChanged(d),
   "check.overridden": () => "Submitted past a held check, with a reason.",
   "check.decided": () => "A check decided a requirement.",
   "check.setting_changed": () => "Changed a check's setting.",

@@ -292,7 +292,7 @@ function skippedText(c: CaseCalendar): string {
  * America/New_York, Monday to Friday, skipping US federal holidays"; with none, "in UTC, every day,
  * with no holidays".
  */
-function calendarWords(c: CaseCalendar | null): string {
+export function calendarWords(c: CaseCalendar | null): string {
   if (!c) return "in UTC, every day, with no holidays";
   return `in ${c.timeZone}, ${workingDaysText(c.workingDays)}, ${skippedText(c)}`;
 }

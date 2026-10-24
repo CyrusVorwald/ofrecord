@@ -234,11 +234,15 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
     expect(new URL(install.headers.get("location") ?? "").pathname).toBe(
       "/fake-slack/oauth/v2/authorize",
     );
-    // A return Slack cancelled, or one with no session, changes nothing.
+    // A return Slack cancelled changes nothing, and the page says so (wave 7, SA-12).
     const cancelled = await t.app.request("/chat/slack/installed?error=access_denied&state=x", {
       headers: { cookie: await t.cookieFor("admin") },
     });
-    expect(cancelled.headers.get("location")).toBe("/settings/organization");
+    expect(cancelled.headers.get("location")).toBe("/settings/organization?slack=cancelled");
+    const notConnected = await t.app.request("/chat/slack/connected?error=access_denied", {
+      headers: { cookie: await t.cookieFor("approver") },
+    });
+    expect(notConnected.headers.get("location")).toBe("/settings/notifications?slack=cancelled");
     const forged = await t.app.request("/chat/slack/connected?code=c&state=forged", {
       headers: { cookie: await t.cookieFor("approver") },
     });

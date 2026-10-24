@@ -181,6 +181,8 @@ const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
  */
 const holds = (permission: string) => `(SELECT holds_organization_permission('${permission}'))`;
 const ADMINISTERS = holds("org.manage");
+/** A View of the audit log: of no Project, in the home Organization, to a reader of the audit log. */
+const AUDIT_VIEW = `(project_id IS NULL AND target = 'audit_events' AND (${HOME}) AND ${holds("org.audit.read")})`;
 const OWN_WEBHOOK = `(owner_actor_id = ${ACTOR} OR ${ADMINISTERS}) AND (${HOME})`;
 const WEBHOOK_SECRET = `(webhook_id IN (SELECT id FROM webhooks) OR ${ADMINISTERS}) AND (${HOME})`;
 /** A delivery of a webhook the session reads, or of a callback on a Case it reads. */
@@ -270,11 +272,18 @@ const classPolicies = {
   /** A row of one Case: read as an own Case or with `read_all`, written as Project-scoped. */
   case: { select: read(owned(OWN)), insert: write(PROJECTS), update: both(PROJECTS) },
   /** Project-scoped, and shared or owned by the Actor; changed and deleted as `VIEW_CHANGE` says. */
+  /**
+   * A Project's Views by the Project; a View of the audit log (owner, 22 October), of no Project,
+   * to a reader of the audit log in the home Organization: their own and the shared, each changed
+   * by its owner or an organization administrator.
+   */
   views: {
-    select: read(`${PROJECTS} AND (is_shared OR ${OWNER})`),
-    insert: write(`${OWNER} AND ${VIEW_CHANGE}`),
-    update: both(VIEW_CHANGE),
-    delete: read(VIEW_CHANGE),
+    select: read(
+      `(${PROJECTS} AND (is_shared OR ${OWNER})) OR (${AUDIT_VIEW} AND (is_shared OR ${OWNER}))`,
+    ),
+    insert: write(`${OWNER} AND (${VIEW_CHANGE} OR ${AUDIT_VIEW})`),
+    update: both(`${VIEW_CHANGE} OR (${AUDIT_VIEW} AND (${OWNER} OR ${ADMINISTERS}))`),
+    delete: read(`${VIEW_CHANGE} OR (${AUDIT_VIEW} AND (${OWNER} OR ${ADMINISTERS}))`),
   },
   /** Home Organization, and created by the Actor or referenced by a row the session sees. */
   files: {
@@ -365,11 +374,12 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
 
   /**
    * Only an External Participant is updated, in its home Organization, to disable it or bring it
-   * back (2), and an App Actor, disabled when its App is uninstalled (ADR 0014).
+   * back (2), an App Actor, disabled when its App is uninstalled (ADR 0014), and a Member's own
+   * Actor, renamed by its Member (wave 7, SA-13).
    */
   actors: {
     update: both(
-      `(kind = 'external_participant' OR (kind = 'app' AND ${ADMINISTERS})) AND (${HOME})`,
+      `(kind = 'external_participant' OR (kind = 'app' AND ${ADMINISTERS}) OR (kind = 'member' AND id = ${ACTOR})) AND (${HOME})`,
     ),
   },
   /** The System Actor reserves an External Participant's upload under its own session (2). */
@@ -393,6 +403,16 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    * worker reads them across Organizations, for the profile ceiling each was last told of (A).
    */
   organization_settings: { select: read(`${ORGANIZATIONS} OR ${WORKER}`), update: both(HOME) },
+  /**
+   * An Organization's own join domains, changed by whoever manages it; the worker reads every
+   * Organization's, for the sign-up page's "Your address lets you join" (owner, 22 October).
+   */
+  join_domains: {
+    select: read(`${HOME} OR ${WORKER}`),
+    insert: write(`${HOME} AND ${ADMINISTERS}`),
+    update: both(`${HOME} AND ${ADMINISTERS}`),
+    delete: read(`${HOME} AND ${ADMINISTERS}`),
+  },
   members: {
     select: read(
       `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")}) OR (${ANY_ORGANIZATION_IDENTITY})`,

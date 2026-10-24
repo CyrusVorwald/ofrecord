@@ -403,8 +403,7 @@
     {
       "includes": [
         "apps/web/src/components/settings/**",
-        "!**/*.stories.tsx",
-        "!apps/web/src/components/settings/calendar.tsx"
+        "!**/*.stories.tsx"
       ],
       "plugins": ["./tools/biome/settings-confirm.grit"]
     }

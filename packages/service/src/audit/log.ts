@@ -33,8 +33,14 @@ export const auditKinds = [
   "audit_package.renewed",
   "member.invited",
   "member.removed",
+  /** Someone joined by their address's domain (owner, 22 October), with the domain and the role. */
+  "member.joined",
   /** The members exported as CSV, with how many and the search and status the table had (wave 7). */
   "members.exported",
+  /** A member's own name changed, with the name before and after (wave 7, SA-13). */
+  "profile.renamed",
+  /** A member ended their other sessions, with how many (wave 7, SA-13). */
+  "sessions.ended",
   "external_participant.invited",
   "external_participant.disabled",
   /** An External Participant's address corrected after a delivery failure (wave 5). */
@@ -180,10 +186,15 @@ export interface AuditEntry {
   subjectKind?: string;
   subjectId?: string;
   /**
-   * The person the act was done to (wave 7, SA-3), by their Actor, or by their Member row, which
-   * the insert reads; equal to `actorId` when someone acted on their own item.
+   * The person the act was done to (wave 7, SA-3; every kind with one but the self-service ones,
+   * owner, 22 October), by their Actor, or by their Member row, the case's starter, or the Draft's
+   * owner, which the insert reads; equal to `actorId` when someone acted on their own item.
    */
-  affected?: { actorId: string } | { memberId: string } | { caseStarterOf: string };
+  affected?:
+    | { actorId: string }
+    | { memberId: string }
+    | { caseStarterOf: string }
+    | { draftOwnerOf: string };
   detail?: Record<string, unknown>;
 }
 
@@ -193,6 +204,8 @@ function affectedOf(entry: AuditEntry) {
   if (!a) return sql`NULL::uuid`;
   if ("actorId" in a) return sql`${a.actorId}::uuid`;
   if ("memberId" in a) return sql`(SELECT actor_id FROM members WHERE id = ${a.memberId})`;
+  if ("draftOwnerOf" in a)
+    return sql`(SELECT owner_actor_id FROM drafts WHERE id = ${a.draftOwnerOf})`;
   return sql`(SELECT created_by_actor_id FROM cases WHERE id = ${a.caseStarterOf})`;
 }
 

@@ -136,7 +136,11 @@ const bindings: Record<string, () => void> = {
   ruleLayers: same(schemas.ruleLayers, stored.ruleLayers),
   channelModes: same(schemas.channelModes, stored.channelModes),
   channelKinds: same(schemas.channelKinds, stored.channelKinds),
-  viewTargets: same(schemas.viewTargets, stored.viewTargets),
+  // The case and record Views' targets; the database also holds the audit log's, which its own
+  // operations name (owner, 22 October).
+  viewTargets: () => {
+    expect([...schemas.viewTargets, "audit_events"]).toEqual([...stored.viewTargets]);
+  },
   pageKinds: same(schemas.pageKinds, stored.pageKinds),
   referenceSourceKinds: same(schemas.referenceSourceKinds, stored.referenceSourceKinds),
   referenceTargetKinds: same(schemas.referenceTargetKinds, stored.referenceTargetKinds),

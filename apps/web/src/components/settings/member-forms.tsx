@@ -36,6 +36,19 @@ interface Refused {
   message: string;
 }
 
+/** The roles a grant may be of: in one fixed project, only those with no organization permission. */
+const rolesFor = (roles: Role[], project: Project | undefined) =>
+  project ? roles.filter((r) => !organizationOnly(r.permissions)) : roles;
+
+/**
+ * Where a grant may be: each open project and across the organization, or the one project a
+ * project's People grants in.
+ */
+const whereChoices = (open: Project[], project: Project | undefined): [string, string][] => [
+  ...open.map((p): [string, string] => [p.id, p.name]),
+  ...(project ? [] : [["", "Across the organization"] as [string, string]]),
+];
+
 /** Invites each address in turn: those refused with the server's sentence, and the first made. */
 async function inviteEach(
   addresses: string[],
@@ -65,19 +78,26 @@ async function inviteEach(
  */
 export function GrantForm({
   member,
+  project,
   again,
-  roles,
+  roles: offered,
   projects,
   onDone,
   onCancel,
 }: {
   member?: Member;
+  /**
+   * The one project the grant is in, as a project's People grants it (SA-10): Where is not asked,
+   * and the roles granted across the organization only are left out.
+   */
+  project?: Project | undefined;
   again?: InviteAgain | undefined;
   roles: Role[];
   projects: Project[];
   onDone: (memberId: string) => void;
   onCancel: () => void;
 }) {
+  const roles = rolesFor(offered, project);
   const id = useId();
   const offline = useOfflineReason();
   const invalidates = keys.administration();
@@ -85,7 +105,7 @@ export function GrantForm({
   const grant = useWrite("grant-role", { invalidates });
   const [refused, setRefused] = useState<Refused[]>([]);
   const [sending, setSending] = useState(false);
-  const open = projects.filter((p) => !p.archived_at);
+  const open = project ? [project] : projects.filter((p) => !p.archived_at);
   const form = useForm({
     defaultValues: {
       emails: again?.email ?? "",
@@ -235,8 +255,7 @@ export function GrantForm({
               disabled={acrossOnly}
               description={acrossOnly && chosen ? organizationOnlyText(chosen.name) : undefined}
             >
-              {selectOptions(open.map((p) => [p.id, p.name]))}
-              <NativeSelectOption value="">Across the organization</NativeSelectOption>
+              {selectOptions(whereChoices(open, project))}
             </Select>
           )}
         </form.Field>

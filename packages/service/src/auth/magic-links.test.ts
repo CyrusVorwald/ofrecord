@@ -67,12 +67,13 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     h.sql("admin", (tx) =>
       rows<{
         actor_id: string | null;
+        affected_actor_id: string | null;
         channel: string;
         subject_id: string | null;
         detail: Record<string, unknown>;
       }>(
         tx,
-        sql`SELECT actor_id, channel, subject_id, detail FROM audit_events WHERE kind = ${kind} ORDER BY id`,
+        sql`SELECT actor_id, affected_actor_id, channel, subject_id, detail FROM audit_events WHERE kind = ${kind} ORDER BY id`,
       ),
     );
 
@@ -100,12 +101,15 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       organizationId: resolved.organizationId,
       reason: resolved.reason,
       linkId: link.id,
+      actorId: h.people.approver.id,
       now: later,
     });
     const rejected = (await audits("magic_link.rejected")).filter((a) => a.subject_id === link.id);
     expect(rejected).toHaveLength(1);
     expect(rejected[0]?.detail.reason).toBe("expired");
     expect(rejected[0]?.actor_id).toBeNull();
+    // Its recipient is the person acted on (review S5).
+    expect(rejected[0]?.affected_actor_id).toBe(h.people.approver.id);
   });
 
   it("refuses a decision through an expired link, or toward another Requirement or Case", async () => {

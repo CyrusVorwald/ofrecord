@@ -239,6 +239,9 @@ async function auditChecks(
       kind: "check.overridden",
       ...about,
       subjectId: w.caseId,
+      // A submit past a held check on one's own case is what "acted on their own item" finds
+      // (owner, 22 October).
+      affected: { caseStarterOf: w.caseId },
       detail: { command: input.command, history_id: w.historyId, ...o },
     });
   // An Organization owner's waiver, removal, or override past separation of duties, as GitHub

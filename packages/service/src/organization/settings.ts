@@ -2,12 +2,13 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { DEFAULT_REMINDERS } from "@ofrecord/engine";
 import type { ChecksCeiling, HomeView } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
+import { defaultCalendar } from "@ofrecord/schemas/working-calendar";
 import { sql } from "drizzle-orm";
 import { type AssistantSetting, assistantSetting } from "../assistant/enabled.ts";
 import { recountOnCalendar } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { caseMailboxOf, mailboxReader, scheduleCaseMailbox } from "../context/mailbox.ts";
-import { refused } from "../errors.ts";
+import { invalid, refused } from "../errors.ts";
 import { pauseWhereCaptureOff } from "../meetings/operations.ts";
 import {
   type MeetingSettingsSet,
@@ -17,7 +18,7 @@ import {
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { rows } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
 import { type CalendarShown, calendarJson, calendarOf, calendarShown } from "./calendar.ts";
@@ -36,7 +37,8 @@ export async function shown(ctx: OperationContext) {
     checks_ceiling_default: c.organizationDefault,
     checks_ceiling_profile: c.profile,
     checks_ceiling_in_force: c.ceiling,
-    calendar: calendarShown(await calendarOf(ctx.tx, { organizationId })),
+    // Every organization is made with one (owner, 22 October); UTC's weekdays only if a row lacks it.
+    calendar: calendarShown(await calendarOf(ctx.tx, { organizationId })) ?? defaultCalendar("UTC"),
     reminders: storedReminders(await reminderDefaultOf(ctx.tx, { organizationId })),
     reminders_default: remindersShown(DEFAULT_REMINDERS),
     // Whether it is a government body is set at setup, not a setting it changes or is shown.
@@ -92,6 +94,18 @@ async function setAssistant(ctx: OperationContext, to: boolean | null): Promise<
   });
 }
 
+/** A home view with its project's or view's name, as the audit log says it (review S6). */
+async function homeNamed(ctx: OperationContext, view: HomeView | null) {
+  if (!view?.id) return view;
+  const found = await one<{ name: string }>(
+    ctx.tx,
+    view.kind === "project"
+      ? sql`SELECT name FROM projects WHERE id = ${view.id}`
+      : sql`SELECT name FROM views WHERE id = ${view.id}`,
+  );
+  return { ...view, ...(found ? { name: found.name } : {}) };
+}
+
 /** Sets the default home view, or with null unsets it, audited when it changes (wave 7, OWN-1). */
 async function setHome(ctx: OperationContext, to: HomeView | null): Promise<void> {
   const organizationId = ctx.session.organizationId;
@@ -101,8 +115,8 @@ async function setHome(ctx: OperationContext, to: HomeView | null): Promise<void
   await setDefaultHomeView(ctx, to);
   await record(ctx, "settings.changed", "organization", organizationId, {
     setting: "default_home_view",
-    from,
-    to,
+    from: await homeNamed(ctx, from),
+    to: await homeNamed(ctx, to),
   });
 }
 
@@ -146,17 +160,33 @@ async function setCeiling(ctx: OperationContext, to: ChecksCeiling | null): Prom
 }
 
 /**
- * Sets the working calendar, audited when it changes (docs/process-definition.md, Deadlines). It
- * reaches the cases started from then on; open cases keep theirs until `recompute-deadlines`.
+ * Sets the parts of the working calendar given, the others kept (review S4), audited when it
+ * changes (docs/process-definition.md, Deadlines), under the settings row's lock, so two changes
+ * of different parts both stand. It reaches the cases started from then on; open cases keep
+ * theirs until `recompute-deadlines`.
  */
-async function setCalendar(ctx: OperationContext, to: CalendarShown): Promise<void> {
+async function setCalendar(
+  ctx: OperationContext,
+  change: { [K in keyof CalendarShown]?: CalendarShown[K] | undefined },
+): Promise<void> {
   const organizationId = ctx.session.organizationId;
+  await ensureRow(ctx);
+  await ctx.tx.execute(
+    sql`SELECT 1 FROM organization_settings WHERE organization_id = ${organizationId} FOR UPDATE`,
+  );
+  // The row exists now, its calendar its own or the columns' defaults.
+  const from = calendarShown(await calendarOf(ctx.tx, { organizationId })) ?? {
+    time_zone: "UTC",
+    working_days: [1, 2, 3, 4, 5],
+    holidays: "none",
+    closed_days: [],
+  };
+  const given = Object.entries(change).filter(([, v]) => v !== undefined);
+  const to: CalendarShown = { ...from, ...(Object.fromEntries(given) as Partial<CalendarShown>) };
   const days = [...new Set(to.working_days)].sort((a, b) => a - b);
   const closed = [...new Set(to.closed_days)].sort();
   const next: CalendarShown = { ...to, working_days: days, closed_days: closed };
-  const from = calendarShown(await calendarOf(ctx.tx, { organizationId }));
   if (JSON.stringify(from) === JSON.stringify(next)) return;
-  await ensureRow(ctx);
   await ctx.tx.execute(
     sql`UPDATE organization_settings
            SET calendar_time_zone = ${next.time_zone},
@@ -239,6 +269,13 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
     // Serializes changes, so each audit entry names the value it replaced.
     await lockTx(ctx.tx, "organization_settings", ctx.session.organizationId);
     if (input.checks_ceiling !== undefined) await setCeiling(ctx, input.checks_ceiling);
+    if (input.calendar === null)
+      throw invalid("An organization always has a working calendar. Change its parts instead.", [
+        {
+          path: ["calendar"],
+          message: "An organization always has a working calendar. Change its parts instead.",
+        },
+      ]);
     if (input.calendar) await setCalendar(ctx, input.calendar);
     if (input.reminders !== undefined) await setReminders(ctx, input.reminders);
     if (input.meetings) {

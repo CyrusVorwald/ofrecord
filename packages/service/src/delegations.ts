@@ -70,20 +70,27 @@ async function shownById(ctx: OperationContext, id: string, names: OrganizationN
   return shown(ctx, row, names.actors);
 }
 
-/** The audit entry of a delegation's write, and its event, which the delegate's lists read again. */
+/**
+ * The audit entry of a delegation's write, and its event, which the delegate's lists read again.
+ * One made or revoked for someone else, by whoever manages assignments, names the delegator as the
+ * person acted on (review S5), so "Acted on their own item" finds a manager who delegated another's
+ * approvals to themselves; one's own is self-service and names no one.
+ */
 async function record(
   ctx: OperationContext,
   kind: "delegation.created" | "delegation.revoked",
-  row: Pick<Stored, "id" | "project_id">,
+  row: Pick<Stored, "id" | "project_id" | "from_actor_id" | "to_actor_id">,
   detail: Record<string, unknown>,
 ) {
+  const forAnother = row.from_actor_id !== ctx.actor.id;
   await audit(ctx.tx, scopeOf(ctx), {
     kind,
     actorId: ctx.actor.id,
     channel: ctx.channel,
     subjectKind: "delegation",
     subjectId: row.id,
-    detail,
+    ...(forAnother ? { affected: { actorId: row.from_actor_id } } : {}),
+    detail: { from_actor_id: row.from_actor_id, to_actor_id: row.to_actor_id, ...detail },
   });
   ctx.emit([
     { type: "delegation.changed", subjectId: row.id, projectId: row.project_id, payload: {} },
@@ -176,10 +183,8 @@ async function makeDelegation(
   await record(
     ctx,
     "delegation.created",
-    { id, project_id: projectId },
+    { id, project_id: projectId, from_actor_id: from, to_actor_id: input.to_actor_id },
     {
-      from_actor_id: from,
-      to_actor_id: input.to_actor_id,
       requirement_kinds: kinds,
       starts_at: startsAt.toISOString(),
       ends_at: input.ends_at.toISOString(),

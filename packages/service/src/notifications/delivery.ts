@@ -161,6 +161,7 @@ async function recordFailure(ctx: OperationContext, f: Failure): Promise<boolean
     channel: "system",
     subjectKind: "delivery_failure",
     subjectId: id,
+    affected: { actorId: f.actorId },
     detail: {
       failure: f.failure,
       permanent: f.permanent,
@@ -226,6 +227,7 @@ export const recordDeliveryFailure = defineJobKind({
         channel: "system",
         subjectKind: "notification",
         subjectId: p.notification_id,
+        affected: { actorId: notice.actor_id },
         detail: {
           failure: p.failure,
           said: p.said.slice(0, 500),

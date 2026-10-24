@@ -5,7 +5,15 @@ import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { message, search } from "./support/mailpit.ts";
-import { axe, openSettings, openSidebar, phone } from "./support/page.ts";
+import {
+  axe,
+  openSettings,
+  openSettingsAt,
+  openSidebar,
+  phone,
+  settingsNav,
+  settingsSections,
+} from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -87,7 +95,9 @@ test("an administrator invites a member, grants and revokes a role, and removes 
   const email = `${marker()}@example.com`;
   try {
     await page.goto("/work");
-    await openSettings(page);
+    await openSettingsAt(page, "members");
+    // A phone opens the list of sections first (SET-X2).
+    if (phone(page)) await page.getByRole("link", { name: /^Members/ }).click();
     await expect(page).toHaveURL("/settings/members");
     await expect(page.getByRole("heading", { name: "Members", level: 1 })).toBeAttached();
 
@@ -164,12 +174,11 @@ test("an administrator creates a project, renames it, enables a template, and ar
   const slug = `field-office-${run}`;
   const name = `Field office ${run}`;
   const renamed = `${name} North`;
-  const settings = page.getByRole("navigation", { name: "Settings" });
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
   try {
     await page.goto("/work");
     await openSettings(page);
-    await settings.getByRole("link", { name: "Projects" }).click();
+    await (await settingsNav(page)).getByRole("link", { name: "Projects" }).click();
     await expect(page).toHaveURL("/settings/projects");
     await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeAttached();
     await page.getByRole("button", { name: "New project" }).click();
@@ -226,7 +235,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await expect(page.getByText("Archived", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Restore project" })).toBeFocused();
 
-    await settings.getByRole("link", { name: "Projects" }).click();
+    await (await settingsNav(page)).getByRole("link", { name: "Projects" }).click();
     const archived = page.getByRole("list", { name: "Archived projects" });
     await expect(archived.getByText(renamed)).toBeVisible();
     await expect(
@@ -248,11 +257,11 @@ test("a member who administers nothing has only their own account's settings", a
 }) => {
   await signedIn("requester");
   await page.goto("/work");
-  await openSettings(page);
-  // The account's sections open on Preferences, as Linear's do (wave 7, OWN-1).
-  await expect(page).toHaveURL(/\/settings\/preferences$/);
-  const sections = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
+  // The account's sections open on Profile, as Linear's do; a phone opens their list (SA-13).
+  await openSettingsAt(page, "profile");
+  const sections = settingsSections(await settingsNav(page));
   await expect(sections).toHaveText([
+    "Profile",
     "Preferences",
     "Notifications",
     "Delegations",
@@ -260,13 +269,15 @@ test("a member who administers nothing has only their own account's settings", a
     "Connected accounts",
     "Connected clients",
   ]);
+  // A section of the administrators' says so, and leads to the reader's own (SET-X3).
   await page.goto("/settings/members");
-  await expect(page.getByText("Settings are for administrators")).toBeVisible();
-  // A phone taps the way back at touch size.
-  const back = await page.getByRole("link", { name: "Back to my work" }).boundingBox();
-  if (page.viewportSize()?.width === 390) expect(back?.height).toBeGreaterThanOrEqual(44);
-  await page.getByRole("link", { name: "Back to my work" }).click();
-  await expect(page).toHaveURL("/work");
+  await expect(page.getByText("Members is for administrators")).toBeVisible();
+  // A phone taps the way on at touch size.
+  const on = page.getByRole("link", { name: "Go to Profile" });
+  const box = await on.boundingBox();
+  if (page.viewportSize()?.width === 390) expect(box?.height).toBeGreaterThanOrEqual(44);
+  await on.click();
+  await expect(page).toHaveURL("/settings/profile");
 });
 
 test("a viewer, who may neither administer nor delegate, has their notifications and connected clients alone", async ({
@@ -287,9 +298,9 @@ test("a viewer, who may neither administer nor delegate, has their notifications
     await route.fulfill({ response, json: body });
   });
   await page.goto("/work");
-  await openSettings(page);
-  await expect(page).toHaveURL(/\/settings\/preferences$/);
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText([
+  await openSettingsAt(page, "profile");
+  await expect(settingsSections(await settingsNav(page))).toHaveText([
+    "Profile",
     "Preferences",
     "Notifications",
     "Webhooks",
@@ -297,7 +308,7 @@ test("a viewer, who may neither administer nor delegate, has their notifications
     "Connected clients",
   ]);
   await page.goto("/settings/delegations");
-  await expect(page.getByText("Settings are for administrators")).toBeVisible();
+  await expect(page.getByText("Delegations is for members who decide")).toBeVisible();
 });
 
 test("on a phone an archive refused for open cases is brought into view, its link at touch size", async ({

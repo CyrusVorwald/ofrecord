@@ -176,7 +176,7 @@ export function constraints<T extends Constrained>(table: string, t: T) {
  * setting, like no row, means the deployment's default for it. `profile_ceiling_seen` is the
  * profile's check ceiling the Organization was last told of, which the System records. The working
  * calendar (wave 4) is its time zone, its working days of the week (0 Sunday to 6 Saturday), its
- * holidays, and its own closed days; with none, deadlines count in UTC, every day a working day.
+ * holidays, and its own closed days, set when the Organization is made (owner, 22 October).
  */
 export const organizationSettings = pgTable(
   "organization_settings",
@@ -185,10 +185,16 @@ export const organizationSettings = pgTable(
     organizationId: organizationId(),
     checksCeiling: text("checks_ceiling", { enum: checksCeilings }),
     profileCeilingSeen: text("profile_ceiling_seen", { enum: checksCeilings }),
-    /** The working calendar, all three set together when it is confirmed; null until then. */
-    calendarTimeZone: text("calendar_time_zone"),
-    calendarWorkingDays: smallint("calendar_working_days").array(),
-    calendarHolidays: text("calendar_holidays", { enum: holidaySets }),
+    /**
+     * The working calendar, set when the Organization is made from its creator's time zone, Monday
+     * to Friday, and the zone's country's holidays (owner, 22 October); never unset.
+     */
+    calendarTimeZone: text("calendar_time_zone").notNull().default("UTC"),
+    calendarWorkingDays: smallint("calendar_working_days")
+      .array()
+      .notNull()
+      .default(sql`'{1,2,3,4,5}'::smallint[]`),
+    calendarHolidays: text("calendar_holidays", { enum: holidaySets }).notNull().default("none"),
     /** The Organization's own closed days besides the holidays, sorted, once each (wave 4). */
     calendarClosedDays: date("calendar_closed_days", { mode: "string" })
       .array()
@@ -256,6 +262,11 @@ export const organizationSettings = pgTable(
     signUpIdentity: text("sign_up_identity"),
     signUpMailbox: text("sign_up_mailbox"),
     signUpDomain: text("sign_up_domain"),
+    /**
+     * The role people who join by their address's domain are granted across the organization
+     * (owner, 22 October; `join_domains`); null until an administrator chooses one.
+     */
+    joinRoleId: uuid("join_role_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -266,6 +277,7 @@ export const organizationSettings = pgTable(
       ...c.scoped(),
       c.unique(t.organizationId),
       c.unique(t.signUpId),
+      c.ref(t.joinRoleId, (): Scoped => roles),
       c.check(
         "sign_up",
         sql`(${t.signUpId} IS NULL) = (${t.signUpIdentity} IS NULL) AND (${t.signUpId} IS NULL) = (${t.signUpMailbox} IS NULL)`,
@@ -301,10 +313,6 @@ export const organizationSettings = pgTable(
       check(
         "organization_settings_reminders_together",
         sql`num_nulls(${t.reminderFirstAfterDays}, ${t.reminderEveryDays}, ${t.reminderWarnBeforeDays}, ${t.reminderMax}) IN (0, 4)`,
-      ),
-      check(
-        "organization_settings_calendar_together",
-        sql`(${t.calendarTimeZone} IS NULL) = (${t.calendarWorkingDays} IS NULL) AND (${t.calendarTimeZone} IS NULL) = (${t.calendarHolidays} IS NULL)`,
       ),
     ];
   },
@@ -371,6 +379,49 @@ export const members = pgTable(
       ),
       c.unique(t.actorId),
       unique("members_organization_id_idp_unique").on(t.organizationId, t.idpIssuer, t.idpSubject),
+      // One active or invited member per address (review B2): a join or an invitation finds them by it.
+      uniqueIndex("members_organization_id_email_unique")
+        .on(t.organizationId, sql`lower(${t.email})`)
+        .where(sql`${t.status} IN ('active', 'invited')`),
+    ];
+  },
+);
+
+export const joinMethods = ["address", "dns"] as const;
+
+/**
+ * Joining by email domain (owner, 22 October; review B1 and S2): a domain anyone signing in with a
+ * verified address at it may join, granted `organization_settings.join_role_id`, once verified,
+ * by the TXT record `ofrecord-domain-verification=<dns_token>` at the domain or, for a domain on no
+ * public list, by the adding administrator's own verified address there, as Linear proves an
+ * allowed domain by an address at it and claims one by a TXT record. A verified domain belongs to
+ * one organization alone; one waiting for its record holds nothing.
+ */
+export const joinDomains = pgTable(
+  "join_domains",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    domain: text("domain").notNull(),
+    /** The value of the TXT record that proves the domain, random, shown to the administrator. */
+    dnsToken: text("dns_token").notNull(),
+    verifiedBy: text("verified_by", { enum: joinMethods }),
+    verifiedAt: timestamptz("verified_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("join_domains", t);
+    return [
+      ...c.scoped(),
+      c.unique(t.organizationId, t.domain),
+      c.oneOf(t.verifiedBy, joinMethods),
+      c.check("domain", sql`${t.domain} = lower(${t.domain}) AND ${t.domain} LIKE '%.%'`),
+      c.check("verified", sql`(${t.verifiedBy} IS NULL) = (${t.verifiedAt} IS NULL)`),
+      uniqueIndex("join_domains_domain_verified_unique")
+        .on(t.domain)
+        .where(sql`${t.verifiedAt} IS NOT NULL`),
     ];
   },
 );

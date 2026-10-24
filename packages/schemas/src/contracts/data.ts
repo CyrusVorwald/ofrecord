@@ -108,11 +108,21 @@ export const ParticipantRow = z
  * them would close, the open cases that ask them and how many of those would then ask no one, and
  * the confirmation that says so; null otherwise.
  */
-const PartyPerson = ParticipantRow.extend({
-  disabling: z
-    .object({ open_cases: z.int(), unasked_cases: z.int(), confirmation: z.string() })
-    .nullable(),
-}).meta({ id: "PartyPerson" });
+const disabling = z
+  .object({ open_cases: z.int(), unasked_cases: z.int(), confirmation: z.string() })
+  .nullable();
+const PartyPerson = ParticipantRow.extend({ disabling }).meta({ id: "PartyPerson" });
+
+/**
+ * A person outside the organization, in the list of all of them (wave 7, SET-X4), as Slack's admin
+ * lists its guests: their party's name beside its Record, when a case last asked them (their newest
+ * Assignment), and what disabling them would close, as on the party's page.
+ */
+export const ParticipantListRow = ParticipantRow.extend({
+  party_name: z.string(),
+  last_asked_at: z.string().nullable(),
+  disabling,
+}).meta({ id: "ParticipantListRow" });
 
 /** A Record by id, a Party's with the people invited for it (2), the enabled first. */
 const RecordWithPeople = RecordRow.extend({

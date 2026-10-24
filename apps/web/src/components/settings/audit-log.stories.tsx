@@ -62,6 +62,18 @@ const auditor = () => {
 };
 const asked: URLSearchParams[] = [];
 let exported: Record<string, unknown>[] = [];
+let savedViews: Record<string, unknown>[] = [];
+const VIEW = "0190a000-0000-7000-8000-00000000b901";
+const sharedView = {
+  id: VIEW,
+  name: "Own grants",
+  definition: { kind: "role.granted", own: true },
+  owner_actor_id: "0190a000-0000-7000-8000-0000000000aa",
+  is_shared: true,
+  created_at: "2026-10-20T09:00:00.000Z",
+  updated_at: "2026-10-20T09:00:00.000Z",
+  may_change: true,
+};
 
 const meta = {
   title: "Settings/Audit log",
@@ -73,7 +85,16 @@ const meta = {
   beforeEach: () => {
     asked.length = 0;
     exported = [];
+    savedViews = [];
     mockApi([
+      [/GET \/api\/v1\/audit-events\/views/, () => json(200, page([sharedView]))],
+      [
+        /POST \/api\/v1\/audit-events\/views$/,
+        (_r, body) => {
+          savedViews.push(body as Record<string, unknown>);
+          return json(201, { ...sharedView, ...(body as object), may_change: true });
+        },
+      ],
       [
         /GET \/api\/v1\/audit-events/,
         (request) => {
@@ -146,6 +167,42 @@ export const Export: Story = {
           "Exporting 1,204 events. You are emailed when it is ready.",
         ),
       ).toBeVisible(),
+    );
+  },
+};
+
+/**
+ * Saved views (owner, 22 October), as a case list's: the Views menu opens one, its filters in the
+ * address; Save as view keeps the filters shown, private unless shared with the log's readers.
+ */
+export const SavedViews: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("list", { name: "Audit events" });
+    await userEvent.click(canvas.getByRole("button", { name: "Views" }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: /Own grants/ }),
+    );
+    await waitFor(() => expect(asked.at(-1)?.get("own")).toBe("true"));
+    await expect(asked.at(-1)?.get("kind")).toBe("role.granted");
+    await expect(canvas.getByRole("button", { name: "Own grants" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Own grants" }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "Save as view" }),
+    );
+    const form = within(within(document.body).getByRole("form", { name: "Save as view" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Grants I review");
+    await userEvent.click(
+      form.getByRole("checkbox", { name: "Share with everyone who reads the audit log" }),
+    );
+    await userEvent.click(form.getByRole("button", { name: "Save view" }));
+    await waitFor(() =>
+      expect(savedViews).toEqual([
+        expect.objectContaining({
+          name: "Grants I review",
+          is_shared: true,
+          definition: { kind: "role.granted", own: true },
+        }),
+      ]),
     );
   },
 };

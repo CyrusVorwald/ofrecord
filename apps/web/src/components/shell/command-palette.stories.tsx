@@ -176,6 +176,7 @@ export const Opens: Story = {
       "Inbox",
       "My work",
       "Cases in Purchasing",
+      "Profile",
       "Preferences",
       "Notifications",
       "Webhooks",
@@ -280,7 +281,7 @@ export const Keys: Story = {
     await waitFor(() => expect(highlighted()).toBe("Inbox"));
     for (let n = 0; n < 15; n++) await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Sign out"));
-    for (let n = 0; n < 15; n++) await userEvent.keyboard("{ArrowUp}");
+    for (let n = 0; n < 16; n++) await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(highlighted()).toBe("Open Laptop quote"));
     await userEvent.keyboard("{Enter}");
     await closed();

@@ -101,6 +101,11 @@ const register: Record<string, Path> = {
   },
   "views/preferences.ts": { sites: 1, verdict: "not material", why: "A reader's display." },
   "views/index.ts": { sites: 1, verdict: "not material", why: "A View's definition." },
+  "views/audit-views.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "A saved view of the audit log: its filters, never the log (owner, 22 October).",
+  },
   "views/tabs.ts": { sites: 3, verdict: "not material", why: "Pinned Views." },
   "views/follows.ts": { sites: 2, verdict: "not material", why: "Favourites and subscriptions." },
   "documents/files.ts": {

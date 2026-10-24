@@ -1,5 +1,5 @@
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, settingsNav } from "./support/page.ts";
 import { startPurchase } from "./support/purchase.ts";
 
 // Legal holds against the running app (wave 6, slice F; ADR 0018, section 8): a records officer
@@ -62,7 +62,7 @@ test("someone who is not a records officer is not offered legal holds", async ({
 }) => {
   await signedIn("requester");
   await page.goto("/settings/notifications");
-  const nav = page.getByRole("navigation", { name: "Settings" });
+  const nav = await settingsNav(page);
   await expect(nav.getByRole("link", { name: "Notifications" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Legal holds" })).toHaveCount(0);
 });
