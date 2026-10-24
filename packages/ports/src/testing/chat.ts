@@ -22,12 +22,6 @@ export type Forgery =
 type ChatSendRefusal = "gone" | "access_revoked" | "rate_limited" | "provider_error";
 
 /**
- * What the chat contract runs against: the adapter, pointed at a stand-in for the platform that
- * signs what it is asked to, records what the adapter sends it, and answers the platform's own
- * refusals when told to; the platform's requests as it sends them, recorded; and the platform's own
- * reading of a card payload.
- */
-/**
  * What the send half of the chat contract runs against: a post and a rewrite, what the platform
  * received, and its refusals. A stand-in that records cards rather than meeting a platform, such as
  * the service tests' recording chat, runs this half alone (`chatSendContract`).
@@ -37,6 +31,12 @@ export type ChatSendFixture = Pick<
   "port" | "problems" | "decisionButtons" | "sent" | "refuse"
 >;
 
+/**
+ * What the chat contract runs against: the adapter, pointed at a stand-in for the platform that
+ * signs what it is asked to, records what the adapter sends it, and answers the platform's own
+ * refusals when told to; the platform's requests as it sends them, recorded; and the platform's own
+ * reading of a card payload.
+ */
 export interface ChatFixture {
   port: ChatPort;
   /** The request the platform would send with `body`, its token or signature in its headers, or a forged one. */
