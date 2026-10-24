@@ -12,7 +12,7 @@ import { runInContext } from "../registry/context.ts";
 import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { startDisposals } from "../retention/disposal.ts";
 import { one, withSession } from "../session/index.ts";
-import { type PurgeBatch, purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
+import { idsOf, type PurgeBatch, purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
 import { endExpiredWaits } from "../webhooks/waits.ts";
 import type { JobKind, RegistryExecute, WorkerView } from "./kind.ts";
 import {
@@ -615,7 +615,10 @@ async function purge(options: WorkerOptions, now: Date) {
   return {
     deleted: await run(purgeSucceededJobs({ now, days: options.retentionDays ?? 7 })),
     // Expiry is judged by the database clock, as the policies that show the worker expired rows do.
-    keys: await run(purgeExpired("idempotency_keys", 0)),
+    keys: await run(
+      (limit) =>
+        sql`DELETE FROM idempotency_keys WHERE id IN (${idsOf("idempotency_keys", sql`expires_at < now()`, "expires_at", limit)})`,
+    ),
     sessions: await run(purgeExpired("sessions")),
     magicLinks: await run(purgeExpired("magic_links")),
     // An App's token a month after it expired, its last use long shown (static review B17).

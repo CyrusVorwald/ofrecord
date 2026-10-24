@@ -92,20 +92,8 @@ export async function purgeUnsent(db: Db): Promise<number> {
 export type PurgeBatch = (limit: number) => SQL;
 
 /** The ids of at most `limit` rows of `table` matching `where`, oldest by `age` first. */
-const batchOf = (table: string, where: SQL, age: string, limit: number) =>
+export const idsOf = (table: string, where: SQL, age: string, limit: number) =>
   sql`SELECT id FROM ${sql.identifier(table)} WHERE ${where} ORDER BY ${sql.identifier(age)} LIMIT ${limit}`;
-
-/** Deletes rows of `table` matching `where`, a batch at a time, oldest by `age` first. */
-export const deleteBatch =
-  (table: string, where: SQL, age: string): PurgeBatch =>
-  (limit) =>
-    sql`DELETE FROM ${sql.identifier(table)} WHERE id IN (${batchOf(table, where, age, limit)})`;
-
-/** Sets `set` on rows of `table` matching `where`, a batch at a time, oldest by `age` first. */
-export const updateBatch =
-  (table: string, set: SQL, where: SQL, age: string): PurgeBatch =>
-  (limit) =>
-    sql`UPDATE ${sql.identifier(table)} SET ${set} WHERE id IN (${batchOf(table, where, age, limit)})`;
 
 /**
  * A webhook's delivery log is kept 30 days (owner 2026-10-14; docs/data-model.md, Retention): each
@@ -113,22 +101,30 @@ export const updateBatch =
  * security shows the worker alone. A delivery still being tried stays, with its tries.
  */
 export const purgeDeliveryLog: PurgeBatch[] = [
-  deleteBatch(
-    "webhook_delivery_attempts",
-    sql`created_at < now() - interval '30 days'`,
-    "created_at",
-  ),
-  deleteBatch(
-    "webhook_deliveries",
-    sql`updated_at < now() - interval '30 days' AND status <> 'pending'
-        AND NOT EXISTS (SELECT 1 FROM webhook_delivery_attempts a WHERE a.delivery_id = webhook_deliveries.id)`,
-    "updated_at",
-  ),
+  (limit) =>
+    sql`DELETE FROM webhook_delivery_attempts WHERE id IN (${idsOf(
+      "webhook_delivery_attempts",
+      sql`created_at < now() - interval '30 days'`,
+      "created_at",
+      limit,
+    )})`,
+  (limit) =>
+    sql`DELETE FROM webhook_deliveries WHERE id IN (${idsOf(
+      "webhook_deliveries",
+      sql`updated_at < now() - interval '30 days' AND status <> 'pending'
+          AND NOT EXISTS (SELECT 1 FROM webhook_delivery_attempts a WHERE a.delivery_id = webhook_deliveries.id)`,
+      "updated_at",
+      limit,
+    )})`,
 ];
 
 /** Rows of `table` expired `days` ago by the database clock, as the worker's policies judge them. */
-export const purgeExpired = (
-  table: "magic_links" | "sessions" | "installation_tokens" | "idempotency_keys",
-  days = 1,
-): PurgeBatch =>
-  deleteBatch(table, sql`expires_at < now() - make_interval(days => ${days})`, "expires_at");
+export const purgeExpired =
+  (table: "magic_links" | "sessions" | "installation_tokens", days = 1): PurgeBatch =>
+  (limit) =>
+    sql`DELETE FROM ${sql.identifier(table)} WHERE id IN (${idsOf(
+      table,
+      sql`expires_at < now() - make_interval(days => ${days})`,
+      "expires_at",
+      limit,
+    )})`;
