@@ -38,7 +38,7 @@ describe.skipIf(!hasDatabase())("what uses an attribute", () => {
     template = current_version.definition;
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const usesOf = (input: Record<string, string>, who: "admin" | "requester" = "admin") =>

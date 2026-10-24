@@ -16,7 +16,7 @@ describe.skipIf(!databaseUrl())("a Party's name, required by migration", () => {
     ({ client, fixture: fx } = await connectAndSeed());
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   /** The data part of the migration that holds it, as it runs. */

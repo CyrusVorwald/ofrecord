@@ -8,7 +8,7 @@ describe.skipIf(!hasDatabase())("a Party's name", () => {
     h = await createHarness();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("is required when a Party is made, at its field", async () => {
