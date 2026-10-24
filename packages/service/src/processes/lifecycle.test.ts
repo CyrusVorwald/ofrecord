@@ -341,7 +341,20 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
         project_id: project,
         name: "Separate intake",
         slug: "separate-intake",
-        schema: { schemaVersion: 1, fields: [{ slug: "note", label: "Note", type: "text" }] },
+        // It fills Amount, which Legal review's condition reads (authoring B2).
+        schema: {
+          schemaVersion: 1,
+          fields: [
+            { slug: "note", label: "Note", type: "text" },
+            {
+              slug: "amount",
+              label: "Amount",
+              type: "currency",
+              currency: "USD",
+              attribute: "amount",
+            },
+          ],
+        },
       });
       const separate = await h.run<Process>(
         "duplicate-process",
