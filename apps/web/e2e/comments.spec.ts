@@ -462,7 +462,8 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
   // notice that it changed (review N3), and opens in place.
   await resolveFromMenu();
   await expect(line).toBeVisible();
-  await dismiss(toast(page, "Resolved the thread"));
+  // The second toast of that name: the first's Undo left "Undone: Resolved the thread".
+  await dismiss(toast(page, /^Resolved the thread$/));
   await expect(page.getByText(/changed/i)).toHaveCount(0);
   await expect(async () => {
     await page.reload();
