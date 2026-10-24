@@ -1,11 +1,11 @@
 # Local services for development and the test suites, the same services CI brings up.
-#   postgres  the schema, service, and API suites (DATABASE_URL)
+#   postgres       the app's database: the dev server, migrations, and the browser tests (DATABASE_URL)
+#   postgres-test  the schema, service, and API suites (TEST_DATABASE_URL), in RAM
 #   keycloak  the development identity provider, realm imported from dev/keycloak (OIDC_ISSUER)
 #   mailpit   the development mail sink, UI at http://localhost:8025 (MAILPIT_URL)
 # Named, so every checkout of the repository reaches the one stack (pnpm dev:slot). Every worktree's
-# dev server and test runs share its Postgres, so it allows 200 connections, not the default 100;
-# shared_buffers stays at the default 128 MB, since each test clone's DROP DATABASE checkpoints and
-# scans the whole buffer pool.
+# dev server shares its Postgres, so it allows 200 connections, not the default 100; shared_buffers
+# stays at the default 128 MB, since each DROP DATABASE checkpoints and scans the whole buffer pool.
 name: ofrecord
 services:
   postgres:
@@ -24,6 +24,42 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # The test suites' own cluster, apart from the dev data. PostgreSQL's non-durable settings, for
+  # data a run makes again: in RAM, no fsync, no full-page images, commits not waited on. WAL is
+  # held small, since a full tmpfs fails a WAL write, which restarts the server under every run.
+  # A restart empties it, and the next run's global setup makes the roles and the template again.
+  postgres-test:
+    image: postgres:16
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - max_wal_size=256MB
+      - -c
+      - max_connections=200
+    tmpfs:
+      - /var/lib/postgresql/data:size=2g
+    # Parallel queries share memory through /dev/shm, 64 MB by default on Linux.
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ofrecord
+      POSTGRES_PASSWORD: ofrecord
+      POSTGRES_DB: ofrecord
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      # Over TCP: the image's first-start server listens on its socket only, and every start of a
+      # cluster in RAM is a first start.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ofrecord", "-d", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.7.3
