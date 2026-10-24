@@ -59,9 +59,8 @@ describe.skipIf(!hasDatabase())("checks when the model is away", () => {
     ["answers too late", scriptedModel({ stall: true })],
   ])("stores a time-out within the limit when the model %s", async (_, model) => {
     h.useModel(model);
-    const started = performance.now();
+    // The limit itself is run.test.ts's, with a fake clock; here the time-out is recorded.
     const { items } = await draft();
-    expect(performance.now() - started).toBeLessThan(3000);
     for (const run of items) {
       expect(run).toMatchObject({
         result: "unavailable",

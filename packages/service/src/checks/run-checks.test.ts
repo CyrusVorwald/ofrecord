@@ -176,6 +176,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
 
     const late = { ...values, reason: "Late 40" };
     const stalled = model({ stall: true });
+    const limit = h.deps.defaults.checks_timeout_ms;
     h.deps.defaults.checks_timeout_ms = 100;
     try {
       const timedOut = await draft(late);
@@ -187,7 +188,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       expect(retried.items[0]?.id).not.toBe(timedOut.items[0]?.id);
       expect(stalled.calls).toHaveLength(4);
     } finally {
-      h.deps.defaults.checks_timeout_ms = 2000;
+      h.deps.defaults.checks_timeout_ms = limit;
     }
   });
 

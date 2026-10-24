@@ -760,11 +760,13 @@ describe.skipIf(!hasDatabase())("job queue", () => {
 
   it("stops gracefully after in-flight work, and its maintenance keeps failed jobs while deleting old successes and expired keys", async () => {
     let finished = false;
+    const entered = Promise.withResolvers<void>();
     const kinds: Record<string, JobKind> = {
       "test-slow": {
         maxAttempts: 1,
         leaseSeconds: 60,
         async handler() {
+          entered.resolve();
           await sleep(200);
           finished = true;
         },
@@ -780,7 +782,8 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     const worker = workerFor("slow", kinds, { pollMs: 50 });
     const slow = (await add("test-slow")) as string;
     worker.start();
-    await sleep(60);
+    // Stopped while the job runs, as a deploy stops a worker mid-job.
+    await entered.promise;
     await worker.stop();
     expect(finished).toBe(true);
     const failed = (await add("test-kept")) as string;
