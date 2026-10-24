@@ -55,7 +55,12 @@ const answering =
     ]);
   };
 /** The open Return's layer, and its asks. */
-const box = () => screen.findByRole("dialog", { name: "Return" });
+const box = async () => {
+  const layer = await screen.findByRole("dialog", { name: "Return" });
+  // Settled past its opening fade, which reads as not visible.
+  await waitFor(() => expect(layer).toBeVisible());
+  return layer;
+};
 const asks = async () => within(await box()).getByRole("region", { name: "Asks" });
 /** Opens Return's layer, then writes `reason` in it. */
 const open = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">, reason = "") => {

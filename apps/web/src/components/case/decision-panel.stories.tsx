@@ -52,7 +52,12 @@ const approve = async ({ canvas, userEvent }: Context) => {
   await userEvent.click(canvas.getByRole("button", { name: "Approve" }));
 };
 /** The open layer of an Outcome: its popover, over the page. */
-const layer = (name: string) => screen.findByRole("dialog", { name });
+const layer = async (name: string) => {
+  const box = await screen.findByRole("dialog", { name });
+  // Settled past its opening fade, which reads as not visible.
+  await waitFor(() => expect(box).toBeVisible());
+  return box;
+};
 /** Opens `outcome`'s layer from its button, and answers its form. */
 const openLayer = async ({ canvas, userEvent }: Context, button: string, title = button) => {
   await userEvent.click(canvas.getByRole("button", { name: button }));
@@ -214,7 +219,8 @@ export const ReturnInItsLayer: Story = {
     const reason = within(box).getByRole("textbox", { name: "Reason" });
     await waitFor(() => expect(reason).toHaveFocus());
     await expect(reason).toHaveAccessibleDescription("Sentinel Budget review reason help.");
-    await expect(await within(box).findByText("Sentinel confirm Return.")).toBeVisible();
+    const shown = await within(box).findByText("Sentinel confirm Return.");
+    await waitFor(() => expect(shown).toBeVisible());
     const send = within(box).getByRole("button", { name: "Return" });
     await expect(send).toHaveAccessibleDescription(/Sentinel confirm Return\./);
     const before = asked.length;
@@ -286,7 +292,8 @@ export const AddANote: Story = {
     const box = await openLayer(context, "Add a note", "Approve");
     const note = within(box).getByRole("textbox", { name: "Reason" });
     await userEvent.type(note, "Within budget.");
-    await expect(await within(box).findByText("Sentinel confirm Approve.")).toBeVisible();
+    const shown = await within(box).findByText("Sentinel confirm Approve.");
+    await waitFor(() => expect(shown).toBeVisible());
     await userEvent.click(within(box).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ outcome: "Approve", rationale: "Within budget." });

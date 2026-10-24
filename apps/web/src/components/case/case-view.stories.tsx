@@ -383,25 +383,6 @@ export const RowClickToTheName: Story = {
   },
 };
 
-/** M puts focus in the comment field from anywhere on the case page, as on a record's page. */
-export const CommentKey: Story = {
-  name: "M to comment",
-  parameters: {
-    queries: [
-      ...caseQueries(),
-      [keys.session(), commenter()],
-      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
-      noPackages,
-    ],
-  },
-  play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole("link", { name: /^Budget review/ });
-    (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("m");
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "Comment" })).toHaveFocus());
-  },
-};
-
 /** A requirement open beside the list on a 13 inch laptop, its decision within reach. */
 export const RequirementOpen: Story = {
   name: "Requirement open",
@@ -1903,18 +1884,31 @@ export const HistoryWithComments: Story = {
   },
 };
 
+/** The case as a reader who may comment reads it, with its history and no packages. */
+const commenting = () => [
+  ...caseQueries(),
+  [keys.session(), commenter()],
+  [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
+  noPackages,
+];
+
+/** M puts focus in the comment field from anywhere on the case page, as on a record's page. */
+export const CommentKey: Story = {
+  name: "M to comment",
+  parameters: { queries: commenting() },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("link", { name: /^Budget review/ });
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("m");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Comment" })).toHaveFocus());
+  },
+};
+
 /** "Comment" from the palette puts focus in the new comment's field where the case opens. */
 export const CommentFromThePalette: Story = {
   name: "Comment from the command palette",
   decorators: [inPalette],
-  parameters: {
-    queries: [
-      ...caseQueries(),
-      [keys.session(), commenter()],
-      [historyKey, { pages: [{ items: [historyEntry()], next_cursor: null }], pageParams: [null] }],
-      noPackages,
-    ],
-  },
+  parameters: { queries: commenting() },
   play: async ({ userEvent }) => {
     await openPalette(userEvent);
     await userEvent.keyboard("discuss");
