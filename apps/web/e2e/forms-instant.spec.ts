@@ -177,54 +177,25 @@ test("a valid New case shows Sending at the press, and is done when the server a
   }
 });
 
-test("a form the browser refuses also shows, in the same round, what only the server knows", async ({
-  page,
-  signedIn,
-}) => {
-  const admin = await signedIn("admin");
-  const run = marker();
-  const project = await projectWithTemplate(admin.ctx, `Instant ${run}`);
-  const calls = api(admin.ctx);
-  try {
-    await grantRole(admin.ctx, "requester@example.com", "Requester", project.id);
-    await signedIn("requester");
-    // The change feed would tell the page the process went; held, only the server knows.
-    await page.route(/\/api\/v1\/events/, () => {});
-    const processes = await calls.get<{ items: { id: string; slug: string; name: string }[] }>(
-      `/api/v1/projects/${project.id}/processes`,
-    );
-    const process = processes.items[0];
-    if (!process) throw new Error("The template made no process.");
-    await page.goto(`/projects/${project.slug}/cases/new`);
-    await expect(page.getByRole("textbox", { name: "Item" })).toBeFocused();
-    // Archived by another hand while the form is open: only the server knows.
-    await calls.post(`/api/v1/projects/${project.id}/processes/${process.id}/archive`, {});
-    const sent = commits(page);
-    await page.getByRole("button", { name: /^(Submit request|Start case)$/ }).click();
-    // The browser's problems at once, the server's refusal beside them once its dry run answers.
-    await expect(page.getByRole("textbox", { name: "Item" })).toHaveAccessibleDescription(
-      /Item is required\.$/,
-    );
-    await expect(page.getByText(`${process.name} is archived. Restore it first.`)).toBeVisible();
-    expect(sent).toHaveLength(0);
-    expect(await axe(page)).toEqual([]);
-  } finally {
-    await cleanUp(admin.ctx, undefined, project.slug);
-  }
-});
+type SignedInAs = Parameters<Parameters<typeof test>[2]>[0]["signedIn"];
 
-test("a New case the browser takes but the server refuses shows the server's refusal", async ({
-  page,
-  signedIn,
-}) => {
+/**
+ * New case open for the requester in a project of its own, its process archived by another hand
+ * once `fill` has run: the change feed held, so only the server knows. Runs `then` with the
+ * process's name, and removes the project after.
+ */
+async function archivedUnderTheForm(
+  page: Page,
+  signedIn: SignedInAs,
+  fill: () => Promise<void>,
+  then: (processName: string) => Promise<void>,
+) {
   const admin = await signedIn("admin");
-  const run = marker();
-  const project = await projectWithTemplate(admin.ctx, `Instant ${run}`);
+  const project = await projectWithTemplate(admin.ctx, `Instant ${marker()}`);
   const calls = api(admin.ctx);
   try {
     await grantRole(admin.ctx, "requester@example.com", "Requester", project.id);
     await signedIn("requester");
-    // The change feed would tell the page the process went; held, only the server knows.
     await page.route(/\/api\/v1\/events/, () => {});
     const processes = await calls.get<{ items: { id: string; name: string }[] }>(
       `/api/v1/projects/${project.id}/processes`,
@@ -232,14 +203,52 @@ test("a New case the browser takes but the server refuses shows the server's ref
     const process = processes.items[0];
     if (!process) throw new Error("The template made no process.");
     await page.goto(`/projects/${project.slug}/cases/new`);
-    await page.getByRole("textbox", { name: "Item" }).fill(`Chairs ${run}`);
-    await page.getByRole("textbox", { name: "Amount" }).fill("10");
-    await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
-    await page.getByRole("textbox", { name: "Reason for the purchase" }).fill("Chairs");
+    await expect(page.getByRole("textbox", { name: "Item" })).toBeFocused();
+    await fill();
     await calls.post(`/api/v1/projects/${project.id}/processes/${process.id}/archive`, {});
     await page.getByRole("button", { name: /^(Submit request|Start case)$/ }).click();
-    await expect(page.getByText(`${process.name} is archived. Restore it first.`)).toBeVisible();
+    await then(process.name);
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }
+}
+
+test("a form the browser refuses also shows, in the same round, what only the server knows", async ({
+  page,
+  signedIn,
+}) => {
+  const sent = commits(page);
+  await archivedUnderTheForm(
+    page,
+    signedIn,
+    async () => {},
+    async (process) => {
+      // The browser's problems at once, the server's refusal beside them once its dry run answers.
+      await expect(page.getByRole("textbox", { name: "Item" })).toHaveAccessibleDescription(
+        /Item is required\.$/,
+      );
+      await expect(page.getByText(`${process} is archived. Restore it first.`)).toBeVisible();
+      expect(sent).toHaveLength(0);
+      expect(await axe(page)).toEqual([]);
+    },
+  );
+});
+
+test("a New case the browser takes but the server refuses shows the server's refusal", async ({
+  page,
+  signedIn,
+}) => {
+  await archivedUnderTheForm(
+    page,
+    signedIn,
+    async () => {
+      await page.getByRole("textbox", { name: "Item" }).fill("Chairs");
+      await page.getByRole("textbox", { name: "Amount" }).fill("10");
+      await page.getByRole("textbox", { name: "Vendor" }).fill("Northwind");
+      await page.getByRole("textbox", { name: "Reason for the purchase" }).fill("Chairs");
+    },
+    async (process) => {
+      await expect(page.getByText(`${process} is archived. Restore it first.`)).toBeVisible();
+    },
+  );
 });

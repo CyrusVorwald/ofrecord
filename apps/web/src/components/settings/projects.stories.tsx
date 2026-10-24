@@ -183,32 +183,40 @@ const counted = (dryRun: Route[1], commit: Route[1] = never): Route[] => [
   ],
 ];
 
+/** Opens New project and presses Create project with nothing typed; the form and its Name. */
+const createEmpty = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">) => {
+  await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+  const form = within(await screen.findByRole("form", { name: "New project" }));
+  await userEvent.click(form.getByRole("button", { name: "Create project" }));
+  const name = form.getByRole("textbox", { name: "Name" });
+  await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+  return { form, name };
+};
+
+/** Counts each story's sends afresh, its dry run answering `dryRun`. */
+const countSends = (dryRun: Route[1]) => {
+  commits = 0;
+  dryRuns = 0;
+  mockApi(counted(dryRun));
+};
+
 /**
  * Sent empty, the name's problem shows at once, worded as the server words it, from the browser's
  * own check by the contract (owner, 24 October): focus goes to Name and nothing is sent to create
  * a project; the dry run, which finds nothing more, adds nothing. Typing clears it.
  */
 export const CheckedInTheBrowser: Story = {
-  beforeEach: () => {
-    commits = 0;
-    dryRuns = 0;
-    mockApi(
-      counted(() =>
-        json(
-          400,
-          failure("invalid", "The request is not valid.", {
-            issues: [{ path: ["name"], message: "Enter a value." }],
-          }),
-        ),
+  beforeEach: () =>
+    countSends(() =>
+      json(
+        400,
+        failure("invalid", "The request is not valid.", {
+          issues: [{ path: ["name"], message: "Enter a value." }],
+        }),
       ),
-    );
-  },
+    ),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
-    const form = within(await screen.findByRole("form", { name: "New project" }));
-    await userEvent.click(form.getByRole("button", { name: "Create project" }));
-    const name = form.getByRole("textbox", { name: "Name" });
-    await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+    const { name } = await createEmpty({ canvas, userEvent });
     await expect(name).toHaveFocus();
     await waitFor(() => expect(dryRuns).toBe(1));
     await expect(commits).toBe(0);
@@ -224,21 +232,12 @@ export const CheckedInTheBrowser: Story = {
  * form's alert as it arrives; still nothing sent to create a project.
  */
 export const MergedWithTheServer: Story = {
-  beforeEach: () => {
-    commits = 0;
-    dryRuns = 0;
-    mockApi(
-      counted(() =>
-        json(403, failure("not_permitted", "Sentinel you may no longer create projects.")),
-      ),
-    );
-  },
+  beforeEach: () =>
+    countSends(() =>
+      json(403, failure("not_permitted", "Sentinel you may no longer create projects.")),
+    ),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
-    const form = within(await screen.findByRole("form", { name: "New project" }));
-    await userEvent.click(form.getByRole("button", { name: "Create project" }));
-    const name = form.getByRole("textbox", { name: "Name" });
-    await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+    const { form, name } = await createEmpty({ canvas, userEvent });
     await expect(await form.findByRole("alert")).toHaveTextContent(
       "Sentinel you may no longer create projects.",
     );

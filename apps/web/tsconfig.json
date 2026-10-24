@@ -14,6 +14,7 @@
     ".storybook",
     "vite.config.ts",
     "vite.shared.ts",
+    "schema-text.ts",
     "vitest.config.ts",
     "playwright.config.ts"
   ]

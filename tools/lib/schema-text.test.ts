@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { documentation, schemaText, withoutDocumentation } from "./schema-text.ts";
+import { documentation, schemaText, withoutDocumentation } from "../../apps/web/schema-text.ts";
 
 const contractSource = `
 const name = z.string().meta({ description: "A name, as written.", id: "Name" });

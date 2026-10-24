@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import viteReact from "@vitejs/plugin-react";
 import type { UserConfig } from "vite";
-import { schemaText } from "../../tools/lib/schema-text.ts";
+import { schemaText } from "./schema-text.ts";
 
 /**
  * What the app, Storybook, and the tests build the components with: the contracts the browser

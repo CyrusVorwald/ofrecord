@@ -1,12 +1,10 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { formChanges, refusals, restoredSentence, verify } from "@ofrecord/engine";
 import type {
-  FormField,
   FormResponseRow,
   FormRow,
   FormSchema,
   FormVersionRow,
-  Issue,
   ProcessDefinition,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/forms";
@@ -20,7 +18,7 @@ import {
   lockDefinitionRow,
   renameDefinition,
 } from "../definitions/lifecycle.ts";
-import { invalid, invalidFields, isServiceError, notFound, refused, slugTaken } from "../errors.ts";
+import { invalid, invalidFields, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { idPage } from "../pagination.ts";
 import { resolveReferences } from "../processes/references.ts";

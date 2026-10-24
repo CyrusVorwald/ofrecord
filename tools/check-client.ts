@@ -5,7 +5,7 @@
  * - zod only in a chunk no route loads first: the browser checks a form by its write's contract
  *   (owner, 24 October), loaded once the page is idle, so zod never weighs on a first load;
  * - no contract text: the documentation the contracts write in `description`, `.meta` and
- *   `.describe` (tools/lib/schema-text.ts), which the build removes as it bundles them;
+ *   `.describe` (apps/web/schema-text.ts), which the build removes as it bundles them;
  * - no address of another origin but those named below, by http, https, ws, wss, or a
  *   protocol-relative `//`, since the app contacts no outside origin;
  * - cmdk's licence, which its ported scoring must carry;
@@ -21,8 +21,8 @@
  */
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { documentation } from "../apps/web/schema-text.ts";
 import { builtAssets, compressedSize } from "./lib/assets.ts";
-import { documentation } from "./lib/schema-text.ts";
 
 /**
  * The origins the built client names, each with why it is never contacted. EmbedPDF's fallback
