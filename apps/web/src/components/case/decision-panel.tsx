@@ -9,7 +9,7 @@ import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField, TextField } from "@/components/fields";
 import type { DraftDetail } from "@/lib/act-drafts";
-import { type Action, bind, useActions } from "@/lib/actions";
+import { type Action, bind, singleKeysOn, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { casePreviewOptions } from "@/lib/case";
 import type { Body } from "@/lib/command";
@@ -671,6 +671,8 @@ export function DecisionPanel({
         else if (at === "control") began(event.target, "key");
       }}
       onKeyDown={(event) => {
+        // A digit is a single key, which the person may have turned off (KB-7).
+        if (!singleKeysOn()) return;
         const index = digitOf(event);
         if (index === undefined || !row[index]) return;
         event.preventDefault();

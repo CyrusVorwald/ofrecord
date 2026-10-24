@@ -1,6 +1,7 @@
 import { expect, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
+import { inboxRow } from "./support/work.ts";
 
 // The shell's keys, its phone tab bar, and the palette's ranking (wave 7, p2-shell: SC-5, KB-7,
 // D-8, D-9, D-11, SHE-X4).
@@ -65,6 +66,12 @@ test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with 
   await page.locator("#main").focus();
   for (const key of ["j", "c", "["]) await page.keyboard.press(key);
   await expect(page).toHaveURL(/\/inbox$/);
+  // A row with focus hears no J either: the cursor stays on it (S2).
+  const first = page.getByRole("region", { name: "Notices" }).getByRole("link").first();
+  await first.focus();
+  await page.keyboard.press("j");
+  await expect(first).toBeFocused();
+  await expect(page).toHaveURL(/\/inbox$/);
   await expect(sidebar).toHaveAttribute("data-state", "expanded");
   await page.keyboard.press("ControlOrMeta+/");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -105,9 +112,8 @@ test("on a phone the tab bar holds the Inbox and My work with their counts, and 
   atApproval,
 }) => {
   test.skip(!phone(page), "The tab bar is a phone's.");
-  void atApproval;
   await page.goto("/inbox");
-  const bar = page.getByRole("navigation", { name: "Tabs" });
+  const bar = page.getByRole("navigation", { name: "Places" });
   await expect(bar).toBeVisible();
   await expect(bar.getByRole("link", { name: /^My work/ })).toContainText(/\d+ waiting on you/);
   // One Search on the screen, the bar's: the Inbox's header keeps its name (SHE-X4).
@@ -119,6 +125,17 @@ test("on a phone the tab bar holds the Inbox and My work with their counts, and 
   expect(await axe(page)).toEqual([]);
   await bar.getByRole("link", { name: /^My work/ }).tap();
   await expect(page).toHaveURL(/\/work/);
+  // Rows selected, their bar takes the foot and the tab bar steps aside (S3).
+  const row = inboxRow(page, atApproval.caseNumber);
+  await row.click({ button: "right" });
+  await page
+    .getByRole("menu")
+    .getByRole("menuitem", { name: /^Select/ })
+    .click();
+  await expect(page.getByRole("region", { name: "Selected rows" })).toBeVisible();
+  await expect(bar).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeVisible();
   await bar.getByRole("button", { name: "Search or go to" }).tap();
   await expect(page.getByRole("combobox", { name: "Search or go to" })).toBeFocused();
   await page.getByRole("button", { name: "Cancel" }).tap();

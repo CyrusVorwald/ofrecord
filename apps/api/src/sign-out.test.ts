@@ -8,7 +8,7 @@ describe("where sign-out ends", () => {
       {
         signOutUrl: async ({ postSignOutRedirectUri }) => {
           asked++;
-          expect(postSignOutRedirectUri).toBe("https://app.example/");
+          expect(postSignOutRedirectUri).toBe("https://app.example/auth/signed-out");
           return "https://idp.example/realms/x/logout?client_id=app";
         },
       },

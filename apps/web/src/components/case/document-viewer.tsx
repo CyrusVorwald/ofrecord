@@ -24,7 +24,7 @@ import {
 import { ErrorMessage } from "@/components/error-message";
 import { SessionNotice } from "@/components/shell/app-shell";
 import { PaletteButton } from "@/components/shell/command-palette";
-import { bind, ESCAPE_RANK, inGroup, useActions } from "@/lib/actions";
+import { bind, ESCAPE_RANK, inGroup, singleKeysOn, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import {
   canOpen,
@@ -103,6 +103,7 @@ export function DocumentViewer({ detail, item }: { detail: CaseDetail; item: Ope
       return;
     }
     if (editable(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!singleKeysOn()) return;
     const to = { j: siblings?.next, k: siblings?.previous }[event.key];
     if (to) {
       event.preventDefault();
@@ -295,17 +296,15 @@ function ItemFile({
     ),
   );
 
-  // The viewer's keys, while its pages show and nothing is being typed.
+  // The viewer's keys, while its pages show and nothing is being typed; Ctrl or Cmd with F always
+  // finds.
   const onKeyDown = (event: KeyboardEvent) => {
     const pages = viewer.current;
     if (showing !== "pages" || !pages || event.altKey) return;
+    const zoom = singleKey(event) ? viewerKeys(pages)[event.key] : undefined;
     const find =
       ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") ||
-      (event.key === "/" && !editable(event.target));
-    const zoom =
-      !editable(event.target) && !event.metaKey && !event.ctrlKey
-        ? { "+": pages.zoomIn, "=": pages.zoomIn, "-": pages.zoomOut }[event.key]
-        : undefined;
+      (event.key === "/" && singleKey(event));
     if (find) pages.find();
     else if (zoom) zoom();
     else return;
@@ -431,6 +430,17 @@ function ItemFile({
 }
 
 const noText = "This file has no text to show. Download it to read it.";
+
+/**
+ * A single key the viewer hears ("/", "+", "=", "-"): typed alone, outside a field, while the person
+ * has single keys on (KB-7).
+ */
+const singleKey = (event: KeyboardEvent) =>
+  singleKeysOn() && !event.metaKey && !event.ctrlKey && !editable(event.target);
+
+/** What "+", "=", and "-" do to the pages shown. */
+const viewerKeys = (pages: { zoomIn: () => void; zoomOut: () => void }) =>
+  ({ "+": pages.zoomIn, "=": pages.zoomIn, "-": pages.zoomOut }) as Record<string, () => void>;
 
 /** The documents either side of the one open, each with its control's name, key, and icon. */
 const siblingsOf = (previous: Openable | undefined, next: Openable | undefined) => [

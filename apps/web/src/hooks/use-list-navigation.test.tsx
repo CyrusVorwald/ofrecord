@@ -1,5 +1,6 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { setSingleKeys } from "@/lib/actions";
 import { renderHook } from "@/testing/render-hook";
 import { useListNavigation } from "./use-list-navigation";
 
@@ -47,6 +48,19 @@ describe("moving through a list by keyboard", () => {
     act(() => result.current.itemProps("a").onKeyDown(event as never));
     expect(onOpen).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("hears no J or K with single-key shortcuts off, and the arrows still (KB-7)", () => {
+    const { press, stop } = list(["a", "b", "c"]);
+    setSingleKeys(false);
+    try {
+      expect(press("a", "j").preventDefault).not.toHaveBeenCalled();
+      expect(stop()).toBe("a");
+      expect(press("a", "ArrowDown").preventDefault).toHaveBeenCalled();
+      expect(stop()).toBe("b");
+    } finally {
+      setSingleKeys(true);
+    }
   });
 
   it("opens the item Enter is pressed on", () => {

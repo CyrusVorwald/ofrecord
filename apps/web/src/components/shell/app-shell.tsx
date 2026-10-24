@@ -523,8 +523,8 @@ export function SessionNotice({ className }: { className?: string }) {
  * view, so the bar says both; from 768 px the sidebar keeps the Inbox's count alone, as Linear's),
  * and Search, held at the foot of the screen in the page's flow
  * on the places a person goes to and from (`useTabBar`), so it covers nothing at the page's end. It
- * steps aside while a field has focus, when the on-screen keyboard is up. The sidebar's sheet stays
- * the whole navigation.
+ * steps aside while rows are selected, and on a touch screen while a text field has focus, when the
+ * on-screen keyboard is up. The sidebar's sheet stays the whole navigation.
  */
 function TabBar({ unread }: { unread: number | undefined }) {
   const shown = useTabBar();
@@ -548,9 +548,11 @@ function TabBar({ unread }: { unread: number | undefined }) {
     );
   return (
     <nav
-      aria-label="Tabs"
+      aria-label="Places"
       data-tab-bar
-      className="sticky bottom-0 z-10 flex gap-1 border-t bg-background px-2 pt-1 pb-safe md:hidden [body:has(:is(input,textarea,[contenteditable=true]):focus)_&]:hidden"
+      // Hidden while rows are selected, whose bar takes the foot as Linear Mobile's toolbar does,
+      // and, on a touch screen, while a text field has focus, when the on-screen keyboard is up.
+      className="sticky bottom-0 z-10 flex gap-1 border-t bg-background px-2 pt-1 pb-safe md:hidden [html[data-rows-selected]_&]:hidden pointer-coarse:[body:has(:is(input:not([type=checkbox],[type=radio],[type=button],[type=submit]),textarea,[contenteditable=true]):focus)_&]:hidden"
     >
       <Link
         to="/inbox"

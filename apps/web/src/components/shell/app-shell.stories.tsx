@@ -509,7 +509,7 @@ export const TabBarOnAPhone: Story = {
   },
   parameters: { url: "/inbox", queries: [[workCount().queryKey, 18]] },
   play: async ({ canvas }) => {
-    const bar = within(await canvas.findByRole("navigation", { name: "Tabs" }));
+    const bar = within(await canvas.findByRole("navigation", { name: "Places" }));
     await expect(bar.getByRole("link", { name: /^Inbox/ })).toHaveTextContent("Inbox3 unread");
     await expect(bar.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
     await expect(bar.getByRole("link", { name: /^My work/ })).toHaveTextContent(
@@ -530,6 +530,6 @@ export const NoTabBarFromATablet: Story = {
   parameters: { url: "/inbox" },
   play: async ({ canvas }) => {
     await canvas.findByRole("navigation", { name: "Main" });
-    await expect(canvas.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+    await expect(canvas.queryByRole("navigation", { name: "Places" })).toBeNull();
   },
 };

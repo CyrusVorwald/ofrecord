@@ -122,12 +122,20 @@ describe("rankGroups", () => {
       "Matching cases",
       "Search",
     ]);
-    // Once the reader moved the highlight, what is found arrives last, so nothing shifts under it.
-    expect(rankGroups([filters, go, found, search], "courier", true).map((g) => g.value)).toEqual([
+    // Held as the reader moved the highlight, the order stays; what arrives after comes below it.
+    const held = ["Go to", "Search"];
+    expect(rankGroups([filters, go, found, search], "courier", held).map((g) => g.value)).toEqual([
       "Go to",
-      "Search",
       "Matching cases",
+      "Search",
     ]);
+    expect(
+      rankGroups([filters, go, found, search], "courier", [
+        "Matching cases",
+        "Go to",
+        "Search",
+      ]).map((g) => g.value),
+    ).toEqual(["Matching cases", "Go to", "Search"]);
     // A filter matches by the start of its value's words, as typed for it.
     expect(rankGroups([filters, found, search], "quil").map((g) => g.value)).toEqual([
       "Filter and display",
@@ -144,5 +152,24 @@ describe("startsWords", () => {
     expect(startsWords({ label: "From: Jonah Whitlock" }, "courier")).toBe(false);
     expect(startsWords({ label: "Order: Newest" }, "newest order")).toBe(true);
     expect(startsWords({ label: "Anything" }, "  ")).toBe(false);
+  });
+});
+
+describe("a strict item", () => {
+  it("matches by letters inside one word too, ranked below a match by words' starts", () => {
+    const filters = {
+      value: "Filter and display",
+      items: [
+        { label: "Status: Snoozed", strict: true },
+        { label: "From: Jonah Whitlock", strict: true },
+      ],
+    };
+    const go = { value: "Go to", items: [{ label: "Snapshots" }] };
+    expect(rankGroups([filters], "snz")[0]?.items.map((i) => i.label)).toEqual(["Status: Snoozed"]);
+    expect(rankGroups([filters], "courier")).toEqual([]);
+    expect(rankGroups([filters, go], "sn").map((g) => g.value)).toEqual([
+      "Go to",
+      "Filter and display",
+    ]);
   });
 });

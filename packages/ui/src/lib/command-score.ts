@@ -182,36 +182,58 @@ export function startsWords(item: Scored, query: string): boolean {
  * are; a `trailing` one comes last whatever is typed, as "Search all cases for …" does.
  */
 interface RankedGroup<Item extends Scored> {
+  /** The group's name, by which `hold` keeps its place. */
+  value?: string;
   items: readonly Item[];
   unfiltered?: boolean | undefined;
   trailing?: boolean | undefined;
 }
 
 /**
+ * Whether every word typed lies, its letters in order, inside one word of the item's label or
+ * keywords: "snz" in "Snoozed", never "courier" spread across a filter's several words.
+ */
+function withinWords(item: Scored, query: string): boolean {
+  const words = wordsOf([item.label, ...(item.keywords ?? [])].join(" "));
+  const inOrder = (word: string, typed: string) => {
+    let at = 0;
+    for (const letter of word) if (letter === typed[at]) at += 1;
+    return at === typed.length;
+  };
+  return wordsOf(query).every((t) => words.some((w) => inOrder(w, t)));
+}
+
+/** How far a strict item found only inside a word ranks below one found by its words' starts. */
+const INSIDE_WORD = 0.1;
+
+/**
  * The items of each group that match `query`, best first, and the groups in three bands, as Linear
  * ranks an issue whose words match above a command that matches by scattered letters: the groups
  * whose best item starts the words typed, by that item's score as cmdk orders them; then those
  * found elsewhere; then the groups that match only by scattered letters; a trailing group last. A
+ * strict item matches by the starts of its words, or, ranked low, by letters inside one word. A
  * group with none is left out. An empty query keeps every item and the groups' order; a group found
- * elsewhere is kept even empty.
+ * elsewhere is kept even empty. With `hold`, the groups named there keep that order and any other
+ * arrives after them, above a trailing one, so nothing moves under a reader who moved the highlight
+ * (Slack's rule).
  */
 export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>(
   groups: readonly Group[],
   query: string,
-  /**
-   * Whether what is found elsewhere goes last instead, so it arrives below every row shown and the
-   * row the reader moved the highlight to keeps its place (Slack's rule).
-   */
-  foundLast = false,
+  hold?: readonly string[],
 ): Group[] {
   const typed = query.trim();
   if (typed === "") return groups.filter((group) => group.items.length > 0 || group.unfiltered);
+  const scoreOf = (item: Item) => {
+    const score = commandScore(item.label, typed, item.keywords);
+    if (!item.strict || startsWords(item, typed)) return score;
+    return withinWords(item, typed) ? score * INSIDE_WORD : 0;
+  };
   const ranked = groups
     .filter((group) => !group.unfiltered)
     .map((group) => {
       const scored = group.items
-        .filter((item) => !item.strict || startsWords(item, typed))
-        .map((item) => ({ item, score: commandScore(item.label, typed, item.keywords) }))
+        .map((item) => ({ item, score: scoreOf(item) }))
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score);
       const best = scored[0];
@@ -226,16 +248,18 @@ export function rankGroups<Item extends Scored, Group extends RankedGroup<Item>>
   const found = groups.filter((group) => group.unfiltered);
   const local = (words: boolean) =>
     ranked.filter((entry) => entry.words === words).map(({ group }) => group);
-  return foundLast
-    ? [
-        ...ranked.map(({ group }) => group),
-        ...found.filter((g) => g.trailing),
-        ...found.filter((g) => !g.trailing),
-      ]
-    : [
-        ...local(true),
-        ...found.filter((g) => !g.trailing),
-        ...local(false),
-        ...found.filter((g) => g.trailing),
-      ];
+  const order = [
+    ...local(true),
+    ...found.filter((g) => !g.trailing),
+    ...local(false),
+    ...found.filter((g) => g.trailing),
+  ];
+  if (!hold) return order;
+  const at = (g: Group) => (g.value === undefined ? -1 : hold.indexOf(g.value));
+  const held = order.filter((g) => at(g) >= 0 && !g.trailing).sort((a, b) => at(a) - at(b));
+  return [
+    ...held,
+    ...order.filter((g) => at(g) < 0 && !g.trailing),
+    ...order.filter((g) => g.trailing),
+  ];
 }

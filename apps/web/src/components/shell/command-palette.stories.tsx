@@ -416,8 +416,8 @@ const held = (q: string, rows: ReturnType<typeof caseRow>[]): [RegExp, () => Pro
 /**
  * A word typed for a case finds the case first (D-8): a filter's value is found only by the starts
  * of its words, a command that matches by scattered letters follows the cases found, and the
- * highlight moves to the case as it arrives unless the reader has moved it with an arrow, as
- * Slack's does. ⌘K, "courier", Enter: three presses to the case.
+ * highlight moves to the case as it arrives unless the reader has moved it with an arrow: then the
+ * order shown holds, and what arrives comes below it, as Slack's does. ⌘K, "courier", Enter: three presses to the case.
  */
 export const RanksTheCaseFirst: Story = {
   name: "Ranks the case first",
@@ -470,6 +470,14 @@ export const RanksTheCaseFirst: Story = {
       ]),
     );
     await waitFor(() => expect(highlighted()).toBe("Case 15Courier account"));
+    // ↓ with the case already shown moves to the next row, and nothing reorders under it.
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(highlighted()).toBe("Count our reviewers"));
+    await expect(options()).toEqual([
+      "Case 15Courier account",
+      "Count our reviewers",
+      "Search all cases for courier",
+    ]);
 
     // Moved by an arrow, the highlight stays where the reader put it as the cases arrive.
     await userEvent.keyboard("{Backspace}");
@@ -479,8 +487,13 @@ export const RanksTheCaseFirst: Story = {
     await waitFor(() => expect(highlighted()).not.toBe(first));
     const moved = highlighted();
     arrive.courie?.();
-    await waitFor(() => expect(options().at(-1)).toBe("Case 15Courier account"));
+    await waitFor(() => expect(options()).toContain("Case 15Courier account"));
     await expect(highlighted()).toBe(moved);
+    // It arrives below the rows held, above the search of every case.
+    await expect(options().at(-1)).toBe("Search all cases for courie");
+    await expect(options().indexOf("Case 15Courier account")).toBeGreaterThan(
+      options().indexOf(moved ?? ""),
+    );
   },
 };
 

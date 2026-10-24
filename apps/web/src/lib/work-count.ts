@@ -4,7 +4,7 @@ import { keys } from "./keys";
 
 /**
  * How many asks wait on the reader, all of them or those `due` overdue: My work's count beside the
- * Inbox's, in the sidebar, the phone's tab bar, and the Inbox's empty pane (wave 7, D-11). One row
+ * Inbox's, in the phone's tab bar and the Inbox's empty pane (wave 7, D-11). One row
  * read, its count the answer, read again with every change to a case (`everyUnfilteredCount`).
  */
 export const workCount = (due?: "overdue") => {

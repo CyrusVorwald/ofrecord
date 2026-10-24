@@ -132,6 +132,12 @@ export function setSingleKeys(on: boolean) {
 }
 
 /**
+ * Whether single-character keys are on now, for a component that hears its own keys while it has
+ * focus (a list's rows, the document viewer, the decision's digits): off, it hears none (KB-7).
+ */
+export const singleKeysOn = () => singleKeys;
+
+/**
  * A key that is one character typed with no Ctrl, Cmd, or Alt, alone or after others (G then W,
  * Shift with H, ?), which WCAG 2.1.4 asks a person be able to turn off; a named key (Escape, an
  * arrow, Enter, F10) is not one.

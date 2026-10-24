@@ -161,7 +161,6 @@ export interface ClosedAsk {
   /** `/projects/<slug>/cases/<id>?requirement=<id>` */
   path: string;
   organizationSlug: string;
-  email: string;
 }
 
 export type Resolved =
@@ -287,7 +286,6 @@ async function closedAsk(
     return {
       path: `/projects/${at.project}/cases/${target.case_id}?${query}`,
       organizationSlug: at.organization,
-      email: recipient.email,
     };
   });
   return closed ? { closed } : {};
@@ -316,7 +314,13 @@ export async function resolveMagicLink(
       ? { ok: false, reason: "used", ...known, linkId: decidedBy }
       : { ok: false, reason: "revoked", ...known, ...(await closedAsk(db, row)) };
   }
-  if (row.expires_at.getTime() <= now.getTime()) return { ok: false, reason: "expired", ...known };
+  if (row.expires_at.getTime() <= now.getTime()) {
+    // An ask that closed is said as closed, expired or not: a new link would ask for nothing.
+    const closed = await closedAsk(db, row);
+    return closed.closed
+      ? { ok: false, reason: "revoked", ...known, ...closed }
+      : { ok: false, reason: "expired", ...known };
+  }
   const session = (await linkSession(db, row))?.session;
   const found =
     session &&
