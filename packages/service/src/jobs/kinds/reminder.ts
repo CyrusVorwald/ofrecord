@@ -1,4 +1,10 @@
-import { type CaseState, evaluate, type Reminder, reminderTimes } from "@ofrecord/engine";
+import {
+  type CaseState,
+  evaluate,
+  jobFailure,
+  type Reminder,
+  reminderTimes,
+} from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -102,7 +108,7 @@ export const reminder = defineJobKind({
     const spec = found && (await loadRequirementSpec(ctx.tx, found.case_requirement_id));
     const name = spec?.name ?? "a requirement";
     return {
-      title: `Reminders failed: ${name}`,
+      title: jobFailure.name("Reminders", name),
       what: `send the reminders for ${name}`,
       caseId: job.payload.case_id,
     };

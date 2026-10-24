@@ -24,7 +24,9 @@ import { DELIVER_JOB } from "../../webhooks/deliveries.ts";
 import { DISPATCH_JOB } from "../../webhooks/dispatch-queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../record-failure.ts";
 import { createWorker } from "../worker.ts";
-import { jobKinds } from "./index.ts";
+import { deadline } from "./deadline.ts";
+import { jobKinds, kindsByName } from "./index.ts";
+import { reminder } from "./reminder.ts";
 
 /** The names of the kinds the service's sources declare: each `defineJobKind` result they export. */
 async function declaredKinds(): Promise<Set<string>> {
@@ -79,6 +81,12 @@ describe("job kinds", () => {
     for (const [name, kind] of Object.entries(jobKinds)) {
       expect(typeof kind.failure === "function", name).toBe(!quiet.includes(name));
     }
+  });
+
+  it("refuse a kind name given twice, as the registry refuses an operation's", () => {
+    expect(() => kindsByName([deadline, reminder, deadline])).toThrow(
+      "Job kind deadline is registered twice.",
+    );
   });
 
   it("register every kind the service declares, and recording a failure only in the worker", async () => {

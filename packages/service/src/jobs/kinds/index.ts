@@ -39,38 +39,48 @@ import { reminder } from "./reminder.ts";
  * mailer is only audited, never raised, so it cannot cause more mail. Recording a failure is built
  * into every worker (jobs/worker.ts), so it is not listed here.
  */
-export const jobKinds: Record<string, JobKind> = Object.fromEntries(
-  [
-    deadline,
-    reminder,
-    rebuildProjections,
-    reprojectOpenCases,
-    reevaluateCase,
-    documentProcessing,
-    renewAuditPackage,
-    checkSourceVersions,
-    readCaseMailbox,
-    generateAuditPackage,
-    versionChecks,
-    decideChecks,
-    sendNotification,
-    recordDeliveryFailure,
-    checkNoticeOpened,
-    resurfaceInbox,
-    selfReminder,
-    sendDigests,
-    auditWatchSweep,
-    auditWatchParty,
-    disposeMaterial,
-    ...chatJobKinds,
-    dispatch,
-    judgeSubscriptions,
-    deliver,
-    uninstalledRepair,
-    caseBriefAfterTranscript,
-    ...chatWorkspaceJobKinds,
-    ...teamsJobKinds,
-    ...exportJobKinds,
-    askForCodeJob,
-  ].map((kind) => [kind.name, kind]),
-);
+export const jobKinds: Record<string, JobKind> = kindsByName([
+  deadline,
+  reminder,
+  rebuildProjections,
+  reprojectOpenCases,
+  reevaluateCase,
+  documentProcessing,
+  renewAuditPackage,
+  checkSourceVersions,
+  readCaseMailbox,
+  generateAuditPackage,
+  versionChecks,
+  decideChecks,
+  sendNotification,
+  recordDeliveryFailure,
+  checkNoticeOpened,
+  resurfaceInbox,
+  selfReminder,
+  sendDigests,
+  auditWatchSweep,
+  auditWatchParty,
+  disposeMaterial,
+  ...chatJobKinds,
+  dispatch,
+  judgeSubscriptions,
+  deliver,
+  uninstalledRepair,
+  caseBriefAfterTranscript,
+  ...chatWorkspaceJobKinds,
+  ...teamsJobKinds,
+  ...exportJobKinds,
+  askForCodeJob,
+]);
+
+/** The kinds by name, refusing a name given twice, as the Registry refuses an operation's (G-23). */
+export function kindsByName(
+  kinds: readonly (JobKind & { name: string })[],
+): Record<string, JobKind> {
+  const out: Record<string, JobKind> = {};
+  for (const kind of kinds) {
+    if (kind.name in out) throw new Error(`Job kind ${kind.name} is registered twice.`);
+    out[kind.name] = kind;
+  }
+  return out;
+}
