@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
-import type { DraftDetail } from "@/lib/act-drafts";
 import { unsentList } from "@/lib/unsent";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
@@ -9,6 +8,7 @@ import {
   caseQueries,
   checkRun,
   commandApi,
+  decideDraft,
   held,
   heldCheck,
   mockApi,
@@ -446,46 +446,24 @@ export const Conflict: Story = {
 };
 
 /** A decide Draft on Budget review, as the assistant drafts it: its input holds the case's version. */
-const drafted = (): DraftDetail => ({
-  id: "0190a000-0000-7000-8000-0000000000d1",
-  operation: "decide",
-  status: "open",
-  confirmation: "Sentinel approve Budget review.",
-  why: ["judgement"],
-  drafted_via: "assistant",
-  drafted_by: "the assistant",
-  edited: false,
-  project_id: PROJECT_ID,
-  case_id: CASE_ID,
-  url: "http://localhost/drafts/0190a000-0000-7000-8000-0000000000d1",
-  created_at: "2026-10-14T09:00:00.000Z",
-  subject: null,
-  changes: [],
-  audience: [],
-  decision: {
-    effect: "draft",
-    why: ["judgement"],
-    rule: { kind: "builtin", layer: "builtin", id: "judgement", version: 1, effect: "draft" },
-    matched: [],
-  },
-  base_version: detail.case.version,
-  case_version: detail.case.version,
-  stale_changes: null,
-  input: {
-    project_id: PROJECT_ID,
-    case_id: CASE_ID,
-    requirement_id: "budget",
-    outcome: "Approve",
-    rationale: "Sentinel drafted reason.",
-    expected_version: detail.case.version,
-  },
-  amended_input: null,
-  fields: [],
-  provenance: [{ field: "rationale", spans: [{ start: 0, end: 24, by: "model" }] }],
-  discard_reason: null,
-  resolved_at: null,
-  result: null,
-});
+const drafted = () =>
+  decideDraft(
+    "0190a000-0000-7000-8000-0000000000d1",
+    {
+      drafted_via: "assistant",
+      drafted_by: "the assistant",
+      input: {
+        project_id: PROJECT_ID,
+        case_id: CASE_ID,
+        requirement_id: "budget",
+        outcome: "Approve",
+        rationale: "Sentinel drafted reason.",
+        expected_version: detail.case.version,
+      },
+      provenance: [{ field: "rationale", spans: [{ start: 0, end: 24, by: "model" }] }],
+    },
+    detail.case.version,
+  );
 
 /** What the drafted send posted, in order. */
 const draftCalls: string[] = [];

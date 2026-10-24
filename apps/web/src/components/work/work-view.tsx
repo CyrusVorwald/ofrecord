@@ -48,6 +48,10 @@ function useHeld<T extends { id: string }>(
   return { held, listed };
 }
 
+/** The turn the pane makes once `id` shows: to the decision when D asked, else to the requirement. */
+const turnOn = (turn: { id: string; decide: boolean } | null, id: string | undefined) =>
+  turn !== null && turn.id === id && (turn.decide ? ("decide" as const) : true);
+
 /**
  * My work: the list, and from 1280 px the row chosen beside it (Linear's Inbox). The address holds
  * the choice, `case` and `requirement`, which a click or a key that moves the cursor replaces, so
@@ -214,7 +218,7 @@ export function WorkView({
           onDecided={onDecided}
           onClose={() => focusShown(chosen && document.getElementById(workRowId(chosen.id)))}
           waiting={total}
-          focusTurn={turn !== null && turn.id === chosen?.id && (turn.decide ? "decide" : true)}
+          focusTurn={turnOn(turn, chosen?.id)}
           onFocused={turned}
         />
       }

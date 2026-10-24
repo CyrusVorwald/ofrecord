@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { expect, waitFor, within } from "storybook/test";
-import { caseDrafts, type DraftDetail, draftOptions } from "@/lib/act-drafts";
+import { caseDrafts, draftOptions } from "@/lib/act-drafts";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
 import { projectList } from "@/lib/tables";
@@ -12,6 +12,7 @@ import {
   assignmentRow,
   CASE_ID,
   caseQueries,
+  decideDraft,
   decision,
   evidence,
   mockApi,
@@ -796,55 +797,7 @@ export const DeliveryFailedRequester: Story = {
 };
 
 const DRAFT_ID = "0190a000-0000-7000-8000-0000000000f7";
-const draftedDecision: DraftDetail = {
-  id: DRAFT_ID,
-  operation: "decide",
-  status: "open",
-  confirmation: "Sentinel approve satisfies Budget review.",
-  why: ["judgement"],
-  drafted_via: "mcp:claude-code",
-  drafted_by: "Claude Code",
-  edited: false,
-  project_id: PROJECT_ID,
-  case_id: CASE_ID,
-  subject: {
-    kind: "case",
-    id: CASE_ID,
-    label: "Sentinel case",
-    project_slug: "purchasing",
-    case_number: 1,
-    case_title: "Sentinel case",
-    requirement_id: "budget",
-    requirement_name: "Budget review",
-    object_slug: null,
-  },
-  url: "",
-  created_at: "2026-10-14T09:00:00.000Z",
-  changes: [],
-  audience: [],
-  decision: {
-    effect: "draft",
-    why: ["judgement"],
-    rule: { kind: "builtin", layer: "builtin", id: "judgement", version: 1, effect: "draft" },
-    matched: [],
-  },
-  base_version: detail.case.version,
-  case_version: detail.case.version,
-  stale_changes: null,
-  input: {
-    project_id: PROJECT_ID,
-    case_id: CASE_ID,
-    requirement_id: "budget",
-    outcome: "Approve",
-    rationale: "Within budget.",
-  },
-  amended_input: null,
-  fields: [],
-  provenance: [{ field: "rationale", spans: [{ start: 0, end: 14, by: "model" }] }],
-  discard_reason: null,
-  resolved_at: null,
-  result: null,
-};
+const draftedDecision = decideDraft(DRAFT_ID, {}, detail.case.version);
 const draftQueries = [
   ...caseQueries(),
   [caseDrafts(CASE_ID).queryKey, { items: [draftedDecision] }],

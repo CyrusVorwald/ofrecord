@@ -24,6 +24,7 @@ import { ENGINE_IDLE_MS, endPdfEngine } from "@/components/case/pdf-viewer";
 import { EditProcess } from "@/components/process/editor";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { Toaster } from "@/components/toaster";
+import type { DraftDetail } from "@/lib/act-drafts";
 import type { Output } from "@/lib/api";
 import { utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
@@ -1983,3 +1984,62 @@ export async function openFieldEditor(
   await userEvent.click(await screen.findByRole("option", { name: `${name}…` }));
   return within(await screen.findByRole("form", { name: `Filter by ${name}` }));
 }
+
+/**
+ * A decide Draft on Budget review of the story case, as an outside client or the assistant drafts
+ * it: Approve, with its reason; `fields` change any part, its input among them.
+ */
+export const decideDraft = (
+  id: string,
+  fields: Partial<DraftDetail> = {},
+  version = caseDetail().case.version,
+): DraftDetail => ({
+  id,
+  operation: "decide",
+  status: "open",
+  confirmation: "Sentinel approve satisfies Budget review.",
+  why: ["judgement"],
+  drafted_via: "mcp:claude-code",
+  drafted_by: "Claude Code",
+  edited: false,
+  project_id: PROJECT_ID,
+  case_id: CASE_ID,
+  subject: {
+    kind: "case",
+    id: CASE_ID,
+    label: "Sentinel case",
+    project_slug: "purchasing",
+    case_number: 1,
+    case_title: "Sentinel case",
+    requirement_id: "budget",
+    requirement_name: "Budget review",
+    object_slug: null,
+  },
+  url: "",
+  created_at: "2026-10-14T09:00:00.000Z",
+  changes: [],
+  audience: [],
+  decision: {
+    effect: "draft",
+    why: ["judgement"],
+    rule: { kind: "builtin", layer: "builtin", id: "judgement", version: 1, effect: "draft" },
+    matched: [],
+  },
+  base_version: version,
+  case_version: version,
+  stale_changes: null,
+  input: {
+    project_id: PROJECT_ID,
+    case_id: CASE_ID,
+    requirement_id: "budget",
+    outcome: "Approve",
+    rationale: "Within budget.",
+  },
+  amended_input: null,
+  fields: [],
+  provenance: [{ field: "rationale", spans: [{ start: 0, end: 14, by: "model" }] }],
+  discard_reason: null,
+  resolved_at: null,
+  result: null,
+  ...fields,
+});

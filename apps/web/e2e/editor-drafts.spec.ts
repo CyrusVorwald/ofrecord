@@ -102,7 +102,10 @@ test("typing on while each kept save echoes back shows no change from another de
     await expect(page.locator("#editor-heading")).toBeVisible();
     const description = page.getByLabel("Description").first();
     await description.click();
-    await page.keyboard.press("End");
+    // To the end of the whole text, which a wrapped line's End is not.
+    await description.evaluate((el: HTMLTextAreaElement) =>
+      el.setSelectionRange(el.value.length, el.value.length),
+    );
     // About ten seconds of typing, each pause past the second a save waits for, so every save is
     // kept and its event comes back to this tab while it goes on typing.
     for (const word of [" one", " two", " three", " four", " five", " six", " seven", " eight"]) {
