@@ -42,11 +42,25 @@ export function useOverflowEdges(ref: RefObject<HTMLElement | null>): OverflowEd
   return edges;
 }
 
-/** Scrolls a strip's selected tab into view, the least it takes, as a phone's tab strips keep it. */
+/**
+ * Scrolls a strip sideways, the least it takes, so `tab` shows whole inside its padding and clear of
+ * the edge fade: the strip alone, never the page, and only when it overflows (review N2, N7).
+ */
+export function tabInView(strip: HTMLElement, tab: HTMLElement): void {
+  if (strip.scrollWidth <= strip.clientWidth) return;
+  const pad = 32;
+  const left =
+    tab.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
+  const right = left + tab.getBoundingClientRect().width;
+  if (left - pad < strip.scrollLeft) strip.scrollLeft = Math.max(0, left - pad);
+  else if (right + pad > strip.scrollLeft + strip.clientWidth)
+    strip.scrollLeft = right + pad - strip.clientWidth;
+}
+
+/** Scrolls a strip's selected tab into view, as a phone's tab strips keep it. */
 export function selectedTabInView(strip: HTMLElement | null): void {
-  strip
-    ?.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`)
-    ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  const tab = strip?.querySelector<HTMLElement>(`[role="tab"][aria-selected="true"]`);
+  if (strip && tab) tabInView(strip, tab);
 }
 
 /** The strip `ref` holds, its selected tab scrolled into view as it first shows. */

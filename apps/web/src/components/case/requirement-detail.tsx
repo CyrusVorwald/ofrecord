@@ -204,6 +204,7 @@ export function RequirementDetail({
           requirement={requirement}
           className={hide}
           deadlineBelow={conditionsSayDeadline(requirement, deciding, barredReader)}
+          whoBelow={deciding && !barredReader}
         />
         <Announcement lines={announcement} />
         <NextLine next={following} />
@@ -440,23 +441,28 @@ function DeliveryFailed({
 }
 
 /**
- * Where the requirement stands, why the reader may act, and its deadline, under its name, unless
- * `deadlineBelow`, where the conditions above the decision say it.
+ * Where the requirement stands, who decides it, why the reader may act, and its deadline, under its
+ * name, unless `deadlineBelow` or `whoBelow`, where the conditions above the decision say them.
  */
 function Where({
   detail,
   requirement,
   className,
   deadlineBelow,
+  whoBelow,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   className: string | undefined;
   deadlineBelow: boolean;
+  /** Whether who decides is said above the conditions, where the reader decides, not here. */
+  whoBelow: boolean;
 }) {
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Explanation detail={detail} requirement={requirement} />
+      {/* To anyone the requirement waits on someone for, who decides it (review S4). */}
+      {!whoBelow && requirement.waitingOn.length > 0 && <WhoDecides requirement={requirement} />}
       <CheckedFor detail={detail} requirementId={requirement.id} />
       <CheckNote note={detail.requirement_check_notes[requirement.id]} />
       <ReturnedAsks detail={detail} requirementId={requirement.id} />

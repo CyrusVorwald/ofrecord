@@ -66,44 +66,11 @@ describe("who wrote which part", () => {
 });
 
 describe("the Draft page's heading and button", () => {
-  const subject = (fields: Partial<NonNullable<DraftDetail["subject"]>> = {}) => ({
-    kind: "case" as const,
-    id: "c",
-    label: "Laptops for the field team",
-    project_slug: "purchasing",
-    case_number: 35,
-    case_title: "Laptops for the field team",
-    requirement_id: null,
-    requirement_name: null,
-    object_slug: null,
-    ...fields,
-  });
-  const of = (operation: string, input: Record<string, unknown> = {}, more = {}) => ({
-    operation,
-    input,
-    fields: [field({})],
-    subject: subject(),
-    ...more,
-  });
-
-  it("names what sending makes, and the act on its button", () => {
-    const page = of("create-page", { title: " Case brief, 7 October 2026 " });
-    expect([draftTitle(page), sendLabel(page, 1)]).toEqual([
-      "New page: Case brief, 7 October 2026",
-      "Create page",
-    ]);
-    const decide = of("decide", {}, { subject: subject({ requirement_name: "Approval" }) });
-    expect([draftTitle(decide), sendLabel(decide, 1)]).toEqual(["Decision on Approval", "Decide"]);
-    const comment = of("create-comment");
-    expect([draftTitle(comment), sendLabel(comment, 1)]).toEqual(["New comment", "Post comment"]);
-    const values = {
-      ...of("update-record"),
-      fields: [field({ field: "values.vendor" })],
-      subject: subject({ kind: "record", label: "Northwind Traders" }),
-    };
-    expect(draftTitle(values)).toBe("Changes to Northwind Traders");
-    const other = of("create-share");
-    expect([draftTitle(other), sendLabel(other, 1)]).toEqual(["Draft", "Send"]);
+  it("reads the server's words, counting a record's ticked values on its button", () => {
+    expect(draftTitle({ title: "New page: Case brief" })).toBe("New page: Case brief");
+    expect(draftTitle({})).toBe("Draft");
+    expect(sendLabel({ fields: [field({})], act: "Create page" }, 1)).toBe("Create page");
+    expect(sendLabel({ fields: [field({})] }, 1)).toBe("Send");
   });
 });
 
@@ -121,12 +88,8 @@ describe("the reader's changes", () => {
       record_id: "r",
       values: { vendor: "B" },
     });
-    expect(sendLabel({ operation: "update-record", fields: draft.fields }, 1)).toBe(
-      "Update 1 value",
-    );
-    expect(sendLabel({ operation: "update-record", fields: draft.fields }, 2)).toBe(
-      "Update 2 values",
-    );
+    expect(sendLabel({ fields: draft.fields }, 1)).toBe("Update 1 value");
+    expect(sendLabel({ fields: draft.fields }, 2)).toBe("Update 2 values");
   });
 
   it("drops an unticked field and keeps the rest", () => {
@@ -139,7 +102,6 @@ describe("the reader's changes", () => {
       case_id: "c",
       body: "Hello",
     });
-    expect(sendLabel({ operation: "decide", fields: [] }, 0)).toBe("Decide");
   });
 });
 

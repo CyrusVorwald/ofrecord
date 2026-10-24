@@ -34,6 +34,8 @@ const caseSubject = (requirement: string | null): DraftDetail["subject"] => ({
 const draft = (fields: Partial<DraftDetail> = {}): DraftDetail => ({
   id: DRAFT_ID,
   operation: "create-comment",
+  title: "New comment",
+  act: "Post comment",
   status: "open",
   confirmation: "Sentinel add a comment to case 35.",
   why: ["text"],
@@ -121,6 +123,8 @@ const values = draft({
 
 const decision = draft({
   operation: "decide",
+  title: "Decision on Approval",
+  act: "Decide",
   confirmation: "Sentinel approve satisfies Approval.",
   why: ["judgement"],
   subject: caseSubject("Approval"),
@@ -285,6 +289,8 @@ const minutesDoc = {
 };
 const minutes = draft({
   operation: "create-page",
+  title: "New page: Minutes",
+  act: "Create page",
   confirmation: "Sentinel start the minutes of case 35.",
   input: { case_id: CASE_ID, id: DRAFT_ID, kind: "minutes", title: "Minutes", content: minutesDoc },
   fields: [
@@ -405,6 +411,8 @@ async function sendsAtNow(
 
 const closing = draft({
   operation: "close-case",
+  title: "Draft",
+  act: "Send",
   confirmation: "Sentinel close case 35.",
   why: ["command"],
   status: "stale",
