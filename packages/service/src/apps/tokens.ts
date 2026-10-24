@@ -68,8 +68,6 @@ const refuse = (error: Refusal["error"], description: string): Refusal => ({
   description,
 });
 
-const sameHash = (a: string, b: string) => sameBytes(Buffer.from(a), Buffer.from(b));
-
 const decodeJson = (part: string): Record<string, unknown> | null => {
   try {
     const value = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
@@ -208,7 +206,7 @@ async function proven(
   if (input.assertion === undefined) {
     const matches =
       input.clientSecret !== undefined &&
-      sameHash(hashSecret(input.clientSecret), installation.secret_hash);
+      sameBytes(Buffer.from(hashSecret(input.clientSecret)), Buffer.from(installation.secret_hash));
     return matches ? { jti: null } : refused("secret", "The client secret is not this app's.");
   }
   if (!installation.public_key)

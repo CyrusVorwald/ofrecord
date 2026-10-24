@@ -360,16 +360,16 @@ async function reportFor(
  * Locks the Case, computes the report, and writes every difference it names, then tells people
  * about open work (DECISIONS.md, notifications). Assignments it creates are announced to everyone
  * they ask. Open pool Assignments are announced too, since someone may have become eligible since
- * they opened (a Member who signed in for the first time, a new Role grant); noticeRepaired's check for an
- * earlier notice of the Assignment means people already told get nothing new, while a person whose
- * only notice was dropped for a lost grant or an inactive membership is told again, under a key
- * that counts their earlier notices. The Actor whose own command opened a pool Assignment is still
- * not told about it, unless granted since a Role over its Project that the Requirement asks for,
- * and `skipActorId`, the Actor whose command runs the repair, is not told of any. The rows record
- * the clock's instant, or just after the Case's latest entry when the clock is not later (a clock
- * that stepped back, or hosts whose clocks disagree), so a read as of that entry or earlier is
- * unchanged; notices are due by the clock. The Assignment events of what it did are queued, and the
- * transaction writes them last.
+ * they opened (a Member who signed in for the first time, a new Role grant); noticeRepaired's check
+ * for an earlier notice of the Assignment means people already told get nothing new, while a person
+ * whose only notice was dropped for a lost grant or an inactive membership is told again, under a
+ * key that counts their earlier notices. The Actor whose own command opened a pool Assignment is
+ * still not told about it, unless granted since a Role over its Project that the Requirement asks
+ * for, and `skipActorId`, the Actor whose command runs the repair, is not told of any. The rows
+ * record the clock's instant, or just after the Case's latest entry when the clock is not later (a
+ * clock that stepped back, or hosts whose clocks disagree), so a read as of that entry or earlier
+ * is unchanged; notices are due by the clock. The Assignment events of what it did are queued, and
+ * the transaction writes them last.
  */
 export async function repairProjections(
   ctx: Pick<OperationContext, "tx" | "emit" | "defaults" | "clock">,
