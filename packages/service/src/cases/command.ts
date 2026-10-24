@@ -832,6 +832,9 @@ function commandOperation<N extends CaseCommandName>(
 
 type DecideBody = z.output<typeof commandBodies.decide>;
 
+/** The stand-in a dry run decides with while the reason is still to be written; never stored. */
+const REASON_TO_COME = "-";
+
 /**
  * The engine's `decide` for a body: every channel cites every current item on the Case
  * (docs/api-surface.md), but an External Participant the items toward their Requirement (2).
@@ -935,6 +938,9 @@ export const caseCommands = {
       vars.outcome = b.outcome;
       if (ctx.dryRun) vars.overrides = await overridesConfirmed(ctx.tx, b.check_overrides);
       const input = decideInput(loaded.state, b, ctx.actor);
+      // A dry run reports what the decision changes, which the reason's words never change, so it
+      // answers without one; the decision sent is refused at the reason as ever (wave 7, core-loop).
+      if (ctx.dryRun && !b.rationale?.trim()) input.rationale = REASON_TO_COME;
       const asks = await asksForDecide(ctx, loaded, b, input);
       // Who a Condition the decision sets asks, resolved as for a Requirement written inline (2).
       const set = conditionRequirementsOf(
@@ -1018,7 +1024,7 @@ export const caseCommands = {
   }),
   "claim-assignment": commandOperation(contracts.claimAssignment, async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
-    vars.act = b.release ? "Releasing" : "Taking";
+    vars.act = b.release ? "Unassigning you from" : "Assigning you";
     const claim = b.release ? "release" : "take";
     const input = { command: "reassign", requirementId: b.requirement_id, claim } as const;
     return { input };

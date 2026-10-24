@@ -278,7 +278,7 @@ export function overrideRefusal(
 }
 
 /**
- * Why an Actor may not take a Requirement from its pool, or null when they may (docs/case-model.md,
+ * Why an Actor may not assign themselves a Requirement from its pool, or null when they may (docs/case-model.md,
  * Commands, `claim-assignment`). The actions list and the command both read it, as `releaseRefusal`.
  */
 export function claimRefusal(
@@ -290,14 +290,21 @@ export function claimRefusal(
   const who = (id: string) => actorName(state.names.actors, id);
   const name = who(actor.id);
   if (!actor.permissions.includes(permissions.complete))
-    return refusals.permission(name, `take ${a.spec.name}`);
-  if (a.status === "blocked") return refusals.blocked(a.spec.name, "taken", waitsFor(analysis, a));
-  if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "taken", statusPhrase[a.status]);
+    return refusals.permission(name, `be assigned ${a.spec.name}`);
+  if (a.status === "blocked")
+    return refusals.blocked(a.spec.name, "assigned", waitsFor(analysis, a));
+  if (!isPending(a.status))
+    return refusals.notOpen(a.spec.name, "assigned", statusPhrase[a.status]);
   if (!("any" in a.spec.satisfiedBy)) return refusals.claimShared(a.spec.name);
   // A `members` policy names its people; a pool is named once a reassignment asks someone.
   if ((a.reassignment?.actorIds || "members" in a.spec.assignment) && a.asked.length)
     return refusals.alreadyAssigned(a.spec.name, a.asked.map(who));
-  if (!a.eligible.includes(actor.id)) return refusals.notEligible(name, `take ${a.spec.name}`);
+  if (!a.eligible.includes(actor.id))
+    return refusals.notEligible(name, `be assigned ${a.spec.name}`);
+  // The reader alone may act and is already asked, as a requester is of their own submission:
+  // assigning it would change nothing.
+  if (a.eligible.length === 1 && a.asked.length === 1 && a.asked[0] === actor.id)
+    return refusals.onlyYou(name, a.spec.name);
   return reassignBarredRefusal(analysis, a, actor.id, name);
 }
 
@@ -339,7 +346,7 @@ export function releaseRefusal(
   state: CaseState,
 ): Refusal | null {
   if (!isWorkable(a.status))
-    return refusals.notOpen(a.spec.name, "released", statusPhrase[a.status]);
+    return refusals.notOpen(a.spec.name, "unassigned", statusPhrase[a.status]);
   return a.reassignment?.byClaim && a.reassignment.actorIds?.[0] === actor.id
     ? null
     : refusals.notClaimed(actorName(state.names.actors, actor.id), a.spec.name);

@@ -78,6 +78,7 @@ export const refusalCodes = [
   "not-open",
   "not-permitted",
   "not-vetoed",
+  "only-you",
   "page-merge-conflict",
   "page-no-writer",
   "page-writer-held",

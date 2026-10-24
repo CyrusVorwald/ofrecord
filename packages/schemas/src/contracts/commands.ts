@@ -313,6 +313,7 @@ export const claimAssignment = commandContract({
     "claim-shared",
     "already-assigned",
     "not-claimed",
+    "only-you",
     "case-ended",
   ],
 });

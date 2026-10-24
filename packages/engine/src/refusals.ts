@@ -176,14 +176,20 @@ export const refusals = {
   claimShared: (requirement: string) =>
     refusal(
       "claim-shared",
-      `${requirement} cannot be taken because it needs more than one person's decision.`,
+      `${requirement} cannot be assigned to one person because it needs more than one person's decision.`,
+    ),
+  /** A pool of one: the reader is the only one asked, so there is no one to assign it from. */
+  onlyYou: (actor: string, requirement: string) =>
+    refusal(
+      "only-you",
+      `${capitalize(actor)} is the only one asked for ${requirement}, so there is nothing to assign.`,
     ),
   alreadyAssigned: (requirement: string, actors: string[]) =>
     refusal("already-assigned", `${requirement} is already waiting on ${joinNames(actors)}.`),
   notClaimed: (actor: string, requirement: string) =>
     refusal(
       "not-claimed",
-      `${capitalize(actor)} did not take ${requirement}, so there is nothing to release.`,
+      `${capitalize(actor)} is not assigned ${requirement}, so there is nothing to unassign.`,
     ),
   alreadyPresent: (requirement: string) =>
     refusal("already-present", `${requirement} is already on this case.`),
