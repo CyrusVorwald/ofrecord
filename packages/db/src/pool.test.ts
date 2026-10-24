@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { sql } from "drizzle-orm";
 import type { Pool } from "pg";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CommitOutcomeUnknown, createDb, serverPoolLimits, withSession } from "./index.ts";
 import { databaseUrl } from "./testing/connect.ts";
 
@@ -185,6 +185,63 @@ describe.skipIf(!databaseUrl())("the server's database pool", () => {
       expect(error).toBeInstanceOf(CommitOutcomeUnknown);
       expect(codeOf(error)).toBeUndefined();
       expect(codeOf((error as CommitOutcomeUnknown).serverError)).toBe("57P01");
+    } finally {
+      await pool.end();
+    }
+  });
+  const LATE = "A query was sent after its transaction ended.";
+
+  /**
+   * Runtime audit R3-7: a promise a handler did not await kept its transaction's client after
+   * release, so its query ran in the next checkout's transaction under that checkout's binding.
+   */
+  it("refuses a query sent on a transaction after it returned, so it never reaches the next checkout", async () => {
+    const { db, pool } = createDb(databaseUrl() as string, { max: 1 });
+    try {
+      let late: Promise<unknown> = Promise.resolve();
+      await withSession(db, { organizationId: "org-a" }, async (tx) => {
+        late = sleep(50)
+          .then(() => tx.execute(sql`SELECT current_setting('app.organization_id', true) AS org`))
+          .catch((error: unknown) => error);
+      });
+      const next = withSession(db, { organizationId: "org-b" }, async (tx) => {
+        await tx.execute(sql`SELECT pg_sleep(0.2)`);
+        return (
+          await tx.execute<{ org: string }>(
+            sql`SELECT current_setting('app.organization_id', true) AS org`,
+          )
+        ).rows[0];
+      });
+      expect(await late).toMatchObject({ cause: { message: LATE } });
+      expect(await next).toEqual({ org: "org-b" });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("refuses a query sent while the transaction commits, which would run without the session's role", async () => {
+    const { db, pool } = createDb(databaseUrl() as string, { max: 1 });
+    try {
+      let late: Promise<unknown> = Promise.resolve();
+      await withSession(db, { organizationId: "org-a" }, async (tx) => {
+        late = new Promise((resolve) => setImmediate(resolve))
+          .then(() => tx.execute(sql`SELECT current_user AS who`))
+          .catch((error: unknown) => error);
+      });
+      expect(await late).toMatchObject({ cause: { message: LATE } });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("destroys a client that comes back still inside a transaction, never pooling it", async () => {
+    const { db, pool } = createDb(databaseUrl() as string, { max: 1 });
+    try {
+      pool.once("acquire", (client) => {
+        vi.spyOn(client, "getTransactionStatus").mockReturnValue("T");
+      });
+      await withSession(db, {}, (tx) => tx.execute(sql`SELECT 1`));
+      expect(pool.totalCount).toBe(0);
     } finally {
       await pool.end();
     }

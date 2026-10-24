@@ -115,7 +115,8 @@ export async function withSession<T>(
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   const client = await db.$client.connect();
-  const watched = watchFatal(client);
+  const state: Phase = { now: "open" };
+  const watched = watchFatal(client, state);
   let failed: unknown;
   let committing = false;
   try {
@@ -129,6 +130,9 @@ export async function withSession<T>(
       } catch (error) {
         failed = error;
         throw error;
+      } finally {
+        // From here only drizzle's own COMMIT or ROLLBACK goes through (runtime audit R3-7).
+        state.now = "ending";
       }
     });
   } catch (error) {
@@ -137,20 +141,44 @@ export async function withSession<T>(
     const server = [lost, failed, error].find((e) => sqlState(e) !== undefined) ?? lost;
     throw committing ? new CommitOutcomeUnknown(server) : server;
   } finally {
-    // pg-pool discards a client that is no longer queryable.
-    client.release();
+    state.now = "released";
+    // pg-pool discards a client that is no longer queryable, and one released with an error; a
+    // client still inside a transaction is never handed to the next checkout.
+    client.release(
+      client.getTransactionStatus() === "I"
+        ? undefined
+        : new Error("The client was released inside a transaction."),
+    );
   }
 }
+
+const LATE_QUERY = "A query was sent after its transaction ended.";
+
+/**
+ * Where a transaction is: open to its handler; ending, once the handler settled and only the
+ * COMMIT or ROLLBACK drizzle sends may pass; released, its client back with the pool.
+ */
+type Phase = { now: "open" | "ending" | "released" };
+
+/** Whether a statement is the COMMIT or ROLLBACK that ends the transaction, as drizzle sends it. */
+const ends = (query: unknown): boolean => {
+  const text = typeof query === "string" ? query : (query as { text?: unknown } | null)?.text;
+  return typeof text === "string" && /^\s*(commit|rollback)\s*$/i.test(text);
+};
 
 /**
  * `client` with each statement watched: the first error of severity FATAL, the server's own word
  * that it ended the session, is recorded as the client's lost error. A statement in a savepoint, or
  * COMMIT, that the server ended rejects with that error, and drizzle then replaces it with its
  * failed `rollback to savepoint` or rollback, while the client's listener sees only the uncoded
- * close; this reads it at the source, before either. The client itself is left as it was.
+ * close; this reads it at the source, before either. The client itself is left as it was. A
+ * statement sent once the handler settled is refused, so a promise the handler did not await never
+ * runs in COMMIT's shadow without the session's role, nor in the next checkout's transaction.
  */
-function watchFatal(client: PoolClient): PoolClient {
+function watchFatal(client: PoolClient, state: Phase): PoolClient {
   const query = (...args: unknown[]) => {
+    if (state.now === "released" || (state.now === "ending" && !ends(args[0])))
+      return Promise.reject(new Error(LATE_QUERY));
     const result = (client.query as (...a: unknown[]) => unknown)(...args);
     if (result instanceof Promise)
       result.catch((error: unknown) => {
