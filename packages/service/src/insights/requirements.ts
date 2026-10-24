@@ -13,7 +13,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { asksAnyone, decidedOn, uuid, waitingOn } from "../cases/eligibility.ts";
 import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
-import { unattendedAt, unattendedCauseAt } from "../cases/unattended-at.ts";
+import { unattendedOf } from "../cases/unattended-at.ts";
 import { actorNames } from "../members.ts";
 import { idKey, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { assignmentOpenAt } from "../query/case-fields.ts";
@@ -88,6 +88,7 @@ const listRequirements = implement(contracts.listRequirements, {
         (SELECT x->'satisfiedBy' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x
           WHERE pv.id = c.process_version_id AND x->>'id' = cr.requirement_id LIMIT 1))`;
     const asOf = env.asOf ? env.at : undefined;
+    const unattended = unattendedOf(asOf);
     const manages = ctx.permissions.project(input.project_id).has(permissions.manageAssignments);
     // Whom an open one waits on, as the case list reads it.
     const waits = sql`LEFT JOIN LATERAL (
@@ -105,10 +106,10 @@ const listRequirements = implement(contracts.listRequirements, {
               SELECT cr.id, c.id AS case_id, c.number AS case_number, c.title AS case_title, cr.requirement_id,
                      cr.kind, ${field("status")} AS status, cr.opened_at, cr.due_at, ${field("closed")} AS closed_at,
                      ${field("timeliness")} AS timeliness, ${ownName} AS own_name,
-                     w.actor_ids, w.roles, w.waiting_on_you, ${unattendedAt(asOf)} AS unattended,
-                     ${unattendedCauseAt(asOf)} AS cause, ${satisfiedBy} AS satisfied_by,
+                     w.actor_ids, w.roles, w.waiting_on_you, ${unattended.unattended} AS unattended,
+                     ${unattended.cause} AS cause, ${satisfiedBy} AS satisfied_by,
                      ${decidedOn(env.at)} AS decided, ${rank} AS rank, ${at} AS at
-                FROM ${subjectFrom("requirements")} ${waits}
+                FROM ${subjectFrom("requirements")} ${waits} ${unattended.join}
                WHERE ${where}) x
              WHERE ${p.after} ${p.tail}`,
     );
