@@ -2,10 +2,11 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { apiFetch, type Output } from "@/lib/api";
@@ -13,12 +14,15 @@ import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { clientKindWords, personKinds } from "@/lib/permissions";
 import { administersOrganization, useSession } from "@/lib/session";
-import { useWrite } from "@/lib/writes";
+import { useRoundKey, useWrite } from "@/lib/writes";
 import { ChosenMode, oauthClientList, permissionRules } from "./permissions";
-import { SettingsForm, SettingsLayout, useOfflineReason } from "./settings-layout";
+import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Connection = Output<"list-connections">["items"][number];
 type AllowedClient = Output<"list-oauth-clients">["items"][number];
+
+/** A row's id, by its client's, which its menu's control and its dialogs return focus by. */
+const rowOf = (id: string) => `client-${id}`;
 
 /** The reader's own connections: each MCP or OAuth client they signed in to here. */
 export const connectionList = queryOptions({
@@ -29,7 +33,7 @@ export const connectionList = queryOptions({
 /**
  * Connected clients (ADR 0013, section 9, Clients): the clients the reader connected in this
  * organization, as GitHub lists a person's authorized OAuth apps, each with when it was connected
- * and last used, and Disconnect, confirmed in place, which ends its tokens at once; what clients
+ * and last used, and Disconnect, asked first in a dialog, which ends its tokens at once; what clients
  * may do as the reader, their own mode per channel; and, for an administrator, the organization's
  * allowed clients, as GitHub's and Linear's OAuth application settings, with Allow and Revoke.
  */
@@ -76,8 +80,9 @@ function ConnectionRow({ connection }: { connection: Connection }) {
             {formatDate(connection.last_used_at)}
           </span>
         </span>
-        {!confirming && (
+        {
           <ActionsMenu
+            id={`${rowOf(connection.oauth_client_id)}-menu`}
             label={`Actions for ${connection.name}`}
             onRow
             actions={[
@@ -89,19 +94,29 @@ function ConnectionRow({ connection }: { connection: Connection }) {
               },
             ]}
           />
-        )}
+        }
       </div>
-      {confirming && (
-        <InlineConfirm
-          text={`Disconnect ${connection.name}. It stops acting as you at once.`}
-          action="Disconnect"
-          pending={disconnect.isPending}
-          error={disconnect.error}
-          describedBy={offline}
-          onConfirm={() => disconnect.mutate({ oauth_client_id: connection.oauth_client_id })}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Disconnect ${connection.name}?`}
+        text={`It stops acting as you at once. To use it again, sign in to it again.`}
+        action="Disconnect"
+        pending={disconnect.isPending}
+        error={disconnect.error}
+        describedBy={offline}
+        // Disconnected, the row is gone and focus goes to the page's content.
+        finalFocus={() => document.getElementById(`${rowOf(connection.oauth_client_id)}-menu`)}
+        onConfirm={() =>
+          disconnect.mutate(
+            { oauth_client_id: connection.oauth_client_id },
+            { onSuccess: () => setConfirming(false) },
+          )
+        }
+        onCancel={() => {
+          disconnect.reset();
+          setConfirming(false);
+        }}
+      />
     </ListRow>
   );
 }
@@ -129,41 +144,37 @@ function AsMe() {
 
 /**
  * The organization's allowed clients, newest first, revoked ones kept: each by name, what it may do,
- * its kind, and when it was allowed or revoked, with Revoke confirmed in place; Allow a client takes
- * the client id a member was shown, or a metadata document's address.
+ * its kind, and when it was allowed or revoked, with Revoke asked first in a dialog; Allow a client
+ * opens a dialog that takes the client id a member was shown, or a metadata document's address.
  */
 function AllowedClients() {
   const clients = useSuspenseQuery(oauthClientList).data.items;
   const [adding, setAdding] = useState(false);
-  const allowButton = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setAdding(false);
-    queueMicrotask(() => allowButton.current?.focus());
-  };
   return (
     <Section
       title="Allowed clients"
       actions={
-        !adding && (
-          <Button
-            ref={allowButton}
-            variant="outline"
-            size="sm"
-            touch
-            onClick={() => setAdding(true)}
-          >
-            <PlusIcon aria-hidden />
-            Allow a client
-          </Button>
-        )
+        <FormDialog
+          open={adding}
+          onOpenChange={setAdding}
+          title="Allow a client"
+          size="sm"
+          trigger={
+            <Button variant="outline" size="sm" touch>
+              <PlusIcon aria-hidden />
+              Allow a client
+            </Button>
+          }
+        >
+          <AllowClient onDone={() => setAdding(false)} />
+        </FormDialog>
       }
     >
       <p className="text-sm text-pretty text-muted-foreground">
         A client signs anyone in only once it is allowed here. Revoking it signs everyone out of it
         at once.
       </p>
-      {adding && <AllowClient onDone={close} />}
-      {clients.length === 0 && !adding && (
+      {clients.length === 0 && (
         <p className="py-3 text-sm text-muted-foreground">No allowed clients.</p>
       )}
       {clients.length > 0 && (
@@ -199,8 +210,9 @@ function AllowedRow({ client }: { client: AllowedClient }) {
             {access} · {clientKindWords(client.channel)} · {when}
           </span>
         </span>
-        {!client.revoked_at && !confirming && (
+        {!client.revoked_at && (
           <ActionsMenu
+            id={`${rowOf(client.id)}-menu`}
             label={`Actions for ${client.name}`}
             onRow
             actions={[
@@ -209,19 +221,24 @@ function AllowedRow({ client }: { client: AllowedClient }) {
           />
         )}
       </div>
-      {confirming && (
-        <InlineConfirm
-          text={`Revoke ${client.name}. Every member connected through it is signed out of it at once.`}
-          action="Revoke"
-          pending={revoke.isPending}
-          error={revoke.error}
-          describedBy={offline}
-          onConfirm={() =>
-            revoke.mutate({ oauth_client_id: client.id }, { onSuccess: () => setConfirming(false) })
-          }
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Revoke ${client.name}?`}
+        text="Every member connected through it is signed out of it at once."
+        action="Revoke"
+        pending={revoke.isPending}
+        error={revoke.error}
+        describedBy={offline}
+        // Revoked, the row keeps no menu, and focus goes to the page's content.
+        finalFocus={() => document.getElementById(`${rowOf(client.id)}-menu`)}
+        onConfirm={() =>
+          revoke.mutate({ oauth_client_id: client.id }, { onSuccess: () => setConfirming(false) })
+        }
+        onCancel={() => {
+          revoke.reset();
+          setConfirming(false);
+        }}
+      />
     </ListRow>
   );
 }
@@ -230,26 +247,30 @@ function AllowedRow({ client }: { client: AllowedClient }) {
 function AllowClient({ onDone }: { onDone: () => void }) {
   const id = useId();
   const allow = useWrite("allow-oauth-client", { invalidates: [keys.lists("oauth-clients")] });
+  const round = useRoundKey();
   const form = useForm({
     defaultValues: { client_id: "", access: "write" as "read" | "write" },
     onSubmit: ({ value }) =>
-      allow.mutate(
-        { client_id: value.client_id.trim(), access: value.access },
-        { onSuccess: onDone },
-      ),
+      round
+        .send((key) =>
+          allow.mutateAsync({ client_id: value.client_id.trim(), access: value.access }, key),
+        )
+        .then(() => {
+          form.reset();
+          onDone();
+        }),
   });
   const { problems, unshown } = useProblems(allow.error, [
     ["client_id", `${id}-client`],
     ["access", `${id}-access`],
   ]);
   return (
-    <SettingsForm
+    <DialogForm
+      form={form}
       label="Allow a client"
       act="Allow"
       pending={allow.isPending}
       error={unshown}
-      onSubmit={() => void form.handleSubmit()}
-      onCancel={onDone}
     >
       <form.Field name="client_id">
         {(field) => (
@@ -281,6 +302,6 @@ function AllowClient({ onDone }: { onDone: () => void }) {
           </Select>
         )}
       </form.Field>
-    </SettingsForm>
+    </DialogForm>
   );
 }

@@ -14,6 +14,7 @@ Specifications are authoritative over code. New here: read the repository README
 | [Audit package](audit-package.md) | PDF sections, JSON and CSV bundle, determinism |
 | [API and MCP surface](api-surface.md) | conventions, registry, operations with tiers and phases, events |
 | [Product principles](product-principles.md) | usability rules a change is checked against |
+| [Interaction standard](interaction-standard.md) | how every screen behaves: containers, stability, effort, input, feedback, keys, copy, visual language, phone, accessibility; each rule with its check, and the checklist every parity review fills in |
 | [Security](security.md) | product-specific threats and controls; audit log; immutability test |
 | [Deployment profiles](deployment-profiles.md) | adapters and allowed services per shape; the profile file |
 | [Assisted submission](assisted-submission.md) | Checks a Process author attaches to Forms, document types, and Requirements: the dial and the profile ceiling, stored runs, Return asks, scoring against what people decided, the model port's typed decisions |

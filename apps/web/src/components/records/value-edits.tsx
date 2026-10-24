@@ -186,16 +186,47 @@ const rechecksLine = (rechecks: Rechecks) => {
 };
 
 /**
- * The bar under the values while changes collect: how many, what saving re-checks, Save and
- * Discard; with a refusal no field shows above it.
+ * The bar while changes collect, floating at the foot of the screen so nothing in the page moves
+ * as it comes and goes (interaction standard ST-2): how many, what saving re-checks, Save and
+ * Discard, with a refusal no field shows above them in it.
  */
 export function SaveChanges({ edits, rechecks }: { edits: ValueEdits; rechecks: Rechecks }) {
-  const { write, together, open, count } = edits;
-  if (!together || open.size === 0) return null;
+  if (!edits.together || edits.open.size === 0) return null;
+  return <SaveBar edits={edits} rechecks={rechecks} />;
+}
+
+/**
+ * Clear of the home indicator, and above a phone's decision bar as the toasts are; while it shows,
+ * the page scrolls a focused field clear of it and the toasts rise above it (`data-save-bar` and
+ * `--save-bar` on the document, `globals.css`), so it never covers what has focus (AX-17).
+ */
+function SaveBar({ edits, rechecks }: { edits: ValueEdits; rechecks: Rechecks }) {
+  const { write, count } = edits;
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    const shown = bar.current;
+    if (!shown) return;
+    const measure = () =>
+      root.style.setProperty("--save-bar", `${shown.getBoundingClientRect().height}px`);
+    const sized = new ResizeObserver(measure);
+    sized.observe(shown);
+    measure();
+    root.dataset.saveBar = "";
+    return () => {
+      sized.disconnect();
+      delete root.dataset.saveBar;
+      root.style.removeProperty("--save-bar");
+    };
+  }, []);
   return (
-    <>
+    <section
+      ref={bar}
+      aria-label="Changes to save"
+      className="fixed inset-x-4 bottom-safe-4 z-40 mx-auto flex max-w-xl flex-col gap-2 rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg max-md:bottom-safe-20"
+    >
       {write.error && !fieldProblem(write.error) && <ErrorMessage error={write.error} />}
-      <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-muted-foreground" aria-live="polite">
           {write.pending ? "Saving" : rechecksLine(rechecks)}
         </p>
@@ -206,7 +237,7 @@ export function SaveChanges({ edits, rechecks }: { edits: ValueEdits; rechecks: 
           {count === 1 ? "Save 1 change" : `Save ${count} changes`}
         </Button>
       </div>
-    </>
+    </section>
   );
 }
 

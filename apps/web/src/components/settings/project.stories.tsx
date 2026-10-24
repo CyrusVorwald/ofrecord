@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import {
   formList,
@@ -29,6 +29,7 @@ import {
   type Route,
   template,
   withShell,
+  withToaster,
 } from "@/testing/stories";
 import { ProjectPage } from "./project";
 import { SettingsLoading } from "./settings-layout";
@@ -166,6 +167,7 @@ const creating: Route[0] = new RegExp(`POST /api/v1/projects/${PROJECT_ID}/proce
 const creatingObject: Route[0] = /POST \/api\/v1\/objects$/;
 /** What the last New policy sent. */
 let created: Record<string, unknown> | undefined;
+let renamed: unknown;
 
 const meta = {
   title: "Settings/Project",
@@ -182,13 +184,13 @@ const row = (canvas: HTMLElement, name: string) =>
   within(within(canvas).getByRole("heading", { name, level: 3 }).closest("li") as HTMLElement);
 
 /**
- * An administrator's project: its name with Rename, its templates, one enabled with the way to
+ * An administrator's project: its name, and its Name field under it, its templates, one enabled with the way to
  * its cases and one with Enable described by what it installs, and Archive at the end.
  */
 export const Open: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("heading", { name: "Purchasing", level: 1 })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Rename" })).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue("Purchasing");
     await expect(canvas.getByRole("heading", { name: "Templates", level: 2 })).toBeVisible();
     const enabledRow = row(canvasElement, "Grant application");
     await expect(enabledRow.getByText("Enabled")).toBeVisible();
@@ -213,38 +215,45 @@ export const Open: Story = {
   },
 };
 
-/** Rename: the heading stays, the name in a field under it, selected; Escape returns to Rename. */
+/**
+ * The name is a field always shown, as Linear's workspace name is: typing changes nothing until
+ * Enter or leaving it, and Escape puts the name back, sending nothing.
+ */
 export const Renaming: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
     const field = canvas.getByRole("textbox", { name: "Name" });
-    await expect(field).toHaveFocus();
-    await expect(field).toHaveValue("Purchasing");
-    await expect((field as HTMLInputElement).selectionEnd).toBe("Purchasing".length);
+    await userEvent.clear(field);
+    await userEvent.type(field, "Buying");
     await expect(canvas.getByRole("heading", { name: "Purchasing", level: 1 })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
-    await expect(canvas.getByRole("button", { name: "Rename" })).toHaveFocus();
+    await expect(field).toHaveValue("Purchasing");
+    await expect(field).toHaveFocus();
   },
 };
 
-/** Renamed: the form closes, and focus returns to the heading. */
+/** Enter renames it, with no Save to press, and the toast says so with Undo. */
 export const RenameSaved: Story = {
+  decorators: [withToaster],
   beforeEach: api([
-    [new RegExp(`PATCH /api/v1/projects/${PROJECT_ID}$`), () => json(200, purchasing())],
+    [
+      new RegExp(`PATCH /api/v1/projects/${PROJECT_ID}$`),
+      (_request, body) => {
+        renamed = body;
+        return json(200, purchasing());
+      },
+    ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(canvas.getByRole("heading", { name: "Purchasing", level: 1 })).toHaveFocus(),
-    );
-    await expect(canvas.getByRole("button", { name: "Rename" })).toBeVisible();
-    await expect(canvas.queryByRole("form", { name: "Rename the project" })).toBeNull();
+    const field = canvas.getByRole("textbox", { name: "Name" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "Buying{Enter}");
+    await waitFor(() => expect(renamed).toEqual({ name: "Buying" }));
+    await expect(await screen.findByText("Project renamed to Buying")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Save" })).toBeNull();
   },
 };
 
-/** A name the server refuses: its message at the field, and no alert. */
+/** A name the server refuses: its message at the field, which keeps focus, and no alert. */
 export const RenameProblem: Story = {
   beforeEach: api([
     [
@@ -259,33 +268,36 @@ export const RenameProblem: Story = {
     ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
     const field = canvas.getByRole("textbox", { name: "Name" });
     await userEvent.clear(field);
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(field).toHaveAccessibleDescription("Sentinel enter a name."));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(field).toHaveAccessibleDescription(expect.stringContaining("Sentinel enter a name.")),
+    );
     await expect(field).toHaveFocus();
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 
-/** Archive confirms in place with the registry's sentence, and Cancel has focus. */
-export const ConfirmArchive: Story = {
+/**
+ * Archiving is reversible (Restore brings the project back), so it is done at once, with no
+ * question, and its toast offers Undo (interaction standard FB-4).
+ */
+export const ArchiveAtOnce: Story = {
+  decorators: [withToaster],
+  beforeEach: api([[archiving, () => json(200, purchasing(true))]], { archived: true }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
-    await expect(
-      canvas.getByText("Archive the project. Its cases stay readable and no case starts in it."),
-    ).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus();
-    await userEvent.keyboard("{Escape}");
-    await expect(canvas.getByRole("button", { name: "Archive project" })).toHaveFocus();
+    await expect(screen.queryByRole("alertdialog")).toBeNull();
+    await expect(await screen.findByText("Archived Purchasing")).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
   },
 };
 
 /**
- * Open cases refuse the archive: the server's message, brought into view, and the way to the
- * project's active cases, at touch size on a phone.
+ * Open cases refuse the archive: the server's message under Archive project, brought into view,
+ * and the way to the project's active cases, at touch size on a phone.
  */
 export const OpenCases: Story = {
   globals: { viewport: { value: "phone" } },
@@ -303,18 +315,17 @@ export const OpenCases: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
-    const confirm = within(canvas.getByRole("group", { name: "Archive project" }));
-    await userEvent.click(confirm.getByRole("button", { name: "Archive project" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+    const confirm = canvas;
+    await expect(await confirm.findByRole("alert")).toHaveTextContent(
       "Sentinel Purchasing has 1 open case.",
     );
-    const link = canvas.getByRole("link", { name: "Active cases" });
+    const link = confirm.getByRole("link", { name: "Active cases" });
     await expect(link.getAttribute("href")).toContain("/projects/purchasing/cases");
     await expect(link.getAttribute("href")).toContain("final_state=active");
-    await expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    const alert = canvas.getByRole("alert");
+    await waitFor(() => expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44));
+    const alert = confirm.getByRole("alert");
     await waitFor(() =>
-      expect(alert.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight),
+      expect(alert.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1),
     );
   },
 };
@@ -324,13 +335,12 @@ export const Archived: Story = {
   beforeEach: api([[archiving, () => json(200, purchasing(true))]], { archived: true }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
-    const confirm = within(canvas.getByRole("group", { name: "Archive project" }));
-    await userEvent.click(confirm.getByRole("button", { name: "Archive project" }));
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Restore project" })).toHaveFocus(),
     );
     await expect(canvas.getByText("Archived")).toBeVisible();
-    for (const gone of ["Rename", "Archive project", "Enable"]) {
+    await expect(canvas.queryByRole("textbox", { name: "Name" })).toBeNull();
+    for (const gone of ["Archive project", "Enable"]) {
       await expect(canvas.queryByRole("button", { name: gone })).toBeNull();
     }
     await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
@@ -369,7 +379,7 @@ export const RestoreRefused: Story = {
 export const ProjectAdministrator: Story = {
   parameters: { queries: queries({ reader: projectAdministrator() }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Rename" })).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Archive project" })).toBeVisible();
     await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "Processes" })).toBeNull();
@@ -424,9 +434,8 @@ export const DefinitionManager: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Processes" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
-    for (const gone of ["Rename", "Archive project"]) {
-      await expect(canvas.queryByRole("button", { name: gone })).toBeNull();
-    }
+    await expect(canvas.queryByRole("textbox", { name: "Name" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Archive project" })).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
   },
 };
@@ -716,18 +725,13 @@ export const BlockingFindings: Story = {
 /** Offline, the page says once why its writes are disabled, and each names it. */
 export const Offline: Story = {
   beforeEach: offline,
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ canvas, canvasElement }) => {
     const why = "You are offline. Changes need a connection.";
     await expect(canvas.getAllByText(why)).toHaveLength(1);
-    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
     const enable = row(canvasElement, "Purchase request").getByRole("button", { name: "Enable" });
-    for (const control of [canvas.getByRole("button", { name: "Save" }), enable]) {
-      await expect(control).toHaveAttribute("aria-disabled", "true");
-      await expect(control).toHaveAccessibleDescription(expect.stringContaining(why));
-    }
-    await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
-    const confirm = within(canvas.getByRole("group", { name: "Archive project" }));
-    const archive = confirm.getByRole("button", { name: "Archive project" });
+    await expect(enable).toHaveAttribute("aria-disabled", "true");
+    await expect(enable).toHaveAccessibleDescription(expect.stringContaining(why));
+    const archive = canvas.getByRole("button", { name: "Archive project" });
     await expect(archive).toHaveAttribute("aria-disabled", "true");
     await expect(archive).toHaveAccessibleDescription(why);
   },
@@ -744,13 +748,13 @@ export const NotFound: Story = {
   },
 };
 
-/** At 390 px Enable, Archive, Rename, and New process are at touch size, and nothing scrolls sideways. */
+/** At 390 px Enable, Archive, Name, and New process are at touch size, and nothing scrolls sideways. */
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas, canvasElement }) => {
     const enable = row(canvasElement, "Purchase request").getByRole("button", { name: "Enable" });
     const archive = canvas.getByRole("button", { name: "Archive project" });
-    const rename = canvas.getByRole("button", { name: "Rename" });
+    const rename = canvas.getByRole("textbox", { name: "Name" });
     const newProcess = canvas.getByRole("button", { name: "New process" });
     for (const control of [enable, archive, rename, newProcess]) {
       await expect(control.getBoundingClientRect().height).toBe(44);

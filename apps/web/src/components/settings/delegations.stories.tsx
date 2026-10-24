@@ -5,6 +5,7 @@ import { zonedMidnight } from "@/lib/delegations";
 import { keys } from "@/lib/keys";
 import { delegationList, grantList, memberList, projectList, roleList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { openSheet } from "@/testing/stability";
 import {
   directoryQuery,
   grants,
@@ -155,7 +156,7 @@ async function delegateTo(
   actorId: string,
 ) {
   await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-  const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+  const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
   await userEvent.selectOptions(form.getByRole("combobox", { name: "To" }), actorId);
   return form;
 }
@@ -250,7 +251,7 @@ export const DelegateApprovals: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+    const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
     await expect(form.queryByRole("combobox", { name: "Whose decisions" })).toBeNull();
     const to = form.getByRole("combobox", { name: "To" });
     await expect(
@@ -287,7 +288,7 @@ export const ForSomeoneElse: Story = {
   parameters: { queries: queries(delegations, manager) },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+    const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
     await userEvent.selectOptions(
       form.getByRole("combobox", { name: "Whose decisions" }),
       people.sam.id,
@@ -364,8 +365,8 @@ export const SetAway: Story = {
     url: "/?open=true&away=true",
     queries: queries(delegations, both, [purchasing(), grants]),
   },
-  play: async ({ canvas, userEvent }) => {
-    const form = within(await canvas.findByRole("form", { name: "Delegate decisions" }));
+  play: async ({ userEvent }) => {
+    const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
     const projects = within(form.getByRole("group", { name: "Projects" }));
     await expect(projects.getByRole("checkbox", { name: /Purchasing/ })).toBeChecked();
     await expect(projects.getByRole("checkbox", { name: /Sentinel grants/ })).toBeChecked();
@@ -400,7 +401,7 @@ export const Problems: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+    const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
     await userEvent.click(form.getByRole("button", { name: "Delegate" }));
     const kinds = form.getByRole("group", { name: "Decisions on" });
     await waitFor(() => expect(kinds).toHaveFocus());
@@ -417,7 +418,7 @@ export const Offline: Story = {
   play: async ({ canvas, userEvent }) => {
     const why = await offlineInMenu(canvas, userEvent, "Actions for your delegation", /Revoke/);
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+    const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
     await expect(form.getByRole("button", { name: "Delegate" })).toHaveAccessibleDescription(why);
   },
 };
@@ -425,9 +426,14 @@ export const Offline: Story = {
 /** At 390 px the form stacks at touch size and nothing scrolls sideways. */
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Delegate decisions" }));
+  play: async ({ canvas }) => {
+    const form = within(
+      await openSheet(
+        canvas.getByRole("button", { name: "Delegate", expanded: false }),
+        "dialog",
+        "Delegate decisions",
+      ),
+    );
     await expect(
       form.getByRole("button", { name: "Delegate" }).getBoundingClientRect().height,
     ).toBe(44);

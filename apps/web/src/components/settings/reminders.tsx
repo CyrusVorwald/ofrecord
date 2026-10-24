@@ -1,14 +1,13 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { useRef, useState } from "react";
-import { CommandButton } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
-import { problemAt, TextField } from "@/components/fields";
+import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
+import { TextField, useProblems } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
 import { type RemindersSetting, remindersSentence } from "@/lib/calendar";
 import { keys } from "@/lib/keys";
-import { useWrite } from "@/lib/writes";
-import { useOfflineReason } from "./settings-layout";
+import { useRoundKey, useWrite } from "@/lib/writes";
 
 type Settings = Output<"get-organization-settings">;
 const fields: [keyof RemindersSetting, string][] = [
@@ -21,114 +20,109 @@ const fields: [keyof RemindersSetting, string][] = [
 /**
  * The Organization's default reminders (docs/client-architecture.md, Settings): one sentence, the
  * deployment's until an owner sets their own, with Change; a Process may set its own in its editor.
- * Change opens the three numbers and the cap; Save sends them, and "Use the default" unsets them.
+ * Change opens the three numbers and the cap in a dialog over the page; Save sends them, and "Use
+ * the default" unsets them.
  */
 export function RemindersSection({ settings, manages }: { settings: Settings; manages: boolean }) {
   const [editing, setEditing] = useState(false);
-  const change = useRef<HTMLButtonElement>(null);
   const shown = settings.reminders ?? settings.reminders_default;
   const save = useWrite("update-organization-settings", {
     invalidates: [keys.organizationSettings()],
   });
-  const offline = useOfflineReason();
-  const close = () => {
-    setEditing(false);
-    requestAnimationFrame(() => change.current?.focus());
+  const setOpen = (open: boolean) => {
+    save.reset();
+    setEditing(open);
   };
-  if (editing && manages)
-    return (
-      <Section title="Reminders">
-        <RemindersForm
-          initial={shown}
-          stored={settings.reminders !== null}
-          save={save}
-          offline={offline}
-          onDone={close}
-        />
-      </Section>
-    );
   return (
     <Section title="Reminders">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <p>{remindersSentence(shown)} A process may set its own.</p>
         {manages && (
-          <Button
-            ref={change}
-            variant="outline"
-            data-touch
-            aria-label="Change the reminders"
-            onClick={() => setEditing(true)}
+          <FormDialog
+            open={editing}
+            onOpenChange={setOpen}
+            title="Reminders"
+            description="Each process that sets none of its own sends these."
+            trigger={
+              <Button variant="outline" touch aria-label="Change the reminders">
+                Change
+              </Button>
+            }
           >
-            Change
-          </Button>
+            <RemindersForm
+              initial={shown}
+              stored={settings.reminders !== null}
+              save={save}
+              onDone={() => setEditing(false)}
+            />
+          </FormDialog>
         )}
       </div>
     </Section>
   );
 }
 
-/** The three numbers and the cap as number fields, the server's problems at each. */
+/** The three numbers and the cap as number fields, the server's problems at each, focus on the first. */
 function RemindersForm({
   initial,
   stored,
   save,
-  offline,
   onDone,
 }: {
   initial: RemindersSetting;
   stored: boolean;
   save: ReturnType<typeof useWrite<"update-organization-settings">>;
-  offline: string | undefined;
   onDone: () => void;
 }) {
-  const [draft, setDraft] = useState(initial);
-  const problem = (field: string) => problemAt(save.error, `reminders.${field}`);
-  const shownElsewhere = fields.some(([f]) => problem(f));
+  const round = useRoundKey();
+  const form = useForm({
+    defaultValues: initial,
+    onSubmit: ({ value }) =>
+      round.send((key) => save.mutateAsync({ reminders: value }, key)).then(onDone),
+  });
+  const { problems, unshown } = useProblems(
+    save.error,
+    fields.map(([field]) => [`reminders.${field}`, `reminders-${field}`]),
+  );
   return (
-    <form
-      noValidate
-      aria-label="Reminders"
-      className="flex flex-col gap-4"
-      onKeyDown={(event) => event.key === "Escape" && onDone()}
-      onSubmit={(event) => {
-        event.preventDefault();
-        save.mutate({ reminders: draft }, { onSuccess: onDone });
-      }}
-    >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {fields.map(([field, label]) => (
-          <TextField
-            key={field}
-            id={`reminders-${field}`}
-            label={label}
-            type="number"
-            min={field === "first_after_days" || field === "every_days" ? 1 : 0}
-            inputMode="numeric"
-            value={draft[field]}
-            onChange={(event) => setDraft({ ...draft, [field]: Number(event.target.value) })}
-            problem={problem(field)}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <CommandButton type="submit" touch pending={save.isPending} aria-describedby={offline}>
-          Save
-        </CommandButton>
-        {stored && (
+    <DialogForm
+      form={form}
+      label="Reminders"
+      act="Save reminders"
+      pending={save.isPending}
+      error={unshown}
+      secondary={
+        stored && (
           <Button
             type="button"
             variant="ghost"
-            data-touch
+            touch
+            disabled={save.isPending}
             onClick={() => save.mutate({ reminders: null }, { onSuccess: onDone })}
           >
             Use the default
           </Button>
-        )}
-        <Button type="button" variant="ghost" data-touch onClick={onDone}>
-          Cancel
-        </Button>
+        )
+      }
+    >
+      <div className="grid grid-cols-2 gap-3">
+        {fields.map(([name, label]) => (
+          <form.Field key={name} name={name}>
+            {(field) => (
+              <TextField
+                id={`reminders-${name}`}
+                label={label}
+                type="number"
+                min={name === "first_after_days" || name === "every_days" ? 1 : 0}
+                inputMode="numeric"
+                value={field.state.value}
+                onChange={(event) => field.handleChange(Number(event.target.value))}
+                problem={problems[`reminders.${name}`]}
+              />
+            )}
+          </form.Field>
+        ))}
       </div>
-      {save.error && !shownElsewhere && <ErrorMessage error={save.error} />}
-    </form>
+    </DialogForm>
   );
 }

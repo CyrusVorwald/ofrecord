@@ -12,11 +12,12 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useForm, useStore } from "@tanstack/react-form";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { Section } from "@/components/section";
@@ -46,8 +47,8 @@ import {
 } from "@/lib/permissions";
 import { administersOrganization, heldIn, type Session, useSession } from "@/lib/session";
 import { processList, projectList } from "@/lib/tables";
-import { useWrite } from "@/lib/writes";
-import { SettingsForm, SettingsLayout, useOfflineReason } from "./settings-layout";
+import { useRoundKey, useWrite } from "@/lib/writes";
+import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Rules = Output<"list-permission-rules">;
 type Rule = Rules["rules"][number];
@@ -65,6 +66,7 @@ export const oauthClientList = queryOptions({
 });
 
 const invalidates = [keys.lists("permission-rules")];
+const ADD_RULE = "permissions-add-rule";
 
 /** The Projects open to rules and modes, by name. */
 const openProjects = (items: readonly (ProjectName & { archived_at: string | null })[]) =>
@@ -353,32 +355,36 @@ function RuleList({
   session: Session;
 }) {
   const [adding, setAdding] = useState(false);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setAdding(false);
-    queueMicrotask(() => addButton.current?.focus());
-  };
+  // One dialog, its trigger in the header once there are rules, else beside the empty sentence.
   const add = (
-    <Button
-      ref={addButton}
-      variant="outline"
-      size="sm"
-      touch
-      aria-expanded={adding}
-      onClick={() => setAdding(true)}
+    <FormDialog
+      open={adding}
+      onOpenChange={setAdding}
+      title="Add a rule"
+      size="lg"
+      finalFocus={() => document.getElementById(ADD_RULE)}
+      trigger={
+        <Button id={ADD_RULE} variant="outline" size="sm" touch>
+          <PlusIcon aria-hidden />
+          Add rule
+        </Button>
+      }
     >
-      <PlusIcon aria-hidden />
-      Add rule
-    </Button>
+      <RuleForm
+        places={places}
+        clients={clients}
+        projects={projects}
+        onDone={() => setAdding(false)}
+      />
+    </FormDialog>
   );
   return (
-    <Section title="Rules" actions={rules.length > 0 && !adding && add}>
+    <Section title="Rules" actions={rules.length > 0 && add}>
       <p className="text-sm text-pretty text-muted-foreground">
         A rule allows, drafts, or refuses operations through a channel. Where several match, the
         strictest decides.
       </p>
-      {adding && <RuleForm places={places} clients={clients} projects={projects} onDone={close} />}
-      {rules.length === 0 && !adding && (
+      {rules.length === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
           <p className="text-sm text-muted-foreground">
             No rules. The tiers decide: safe internal writes act, the rest wait as drafts.
@@ -406,7 +412,8 @@ function RuleList({
 
 /**
  * One rule: its name, then what it does as a sentence and where it is set, the Project by name.
- * Pressing it edits it in place, a new version; Remove, confirmed in place, ends it.
+ * Pressing it, or Edit in its menu, opens it in a dialog, saved as a new version; Remove asks first
+ * in a dialog and ends it. Each returns focus to the rule, or, once it is gone, to Add rule.
  */
 function RuleRow({
   rule,
@@ -425,18 +432,8 @@ function RuleRow({
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const remove = useWrite("remove-permission-rule", { invalidates });
-  if (editing)
-    return (
-      <li className="py-3">
-        <RuleForm
-          rule={rule}
-          places={places}
-          clients={clients}
-          projects={projects}
-          onDone={() => setEditing(false)}
-        />
-      </li>
-    );
+  const edit = `rule-${rule.rule_id}-edit`;
+  const back = () => document.getElementById(edit) ?? document.getElementById(ADD_RULE);
   const lines = (
     <>
       <span className="block font-medium">{rule.name}</span>
@@ -450,6 +447,7 @@ function RuleRow({
       <div className="flex w-full items-center gap-3">
         {editable ? (
           <button
+            id={edit}
             type="button"
             className="min-w-0 flex-1 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
             onClick={() => setEditing(true)}
@@ -460,7 +458,7 @@ function RuleRow({
         ) : (
           <span className="min-w-0 flex-1">{lines}</span>
         )}
-        {editable && !confirming && (
+        {editable && (
           <ActionsMenu
             label={`Actions for ${rule.name}`}
             onRow
@@ -471,17 +469,41 @@ function RuleRow({
           />
         )}
       </div>
-      {confirming && (
-        <InlineConfirm
-          text={`Remove ${rule.name}. Acts it decided keep naming this version.`}
-          action="Remove"
-          pending={remove.isPending}
-          error={remove.error}
-          describedBy={offline}
-          onConfirm={() => remove.mutate({ rule_id: rule.rule_id })}
-          onCancel={() => setConfirming(false)}
-        />
+      {editable && (
+        <FormDialog
+          open={editing}
+          onOpenChange={setEditing}
+          title={`Edit ${rule.name}`}
+          description="Saving makes a new version. Acts the rule decided keep naming the version they used."
+          size="lg"
+          finalFocus={back}
+        >
+          <RuleForm
+            rule={rule}
+            places={places}
+            clients={clients}
+            projects={projects}
+            onDone={() => setEditing(false)}
+          />
+        </FormDialog>
       )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Remove ${rule.name}?`}
+        text={`Remove ${rule.name}. Acts it decided keep naming this version.`}
+        action="Remove rule"
+        pending={remove.isPending}
+        error={remove.error}
+        describedBy={offline}
+        finalFocus={back}
+        onConfirm={() =>
+          remove.mutate({ rule_id: rule.rule_id }, { onSuccess: () => setConfirming(false) })
+        }
+        onCancel={() => {
+          remove.reset();
+          setConfirming(false);
+        }}
+      />
     </ListRow>
   );
 }
@@ -518,9 +540,16 @@ function RuleForm({
 }) {
   const id = useId();
   const save = useWrite("save-permission-rule", { invalidates });
+  const round = useRoundKey();
   const form = useForm({
     defaultValues: ruleDraft(rule, places[0]?.value ?? "person"),
-    onSubmit: ({ value }) => save.mutate(ruleInput(value, rule), { onSuccess: onDone }),
+    onSubmit: ({ value }) =>
+      round
+        .send((key) => save.mutateAsync(ruleInput(value, rule), key))
+        .then(() => {
+          form.reset();
+          onDone();
+        }),
   });
   const draft = useStore(form.store, (s) => s.values);
   const examples = examplesOf(draft);
@@ -539,13 +568,12 @@ function RuleForm({
     ? [{ value: draft.place, label: ruleLayerWords(rule, projects) }]
     : places;
   return (
-    <SettingsForm
+    <DialogForm
+      form={form}
       label={rule ? `Edit ${rule.name}` : "Add a rule"}
       act={rule ? "Save rule" : "Add rule"}
       pending={save.isPending}
       error={unshown}
-      onSubmit={() => void form.handleSubmit()}
-      onCancel={onDone}
     >
       <form.Field name="name">
         {(field) => (
@@ -625,7 +653,7 @@ function RuleForm({
           />
         )}
       </form.Field>
-    </SettingsForm>
+    </DialogForm>
   );
 }
 

@@ -353,6 +353,60 @@
     {
       "includes": ["packages/schemas/src/**"],
       "plugins": ["./tools/biome/banned-field.grit"]
+    },
+    {
+      "includes": ["apps/*/src/**", "!**/*.test.ts", "!**/*.test.tsx", "!**/*.gen.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "confirm": "Ask first in a ConfirmDialog, never the browser's own dialog (docs/interaction-standard.md, FB-4).",
+                  "alert": "Say it where it happened, never in the browser's own dialog (docs/interaction-standard.md, FB-3).",
+                  "prompt": "Ask in a FormDialog or an AnchoredForm, never the browser's own dialog (docs/interaction-standard.md, FB-4)."
+                }
+              }
+            }
+          }
+        }
+      },
+      "plugins": [
+        "./tools/biome/native-dialog.grit",
+        "./tools/biome/viewport-zoom.grit",
+        "./tools/biome/hover-sets-state.grit"
+      ]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!apps/web/src/components/case/add-file.tsx",
+        "!apps/web/src/components/imports/import-upload.tsx",
+        "!apps/web/src/components/meetings/upload-transcript.tsx"
+      ],
+      "plugins": ["./tools/biome/file-input-multiple.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!apps/web/src/components/shell/**",
+        "!apps/web/src/lib/toasts.ts",
+        "!apps/web/src/components/toaster.tsx"
+      ],
+      "plugins": ["./tools/biome/layer-imports.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/components/settings/**",
+        "!**/*.stories.tsx",
+        "!apps/web/src/components/settings/calendar.tsx"
+      ],
+      "plugins": ["./tools/biome/settings-confirm.grit"]
     }
   ]
 }

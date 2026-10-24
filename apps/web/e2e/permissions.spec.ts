@@ -75,7 +75,11 @@ test("an administrator adds a permission rule, checks an operation against it, a
 
   await rules.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "Remove" }).click();
-  await rules.getByRole("button", { name: "Remove", exact: true }).click();
+  const asked = page.getByRole("alertdialog");
+  await asked.getByRole("button", { name: "Remove rule" }).click();
+  // The list behind the question is hidden from the page while it is open, so it closes first.
+  await expect(asked).toHaveCount(0);
+  await expect(rules).toBeVisible();
   await expect(rules.getByText(name)).toHaveCount(0);
 });
 

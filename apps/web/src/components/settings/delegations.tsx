@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { openMenu, RowMenu } from "@/components/row-menu";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -32,7 +33,8 @@ const invalidates = delegationReads;
 /**
  * Delegations (docs/client-architecture.md, Settings): the reader's own, made or held, and every
  * one of a project where they manage assignments, each in the server's sentence, those made
- * together across projects as one row (wave 7, SA-6); Delegate in the header opens the form, which
+ * together across projects as one row (wave 7, SA-6); Delegate in the header opens the form in a
+ * dialog over the list, which
  * plans one ahead and covers all the reader's projects; Revoke, in a row's menu, ends one, said in
  * a toast with Undo, which delegates the rest of its time again.
  */
@@ -46,11 +48,7 @@ export function DelegationsPage() {
   // Set yourself away opens the form on All my projects, every kind ticked.
   const [away] = useAskedToOpen(open.length > 0, "away");
   useSectionAction("Delegations", open.length > 0, () => setDelegating(true));
-  const delegateButton = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setDelegating(false);
-    delegateButton.current?.focus();
-  };
+  const made = useRef<string | null>(null);
   const focusOn = useFocusOn();
   const { itemProps } = useListNavigation(
     rows.map((d) => d.id),
@@ -64,30 +62,36 @@ export function DelegationsPage() {
       section="Delegations"
       actions={
         open.length > 0 && (
-          <Button
-            ref={delegateButton}
-            variant="outline"
-            touch
-            aria-expanded={delegating}
-            aria-keyshortcuts={SECTION_ACTION_KEY.aria}
-            onClick={() => setDelegating(true)}
+          <FormDialog
+            open={delegating}
+            onOpenChange={(opening) => {
+              if (opening) made.current = null;
+              setDelegating(opening);
+            }}
+            title="Delegate decisions"
+            description="While it is in force, your delegate may decide for you. You can still decide yourself."
+            size="lg"
+            // Once made, focus goes to its row as it shows (`focusOn`), else back to Delegate.
+            finalFocus={() => !made.current}
+            trigger={
+              <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+                Delegate
+              </Button>
+            }
           >
-            Delegate
-          </Button>
+            <DelegateForm
+              projects={open}
+              everywhere={away}
+              onDone={(id) => {
+                made.current = `${rowId(id)}-row`;
+                setDelegating(false);
+                focusOn(made.current);
+              }}
+            />
+          </FormDialog>
         )
       }
     >
-      {delegating && (
-        <DelegateForm
-          projects={open}
-          everywhere={away}
-          onDone={(id) => {
-            setDelegating(false);
-            focusOn(`${rowId(id)}-row`);
-          }}
-          onCancel={close}
-        />
-      )}
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No delegations. Delegate your decisions while you are away.

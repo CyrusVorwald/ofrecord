@@ -13,7 +13,8 @@ import { formValues, type ValueField } from "@/lib/intake";
 
 /**
  * One value's field opened in place, as Linear's and Attio's details open theirs, with no edit mode
- * (wave 7): the value's control, focused as it opens, and `children` under it, what saving it will
+ * (wave 7): the value's control in the value's own slot, with no box or row of buttons around it
+ * (Layers, not reveals), focused as it opens, and `children` under it, what saving it will
  * do. Enter saves from any control but a long text, where Cmd or Ctrl with Enter does; Escape
  * cancels; leaving the field calls `onLeave` with what it holds when it changed, else `onCancel`
  * unless `keepOnLeave`. Each change is heard as it is made (`onDraft`). The one in-place editor of a
@@ -88,7 +89,7 @@ export function ValueEdit({
       }}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
-      className="flex flex-col gap-1.5 rounded-md bg-muted/40 p-2"
+      className="-mx-1 flex flex-col gap-1 px-1"
     >
       <ValueControl field={field} id={id} problem={problem} value={value} />
       {children}

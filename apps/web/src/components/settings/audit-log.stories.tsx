@@ -134,8 +134,11 @@ export const Export: Story = {
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole("list", { name: "Audit events" });
     await userEvent.click(canvas.getByRole("button", { name: "Export CSV" }));
-    await expect(canvas.getByText(/Export the events these filters keep as CSV\?/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Export" }));
+    const asked = await within(document.body).findByRole("alertdialog", {
+      name: "Export these events as CSV?",
+    });
+    await expect(asked).toHaveAccessibleDescription(/^The events these filters keep\./);
+    await userEvent.click(within(asked).getByRole("button", { name: "Export" }));
     await waitFor(() => expect(exported).toEqual([{}]));
     await waitFor(() =>
       expect(

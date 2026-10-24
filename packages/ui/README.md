@@ -26,7 +26,9 @@ alert, badge, button, card, comment, input, label, native select, and textarea k
 
 ## Divergences from upstream
 
-- `sheet.tsx` and `dialog.tsx`: the overlay is `bg-overlay`, a token equal to upstream's `bg-black/10`, so every colour a component names is a token.
+- `sheet.tsx`, `dialog.tsx`, and `alert-dialog.tsx`: the overlay is `bg-overlay`, a token equal to upstream's `bg-black/10`, so every colour a component names is a token.
+- `dialog.tsx` and `alert-dialog.tsx`: below 768 px the popup is a bottom sheet, full width and no taller than the dynamic viewport, and from 768 px its top sits an eighth of the way down, as Linear's dialogs do (`docs/interaction-standard.md`, CT-3 and CT-7); the dialog's popup scrolls its body, and its footer is sticky at the popup's foot, past its padding (`-bottom-4`), opaque (`bg-muted`, where upstream has `bg-muted/50`) so the body does not show through it.
+- `dialog.tsx`: `DialogContent` takes `keepMounted`, passed to its portal so a closed dialog keeps what it holds (a form's typing), and `fullOnPhone`, which below 768 px makes it the whole visible screen, sized from the visual viewport through `hooks/use-visual-viewport.ts` (`useVisualViewport` sets `--vvh` and `--vv-top` on the document) and the `top-vv` and `h-vv` utilities in `styles/globals.css`, so the on-screen keyboard never hides its footer, on iOS too. `alert-dialog.tsx`: its phone sheet is full width whatever its `size`.
 - Every component imports `cn` from the `cn` package, where shadcn writes the utils alias (`@ofrecord/ui/lib/utils`); after `shadcn add --overwrite`, put that import back. `lib/utils.ts` stays as the re-export the web app and the API's page-styles test import.
 - `hooks/use-mobile.ts`: reads `(width < 48rem)`, Tailwind's own `max-md`, through `useSyncExternalStore`, so it agrees with the stylesheet at a fractional width and is right on the first render.
 - `combobox.tsx`: `ComboboxChip` takes `removeLabel`, the name of its remove button, which upstream leaves unnamed, and the button is 44 px below `md`, a target a phone can tap.

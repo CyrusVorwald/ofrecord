@@ -1,0 +1,14 @@
+language js
+
+// The browser's own confirm, alert and prompt block the page and state no consequence; a
+// confirmation is a ConfirmDialog (interaction standard FB-4).
+or {
+  `window.confirm($_)`,
+  `window.alert($_)`,
+  `window.prompt($_)`,
+  `globalThis.confirm($_)`,
+  `globalThis.alert($_)`,
+  `globalThis.prompt($_)`
+} as $call where {
+  register_diagnostic(span=$call, message="Ask first in a ConfirmDialog, never the browser's own dialog (docs/interaction-standard.md, FB-4).", severity="error")
+}

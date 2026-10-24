@@ -1,0 +1,332 @@
+import { readFileSync } from "node:fs";
+import type { Locator, Page } from "@playwright/test";
+import { api } from "./support/api.ts";
+import { measureCls } from "./support/cls.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
+import { axe, phone } from "./support/page.ts";
+import { countPresses, expectPresses } from "./support/presses.ts";
+import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/stability.ts";
+
+/**
+ * Layers, not reveals (docs/client-architecture.md; interaction standard CT-2, CT-3, ST-1, KB-4):
+ * each page action opens a layer, a dialog or an alert dialog, over the page. At 1440 and at 390
+ * (the desktop and phone projects), the control pressed and the first row under it stay where
+ * they were, within 1 px; focus is in the layer; Escape closes it and focus is back on the control.
+ * This is the check that would have caught the invite form pushing the members table down.
+ */
+
+interface PageAction {
+  /** What the test is named. */
+  name: string;
+  /** Where the action is: a path, or how to reach the page from the signed-in app. */
+  at: string | ((page: Page) => Promise<void>);
+  /** The control, found by its role and name. */
+  control: (page: Page) => Locator;
+  layer: "dialog" | "alertdialog";
+}
+
+/**
+ * The first heading, list row, paragraph or control in the page's content wholly below `control`,
+ * or none when the control ends the page (a project's Archive).
+ */
+async function firstBelow(page: Page, control: Locator): Promise<Locator | null> {
+  const bottom = (await boxOf(control)).y + (await boxOf(control)).height;
+  const found = await page.evaluate((under) => {
+    const candidates = Array.from(
+      document.querySelectorAll("#main h2, #main h3, #main li, #main p, #main table, #main button"),
+    ).filter((el) => el.getClientRects().length > 0);
+    const below = candidates.find((el) => el.getBoundingClientRect().top >= under);
+    below?.setAttribute("data-first-below", "");
+    return below !== undefined;
+  }, bottom);
+  return found ? page.locator("[data-first-below]").first() : null;
+}
+
+/**
+ * A page's control by its name, the header's actions included, found while a layer it opened makes
+ * the page behind inert too.
+ */
+const button = (name: string | RegExp) => (page: Page) =>
+  page
+    .getByRole("button", { name, exact: typeof name === "string", includeHidden: true })
+    .and(page.locator(':not([role="dialog"] *, [role="alertdialog"] *)'))
+    .first();
+
+/** The measured numbers that only fall (budgets.json). */
+const budgets = JSON.parse(readFileSync(new URL("./budgets.json", import.meta.url), "utf8")) as {
+  presses: Record<string, number>;
+  cls: Record<string, number>;
+};
+
+const actions: PageAction[] = [
+  {
+    name: "Projects, New project",
+    at: "/settings/projects",
+    control: button("New project"),
+    layer: "dialog",
+  },
+  {
+    name: "Organization, the working calendar's Change",
+    at: "/settings/organization",
+    control: button("Change the working calendar"),
+    layer: "dialog",
+  },
+  {
+    name: "Organization, the reminders' Change",
+    at: "/settings/organization",
+    control: button("Change the reminders"),
+    layer: "dialog",
+  },
+  {
+    name: "Delegations, Delegate",
+    at: "/settings/delegations",
+    control: button("Delegate"),
+    layer: "dialog",
+  },
+  {
+    name: "Permissions, Add rule",
+    at: "/settings/permissions",
+    control: button("Add rule"),
+    layer: "dialog",
+  },
+  {
+    name: "Connected clients, Allow a client",
+    at: "/settings/connections",
+    control: button("Allow a client"),
+    layer: "dialog",
+  },
+  {
+    name: "Exports, Export organization",
+    at: "/settings/exports",
+    control: button("Export organization"),
+    layer: "dialog",
+  },
+  {
+    name: "Audit log, Export CSV",
+    at: "/settings/audit-log",
+    control: button("Export CSV"),
+    layer: "alertdialog",
+  },
+  {
+    name: "Legal holds, Place hold",
+    at: "/settings/holds",
+    control: button("Place hold"),
+    layer: "dialog",
+  },
+];
+
+for (const action of actions)
+  test(`${action.name} opens a layer and nothing under it moves`, async ({ page, signedIn }) => {
+    await signedIn("admin");
+    if (typeof action.at === "string") await page.goto(action.at);
+    else await action.at(page);
+    const control = action.control(page);
+    await expect(control).toBeVisible();
+    await control.scrollIntoViewIfNeeded();
+    const below = await firstBelow(page, control);
+    const was = await boxOf(control);
+    const belowWas = below && (await boxOf(below));
+
+    await control.click();
+    const layer = page.getByRole(action.layer);
+    await expect(layer).toBeVisible();
+    await expectInPlace(control, was, "the control pressed");
+    if (below && belowWas) await expectInPlace(below, belowWas, "the first row under it");
+    await expect.poll(() => layer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    expect(await axe(page)).toEqual([]);
+
+    await page.keyboard.press("Escape");
+    await expect(layer).toHaveCount(0);
+    await expect(control).toBeFocused();
+    if (below && belowWas)
+      await expectInPlace(below, belowWas, "the first row under it, after Escape");
+  });
+
+/**
+ * Page actions still opening a form in the page, each owned by an open lane (the audit's later
+ * phases). Each is turned on as its lane converts it.
+ */
+for (const [name, at, control] of [
+  ["Members, Invite", "/settings/members", "Invite"],
+  ["Apps, Install app", "/settings/apps", "Install app"],
+  ["Webhooks, Add webhook", "/settings/webhooks", "Add webhook"],
+] as const)
+  test.fixme(`${name} opens a layer and nothing under it moves`, async ({ page, signedIn }) => {
+    await signedIn("admin");
+    await page.goto(at);
+    await button(control)(page).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+/**
+ * Hovering, focusing and pressing New project moves nothing on the page (ST-1); every control of
+ * the page's header is held to the same.
+ */
+test("New project moves nothing under the pointer or the focus", async ({ page, signedIn }) => {
+  await signedIn("admin");
+  await page.goto("/settings/projects");
+  const control = button("New project")(page);
+  for (const act of ["hover", "focus", "press"] as const) {
+    await expectStill(page, control, act);
+    await page.keyboard.press("Escape");
+  }
+  await expectStillOnEach(page, page.locator("header").first());
+});
+
+/**
+ * Creating a project takes 2 presses plus typing, by pointer and by keys (EF-2): open, then send.
+ * Each path is held to the number measured in budgets.json, which only falls.
+ */
+test("creating a project meets its press budget on both paths", async ({ page, signedIn }) => {
+  test.skip(phone(page), "A phone has no keys to press.");
+  await signedIn("admin");
+  for (const path of ["pointer", "keys"] as const) {
+    await page.goto("/settings/projects");
+    await expect(button("New project")(page)).toBeVisible();
+    const name = `Budget ${marker()}`;
+    const budget = budgets.presses[`create a project, by ${path}`] ?? 0;
+    await expectPresses(
+      page,
+      async () => {
+        if (path === "pointer") await button("New project")(page).click();
+        else {
+          await page.locator("#main").focus();
+          await page.keyboard.press("c");
+        }
+        const dialog = page.getByRole("dialog", { name: "New project" });
+        await dialog.getByRole("textbox", { name: "Name" }).fill(name);
+        if (path === "pointer")
+          await dialog.getByRole("button", { name: "Create project" }).click();
+        else await page.keyboard.press("ControlOrMeta+Enter");
+        await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+      },
+      budget,
+    );
+  }
+});
+
+/**
+ * Each settings page this lane changed loads within its committed layout-shift budget (ST-4), per
+ * width: the shift measured on main, rounded up to the next 0.005, at least 0.005. A shift more
+ * than one step below its budget fails too, so the number is lowered as the page improves.
+ */
+const STEP = 0.005;
+for (const route of [
+  "/settings/projects",
+  "/settings/organization",
+  "/settings/permissions",
+  "/settings/delegations",
+])
+  test(`${route} loads within its layout shift budget`, async ({ page, signedIn }, info) => {
+    await signedIn("admin");
+    const shift = await measureCls(page, async () => {
+      await page.goto(route);
+    });
+    const key = `${route} ${info.project.name}`;
+    if (process.env.OFRECORD_MEASURE) console.log(`cls ${key} ${shift}`);
+    const budget = budgets.cls[key] ?? 0;
+    expect(shift, `${key}'s layout shift`).toBeLessThanOrEqual(budget);
+    expect(
+      budget - shift,
+      `${key} shifts ${shift.toFixed(4)}: lower its budget`,
+    ).toBeLessThanOrEqual(STEP + 1e-9);
+  });
+
+/** The keys path alone counts no pointer press: C opens the dialog and Cmd or Ctrl with Enter sends. */
+test("creating a project by keys presses nothing with the pointer", async ({ page, signedIn }) => {
+  test.skip(phone(page), "A phone has no keys to press.");
+  await signedIn("admin");
+  await page.goto("/settings/projects");
+  await expect(button("New project")(page)).toBeVisible();
+  const counted = await countPresses(page, async () => {
+    await page.locator("#main").focus();
+    await page.keyboard.press("c");
+    await expect(page.getByRole("dialog", { name: "New project" })).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+  expect(counted).toEqual({ pointer: 0, keys: 2, total: 2 });
+});
+
+/**
+ * On a phone a form's sheet is the whole visible screen, sized to the visual viewport: with the
+ * viewport cut to 390×500, as an on-screen keyboard leaves it, the focused field and the act are
+ * both in view (CT-7). Back closes the sheet, on the same address, and keeps what was typed.
+ */
+test("a phone's form sheet keeps its field and act above the keyboard, and Back closes it", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(!phone(page), "A phone's sheet only.");
+  await signedIn("admin");
+  await page.goto("/settings/projects");
+  await button("New project")(page).click();
+  const sheet = page.getByRole("dialog", { name: "New project" });
+  const name = sheet.getByRole("textbox", { name: "Name" });
+  await name.fill("Fleet");
+  await name.focus();
+  await page.setViewportSize({ width: 390, height: 500 });
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole("button", { name: "Create project" })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings\/projects$/);
+  await button("New project")(page).click();
+  await expect(
+    page.getByRole("dialog", { name: "New project" }).getByRole("textbox", { name: "Name" }),
+  ).toHaveValue("Fleet");
+});
+
+/**
+ * A phone's row menu acts as the finger lifts; the click that follows lands on the question it
+ * opened. That stray click neither closes the question nor sends its act.
+ */
+test("a row menu's tap on a phone opens its question, and the lift's click does nothing in it", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  test.skip(!phone(page), "A phone's tap only.");
+  const admin = await person("admin");
+  const name = `Stray tap ${marker()}`;
+  const made = await api(admin.ctx).post<{ rule_id: string }>("/api/v1/permission-rules", {
+    layer: "organization",
+    effect: "deny",
+    name,
+    operations: ["remove-member"],
+    channels: [],
+    examples: [{ operation: "remove-member", channel: "mcp", expect: "deny" }],
+  });
+  const removes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/remove")) removes.push(r.url());
+  });
+  try {
+    await signedIn("admin");
+    await page.goto("/settings/permissions");
+    await page.getByRole("button", { name: `Actions for ${name}` }).tap();
+    await page.getByRole("menuitem", { name: "Remove" }).tap();
+    const asked = page.getByRole("alertdialog", { name: `Remove ${name}?` });
+    await expect(asked).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(asked).toBeVisible();
+    expect(removes).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(asked).toHaveCount(0);
+  } finally {
+    await api(admin.ctx)
+      .post(`/api/v1/permission-rules/${made.rule_id}/remove`)
+      .catch(() => {});
+  }
+});
+
+/** The organization's name, a field always shown, moves nothing as it is hovered, focused or pressed. */
+test("the organization's name field moves nothing under the pointer or the focus", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("admin");
+  await page.goto("/settings/organization");
+  const field = page.getByRole("textbox", { name: "Name" });
+  for (const act of ["hover", "focus", "press"] as const) await expectStill(page, field, act);
+});

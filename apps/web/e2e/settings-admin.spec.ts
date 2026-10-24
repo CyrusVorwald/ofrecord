@@ -29,7 +29,7 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   await expect(page.getByText("role.granted").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Export CSV" }).click();
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Export", exact: true }).click();
   await expect(
     page.getByText(/^Exporting \d+ events?\. You are emailed when it is ready\.$/),
   ).toBeVisible();
@@ -104,9 +104,10 @@ test("the organization export asks first and is built in the background", async 
   await signedIn("admin");
   await page.goto("/settings/exports");
   await page.getByRole("button", { name: "Export organization" }).click();
-  await expect(page.getByText(/Export everything the organization holds\?/)).toBeVisible();
+  const asked = page.getByRole("dialog", { name: "Export the organization" });
+  await expect(asked).toContainText("Every project you read whole goes in");
   expect(await axe(page)).toEqual([]);
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await asked.getByRole("button", { name: "Export", exact: true }).click();
   await expect(
     page.getByText("Exporting the organization. You are emailed when it is ready."),
   ).toBeVisible();

@@ -1,17 +1,14 @@
 import { delegableKinds } from "@ofrecord/schemas/lists";
-import { Button } from "@ofrecord/ui/components/button";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { CommandButton } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import { DialogForm } from "@/components/form-dialog";
 import { cannotDelegateTo, delegationFields, delegationReads } from "@/lib/delegations";
 import { heldIn, useSession } from "@/lib/session";
 import { grantList, memberList, roleList } from "@/lib/tables";
-import { useWrite } from "@/lib/writes";
-import { useOfflineReason } from "./settings-layout";
+import { useRoundKey, useWrite } from "@/lib/writes";
 
 type Kind = (typeof delegableKinds)[number];
 
@@ -25,23 +22,20 @@ const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * manage assignments); to whom; which kinds; from which day, today unless planned ahead; the day it
  * ends, both days in the reader's own time zone; and why, for the record. Several projects are one
  * group, made all or none and revoked together. The server checks everything again; the problems
- * it names show at their fields, with focus on the first.
+ * it names show at their fields, with focus on the first. It is the body of Delegate's dialog.
  */
 export function DelegateForm({
   projects,
   everywhere = false,
   onDone,
-  onCancel,
 }: {
   projects: { id: string; name: string }[];
   /** Opens on every project and kind, as the user menu's Set yourself away does. */
   everywhere?: boolean;
   onDone: (id: string) => void;
-  onCancel: () => void;
 }) {
   const id = useId();
   const session = useSession();
-  const offline = useOfflineReason();
   const directory = {
     members: useSuspenseQuery(memberList).data.items,
     grants: useSuspenseQuery(grantList).data.items,
@@ -51,6 +45,7 @@ export function DelegateForm({
   const [noProject, setNoProject] = useState(false);
   const one = useWrite("delegate", { invalidates: delegationReads });
   const across = useWrite("delegate-across-projects", { invalidates: delegationReads });
+  const round = useRoundKey();
   const form = useForm({
     defaultValues: {
       to: "",
@@ -103,29 +98,29 @@ export function DelegateForm({
       kinds: value.kinds,
       timeZone: ownZone(),
     });
-    if (ids.length > 1)
-      across.mutate(
-        { project_ids: ids, ...common },
-        // Made together, the row is the group's.
-        {
-          onSuccess: (made) => made.items[0] && onDone(made.items[0].group_id ?? made.items[0].id),
-        },
-      );
-    else
-      one.mutate({ project_id: ids[0] ?? "", ...common }, { onSuccess: (made) => onDone(made.id) });
+    const made =
+      ids.length > 1
+        ? round
+            .send((key) => across.mutateAsync({ project_ids: ids, ...common }, key))
+            // Made together, the row is the group's.
+            .then((m) => m.items[0] && (m.items[0].group_id ?? m.items[0].id))
+        : round
+            .send((key) => one.mutateAsync({ project_id: ids[0] ?? "", ...common }, key))
+            .then((m) => m.id);
+    return made.then((id) => {
+      form.reset();
+      if (id) onDone(id);
+    });
   }
   const projectsProblem = noProject ? "Choose at least one project." : problems.project_ids;
   return (
     // The server alone checks what was typed.
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      aria-label="Delegate decisions"
-      className="flex flex-col gap-3 rounded-lg border p-4"
+    <DialogForm
+      form={form}
+      label="Delegate decisions"
+      act="Delegate"
+      pending={write.isPending}
+      error={unshown}
     >
       <div className="flex flex-col gap-3 md:flex-row">
         {manages && (
@@ -266,15 +261,6 @@ export function DelegateForm({
           />
         )}
       </form.Field>
-      {unshown && <ErrorMessage error={unshown} />}
-      <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={write.isPending} aria-describedby={offline}>
-          Delegate
-        </CommandButton>
-        <Button variant="ghost" touch onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </form>
+    </DialogForm>
   );
 }

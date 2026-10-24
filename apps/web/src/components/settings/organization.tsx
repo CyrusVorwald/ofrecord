@@ -1,11 +1,7 @@
 import { type ChecksCeiling, checksCeilings } from "@ofrecord/schemas/lists";
-import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { type FormEvent, useRef, useState } from "react";
-import { CommandButton } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
-import { TextField, useProblems } from "@/components/fields";
+import { useRef, useState } from "react";
 import { Section } from "@/components/section";
 import type { Output } from "@/lib/api";
 import { ceilingLabels } from "@/lib/format";
@@ -18,6 +14,7 @@ import { AssistantRow } from "./assistant-setting";
 import { CalendarSection } from "./calendar";
 import { DefaultHomeViewSection } from "./home-view";
 import { MeetingPlatformSection } from "./meeting-platform-settings";
+import { NameSetting } from "./name-setting";
 import { RemindersSection } from "./reminders";
 import { SettingRow } from "./setting-row";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
@@ -64,15 +61,12 @@ export function OrganizationPage() {
 }
 
 /**
- * The organization's name, with Rename for whoever manages it: the field in place, Save, and Cancel
- * or Escape; renamed, a toast with Undo, which names it as it was.
+ * The organization's name, an input always shown for whoever manages it, as Linear's workspace
+ * name is: Enter or leaving it renames, Escape puts it back; renamed, a toast with Undo, which
+ * names it as it was.
  */
 function NameRow({ manages }: { manages: boolean }) {
-  const session = useSession();
-  const name = session.organization.name;
-  const [renaming, setRenaming] = useState(false);
-  const renameButton = useRef<HTMLButtonElement>(null);
-  const offline = useOfflineReason();
+  const name = useSession().organization.name;
   const rename = useUndoableWrite("update-organization", {
     invalidates: [keys.session()],
     undo: (input) => ({
@@ -80,70 +74,17 @@ function NameRow({ manages }: { manages: boolean }) {
       revert: (send) => send("update-organization", { name }),
     }),
   });
-  const { problems, unshown } = useProblems(rename.error, [["name", "organization-name"]]);
-  const close = () => {
-    setRenaming(false);
-    rename.reset();
-    requestAnimationFrame(() => renameButton.current?.focus());
-  };
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const typed = String(new FormData(event.currentTarget).get("name") ?? "");
-    rename.mutate({ name: typed }, { onSuccess: close });
-  };
   return (
-    <SettingRow
-      id="organization-name-row"
-      label="Name"
-      line={name}
-      control={
-        manages &&
-        !renaming && (
-          <Button
-            ref={renameButton}
-            variant="outline"
-            touch
-            aria-label="Rename the organization"
-            onClick={() => setRenaming(true)}
-          >
-            Rename
-          </Button>
-        )
-      }
-    >
-      {renaming && (
-        <form
-          noValidate
-          aria-label="Rename the organization"
-          className="flex flex-col gap-2 md:flex-row md:items-end"
-          onSubmit={submit}
-          onKeyDown={(event) => event.key === "Escape" && close()}
-        >
-          <TextField
-            id="organization-name"
-            name="name"
-            label="Name"
-            defaultValue={name}
-            problem={problems.name}
-            autoFocus
-          />
-          <div className="flex gap-2">
-            <CommandButton
-              type="submit"
-              touch
-              pending={rename.isPending}
-              aria-describedby={offline}
-            >
-              Save
-            </CommandButton>
-            <Button variant="ghost" touch onClick={close}>
-              Cancel
-            </Button>
-          </div>
-          {unshown && <ErrorMessage error={unshown} />}
-        </form>
-      )}
-    </SettingRow>
+    <div id="organization-name-row" className="border-b py-3">
+      <NameSetting
+        id="organization-name"
+        name={name}
+        what="As every page and email names it."
+        manages={manages}
+        write={rename}
+        send={(typed) => rename.mutate({ name: typed })}
+      />
+    </div>
   );
 }
 
@@ -219,6 +160,7 @@ function CeilingRow({ settings, manages }: { settings: Settings; manages: boolea
         asking === undefined
           ? undefined
           : {
+              question: "Allow a looser check ceiling?",
               text: `From now on: ${ceilingSentences[ceilingWith(settings, asking)]}`,
               action: "Allow",
               pending: save.isPending,

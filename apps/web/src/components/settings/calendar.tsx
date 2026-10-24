@@ -1,10 +1,12 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
-import { useRef, useState } from "react";
+import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import {
@@ -16,15 +18,16 @@ import {
 } from "@/lib/calendar";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { useWrite } from "@/lib/writes";
+import { useRoundKey, useWrite } from "@/lib/writes";
 import { useOfflineReason } from "./settings-layout";
 
 /**
  * The Organization's working calendar (docs/client-architecture.md, Settings): one sentence,
  * "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays." Until an
  * owner confirms one, the sentence is the browser's zone, Monday to Friday, and US federal holidays,
- * filled in already, with Confirm and Change; once confirmed, the sentence with Change. Anyone who
- * may not change it reads the sentence alone.
+ * filled in already, with Confirm and Change; once confirmed, the sentence with Change, which opens
+ * the calendar's fields in a dialog over the page. Anyone who may not change it reads the sentence
+ * alone.
  */
 export function CalendarSection({
   calendar,
@@ -34,7 +37,6 @@ export function CalendarSection({
   manages: boolean;
 }) {
   const [editing, setEditing] = useState(false);
-  const change = useRef<HTMLButtonElement>(null);
   const shown = calendar ?? suggestedCalendar();
   const save = useWrite("update-organization-settings", {
     // Deadlines in business days and from a fact count in it, so every case reads again.
@@ -51,22 +53,11 @@ export function CalendarSection({
         </p>
       </Section>
     );
-  const close = () => {
-    setEditing(false);
-    requestAnimationFrame(() => change.current?.focus());
+  const setOpen = (open: boolean) => {
+    // A refusal belongs to the dialog it answered, so it never shows again on the next Change.
+    save.reset();
+    setEditing(open);
   };
-  if (editing)
-    return (
-      <Section title="Working calendar">
-        <CalendarForm
-          initial={shown}
-          save={save}
-          onDone={close}
-          onCancel={close}
-          offline={offline}
-        />
-      </Section>
-    );
   return (
     <Section title="Working calendar">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -82,22 +73,26 @@ export function CalendarSection({
           {!calendar && (
             <CommandButton
               touch
-              pending={save.isPending}
+              pending={save.isPending && !editing}
               aria-describedby={offline}
               onClick={() => save.mutate({ calendar: shown })}
             >
               Confirm
             </CommandButton>
           )}
-          <Button
-            ref={change}
-            variant="outline"
-            data-touch
-            aria-label="Change the working calendar"
-            onClick={() => setEditing(true)}
+          <FormDialog
+            open={editing}
+            onOpenChange={setOpen}
+            title="Working calendar"
+            description="Deadlines in business days count on these days, in this zone."
+            trigger={
+              <Button variant="outline" touch aria-label="Change the working calendar">
+                Change
+              </Button>
+            }
           >
-            Change
-          </Button>
+            <CalendarForm initial={shown} save={save} onDone={() => setEditing(false)} />
+          </FormDialog>
         </div>
       </div>
       {save.error && !editing && <ErrorMessage error={save.error} />}
@@ -106,96 +101,108 @@ export function CalendarSection({
   );
 }
 
+const calendarPaths = (id: string): [string, string][] => [
+  ["calendar.time_zone", `${id}-time-zone`],
+  ["calendar.working_days", `${id}-day-1`],
+  ["calendar.closed_days", `${id}-closed-day`],
+];
+
 /**
- * The calendar's three parts as fields: the zone, a native select of every zone the browser knows;
- * the working days, a checkbox each in the week's order; and the holidays. Save sends them, and the
- * server's problems show at their fields.
+ * The calendar's three parts as fields: the zone, chosen by typing; the working days, a checkbox
+ * each in the week's order; and the holidays, with the organization's own closed days. Save sends
+ * them, and the server's problems show at their fields, focus on the first.
  */
 function CalendarForm({
   initial,
   save,
   onDone,
-  onCancel,
-  offline,
 }: {
   initial: WorkingCalendar;
   save: ReturnType<typeof useWrite<"update-organization-settings">>;
   onDone: () => void;
-  onCancel: () => void;
-  offline: string | undefined;
 }) {
-  const [draft, setDraft] = useState(initial);
-  const days = new Set(draft.working_days);
-  const toggle = (day: number, on: boolean) => {
-    const next = new Set(days);
-    if (on) next.add(day);
-    else next.delete(day);
-    setDraft({ ...draft, working_days: [...next].sort((a, b) => a - b) });
-  };
-  const problem = (path: string) => problemAt(save.error, `calendar.${path}`);
+  const id = "calendar";
+  const round = useRoundKey();
+  const form = useForm({
+    defaultValues: initial,
+    onSubmit: ({ value }) =>
+      round.send((key) => save.mutateAsync({ calendar: value }, key)).then(onDone),
+  });
+  const { problems, unshown } = useProblems(save.error, calendarPaths(id));
+  const problem = (path: string) => problems[`calendar.${path}`];
   return (
-    <form
-      noValidate
-      aria-label="Working calendar"
-      className="flex flex-col gap-4"
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      onSubmit={(event) => {
-        event.preventDefault();
-        save.mutate({ calendar: draft }, { onSuccess: onDone });
-      }}
+    <DialogForm
+      form={form}
+      label="Working calendar"
+      act="Save calendar"
+      pending={save.isPending}
+      error={unshown}
     >
       <div className="grid gap-4 md:grid-cols-2">
-        <TimeZonePicker
-          id="calendar-time-zone"
-          label="Time zone"
-          value={draft.time_zone}
-          problem={problem("time_zone")}
-          onChange={(time_zone) => setDraft({ ...draft, time_zone })}
-        />
-        <Select
-          id="calendar-holidays"
-          label="Holidays"
-          value={draft.holidays}
-          onChange={(holidays) =>
-            setDraft({ ...draft, holidays: holidays as WorkingCalendar["holidays"] })
-          }
-        >
-          {selectOptions(holidayOptions)}
-        </Select>
-      </div>
-      <FieldSet data-invalid={problem("working_days") ? true : undefined}>
-        <FieldLegend variant="label">Working days</FieldLegend>
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {weekdays.map(([day, name]) => (
-            <Check
-              key={day}
-              id={`calendar-day-${day}`}
-              label={name}
-              checked={days.has(day)}
-              onChange={(on) => toggle(day, on)}
+        <form.Field name="time_zone">
+          {(field) => (
+            <TimeZonePicker
+              id={`${id}-time-zone`}
+              label="Time zone"
+              value={field.state.value}
+              problem={problem("time_zone")}
+              onChange={field.handleChange}
             />
-          ))}
-        </div>
-        {problem("working_days") && <p className="text-destructive">{problem("working_days")}</p>}
-      </FieldSet>
-      <ClosedDays
-        days={draft.closed_days}
-        problem={problem("closed_days")}
-        onChange={(closed_days) => setDraft({ ...draft, closed_days })}
-      />
-      <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={save.isPending} aria-describedby={offline}>
-          Save
-        </CommandButton>
-        <Button type="button" variant="ghost" data-touch onClick={onCancel}>
-          Cancel
-        </Button>
+          )}
+        </form.Field>
+        <form.Field name="holidays">
+          {(field) => (
+            <Select
+              id={`${id}-holidays`}
+              label="Holidays"
+              value={field.state.value}
+              onChange={(holidays) => field.handleChange(holidays as WorkingCalendar["holidays"])}
+            >
+              {selectOptions(holidayOptions)}
+            </Select>
+          )}
+        </form.Field>
       </div>
-      {save.error &&
-        !problem("time_zone") &&
-        !problem("working_days") &&
-        !problem("closed_days") && <ErrorMessage error={save.error} />}
-    </form>
+      <form.Field name="working_days">
+        {(field) => {
+          const days = new Set(field.state.value);
+          const toggle = (day: number, on: boolean) => {
+            const next = new Set(days);
+            if (on) next.add(day);
+            else next.delete(day);
+            field.handleChange([...next].sort((a, b) => a - b));
+          };
+          return (
+            <FieldSet data-invalid={problem("working_days") ? true : undefined}>
+              <FieldLegend variant="label">Working days</FieldLegend>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {weekdays.map(([day, name]) => (
+                  <Check
+                    key={day}
+                    id={`${id}-day-${day}`}
+                    label={name}
+                    checked={days.has(day)}
+                    onChange={(on) => toggle(day, on)}
+                  />
+                ))}
+              </div>
+              {problem("working_days") && (
+                <p className="text-destructive">{problem("working_days")}</p>
+              )}
+            </FieldSet>
+          );
+        }}
+      </form.Field>
+      <form.Field name="closed_days">
+        {(field) => (
+          <ClosedDays
+            days={field.state.value}
+            problem={problem("closed_days")}
+            onChange={field.handleChange}
+          />
+        )}
+      </form.Field>
+    </DialogForm>
   );
 }
 
@@ -231,7 +238,7 @@ function ClosedDays({
                 <Button
                   type="button"
                   variant="ghost"
-                  data-touch
+                  touch
                   aria-label={`Remove ${named}`}
                   onClick={() => onChange(days.filter((d) => d !== day))}
                 >
@@ -257,7 +264,7 @@ function ClosedDays({
             add();
           }}
         />
-        <Button type="button" variant="outline" data-touch disabled={!adding} onClick={add}>
+        <Button type="button" variant="outline" touch disabled={!adding} onClick={add}>
           Add
         </Button>
       </div>
@@ -268,7 +275,8 @@ function ClosedDays({
 /**
  * A change of the calendar reaches only cases started after it, so open deadlines keep the day
  * they were set; an owner may count them again in it, which the audit log records with how many
- * moved (docs/process-definition.md, Deadlines).
+ * moved (docs/process-definition.md, Deadlines). Recompute asks the server what would move, then
+ * asks first in a dialog naming how many, when any would.
  */
 function Recompute() {
   const preview = useWrite("recompute-deadlines", { invalidates: [] });
@@ -279,19 +287,6 @@ function Recompute() {
   const [plan, setPlan] = useState<{ cases: number; moved: number } | null>(null);
   const done = recompute.data;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  if (plan && plan.moved > 0)
-    return (
-      <InlineConfirm
-        text={`This moves ${plural(plan.moved, "open deadline", "open deadlines")} in ${plural(plan.cases, "case", "cases")} to the days they fall on in this calendar.`}
-        action={`Move ${plural(plan.moved, "deadline", "deadlines")}`}
-        destructive={false}
-        pending={recompute.isPending}
-        error={recompute.error}
-        describedBy={offline}
-        onCancel={() => setPlan(null)}
-        onConfirm={() => recompute.mutate({}, { onSuccess: () => setPlan(null) })}
-      />
-    );
   return (
     <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
       <p className="text-muted-foreground" role="status">
@@ -311,6 +306,25 @@ function Recompute() {
         Recompute open deadlines
       </CommandButton>
       {preview.error && <ErrorMessage error={preview.error} />}
+      <ConfirmDialog
+        open={plan !== null && plan.moved > 0}
+        title="Recompute open deadlines?"
+        text={
+          plan
+            ? `This moves ${plural(plan.moved, "open deadline", "open deadlines")} in ${plural(plan.cases, "case", "cases")} to the days they fall on in this calendar.`
+            : ""
+        }
+        action={plan ? `Move ${plural(plan.moved, "deadline", "deadlines")}` : "Move deadlines"}
+        destructive={false}
+        pending={recompute.isPending}
+        error={recompute.error}
+        describedBy={offline}
+        onCancel={() => {
+          recompute.reset();
+          setPlan(null);
+        }}
+        onConfirm={() => recompute.mutate({}, { onSuccess: () => setPlan(null) })}
+      />
     </div>
   );
 }

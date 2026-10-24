@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { openSheet } from "@/testing/stability";
 import {
   administrator,
   mockApi,
@@ -58,7 +59,7 @@ type Context = Parameters<NonNullable<Story["play"]>>[0];
 /** Names a project in the form, which fills its slug, and presses Create project. */
 const create = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">) => {
   await userEvent.click(canvas.getByRole("button", { name: "New project" }));
-  const form = within(canvas.getByRole("form", { name: "New project" }));
+  const form = within(await screen.findByRole("form", { name: "New project" }));
   await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Field Office 2");
   await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("field-office-2");
   await userEvent.click(form.getByRole("button", { name: "Create project" }));
@@ -67,8 +68,8 @@ const create = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent
 
 /**
  * The open projects by name, each with its slug and a link to its page, then the archived under
- * their own heading; j moves from one list into the next. New project opens the form, focused on
- * Name, and Escape closes it, focus returning to New project.
+ * their own heading; j moves from one list into the next. New project opens its dialog over the
+ * list, focused on Name, and Escape closes it, focus returning to New project.
  */
 export const List: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -90,17 +91,19 @@ export const List: Story = {
     await expect(canvas.queryByRole("form", { name: "New project" })).toBeNull();
     const button = canvas.getByRole("button", { name: "New project" });
     await userEvent.click(button);
-    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await screen.findByRole("dialog", { name: "New project" });
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("{Escape}");
-    await expect(button).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(button).toHaveFocus());
   },
 };
 
-/** An organization with no project: the form open, its Name focused, for a first project. */
+/** An organization with no project: the dialog open, its Name focused, for a first project. */
 export const Empty: Story = {
   parameters: { queries: queries([]) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await expect(canvas.queryByRole("list", { name: "Projects" })).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "Archived" })).toBeNull();
   },
@@ -124,7 +127,7 @@ export const Creating: Story = {
     const form = await create({ canvas, userEvent });
     const sending = form.getByRole("button", { name: "Sending" });
     await expect(sending).toHaveAttribute("aria-busy", "true");
-    await expect(sent).toEqual({ name: "Field Office 2", slug: "field-office-2" });
+    await waitFor(() => expect(sent).toEqual({ name: "Field Office 2", slug: "field-office-2" }));
   },
 };
 
@@ -146,7 +149,7 @@ export const NameProblem: Story = {
     const name = form.getByRole("textbox", { name: "Name" });
     await waitFor(() => expect(name).toHaveAccessibleDescription("Sentinel enter a name."));
     await expect(name).toHaveFocus();
-    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(screen.queryByRole("alert")).toBeNull();
   },
 };
 
@@ -194,25 +197,35 @@ export const Offline: Story = {
     const why = "You are offline. Changes need a connection.";
     await expect(canvas.getAllByText(why)).toHaveLength(1);
     await userEvent.click(canvas.getByRole("button", { name: "New project" }));
-    const create = within(canvas.getByRole("form", { name: "New project" })).getByRole("button", {
-      name: "Create project",
-    });
+    const create = within(await screen.findByRole("form", { name: "New project" })).getByRole(
+      "button",
+      { name: "Create project" },
+    );
     await expect(create).toHaveAttribute("aria-disabled", "true");
     await expect(create).toHaveAccessibleDescription(why);
   },
 };
 
-/** At 390 px the form stacks at touch size, the rows are 44 px, and nothing scrolls sideways. */
+/**
+ * At 390 px the dialog is a sheet at the foot of the screen, its controls at touch size, the rows
+ * behind it 44 px, and nothing scrolls sideways.
+ */
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
-    const form = within(canvas.getByRole("form", { name: "New project" }));
+  play: async ({ canvas }) => {
+    const sheet = await openSheet(
+      canvas.getByRole("button", { name: "New project" }),
+      "dialog",
+      "New project",
+    );
+    const form = within(sheet);
     for (const control of [
       form.getByRole("textbox", { name: "Name" }),
       form.getByRole("textbox", { name: "Slug" }),
       form.getByRole("button", { name: "Create project" }),
-      within(canvas.getByRole("list", { name: "Projects" })).getAllByRole("link")[0],
+      within(canvas.getByRole("list", { name: "Projects", hidden: true })).getAllByRole("link", {
+        hidden: true,
+      })[0],
     ]) {
       await expect(control?.getBoundingClientRect().height).toBe(44);
     }

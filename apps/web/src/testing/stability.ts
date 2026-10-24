@@ -1,0 +1,66 @@
+import { expect, screen, userEvent, waitFor } from "storybook/test";
+
+// The story version of e2e/support/stability.ts's `expectStill` (interaction standard ST-1). It
+// catches what React's handlers change only: `userEvent` dispatches synthetic events, which never
+// set CSS `:hover`, so a row that grows by a `hover:` class passes here and fails the e2e.
+
+const COUNTED =
+  'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="option"], [tabindex]';
+const OVERLAYS =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]';
+
+const boxes = (control: Element) =>
+  new Map(
+    Array.from(document.querySelectorAll(COUNTED))
+      .filter((el) => !control.contains(el) && !el.closest(OVERLAYS) && el.getClientRects().length)
+      .map((el) => [el, el.getBoundingClientRect()] as const),
+  );
+
+const frames = () =>
+  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+/**
+ * Asserts that hovering, focusing or pressing `control` moved nothing on the page by more than half
+ * a pixel; a press may move what lies wholly below the control. A layer it opens is an overlay and
+ * is not counted.
+ */
+export async function expectStill(control: HTMLElement, act: "hover" | "focus" | "press") {
+  const before = boxes(control);
+  const bottom = control.getBoundingClientRect().bottom;
+  if (act === "hover") await userEvent.hover(control);
+  else if (act === "focus") control.focus();
+  else await userEvent.click(control);
+  await frames();
+  const after = boxes(control);
+  const moved = [...before]
+    .filter(([, box]) => act !== "press" || box.top < bottom)
+    .flatMap(([el, box]) => {
+      const now = after.get(el);
+      if (!now) return [];
+      const shift = Math.max(Math.abs(now.top - box.top), Math.abs(now.left - box.left));
+      return shift > 0.5 ? [`${el.tagName} ${el.textContent?.slice(0, 40)} moved ${shift} px`] : [];
+    });
+  await expect(moved).toEqual([]);
+}
+
+/** Waits for a layer's opening animation to end, so its boxes are measured at their full size. */
+const settled = (layer: Element) =>
+  Promise.allSettled(layer.getAnimations({ subtree: true }).map((a) => a.finished));
+
+/**
+ * Presses `opener` and returns the layer it opens, once settled, after asserting it is a bottom
+ * sheet: its foot on the screen's foot (interaction standard CT-7). For a story at phone width.
+ */
+export async function openSheet(
+  opener: HTMLElement,
+  role: "dialog" | "alertdialog",
+  name?: string,
+) {
+  await userEvent.click(opener);
+  const sheet = await screen.findByRole(role, name === undefined ? {} : { name });
+  await settled(sheet);
+  await waitFor(() =>
+    expect(Math.round(sheet.getBoundingClientRect().bottom)).toBe(window.innerHeight),
+  );
+  return sheet;
+}

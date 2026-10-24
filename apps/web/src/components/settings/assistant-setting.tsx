@@ -79,6 +79,7 @@ export function AssistantRow({ settings, manages }: { settings: Settings; manage
         asking === undefined
           ? undefined
           : {
+              question: "Turn the assistant on?",
               text: "From now on: the assistant answers members and drafts reasons when asked.",
               action: "Turn on",
               pending: save.isPending,
