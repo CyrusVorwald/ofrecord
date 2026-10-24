@@ -9,7 +9,7 @@ import { takeOverlaps, watchOverlappingQueries } from "./one-query.ts";
  * Vitest setup file, run before each test file: clones the migrated template global setup made
  * into a database of the file's own, so no file reads another's rows. Its `afterAll`, registered
  * before the file's, runs after them, and closes the clone to connections, which marks it for
- * global setup's reaper to drop (`setup.ts`): a drop waits on a checkpoint of the whole cluster,
+ * this run's reaper to drop (`reaper.ts`): a drop waits on a checkpoint of the whole cluster,
  * eight seconds and more under load, which the file need not wait for.
  */
 /**
@@ -51,10 +51,8 @@ if (template) {
   // The run's id, then a file's own: global setup drops this run's clones a cut-off file left.
   const name = `${url.pathname.slice(1)}_${inject("testRun")}${randomBytes(4).toString("hex")}`;
   // The cluster's administrator makes the clone and closes it, on the maintenance database.
-  const maintenance = new URL(inject("adminUrl"));
-  maintenance.pathname = "/postgres";
   const run = async (statement: string) => {
-    const client = new Client({ connectionString: maintenance.href });
+    const client = new Client({ connectionString: inject("adminUrl") });
     await client.connect();
     try {
       await client.query(statement);
