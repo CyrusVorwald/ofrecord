@@ -1,5 +1,5 @@
 import { createDb } from "@ofrecord/db";
-import { databaseUrl } from "@ofrecord/db/testing";
+import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createApp } from "./app.ts";
 import { startingShift } from "./clock.ts";
@@ -8,7 +8,10 @@ import { loadProfile } from "./profile.ts";
 /** The dev profile's app over a pool of its own, writing its access log to `lines`. */
 async function appWith(limits: Parameters<typeof createDb>[1] = {}) {
   const profile = await loadProfile({ name: "dev", env: {} });
-  const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, limits);
+  const { db, pool } = createDb(databaseUrl() ?? profile.databaseUrl, {
+    ...testPoolLimits,
+    ...limits,
+  });
   const lines: string[] = [];
   const { app } = createApp({
     profile,

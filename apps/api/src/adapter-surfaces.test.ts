@@ -2,7 +2,8 @@ import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "@ofrecord/db";
-import { describe, expect, it } from "vitest";
+import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createApp } from "./app.ts";
 import { loadProfile } from "./profile.ts";
 
@@ -11,6 +12,13 @@ import { loadProfile } from "./profile.ts";
  * signed URLs work through it, outside the origin check and the body limits, and no surface may
  * take a reserved or malformed path.
  */
+/** A pool on the file's own database, though nothing here queries, ended when the test ends. */
+const testDb = (fallback: string) => {
+  const { db, pool } = createDb(databaseUrl() ?? fallback, testPoolLimits);
+  onTestFinished(() => pool.end());
+  return db;
+};
+
 describe("an adapter's surface through the app", () => {
   it("uploads with a signed URL, downloads with another, and refuses a tampered one", async () => {
     await using temp = await mkdtempDisposable(join(tmpdir(), "ofrecord-app-storage-"));
@@ -19,7 +27,7 @@ describe("an adapter's surface through the app", () => {
       name: "dev",
       env: { OFRECORD_DATA_DIR: dataDir, OFRECORD_PUBLIC_URL: "http://localhost:3000" },
     });
-    const { app } = createApp({ profile, db: createDb(profile.databaseUrl).db });
+    const { app } = createApp({ profile, db: testDb(profile.databaseUrl) });
     const upload = await profile.ports.storage.signedUploadUrl({
       key: "org-1/file-1",
       contentType: "text/plain",
@@ -72,11 +80,12 @@ describe("an adapter's surface through the app", () => {
     const profile = await loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir } });
     const surface = profile.http[0];
     if (!surface) throw new Error("expected a surface");
+    const db = testDb(profile.databaseUrl);
     for (const path of ["/api", "/api/v1/files", "/healthz", "/", "storage", "/Storage"] as const) {
       expect(() =>
         createApp({
           profile: { ...profile, http: [{ ...surface, path: path as `/${string}` }] },
-          db: createDb(profile.databaseUrl).db,
+          db,
         }),
       ).toThrow(/not allowed/);
     }

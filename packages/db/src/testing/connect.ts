@@ -1,5 +1,6 @@
 import { Client } from "pg";
 import { inject } from "vitest";
+import type { PoolLimits } from "../index.ts";
 import { type Fixture, seed } from "./fixture.ts";
 
 declare module "vitest" {
@@ -24,6 +25,14 @@ export const testRun = (): string | undefined => inject("testRun");
 
 /** The database's clock when global setup ran, an ISO timestamp, where the tests' clock starts. */
 export const databaseNow = (): string => inject("databaseNow");
+
+/**
+ * A test file's pool: the server's limits but at most four sessions, not ten (`serverPoolLimits`).
+ * A file needs only the concurrency its own race tests use, the most a held lock, two commands
+ * blocked on it, and the probe that sees them wait; the server's ten is a production sizing, and
+ * every worktree's test files share one development cluster.
+ */
+export const testPoolLimits: Partial<PoolLimits> = { max: 4 };
 
 let current: string | undefined;
 
