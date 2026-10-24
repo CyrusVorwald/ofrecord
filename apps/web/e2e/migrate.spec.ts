@@ -36,8 +36,12 @@ test("criterion 5: an administrator saves version 2 with a new review and moves 
       .getByRole("link", { name: "Versions" })
       .click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request/versions`);
-    const versions = page.getByRole("list", { name: "Versions" }).getByRole("listitem");
-    await versions.nth(1).getByRole("link", { name: "1", exact: true }).click();
+    // Version 1's row, by its link; a row's own lists hold list items too.
+    const first = page
+      .getByRole("list", { name: "Versions" })
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: "Version 1", exact: true }) });
+    await first.getByRole("link", { name: "1", exact: true }).click();
     await expect(page).toHaveURL(
       `/projects/${slug}/processes/purchase-request/versions/1#open-cases`,
     );
