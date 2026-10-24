@@ -169,7 +169,10 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(row).toHaveAttribute("aria-current", "page");
 });
 
-test("t takes the active row and the row shows you", async ({ page, atPool: atApproval }) => {
+test("I assigns the active row and the row shows you, and I again unassigns it", async ({
+  page,
+  atPool: atApproval,
+}) => {
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
   const row = page
@@ -182,12 +185,12 @@ test("t takes the active row and the row shows you", async ({ page, atPool: atAp
   await expect(row.getByRole("button")).toHaveCount(0);
   await expect(row.getByRole("img", { name: /^Assigned to/ })).toHaveCount(0);
 
-  // j puts the cursor on the row; t takes it, once the server answers.
+  // j puts the cursor on the row; I assigns it, once the server answers.
   await page.keyboard.press("j");
   await expect(link).toBeFocused();
   const [answer] = await Promise.all([
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-    page.keyboard.press("t"),
+    page.keyboard.press("i"),
   ]);
   expect(answer.status()).toBe(200);
   const mine = row.getByRole("img", { name: "Assigned to you" });
@@ -198,10 +201,10 @@ test("t takes the active row and the row shows you", async ({ page, atPool: atAp
   }>(atApproval.casePath);
   expect(detail.evaluation.requirements.find((r) => r.id === "approval")?.claimedBy).toBeDefined();
 
-  // Shift with T gives it back to the pool.
+  // I again gives it back to the pool.
   await Promise.all([
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-    page.keyboard.press("Shift+T"),
+    page.keyboard.press("i"),
   ]);
   await expect(mine).toHaveCount(0);
   await expect(link).toBeFocused();

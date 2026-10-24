@@ -23,7 +23,7 @@ import {
 import { focusShown, keepInView } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
-import { useReturnAsks } from "@/lib/return-asks";
+import { keyOf, useReturnAsks } from "@/lib/return-asks";
 import { useUnsentText } from "@/lib/unsent";
 import { HeldChecks } from "./held-checks";
 import { ReturnAsks } from "./return-asks";
@@ -40,6 +40,10 @@ const PRIMARY = "decision-primary";
 const negative = new Set<string>(["rejects", "vetoes"]);
 /** How long a typed condition or reason to submit past a Check rests before it is checked. */
 const SETTLE_MS = 300;
+/** How long the pointer rests on an Outcome before its dry run is asked for (review S2). */
+const INTENT_MS = 150;
+/** How long a dry run asked for on hover answers again without asking (review S2). */
+const PREFETCH_STALE_MS = 30_000;
 /** How long a case arrived by auto-advance shows before a tap may decide it (touch has no hover). */
 const TOUCH_ARRIVAL_MS = 400;
 
@@ -69,8 +73,10 @@ const inRow = (primary: Outcome | undefined, rest: Outcome[]) => [
 ];
 
 /**
- * The decision's keys: D goes to it, and 1, 2, and 3 to its Outcomes, heard inside it: one that
- * takes words opens its layer, any other takes focus; neither sends.
+ * The decision's keys: D goes to it, and 1, 2, and 3 to its Outcomes, heard inside it and from no
+ * control on the requirement (its heading, the page), so a Return from the open requirement is 2
+ * then Cmd or Ctrl with Enter (EF-2): one that takes words opens its layer, any other takes focus;
+ * neither sends.
  */
 const decisionKeys = (count: number, outcomeAt: (index: number) => void): Action[] => [
   {
@@ -85,18 +91,22 @@ const decisionKeys = (count: number, outcomeAt: (index: number) => void): Action
   ...Array.from({ length: Math.min(count, 9) }, (_, index) => ({
     id: `outcome:${index + 1}`,
     label: "Choose an outcome by its number",
-    key: bind(String(index + 1), { local: true }),
+    key: bind(String(index + 1), { fromNoControl: true }),
     scope: "requirement" as const,
     kind: "focus" as const,
     run: () => outcomeAt(index),
   })),
 ];
 
-/** The Outcome a digit names, pressed on a control of the decision that is not a field. */
+/**
+ * The Outcome a digit names, pressed on a control of the decision that is not a field, and never
+ * inside an open layer, whose rows and buttons keep their own keys.
+ */
 function digitOf(event: KeyboardEvent) {
   const { target } = event;
   if (event.altKey || event.ctrlKey || event.metaKey || !(target instanceof HTMLElement)) return;
   if (target.isContentEditable || target.matches("input, textarea, select")) return;
+  if (target.closest('[role="dialog"]')) return;
   return /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : undefined;
 }
 
@@ -127,14 +137,27 @@ const sameDiscrete = (a: Decide | null, b: Decide | null) =>
 
 /**
  * A press sends only if what it confirms was on screen as it began: the state as the pointer went
- * down or the key was pressed, else as the click came (a screen reader's), never one that arrived
- * between (challenge 6c). `began` hears the start; `take` answers the click.
+ * down or the key was pressed (Cmd or Ctrl with Enter in a layer among them), else as the click
+ * came (a screen reader's), never one that arrived between (challenge 6c). What a press began with
+ * lasts its own gesture alone: it is forgotten once the pointer or the key is let go and the click
+ * that follows has been heard, so a press the button swallowed, or one dragged off it, never
+ * decides a later one. `began` hears the start; `take` answers the click.
  */
 function usePressRule() {
   const atStart = useRef<boolean | null>(null);
+  const forget = () => {
+    atStart.current = null;
+  };
   return {
-    began: (ready: boolean) => {
+    began: (ready: boolean, by: "pointer" | "key") => {
       atStart.current = ready;
+      const ends = by === "pointer" ? ["pointerup", "pointercancel"] : ["keyup"];
+      const done = () => {
+        for (const type of ends) window.removeEventListener(type, done, true);
+        // After the click this gesture makes, which comes in the same task as its end.
+        setTimeout(forget, 0);
+      };
+      for (const type of ends) window.addEventListener(type, done, true);
     },
     take: (ready: boolean) => {
       const was = atStart.current ?? ready;
@@ -174,6 +197,7 @@ type Arrival = { armed: boolean; from: { x: number; y: number } | null; since: n
 const arrivals = new Map<string, Arrival>();
 
 function useFreshIntent(place: string, arrived: boolean) {
+  const forget = () => arrivals.delete(place);
   const [arrival] = useState((): Arrival => {
     if (!arrived) return { armed: true, from: null, since: 0 };
     const known = arrivals.get(place) ?? {
@@ -205,6 +229,8 @@ function useFreshIntent(place: string, arrived: boolean) {
     keyed: () => {
       arrival.armed = true;
     },
+    /** Forgets the case's arrival, once it is decided. */
+    forget,
     /** Whether a press now is the reader's, on this case. */
     fresh: (detail: number) =>
       arrival.armed ||
@@ -253,7 +279,6 @@ export function DecisionPanel({
 }) {
   const id = useId();
   const online = useOnline();
-  const queryClient = useQueryClient();
   const { case: theCase, evaluation } = detail;
   const command = useDecideOrDraft(
     { projectId: theCase.project_id, caseId: theCase.id },
@@ -267,6 +292,11 @@ export function DecisionPanel({
   // The reviewer's own asks are kept the same way, one a line.
   const unsentAsks = useUnsentText({ case_id: theCase.id }, `asks:${requirement.id}`);
   const [condition, setCondition] = useState("");
+  // The Outcome the reason was last written for, in its layer: a note written under "Add a note"
+  // is the satisfying Outcome's, kept through Escape and sent with it from the row (review S1).
+  const [wroteFor, setWroteFor] = useState<string | null>(null);
+  // What a dropped press says, once, in the decision's status line (review S9).
+  const [dropped, setDropped] = useState("");
   // The Outcome whose layer is open.
   const [open, setOpen] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -320,6 +350,8 @@ export function DecisionPanel({
     kept: { own: unsentAsks.text, setOwn: unsentAsks.keep },
   });
 
+  // The asks a Check found a concern about, which lead the Return's rows (review S4).
+  const flagged = concernKeys(detail);
   const body = (outcome: string, rationale: string): Decide => ({
     requirement_id: requirement.id,
     outcome,
@@ -331,8 +363,14 @@ export function DecisionPanel({
     ...held.extra(outcome),
     ...asks.extra(outcome),
   });
-  /** What a press on `outcome` sends: the reason only from its layer, where it is shown. */
-  const sent = (outcome: string) => body(outcome, open === outcome ? reason : "");
+  /**
+   * Whether the reason goes with `outcome`: from its layer, where it is shown, or with the
+   * satisfying Outcome from the row while a note written for it waits ("Edit note").
+   */
+  const noteWaits = waitsAsNote(primary?.name, wroteFor, reason);
+  const carries = (outcome: string) => open === outcome || (noteWaits && outcome === primary?.name);
+  /** What a press on `outcome` sends. */
+  const sent = (outcome: string) => body(outcome, carries(outcome) ? reason : "");
   const previewOf = (b: Decide | null) =>
     casePreviewOptions("decide", {
       project_id: theCase.project_id,
@@ -380,11 +418,13 @@ export function DecisionPanel({
     // While files are missing, the explanation and adding a file say why.
     return error instanceof ApiError && !fileLeads ? error.message : "";
   };
-  /** Hovering or focusing an Outcome that takes words asks for its dry run, and shows nothing. */
-  const prefetch = (o: Outcome) => () => {
-    if (o !== primary && confirms() && online)
-      void queryClient.prefetchQuery(previewOf(consequenceBody(body(o.name, ""))));
-  };
+  const hover = useIntentPrefetch((o: Outcome) =>
+    o === primary || !confirms() || !online || open === o.name
+      ? null
+      : previewOf(consequenceBody(body(o.name, ""))),
+  );
+  const prefetch = (o: Outcome) => () => hover.enter(o);
+  const leave = (o: Outcome) => () => hover.leave(o);
 
   const error = command.error;
   const refusedAt = (code: string) =>
@@ -395,20 +435,46 @@ export function DecisionPanel({
 
   const choose = async (outcome: string) => {
     setChosen(outcome);
+    setDropped("");
     setSends((n) => n + 1);
-    const result = await command.send(sent(outcome), { expectedVersion: theCase.version });
+    const asked = sent(outcome);
+    const result = await command.send(asked, { expectedVersion: theCase.version });
     setChosen(null);
     if (!result) return;
-    unsentReason.clear();
+    // Only words sent are forgotten: a reason written for another Outcome stays (review S1).
+    if (asked.rationale) unsentReason.clear();
     asks.clear();
     setCondition("");
+    setWroteFor(null);
     setOpen(null);
+    intent.forget();
     onDecided(result);
   };
   /** Where a press on a send began: whether what it sends was confirmed on screen then. */
-  const began = (target: EventTarget) => {
+  const began = (target: EventTarget, by: "pointer" | "key") => {
     const send = sendOf(target);
-    if (send) press.began(ready(send));
+    if (send) start(send, by);
+  };
+  /** A press begun on `outcome`'s send; one begun before its confirmation says so at once (S9). */
+  const start = (outcome: string, by: "pointer" | "key") => {
+    const shown = ready(outcome);
+    press.began(shown, by);
+    if (!shown) setDropped(checkingLine(outcome));
+  };
+  /**
+   * A press on `outcome`'s send, sent only when what it sends was confirmed as it began and, on a
+   * case My work moved on to, it is the reader's own; a dropped press says why (review S9).
+   */
+  const pressed = (outcome: string, detail: number) => {
+    if (!press.take(ready(outcome))) {
+      setDropped(checkingLine(outcome));
+      return;
+    }
+    if (!intent.fresh(detail)) {
+      setDropped(`Case ${theCase.number} is new here. Press ${outcome} again to decide it.`);
+      return;
+    }
+    return choose(outcome);
   };
 
   // The conflict cleared, the reason kept, and focus on the drafted Outcome to press again.
@@ -469,10 +535,7 @@ export function DecisionPanel({
         undefined
       }
       data-send={o.name}
-      onClick={(event) => {
-        const shown = press.take(ready(o.name));
-        if (shown && intent.fresh(event.detail)) void choose(o.name);
-      }}
+      onClick={(event) => void pressed(o.name, event.detail)}
       touch
       className={cn(
         "h-9 max-md:w-full md:min-w-24",
@@ -483,8 +546,12 @@ export function DecisionPanel({
     </CommandButton>
   );
 
-  /** The button that opens an Outcome's layer, or "Add a note" for the satisfying one's. */
-  const openerButton = (o: Outcome, label: string, asNote: boolean) => (
+  /**
+   * The button that opens an Outcome's layer, or "Add a note" ("Edit note" while one waits) for
+   * the satisfying one's. Its width is its widest label's, so an ask added ("Return · 2 asks") or
+   * a note kept moves nothing beside it (review S5).
+   */
+  const openerButton = (o: Outcome, label: string, widest: string, asNote: boolean) => (
     <Button
       id={!asNote && o === primary ? PRIMARY : undefined}
       data-outcome={asNote ? undefined : o.name}
@@ -494,6 +561,8 @@ export function DecisionPanel({
       aria-describedby={!online ? ids.offline : undefined}
       onFocus={prefetch(o)}
       onPointerEnter={prefetch(o)}
+      onPointerLeave={leave(o)}
+      onBlur={leave(o)}
       touch
       className={cn(
         "h-9 max-md:w-full",
@@ -501,7 +570,7 @@ export function DecisionPanel({
         negative.has(o.effect) && "border-destructive/40 bg-transparent dark:bg-transparent",
       )}
     >
-      {label}
+      <Steady label={label} widest={widest} />
     </Button>
   );
 
@@ -516,34 +585,40 @@ export function DecisionPanel({
         value={reason}
         onChange={(event) => {
           unsentReason.keep(event.target.value);
+          setWroteFor(o.name);
           if (missingReason) command.reset();
         }}
         rows={3}
         alert
       />
-      {o.conditionHint !== undefined && (
-        <TextField
-          id={ids.condition}
-          label="Condition"
-          description={hint}
-          problem={missingCondition}
-          value={condition}
-          maxLength={200}
-          alert
-          onChange={(event) => {
-            setCondition(event.target.value);
-            if (missingCondition) command.reset();
-          }}
-        />
-      )}
-      {o.effect === "returns" && <ReturnAsks asks={asks} error={command.error} />}
-      {problems}
-      <div
-        id={ids.confirmOpen}
-        className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
-      >
-        {confirmation(o.name)}
-        <Unattended sentences={askedFor(o.name)?.data?.difference.unattended} />
+      {/* The middle scrolls, so the layer fits its screen with its reason and send in view (S3). */}
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1">
+        {o.conditionHint !== undefined && (
+          <TextField
+            id={ids.condition}
+            label="Condition"
+            description={hint}
+            problem={missingCondition}
+            value={condition}
+            maxLength={200}
+            alert
+            onChange={(event) => {
+              setCondition(event.target.value);
+              if (missingCondition) command.reset();
+            }}
+          />
+        )}
+        {o.effect === "returns" && (
+          <ReturnAsks asks={asks} error={command.error} flagged={(key) => flagged.has(key)} />
+        )}
+        {problems}
+        <div
+          id={ids.confirmOpen}
+          className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
+        >
+          {confirmation(o.name)}
+          <Unattended sentences={askedFor(o.name)?.data?.difference.unattended} />
+        </div>
       </div>
     </>
   );
@@ -552,7 +627,7 @@ export function DecisionPanel({
    * An Outcome that takes words, or the satisfying one's note (`asNote`): its button opens its
    * layer, which holds its reason, its condition, a Return's asks, its confirmation, and its send.
    */
-  const opener = (o: Outcome, label: string, asNote = false) => (
+  const opener = (o: Outcome, label: string, widest: string, asNote = false) => (
     <AnchoredForm
       key={asNote ? "note" : o.name}
       open={open === o.name && (!asNote || !takesWords(o))}
@@ -560,6 +635,7 @@ export function DecisionPanel({
       title={o.name}
       side="top"
       wide={o.effect === "returns"}
+      tall
       act={o.name}
       variant={variantOf(o, true)}
       pending={chosen === o.name && command.isPending}
@@ -568,13 +644,14 @@ export function DecisionPanel({
       initialFocus={() => document.getElementById(ids.reason)}
       form={{
         // Sent only if its confirmation showed as the press or the key began (challenge 6c).
-        handleSubmit: () => (press.take(ready(o.name)) ? choose(o.name) : undefined),
+        handleSubmit: () => pressed(o.name, 1),
         reset: () => {
           unsentReason.clear();
+          setWroteFor(null);
           setCondition("");
         },
       }}
-      trigger={openerButton(o, label, asNote)}
+      trigger={openerButton(o, label, widest, asNote)}
     >
       {layerFields(o)}
     </AnchoredForm>
@@ -586,10 +663,12 @@ export function DecisionPanel({
       id={DECISION}
       className="flex flex-col gap-3"
       {...intent.handlers}
-      onPointerDown={(event) => began(event.target)}
+      onPointerDown={(event) => began(event.target, "pointer")}
       onKeyDownCapture={(event) => {
         intent.keyed();
-        if (event.key === "Enter" || event.key === " ") began(event.target);
+        const at = keyStart(event, open);
+        if (at === "layer") start(open as string, "key");
+        else if (at === "control") began(event.target, "key");
       }}
       onKeyDown={(event) => {
         const index = digitOf(event);
@@ -614,10 +693,8 @@ export function DecisionPanel({
         {command.isPending ? "Sending" : ""}
       </p>
       <div ref={buttons} className="flex flex-col gap-2 md:flex-row md:flex-wrap">
-        {row.map((o) =>
-          takesWords(o) ? opener(o, labelOf(o, asks.count, o.effect === "returns")) : sendButton(o),
-        )}
-        {primary && !takesWords(primary) && opener(primary, "Add a note", true)}
+        {row.map((o) => (takesWords(o) ? opener(o, ...labelsOf(o, asks.count)) : sendButton(o)))}
+        {primary && !takesWords(primary) && opener(primary, ...noteLabels(noteWaits), true)}
       </div>
       {/* The satisfying Outcome's confirmation keeps its line while it is read, so nothing moves. */}
       <div
@@ -637,14 +714,110 @@ export function DecisionPanel({
           </div>
         )}
       </div>
+      {/* Why a press did nothing, under the row, so it moves nothing above it (review S9). */}
+      <p role="status" className="text-sm text-pretty text-muted-foreground empty:hidden">
+        {dropped}
+      </p>
     </div>
   );
 }
 
-/** A body as its dry run is asked for: the reason left out, which a dry run answers without. */
+/**
+ * Hovering or focusing an Outcome that takes words asks for its dry run after a moment of intent,
+ * and shows nothing; leaving before cancels it, and one asked within 30 s is not asked again
+ * (review S2; case events and conflicts drop the previews as ever). `optionsOf` answers null for
+ * an Outcome whose dry run is not to be asked this way.
+ */
+function useIntentPrefetch<O>(
+  optionsOf: (o: O) => { queryKey: readonly unknown[]; queryFn?: unknown } | null,
+) {
+  const queryClient = useQueryClient();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  return {
+    enter: (o: O) => {
+      clearTimeout(timer.current);
+      const options = optionsOf(o);
+      if (!options) return;
+      timer.current = setTimeout(() => {
+        void queryClient.prefetchQuery({
+          ...(options as Parameters<typeof queryClient.prefetchQuery>[0]),
+          staleTime: PREFETCH_STALE_MS,
+        });
+      }, INTENT_MS);
+    },
+    leave: (o: O) => {
+      clearTimeout(timer.current);
+      const options = optionsOf(o);
+      if (options) void queryClient.cancelQueries({ queryKey: options.queryKey });
+    },
+  };
+}
+
+/**
+ * Where a key press begins a press: Cmd or Ctrl with Enter in an open layer is a press on its
+ * send, begun now (review B1); Enter or Space on a control begins a press on it.
+ */
+const keyStart = (event: KeyboardEvent, open: string | null) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && open) return "layer";
+  return event.key === "Enter" || event.key === " " ? "control" : null;
+};
+
+/** An opener's label and its widest form: a returning one with up to 9 asks counted. */
+const labelsOf = (o: Outcome, count: number): [string, string] => {
+  const returns = o.effect === "returns";
+  return [labelOf(o, count, returns), labelOf(o, returns ? 9 : 0, returns)];
+};
+
+/** Whether a note written for the satisfying Outcome waits on it, words and all. */
+const waitsAsNote = (primary: string | undefined, wroteFor: string | null, reason: string) =>
+  primary !== undefined && wroteFor === primary && reason.trim() !== "";
+
+/** "Add a note", or "Edit note" while one waits, at the width of the longer. */
+const noteLabels = (waits: boolean): [string, string] => [
+  waits ? "Edit note" : "Add a note",
+  "Add a note",
+];
+
+/** The asks about each Check that found a concern on the case, by key. */
+const concernKeys = (detail: CaseDetail) =>
+  new Set(
+    [
+      ...detail.evidence.flatMap((e) => e.checks),
+      ...Object.values(detail.requirement_checks).flat(),
+    ]
+      .filter((c) => c.result === "concern")
+      .map((c) => keyOf({ about: { check: c.check_id } })),
+  );
+
+/** What a press made before its confirmation showed says, for `outcome`. */
+const checkingLine = (outcome: string) =>
+  `Still checking what ${outcome} does. Press it again once that shows.`;
+
+/** A label at the width of its widest form, so a change of label moves nothing beside it. */
+function Steady({ label, widest }: { label: string; widest: string }) {
+  if (label === widest) return label;
+  return (
+    <span className="grid tabular-nums">
+      <span className="col-start-1 row-start-1">{label}</span>
+      <span aria-hidden className="invisible col-start-1 row-start-1">
+        {widest}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A body as its dry run is asked for: the reason left out, which a dry run answers without, and an
+ * ask in the reviewer's own words by a stand-in for its words, which change nothing a dry run
+ * reports, so typing one asks for nothing again (review S10).
+ */
 const consequenceBody = (b: Decide): Decide => {
   const { rationale: _words, ...rest } = b;
-  return rest;
+  if (!rest.asks) return rest;
+  return {
+    ...rest,
+    asks: rest.asks.map((a) => ("other" in a.about ? { ...a, text: "-" } : a)),
+  };
 };
 
 /** A returning Outcome's label says how many asks wait on it: "Return · 2 asks". */

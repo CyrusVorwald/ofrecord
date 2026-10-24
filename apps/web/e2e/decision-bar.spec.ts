@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { openDecision, outcomeButton, rowButton, sendOf } from "./support/decide.ts";
+import { askRow, openDecision, outcomeButton, rowButton, sendOf } from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
 import { countPresses } from "./support/presses.ts";
@@ -31,6 +31,14 @@ async function returnPresses(
     await layer.getByRole("textbox", { name: "Reason" }).fill(reason);
     await rest(layer);
   });
+}
+/** Sends the Return from its open layer once confirmed, and answers what it sent. */
+async function sendReturn(page: Page, layer: Locator) {
+  const answered = decided(page);
+  await (await sendOf(layer, "Return")).click();
+  const sent = await answered;
+  expect(sent.status()).toBe(200);
+  return sent.request().postDataJSON();
 }
 /** The satisfying Outcome once its confirmation is on screen. */
 async function confirmed(page: Page) {
@@ -97,7 +105,7 @@ test("Reject is two presses and its reason; typing the reason asks for no dry ru
   expect(presses).toEqual({ pointer: 2, keys: 0, total: 2 });
 });
 
-test("Return is two presses and its words; an ask in the reviewer's own words is a press to its field", async ({
+test("Return with an ask in the reviewer's own words is three presses and its words: Return, its field, the send", async ({
   page,
   atApproval,
 }) => {
@@ -109,12 +117,8 @@ test("Return is two presses and its words; an ask in the reviewer's own words is
       // The reviewer's own ask, in its field: a press to reach it.
       await layer.getByRole("textbox", { name: "Anything else to fix" }).click();
       await page.keyboard.insertText("Sign the second page.");
-      await expect(rowButton(page, "Return")).toHaveText("Return · 1 ask");
-      const answered = decided(page);
-      await (await sendOf(layer, "Return")).click();
-      const sent = await answered;
-      expect(sent.status()).toBe(200);
-      expect(sent.request().postDataJSON()).toMatchObject({
+      await expect(rowButton(page, "Return")).toHaveAccessibleName("Return · 1 ask");
+      expect(await sendReturn(page, layer)).toMatchObject({
         outcome: "Return",
         rationale: "The quote is not signed.",
         asks: [{ about: { other: true }, origin: "named", text: "Sign the second page." }],
@@ -137,7 +141,7 @@ test("a ticked candidate ask is one press more, never ticked for the reviewer", 
     async (layer) => {
       const asks = layer.getByRole("region", { name: "Asks" });
       await expect(asks.getByRole("checkbox", { checked: true })).toHaveCount(0);
-      await asks.getByRole("checkbox", { name: /^Replace the quote\./ }).click();
+      await (await askRow(layer, /^Replace the quote\./)).click();
       const answered = decided(page);
       await (await sendOf(layer, "Return")).click();
       expect((await answered).status()).toBe(200);
@@ -205,6 +209,13 @@ test("in My work a press at the place of the case just decided decides nothing o
   const nextPane = page.getByRole("region", { name: `Case ${next.caseNumber}` });
   const nextApprove = nextPane.getByRole("button", { name: "Approve", exact: true });
   await expect(nextApprove).toHaveAccessibleDescription(/\S/);
+  // The next case's Approve is under the pointer, so the press below is one aimed at it.
+  const under = await nextApprove.boundingBox();
+  if (!under) throw new Error("The next Approve is not on screen.");
+  expect(at.x).toBeGreaterThanOrEqual(under.x);
+  expect(at.x).toBeLessThanOrEqual(under.x + under.width);
+  expect(at.y).toBeGreaterThanOrEqual(under.y);
+  expect(at.y).toBeLessThanOrEqual(under.y + under.height);
   const sent: string[] = [];
   page.on("request", (r) => {
     if (isDecide(r.url()) && r.url().includes(next.caseId)) sent.push(r.url());
@@ -214,6 +225,10 @@ test("in My work a press at the place of the case just decided decides nothing o
   await page.mouse.up();
   await page.waitForTimeout(800);
   expect(sent).toEqual([]);
+  // It says why, under the row.
+  await expect(
+    nextPane.getByText(`Case ${next.caseNumber} is new here. Press Approve again to decide it.`),
+  ).toBeVisible();
   // A move over it, then a press, is the reader's: it decides the next case.
   const nextBox = await nextApprove.boundingBox();
   if (!nextBox) throw new Error("The next Approve is not on screen.");
@@ -222,4 +237,39 @@ test("in My work a press at the place of the case just decided decides nothing o
   await page.mouse.down();
   await page.mouse.up();
   expect((await second).status()).toBe(200);
+});
+
+test("Ask for this beside a file adds its ask to the Return, which says so and carries it", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(casePage(atApproval.caseId));
+  await confirmed(page);
+  const ask = page.getByRole("button", { name: /^Ask for this: Quote/ }).first();
+  await expect(ask).toBeVisible();
+  await ask.click();
+  await expect(ask).toHaveAttribute("aria-pressed", "true");
+  await expect(rowButton(page, "Return")).toHaveAccessibleName("Return · 1 ask");
+  const layer = await openDecision(page, "Return");
+  await layer.getByRole("textbox", { name: "Reason" }).fill("The quote is not signed.");
+  await expect(layer.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  expect(await sendReturn(page, layer)).toMatchObject({
+    asks: [{ about: { document: "quote" }, origin: "named" }],
+  });
+});
+
+test("on a phone, with the keyboard up, Return's reason and its send stay in view", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "The sheet is a phone's.");
+  await page.goto(casePage(atApproval.caseId));
+  await confirmed(page);
+  const layer = await openDecision(page, "Return");
+  // The phone project opens no keyboard, so the viewport is cut to what one leaves (CT-7).
+  await page.setViewportSize({ width: 390, height: 500 });
+  const reason = layer.getByRole("textbox", { name: "Reason" });
+  await reason.focus();
+  await expect(reason).toBeInViewport();
+  await expect(layer.getByRole("button", { name: /^(Return|Checking…)$/ })).toBeInViewport();
 });

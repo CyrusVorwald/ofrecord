@@ -328,7 +328,7 @@ export const TakeFromThePalette: Story = {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     await waitFor(() =>
       expect(options().slice(0, 2)).toEqual([
-        "Assign Budget review to meT",
+        "Assign Budget review to meI",
         "Decide on Budget review",
       ]),
     );

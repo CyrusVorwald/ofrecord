@@ -65,15 +65,15 @@ const cases = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
 const LISTED = 2;
 
 /**
- * What a bulk action says once done: "Assigned you 7 cases." and, for the rows it could not
+ * What a bulk action says once done: "Assigned 7 cases to you." and, for the rows it could not
  * change, "1 could not be assigned to you: Case 12 is not in a pool you may take from."
  */
 export function bulkSentence(
-  verbs: { done: string; failed: string },
+  verbs: { done: string; after?: string; failed: string },
   changed: number,
   skipped: readonly Skipped[],
 ): string {
-  const done = changed > 0 ? `${verbs.done} ${cases(changed)}.` : "";
+  const done = changed > 0 ? `${verbs.done} ${cases(changed)}${verbs.after ?? ""}.` : "";
   if (skipped.length === 0) return done;
   const reasons = skipped.slice(0, LISTED).map((s) => s.reason);
   const more = skipped.length - LISTED;

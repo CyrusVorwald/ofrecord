@@ -68,8 +68,8 @@ export const SelectionBar: Story = {
       .map((b) => b.getAttribute("aria-label") ?? b.textContent);
     // Release applies to none of these, so it shows disabled with why rather than leaving.
     await expect(names).toEqual([
-      "Assign to meT",
-      "Unassign me⇧T",
+      "Assign to meI",
+      "Unassign me",
       "Decide on 2…D",
       `Actions${PALETTE_KEY.display}`,
       "Clear the selection",
@@ -107,7 +107,7 @@ export const BulkTakeResults: Story = {
     );
     await userEvent.click(take);
     await within(screen.getByRole("region", { name: "Notifications" })).findByRole("dialog", {
-      name: "Assigned you 2 cases. 1 could not be assigned to you: Case 34 is not in a pool you may take from.",
+      name: "Assigned 2 cases to you. 1 could not be assigned to you: Case 34 is not in a pool you may take from.",
     });
     await expect(posted).toHaveLength(2);
     await expect(selected(canvas)).toEqual([true, true, true]);

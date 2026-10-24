@@ -3,6 +3,7 @@ import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useSearch } from "@tanstack/react-router";
+import { CheckIcon } from "lucide-react";
 import { ActorName } from "@/components/actor-name";
 import { ErrorMessage } from "@/components/error-message";
 import type { CaseSearch } from "@/lib/case";
@@ -264,7 +265,17 @@ function AskForThis({
         !shown && "invisible",
       )}
     >
-      Ask for this
+      {/* "Asked" once pressed, at the width of the longer label, so it moves nothing (N1). */}
+      <span className="grid">
+        <span className={cn("col-start-1 row-start-1", asked && "invisible")}>Ask for this</span>
+        <span
+          aria-hidden
+          className={cn("col-start-1 row-start-1 flex items-center gap-1", !asked && "invisible")}
+        >
+          <CheckIcon aria-hidden className="size-3" />
+          Asked
+        </span>
+      </span>
     </Button>
   );
 }

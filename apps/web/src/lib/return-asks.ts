@@ -38,7 +38,10 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** Forgets every ask ticked anywhere, as a new session starts (and each story). */
+/**
+ * Forgets every ask ticked anywhere, for each story. Ticks live in this tab's memory alone, so a
+ * reload forgets them (GitHub keeps pending comments on its server; behind, review N6).
+ */
 export function forgetTickedAsks() {
   ticked.clear();
   for (const listener of listeners) listener();

@@ -77,7 +77,7 @@ export const Stacked: Story = {
       lines={[
         { title: "Link copied" },
         { title: "View Mine deleted", undo: () => {} },
-        { title: "Assigned you 3 cases.", undo: () => {} },
+        { title: "Assigned 3 cases to you.", undo: () => {} },
       ]}
     />
   ),
@@ -106,9 +106,9 @@ export const AboveTheSelectionBar: Story = {
       delete document.documentElement.dataset.rowsSelected;
     };
   },
-  render: () => <Saying lines={[{ title: "Assigned you 2 cases.", undo: () => {} }]} />,
+  render: () => <Saying lines={[{ title: "Assigned 2 cases to you.", undo: () => {} }]} />,
   play: async () => {
-    const toast = await within(region()).findByRole("dialog", { name: "Assigned you 2 cases." });
+    const toast = await within(region()).findByRole("dialog", { name: "Assigned 2 cases to you." });
     // The bar stands 58 px from the bottom from 768 px.
     await waitFor(() =>
       expect(window.innerHeight - toast.getBoundingClientRect().bottom).toBeGreaterThan(58),
