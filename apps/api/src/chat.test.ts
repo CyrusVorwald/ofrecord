@@ -24,7 +24,7 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
     t = await testApp({ harnessClock: true });
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   const post = (body: string, authorization?: string) =>
@@ -169,7 +169,7 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
     secret = await t.profile.ports.kms.getSecret("slack-signing-secret");
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   const form = (payload: object) =>
@@ -333,7 +333,7 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     t = await testApp({ harnessClock: true });
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   it("serves the Teams app package: the tabs, single sign-on for the app on this host, and the bot the profile draws cards with", async () => {

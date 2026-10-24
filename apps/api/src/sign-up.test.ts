@@ -28,7 +28,7 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
   });
   afterAll(async () => {
     vi.restoreAllMocks();
-    await t.close();
+    await t?.close();
   });
 
   const origin = () => new URL(t.profile.publicUrl).origin;
