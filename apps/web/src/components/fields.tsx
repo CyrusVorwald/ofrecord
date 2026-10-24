@@ -3,6 +3,7 @@ import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/fie
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { type ComponentProps, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError } from "@/lib/api";
@@ -72,14 +73,15 @@ export function TextareaField({
   description,
   alert = false,
   className,
+  inputClassName,
   ...textarea
-}: FieldProps & ComponentProps<typeof Textarea>) {
+}: FieldProps & ComponentProps<typeof Textarea> & { inputClassName?: string }) {
   return (
     <Field data-invalid={problem ? true : undefined} className={className}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Textarea
         id={id}
-        className="text-foreground"
+        className={cn("text-foreground", inputClassName)}
         {...textarea}
         aria-invalid={problem ? true : undefined}
         aria-describedby={describedBy(id, description, problem)}

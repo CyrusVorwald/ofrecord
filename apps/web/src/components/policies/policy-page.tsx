@@ -1,9 +1,11 @@
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ActorName } from "@/components/actor-name";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import type { Fact } from "@/components/facts";
 import { Select, selectOptions } from "@/components/fields";
 import { ListGroup, ListRow } from "@/components/list-rows";
@@ -20,7 +22,7 @@ import {
   VersionsList,
 } from "@/components/versions-list";
 import { useCompareWith } from "@/lib/compare-with";
-import { formatDate, utcDay } from "@/lib/format";
+import { formatDate, formatDateTime, utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
 import { citingRequirements } from "@/lib/policies";
 import type { Session } from "@/lib/session";
@@ -34,6 +36,7 @@ import {
   policyOptions,
   processList,
 } from "@/lib/tables";
+import { diffCounts, lineDiff } from "@/lib/text-diff";
 import { loadKeptDraft } from "@/lib/version-drafts";
 import { PolicyDecisions } from "./policy-decisions";
 
@@ -106,8 +109,56 @@ const versionFacts = (version: PolicyVersion): Fact[] => [
   ...reasonFacts(version),
   ["From", formatDate(version.effective_from)],
   ...(version.effective_until ? [["Until", formatDate(version.effective_until)] as Fact] : []),
+  ["Published", formatDateTime(version.created_at)],
   ["Published by", <ActorName key="by" id={version.saved_by_actor_id} />],
 ];
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/**
+ * What a version of the list changed (wave 7, authoring A26), as GitHub's revision list says it:
+ * "2 lines added, 1 removed", the diff under it on press, against the version numbered before it;
+ * and "Replaced the same day by version 3" when a later version starts the same day.
+ */
+function VersionRowChanges({
+  version,
+  versions,
+}: {
+  version: PolicyVersion;
+  versions: PolicyVersion[];
+}) {
+  const before = versions.find((v) => v.version_number === version.version_number - 1);
+  const replaced = versions
+    .filter(
+      (v) =>
+        v.version_number > version.version_number && v.effective_from === version.effective_from,
+    )
+    .sort((a, b) => a.version_number - b.version_number)[0];
+  const counts = before ? diffCounts(lineDiff(before.text, version.text)) : undefined;
+  return (
+    <div className="flex flex-col gap-1">
+      {replaced && (
+        <p className="text-muted-foreground">
+          Replaced the same day by version {replaced.version_number}.
+        </p>
+      )}
+      {before && counts ? (
+        <Collapsible className="flex flex-col gap-2">
+          <DisclosureTrigger>
+            {counts.added || counts.removed
+              ? `${plural(counts.added, "line")} added, ${counts.removed} removed`
+              : "The text is unchanged"}
+          </DisclosureTrigger>
+          <CollapsibleContent>
+            <TextDiff before={before.text} after={version.text} />
+          </CollapsibleContent>
+        </Collapsible>
+      ) : (
+        <p className="text-xs text-muted-foreground">The first version.</p>
+      )}
+    </div>
+  );
+}
 
 const PolicyVersionSection = ({
   version: v,
@@ -197,6 +248,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
             />
           )}
           facts={versionFacts}
+          detail={(v) => <VersionRowChanges version={v} versions={versions} />}
         />
       )}
       {version && <PolicyDecisions project={project} versionId={version.id} />}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "./api-versions.ts";
 import type { Issue } from "./envelope.ts";
 import { currencyCode } from "./inputs.ts";
 import { formFieldTypes } from "./lists.ts";
@@ -47,6 +48,11 @@ export const FormField = z
     attribute: z.string().optional(),
     /** A currency field's one currency, as an ISO 4217 code; a value in another is refused. */
     currency: currencyCode.optional(),
+    /**
+     * A text field asked as a paragraph, several lines, rather than one (wave 7, authoring A22);
+     * the answer is text either way, so the Attribute it saves to is unchanged.
+     */
+    multiline: since(z.boolean().optional(), "2026-10-21"),
   })
   .superRefine((f, ctx) => {
     if ((f.currency !== undefined) !== (f.type === "currency"))
@@ -61,6 +67,12 @@ export const FormField = z
         code: "custom",
         message: "A record field saves to an attribute.",
         path: ["attribute"],
+      });
+    if (f.multiline && f.type !== "text")
+      ctx.addIssue({
+        code: "custom",
+        message: "Only a text field is asked as a paragraph.",
+        path: ["multiline"],
       });
     const options = choiceTypes.includes(f.type)
       ? optionsIssue(f.options)

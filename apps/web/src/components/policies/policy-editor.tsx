@@ -211,6 +211,8 @@ function PolicyEditor({
                 label="Text"
                 problem={problem("text")}
                 rows={12}
+                // A policy has clauses and headings: room to read it, then it grows with its text (A27).
+                inputClassName="min-h-64"
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}
                 aria-required

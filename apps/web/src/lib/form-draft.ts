@@ -1,6 +1,7 @@
 import type { FormField, FormSchema } from "@ofrecord/schemas";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { ApiError } from "./api";
+import { STARTING_CURRENCY } from "./format";
 
 // A form's draft, changed only by these functions, so a schema loaded and saved unchanged is what
 // was read (docs/client-architecture.md, Forms). A field is found by its slug: a saved field's never
@@ -36,9 +37,52 @@ export function standIn(schema: FormSchema, saved: ReadonlySet<string>): string 
   return `new_${n}`;
 }
 
-export const addField = (schema: FormSchema, slug: string): FormSchema => ({
+/**
+ * The kinds of question a field asks, in the order Add field offers them, as Tally's and Typeform's
+ * insert menus name them (authoring A23): each a field type, a paragraph a text field asked on
+ * several lines (A22).
+ */
+export const fieldKinds = [
+  { key: "short", label: "Short answer", type: "text" },
+  { key: "paragraph", label: "Paragraph", type: "text", multiline: true },
+  { key: "number", label: "Number", type: "number" },
+  { key: "currency", label: "Money", type: "currency" },
+  { key: "date", label: "Date", type: "date" },
+  { key: "timestamp", label: "Date and time", type: "timestamp" },
+  { key: "checkbox", label: "Yes or no", type: "checkbox" },
+  { key: "select", label: "One choice", type: "select" },
+  { key: "multi_select", label: "Several choices", type: "multi_select" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "phone", label: "Phone", type: "phone" },
+  { key: "record_reference", label: "Record", type: "record_reference" },
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  type: Field["type"];
+  multiline?: true;
+}[];
+export type FieldKind = (typeof fieldKinds)[number];
+
+/** A field's kind as Add field and its card name it. */
+export const kindOfField = (field: Pick<Field, "type" | "multiline">): FieldKind =>
+  (field.multiline
+    ? fieldKinds[1]
+    : fieldKinds.find((k) => k.type === field.type && !("multiline" in k))) ?? fieldKinds[0];
+
+/** The draft with a new field of `kind` at its end, its label to type (authoring A23). */
+export const addField = (
+  schema: FormSchema,
+  slug: string,
+  kind: FieldKind = fieldKinds[0],
+): FormSchema => ({
   ...schema,
-  fields: [...schema.fields, { slug, label: "", type: "text" }],
+  fields: [
+    ...schema.fields,
+    patchedField(
+      { slug, label: "", type: "text" },
+      { type: kind.type, ...("multiline" in kind ? { multiline: true } : {}) },
+    ),
+  ],
 });
 
 /** An optional value an edit empties is no value: "", false, or undefined. */
@@ -54,6 +98,8 @@ function patchedField(field: Field, patch: Partial<Field>): Field {
     delete out.attribute;
     const own = ownTo[field.type];
     if (own && own !== ownTo[patch.type]) delete out[own];
+    if (patch.type === "currency" && !out.currency) out.currency = STARTING_CURRENCY;
+    if (patch.type !== "text") delete out.multiline;
   }
   for (const [key, value] of Object.entries(out)) if (emptied(value)) delete out[key];
   return { ...out, label: out.label ?? "" } as Field;

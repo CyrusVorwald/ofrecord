@@ -1,4 +1,5 @@
 import type { FormSchema } from "@ofrecord/schemas";
+import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
@@ -6,7 +7,7 @@ import { CompareVersions, formComparison } from "@/components/process/compare-ve
 import { Changes } from "@/components/process/report";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
-import { textLink } from "@/components/tab-link";
+import { tabLink, textLink } from "@/components/tab-link";
 import {
   columns,
   OtherDrafts,
@@ -153,7 +154,16 @@ const FormFields = ({ schema, targets }: { schema: FormSchema; targets: Attribut
  * A form (docs/client-architecture.md, Forms): its current version read-only, its fields beside
  * the form as a requester sees it, then every version newest first; Edit for whoever may save one.
  */
-export function FormPage({ project, slug }: { project: Project; slug: string }) {
+export function FormPage({
+  project,
+  slug,
+  tab = "fields",
+}: {
+  project: Project;
+  slug: string;
+  /** Fields, the default, or Versions, each its own address as the process page's tabs (A25). */
+  tab?: "fields" | "versions";
+}) {
   const navigate = useNavigate();
   const { form, versions, targets, params, crumb } = useForm(project, slug);
   const current = versions.find((v) => v.id === form.current_version_id);
@@ -192,27 +202,48 @@ export function FormPage({ project, slug }: { project: Project; slug: string }) 
       }
     >
       {lifecycle.panel}
-      {current ? (
-        <VersionSection number={current.version_number}>
-          <FormFields schema={current.schema} targets={targets} />
-          <VersionsList
-            versions={versions}
-            currentId={form.current_version_id}
-            link={(v, p) => (
-              <Link
-                to="/projects/$projectSlug/forms/$formSlug/versions/$number"
-                params={{ ...params, number: String(v.version_number) }}
-                {...p}
-              />
-            )}
-            facts={savedFacts}
-            detail={(v) => <FormVersionChanges version={v} />}
-          />
-        </VersionSection>
-      ) : (
+      <ScrollStrip render={<nav aria-label="Form" />} className="-mt-2 items-center gap-4 border-b">
+        <Link
+          to="/projects/$projectSlug/forms/$formSlug"
+          params={params}
+          activeOptions={{ exact: true }}
+          aria-current={tab === "fields" ? "page" : undefined}
+          className={`${tabLink} shrink-0`}
+        >
+          Fields
+        </Link>
+        <Link
+          to="/projects/$projectSlug/forms/$formSlug/versions"
+          params={params}
+          aria-current={tab === "versions" ? "page" : undefined}
+          className={`${tabLink} shrink-0`}
+        >
+          Versions
+        </Link>
+      </ScrollStrip>
+      {!current ? (
         <p className="text-muted-foreground">
           No version yet.{editable && " Edit adds its fields."}
         </p>
+      ) : tab === "fields" ? (
+        <VersionSection number={current.version_number}>
+          <FormFields schema={current.schema} targets={targets} />
+        </VersionSection>
+      ) : (
+        <VersionsList
+          level={2}
+          versions={versions}
+          currentId={form.current_version_id}
+          link={(v, p) => (
+            <Link
+              to="/projects/$projectSlug/forms/$formSlug/versions/$number"
+              params={{ ...params, number: String(v.version_number) }}
+              {...p}
+            />
+          )}
+          facts={savedFacts}
+          detail={(v) => <FormVersionChanges version={v} />}
+        />
       )}
     </ProjectPage>
   );

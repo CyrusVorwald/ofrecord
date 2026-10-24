@@ -406,9 +406,27 @@ const createAttribute = implement(contracts.createAttribute, {
       );
     const id = await insertAttribute(ctx.tx, scopeOf(ctx), owner.projectId, a);
     definitionChanged(ctx, "attribute", id, owner.projectId);
+    if (input.object_id) await nameByFirst(ctx, input.object_id, id);
     return loadAttributeRow(ctx, id);
   },
 });
+
+/**
+ * The first text or record Attribute an Object gets names its Records, saved as the choice
+ * (wave 7, authoring A35), as Notion's and Airtable's tables have a title from the first: the rule
+ * already named Records by it, so no case is retitled; it is now said, not inferred.
+ */
+async function nameByFirst(ctx: OperationContext, objectId: string, attributeId: string) {
+  const first = await one<{ project_id: string | null }>(
+    ctx.tx,
+    sql`SELECT o.project_id FROM objects o
+         WHERE o.id = ${objectId} AND o.title_attribute_id IS NULL
+           AND (SELECT a.id FROM attributes a WHERE a.object_id = o.id AND a.archived_at IS NULL
+                  AND NOT a.is_multi_value AND a.type IN ('text', 'record_reference')
+                ORDER BY a.id LIMIT 1) = ${attributeId}`,
+  );
+  if (first) await openNaming(ctx, { id: objectId, project_id: first.project_id }, attributeId, ctx.now);
+}
 
 /** Where a new Attribute belongs: its Object's or Process's Project, and the Object either names. */
 async function ownerOf(

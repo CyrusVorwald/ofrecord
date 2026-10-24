@@ -250,14 +250,15 @@ export interface ValueField {
 export type SavedTo = Pick<Attribute, "slug" | "config">;
 
 /**
- * An intake form's field, whose text runs to several lines when it sets no attribute; a record
+ * An intake form's field, whose text runs to several lines when it is asked as a paragraph; a record
  * field chooses from the object of the attribute it saves to, one of `attributes`.
  */
 export const fieldOfForm = (field: FormField, attributes: readonly SavedTo[] = []): ValueField => {
   const saved = attributes.find((a) => a.slug === field.attribute);
   return {
     ...field,
-    long: !field.attribute,
+    // A paragraph is several lines; any other text field one (authoring A22).
+    long: field.multiline === true,
     objectId: (saved?.config as { object_id?: string } | undefined)?.object_id,
   };
 };

@@ -38,6 +38,17 @@ describe("a form field's currency", () => {
   });
 });
 
+describe("a form field asked as a paragraph (wave 7, authoring A22)", () => {
+  it("is a text field's, and no other field's", () => {
+    const reason = { slug: "reason", label: "Reason", type: "text", multiline: true };
+    expect(FormField.parse(reason)).toEqual(reason);
+    expect(
+      FormField.safeParse({ slug: "n", label: "N", type: "number", multiline: true }).error
+        ?.issues[0],
+    ).toMatchObject({ path: ["multiline"], message: "Only a text field is asked as a paragraph." });
+  });
+});
+
 describe("a form's schema", () => {
   const problems = (fields: unknown[]) =>
     FormSchema.safeParse({ schemaVersion: 1, fields }).error?.issues.map((i) => [

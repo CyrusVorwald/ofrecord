@@ -194,6 +194,8 @@ form.schema.fields.push({
   slug: "reason",
   label: "Reason for the purchase",
   type: "text",
+  // Asked as a paragraph, the one field a requester explains in (authoring A22).
+  multiline: true,
   required: true,
   description: "This is the justification. A justification document is optional.",
 });

@@ -1,3 +1,4 @@
+import { pluralOf } from "@ofrecord/schemas/plural";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type LinkOptions, useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
@@ -112,6 +113,8 @@ function CreateObject({
         {
           path: "plural_name",
           at: "beside",
+          // The plural follows the name until typed, a guess to change (authoring A37).
+          follows: (name) => (name.trim() ? pluralOf(name) : ""),
           field: ({ id: fieldId, value, onChange, problem }) => (
             <TextField
               id={fieldId}
