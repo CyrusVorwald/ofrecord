@@ -7,10 +7,20 @@ import {
   groupDigits,
   type Scalar,
 } from "@ofrecord/engine";
-import { type Issue, instant, isoDate, optionsIssue, SelectOptions } from "@ofrecord/schemas";
+import { type Issue, optionsIssue, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
 import { currencyCode } from "@ofrecord/schemas/inputs";
 import { addressParts } from "@ofrecord/schemas/lists";
+import {
+  attributeProblem,
+  checkAttributeValue,
+  checkElement as checkedElement,
+  optionsOf,
+  ratingMax,
+  recordValueIssues,
+  type TypedField,
+  type ValueTypeName,
+} from "@ofrecord/schemas/value-checks";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { databaseCode, invalid, invalidFields, isServiceError, ServiceError } from "../errors.ts";
@@ -41,21 +51,10 @@ export interface AttributeDef {
   archived_at: Date | string | null;
 }
 
-/** What a type needs to check a value: the field's name for messages and its configuration. */
-export interface TypedField {
-  name: string;
-  type: string;
-  config: Record<string, unknown>;
-}
+export { optionsOf, ratingMax, type TypedField };
 
 /** A select's options, by id and label. */
 type Options = z.infer<typeof SelectOptions>;
-
-/** The options an Attribute's configuration names; none when it names none it can read. */
-export const optionsOf = (config: Record<string, unknown>): Options => {
-  const parsed = SelectOptions.safeParse(config.options ?? []);
-  return parsed.success ? parsed.data : [];
-};
 
 /**
  * What turning a value into text needs beside the value: a select's options, Actors' names, and,
@@ -68,8 +67,6 @@ interface TextContext {
 }
 
 interface AttributeType {
-  /** The stored shape of one element, or throws `invalid` naming the field. */
-  check(value: unknown, field: TypedField): unknown;
   /** The literal the engine reads (DECISIONS.md, facts as literals); null when the type has none. */
   literal(value: unknown): Scalar | null;
   /** One element as a person reads it, in notices, the emailed page, and the Audit package. */
@@ -77,13 +74,6 @@ interface AttributeType {
   /** The problem with an Attribute's configuration for the type, at its path in it, or null. */
   config?(config: Record<string, unknown>): Issue | null;
 }
-
-/**
- * The most digits an amount holds. The engine compares an amount as a double, and every decimal of
- * at most 15 significant digits converts to one and back unchanged, so no two amounts that differ
- * as written compare equal and no threshold is crossed by rounding.
- */
-const AMOUNT_DIGITS = 15;
 
 const bad = (field: TypedField, what: string) => invalid(`${field.name} must be ${what}.`);
 const asString = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -99,24 +89,7 @@ const dated = (format: (date: Date) => string) => (v: unknown) => {
 const numberText = (v: unknown): string =>
   typeof v === "number" ? groupDigits(String(v)) : plainText(v);
 
-/** Whether `currency` is a code, refusing one other than the Attribute's own. */
-function isCurrencyOf(field: TypedField, currency: unknown): currency is string {
-  if (typeof currency !== "string" || !currencyCode.safeParse(currency).success) return false;
-  const named = field.config.currency;
-  if (typeof named === "string" && currency !== named) throw bad(field, `an amount in ${named}`);
-  return true;
-}
-
-const text: AttributeType = {
-  check(value, field) {
-    if (typeof value !== "string") throw bad(field, "text");
-    // A text value is a fact; a longer text is a document (DECISIONS.md).
-    if (value.length > 10_000) throw invalid(`${field.name} is at most 10,000 characters.`);
-    return value;
-  },
-  literal: asString,
-  text: plainText,
-};
+const text: AttributeType = { literal: asString, text: plainText };
 
 /** Options added and renamed, each labelled and each id once (docs/data-model.md, Attribute types). */
 function optionsProblem(options: unknown): Issue | null {
@@ -131,14 +104,6 @@ function optionsProblem(options: unknown): Issue | null {
 }
 
 const select: AttributeType = {
-  check(value, field) {
-    const options = optionsOf(field.config);
-    const id = (value as { option_id?: unknown } | null)?.option_id;
-    if (typeof id !== "string" || !options.some((o) => o.id === id)) {
-      throw bad(field, "one of its options");
-    }
-    return { option_id: id };
-  },
   literal: (v) => (v as { option_id: string }).option_id,
   config: (c) => optionsProblem(c.options),
   // A form answer holds the option's id as it is; a stored value wraps it.
@@ -148,69 +113,29 @@ const select: AttributeType = {
   },
 };
 
-/** A rating's maximum: its configuration's, else 5. */
-export const ratingMax = (config: Record<string, unknown>) =>
-  typeof config.max === "number" ? config.max : 5;
-
-const reference = (
-  key: "record_id" | "actor_id",
-  what: string,
-  text: AttributeType["text"],
-): AttributeType => ({
-  check(value, field) {
-    const id = (value as Record<string, unknown> | null)?.[key];
-    if (typeof id !== "string") throw bad(field, what);
-    return { [key]: id };
-  },
+const reference = (key: "record_id" | "actor_id", text: AttributeType["text"]): AttributeType => ({
   literal: (v) => (v as Record<string, string>)[key] ?? null,
   text,
 });
 
-/** A value's parts the data model names (docs/data-model.md, Attribute types), since values are kept for good. */
-const only = (value: object, parts: readonly string[]) =>
-  Object.fromEntries(Object.entries(value).filter(([part]) => parts.includes(part)));
-const phoneParts = ["e164", "raw"];
-const locationParts = [...addressParts, "lat", "lng"];
-
 /**
- * Every Attribute type (docs/data-model.md, Attribute types): how a value is checked before it is
- * stored, how it reduces to a literal for the engine, and how a person reads it. Adding a type is
- * one entry here.
+ * Every Attribute type (docs/data-model.md, Attribute types): how it reduces to a literal for the
+ * engine and how a person reads it; how a value is checked before it is stored is the type's entry
+ * in `valueChecks` (`@ofrecord/schemas/value-checks`), which the browser checks a form by too.
+ * Adding a type is one entry here and one there.
  */
 const attributeTypes = {
   text,
   email: text,
   phone: {
-    check(value, field) {
-      if (typeof value === "string") return value;
-      if (
-        value &&
-        typeof value === "object" &&
-        typeof (value as { e164?: unknown }).e164 === "string"
-      ) {
-        return only(value, phoneParts);
-      }
-      throw bad(field, "a phone number");
-    },
     literal: (v) => (typeof v === "string" ? v : ((v as { e164?: string }).e164 ?? null)),
     text: (v) => (typeof v === "string" ? v : ((v as { e164?: string }).e164 ?? "")),
   },
   number: {
-    check(value, field) {
-      if (typeof value !== "number" || !Number.isFinite(value)) throw bad(field, "a number");
-      return value;
-    },
     literal: (v) => (typeof v === "number" ? v : null),
     text: numberText,
   },
   rating: {
-    check(value, field) {
-      const max = ratingMax(field.config);
-      if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > max) {
-        throw bad(field, `a whole number up to ${max}`);
-      }
-      return value;
-    },
     literal: (v) => (typeof v === "number" ? v : null),
     text: plainText,
     config: ({ max }) =>
@@ -219,34 +144,6 @@ const attributeTypes = {
         : { path: ["max"], message: "The maximum is a whole number from 1 to 10." },
   },
   currency: {
-    // Stored as typed, less grouping commas and leading zeros: "01,250.5" is "1250.5".
-    check(value, field) {
-      const { amount, currency } = (value ?? {}) as { amount?: unknown; currency?: unknown };
-      if (!isCurrencyOf(field, currency))
-        throw invalid(`${field.name} needs a three-letter currency code.`);
-      const typed = typeof amount === "string" ? amount.trim() : "";
-      const [, sign, whole, fraction = ""] =
-        /^(-?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/.exec(typed) ?? [];
-      if (whole === undefined) {
-        throw typed.includes(",") && /^-?\d+(\.\d+)?$/.test(typed.replaceAll(",", ""))
-          ? invalid(`${field.name} may have a comma only before each group of three digits.`)
-          : bad(field, "a number, such as 30,000.00");
-      }
-      const digits = whole.replaceAll(",", "").replace(/^0+(?=\d)/, "");
-      if (sign && /[1-9]/.test(digits + fraction))
-        throw invalid(`${field.name} cannot be negative.`);
-      if (digits.length + fraction.length > AMOUNT_DIGITS) {
-        throw invalid(`${field.name} may have at most ${AMOUNT_DIGITS} digits.`);
-      }
-      const places = minorUnits(currency);
-      if (fraction.length > places)
-        throw invalid(
-          places === 0
-            ? `${field.name} may have no decimal places in ${currency}.`
-            : `${field.name} may have at most ${places} decimal places in ${currency}.`,
-        );
-      return { amount: fraction ? `${digits}.${fraction}` : digits, currency };
-    },
     literal: (v) => Number((v as { amount: string }).amount),
     config: ({ currency }) => {
       const error = currencyCode.safeParse(currency).error;
@@ -262,39 +159,15 @@ const attributeTypes = {
       return [shown && groupDigits(shown), currency].filter(Boolean).join(" ");
     },
   },
-  date: {
-    check(value, field) {
-      if (typeof value !== "string" || !isoDate.safeParse(value).success)
-        throw bad(field, "a date");
-      return value;
-    },
-    literal: asString,
-    text: dated(formatDate),
-  },
-  timestamp: {
-    check(value, field) {
-      if (typeof value !== "string" || !instant.safeParse(value).success)
-        throw bad(field, "a time");
-      return value;
-    },
-    literal: asString,
-    text: dated(formatDateTime),
-  },
+  date: { literal: asString, text: dated(formatDate) },
+  timestamp: { literal: asString, text: dated(formatDateTime) },
   checkbox: {
-    check(value, field) {
-      if (typeof value !== "boolean") throw bad(field, "yes or no");
-      return value;
-    },
     literal: (v) => (typeof v === "boolean" ? v : null),
     text: (v) => (v === true ? "Yes" : "No"),
   },
   select,
   multi_select: select,
   location: {
-    check(value, field) {
-      if (!value || typeof value !== "object") throw bad(field, "an address");
-      return only(value, locationParts);
-    },
     // Locations are not facts (DECISIONS.md).
     literal: () => null,
     // In the order an address is written, since jsonb keeps its keys in an order of its own.
@@ -306,15 +179,15 @@ const attributeTypes = {
             .join(", ")
         : String(v),
   },
-  record_reference: reference("record_id", "a record", (v, { recordName }) => {
+  record_reference: reference("record_id", (v, { recordName }) => {
     const id = (v as { record_id?: string }).record_id;
     return (id && recordName?.(id)) || "Another record";
   }),
-  actor_reference: reference("actor_id", "a person", (v, { actorName }) => {
+  actor_reference: reference("actor_id", (v, { actorName }) => {
     const id = (v as { actor_id?: string }).actor_id;
     return id ? actorName(id) : "";
   }),
-} satisfies Record<string, AttributeType>;
+} satisfies Record<ValueTypeName, AttributeType>;
 
 export type AttributeTypeName = keyof typeof attributeTypes;
 export const attributeTypeNames = Object.keys(attributeTypes) as [
@@ -350,7 +223,9 @@ export async function attributesOfProcess(tx: Tx, processId: string): Promise<At
 
 /** One element of a value, checked by type. Returns the stored shape or throws `invalid`. */
 export function checkElement(field: TypedField, value: unknown): unknown {
-  return typeOf(field).check(value, field);
+  const checked = checkedElement(field, value);
+  if (!checked.ok) throw invalid(checked.message);
+  return checked.value;
 }
 
 /**
@@ -358,12 +233,9 @@ export function checkElement(field: TypedField, value: unknown): unknown {
  * none. Blank text is no value, so it is never stored.
  */
 function checkValue(a: AttributeDef, value: unknown): unknown[] {
-  if (a.is_multi_value && value != null && !Array.isArray(value))
-    throw invalid(`${a.name} takes a list of values.`);
-  const given: unknown[] = value == null ? [] : a.is_multi_value ? (value as unknown[]) : [value];
-  return given
-    .filter((v) => !(typeof v === "string" && v.trim() === ""))
-    .map((v) => checkElement(a, v));
+  const checked = checkAttributeValue({ ...a, is_required: false }, value);
+  if (!checked.ok) throw invalid(checked.message);
+  return checked.value;
 }
 
 /**
@@ -372,10 +244,9 @@ function checkValue(a: AttributeDef, value: unknown): unknown[] {
  */
 export function checkNamed(bySlug: ReadonlyMap<string, AttributeDef>, slug: string, raw: unknown) {
   const a = bySlug.get(slug);
-  if (!a) throw invalid(`There is no attribute named ${slug}.`);
-  if (a.archived_at) throw invalid(`${a.name} is archived.`);
+  const problem = attributeProblem(a, slug, raw);
+  if (problem || !a) throw invalid(problem ?? "");
   const elements = checkValue(a, raw);
-  if (a.is_required && elements.length === 0) throw invalid(`${a.name} is required.`);
   if (a.is_unique && elements.some((e) => (typeof e === "string" ? e : canonical(e)).length > 500))
     throw invalid(`${a.name} is at most 500 characters.`);
   return [a, elements] as const;
@@ -686,21 +557,19 @@ function caseOverRecord(
 }
 
 /**
- * Every problem with a Record's values, each at `["values", slug]`: a value refused or, where
- * required, missing, then, for a new Record and not a `partial` change, a required Attribute, not
- * archived, given no value.
+ * Every problem with a Record's values, each at `["values", slug]`: what the values' own check
+ * finds (`recordValueIssues`, which the browser checks a form by too), then a unique Attribute's
+ * value too long for its index.
  */
 export function recordIssues(
   attributes: readonly AttributeDef[],
   values: Readonly<Record<string, unknown>>,
   { partial = false } = {},
 ): Issue[] {
+  const issues = recordValueIssues(attributes, values, { partial });
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
-  const issues: Issue[] = [];
-  const required = partial
-    ? []
-    : attributes.filter((a) => a.is_required && !a.archived_at).map((a) => a.slug);
-  for (const slug of new Set([...Object.keys(values), ...required])) {
+  for (const slug of Object.keys(values)) {
+    if (issues.some((i) => i.path[1] === slug)) continue;
     try {
       checkNamed(bySlug, slug, values[slug]);
     } catch (error) {

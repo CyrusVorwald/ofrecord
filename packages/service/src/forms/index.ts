@@ -10,6 +10,7 @@ import type {
   ProcessDefinition,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/forms";
+import { checkFormValues } from "@ofrecord/schemas/value-checks";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
@@ -24,7 +25,6 @@ import { definitionChanged } from "../events.ts";
 import { idPage } from "../pagination.ts";
 import { resolveReferences } from "../processes/references.ts";
 import { mayDefine } from "../projects.ts";
-import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { jsonb, orgOrProject } from "../sql.ts";
@@ -67,61 +67,7 @@ export function findIntakeForm(tx: Tx, projectId: string, slug: string, lock = s
   );
 }
 
-/** A field's value as stored, or its problem; nothing for an empty one the form does not require. */
-function checkField(f: FormField, v: unknown): { value: unknown } | { message: string } | null {
-  if (isEmpty(v, f.type)) return f.required ? { message: `${f.label} is required.` } : null;
-  try {
-    return { value: f.type === "multi_select" ? checkMulti(f, v) : checkElement(typed(f), v) };
-  } catch (error) {
-    if (!isServiceError(error, "invalid")) throw error;
-    return { message: error.message };
-  }
-}
-
-/**
- * Values against a Form schema, every field checked: required fields present, each value of its
- * field's type. Answers the values as stored and each field's problem at `[prefix, slug]`, in the
- * form's order, then any value for a field the form lacks.
- */
-export function checkFormValues(
-  schema: FormSchema,
-  values: Record<string, unknown>,
-  prefix: string,
-): { values: Record<string, unknown>; issues: Issue[] } {
-  const out: Record<string, unknown> = {};
-  const issues: Issue[] = [];
-  for (const f of schema.fields) {
-    const checked = checkField(f, values[f.slug]);
-    if (checked && "message" in checked) issues.push({ path: [prefix, f.slug], ...checked });
-    else if (checked) out[f.slug] = checked.value;
-  }
-  const slugs = new Set(schema.fields.map((f) => f.slug));
-  for (const key of Object.keys(values)) {
-    if (!slugs.has(key))
-      issues.push({ path: [prefix, key], message: `The form has no field named ${key}.` });
-  }
-  return { values: out, issues };
-}
-
-/** No answer: nothing, blank text, no option chosen, or an amount without one. */
-const isEmpty = (v: unknown, type: string): boolean =>
-  v === undefined ||
-  v === null ||
-  (typeof v === "string" && v.trim() === "") ||
-  (Array.isArray(v) && v.length === 0) ||
-  (type === "currency" && typeof v === "object" && isEmpty((v as { amount?: unknown }).amount, ""));
-
-/** A Form field checks its values by the same type rules as an Attribute, its currency in its configuration. */
-const typed = (f: FormField): TypedField => ({
-  name: f.label,
-  type: f.type,
-  config: { options: f.options ?? [], currency: f.currency },
-});
-
-function checkMulti(f: FormField, v: unknown) {
-  if (!Array.isArray(v)) throw invalid(`${f.label} takes a list of options.`);
-  return v.map((e) => checkElement(typed(f), e));
-}
+export { checkFormValues };
 
 const formVersions = { table: sql`form_versions`, parentColumn: sql`form_id` };
 

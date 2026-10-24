@@ -24582,6 +24582,15 @@
         "operationId": "create-attribute",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -24866,6 +24875,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -25078,6 +25096,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -25496,6 +25523,15 @@
         "description": "Asks for the audit log as CSV, filtered as list-audit-events filters it, at most 100,000 events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Refused past the limit once the events are counted; then recorded in the audit log with the filters and the count before the events themselves are read.",
         "operationId": "export-audit-log",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -25972,6 +26008,15 @@
         "operationId": "create-audit-view",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -26187,6 +26232,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -26380,6 +26434,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -26580,6 +26643,15 @@
         "description": "Starts connecting the caller's own calendar, read only: answers the provider's address the browser goes to, which returns to OfRecord to finish. OfRecord reads only events the caller links to a case.",
         "operationId": "connect-calendar",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -26907,6 +26979,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -27087,6 +27168,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -27505,6 +27595,15 @@
         "operationId": "connect-chat-identity",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -27709,6 +27808,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -28025,6 +28133,15 @@
         "operationId": "add-chat-workspace",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -28241,6 +28358,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -28801,6 +28927,15 @@
         "operationId": "create-comment",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -29053,6 +29188,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -29256,6 +29400,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -29611,6 +29764,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -30090,6 +30252,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -30374,6 +30545,15 @@
         "operationId": "connect-context-account",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -30595,6 +30775,15 @@
               "maxLength": 40,
               "minLength": 1,
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -30919,6 +31108,15 @@
         "description": "Asks the assistant in a conversation about a case or a party's cases. It reads and acts as the caller through the same operations, so it sees only what the caller may see; what the rules hold for the caller becomes a Draft. The answer cites by id, ends with what it read, and is the caller's alone.",
         "operationId": "ask-assistant",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -31448,6 +31646,15 @@
         "description": "Makes one delegation in each project named, as `delegate` makes one, all or none: a project where the delegation could not be made refuses them all, naming it. They share a `group_id` and revoking one revokes them all.",
         "operationId": "delegate-across-projects",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -32025,6 +32232,15 @@
         "description": "Creates a document type that requirements can name.",
         "operationId": "create-document-type",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -32712,6 +32928,15 @@
         "operationId": "create-document",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -33061,6 +33286,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -33265,6 +33499,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -33612,6 +33855,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -33861,6 +34113,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -34075,6 +34336,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -34551,6 +34821,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -34756,6 +35035,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -35166,6 +35454,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -35363,6 +35660,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -35852,6 +36158,15 @@
         "operationId": "export-organization",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -36271,6 +36586,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -36732,6 +37056,15 @@
         "operationId": "create-form",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -37126,6 +37459,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -37330,6 +37672,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -37857,6 +38208,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -38064,6 +38424,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -38411,6 +38780,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -38645,6 +39023,15 @@
         "description": "Reads a CSV file into an import of an object's records: the first row names the columns, each matched to the attribute of that name, and the plan says which rows will create a record, update one matched by a unique attribute, or be skipped and why. Nothing is written to any record until the import is applied. A file that cannot be read answers 400 at text, saying why.",
         "operationId": "create-import",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -38981,6 +39368,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -39193,6 +39589,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -39419,6 +39824,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -39603,6 +40017,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -40143,6 +40566,15 @@
         "operationId": "mark-inbox-done",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -40355,6 +40787,15 @@
         "operationId": "mark-read-inbox-done",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -40538,6 +40979,15 @@
         "description": "Marks the caller's inbox groups read up to a time, now when absent. The mark only moves forward; a newer notice is unread again.",
         "operationId": "mark-inbox-read",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -40750,6 +41200,15 @@
         "description": "Marks every group in the caller's inbox read up to a time, now when absent, snoozed ones too.",
         "operationId": "mark-all-inbox-read",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -41054,6 +41513,15 @@
         "description": "Hides the caller's inbox groups until a time to come; a newer notice shows a group again at once. When the time comes the group comes back to the top as if new. Snoozing again moves the time.",
         "operationId": "snooze-inbox",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -41383,6 +41851,15 @@
         "operationId": "undo-inbox-done",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -41607,6 +42084,15 @@
         "operationId": "mark-inbox-unread",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -41814,6 +42300,15 @@
         "description": "Shows the caller's snoozed inbox groups again now, at the top. One not snoozed is left as it is.",
         "operationId": "unsnooze-inbox",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -42131,6 +42626,15 @@
         "description": "Installs a private app in the organization from its manifest: an App Actor named as the app, the scopes it asks for granted in the projects chosen, sensitive ones only when ticked by name. Refused when this deployment lacks an operation, a feature, or the API version the app needs, or when the app asks for something no app may do. Answers its client secret and signing secret once.",
         "operationId": "install-app",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -42451,6 +42955,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -42682,6 +43195,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -42863,6 +43385,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -43179,6 +43710,15 @@
         "description": "Places a legal hold over cases, meetings, people, and dates. Until it is released, nothing it covers can be deleted, and a records officer can export it.",
         "operationId": "place-legal-hold",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -43618,6 +44158,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -43801,6 +44350,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -44059,6 +44617,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -44242,6 +44809,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -44415,6 +44991,15 @@
         "description": "Changes the caller's own name, which every page, notice, and history entry shows. Recorded in the audit log.",
         "operationId": "update-my-profile",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -44610,6 +45195,15 @@
         "description": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; and whether the page's single-character keys act for them. Answers the choices and where they land now.",
         "operationId": "update-my-preferences",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -44824,6 +45418,15 @@
         "operationId": "end-other-sessions",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -44997,6 +45600,15 @@
         "description": "Records that the caller looked at My work now, so its rows say what is new or changed since. Their own, changing no record.",
         "operationId": "mark-work-seen",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -45314,6 +45926,15 @@
         "operationId": "invite-member",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -45540,6 +46161,15 @@
         "operationId": "export-members",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -45745,6 +46375,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -46105,6 +46744,15 @@
         "operationId": "update-notification-preferences",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -46445,6 +47093,15 @@
         "operationId": "allow-oauth-client",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -46655,6 +47312,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -46994,6 +47660,15 @@
         "operationId": "create-object",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -47219,6 +47894,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -47426,6 +48110,15 @@
         "description": "Renames the organization. Its slug, in every address, was set when it was made and does not change.",
         "operationId": "update-organization",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -47733,6 +48426,15 @@
         "operationId": "update-join-role",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -47924,6 +48626,15 @@
         "description": "Adds an email domain people may join by. It is verified at once when the caller's own verified address is there and the domain is on no public list; otherwise it waits for its TXT record (verify-join-domain). A free or public mail service's domain is refused, and so is one another organization has verified. Recorded in the audit log.",
         "operationId": "add-join-domain",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -48137,6 +48848,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -48321,6 +49041,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -48499,6 +49228,15 @@
         "operationId": "disconnect-microsoft-tenant",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -48671,6 +49409,15 @@
         "description": "Starts connecting the organization's Microsoft tenant: the administrator consents to OfRecord's app on Microsoft's page, then signs in to that tenant, and OfRecord keeps the tenant only when Microsoft's sign-in names it and the app then holds access there. One organization holds a tenant at a time.",
         "operationId": "connect-microsoft-tenant",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -48856,6 +49603,15 @@
         "description": "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. With dry_run it only counts what would move and changes nothing. A change of the calendar otherwise reaches only cases started after it.",
         "operationId": "recompute-deadlines",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -49147,6 +49903,15 @@
         "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; each part of the working calendar given, the others kept, a change reaching the cases started after it until recompute-deadlines moves the open ones; the default reminders, null unsetting them; the meeting settings, each change audited; whether the assistant serves the organization, under the deployment's; the Case mailbox mail forwarded to a case lands from; and the home view a member who chose none lands on.",
         "operationId": "update-organization-settings",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -49820,6 +50585,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -49993,6 +50767,15 @@
         "description": "Sets a layer's mode for the assistant, MCP clients, or REST OAuth clients: read only, draft every write, or the default tiers. The organization names the modes lower layers may choose; a project or a person picks one of them, never looser than the layer above. Sending a draft never changes a mode.",
         "operationId": "set-permission-mode",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -50337,6 +51120,15 @@
         "description": "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused.",
         "operationId": "save-permission-rule",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -50864,6 +51656,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -51198,6 +51999,15 @@
         "description": "Creates a policy; its text arrives with its first version.",
         "operationId": "create-policy",
         "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
           {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
@@ -51571,6 +52381,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -51778,6 +52597,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -51966,6 +52794,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -52149,6 +52986,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -52742,6 +53588,15 @@
         "operationId": "create-project",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -53070,6 +53925,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -53271,6 +54135,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -53637,6 +54510,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -54500,6 +55382,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -56376,6 +57267,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -57594,6 +58494,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -57912,6 +58821,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -58476,6 +59394,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -59294,6 +60221,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -59516,6 +60452,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -59935,6 +60880,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -60148,6 +61102,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -60663,6 +61626,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -61254,6 +62226,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -61765,6 +62746,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -62211,6 +63201,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -62962,6 +63961,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -63349,6 +64357,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -63783,6 +64800,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -64175,6 +65201,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -64396,6 +65431,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -64639,6 +65683,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -64831,6 +65884,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -66380,6 +67442,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -67296,6 +68367,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -67802,6 +68882,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -68224,6 +69313,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -68885,6 +69983,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -70195,6 +71302,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -70446,6 +71562,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -70645,6 +71770,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -71573,6 +72707,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -71976,6 +73119,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -72336,6 +73488,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -72549,6 +73710,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -72887,6 +74057,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -73269,6 +74448,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -73460,6 +74648,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -73679,6 +74876,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -73872,6 +75078,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -76175,6 +77390,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -76633,6 +77857,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -76846,6 +78079,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -77484,6 +78726,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -79587,6 +80838,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -79948,6 +81208,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -80871,6 +82140,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -81533,6 +82811,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -82187,6 +83474,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -82366,6 +83662,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -82637,6 +83942,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -82838,6 +84152,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -83052,6 +84375,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -83253,6 +84585,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -83459,6 +84800,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -83814,6 +85164,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -84175,6 +85534,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -84387,6 +85755,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -84744,6 +86121,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -84993,6 +86379,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -85194,6 +86589,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -85592,6 +86996,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -85829,6 +87242,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -86163,6 +87585,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -86983,6 +88414,15 @@
         "operationId": "create-record",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -87372,6 +88812,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -87984,6 +89433,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -88552,6 +90010,15 @@
         "operationId": "grant-role",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -88770,6 +90237,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -89813,6 +91289,15 @@
         "operationId": "save-unsent-text",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -90381,6 +91866,15 @@
         "operationId": "rename-favourite-folder",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -90797,6 +92291,15 @@
         "operationId": "create-webhook",
         "parameters": [
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -91068,6 +92571,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -91349,6 +92861,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -91777,6 +93298,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -92058,6 +93588,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
             "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
             "in": "header",
             "name": "OfRecord-Api-Version",
@@ -92336,6 +93875,15 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {

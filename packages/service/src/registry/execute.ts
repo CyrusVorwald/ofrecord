@@ -1,6 +1,7 @@
 import { scryptSync } from "node:crypto";
 import { isPerson } from "@ofrecord/engine";
 import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
+import { rowId } from "@ofrecord/schemas/inputs";
 import { consumeMagicLink } from "../auth/magic-links.ts";
 import {
   inFlight,
@@ -55,7 +56,7 @@ export async function execute(
   // An App acts only within its floor and token, and never as a person (ADR 0014): told so
   // before its input is read.
   executor.boundary.floor(op, asked.app);
-  const input = parsed(op, asked, rawInput);
+  const input = await parsedOrScoped(executor, op, asked, rawInput);
   // The operation's outside work runs once, shared by a rehearsal and the act (static review N1).
   const prepare = once(() => op.prepare?.(executor, asked, input));
   const deps = gatewayDeps(executor, prepare);
@@ -71,6 +72,8 @@ export async function execute(
     if ("drafted" in gated) return await answerDrafted(executor, asked, claim.id, gated.drafted);
     const caller: CallerContext =
       "permission" in gated ? { ...asked, permission: gated.permission } : asked;
+    if (caller.dryRun && op.kind === "write")
+      return await dryRunWrite(executor, op, caller, input, prepare);
     return await run(executor, op, caller, input, claim.id, prepare);
   } catch (error) {
     if (claim.id !== undefined) await settleClaim(executor, asked, claim.id, error);
@@ -108,7 +111,7 @@ function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<
   const result = op.input.safeParse(rawInput ?? {}, plainParse);
   if (!result.success) throw invalidRequest(result.error, op.input);
   const input = result.data as Record<string, unknown>;
-  if (asked.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
+  if (asked.dryRun && op.kind === "read") throw invalid("A read changes nothing to preview.");
   if (personOnly(op, input) && !isPerson(asked.actor.kind))
     throw notPermitted(personOnlyMessage(op));
   // An emailed link authorizes deciding its one Assignment through the registry and nothing else.
@@ -116,6 +119,65 @@ function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<
   if (asked.magicLink && (op.name !== "decide" || asked.dryRun))
     throw notPermitted("An emailed link can only record a decision.");
   return input;
+}
+
+/**
+ * The input as its contract reads it. A write's dry run whose input the contract refuses still
+ * meets the checks the server alone can make before reading it, the caller's permission and the
+ * Project's standing, so a form checked in the browser hears in one round what only the server
+ * knows (owner, 24 October): their refusal comes first, else the contract's problems.
+ */
+async function parsedOrScoped(
+  executor: Executor,
+  op: Operation,
+  asked: CallerContext,
+  rawInput: unknown,
+): Promise<Record<string, unknown>> {
+  try {
+    return parsed(op, asked, rawInput);
+  } catch (error) {
+    if (asked.dryRun && op.kind === "write" && isServiceError(error, "invalid"))
+      await scopeAlone(executor, op, asked, rawInput);
+    throw error;
+  }
+}
+
+/** The permission check and the archived guard alone, rolled back, on an input the contract refused. */
+async function scopeAlone(
+  executor: Executor,
+  op: Operation,
+  caller: CallerContext,
+  rawInput: unknown,
+): Promise<void> {
+  const raw = (rawInput ?? {}) as Record<string, unknown>;
+  const project = rowId.safeParse(raw.project_id);
+  const input = project.success ? { project_id: project.data } : {};
+  if (op.scope === "project" && !project.success) return;
+  try {
+    await runAs(executor, caller, op.name, async (ctx) => {
+      await checkScope(ctx, op, input);
+      throw new Rehearsed({ body: undefined, superseded: false, outside: false });
+    });
+  } catch (error) {
+    if (!(error instanceof Rehearsed)) throw error;
+  }
+}
+
+/**
+ * A write's dry run (since 2026-10-21): the write rehearsed as its caller and rolled back, as
+ * Kubernetes' server-side dry run answers, so every check it makes, its permission, a taken name,
+ * the state it needs, is answered without anything stored; 200 with what it would have answered.
+ */
+async function dryRunWrite(
+  executor: Executor,
+  op: Operation,
+  caller: CallerContext,
+  input: Record<string, unknown>,
+  prepare: () => Promise<unknown>,
+): Promise<Executed> {
+  const { body } = await rehearse(executor, op, caller, input, prepare);
+  const syncId = await newestEventSequence(executor.db, caller.session);
+  return { status: 200, body, replayed: false, syncId };
 }
 
 /**

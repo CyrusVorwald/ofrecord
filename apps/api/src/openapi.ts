@@ -20,6 +20,7 @@ import {
   RefusedError,
   SINCE_KEY,
   servedSentence,
+  since,
   sinceOf,
 } from "@ofrecord/schemas";
 import { API_BODY_LIMIT } from "@ofrecord/schemas/limits";
@@ -149,7 +150,7 @@ const requestVersion = z
 const forQuery = (schema: z.ZodType): z.ZodType =>
   schema === queryBoolean ? z.boolean().optional() : schema;
 
-/** Where an operation's input travels: path fields, the query on a read or `dry_run` on a command, a JSON body, and `Idempotency-Key` on a write. */
+/** Where an operation's input travels: path fields, the query on a read or `dry_run` on a write, a JSON body, and `Idempotency-Key` on a write. */
 function requestOf(op: OperationDefinition) {
   const shape = inputShape(op);
   const inPath = new Set(pathFields(op.path));
@@ -160,7 +161,10 @@ function requestOf(op: OperationDefinition) {
     ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, forQuery(v)]))
     : op.kind === "command"
       ? { dry_run: z.boolean().optional() }
-      : {};
+      : op.kind === "write"
+        ? // A write's dry run rehearses it and stores nothing (owner, 24 October).
+          { dry_run: since(z.boolean().optional(), "2026-10-21") }
+        : {};
   return {
     ...(Object.keys(params).length ? { params: z.object(params) } : {}),
     ...(Object.keys(query).length ? { query: z.object(query) } : {}),

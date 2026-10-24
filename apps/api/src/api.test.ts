@@ -272,7 +272,7 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(real.status).toBe(201);
   });
 
-  it("refuses a preview of anything but a command, writing nothing", async () => {
+  it("rehearses a write's dry run as its caller, answering 200 and writing nothing", async () => {
     const admin = await t.headersFor("admin");
     const preview = async (method: string, path: string, body: object = {}) => {
       const response = await t.app.request(`/api/v1${path}?dry_run=true`, {
@@ -280,12 +280,14 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
         headers: admin,
         body: JSON.stringify(body),
       });
-      expect(response.status, path).toBe(400);
-      expect(((await response.json()) as Failure).error).toMatchObject({
-        code: "invalid",
-        message: "Only a command can be previewed.",
-      });
+      expect(response.status, path).toBe(200);
     };
+    const read = await t.app.request(`/api/v1/projects?dry_run=true`, { headers: admin });
+    expect(read.status).toBe(400);
+    expect(((await read.json()) as Failure).error).toMatchObject({
+      code: "invalid",
+      message: "A read changes nothing to preview.",
+    });
     const objects = await t.harness.run<{ items: { id: string; name: string }[] }>(
       "list-objects",
       "admin",
