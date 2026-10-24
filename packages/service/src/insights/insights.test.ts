@@ -131,7 +131,8 @@ describe.skipIf(!hasDatabase())("insights", () => {
       { p: 90, value: health.totals.measures.hours_to_decide.p90 },
     ]);
     expect(insight.number).toBe(3);
-    expect(insight.points.map((p) => p.value).sort()).toEqual([3, 4]);
+    // Highest first, so a cap of the points keeps the outliers.
+    expect(insight.points.map((p) => p.value)).toEqual([4, 3]);
     expect(insight.coverage.note).toBe(
       `Counted over 2 decisions you can read now, as of ${insight.coverage.note.split("as of ")[1]}`,
     );
@@ -297,6 +298,18 @@ describe.skipIf(!hasDatabase())("insights", () => {
       channel: "mcp:test",
       result_hash: first.result_hash,
     });
+  });
+
+  // A guard of the rule that a run is computed afresh with its rows, never read from the cache.
+  it("keeps an agent's reading with the rows it counted even when the web read it first", async () => {
+    const shown = await read("admin", at({ measure: "decisions", slice: "outcome" }));
+    const agent = await read("admin", at({ measure: "decisions", slice: "outcome" }), "mcp:test");
+    const run = await h.run<Run>("get-query-run", "admin", {
+      project_id: projectId,
+      query_run_id: agent.query_run_id,
+    });
+    expect(run.row_ids).toHaveLength(shown.total);
+    expect(run.result_hash).toBe(shown.result_hash);
   });
 
   it("keeps a run, replays it to the same rows and numbers, and keeps it from a reader without read_all", async () => {

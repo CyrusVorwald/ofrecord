@@ -1,6 +1,13 @@
-import type { InsightBucket } from "@ofrecord/schemas/insights";
+import {
+  type InsightBucket,
+  type InsightMeasure,
+  measures,
+  OTHER_GROUP,
+} from "@ofrecord/schemas/insights";
+import { allOf, dayStart, type FieldKind, type QueryFilter } from "@ofrecord/schemas/query";
 import { addCalendar } from "./dates.ts";
-import { byCodeUnit } from "./text.ts";
+import { nouns } from "./query-sentences.ts";
+import { byCodeUnit, groupDigits, joinNames } from "./text.ts";
 
 /**
  * The pure part of an Insight (docs/api-surface.md, Insights): the rows the service read, each with
@@ -35,6 +42,54 @@ export interface InsightGroup {
 
 const ascending = (a: number, b: number) => a - b;
 
+/**
+ * How a slice ordered by size keeps its largest groups (`MAX_GROUPS`), and its segments likewise:
+ * the rest, the rows with a value none of which is among them, are one group, `OTHER_GROUP`. The
+ * empty group is never folded.
+ */
+export interface Fold {
+  groups: boolean;
+  segments: boolean;
+  cap: number;
+}
+
+/** The keys of `counts` largest first, ties by key in code-unit order, as SQL's `COLLATE "C"`. */
+export const bySize = (counts: ReadonlyMap<string, number>) =>
+  [...counts.keys()].sort(
+    (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || byCodeUnit(a, b),
+  );
+
+/** How many items hold each key, each item once, the empty key and "Other" left out. */
+export function keyCounts(
+  items: readonly InsightItem[],
+  keysOf: (i: InsightItem) => readonly string[],
+) {
+  const counts = new Map<string, number>();
+  for (const i of items)
+    for (const k of new Set(keysOf(i)))
+      if (k !== "" && k !== OTHER_GROUP) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return counts;
+}
+
+/** The segment of an item as a list of its one key, or none. */
+export const segmentKeys = (i: InsightItem) => (i.segment === null ? [] : [i.segment]);
+
+/** Each item with its groups and segment folded to the largest `fold.cap`, the rest "Other". */
+export function foldItems(items: readonly InsightItem[], fold: Fold): InsightItem[] {
+  const top = (keysOf: (i: InsightItem) => readonly string[]) =>
+    new Set(bySize(keyCounts(items, keysOf)).slice(0, fold.cap));
+  const groups = fold.groups ? top((i) => i.groups) : null;
+  const segments = fold.segments ? top(segmentKeys) : null;
+  return items.map((i) => {
+    const kept = groups ? i.groups.filter((g) => g === "" || groups.has(g)) : i.groups;
+    return {
+      ...i,
+      groups: kept.length || !i.groups.length ? kept : [OTHER_GROUP],
+      segment: segments && i.segment !== null && !segments.has(i.segment) ? OTHER_GROUP : i.segment,
+    };
+  });
+}
+
 /** The groups of `items` in `order` (keys not listed follow by code unit), each with its segments in `segmentOrder`. */
 export function groupItems(
   items: readonly InsightItem[],
@@ -43,7 +98,11 @@ export function groupItems(
 ): InsightGroup[] {
   const byGroup = new Map<string, InsightItem[]>();
   for (const item of items)
-    for (const g of new Set(item.groups)) byGroup.set(g, [...(byGroup.get(g) ?? []), item]);
+    for (const g of new Set(item.groups)) {
+      const list = byGroup.get(g);
+      if (list) list.push(item);
+      else byGroup.set(g, [item]);
+    }
   const rank = ranked(order.groups);
   return [...byGroup.entries()]
     .sort(([a], [b]) => rank(a, b))
@@ -51,7 +110,7 @@ export function groupItems(
 }
 
 /** A comparison that puts `first` in its order before every other key, the rest by code unit. */
-function ranked(first: readonly string[] = []) {
+export function ranked(first: readonly string[] = []) {
   const at = (k: string) => {
     const i = first.indexOf(k);
     return i < 0 ? first.length : i;
@@ -151,44 +210,120 @@ export function bucketLabel(day: Day, bucket: InsightBucket): string {
   }
 }
 
-/** How many buckets a burn-up may draw, so a long history in days cannot grow without end. */
-const MAX_BUCKETS = 400;
+/** The noun of a measure's rows: its subject's, or a Draft for what became of Drafts. */
+export const rowNoun = (measure: InsightMeasure): readonly [string, string] => {
+  const m = measures[measure];
+  return m.reads === "drafts" ? ["draft", "drafts"] : nouns[m.subject];
+};
 
-/** One step of a burn-up: the bucket, and how many had opened and closed by its end. */
-export interface BurnUpPoint {
-  key: Day;
-  opened: number;
-  closed: number;
+/** What a replay found against the stored run, by row id. */
+export interface ReplayComparison {
+  added: readonly string[];
+  unreadable: readonly string[];
+  no_longer_match: readonly string[];
+  same_numbers: boolean;
 }
 
 /**
- * The burn-up of rows opened and closed (each the bucket it fell in, or null), from the first
- * bucket any row names to `last`, every bucket in between drawn, each count from the start
- * (Linear's cycle graph, without a target or a prediction: decisions have no scope to finish).
+ * What a replay says (DECISIONS.md, A replay reads as the person replaying): "Replayed: same 1,200
+ * cases, same numbers.", or each change plainly in the rows' own noun.
  */
-export function burnUp(
-  rows: readonly { opened: Day | null; closed: Day | null }[],
-  bucket: InsightBucket,
-  last: Day,
-): BurnUpPoint[] {
-  const keys = rows.flatMap((r) => [r.opened, r.closed]).filter((k): k is Day => k !== null);
-  if (!keys.length) return [];
-  const opened = tally(rows.map((r) => r.opened));
-  const closed = tally(rows.map((r) => r.closed));
-  const points: BurnUpPoint[] = [];
-  let open = 0;
-  let shut = 0;
-  const first = keys.sort(byCodeUnit)[0] as Day;
-  for (let k = first; k <= last && points.length < MAX_BUCKETS; k = nextBucket(k, bucket)) {
-    open += opened.get(k) ?? 0;
-    shut += closed.get(k) ?? 0;
-    points.push({ key: k, opened: open, closed: shut });
-  }
-  return points;
+export function replaySentence(
+  c: ReplayComparison,
+  total: number,
+  [one, many]: readonly [string, string],
+): string {
+  const counted = (n: number) => `${groupDigits(String(n))} ${n === 1 ? one : many}`;
+  const verb = (n: number, single: string, plural: string) => (n === 1 ? single : plural);
+  const parts: string[] = [];
+  const { unreadable: gone, no_longer_match: unmatched, added } = c;
+  if (gone.length)
+    parts.push(
+      `${counted(gone.length)} counted then ${verb(gone.length, "is", "are")} not readable now`,
+    );
+  if (unmatched.length)
+    parts.push(
+      `${counted(unmatched.length)} no longer ${verb(unmatched.length, "matches", "match")}`,
+    );
+  if (added.length)
+    parts.push(
+      `${counted(added.length)} ${verb(added.length, "matches", "match")} now that did not then`,
+    );
+  if (parts.length) return `Replayed: ${joinNames(parts)}.`;
+  return c.same_numbers
+    ? `Replayed: same ${counted(total)}, same numbers.`
+    : `Replayed: the same ${many}, but the numbers differ, so how they are counted has changed.`;
 }
 
-const tally = (keys: (Day | null)[]) => {
-  const counts = new Map<Day, number>();
-  for (const k of keys) if (k !== null) counts.set(k, (counts.get(k) ?? 0) + 1);
-  return counts;
-};
+/**
+ * The name of a slice's empty group: "No assignee" for a built-in field, whose name is a common
+ * noun; an Attribute keeps its name as its author wrote it, "No Cost Center" (glossary, names keep
+ * their author's capitals).
+ */
+export const emptyGroupName = (field: { name: string; attribute: boolean }) =>
+  `No ${field.attribute ? field.name : field.name.toLowerCase()}`;
+
+/** What a drill into a mark needs of the reading: its slice and segment fields, bucket, zone, and keys. */
+export interface DrillReading {
+  slice: { key: string; kind: FieldKind } | null;
+  /** The segment's field, or the measure's own fixed segment. */
+  segment: { key: string } | null;
+  bucket: InsightBucket | null;
+  /** The zone dates count in, where a bucket of instants begins at local midnight. */
+  timeZone: string;
+  groups: readonly { key: string }[];
+  segments: readonly { key: string }[];
+}
+
+/** The rows of one key of a field: a value, the empty value, "Other", or a date bucket. */
+function keyDrill(
+  field: { key: string; kind?: FieldKind },
+  key: string,
+  shown: readonly { key: string }[],
+  bucket: InsightBucket | null,
+  timeZone: string,
+): QueryFilter {
+  if (key === "") return { field: field.key, op: "is_empty" };
+  if (key === OTHER_GROUP)
+    return {
+      and: [
+        {
+          field: field.key,
+          op: "none_of",
+          value: shown.map((s) => s.key).filter((k) => k !== "" && k !== OTHER_GROUP),
+        },
+        { field: field.key, op: "is_not_empty" },
+      ],
+    };
+  if (!bucket) return { field: field.key, op: "any_of", value: [key] };
+  const next = nextBucket(key, bucket);
+  if (field.kind === "instant")
+    return {
+      and: [
+        { not: { field: field.key, op: "before", value: dayStart(key, timeZone).toISOString() } },
+        { field: field.key, op: "before", value: dayStart(next, timeZone).toISOString() },
+      ],
+    };
+  const last = ymd(new Date(utcDay(next).getTime() - 86_400_000));
+  return { field: field.key, op: "between", value: [key, last] };
+}
+
+/**
+ * The filter that keeps exactly the rows behind a mark (Linear's `computeFilters`): a group, a
+ * segment, or a group's segment. A value is `is any of`, the empty value `is empty`, a date bucket
+ * the range from its start to the next one's in the reading's zone, "Other" none of the groups
+ * shown and not empty, and a measure's own segment `is any of` its key, which the service compiles.
+ */
+export function markDrill(
+  reading: DrillReading,
+  mark: { group?: string; segment?: string },
+): QueryFilter {
+  const parts: QueryFilter[] = [];
+  if (reading.slice && mark.group !== undefined)
+    parts.push(
+      keyDrill(reading.slice, mark.group, reading.groups, reading.bucket, reading.timeZone),
+    );
+  if (reading.segment && mark.segment !== undefined)
+    parts.push(keyDrill(reading.segment, mark.segment, reading.segments, null, reading.timeZone));
+  return allOf(...parts);
+}

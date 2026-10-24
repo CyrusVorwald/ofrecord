@@ -1,21 +1,22 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical } from "@ofrecord/engine";
+import { canonical, replaySentence, rowNoun } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
-import { NO_SLICE } from "@ofrecord/schemas/insights";
+import { measures, NO_SLICE, segmentOf, sliceOf } from "@ofrecord/schemas/insights";
+import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { actorNames } from "../members.ts";
-import { queryCatalog } from "../query/index.ts";
+import { isClockField, queryCatalog, readsTheClock } from "../query/index.ts";
 import { filterSentence } from "../query/words.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
-import { cached, remember } from "./cache.ts";
+import { cached, remember, TTL_AS_OF_MS, TTL_NOW_MS } from "./cache.ts";
 import { type Computed, computeInsight, type InsightInput, readsOwnOnly } from "./compute.ts";
 import { listDecisions } from "./decisions.ts";
-import { readable, replaySentence, rowNoun } from "./replay.ts";
+import { readable } from "./replay.ts";
 import { requirementListOperations } from "./requirements.ts";
 
 /**
@@ -38,42 +39,102 @@ const basisOf = (ctx: OperationContext, projectId: string) => ({
   actor_id: ctx.actor.id,
 });
 
-/** The newest event the reader sees: a reading at now is read afresh after any change. */
-async function freshness(ctx: OperationContext) {
-  const newest = await one<{ sequence: string }>(
+/** How many of the Organization's newest events the key looks among for the Project's newest. */
+const EVENT_WINDOW = 5_000;
+
+/**
+ * The newest event the reader sees of the Project, or of the Organization with no Project (its
+ * catalog: Attributes, Processes): a reading at now is read afresh after any change to either.
+ * Read among the Organization's newest events, since a change that matters is the newest of all and
+ * so always among them; when none of them is the Project's, the Organization's newest stands in, so
+ * the key moves more often but never misses one. A walk of the whole Organization's events could
+ * read a million rows for a quiet Project until the baseline adds an index over
+ * `(organization_id, project_id, sequence)`.
+ */
+async function newestEvent(ctx: OperationContext, projectId: string) {
+  const found = await one<{ sequence: string | null }>(
     ctx.tx,
-    sql`SELECT sequence::text FROM events WHERE organization_id = ${ctx.session.organizationId} ORDER BY sequence DESC LIMIT 1`,
+    sql`SELECT COALESCE(
+               (SELECT max(e.sequence) FROM (SELECT sequence, project_id FROM events
+                                              WHERE organization_id = ${ctx.session.organizationId}
+                                              ORDER BY sequence DESC LIMIT ${EVENT_WINDOW}) e
+                 WHERE e.project_id = ${projectId} OR e.project_id IS NULL),
+               (SELECT max(sequence) FROM events WHERE organization_id = ${ctx.session.organizationId}))::text AS sequence`,
   );
-  return `${newest?.sequence ?? 0}@${ctx.now.toISOString().slice(0, 16)}`;
+  return found?.sequence ?? "0";
 }
 
 /**
- * The cache key: the query, its instant, the reader's access (a Project's every Case, or one
- * person's own, and the person when the filter names "me"), the build, and a reading at now's
- * freshness; Linear's `generateInsightHash` with the audience said as access.
+ * Whether a reading changes with the clock alone: its measure says so (a time to now, a burn-up's
+ * newest bucket, a fate written with no event), or a filter, the drill, the slice or the segment
+ * names a field whose SQL at now reads the instant, or a relative date.
+ */
+function readsClock(input: InsightInput) {
+  const m = measures[input.measure];
+  const listFilter = allOf(...legacyCaseFilter(input), input.filter);
+  return (
+    m.clock === true ||
+    readsTheClock("cases", listFilter) ||
+    [m.implied, input.drill].some((f) => f !== undefined && readsTheClock(m.subject, f)) ||
+    [sliceOf(input), segmentOf(input)].some((k) => k !== null && isClockField(m.subject, k))
+  );
+}
+
+/** A reading as of an instant this close to now, or later, still moves as writes commit. */
+const SETTLED_MS = 60_000;
+
+/**
+ * The cache key and how long its answer is kept: the query, the reader's access (a Project's every
+ * Case, or one person's own, and the person when the filter names "me"), the build, and for a
+ * reading at now, or as of an instant not yet settled, the Project's newest event and, when the
+ * clock alone changes it, the minute; Linear's `generateInsightHash` with the audience said as
+ * access.
  */
 async function queryHash(ctx: OperationContext, input: InsightInput) {
   const text = canonical(input);
   const basis = basisOf(ctx, input.project_id);
   const reader =
     basis.read === "own" || text.includes('"me"') ? ctx.actor.id : `all:${input.project_id}`;
-  return sha256Hex(
+  const settled =
+    input.as_of !== undefined && input.as_of.getTime() < ctx.now.getTime() - SETTLED_MS;
+  const moving = settled
+    ? null
+    : {
+        event: await newestEvent(ctx, input.project_id),
+        minute: readsClock(input) ? ctx.now.toISOString().slice(0, 16) : null,
+      };
+  const hash = sha256Hex(
     canonical({
       query: JSON.parse(text) as unknown,
-      as_of: input.as_of?.toISOString() ?? (await freshness(ctx)),
+      as_of: input.as_of?.toISOString() ?? null,
+      moving,
       reader,
       release: ctx.release,
     }),
   );
+  return { hash, ttl: settled ? TTL_AS_OF_MS : TTL_NOW_MS };
 }
 
-/** A reading, from the cache when the same query was read with the same access and nothing changed. */
+/**
+ * A reading for a person on OfRecord's pages, from the cache when the same query was read with the
+ * same access and nothing changed. A reading kept as a run is never served from it: it is computed
+ * afresh with the ids it counted, which no cache holds.
+ */
 async function reading(ctx: OperationContext, input: InsightInput) {
-  const hash = await queryHash(ctx, input);
+  const { hash, ttl } = await queryHash(ctx, input);
   const found = cached(hash);
-  if (found) return { computed: found, hash };
-  const computed = await computeInsight(ctx, input, input.as_of ?? null);
-  remember(hash, computed);
+  if (found) return { answer: found, hash };
+  const { rowIds: _ids, ...answer } = await computeInsight(ctx, input, input.as_of ?? null);
+  remember(hash, answer, ttl);
+  return { answer, hash };
+}
+
+/** A reading computed afresh with the ids it counted, for a run, its answer cached for the pages. */
+async function freshReading(ctx: OperationContext, input: InsightInput, asOf: Date | null) {
+  const { hash, ttl } = await queryHash(ctx, input);
+  const computed = await computeInsight(ctx, input, asOf, { keep: true });
+  const { rowIds: _ids, ...answer } = computed;
+  remember(hash, answer, ttl);
   return { computed, hash };
 }
 
@@ -90,6 +151,7 @@ async function keep(
 ): Promise<string> {
   const id = uuidv7();
   const { insight, rowIds, spec, specHash } = run.computed;
+  if (!rowIds) throw new Error("A run is kept only from a reading computed with its rows.");
   const result = { ...insight, query_hash: run.hash, query_run_id: id };
   await ctx.tx.execute(
     sql`INSERT INTO query_runs (id, organization_id, project_id, actor_id, channel, why, spec, spec_hash, as_of, basis, permission,
@@ -108,10 +170,17 @@ const leavesTheScreen = (ctx: OperationContext) => ctx.channel !== "web";
 const getInsight = implement(contracts.getInsight, {
   scope: "project",
   async handler(ctx, input) {
-    const { computed, hash } = await reading(ctx, input);
-    const id = leavesTheScreen(ctx)
-      ? await keep(ctx, { computed, hash, why: "agent", basis: basisOf(ctx, input.project_id) })
-      : null;
+    if (!leavesTheScreen(ctx)) {
+      const { answer, hash } = await reading(ctx, input);
+      return { ...answer.insight, query_hash: hash, query_run_id: null };
+    }
+    const { computed, hash } = await freshReading(ctx, input, input.as_of ?? null);
+    const id = await keep(ctx, {
+      computed,
+      hash,
+      why: "agent",
+      basis: basisOf(ctx, input.project_id),
+    });
     return { ...computed.insight, query_hash: hash, query_run_id: id };
   },
 });
@@ -144,8 +213,7 @@ const keepQueryRun = implement(contracts.keepQueryRun, {
   scope: "project",
   async handler(ctx, input) {
     const { why, ...query } = input;
-    const hash = await queryHash(ctx, query);
-    const computed = await computeInsight(ctx, query, query.as_of);
+    const { computed, hash } = await freshReading(ctx, query, query.as_of);
     const id = await keep(ctx, { computed, hash, why, basis: basisOf(ctx, input.project_id) });
     return runOf(ctx, input.project_id, id);
   },
@@ -163,7 +231,7 @@ const getQueryRun = implement(contracts.getQueryRun, {
 function queryOfSpec(stored: Record<string, unknown>, asOf: Date): InsightInput {
   const spec = contracts.StoredQuerySpec.parse(stored);
   const given = <T>(value: T | null) => (value === null ? undefined : value);
-  return {
+  const query: InsightInput = {
     project_id: spec.project_id,
     filter: spec.filter,
     q: given(spec.q),
@@ -176,7 +244,8 @@ function queryOfSpec(stored: Record<string, unknown>, asOf: Date): InsightInput 
     drill: given(spec.drill),
     stages: spec.stages,
     as_of: asOf,
-  } as InsightInput;
+  };
+  return query;
 }
 
 const replayQueryRun = implement(contracts.replayQueryRun, {
@@ -188,28 +257,27 @@ const replayQueryRun = implement(contracts.replayQueryRun, {
     // Read again as the person replaying, with the access they hold now (static review SA-3): a
     // replay never lends the runner's access to whoever may read the run, and the comparison says
     // which rows counted then they cannot read.
-    const removed = (computed: Computed) =>
-      original.row_ids.filter((r) => !computed.rowIds.includes(r));
-    const computed = await computeInsight(ctx, query, asOf);
-    const basis = basisOf(ctx, input.project_id);
-    // Of the rows counted then and not now, those the caller still reads no longer match.
-    const stillRead = await readable(ctx.tx, query.measure, removed(computed));
-    const hash = await queryHash(ctx, query);
-    const id = await keep(ctx, { computed, hash, why: original.why, basis, replays: original.id });
+    const { computed, hash } = await freshReading(ctx, query, asOf);
+    const now = new Set(computed.rowIds);
     const before = new Set(original.row_ids);
-    const gone = removed(computed);
+    const gone = original.row_ids.filter((r) => !now.has(r));
+    const added = [...now].filter((r) => !before.has(r));
+    // Of the rows counted then and not now, those the caller still reads no longer match.
+    const stillRead = await readable(ctx.tx, query.measure, gone);
+    const basis = basisOf(ctx, input.project_id);
+    const id = await keep(ctx, { computed, hash, why: original.why, basis, replays: original.id });
     const comparison = {
-      added: computed.rowIds.filter((r) => !before.has(r)),
+      added,
       unreadable: gone.filter((r) => !stillRead.has(r)),
       no_longer_match: gone.filter((r) => stillRead.has(r)),
       same_numbers: computed.insight.result_hash === original.result_hash,
     };
     return {
       run: await runOf(ctx, input.project_id, id),
-      same_rows: gone.length === 0 && comparison.added.length === 0,
+      same_rows: gone.length === 0 && added.length === 0,
       ...comparison,
       removed: gone,
-      sentence: replaySentence(comparison, computed.rowIds.length, rowNoun(query.measure)),
+      sentence: replaySentence(comparison, now.size, rowNoun(query.measure)),
     };
   },
 });

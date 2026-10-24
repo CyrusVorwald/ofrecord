@@ -75,6 +75,20 @@ export interface MeasureDefinition {
   later?: string;
   /** Whether it reads the stages a spec names, at least one (Linear's time in status). */
   stages?: boolean;
+  /**
+   * What its rows' values come from, which also says how `since` windows them: the rows alone,
+   * each dated by its own date, counted in SQL; the history the engine reads (slice M's spans and
+   * judgements), windowed by the judgement or the span's end; or the Drafts on the rows' Cases,
+   * dated by when each was resolved.
+   */
+  reads: "rows" | "history" | "drafts";
+  /**
+   * Whether its answer changes with the clock alone, with no write: a time to now, a burn-up's
+   * newest bucket, or a fate written with no event its readers see (Draft outcomes).
+   */
+  clock?: true;
+  /** What a duration says when it has nothing to time, under its chart. */
+  empty?: string;
 }
 
 /** The measures (design 3.2), their subject, chart, and the rows they imply. */
@@ -84,6 +98,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Number of cases.",
     subject: "cases",
     chart: "bars",
+    reads: "rows",
     slice: "state",
   },
   requirements: {
@@ -91,6 +106,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Number of case requirements, by how each stands against its due time.",
     subject: "requirements",
     chart: "bars",
+    reads: "rows",
     slice: "requirement",
     segment: "timeliness",
   },
@@ -99,6 +115,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Number of review and approval decisions made by people.",
     subject: "decisions",
     chart: "bars",
+    reads: "history",
     slice: "outcome",
     judgements: true,
   },
@@ -107,6 +124,9 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Hours from a requirement opening to a person's decision on it.",
     subject: "decisions",
     chart: "dots",
+    reads: "history",
+    empty:
+      "No person has decided a review or an approval on these cases, so there is no time to decide.",
     slice: "requirement",
     judgements: true,
   },
@@ -115,6 +135,9 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Hours from a requirement opening to now, for requirements still open.",
     subject: "requirements",
     chart: "dots",
+    reads: "history",
+    clock: true,
+    empty: "No requirement of these cases is open, so nothing has a time open.",
     slice: "requirement",
     implied: { field: "status", op: "any_of", value: ["open", "blocked", "needs_reconfirmation"] },
   },
@@ -126,6 +149,9 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
       "Hours each case spent in the stages chosen, from its history; a case still in one counts to now.",
     subject: "cases",
     chart: "dots",
+    reads: "history",
+    clock: true,
+    empty: "None of these cases was in the stages chosen.",
     slice: "process",
     stages: true,
   },
@@ -135,6 +161,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
       "Cases a person's return sent back, of the cases with a review or approval decision.",
     subject: "cases",
     chart: "bars",
+    reads: "history",
     slice: "process",
     fixed: "returned",
   },
@@ -143,6 +170,8 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Drafts on these cases sent as is, edited and then sent, or discarded.",
     subject: "cases",
     chart: "bars",
+    reads: "drafts",
+    clock: true,
     slice: "process",
     fixed: "draft_outcome",
   },
@@ -151,6 +180,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Review and approval decisions whose decider opened the evidence they name first.",
     subject: "decisions",
     chart: "bars",
+    reads: "history",
     slice: "requirement",
     segment: "evidence",
     judgements: true,
@@ -160,6 +190,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Decisions an agent made under a permission rule.",
     subject: "decisions",
     chart: "bars",
+    reads: "rows",
     slice: "requirement",
     implied: { field: "how_identified", op: "any_of", value: ["agent"] },
   },
@@ -168,6 +199,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Agent decisions a person reviewed in a sample and would have decided otherwise.",
     subject: "decisions",
     chart: "bars",
+    reads: "rows",
     slice: "requirement",
     later: "No agent decision has been sampled yet; sampling comes with agents.",
   },
@@ -176,6 +208,8 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     description: "Requirements opened and closed over time, each counted from the start.",
     subject: "requirements",
     chart: "burn_up",
+    reads: "rows",
+    clock: true,
     slice: null,
   },
 };
@@ -245,6 +279,33 @@ export interface SpecRefusal {
 
 /** A slice that reads every row as one group. */
 export const NO_SLICE = "none";
+
+/**
+ * How many groups a slice ordered by size keeps, and segments likewise; the rest are one group,
+ * "Other" (Linear's graphs fold into "Other projects"). A date slice and a fixed list are never
+ * folded.
+ */
+export const MAX_GROUPS = 50;
+
+/**
+ * The key of the group of rows with a value none of which is among the largest `MAX_GROUPS`. Keys
+ * are Postgres text, which may be any string but U+0000; that one is refused by `jsonb` too, so a
+ * run could not store it. U+0001 begins this key instead, and a reading whose own key equals it is
+ * refused (`otherCollides`), so no answer holds two groups of one key.
+ */
+export const OTHER_GROUP = "\u0001other";
+
+/** How many buckets a date slice or a burn-up may draw. */
+export const MAX_BUCKETS = 400;
+
+/** The bucket a date slice too long for `MAX_BUCKETS` is better counted by, and its plural. */
+export const coarserBucket: Record<InsightBucket, { plural: string; try: string }> = {
+  day: { plural: "days", try: "Count it by week or month." },
+  week: { plural: "weeks", try: "Count it by month or quarter." },
+  month: { plural: "months", try: "Count it by quarter or year." },
+  quarter: { plural: "quarters", try: "Count it by year." },
+  year: { plural: "years", try: "Add a shorter window." },
+};
 
 /** The slice a spec reads (null for none): its own, else its measure's. */
 export const sliceOf = (spec: InsightSpec): string | null =>

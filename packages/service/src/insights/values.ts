@@ -1,6 +1,5 @@
 import {
   type CaseRun,
-  type DraftFate,
   hours,
   type InsightItem,
   judgedIn,
@@ -16,10 +15,11 @@ import type { InsightMeasure } from "@ofrecord/schemas/insights";
 import type { InsightRow } from "./rows.ts";
 
 /**
- * Each row's value for a measure, from slice M's definitions alone (docs/assisted-submission.md,
- * Process health, Measures): which Decisions are judgements, the span each closes, when an open
- * Requirement last opened, which Cases a person's Return sent back, and what became of each Draft.
- * The rows were chosen by the case query; nothing here chooses a row by a filter of its own.
+ * Each row's value for a measure that reads the history, from slice M's definitions alone
+ * (docs/assisted-submission.md, Process health, Measures): which Decisions are judgements, the span
+ * each closes, when an open Requirement last opened, and which Cases a person's Return sent back.
+ * The rows were chosen by the case query; nothing here chooses a row by a filter of its own. The
+ * measures that read rows alone are counted in SQL (`aggregate.ts`).
  */
 
 /** What the measures read of the history: each Case's run, the kinds by version, the window, the Drafts. */
@@ -32,7 +32,6 @@ export interface Measured {
   stages: readonly string[];
   window: Window;
   at: Date;
-  fates: DraftFate[];
 }
 
 /** An item of the reading, with the row it came from and when it is dated. */
@@ -93,20 +92,7 @@ function stageItems(rows: InsightRow[], m: Measured): Valued[] {
   });
 }
 
-/** A Case's Drafts as items, each in its Case's groups, split by what became of it. */
-function draftItems(rows: InsightRow[], m: Measured): Valued[] {
-  const byCase = new Map(rows.map((r) => [r.case_id, r]));
-  return m.fates
-    .filter((f) => time(f.resolved_at) > m.window.from && time(f.resolved_at) <= m.window.to)
-    .flatMap((f) => {
-      const row = byCase.get(f.case_id);
-      return row
-        ? [{ ...item(row, null, f.outcome, new Date(f.resolved_at)), id: f.draft_id }]
-        : [];
-    });
-}
-
-/** The items a measure reads from its rows. */
+/** The items a measure that reads the history reads from its rows. */
 export function itemsOf(measure: InsightMeasure, rows: InsightRow[], m: Measured): Valued[] {
   switch (measure) {
     case "decisions":
@@ -132,12 +118,9 @@ export function itemsOf(measure: InsightMeasure, rows: InsightRow[], m: Measured
       return stageItems(rows, m);
     case "returns":
       return returnItems(rows, m);
-    case "draft_outcomes":
-      return draftItems(rows, m);
-    case "sampled_disagreed":
-      return [];
     default:
-      return rows.map((r) => item(r, null));
+      // A measure of rows alone is counted in SQL; reaching here is a measure given no reading.
+      throw new Error(`${measure} does not read the history.`);
   }
 }
 
@@ -150,14 +133,3 @@ function returnItems(rows: InsightRow[], m: Measured): Valued[] {
     return [item(r, null, returnedIn(run, m.window) ? "returned" : "not_returned")];
   });
 }
-
-/** Whether a measure reads the history scan, slice M's, beside its rows. */
-export const readsHistory = (measure: InsightMeasure) =>
-  [
-    "decisions",
-    "evidence_opened",
-    "time_to_decide",
-    "time_open",
-    "time_in_stage",
-    "returns",
-  ].includes(measure);

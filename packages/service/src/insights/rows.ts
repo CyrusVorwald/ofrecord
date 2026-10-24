@@ -4,6 +4,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { invalid } from "../errors.ts";
 import type { QueryEnv, SqlField } from "../query/compile.ts";
 import { rows, type Tx } from "../session/index.ts";
+import { textArray } from "../sql.ts";
 
 /**
  * The rows an Insight reads (docs/api-surface.md, Insights): each row of its subject that the list's
@@ -93,25 +94,45 @@ export interface RowsQuery {
   /** Opened and closed, each the bucket it falls in: a burn-up's. */
   burnUp: { opened: SqlField; closed: SqlField; bucket: InsightBucket } | null;
   since: Date | null;
+  /**
+   * The Drafts on the Cases instead of the Cases (Draft outcomes): each Draft resolved in the
+   * window by the instant, dated by when, its segment what became of it.
+   */
+  drafts?: { at: Date; outcomes: readonly string[] | null };
 }
 
-/** The rows of a subject the query keeps, with their keys, oldest first. */
-export function readRows(tx: Tx, q: RowsQuery): Promise<InsightRow[]> {
+/**
+ * The rows of a subject the query keeps, with their keys, as one SELECT: what an Insight counts in
+ * SQL (`aggregate.ts`) and what the engine reads beside the history (`readRows`).
+ */
+export function rowsSelect(q: RowsQuery): SQL {
   const s = subjects[q.subject];
   const slice = q.slice ? keysOf(q.slice.field, q.env, q.slice.bucket) : sql`ARRAY['']`;
-  const segment = q.segment ? sql`(${keysOf(q.segment, q.env, null)})[1]` : sql`NULL::text`;
   const dates = q.burnUp
     ? sql`(${keysOf(q.burnUp.opened, q.env, q.burnUp.bucket)})[1] AS opened,
           (${keysOf(q.burnUp.closed, q.env, q.burnUp.bucket)})[1] AS closed`
     : sql`NULL::text AS opened, NULL::text AS closed`;
+  if (q.drafts) {
+    const outcomes = q.drafts.outcomes
+      ? sql`AND o.outcome = ANY(${textArray(q.drafts.outcomes)})`
+      : sql``;
+    const since = q.since ? sql`AND o.resolved_at > ${q.since}` : sql``;
+    return sql`SELECT o.draft_id AS id, c.id AS case_id, c.number AS case_number, c.title AS case_title,
+                      NULL::text AS requirement_id, NULL::uuid AS history_id, o.resolved_at AS dated,
+                      COALESCE(${slice}, '{}') AS slice, o.outcome AS segment, ${dates}
+                 FROM cases c JOIN draft_outcomes o ON o.case_id = c.id
+                WHERE ${q.where} AND o.resolved_at <= ${q.drafts.at} ${since} ${outcomes}`;
+  }
+  const segment = q.segment ? sql`(${keysOf(q.segment, q.env, null)})[1]` : sql`NULL::text`;
   const since = q.since ? sql`AND ${s.dated} > ${q.since}` : sql``;
-  return rows<InsightRow>(
-    tx,
-    sql`SELECT ${s.id} AS id, c.id AS case_id, c.number AS case_number, c.title AS case_title,
-               ${s.requirement} AS requirement_id, ${s.history} AS history_id, ${s.dated} AS dated,
-               COALESCE(${slice}, '{}') AS slice, ${segment} AS segment, ${dates}
-          FROM ${s.from}
-         WHERE ${q.where} ${since}
-         ORDER BY ${s.dated}, ${s.id}`,
-  );
+  return sql`SELECT ${s.id} AS id, c.id AS case_id, c.number AS case_number, c.title AS case_title,
+                    ${s.requirement} AS requirement_id, ${s.history} AS history_id, ${s.dated} AS dated,
+                    COALESCE(${slice}, '{}') AS slice, ${segment} AS segment, ${dates}
+               FROM ${s.from}
+              WHERE ${q.where} ${since}`;
+}
+
+/** The rows of a subject the query keeps, with their keys, oldest first. */
+export function readRows(tx: Tx, q: RowsQuery): Promise<InsightRow[]> {
+  return rows<InsightRow>(tx, sql`SELECT * FROM (${rowsSelect(q)}) r ORDER BY r.dated, r.id`);
 }

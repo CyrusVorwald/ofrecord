@@ -1,7 +1,7 @@
 import type { QuerySubject } from "@ofrecord/schemas/query";
 import { formatInstant, groupDigits } from "./text.ts";
 
-const nouns: Record<QuerySubject, [one: string, many: string]> = {
+export const nouns: Record<QuerySubject, [one: string, many: string]> = {
   cases: ["case", "cases"],
   requirements: ["requirement", "requirements"],
   decisions: ["decision", "decisions"],
