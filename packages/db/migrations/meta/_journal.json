@@ -981,6 +981,13 @@
       "when": 1792820091704,
       "tag": "0139_p2_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1792834659943,
+      "tag": "0140_chat_unfurls",
+      "breakpoints": true
     }
   ]
 }

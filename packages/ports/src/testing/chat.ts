@@ -47,6 +47,12 @@ export interface ChatFixture {
     other: string;
     elsewhere: string;
     otherChannel?: string;
+    /**
+     * Where the platform previews links (wave 7, CMP-7): the request that says `url` was pasted,
+     * signed by `sign` as the platform signs it, and where its answer is drawn: the HTTP answer's
+     * body, or what the stand-in recorded of the reply.
+     */
+    link?: { body: string; url: string };
   };
   /** The data the press's button carried. */
   pressData: Record<string, unknown>;
@@ -176,6 +182,39 @@ function interactive(make: () => ChatFixture | Promise<ChatFixture>) {
     if (f.requests.installed)
       expect(await read(f.requests.installed)).toMatchObject({ kind: "installed" });
     expect(await read(f.requests.other)).toEqual({ kind: "ignored" });
+  });
+
+  it("reads a pasted link where the platform previews them, and answers a preview, or an offer to connect, in the platform's schema", async () => {
+    const f = await make();
+    if (!f.requests.link) return;
+    expect(f.port.unfurl).toBeDefined();
+    const read = await f.port.receive(await f.sign(f.requests.link.body));
+    if (read.kind !== "link") throw new Error(`read as ${read.kind}`);
+    expect(read.urls).toEqual([f.requests.link.url]);
+    expect(read.user.tenantId).not.toBe("");
+    expect(read.user.userId).not.toBe("");
+    const preview = card([open], { title: "Case 12" });
+    const shown = await delivered(
+      f,
+      f.port.unfurl?.(
+        read,
+        { previews: [{ url: f.requests.link.url, card: preview }] },
+        {
+          token: "token-1",
+        },
+      ) as ReturnType<ChatPort["answer"]>,
+    );
+    expect(JSON.stringify(shown)).toContain("Case 12");
+    expect(f.decisionButtons(shown)).toEqual([]);
+    const offer = await delivered(
+      f,
+      f.port.unfurl?.(
+        read,
+        { connect: { url: "https://ofrecord.test/chat/connect/t", text: "Connect your account." } },
+        { token: "token-1" },
+      ) as ReturnType<ChatPort["answer"]>,
+    );
+    expect(JSON.stringify(offer)).toContain("https://ofrecord.test/chat/connect/t");
   });
 
   it("refuses with invalid_token every request whose token or signature is missing, forged, replayed, or for another app, issuer, endpoint, or channel", async () => {

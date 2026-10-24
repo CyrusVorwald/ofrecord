@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { sealConnect } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SLACK_ACTIONS_PATH, TEAMS_MESSAGES_PATH } from "./profile.ts";
+import { SLACK_ACTIONS_PATH, SLACK_EVENTS_PATH, TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
@@ -211,6 +211,42 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
     expect((await post("payload=%7B", signed("payload=%7B"))).status).toBe(400);
   });
 
+  it("answers its Events URL: the signed check with its challenge, a link it has nothing to show for with 200 at once, and the unsigned with 401 (CMP-7)", async () => {
+    const event = (body: string, headers: Record<string, string>) =>
+      t.app.request(SLACK_EVENTS_PATH, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body,
+      });
+    const check = JSON.stringify({ token: "t", challenge: "c0ffee", type: "url_verification" });
+    const answered = await event(check, signed(check));
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toEqual({ challenge: "c0ffee" });
+    const refused = await event(check, signed(check, "another-secret"));
+    expect(refused.status).toBe(401);
+    // A link from a workspace no organization added: answered at once, and nothing is sent after.
+    const shared = JSON.stringify({
+      type: "event_callback",
+      api_app_id: "A0DEVAPP001",
+      team_id: "T0NOBODY01",
+      authorizations: [{ team_id: "T0NOBODY01", is_enterprise_install: false }],
+      event: {
+        type: "link_shared",
+        channel: "C1",
+        user: "U1",
+        message_ts: "1.2",
+        links: [
+          {
+            url: `${t.profile.publicUrl}/projects/purchasing/cases/0199d0a1-0000-7000-8000-0000000000c1`,
+          },
+        ],
+      },
+    });
+    const linked = await event(shared, signed(shared));
+    expect(linked.status).toBe(200);
+    expect(await linked.text()).toBe("");
+  });
+
   it("starts Add to Slack for an administrator only, and Sign in with Slack for anyone signed in, each with a sealed state", async () => {
     const away = await t.app.request("/chat/slack/connect");
     expect(away.status).toBe(302);
@@ -310,6 +346,7 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
       staticTabs: { entityId: string; contentUrl: string }[];
       webApplicationInfo: { resource: string };
       bots?: { scopes: string[] }[];
+      composeExtensions?: { messageHandlers: { type: string; value: { domains: string[] } }[] }[];
       validDomains: string[];
       authorization?: { permissions: { resourceSpecific: { name: string; type: string }[] } };
     };
@@ -322,6 +359,10 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     // The dev profile reads pasted Teams links: a team's or chat's owner grants read-only access
     // to its messages by adding the app there, never a tenant-wide permission (slice K2).
     expect(manifest.bots?.[0]?.scopes).toEqual(["personal", "team", "groupChat"]);
+    // A case's address pasted on this host is previewed by the bot (wave 7, CMP-7).
+    expect(manifest.composeExtensions?.[0]?.messageHandlers).toEqual([
+      { type: "link", value: { domains: [host] } },
+    ]);
     expect(manifest.authorization?.permissions.resourceSpecific).toEqual([
       { name: "ChannelMessage.Read.Group", type: "Application" },
       { name: "ChatMessage.Read.Chat", type: "Application" },

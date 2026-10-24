@@ -55,6 +55,17 @@ function teamsManifest(app: TeamsApp, publicUrl: string) {
               isNotificationOnly: false,
             },
           ],
+          // A case's address pasted on this host is previewed by the bot (wave 7, CMP-7): Teams
+          // sends `composeExtension/queryLink`, and only a connected person who can read the case
+          // sees its number, stage, and whom it waits on
+          // (https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/link-unfurling).
+          composeExtensions: [
+            {
+              botId: app.appId,
+              commands: [],
+              messageHandlers: [{ type: "link", value: { domains: [host] } }],
+            },
+          ],
         }
       : {}),
     // Least privilege for a pasted Teams link (wave 6, slice K2): the messages of a team or chat

@@ -68,10 +68,25 @@ function conversationOf(activity: JsonObject) {
 }
 
 /**
+ * An address on the app's domain pasted in a compose box or a message, which Teams asks the app's
+ * messaging extension to preview (wave 7, CMP-7; the manifest's `messageHandlers` of type `link`,
+ * https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/link-unfurling):
+ * the invoke `composeExtension/queryLink`, whose `value.url` is the address. Answered in place.
+ */
+function linkOf(activity: JsonObject): ChatInbound {
+  const url = textOf(jsonAt(activity, "value", "url"));
+  if (!url) throw malformed("the address pasted");
+  return { kind: "link", urls: [url], user: userOf(activity), at: {} };
+}
+
+/**
  * What the activity asks: a Universal Action (`adaptiveCard/action`), a press or the card asking
- * to be refreshed; the app added for a person (`installationUpdate`, `add`); anything else ignored.
+ * to be refreshed; a pasted link to preview (`composeExtension/queryLink`); the app added for a
+ * person (`installationUpdate`, `add`); anything else ignored.
  */
 export function inboundOf(activity: JsonObject): ChatInbound {
+  if (activity.type === "invoke" && activity.name === "composeExtension/queryLink")
+    return linkOf(activity);
   if (activity.type === "invoke" && activity.name === "adaptiveCard/action") {
     const action = jsonAt(activity, "value", "action");
     const verb = textOf(jsonAt(action, "verb"));

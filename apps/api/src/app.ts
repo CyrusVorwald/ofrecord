@@ -26,7 +26,13 @@ import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { nullableReferences } from "./openapi-nulls.ts";
 import { PERMISSIONS_POLICY, pageHeaders } from "./pages.ts";
-import { type Profile, SLACK_ACTIONS_PATH, serviceFor, TEAMS_MESSAGES_PATH } from "./profile.ts";
+import {
+  type Profile,
+  SLACK_ACTIONS_PATH,
+  SLACK_EVENTS_PATH,
+  serviceFor,
+  TEAMS_MESSAGES_PATH,
+} from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
 import { signOutTarget } from "./sign-out.ts";
 import { bindSignUp } from "./sign-up.ts";
@@ -145,6 +151,7 @@ export function createApp(options: AppOptions): App {
     "/email/*",
     DELIVERY_REPORTS_PATH,
     SLACK_ACTIONS_PATH,
+    SLACK_EVENTS_PATH,
     TEAMS_MESSAGES_PATH,
     // A package.json posted to be checked is hashed and forgotten, changing nothing, and the check
     // limits its own size (verify.ts, CMP-10).

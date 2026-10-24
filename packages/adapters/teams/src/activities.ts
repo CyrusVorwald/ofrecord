@@ -58,3 +58,13 @@ export const universalAction = (
     trigger: w.verb === "refresh" ? "automatic" : "manual",
   },
 });
+
+/**
+ * A pasted address Teams asks the app's messaging extension to preview (wave 7, CMP-7): the
+ * invoke `composeExtension/queryLink`, shaped as `fixtures/invoke-query-link.json`.
+ */
+export const queryLink = (w: Where & { url: string }) => ({
+  ...base(w, "invoke"),
+  name: "composeExtension/queryLink",
+  value: { url: w.url },
+});

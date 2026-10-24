@@ -5,7 +5,7 @@ import type { ChatPort, ChatRequest } from "@ofrecord/ports";
 import { type ChatFixture, chatContract, type Forgery, serve } from "@ofrecord/ports/testing";
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { installation, universalAction } from "./activities.ts";
+import { installation, queryLink, universalAction } from "./activities.ts";
 import { CARD_TYPE } from "./cards.ts";
 import type { TeamsCloud } from "./cloud.ts";
 import { FAKE_TEAMS_PATH, fakeTeams } from "./fake.ts";
@@ -261,6 +261,10 @@ chatContract(
         serviceUrl: "https://elsewhere.test/",
       }),
       otherChannel: fixture("webchat-action.json"),
+      link: {
+        body: fixture("invoke-query-link.json"),
+        url: JSON.parse(fixture("invoke-query-link.json")).value.url,
+      },
     },
     pressData: JSON.parse(fixture("invoke-action.json")).value.action.data,
     problems,
@@ -274,6 +278,85 @@ chatContract(
     },
   }),
 );
+
+describe("Teams' link previews (wave 7, CMP-7)", () => {
+  const body = fixture("invoke-query-link.json");
+  const url = JSON.parse(body).value.url as string;
+
+  it("reads a pasted address as a link, with the person Teams vouched for, answered in place", async () => {
+    expect(await port().receive(await sign(body))).toEqual({
+      kind: "link",
+      urls: [url],
+      user: {
+        tenantId: "72f988bf-86f1-41af-91ab-2d7cd011db47",
+        userId: "9a3f1b2c-4d5e-4f60-8a7b-1c2d3e4f5a6b",
+        appUserId:
+          "29:1uY5cg6nEVDbXyHfGa2gb-0mpeFjKx3XNYvoDRpyQ3Nf6XwoD2ty2B5rRwQrONu5BvTOlpqmfnpVv4TMxeSZiAw",
+        name: "Rowan Reviewer",
+      },
+      at: {},
+    });
+  });
+
+  it("refuses an address pasted by a person of another tenant", async () => {
+    const elsewhere = JSON.parse(body);
+    elsewhere.conversation.tenantId = "00000000-0000-0000-0000-0000000000ee";
+    elsewhere.channelData.tenant.id = "00000000-0000-0000-0000-0000000000ee";
+    const read = port().receive(await sign(JSON.stringify(elsewhere)));
+    await expect(read).rejects.toMatchObject({ code: "invalid_token" });
+  });
+
+  it("answers a preview as the card with a thumbnail for the list, and an offer to connect as Teams' sign-in prompt", async () => {
+    const chat = port();
+    const link = await chat.receive(await sign(body));
+    if (link.kind !== "link") throw new Error(`read as ${link.kind}`);
+    const unfurl = chat.unfurl as NonNullable<typeof chat.unfurl>;
+    const card = {
+      summary: "Purchase request, case 12. In Review.",
+      eyebrow: "Purchase request",
+      title: "Case 12",
+      blocks: [{ kind: "text" as const, text: "Waiting on Rowan Reviewer for Legal review." }],
+      actions: [{ kind: "open" as const, label: "Open in OfRecord", url }],
+    };
+    const shown = unfurl(link, { previews: [{ url, card }] }).body as {
+      composeExtension: { type: string; attachments: Record<string, unknown>[] };
+    };
+    expect(shown.composeExtension).toMatchObject({ type: "result", attachmentLayout: "list" });
+    const [attached] = shown.composeExtension.attachments;
+    expect(attached).toMatchObject({
+      contentType: "application/vnd.microsoft.card.adaptive",
+      preview: {
+        contentType: "application/vnd.microsoft.card.thumbnail",
+        content: { title: "Case 12", text: "Purchase request, case 12. In Review." },
+      },
+    });
+    expect(problems(attached?.content)).toEqual([]);
+    expect(
+      unfurl(link, { connect: { url: "https://ofrecord.test/chat/connect/t", text: "Connect" } })
+        .body,
+    ).toEqual({
+      composeExtension: {
+        type: "auth",
+        suggestedActions: {
+          actions: [
+            { type: "openUrl", value: "https://ofrecord.test/chat/connect/t", title: "Connect" },
+          ],
+        },
+      },
+    });
+  });
+
+  it("builds the fake's link activity in the fixture's shape", () => {
+    const built = queryLink({
+      serviceUrl: "https://smba.trafficmanager.net/amer/",
+      appId: APP_ID,
+      user: { tenantId: "t", userId: "u" },
+      conversationId: "19:1",
+      url,
+    });
+    expect(built).toMatchObject({ type: "invoke", name: JSON.parse(body).name, value: { url } });
+  });
+});
 
 describe("the Teams adapter", () => {
   it("reads the press fixture's person, conversation, message, and interaction as Teams vouched for them", async () => {

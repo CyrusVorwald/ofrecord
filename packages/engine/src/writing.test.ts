@@ -97,6 +97,7 @@ import {
   deliveryFailure,
   inboxReason,
   jobFailure,
+  linkPreview,
   memberSubject,
   noticeAction,
   noticeLead,
@@ -3229,6 +3230,23 @@ describe("how the engine writes", () => {
       approvalCard.notRecorded("Approve", "Avery Admin chose Reject on 11 October 2026."),
       approvalCard.connectCode("123456", "Avery Admin").summary,
       ...approvalCard.connectCode("123456", "Avery Admin").lines,
+    );
+    // A pasted case link's preview (wave 7, CMP-7).
+    sentences.push(
+      linkPreview.stages(["Review"]) as string,
+      linkPreview.stages(["Review", "Legal review"]) as string,
+      linkPreview.ended("approved"),
+      linkPreview.summary("Purchase request", 12, [
+        "In Review.",
+        null,
+        "Waiting on Rowan Reviewer for Legal review.",
+      ]),
+      linkPreview.connect("slack"),
+      linkPreview.connect("teams"),
+    );
+    expect(linkPreview.stages([])).toBeNull();
+    expect(linkPreview.summary("Purchase request", 12, ["In Review.", null])).toBe(
+      "Purchase request, Case 12. In Review.",
     );
     expect(approvalCard.connectCode("042917", "Avery Admin").title).toBe(
       "Your OfRecord code is 042 917",

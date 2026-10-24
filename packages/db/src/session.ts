@@ -30,6 +30,14 @@ export interface Session {
    * read it (ADR 0013, section 6; owner, 22 October).
    */
   draftAuditId?: string;
+  /**
+   * Show a request with no Actor and no Organization one chat account's live rows across
+   * Organizations, and the live workspace of its tenant, to preview a link it pasted (wave 7,
+   * CMP-7): the platform, the tenant, and the person, as the platform's verified request named them.
+   */
+  chatPlatform?: string;
+  chatTenantId?: string;
+  chatUserId?: string;
 }
 
 /** A bound session: an enabled Actor of the Organization. */
@@ -49,6 +57,9 @@ export const settingNames: Record<keyof Session, string> = {
   installationClientId: "app.installation_client_id",
   installationTokenHash: "app.installation_token_hash",
   draftAuditId: "app.draft_audit_id",
+  chatPlatform: "app.chat_platform",
+  chatTenantId: "app.chat_tenant_id",
+  chatUserId: "app.chat_user_id",
 };
 
 /**

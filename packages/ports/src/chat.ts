@@ -62,8 +62,32 @@ export type ChatInbound =
     }
   /** The person added the app, or opened a conversation with it. */
   | { kind: "installed"; user: ChatUser; conversation: ChatConversation }
+  /**
+   * The person pasted or sent addresses on the app's domain, which the platform asks the app to
+   * preview (wave 7, CMP-7: Slack's `link_shared`, Teams' `composeExtension/queryLink`). `at` is the
+   * platform's reference to the message, opaque to the core, which `unfurl` takes back; `later`
+   * where the platform takes the previews out of band (Slack's `chat.unfurl`), so the HTTP answer
+   * goes first, inside its deadline.
+   */
+  | {
+      kind: "link";
+      urls: string[];
+      user: ChatUser;
+      at: Record<string, string>;
+      later?: true;
+    }
+  /** The platform checking the endpoint is the app's (Slack's `url_verification`): `answer` goes back as the body. */
+  | { kind: "handshake"; answer: unknown }
   /** Anything else the platform sends, answered with nothing. */
   | { kind: "ignored" };
+
+/**
+ * What a pasted link is answered with: a preview of each address the person may see, or, for an
+ * account not connected, one private offer to connect, at `url`, saying `text`.
+ */
+export type ChatUnfurl =
+  | { previews: { url: string; card: ChatCard }[] }
+  | { connect: { url: string; text: string } };
 
 /** A block of the card's body, drawn in order. */
 export type ChatBlock =
@@ -226,6 +250,16 @@ export interface ChatPort {
   ): Promise<ChatMessageRef>;
   /** Rewrites a stored copy. Refuses as `post` does. */
   update(at: ChatMessageRef, card: ChatCard, access?: ChatAccess): Promise<void>;
+  /**
+   * The answer to a pasted link (wave 7, CMP-7), where the platform previews links: in the HTTP
+   * answer (Teams), or through `reply` after it (Slack's `chat.unfurl`, with the workspace's
+   * `access`), which logs a refusal and never throws, since a preview not shown changes nothing.
+   */
+  unfurl?(
+    link: Extract<ChatInbound, { kind: "link" }>,
+    answer: ChatUnfurl,
+    access?: ChatAccess,
+  ): ChatAnswer;
 }
 
 /** The chat adapters a profile selects, by platform; a deployment may serve both. */

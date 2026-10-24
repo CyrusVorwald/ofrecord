@@ -11,7 +11,9 @@ import { signatureOf } from "./verify.ts";
  * it opens and every card posted, rewritten, or answered through a response URL, and delivers a
  * press of a button it holds to the app's Interactivity URL, signed with the app's signing secret
  * as Slack signs. So the full loop runs without a workspace: add the app, connect, a card, a
- * press, "Recording your decision…", and the rewritten card.
+ * press, "Recording your decision…", and the rewritten card. It also sends a `link_shared` event
+ * for an address a person posts (`POST /fake-slack/share`) to the app's Event Subscriptions URL,
+ * signed the same way, and records the `chat.unfurl` the app answers with (wave 7, CMP-7).
  */
 export const FAKE_SLACK_PATH = "/fake-slack";
 
@@ -151,6 +153,8 @@ export function fakeSlack(options: {
   signingSecret: string;
   /** Where the app's Interactivity URL is, on the same process. */
   actionsEndpoint: string;
+  /** Where the app's Event Subscriptions Request URL is, on the same process. */
+  eventsEndpoint: string;
 }): FakeSlack {
   const origin = new URL(options.publicUrl).origin;
   const base = `${origin}${FAKE_SLACK_PATH}`;
@@ -310,6 +314,12 @@ export function fakeSlack(options: {
       sent.push(body);
       return json({ ok: true, channel: body.channel, ts: body.ts });
     },
+    // A link's previews, or the private prompt to connect, kept with every other body sent.
+    "chat.unfurl": (body) => {
+      if (!body.unfurls && body.user_auth_required !== true) return slackError("invalid_arguments");
+      sent.push(body);
+      return json({ ok: true });
+    },
     "auth.revoke": (_body, token) => {
       ended.add(token);
       return json({ ok: true, revoked: true });
@@ -383,6 +393,56 @@ export function fakeSlack(options: {
     });
   }
 
+  /**
+   * Sends `link_shared` for `url` posted by a person in a channel (`channel`, else their direct
+   * message with the app), as Slack sends it on send (`message_ts`), signed with the signing
+   * secret, to the app's Events URL; answers what the app answered.
+   */
+  async function share(asked: Json): Promise<Response> {
+    const user = userById(String(asked.user ?? ""));
+    const url = typeof asked.url === "string" ? asked.url : "";
+    if (!user || !url) return json({ error: "unknown_user_or_url" }, 400);
+    const channel = typeof asked.channel === "string" ? asked.channel : dmOf(user.id).id;
+    const ts = nextTs();
+    const event = {
+      token: "deprecated-verification-token",
+      team_id: FAKE_SLACK_TEAM.id,
+      api_app_id: options.appId,
+      type: "event_callback",
+      event_id: `Ev${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`,
+      event_time: Math.floor(Date.now() / 1000),
+      authorizations: [
+        {
+          team_id: FAKE_SLACK_TEAM.id,
+          user_id: "U0FAKEBOT0",
+          is_bot: true,
+          is_enterprise_install: false,
+        },
+      ],
+      is_ext_shared_channel: asked.shared === true,
+      event: {
+        type: "link_shared",
+        channel,
+        is_bot_user_member: true,
+        user: user.id,
+        message_ts: ts,
+        unfurl_id: `${channel}.${ts}`,
+        source: "conversations_history",
+        links: [{ domain: new URL(url).hostname, url }],
+      },
+    };
+    const body = JSON.stringify(event);
+    const answered = await fetch(options.eventsEndpoint, {
+      method: "POST",
+      headers: {
+        ...signedHeaders(options.signingSecret, body),
+        "content-type": "application/json",
+      },
+      body,
+    });
+    return json({ status: answered.status, body: await answered.text(), channel, ts });
+  }
+
   const routes: Record<
     string,
     (request: Request, parts: string[]) => Promise<Response> | Response
@@ -427,6 +487,7 @@ export function fakeSlack(options: {
     "GET conversations": () => json([...conversations.values()]),
     "GET sent": () => json(sent),
     "POST deliver": async (request) => deliver((await request.json()) as Json),
+    "POST share": async (request) => share((await request.json()) as Json),
     /** Ends every token, as removing the app from the workspace does. */
     "POST uninstall": () => {
       uninstalledAt = Date.now();

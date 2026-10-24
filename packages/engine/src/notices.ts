@@ -310,6 +310,23 @@ export const chatPlatformNames: Record<"teams" | "slack", string> = {
 };
 
 /**
+ * A pasted case link's preview in Teams or Slack (wave 7, CMP-7), which everyone in the
+ * conversation reads: where the case stands and whom it waits on, never its title or facts; and
+ * the private offer to connect an account not connected yet.
+ */
+export const linkPreview = {
+  /** "In Review.", "In Review and Decision.", or nothing while no stage is active. */
+  stages: (names: string[]): string | null => (names.length ? `In ${joinNames(names)}.` : null),
+  /** "It ended as approved." */
+  ended: (state: "approved" | "rejected" | "closed"): string => `It ended as ${state}.`,
+  /** "Purchase request, Case 12. In Review. Waiting on Rowan Reviewer for Legal review." */
+  summary: (processName: string, n: number, lines: (string | null)[]): string =>
+    [`${caseLine(processName, n)}.`, ...lines.filter((l): l is string => l !== null)].join(" "),
+  connect: (platform: "teams" | "slack"): string =>
+    `Connect your ${chatPlatformNames[platform]} account to OfRecord to see previews of case links.`,
+};
+
+/**
  * What an approval card in Teams or Slack says beside the emailed page's content (ADR 0014,
  * section 4): the line while a press is recorded, never an outcome before the server confirms it;
  * why the card sends the person to OfRecord instead of deciding; and the card that offers to

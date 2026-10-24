@@ -1,0 +1,6 @@
+-- A pasted case link finds its Organization before a session is bound (wave 7, CMP-7): an unbound
+-- request reads the live workspace of the chat tenant it names, and one account's own live identities.
+DROP POLICY "chat_identities_select" ON "chat_identities";--> statement-breakpoint
+CREATE POLICY "chat_identities_select" ON "chat_identities" FOR SELECT USING (((actor_id = (SELECT app_actor_id()) OR (SELECT holds_organization_permission('org.manage')) OR (SELECT app_is_worker())) AND (organization_id = (SELECT session_organization_id()))) OR ((SELECT app_actor_id()) IS NULL AND (SELECT app_organization_id()) IS NULL AND revoked_at IS NULL AND platform = NULLIF(current_setting('app.chat_platform', true), '') AND tenant_id = NULLIF(current_setting('app.chat_tenant_id', true), '') AND user_id = NULLIF(current_setting('app.chat_user_id', true), '')));--> statement-breakpoint
+DROP POLICY "chat_workspaces_select" ON "chat_workspaces";--> statement-breakpoint
+CREATE POLICY "chat_workspaces_select" ON "chat_workspaces" FOR SELECT USING (organization_id = (SELECT session_organization_id()) OR ((SELECT app_actor_id()) IS NULL AND (SELECT app_organization_id()) IS NULL AND revoked_at IS NULL AND platform = NULLIF(current_setting('app.chat_platform', true), '') AND tenant_id = NULLIF(current_setting('app.chat_tenant_id', true), '')));

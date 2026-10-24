@@ -1,0 +1,37 @@
+{
+  "name": "composeExtension/queryLink",
+  "type": "invoke",
+  "timestamp": "2026-10-24T15:04:31.4430000Z",
+  "localTimestamp": "2026-10-24T11:04:31.4430000-04:00",
+  "id": "f:2b9c4e51-77a0-4f1e-9d33-5e6f7a8b9c0d",
+  "channelId": "msteams",
+  "serviceUrl": "https://smba.trafficmanager.net/amer/",
+  "from": {
+    "id": "29:1uY5cg6nEVDbXyHfGa2gb-0mpeFjKx3XNYvoDRpyQ3Nf6XwoD2ty2B5rRwQrONu5BvTOlpqmfnpVv4TMxeSZiAw",
+    "name": "Rowan Reviewer",
+    "aadObjectId": "9a3f1b2c-4d5e-4f60-8a7b-1c2d3e4f5a6b"
+  },
+  "conversation": {
+    "conversationType": "channel",
+    "tenantId": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+    "id": "19:7d2a0e9b4c3f4a1b8e6d5c4b3a2f1e0d@thread.tacv2"
+  },
+  "recipient": { "id": "28:00000000-0000-0000-0000-000000000001", "name": "OfRecord" },
+  "entities": [
+    {
+      "locale": "en-US",
+      "country": "US",
+      "platform": "Web",
+      "timezone": "America/New_York",
+      "type": "clientInfo"
+    }
+  ],
+  "channelData": {
+    "tenant": { "id": "72f988bf-86f1-41af-91ab-2d7cd011db47" },
+    "source": { "name": "compose" }
+  },
+  "value": {
+    "url": "https://ofrecord.test/projects/purchasing/cases/0199d0a1-0000-7000-8000-0000000000c1"
+  },
+  "locale": "en-US"
+}

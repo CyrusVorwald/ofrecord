@@ -47,6 +47,7 @@ import { chatIdentityOperations } from "./chat/identities.ts";
 import { afterReply, receiveChat, receiveThenDraw } from "./chat/receive.ts";
 import { slackAuthorizeUrl, slackSignedIn } from "./chat/sign-in.ts";
 import { signInFromTeamsTab } from "./chat/tab.ts";
+import { unfurlLink } from "./chat/unfurl.ts";
 import { chatWorkspaceOperations } from "./chat/workspaces.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
@@ -459,6 +460,12 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
        */
       receiveThenDraw: (platform: ChatPlatform, inbound: ChatInbound) =>
         receiveThenDraw(chatDeps, platform, inbound),
+      /**
+       * A pasted case link's preview, or the offer to connect, with the workspace's access to
+       * answer it with; nothing when there is nothing the person may show (wave 7, CMP-7).
+       */
+      unfurl: (platform: ChatPlatform, link: Extract<ChatInbound, { kind: "link" }>) =>
+        unfurlLink(chatDeps, platform, link),
       /** After an out-of-band reply arrived: a copy that settled meanwhile is drawn again, last. */
       afterReply: (inbound: Extract<ChatInbound, { kind: "action" }>) =>
         afterReply(chatDeps, inbound),
