@@ -8,19 +8,20 @@ import { createReaper, TEMPLATE_FORMAT, USED_AT } from "./reaper.ts";
 /**
  * Vitest global setup, on the test cluster `TEST_DATABASE_URL` names as its administrator, by
  * default the compose `postgres-test` in RAM (`TEST_CLUSTER`), never the app's `DATABASE_URL`. It
- * must be a disposable cluster: the owner role persists with a fixed password. Creates a non-superuser owner role and the database it owns that the
- * migrator brings up to date, named by a hash of the migrations and the migrator, so a run reuses
- * the template any earlier run made from the same ones and migrates only when they change, as
- * pgtestdb does (service T3-9). It hands the tests that template's URL, which each test file clones
- * (`database.ts`), the run's own id, which names this run's clones, and the database's clock to
- * start the tests' clock at. A superuser owner would hide the two ways this design fails closed in
- * production: FORCE ROW LEVEL SECURITY binds the owner, and a definer-rights function owned by a
- * plain role sees nothing. Roles are cluster-wide and are never dropped. Every statement as the
- * administrator runs on the maintenance database, `postgres`, on the first of the two connections
- * the reaper (`reaper.ts`) holds for the run, which holds the run's locks before the run uses the
- * template. The reaper drops this run's clones finished files closed as the run goes, sweeps once
- * for what dead runs left, older templates among it, and at teardown drops every clone of this run
- * left, a cut-off file's too, and keeps the template for the next run.
+ * must be a disposable cluster: the owner role persists with a fixed password. Creates a
+ * non-superuser owner role and the database it owns that the migrator brings up to date, named by a
+ * hash of the migrations and the migrator, so a run reuses the template any earlier run made from
+ * the same ones and migrates only when they change, as pgtestdb does (service T3-9). It hands the
+ * tests that template's URL, which each test file clones (`database.ts`), the run's own id, which
+ * names this run's clones, and the database's clock to start the tests' clock at. A superuser owner
+ * would hide the two ways this design fails closed in production: FORCE ROW LEVEL SECURITY binds
+ * the owner, and a definer-rights function owned by a plain role sees nothing. Roles are
+ * cluster-wide and are never dropped. Every statement as the administrator runs on the maintenance
+ * database, `postgres`, on the first of the two connections the reaper (`reaper.ts`) holds for the
+ * run, which holds the run's locks before the run uses the template. The reaper drops this run's
+ * clones finished files closed as the run goes, sweeps once for what dead runs left, older
+ * templates among it, and at teardown drops every clone of this run left, a cut-off file's too, and
+ * keeps the template for the next run.
  */
 const OWNER_ROLE = "ofrecord_owner";
 const OWNER_PASSWORD = "ofrecord_owner";
