@@ -382,6 +382,46 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     await h.revokeGrants("approver", { role: "Finance" });
   });
 
+  it("a repair tells someone newly able to act that an escalation's pool escalated, though the fallback names its role too", async () => {
+    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
+      "get-process",
+      "admin",
+      { project_id: projectId, process_id: processId },
+    );
+    const save = (definition: ProcessDefinition) =>
+      h.run("save-process-version", "admin", {
+        project_id: projectId,
+        process_id: processId,
+        definition,
+      });
+    // Budget review escalates to Approver, and its fallback names Approver too, so a guess from
+    // Role names cannot tell the escalation's pool from the fallback's.
+    await save({
+      ...current_version.definition,
+      requirements: current_version.definition.requirements.map((r) =>
+        r.id === "budget" ? { ...r, fallback: { role: "Approver" } } : r,
+      ),
+    });
+    await h.revokeGrants("approver", { role: "Approver" });
+    // Someone holding Approver, so the escalation opens its pool.
+    await h.addMember("esme", "Esme Approver", "Approver");
+    try {
+      const c = await h.submittedPurchase({ vendor: "Shared role" });
+      await accept(c.record_id, acceptedFor(-10));
+      await h.drain();
+      expect((await openRows(c.id, "budget")).map((r) => r.assignee_role)).toContain("Approver");
+      // Granted Approver once it escalated, the approver is told by the grant's repair, in the
+      // words of the engine's via: escalated.
+      await h.grantRole("approver", "Approver");
+      expect(
+        (await leads("approver", "Shared role")).filter((l) => l?.startsWith("Budget")),
+      ).toEqual(["Budget review is overdue and was escalated to you."]);
+    } finally {
+      await h.grantRole("approver", "Approver");
+      await save(current_version.definition);
+    }
+  });
+
   it("a deploy queues a deadline job for each requirement with a deadline and none pending", async () => {
     const { case: c } = await h.startPurchase({ amount: "30000", vendor: "Deployed" });
     // Before C1 a requirement blocked at deploy, which opened no Assignment, had no job.
