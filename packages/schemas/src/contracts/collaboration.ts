@@ -217,7 +217,7 @@ export const resolveComment = contract({
   permissions: ["project.write"],
   errors: ["project-archived"],
   description:
-    "Resolves a comment thread, or reopens it, on the thread's first comment. A thread already in that state changes nothing. Each resolve and reopen is kept with who did it and when.",
+    "Resolves a comment thread, or reopens it, on the thread's first comment, a deleted one included. A thread already in that state changes nothing, however many ask at once. Each resolve and reopen is kept with who did it and when, and a reply on a resolved thread reopens it.",
 });
 
 /**

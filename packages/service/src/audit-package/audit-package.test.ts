@@ -693,6 +693,39 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     ]);
   });
 
+  it("names each resolve and reopen of a thread, by people found nowhere else in it (review B2, S8)", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Resolutions" });
+    const first = await h.run<{ id: string }>("create-comment", "requester", {
+      id: uuidv7(),
+      case_id: started.case.id,
+      body: "Is this the only quote?",
+    });
+    await h.run("resolve-comment", "reviewer", { comment_id: first.id, resolved: true });
+    h.clock.advance(60_000);
+    await h.run("resolve-comment", "approver", { comment_id: first.id, resolved: false });
+    h.clock.advance(60_000);
+    const queued = await h.runFull<PackageRow>("generate-audit-package", "admin", {
+      project_id: s.projectId,
+      case_id: started.case.id,
+      formats: ["json", "csv"],
+    });
+    await settle();
+    const files = zipText(await zipOf((await get(queued.body.id)).file_id as string));
+    const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
+    expect(unresolvedIds(bundle)).toEqual([]);
+    const thread = bundle.cases[0]?.comments.find((c) => c.id === first.id);
+    expect(thread?.resolutions?.map((r) => [r.resolved, r.by_actor_id])).toEqual([
+      [true, h.people.reviewer.id],
+      [false, h.people.approver.id],
+    ]);
+    const lines = (files["csv/comment_resolutions.csv"] as string).trim().split("\r\n");
+    expect(lines[0]).toBe("case_number,comment_id,resolved,at,by_actor_id,by_name");
+    expect(lines.slice(1).map((l) => l.split(",").at(-1))).toEqual([
+      "Rowan Reviewer",
+      "Ada Approver",
+    ]);
+  });
+
   it("prints a number grouped for people and ungrouped in the CSV", async () => {
     const started = await h.startPurchase({ amount: "900", vendor: "Contoso" });
     const { processId } = await h.installPurchaseRequest();

@@ -2743,6 +2743,32 @@ describe("how the engine writes", () => {
       decidesBudget({ satisfiedBy: { atLeast: 3 } }, ["sam", "lee", "kim", "ana"], ["kim"]),
       decidesBudget({}, Object.keys(many), [], undefined, many),
     ] as string[];
+    // Lee decided for Sam under a delegation: both hold a place, so only Kim is left (review S3).
+    const onBehalf = evaluate(
+      caseWith({
+        definition: withRequirement("budget", { satisfiedBy: { atLeast: 2 } }),
+        eligibility: { ...caseWith().eligibility, budget: ["sam", "lee", "kim"] },
+        decisions: [
+          decision(2, "documents", "ana"),
+          decision(3, "budget", "sam", { actorId: "lee" }),
+        ],
+      }),
+      at(9),
+    ).requirements.find((r) => r.id === "budget")?.whoDecides as string;
+    // A delegate who may decide only for Sam is told so beside the rule that names Sam.
+    const delegate = evaluate(
+      caseWith({
+        eligibility: { ...caseWith().eligibility, budget: ["sam"] },
+        decisions: [decision(2, "documents", "ana")],
+        delegations: [
+          { from: "sam", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: at(48) },
+        ],
+      }),
+      at(9),
+      actors.lee,
+      "lee",
+    ).requirements.find((r) => r.id === "budget")?.whoDecides as string;
+    sentences.push(onBehalf, delegate);
     expect(sentences).toEqual([
       "Any one of you or Lee Park can decide.",
       "Sam Lee can decide.",
@@ -2750,7 +2776,11 @@ describe("how the engine writes", () => {
       "Any one of Sam Lee or Lee Park can decide. Kim Chen has decided.",
       "2 of Sam Lee, Lee Park, and Ana Ruiz must decide. Kim Chen has decided.",
       "Any one of Person 1, Person 2, Person 3, Person 4, or 2 others can decide.",
+      "Kim Chen can decide. Sam Lee has decided.",
+      "Sam Lee can decide. You can decide for Sam Lee.",
     ]);
+    // Fewer people left than decisions needed: no rule can be met, so no line (N1).
+    expect(decidesBudget({ satisfiedBy: { atLeast: 3 } }, ["sam", "lee"])).toBeUndefined();
     expectWritten(sentences, stateNames(caseWith()));
   });
   it("writes the sentences of delegation by the rules", () => {

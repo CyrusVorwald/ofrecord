@@ -75,6 +75,10 @@ const everyVersion = (x: AuditCase["comments"][number]) =>
       }))
     : [];
 
+/** Each resolve and reopen of a thread, in order, on its first comment; none of a reply. */
+const everyResolution = (x: AuditCase["comments"][number]) =>
+  (x.resolutions ?? []).map((r) => ({ comment_id: x.id, ...r }));
+
 type Run = NonNullable<AuditCase["check_runs"]>[number];
 
 /** A run as `check_runs.csv` and the reasons column name it. */
@@ -226,6 +230,7 @@ export function bundleCsvFiles(
   type Assignment = OnCase<AuditCase["assignments"][number]>;
   type Comment = OnCase<AuditCase["comments"][number]>;
   type CommentVersion = OnCase<ReturnType<typeof everyVersion>[number]>;
+  type CommentResolution = OnCase<ReturnType<typeof everyResolution>[number]>;
   type Actor = AuditBundle["actors"][number];
   type Policy = AuditBundle["policy_versions"][number];
   const files: Record<string, string> = {
@@ -402,6 +407,19 @@ export function bundleCsvFiles(
           comment_versions: csvFile<CommentVersion>(
             [caseNumber(), ...own<CommentVersion["item"]>()("comment_id created_at body")],
             onCases((c) => c.comments.flatMap(everyVersion)),
+          ),
+        }
+      : {}),
+    // Written only when a thread was resolved, so a package with none keeps its bytes (CMP-6).
+    ...(cases.some((c) => c.comments.some((x) => x.resolutions))
+      ? {
+          comment_resolutions: csvFile<CommentResolution>(
+            [
+              caseNumber(),
+              ...own<CommentResolution["item"]>()("comment_id resolved at by_actor_id"),
+              col("by_name", ({ item: x }) => index.actorName(x.by_actor_id)),
+            ],
+            onCases((c) => c.comments.flatMap(everyResolution)),
           ),
         }
       : {}),

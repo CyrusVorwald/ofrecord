@@ -31,7 +31,7 @@ import {
   suggestionShown,
   viewOf,
 } from "../checks/views.ts";
-import { commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
+import { commentResolutionsAsOf, commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
 import { notFound } from "../errors.ts";
 import { participantParties } from "../members.ts";
 import { grantsInForce } from "../permissions.ts";
@@ -358,17 +358,19 @@ type Texter = Awaited<ReturnType<typeof valueTexter>>;
  * The Comments as the package prints them (docs/audit-package.md, section 10): an edited one with
  * `edited_at` and its earlier bodies, oldest first, and the rest without either, so a package with
  * no edits keeps its bytes. A Comment deleted by the instant shows no body, so none of them. A
- * thread's first comment resolved by the instant carries when and by whom.
+ * thread's first comment carries each resolve and reopen of its thread by the instant, in order,
+ * who and when (`resolutions`, wave 7, CMP-6); one never resolved carries none.
  */
 function withVersions(
   comments: Awaited<ReturnType<typeof commentsAsOf>>,
   versions: Awaited<ReturnType<typeof commentVersionsAsOf>>,
+  resolutions: Awaited<ReturnType<typeof commentResolutionsAsOf>>,
 ) {
-  return comments.map(({ edited_at, resolved_at, resolved_by_actor_id, ...rest }) => {
-    // A thread resolved by the instant says when and by whom (wave 7, CMP-6); one never resolved
-    // carries neither, so its package keeps its bytes.
-    const c =
-      resolved_at && resolved_by_actor_id ? { ...rest, resolved_at, resolved_by_actor_id } : rest;
+  return comments.map(({ edited_at, resolved_at: _at, resolved_by_actor_id: _by, ...rest }) => {
+    const acts = resolutions
+      .filter((r) => r.comment_id === rest.id)
+      .map((r) => ({ resolved: r.resolved, at: r.created_at, by_actor_id: r.created_by_actor_id }));
+    const c = acts.length ? { ...rest, resolutions: acts } : rest;
     if (!edited_at || c.body === null) return c;
     const bodies = versions.filter((v) => v.comment_id === c.id);
     return {
@@ -393,6 +395,7 @@ function actorIdsNamed(parts: {
   comments: readonly {
     author_actor_id: string;
     deleted_by_actor_id?: string | null;
+    resolutions?: readonly { by_actor_id: string }[];
     body?: string | null;
     versions?: readonly { body: string }[];
   }[];
@@ -421,6 +424,7 @@ function actorIdsNamed(parts: {
     ...parts.comments.flatMap((c) => [
       c.author_actor_id,
       c.deleted_by_actor_id,
+      ...(c.resolutions ?? []).map((r) => r.by_actor_id),
       ...[c.body, ...(c.versions ?? []).map((v) => v.body)].flatMap((b) =>
         b ? mentionIds(b) : [],
       ),
@@ -871,6 +875,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   const comments = withVersions(
     await commentsAsOf(tx, row.id, asOf),
     await commentVersionsAsOf(tx, row.id, asOf),
+    await commentResolutionsAsOf(tx, row.id, asOf),
   );
   const policyVersions = await bundlePolicyVersions(tx, decisions, history);
   const notices = await bundleNotices(tx, row.id, asOf, new Set(assignments.map((a) => a.id)));
