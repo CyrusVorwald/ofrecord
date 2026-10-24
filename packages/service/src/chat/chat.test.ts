@@ -104,7 +104,7 @@ describeDb("approval cards in Teams", () => {
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("connects a Teams account once its page confirmed it and the account gave back the code OfRecord sent it", async () => {

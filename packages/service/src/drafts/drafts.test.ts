@@ -35,7 +35,7 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     await h.installPurchaseRequest();
     await h.grantRole("admin", "Approver");
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const mcp = { channel: "mcp:claude-code" as const };
   const web = { channel: "web" as const };
@@ -493,7 +493,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
     await h.installPurchaseRequest();
     await h.grantRole("admin", "Approver");
   });
-  afterAll(() => h.close());
+  afterAll(() => h?.close());
 
   const mcp = { channel: "mcp:claude-code" as const };
   const codex = { channel: "mcp:codex" as const };

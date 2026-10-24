@@ -62,7 +62,7 @@ describe.skipIf(!hasDatabase())("delegation", () => {
     ({ projectId } = await h.installPurchaseRequest());
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("a member who cannot read every case is refused as a delegate", async () => {
@@ -356,7 +356,7 @@ describe.skipIf(!hasDatabase())("a delegate who decided for another", () => {
     });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("is left out of the pool, so My work drops the row", async () => {
@@ -427,7 +427,7 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     await h.grantRole("reviewer", "Approver", second);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("makes one in each project under one group, waiting for its start, with the reason audited", async () => {

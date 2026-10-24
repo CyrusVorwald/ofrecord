@@ -87,7 +87,7 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
     lee = await h.addMember("lee", "Lee Legal", "Legal");
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("override-veto by an API token answers 403, and a person with project.override sets the veto aside with a reason", async () => {

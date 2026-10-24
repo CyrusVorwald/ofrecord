@@ -13,7 +13,7 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     h = await createHarness({ defaults: { checks_ceiling: "require" } });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const update = (checks_ceiling: string | null, person: "admin" | "reviewer" = "admin") =>

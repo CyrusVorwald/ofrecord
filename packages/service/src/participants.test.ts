@@ -32,7 +32,7 @@ describe.skipIf(!hasDatabase())("external participants", () => {
     f = await partyFixture(h);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const waitingOn = async (caseId: string) =>
@@ -328,7 +328,7 @@ describe.skipIf(!hasDatabase())("external participants where links are off", () 
     h = await createHarness({ defaults: { external_participant_links: false } });
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("refuses an invitation, asks no one invited before, says so, and escalates", async () => {
@@ -380,7 +380,7 @@ describe.skipIf(!hasDatabase())("sending a participant's notice again", () => {
     f = await partyFixture(h);
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   it("corrects a participant's address after their notice bounced and sends it again there (wave 5)", async () => {

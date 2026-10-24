@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     await h.drain();
   });
   afterAll(async () => {
-    await h.close();
+    await h?.close();
   });
 
   const setOn = (on: string, by: "admin" | "reviewer" | "requester", code: string) =>
