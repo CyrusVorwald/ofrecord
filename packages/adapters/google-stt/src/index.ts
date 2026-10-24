@@ -295,16 +295,26 @@ function googleSession(
     return lane;
   };
 
-  /** Waits for the stream to take more, or refuses once Google has stopped reading. */
+  /**
+   * Waits for the stream to take more, or refuses once Google has stopped reading. Whichever comes
+   * first removes every listener and the timer, so a stream that waits often keeps none of them
+   * (runtime audit R2-8).
+   */
   const drained = (stream: ClientHttp2Stream) =>
     new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(late("read the audio")), drainMs);
       // A stream ended at a final while it waited has taken all it will.
-      for (const event of ["drain", "finish", "close"])
-        stream.once(event, () => {
-          clearTimeout(timer);
-          resolve();
-        });
+      const events = ["drain", "finish", "close"] as const;
+      const done = (settle: () => void) => () => {
+        clearTimeout(timer);
+        for (const event of events) stream.off(event, taken);
+        settle();
+      };
+      const taken = done(resolve);
+      const timer = setTimeout(
+        done(() => reject(late("read the audio"))),
+        drainMs,
+      );
+      for (const event of events) stream.on(event, taken);
     });
 
   const settle = async () => {
