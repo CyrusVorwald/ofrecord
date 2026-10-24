@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type ClaimedJob, enqueueAll, type JobSpec } from "../jobs/queue.ts";
-import type { Scope } from "../scope.ts";
+import type { ClaimedJob } from "../jobs/queue.ts";
 import { one, type Tx } from "../session/index.ts";
 
 /** A job row with its lease and outcome, for the queue and worker tests. */
@@ -18,6 +17,5 @@ export async function jobById(tx: Tx, id: string) {
   );
 }
 
-/** Inserts one job in the caller's transaction; null when its key already has a pending job. */
-export const enqueue = async (tx: Tx, scope: Scope, job: JobSpec): Promise<string | null> =>
-  (await enqueueAll(tx, scope, [job]))[0] ?? null;
+// The queue's own, for a test that has always read it from here (notifications.test.ts).
+export { enqueue } from "../jobs/queue.ts";

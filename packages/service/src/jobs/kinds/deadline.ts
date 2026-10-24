@@ -11,14 +11,14 @@ import { defineJobKind } from "../define.ts";
 
 /**
  * A wake-up call for a deadline (docs/case-model.md, Execution core), read against the engine's
- * evaluation when it fires, never a stored status. Jobs queued before `kind` existed are `due`.
+ * evaluation when it fires, never a stored status.
  */
 export const deadline = defineJobKind({
   name: "deadline",
   payload: z.object({
     case_id: z.string(),
     case_requirement_id: z.string(),
-    kind: z.enum(["due", "escalate"]).default("due"),
+    kind: z.enum(["due", "escalate"]),
     /** The instant it fires for: the deadline, or for `escalate` when the escalation is due. */
     due_at: z.string(),
   }),

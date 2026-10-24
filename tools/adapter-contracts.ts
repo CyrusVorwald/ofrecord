@@ -43,8 +43,6 @@ const exempt: Record<string, string> = {
     "records the cards the chat core sends and reads a request's body as the inbound itself, so the service tests drive the core without a platform",
   answersOnTerms:
     "a scriptedModel (packages/ports/src/testing/model.ts), which runs the contract, given the checks' answers",
-  scriptedText:
-    "follows its script like a careless or a hijacked model, citing what it is told to, which the injection tests need and the contract refuses",
 };
 
 const isDir = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
