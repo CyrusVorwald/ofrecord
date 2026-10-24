@@ -23,9 +23,17 @@ export const postKey = (assignmentId: string, actorId: string, platform: string)
 /** The rewrite job of a Case's cards, one pending per Case. */
 export const syncKey = (caseId: string) => `chat-sync:${caseId}`;
 
-/** Queues the rewrite of a Case's cards, one waiting at a time. */
+/**
+ * Queues the rewrite of a Case's cards, one waiting at a time. The job reads the cards due when it
+ * runs, so a change made while one runs queues the next behind it (`waiting`; runtime audit R1-2).
+ */
 export const queueCardSync = (tx: Tx, scope: Scope, caseId: string) =>
-  enqueue(tx, scope, { kind: CHAT_SYNC_JOB, payload: { case_id: caseId }, key: syncKey(caseId) });
+  enqueue(tx, scope, {
+    kind: CHAT_SYNC_JOB,
+    payload: { case_id: caseId },
+    key: syncKey(caseId),
+    keyMode: "waiting",
+  });
 
 /**
  * Every copy of a card is rewritten once its Assignment closes, whoever decided and wherever (ADR
