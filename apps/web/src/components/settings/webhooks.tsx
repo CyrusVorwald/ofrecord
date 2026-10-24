@@ -19,6 +19,7 @@ import { type Fact, Facts } from "@/components/facts";
 import { Check, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
+import { RadioChoice } from "@/components/radio-choice";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -198,57 +199,88 @@ function WebhookItem({
 
 type Made = Output<"create-webhook">;
 
-/** The events to choose from, as checks, with All events first, which clears the rest. */
+/** What Add webhook says when Choose events has nothing ticked: none would send every event. */
+const CHOOSE_ONE = "Choose at least one event, or All events.";
+
+/**
+ * Which events a webhook sends, as GitHub's form asks it: All events, or Choose events, whose boxes
+ * show only once chosen, so nothing reads ticked and unticked at once (wave 7, slice C). A group's
+ * own box ticks or clears its events.
+ */
 function EventChoice({
   id,
+  choosing,
   chosen,
+  problem,
+  onChoosing,
   onChange,
 }: {
   id: string;
+  choosing: boolean;
   chosen: string[];
+  problem: string | undefined;
+  onChoosing: (choosing: boolean) => void;
   onChange: (chosen: string[]) => void;
 }) {
   return (
-    <fieldset className="flex flex-col gap-1">
+    <fieldset
+      className="flex flex-col gap-1"
+      aria-describedby={problem ? `${id}-problem` : undefined}
+    >
       <legend className="mb-1 text-sm font-medium">Events</legend>
-      <Check
+      <RadioChoice
         id={`${id}-all`}
+        name={`${id}-which`}
         label="All events"
-        checked={chosen.length === 0}
-        onChange={(on) => on && onChange([])}
+        checked={!choosing}
+        onChange={() => onChoosing(false)}
       />
-      <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
-        {webhookEventGroups.map((group) => {
-          const types: string[] = group.events.map((e) => e.type);
-          const all = types.every((t) => chosen.includes(t));
-          return (
-            <fieldset key={group.name} className="flex flex-col">
-              <legend className="mb-0.5 text-xs font-medium text-muted-foreground">
-                {group.name}
-              </legend>
-              <Check
-                id={`${id}-${group.name.replaceAll(" ", "-")}-all`}
-                label={`All ${group.name.toLowerCase()}`}
-                checked={all}
-                onChange={(on) =>
-                  onChange([...chosen.filter((t) => !types.includes(t)), ...(on ? types : [])])
-                }
-              />
-              {group.events.map(({ type, label }) => (
+      <RadioChoice
+        id={`${id}-choose`}
+        name={`${id}-which`}
+        label="Choose events"
+        checked={choosing}
+        onChange={() => onChoosing(true)}
+      />
+      {problem && (
+        <p id={`${id}-problem`} className="text-sm font-medium text-destructive">
+          {problem}
+        </p>
+      )}
+      {choosing && (
+        <div className="grid gap-x-6 gap-y-3 pt-2 md:grid-cols-2">
+          {webhookEventGroups.map((group) => {
+            const types: string[] = group.events.map((e) => e.type);
+            const all = types.every((t) => chosen.includes(t));
+            return (
+              <fieldset key={group.name} className="flex flex-col">
+                <legend className="mb-0.5 text-xs font-medium text-muted-foreground">
+                  {group.name}
+                </legend>
                 <Check
-                  key={type}
-                  id={`${id}-${type}`}
-                  label={label}
-                  checked={chosen.includes(type)}
+                  id={`${id}-${group.name.replaceAll(" ", "-")}-all`}
+                  label={`All ${group.name.toLowerCase()}`}
+                  checked={all}
                   onChange={(on) =>
-                    onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))
+                    onChange([...chosen.filter((t) => !types.includes(t)), ...(on ? types : [])])
                   }
                 />
-              ))}
-            </fieldset>
-          );
-        })}
-      </div>
+                {group.events.map(({ type, label }) => (
+                  <Check
+                    key={type}
+                    id={`${id}-${type}`}
+                    label={label}
+                    checked={chosen.includes(type)}
+                    onChange={(on) =>
+                      onChange(on ? [...chosen, type] : chosen.filter((t) => t !== type))
+                    }
+                  />
+                ))}
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
     </fieldset>
   );
 }
@@ -261,15 +293,22 @@ function AddWebhook() {
   const id = useId();
   const navigate = useNavigate();
   const [made, setMade] = useState<Made | null>(null);
+  // Choose events with none ticked: the server reads no events as all of them, so this one
+  // problem is the form's own, said on submit and cleared as an event is ticked (IN-5).
+  const [unchosen, setUnchosen] = useState(false);
   const create = useWrite("create-webhook", { invalidates });
   const form = useForm({
-    defaultValues: { url: "", description: "", events: [] as string[] },
+    defaultValues: { url: "", description: "", choosing: false, events: [] as string[] },
     onSubmit: ({ value }) => {
+      if (value.choosing && value.events.length === 0) {
+        setUnchosen(true);
+        return;
+      }
       const description = value.description.trim();
       create.mutate(
         {
           url: value.url,
-          ...(value.events.length ? { events: value.events as WebhookEvent[] } : {}),
+          ...(value.choosing ? { events: value.events as WebhookEvent[] } : {}),
           ...(description ? { description } : {}),
         },
         { onSuccess: setMade },
@@ -322,13 +361,26 @@ function AddWebhook() {
           />
         )}
       </form.Field>
-      <form.Field name="events">
-        {(field) => (
-          <EventChoice
-            id={`${id}-events`}
-            chosen={field.state.value}
-            onChange={field.handleChange}
-          />
+      <form.Field name="choosing">
+        {(choosing) => (
+          <form.Field name="events">
+            {(field) => (
+              <EventChoice
+                id={`${id}-events`}
+                choosing={choosing.state.value}
+                chosen={field.state.value}
+                problem={unchosen ? CHOOSE_ONE : undefined}
+                onChoosing={(on) => {
+                  choosing.handleChange(on);
+                  if (!on) setUnchosen(false);
+                }}
+                onChange={(next) => {
+                  field.handleChange(next);
+                  if (next.length) setUnchosen(false);
+                }}
+              />
+            )}
+          </form.Field>
         )}
       </form.Field>
     </DialogForm>

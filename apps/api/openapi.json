@@ -3554,6 +3554,13 @@
       },
       "ChatWorkspace": {
         "properties": {
+          "added_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "created_at": {
             "type": "string"
           },
@@ -3581,7 +3588,8 @@
           "platform",
           "tenant_id",
           "name",
-          "created_at"
+          "created_at",
+          "added_by"
         ],
         "type": "object"
       },

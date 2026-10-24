@@ -115,6 +115,16 @@ describeDb("approval cards in Slack", () => {
       { platform: "slack", code: "c", state },
     );
     expect(row).toMatchObject({ platform: "slack", name: "Kettle Basin", tenant_id: TEAM });
+    // Who added it, by name, in its answer and its listing (wave 7, slice C).
+    const listed = await h.run<{ items: { added_by: string | null }[] }>(
+      "list-chat-workspaces",
+      "admin",
+      {},
+    );
+    expect(listed.items.map((w) => w.added_by)).toEqual([
+      (row as unknown as { added_by: string }).added_by,
+    ]);
+    expect((row as unknown as { added_by: string | null }).added_by).toBe("Avery Admin");
     const stored = await h.sql("system", (tx) =>
       rows<{ token_sealed: string }>(
         tx,

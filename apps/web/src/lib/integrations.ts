@@ -1,7 +1,20 @@
 import type { Output } from "./api";
+import { formatDate } from "./format";
 import { isFailing } from "./webhook-health";
 
-/** One integration as the directory lists it: its name, one line of state, and where it is managed. */
+/**
+ * Where Add to Slack and Sign in with Slack start, on the API process, told to come back to the
+ * directory (`from`), which then says how it went (wave 7, slice C).
+ */
+export const SLACK_INSTALL = "/chat/slack/install?from=integrations";
+export const SLACK_CONNECT = "/chat/slack/connect?from=integrations";
+
+/**
+ * One integration as the directory lists it: its name, one line of state, and one action: a page
+ * of the app opened at the section that manages it (`to` with `hash`, which scrolls to and focuses
+ * the section), or, to add one, the provider's own consent at once (`href`, a full page there and
+ * back), as Linear's Enable and Zapier's Add connection go straight to the vendor.
+ */
 export interface IntegrationRow {
   id: string;
   name: string;
@@ -12,6 +25,12 @@ export interface IntegrationRow {
   connected: boolean;
   action: "Manage" | "Connect" | "Add";
   to: string;
+  /** The section of `to` that manages it. */
+  hash?: string;
+  /** An address outside the app that starts it, in place of `to`. */
+  href?: string;
+  /** What is left for the reader to do, with the press that does it (Linear's "Personal Slack account not connected"). */
+  follow?: { text: string; action: string; href: string };
 }
 
 /** What the directory reads, each as the section that manages it reads it; undefined while read. */
@@ -48,6 +67,7 @@ function teams(r: IntegrationReads): Row {
     connected: mine.length > 0,
     action: "Manage",
     to: "/settings/notifications",
+    hash: "teams",
   };
 }
 
@@ -61,22 +81,40 @@ function microsoft(r: IntegrationReads): Row {
     connected: tenant !== null,
     action: tenant ? "Manage" : "Connect",
     to: "/settings/organization",
+    hash: "meetings",
   };
 }
+
+/** "In Kettle Basin. Added by Avery Admin on 24 October 2026": where, and who added it when. */
+const workspaceLine = (w: NonNullable<IntegrationReads["workspaces"]>["items"][number]) =>
+  `In ${w.name}. Added ${w.added_by ? `by ${w.added_by} ` : ""}on ${formatDate(w.created_at)}`;
 
 function slack(r: IntegrationReads): Row {
   if (r.workspaces?.slack === false) return null;
   const spaces = r.workspaces?.items ?? [];
+  const mine = (r.identities?.items ?? []).some((i) => i.platform === "slack");
   return {
     id: "slack",
     name: "Slack",
     does: "Approval cards in Slack",
     state: once(r.workspaces, () =>
-      spaces.length ? `In ${spaces.map((w) => w.name).join(", ")}` : "Not in a Slack workspace",
+      spaces.length ? spaces.map(workspaceLine).join(". ") : "Not in a Slack workspace",
     ),
     connected: spaces.length > 0,
     action: spaces.length ? "Manage" : "Add",
     to: "/settings/organization",
+    hash: "slack",
+    ...(spaces.length ? {} : { href: SLACK_INSTALL }),
+    // Added, but the reader's own account is not connected: the second half of approving from Slack.
+    ...(spaces.length && r.identities && !mine
+      ? {
+          follow: {
+            text: "Connect your own account to approve from Slack.",
+            action: "Connect Slack",
+            href: SLACK_CONNECT,
+          },
+        }
+      : {}),
   };
 }
 

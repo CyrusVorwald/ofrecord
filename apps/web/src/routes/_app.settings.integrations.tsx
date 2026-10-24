@@ -3,13 +3,20 @@ import { RouteLoadError } from "@/components/error-message";
 import { IntegrationsPage } from "@/components/settings/integrations";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 
-/** Every integration in one directory, each linking where it is managed (wave 7, SA-5). */
+/**
+ * Every integration in one directory, each linking where it is managed (wave 7, SA-5). A Slack trip
+ * started here comes back with `slack` saying how it went (slice C).
+ */
 export const Route = createFileRoute("/_app/settings/integrations")({
+  validateSearch: (search: Record<string, unknown>): { slack?: string } =>
+    typeof search.slack === "string" ? { slack: search.slack } : {},
   errorComponent: ({ error }) => (
     <SettingsLayout section="Integrations">
       <RouteLoadError what="The integrations" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Integrations" />,
-  component: IntegrationsPage,
+  component: function IntegrationsRoute() {
+    return <IntegrationsPage slack={Route.useSearch().slack} />;
+  },
 });

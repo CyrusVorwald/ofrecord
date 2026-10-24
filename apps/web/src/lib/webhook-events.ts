@@ -30,7 +30,7 @@ export interface WebhookEventGroup {
 type Labelled = Record<WebhookEvent, string>;
 
 const labels: Labelled = {
-  "case.command_applied": "A command was applied",
+  "case.command_applied": "Something was recorded on a case",
   "case.requirement_changed": "A requirement changed",
   "case.stage_changed": "The stage changed",
   "case.milestone_reached": "A milestone was reached",

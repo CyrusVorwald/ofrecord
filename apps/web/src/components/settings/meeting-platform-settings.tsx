@@ -46,7 +46,7 @@ export function MeetingPlatformSection({
   const { meetings, meetings_default: fallback } = settings;
   const native = useNativeMeetings();
   return (
-    <Section title="Meetings">
+    <Section id="meetings" title="Meetings">
       {returned && tenantWords[returned] && (
         <p role="status" className="text-sm">
           {tenantWords[returned]}

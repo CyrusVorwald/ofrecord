@@ -453,7 +453,11 @@ const processQueries = [
     },
   ],
 ] as const;
-const staged = { project_id: PROJECT_ID, measure: "time_in_stage", stages: ["review"] } as const;
+const staged = {
+  project_id: PROJECT_ID,
+  measure: "time_in_stage" as const,
+  stages: ["review"],
+};
 
 /**
  * Time in stage (CMP-9), as Linear's Time in status: the stages it reads in a menu that names the

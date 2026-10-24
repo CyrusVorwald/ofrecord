@@ -6,6 +6,7 @@ import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
+import { useOpenAtHash } from "@/hooks/use-open-at-hash";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { useOnline } from "@/lib/online";
 import { seesSettings, useSession } from "@/lib/session";
@@ -155,6 +156,7 @@ export function SettingsLayout({
 }) {
   const to = SETTINGS_SECTIONS[section].path;
   const offline = useOfflineReason();
+  useOpenAtHash();
   return (
     <>
       <PageHeader

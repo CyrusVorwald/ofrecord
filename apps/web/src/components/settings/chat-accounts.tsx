@@ -57,7 +57,7 @@ export function ChatAccountsSection({
   const tab = platform === "teams" && chat.teams_tab;
   if (!(chat[platform] || tab || items.length)) return null;
   return (
-    <Section title={names[platform]}>
+    <Section id={platform} title={names[platform]}>
       {returned && returnWords[returned] && (
         <p role="status" className="text-sm">
           {returnWords[returned]}
