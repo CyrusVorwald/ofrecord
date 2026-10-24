@@ -13,6 +13,14 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0011).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:end-other-sessions":
+    "Sessions are no row a client store holds; the ended ones are refused on their next request, and the audit log records it (wave 7, SA-13).",
+  "operation:create-audit-view":
+    "The audit log's views are read through list-audit-views alone, which the page reads again after each write; no client store holds them (owner, 22 October).",
+  "operation:update-audit-view":
+    "The audit log's views are read through list-audit-views alone, which the page reads again after each write; no client store holds them (owner, 22 October).",
+  "operation:delete-audit-view":
+    "The audit log's views are read through list-audit-views alone, which the page reads again after each write; no client store holds them (owner, 22 October).",
   "operation:place-legal-hold":
     "Legal holds are read through list-legal-holds alone, by records officers; no client store holds them, the change feed must not tell others a hold exists, and the audit log records each one (wave 6, slice F).",
   "operation:release-legal-hold": "As place-legal-hold.",
