@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { formatInstant, joinNames } from "@ofrecord/engine";
-import type { Service } from "@ofrecord/service";
+import { fileSizeText, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { errorResponse } from "./caller.ts";
-import { lead, page } from "./pages.ts";
+import { fieldProblem, lead, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
 /**
@@ -19,13 +21,32 @@ const KEYS_PATH = "/verify/keys";
 
 const TITLE = "Check an audit package";
 
-/** The form, empty or holding the hash asked about. */
-const form = (hash: string) =>
+/**
+ * The most a chosen package.json may hold. It is hashed as it arrives and nothing of it is kept; a
+ * larger one is checked by its hash, computed by the reader.
+ */
+export const VERIFY_FILE_LIMIT = 32 * 1024 * 1024;
+
+const FILE_PROBLEM = "verify-file-problem";
+
+/**
+ * The two ways to ask (wave 7, CMP-10): the hash typed or followed from the package's own link, or
+ * package.json itself, whose SHA-256 the server computes on the post and then forgets, since this
+ * page runs no script to compute it in the browser. Either answers the same page.
+ */
+const form = (hash: string, fileProblem?: string) =>
   html`<form method="get" action="${VERIFY_PATH}" class="flex flex-col gap-4">
 <div class="flex flex-col gap-2"><label for="package_hash" class="${ui.label}">Package hash</label>
 <input id="package_hash" name="package_hash" type="text" required spellcheck="false" autocomplete="off" value="${hash}" data-size="touch" class="${ui.input} font-mono wrap-anywhere">
 <p class="text-sm text-pretty text-muted-foreground">The 64 characters on the package's cover and in manifest.json, the SHA-256 of package.json.</p></div>
 <button type="submit" class="${ui.button}">Check</button>
+</form>
+<form method="post" action="${VERIFY_PATH}" enctype="multipart/form-data" class="flex flex-col gap-4">
+<div class="flex flex-col gap-2"><label for="package_file" class="${ui.label}">Or choose package.json</label>
+${fieldProblem(FILE_PROBLEM, fileProblem)}
+<input id="package_file" name="package" type="file" required accept=".json,application/json" data-size="touch" aria-describedby="verify-file-help${fileProblem ? ` ${FILE_PROBLEM}` : ""}"${fileProblem ? html` aria-invalid="true"` : ""} class="${ui.input}">
+<p id="verify-file-help" class="text-sm text-pretty text-muted-foreground">OfRecord computes its SHA-256 and keeps nothing of the file.</p></div>
+<button type="submit" class="${ui.buttonOutline}">Check the file</button>
 </form>`;
 
 /** "case 19", "cases 3 and 4". */
@@ -36,15 +57,15 @@ const casesText = (numbers: number[]) =>
 const whenText = (instants: string[]) =>
   joinNames(instants.map((at) => formatInstant(new Date(at))));
 
-/** No hash yet: what the page is for, and the form. */
-export const verifyFormPage = (c: Context) =>
+/** No hash yet: what the page is for, and the form; or a file that could not be read, and why. */
+export const verifyFormPage = (c: Context, fileProblem?: string) =>
   page(
     c,
-    200,
+    fileProblem ? 400 : 200,
     TITLE,
     lead(TITLE, [
-      html`<p class="text-pretty">Enter a package's hash to see whether OfRecord generated it.</p>`,
-      form(""),
+      html`<p class="text-pretty">Enter a package's hash, or choose its package.json, to see whether OfRecord generated it.</p>`,
+      form("", fileProblem),
     ]),
   );
 
@@ -140,6 +161,30 @@ export function bindVerify(app: Hono<Env>, deps: { service: Service }): void {
     if (/\bapplication\/json\b/i.test(c.req.header("accept") ?? "")) return c.json({ keys });
     return keysPage(c, keys);
   });
+  // A chosen package.json: hashed, then the check by its hash, which the address then names, so
+  // the answer is the page the package's own link opens. Nothing is stored and nothing changes,
+  // so a post from another site can do no harm (app.ts lets it through).
+  app.post(
+    VERIFY_PATH,
+    bodyLimit({
+      maxSize: VERIFY_FILE_LIMIT,
+      onError: (c) =>
+        verifyFormPage(
+          c,
+          `That file is larger than ${fileSizeText(VERIFY_FILE_LIMIT)}. Compute its SHA-256 and enter it above.`,
+        ),
+    }),
+    async (c: Context) => {
+      const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+      const file = (form as Record<string, unknown>).package;
+      if (!(file instanceof File) || file.size === 0)
+        return verifyFormPage(c, "Choose the package's package.json.");
+      const hash = createHash("sha256")
+        .update(new Uint8Array(await file.arrayBuffer()))
+        .digest("hex");
+      return c.redirect(`${VERIFY_PATH}?package_hash=${hash}`, 303);
+    },
+  );
   app.get(VERIFY_PATH, async (c: Context) => {
     const hash = (c.req.query("package_hash") ?? "").trim().toLowerCase();
     const wantsJson = /\bapplication\/json\b/i.test(c.req.header("accept") ?? "");

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -75,6 +76,26 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
     expect(page.status).toBe(404);
     expect(await page.text()).toContain("No package with this hash");
     expect((await t.app.request("/verify")).status).toBe(200);
+  });
+
+  it("checks a chosen package.json by its SHA-256, keeping nothing, from another site too (CMP-10)", async () => {
+    const bytes = JSON.stringify({ cases: [{ number }] });
+    const chosen = (body: FormData) =>
+      t.app.request("/verify", {
+        method: "POST",
+        body,
+        headers: { origin: "https://elsewhere.example" },
+      });
+    const form = new FormData();
+    form.set("package", new File([bytes], "package.json", { type: "application/json" }));
+    const answered = await chosen(form);
+    expect(answered.status).toBe(303);
+    const sha = createHash("sha256").update(bytes).digest("hex");
+    expect(answered.headers.get("location")).toBe(`/verify?package_hash=${sha}`);
+    // No file chosen: the form again, saying so at the field.
+    const none = await chosen(new FormData());
+    expect(none.status).toBe(400);
+    expect(await none.text()).toContain("Choose the package&#39;s package.json.");
   });
 
   it("publishes every key it sealed with, and the key that sealed a package is one of them", async () => {

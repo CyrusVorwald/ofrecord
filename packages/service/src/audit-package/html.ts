@@ -174,6 +174,7 @@ dd { margin: 0; padding: 2pt 0; }
 .block h3 { margin-top: 0; }
 .muted { color: var(--muted-foreground); }
 .hash { font-family: "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace; font-size: 8pt; }
+a.check { color: inherit; overflow-wrap: anywhere; }
 td { overflow-wrap: anywhere; }
 .notice { border-left: 3px solid var(--primary); padding-left: 8pt; }
 td p:last-child, td ul:last-child, td ol:last-child, td pre:last-child, td blockquote:last-child { margin-bottom: 0; }
@@ -346,7 +347,21 @@ function coverEnd(bundle: AuditBundle, meta: PackageMeta, unfiltered?: string): 
     ["As of", e(instant(bundle.as_of))],
     ["Generated", e(`${when(meta.generatedAt)} by ${meta.generatedBy}`)],
     ["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`],
+    ...(meta.checkAt
+      ? [["Check it", checkLink(meta.checkAt, meta.packageHash)] as [string, string]]
+      : []),
   ];
+}
+
+/**
+ * The address that asks OfRecord about this package, its hash in it, as a link that prints in full
+ * (CMP-10): one press from the cover or the Integrity section shows whether OfRecord made it, as
+ * DocuSign's certificate is checked in place. The HTML and the PDF are not under the package hash,
+ * so the hash can name itself here.
+ */
+function checkLink(checkAt: string, packageHash: string): string {
+  const href = `${checkAt}?package_hash=${packageHash}`;
+  return `<a class="check hash" href="${e(href)}">${e(href)}</a>`;
 }
 
 /** A cover: what the package is of, the instant it reflects, then its facts. */
@@ -940,7 +955,7 @@ ${cases
       )}</p>`,
   )
   .join("\n")}
-${howToCheck(meta.checkAt, meta.seal ?? null)}
+${howToCheck(meta.checkAt, meta.seal ?? null, meta.packageHash)}
 </section>`;
 }
 
@@ -966,8 +981,11 @@ const code = (text: string) => `<code>${e(text)}</code>`;
  * Letter page's line at 9pt.
  */
 const command = (text: string) => `<code class="command">${e(text)}</code>`;
-function howToCheck(checkAt: string | null, seal: PackageMeta["seal"] | null): string {
-  const verifyAt = checkAt ? code(checkAt) : `${code("/verify")} on the OfRecord that made it`;
+function howToCheck(
+  checkAt: string | null,
+  seal: PackageMeta["seal"] | null,
+  packageHash: string,
+): string {
   const keysAt = seal?.keysAt
     ? code(seal.keysAt)
     : `${code("/verify/keys")} on the OfRecord that made it`;
@@ -985,7 +1003,9 @@ function howToCheck(checkAt: string | null, seal: PackageMeta["seal"] | null): s
           "Open package.pdf in a PDF reader and look at its signature panel: the seal says whether the document changed after OfRecord sealed it. A reader that does not trust this deployment's certificate says the signer is unknown; the fingerprint above checks the key instead. A printed copy carries no seal, but its package hash still matches.",
         ]
       : []),
-    `Confirm OfRecord issued this package hash: open ${verifyAt} and enter the package hash. It answers whether OfRecord generated a package with that hash, for which case numbers, when, and with which signing key. No sign-in is needed.`,
+    checkAt
+      ? `Confirm OfRecord issued this package hash: open ${checkLink(checkAt, packageHash)}. It answers whether OfRecord generated a package with that hash, for which case numbers, when, and with which signing key. No sign-in is needed. For a copy whose hash you computed yourself, open ${code(checkAt)} and enter it there.`
+      : `Confirm OfRecord issued this package hash: open ${code("/verify")} on the OfRecord that made it and enter the package hash. It answers whether OfRecord generated a package with that hash, for which case numbers, when, and with which signing key. No sign-in is needed.`,
     "To show a document is the one decided on, compute the SHA-256 of its file under files/, or of a copy of its bytes, and compare it with the SHA-256 the decisions and evidence sections print beside it.",
     `Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.`,
     "Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.",

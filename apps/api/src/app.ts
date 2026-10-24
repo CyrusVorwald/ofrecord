@@ -146,6 +146,9 @@ export function createApp(options: AppOptions): App {
     DELIVERY_REPORTS_PATH,
     SLACK_ACTIONS_PATH,
     TEAMS_MESSAGES_PATH,
+    // A package.json posted to be checked is hashed and forgotten, changing nothing, and the check
+    // limits its own size (verify.ts, CMP-10).
+    VERIFY_PATH,
     ...programs,
   ];
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });

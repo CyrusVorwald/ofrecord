@@ -281,10 +281,30 @@ describe("the package HTML", () => {
     expect(text).toContain(
       "With the package alone, 1 and 2 below show that its files agree with one another and with the package hash: that nothing in them changed after the hashes were written. They cannot show who wrote them. Only 3, which asks OfRecord, shows OfRecord made this package.",
     );
+    const check = `https://ofrecord.example/verify?package_hash=${"a".repeat(64)}`;
     expect(text).toContain(
-      "Confirm OfRecord issued this package hash: open https://ofrecord.example/verify and enter the package hash.",
+      `Confirm OfRecord issued this package hash: open ${check}. It answers whether OfRecord generated a package with that hash`,
+    );
+    expect(text).toContain(
+      "For a copy whose hash you computed yourself, open https://ofrecord.example/verify and enter it there.",
     );
     expect(text).not.toContain("was changed after the package was made");
+  });
+
+  it("links its own check, with its hash, from the cover and the Integrity section (CMP-10)", () => {
+    const href = `href="https://ofrecord.example/verify?package_hash=${"a".repeat(64)}"`;
+    // The cover's Check it row, and step 3 of How to check.
+    expect(html.split(href).length - 1).toBe(2);
+    const cover = html.slice(html.indexOf('<section class="cover">'));
+    expect(cover.slice(0, cover.indexOf("</section>"))).toContain(href);
+    // A deployment with no public address keeps the sentence that names /verify.
+    const unaddressed = htmlText(
+      renderPackageHtml(bundle, { ...metaOf(bundle), checkAt: null }),
+    ).join("\n");
+    expect(unaddressed).toContain(
+      "Confirm OfRecord issued this package hash: open /verify on the OfRecord that made it and enter the package hash.",
+    );
+    expect(unaddressed).not.toContain("package_hash=");
   });
 
   it("never wraps a command a reader copies, since a PDF breaks a line after a hyphen (X-N8)", () => {
@@ -442,7 +462,9 @@ describe("the package HTML", () => {
     expect(text).toContain(
       "Sam Lee waived Budget <review> & sign-off: Covered by the <annual> contract & more.",
     );
-    expect(html).not.toMatch(/<script|<link|<img|src=|href=|url\(/i);
+    // Nothing loads; the one address a reader may follow is the package's own check (CMP-10).
+    const check = `href="https://ofrecord.example/verify?package_hash=${"a".repeat(64)}"`;
+    expect(html.replaceAll(check, "")).not.toMatch(/<script|<link|<img|src=|href=|url\(/i);
     expect(html).toContain(
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`,
     );
