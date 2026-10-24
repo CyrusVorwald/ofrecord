@@ -95,6 +95,7 @@ function platformFor(when: () => Date) {
       meeting(TENANT, "19:meeting_UmlzayBSZXZpZXc@thread.v2", "Risk review with Ferncliff"),
       meeting(TENANT, "19:meeting_S2lja29mZldpdGg@thread.v2", "Kickoff"),
       meeting(TENANT, "19:meeting_UmVuZXdTb29u@thread.v2", "Budget check-in"),
+      meeting(TENANT, "19:meeting_T25lUmVuZXdhbA@thread.v2", "Renewal check"),
       meeting(BLOCKED, "19:meeting_QmxvY2tlZEJ5@thread.v2", "Monitoring visit"),
     ],
     blocked: [BLOCKED],
@@ -289,6 +290,30 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     expect((await h.run<Meeting>("get-meeting", "requester", on(m))).platform_state).toBe(
       "waiting",
     );
+  });
+
+  it("keeps one renewal per subscription, brought forward by each notice that it will lapse", async () => {
+    // Runtime audit R1-11: each notice queued a renewal keyed by its instant, a chain that never merged.
+    const thread = "19:meeting_T25lUmVuZXdhbA@thread.v2";
+    const m = await link("requester", joinUrl(TENANT, thread));
+    await h.drain();
+    const notify = () =>
+      h.service.meetingPlatforms.teamsNotification(
+        h.organization.organizationId,
+        memoryPlatformPost(platform.notification(thread, "renew_soon")),
+      );
+    expect((await notify()).status).toBe(202);
+    h.clock.advance(1_000);
+    expect((await notify()).status).toBe(202);
+    const pending = await h.sql("system", (tx) =>
+      rows<{ run_at: Date }>(
+        tx,
+        sql`SELECT j.run_at FROM jobs j JOIN platform_subscriptions s ON s.id::text = j.payload->>'subscription'
+             WHERE s.meeting_id = ${m.id} AND j.kind = 'teams-subscription-renew' AND j.completed_at IS NULL`,
+      ),
+    );
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.run_at.getTime()).toBeLessThanOrEqual(h.clock.now().getTime());
   });
 
   it("uploads a WebVTT transcript as a meeting's, by an attendee, once, each speaker not confirmed", async () => {
