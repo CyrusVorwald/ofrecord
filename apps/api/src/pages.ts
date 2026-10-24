@@ -120,6 +120,16 @@ export const lead = (title: string, rest: Markup | Markup[]) =>
 export const fieldProblem = (id: string, problem: string | undefined) =>
   problem ? html`<p id="${id}" class="text-sm font-medium text-destructive">${problem}</p>` : "";
 
+/** One problem a page's summary lists: the control it links to, when a field shows it, and its words. */
+export interface PageProblem {
+  field?: string;
+  text: string;
+}
+
+/** A refused page's title, which a screen reader reads first: "Error: " before it (GOV.UK). */
+export const titleOf = (title: string, problems: readonly PageProblem[]) =>
+  problems.length ? `Error: ${title}` : title;
+
 /** A field's attributes that point at its problem, when it has one. */
 export const describedBy = (id: string, problem: string | undefined, help = "") =>
   problem

@@ -1170,8 +1170,16 @@ describe("the decision form", () => {
 
   it("puts a missing reason between the label and the field, and marks the field", async () => {
     const page = await text("/landing/no-reason");
-    expect(page).not.toContain('role="alert"');
+    // GOV.UK's pattern (owner, 24 October): the title says there is an error, and the form opens
+    // on a summary that links each problem to its field.
+    expect(page).toMatch(/<title>Error: [^<]+<\/title>/);
     const form = await formOf("/landing/no-reason");
+    inOrder(form, [
+      '<div id="problems">',
+      "There is a problem",
+      '<a href="#reason"',
+      "Reject on Approval needs a reason.</a>",
+    ]);
     inOrder(form, [
       ">Reason</label>",
       '<p id="reason-error" class="',
