@@ -2,6 +2,7 @@ import type { ProcessDefinition } from "@ofrecord/schemas";
 import { VERSION_DRAFT_MAX } from "@ofrecord/schemas/limits";
 import { describe, expect, it } from "vitest";
 import {
+  draftChanged,
   draftIn,
   draftSubject,
   draftText,
@@ -60,6 +61,9 @@ describe("version drafts", () => {
     });
     expect(saveExtras(undefined, "  ")).toEqual({});
     // A reason alone, the definition as it was, is kept too, so it survives a reload (review N10).
+    expect(draftChanged(structuredClone(base), base, " ")).toBe(false);
+    expect(draftChanged(structuredClone(base), base, "Only why.")).toBe(true);
+    expect(draftChanged(edited, base, "")).toBe(true);
     const alone = keptDraft("v3", structuredClone(base), undefined, "Only why.");
     expect(noteOf(draftIn("process", draftText(alone, base)))).toBe("Only why.");
   });

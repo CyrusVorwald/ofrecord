@@ -104,6 +104,10 @@ export const keptDraft = <T>(
   ...(note ? { note } : {}),
 });
 
+/** Whether a draft is a change to publish: its value differs from its base, or it says why (review S2). */
+export const draftChanged = <T>(value: T, base: T, note: string) =>
+  !sameDefinition(value, base) || note.trim() !== "";
+
 /** Why a kept draft's version is published, as typed so far; empty for none. */
 export const noteOf = (draft: { note?: string } | null) => draft?.note ?? "";
 

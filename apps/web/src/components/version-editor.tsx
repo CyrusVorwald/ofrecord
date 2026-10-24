@@ -31,6 +31,7 @@ import { say } from "@/lib/toasts";
 import { useUnsentText } from "@/lib/unsent";
 import {
   type Draft,
+  draftChanged,
   draftIn,
   draftSubject,
   draftText,
@@ -208,7 +209,7 @@ export function useVersionDraft<K extends Kind>(
   }, []);
   const { value, history } = state;
   // A reason typed alone is a change too: it is published with the version it names (review S2).
-  const changed = !sameDefinition(value, read(base)) || note.trim() !== "";
+  const changed = draftChanged(value, read(base), note);
 
   const keepOn = (next: Kinds[K], on: string | null, now = false) => {
     const text = draftText(keptDraft(on, next, restored.current, noteRef.current), read(on));
@@ -338,10 +339,8 @@ export function useVersionDraft<K extends Kind>(
   if (newer && (!changed || savedElsewhere)) {
     restored.current = undefined;
     // The reason belonged to the version now published; the next one asks afresh (review S2).
-    if (noteRef.current) {
-      noteRef.current = "";
-      setNoteState("");
-    }
+    noteRef.current = "";
+    setNoteState("");
     setBase(newer.id);
     // Ids go on from the last, and any open act's toast closes, so no Undo meets a later step (S4).
     setState({ value: structuredClone(read(newer.id)), history: emptyHistory(history.next) });
