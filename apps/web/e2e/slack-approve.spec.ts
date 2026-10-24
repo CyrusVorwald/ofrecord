@@ -1,4 +1,4 @@
-import { expectChatDecision } from "./support/chat.ts";
+import { addSlackWorkspace, expectChatDecision } from "./support/chat.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
@@ -58,22 +58,8 @@ test("an administrator adds Slack, an approver connects their account, approves 
   await test.step("an administrator adds OfRecord to the Slack workspace from Organization settings", async () => {
     // The page is one browser's: the administrator's session first, the approver's after.
     const admin = await signedIn("admin");
-    await admin.page.goto("/settings/organization");
+    await addSlackWorkspace(admin.page);
     const slack = admin.page.getByRole("region", { name: "Slack" });
-    await expect(slack).toBeVisible();
-    const add = slack.getByRole("link", { name: "Add to Slack" });
-    // Another run may have added it already; Add to Slack is offered only while none is.
-    if (await add.isVisible()) {
-      await add.click();
-      await expect(
-        admin.page.getByRole("heading", { name: "Add OfRecord to Kettle Basin" }),
-      ).toBeVisible();
-      await admin.page.getByRole("button", { name: "Allow" }).click();
-      await admin.page.waitForURL(/\/settings\/organization/);
-    }
-    await expect(
-      admin.page.getByRole("list", { name: "Slack workspaces" }).getByText("Kettle Basin"),
-    ).toBeVisible();
     await slack.scrollIntoViewIfNeeded();
     await admin.page.screenshot({ path: test.info().outputPath("organization.png") });
   });

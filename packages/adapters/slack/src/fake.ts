@@ -387,6 +387,12 @@ export function fakeSlack(options: {
       responseUrl: replyUrl(conversation.id, message.ts),
       ...(typeof asked.trigger_id === "string" ? { triggerId: asked.trigger_id } : {}),
     });
+    const answered = await pressed(payload);
+    return json({ ...answered, trigger_id: payload.trigger_id });
+  }
+
+  /** Posts a press to the app's Interactivity URL, signed as Slack signs it; answers what it said. */
+  async function pressed(payload: Json) {
     const body = formOf(payload);
     const answered = await fetch(options.actionsEndpoint, {
       method: "POST",
@@ -396,11 +402,7 @@ export function fakeSlack(options: {
       },
       body,
     });
-    return json({
-      status: answered.status,
-      body: await answered.text(),
-      trigger_id: payload.trigger_id,
-    });
+    return { status: answered.status, body: await answered.text() };
   }
 
   /**
@@ -421,16 +423,7 @@ export function fakeSlack(options: {
       button,
       responseUrl: replyUrl(shown.channel, nextTs()),
     });
-    const body = formOf(payload);
-    const answered = await fetch(options.actionsEndpoint, {
-      method: "POST",
-      headers: {
-        ...signedHeaders(options.signingSecret, body),
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body,
-    });
-    return json({ status: answered.status, body: await answered.text() });
+    return json(await pressed(payload));
   }
 
   /**

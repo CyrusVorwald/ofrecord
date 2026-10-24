@@ -1,5 +1,5 @@
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { api } from "./api.ts";
 import { expect } from "./fixtures.ts";
 
@@ -27,4 +27,26 @@ export async function expectChatDecision(input: {
   expect(history.items.map((h) => h.sentence)).toContainEqual(
     expect.stringMatching(new RegExp(`^You chose Approve on Approval in ${where}\\.`)),
   );
+}
+
+/**
+ * Adds OfRecord to the fake Slack's workspace from Organization settings, as an administrator's
+ * page; another run may have added it already, and Add to Slack is offered only while none is.
+ */
+export async function addSlackWorkspace(admin: Page): Promise<void> {
+  await admin.goto("/settings/organization");
+  const slack = admin.getByRole("region", { name: "Slack" });
+  await expect(slack).toBeVisible();
+  const add = slack.getByRole("link", { name: "Add to Slack" });
+  if (await add.isVisible()) {
+    await add.click();
+    await expect(
+      admin.getByRole("heading", { name: "Add OfRecord to Kettle Basin" }),
+    ).toBeVisible();
+    await admin.getByRole("button", { name: "Allow" }).click();
+    await admin.waitForURL(/\/settings\/organization/);
+  }
+  await expect(
+    admin.getByRole("list", { name: "Slack workspaces" }).getByText("Kettle Basin"),
+  ).toBeVisible();
 }
