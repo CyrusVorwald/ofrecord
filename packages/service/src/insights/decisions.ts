@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { actorNames } from "../members.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
-import { namesDocument, openedEvidenceCount } from "../query/evidence.ts";
+import { namedDocumentCount, openedEvidenceCount } from "../query/evidence.ts";
 import { implement } from "../registry/definition.ts";
 import { subjectList } from "./lists.ts";
 import { subjectFrom } from "./rows.ts";
@@ -38,8 +38,7 @@ export const listDecisions = implement(contracts.listDecisions, {
         sql`SELECT d.id, c.id AS case_id, c.number AS case_number, c.title AS case_title, cr.requirement_id,
                    d.requirement_name_snapshot AS requirement_name, d.outcome, d.effect, d.actor_id, d.on_behalf_of_actor_id,
                    d.occurred_at AS decided_at, d.channel, d.identification_method AS how_identified,
-                   (SELECT count(*)::int FROM evidence e WHERE e.id = ANY(d.evidence_ids) AND e.document_version_id IS NOT NULL) AS evidence_named,
-                   CASE WHEN ${namesDocument()} THEN ${openedEvidenceCount()} ELSE 0 END AS evidence_opened,
+                   ${namedDocumentCount()} AS evidence_named, ${openedEvidenceCount()} AS evidence_opened,
                    (SELECT o.outcome FROM case_history h JOIN draft_outcomes o ON o.draft_id = (h.detail->'draft'->>'id')::uuid
                      WHERE h.id = d.history_id) AS draft${p.keys}
               FROM ${subjectFrom("decisions")}

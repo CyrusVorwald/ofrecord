@@ -6,8 +6,14 @@ import { type SQL, sql } from "drizzle-orm";
  * Process health (slice M), by the Decision field `evidence` of the case query, and by the
  * Decisions list's count (wave 6).
  */
-export const namesDocument = (d: SQL = sql`d`) =>
-  sql`EXISTS (SELECT 1 FROM evidence e WHERE e.id = ANY(${d}.evidence_ids) AND e.document_version_id IS NOT NULL)`;
+const namedDocuments = (d: SQL) =>
+  sql`FROM evidence e WHERE e.id = ANY(${d}.evidence_ids) AND e.document_version_id IS NOT NULL`;
+
+export const namesDocument = (d: SQL = sql`d`) => sql`EXISTS (SELECT 1 ${namedDocuments(d)})`;
+
+/** How many of Decision `d`'s Evidence name a document's Version. */
+export const namedDocumentCount = (d: SQL = sql`d`) =>
+  sql`(SELECT count(*)::int ${namedDocuments(d)})`;
 
 /** The Evidence Decision `d` names whose document its decider opened before deciding. */
 const openedFirst = (d: SQL) =>
