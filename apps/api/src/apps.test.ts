@@ -34,7 +34,7 @@ describe.skipIf(!hasDatabase())("an App's credential", () => {
     installed = (await answer.json()) as typeof installed;
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   const token = (body: Record<string, string>, headers: Record<string, string> = {}) =>

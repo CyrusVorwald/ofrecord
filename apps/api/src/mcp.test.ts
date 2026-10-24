@@ -116,7 +116,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   });
   afterAll(async () => {
     await Promise.all(opened.map((c) => c.close().catch(() => {})));
-    await t.close();
+    await t?.close();
   });
 
   /** Allows the client as the Admin; one already allowed stays as it is. */

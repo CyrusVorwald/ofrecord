@@ -603,7 +603,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed on a 31st", () => {
     s = await seeded(new Date("2026-10-31T12:00:00Z"));
   }, 600_000);
   afterAll(async () => {
-    await s.close();
+    await s?.close();
   });
 
   it("leaves each Quarter 2 open and not yet due, Marrow Hill's Quarter 1 escalated, and each award before its budget period", async () => {
@@ -643,7 +643,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed in February", () => 
     s = await seeded(new Date("2027-02-10T12:00:00Z"));
   }, 600_000);
   afterAll(async () => {
-    await s.close();
+    await s?.close();
   });
 
   it("starts Ferncliff's year ending 31 December 2026 as well as Marrow Hill's, ten cases in all", async () => {

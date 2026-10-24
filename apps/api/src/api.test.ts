@@ -28,7 +28,7 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     objectId = installed.objectId;
   });
   afterAll(async () => {
-    await t.close();
+    await t?.close();
   });
 
   const startBody = (vendor: string) =>

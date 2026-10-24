@@ -41,8 +41,8 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     });
   });
   afterAll(async () => {
-    await reporting.close();
-    await t.close();
+    await reporting?.close();
+    await t?.close();
   });
 
   const post = (body: string, authorization = "Basic right") =>
