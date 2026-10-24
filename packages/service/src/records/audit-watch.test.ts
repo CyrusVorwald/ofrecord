@@ -161,7 +161,11 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     await watch({ process_id: processId, starts_cases: false });
     expect(await pendingSweeps()).toBe(1);
     expect(await h.auditDetails("settings.changed", projectId)).toEqual([
-      { setting: "audit_watch", from: null, to: { process_id: processId, starts_cases: false } },
+      {
+        setting: "audit_watch",
+        from: null,
+        to: { process_id: processId, starts_cases: false, process_name: expect.any(String) },
+      },
     ]);
   });
 

@@ -185,20 +185,25 @@ const discardDraft = implement(contracts.discardDraft, {
 });
 
 /**
- * An administrator's audit read of any Draft (ADR 0013, section 6): the opening is recorded first,
- * in the same transaction, and only then does the session name the Draft row-level security shows.
+ * An administrator's audit read of any Draft (ADR 0013, section 6): the session names the Draft
+ * row-level security then shows, and the very next statement records the opening, reading the
+ * Draft's owner as the person it was done to; the Draft itself is read only after, in the same
+ * transaction, so a read and its record commit or roll back together.
  */
 const auditDraft = implement(contracts.auditDraft, {
   scope: "organization",
   async handler(ctx, input) {
+    // The session names the Draft first, so the statement that records the opening reads its owner,
+    // the person it was done to (owner, 22 October); nothing else is read before the record exists.
+    await ctx.tx.execute(sql`SELECT set_config('app.draft_audit_id', ${input.draft_id}, true)`);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "draft.audit_opened",
       actorId: ctx.actor.id,
       channel: ctx.channel,
       subjectKind: "draft",
       subjectId: input.draft_id,
+      affected: { draftOwnerOf: input.draft_id },
     });
-    await ctx.tx.execute(sql`SELECT set_config('app.draft_audit_id', ${input.draft_id}, true)`);
     const row = await readDraft(ctx.tx, input.draft_id);
     const events = await rows<{
       kind: string;

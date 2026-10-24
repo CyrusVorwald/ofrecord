@@ -1,4 +1,5 @@
 import { Button } from "@ofrecord/ui/components/button";
+import { useForm } from "@tanstack/react-form";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -9,12 +10,12 @@ import {
   MinusIcon,
   PlusIcon,
 } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { type Fact, Facts } from "@/components/facts";
-import { Check, problemAt, TextField } from "@/components/fields";
+import { Check, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
@@ -35,6 +36,7 @@ import {
 import { type WebhookEvent, webhookEventGroups } from "@/lib/webhook-events";
 import { failingText, lastDeliveryText, lastFailed } from "@/lib/webhook-health";
 import { useWrite } from "@/lib/writes";
+import { FormDialog } from "./form-dialog";
 import { LinkRowMenu } from "./link-row";
 import { SecretOnce } from "./secret-once";
 import {
@@ -105,7 +107,9 @@ export function WebhooksPage() {
         A webhook sends each change you can read to an address, naming what changed but never its
         content, signed so the receiver can check it came from OfRecord.
       </p>
-      {adding && <AddWebhook onClose={close} />}
+      <FormDialog open={adding} title="Add webhook" onClose={close}>
+        <AddWebhook onClose={close} />
+      </FormDialog>
       {hooks.length === 0 && !adding && <NotHere title="No webhooks" level={2} />}
       {hooks.length > 0 && (
         <ListGroup name="Webhooks" layout="plain">
@@ -254,14 +258,34 @@ function EventChoice({
   );
 }
 
-/** Add webhook: its address, a description, and its events; then its secret, once. */
+/**
+ * Add webhook: its address, a description, and its events, held by TanStack Form (SET-X5), the
+ * server's problems at their fields; then its secret, once.
+ */
 function AddWebhook({ onClose }: { onClose: () => void }) {
   const id = useId();
   const offline = useOfflineReason();
   const navigate = useNavigate();
-  const [events, setEvents] = useState<string[]>([]);
   const [made, setMade] = useState<Made | null>(null);
   const create = useWrite("create-webhook", { invalidates });
+  const form = useForm({
+    defaultValues: { url: "", description: "", events: [] as string[] },
+    onSubmit: ({ value }) => {
+      const description = value.description.trim();
+      create.mutate(
+        {
+          url: value.url,
+          ...(value.events.length ? { events: value.events as WebhookEvent[] } : {}),
+          ...(description ? { description } : {}),
+        },
+        { onSuccess: setMade },
+      );
+    },
+  });
+  const { problems, unshown } = useProblems(create.error, [
+    ["url", `${id}-url`],
+    ["description", `${id}-description`],
+  ]);
   if (made)
     return (
       <SecretOnce
@@ -272,45 +296,52 @@ function AddWebhook({ onClose }: { onClose: () => void }) {
         }
       />
     );
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const description = String(data.get("description") ?? "").trim();
-    create.mutate(
-      {
-        url: String(data.get("url") ?? ""),
-        ...(events.length ? { events: events as WebhookEvent[] } : {}),
-        ...(description ? { description } : {}),
-      },
-      { onSuccess: setMade },
-    );
-  };
-  const urlProblem = problemAt(create.error, "url");
   return (
     <form
       noValidate
-      onSubmit={submit}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
       onKeyDown={(event) => event.key === "Escape" && onClose()}
       aria-label="Add a webhook"
       className="flex flex-col gap-4"
     >
-      <TextField
-        id={`${id}-url`}
-        name="url"
-        label="Address"
-        placeholder="https://"
-        problem={urlProblem}
-        aria-required
-        autoFocus
-      />
-      <TextField
-        id={`${id}-description`}
-        name="description"
-        label="Description"
-        problem={problemAt(create.error, "description")}
-      />
-      <EventChoice id={`${id}-events`} chosen={events} onChange={setEvents} />
-      {create.error && !urlProblem && <ErrorMessage error={create.error} />}
+      <form.Field name="url">
+        {(field) => (
+          <TextField
+            id={`${id}-url`}
+            label="Address"
+            placeholder="https://"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            problem={problems.url}
+            aria-required
+            autoFocus
+          />
+        )}
+      </form.Field>
+      <form.Field name="description">
+        {(field) => (
+          <TextField
+            id={`${id}-description`}
+            label="Description"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            problem={problems.description}
+          />
+        )}
+      </form.Field>
+      <form.Field name="events">
+        {(field) => (
+          <EventChoice
+            id={`${id}-events`}
+            chosen={field.state.value}
+            onChange={field.handleChange}
+          />
+        )}
+      </form.Field>
+      {unshown && <ErrorMessage error={unshown} />}
       <div className="flex gap-2">
         <CommandButton type="submit" touch pending={create.isPending} aria-describedby={offline}>
           Add webhook

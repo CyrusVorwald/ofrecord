@@ -1,7 +1,7 @@
 import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { NotHere } from "@/components/empty-states";
@@ -10,10 +10,11 @@ import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
+import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesProject, mayRun, useSession } from "@/lib/session";
-import { type Project, projectList } from "@/lib/tables";
+import { type Project, projectCounts, projectList } from "@/lib/tables";
 import { useRoundKey, useWrite } from "@/lib/writes";
 import { LinkRowMenu } from "./link-row";
 import { PROJECT_HEADING } from "./project";
@@ -23,6 +24,18 @@ import {
   useAskedToOpen,
   useSectionAction,
 } from "./settings-layout";
+
+type Counts = Output<"list-project-counts">["items"][number];
+
+/** A project's counts in one line, as Linear's team list counts members: "12 open cases · 2 processes · 5 people". */
+export const countsLine = (c: Counts | undefined): string =>
+  c
+    ? [
+        `${c.open_cases} open ${c.open_cases === 1 ? "case" : "cases"}`,
+        `${c.processes} ${c.processes === 1 ? "process" : "processes"}`,
+        `${c.people} ${c.people === 1 ? "person" : "people"}`,
+      ].join(" · ")
+    : "";
 
 /**
  * The projects the reader configures (docs/client-architecture.md, Settings): New project in the
@@ -37,6 +50,7 @@ export function ProjectsPage() {
   const open = listed.filter((p) => !p.archived_at);
   const archived = listed.filter((p) => p.archived_at);
   const mayCreate = mayRun(session, "create-project");
+  const counts = useQuery(projectCounts).data?.items ?? [];
   const [creating, setCreating] = useAskedToOpen(mayCreate, "open", open.length === 0);
   useSectionAction("Projects", mayCreate, () => setCreating(true));
   const { itemProps } = useListNavigation(
@@ -56,7 +70,9 @@ export function ProjectsPage() {
             className="flex-nowrap max-md:min-h-11"
           >
             <span className="min-w-0 truncate font-medium">{p.name}</span>
-            <span className="min-w-0 truncate text-muted-foreground max-md:hidden">{p.slug}</span>
+            <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground tabular-nums">
+              {countsLine(counts.find((c) => c.project_id === p.id))}
+            </span>
           </ListRow>
         </LinkRowMenu>
       ))}

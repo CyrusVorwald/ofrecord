@@ -317,10 +317,30 @@ const TabRequest = z.object({
  */
 function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
   const { service } = deps;
+  // Each return says how it went in the page's address, which the page says once (wave 7, SA-12).
   const kinds = {
-    install: { start: "/chat/slack/install", back: "/chat/slack/installed", page: ORGANIZATION },
-    "sign-in": { start: "/chat/slack/connect", back: "/chat/slack/connected", page: NOTIFICATIONS },
+    install: {
+      start: "/chat/slack/install",
+      back: "/chat/slack/installed",
+      page: ORGANIZATION,
+      done: "added",
+    },
+    "sign-in": {
+      start: "/chat/slack/connect",
+      back: "/chat/slack/connected",
+      page: NOTIFICATIONS,
+      done: "connected",
+    },
   } as const;
+
+  const finish = (
+    kind: keyof typeof kinds,
+    caller: NonNullable<Awaited<ReturnType<typeof callerFrom>>>,
+    input: { code: string; state: string },
+  ) =>
+    kind === "install"
+      ? service.execute("add-chat-workspace", caller, { platform: "slack", ...input })
+      : service.chat.slackSignedIn(caller, input);
 
   for (const [kind, at] of Object.entries(kinds) as [
     keyof typeof kinds,
@@ -343,17 +363,16 @@ function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
       const caller = await callerFrom(c, deps);
       const code = c.req.query("code");
       const state = c.req.query("state");
+      if (!caller) return c.redirect(at.page, 302);
       // Slack sends an `error` instead of a code when the person cancelled.
-      if (!caller || !code || !state) return c.redirect(at.page, 302);
+      if (!code || !state) return c.redirect(`${at.page}?slack=cancelled`, 302);
       try {
-        if (kind === "install")
-          await service.execute("add-chat-workspace", caller, { platform: "slack", code, state });
-        else await service.chat.slackSignedIn(caller, { code, state });
+        await finish(kind, caller, { code, state });
       } catch (error) {
         if (!isServiceError(error) || error.status >= 500) throw error;
         return slackRefusedPage(c, { kind, why: error.message, back: at.page });
       }
-      return c.redirect(at.page, 302);
+      return c.redirect(`${at.page}?slack=${at.done}`, 302);
     });
   }
 }

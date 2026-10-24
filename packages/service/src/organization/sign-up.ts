@@ -33,7 +33,7 @@ import { rows, type Tx, withSession } from "../session/index.ts";
 
 /**
  * Why a verified sign-in cannot make an Organization here: the provider did not vouch for the
- * address; it is a throwaway service's; or it is a .gov or .mil address, which an assisted install
+ * address; it is a throwaway service's; or it is a government address (.gov, .mil, fed.us, or a state's .us; owner, 22 October), which an assisted install
  * sets up (owner, 21 October).
  */
 export type SignUpRefusal = "unverified" | "throwaway" | "government";
@@ -201,6 +201,8 @@ async function makeOne(
     slug: string;
     displayName: string;
     email: string;
+    /** The time zone its working calendar counts in, as the form chose (owner, 22 October). */
+    timeZone: string;
     keys: { id: string; identity: string; mailbox: string; domain: string | null };
   },
 ): Promise<SignUpOutcome> {
@@ -215,6 +217,7 @@ async function makeOne(
     },
     now: input.now,
     ceilingSeen: input.ceilingSeen,
+    timeZone: made.timeZone,
     signUp: {
       ...made.keys,
       before: (tx) => checkLimits(tx, made.keys, input.now, input.perDay ?? SIGN_UP_PER_DAY),
@@ -279,6 +282,7 @@ export async function signUp(
     organization_name: name,
     organization_slug: typed,
     display_name: displayName,
+    time_zone: timeZone,
   } = parsed.data;
   const base = organizationSlugFrom(name);
   const keys = keysOf(input, address.email);
@@ -290,6 +294,7 @@ export async function signUp(
         slug,
         displayName,
         email: address.email,
+        timeZone,
         keys,
       });
     } catch (error) {

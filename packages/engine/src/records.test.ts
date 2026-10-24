@@ -58,13 +58,20 @@ describe("a hold's standing", () => {
 });
 
 describe("government customers", () => {
-  it("knows a .gov or .mil address, whatever its case", () => {
+  it("knows a government address, .gov, .mil, fed.us, or a state's .us, whatever its case", () => {
     expect(isGovernmentAddress("rowan@agency.GOV")).toBe(true);
     expect(isGovernmentAddress("ops@army.mil")).toBe(true);
     expect(isGovernmentAddress("ops@state.ca.gov")).toBe(true);
     expect(isGovernmentAddress("ops@agency.gov.")).toBe(true);
     expect(isGovernmentAddress("ana@ferncliff.org")).toBe(false);
     expect(isGovernmentAddress("someone@gov.example.com")).toBe(false);
+    // The federal fed.us and the .us locality domains of the states (owner, 22 October).
+    expect(isGovernmentAddress("ranger@fs.fed.us")).toBe(true);
+    expect(isGovernmentAddress("clerk@dot.state.tx.us")).toBe(true);
+    expect(isGovernmentAddress("clerk@co.marin.ca.us.")).toBe(true);
+    expect(isGovernmentAddress("ana@example.us")).toBe(false);
+    expect(isGovernmentAddress("ana@fed.us")).toBe(false);
+    expect(isGovernmentAddress("ana@shop.zz.us")).toBe(false);
     expect(isGovernmentAddress("not an address")).toBe(false);
   });
 

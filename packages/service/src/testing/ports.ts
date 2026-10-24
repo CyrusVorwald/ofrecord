@@ -3,6 +3,7 @@ import type {
   Clock,
   DocumentProcessingPort,
   DocumentSourcePort,
+  DomainRecordsPort,
   EmailPort,
   IdentityPort,
   KmsPort,
@@ -376,6 +377,13 @@ export function staticPdfRenderer(linesPerPage = 45): PdfRendererPort & {
   return fake;
 }
 
+/** DNS TXT records a test publishes, by domain (owner, 22 October: a join domain's proof). */
+function memoryDomainRecords() {
+  const records = new Map<string, string[]>();
+  const port: DomainRecordsPort = { txt: async (domain) => records.get(domain) ?? [] };
+  return { port, publish: (domain: string, value: string) => records.set(domain, [value]) };
+}
+
 export function fakePorts(clock: Clock, options: { pdfRenderer?: PdfRendererPort } = {}) {
   const storage = memoryStorage(clock);
   const email = recordingEmail();
@@ -383,6 +391,7 @@ export function fakePorts(clock: Clock, options: { pdfRenderer?: PdfRendererPort
   const documentProcessing = fakeDocumentProcessing();
   const staticPdf = staticPdfRenderer();
   const pdfRenderer = options.pdfRenderer ?? staticPdf;
+  const domainRecords = memoryDomainRecords();
   const ports: Ports = {
     clock,
     identity: staticIdentity,
@@ -394,7 +403,8 @@ export function fakePorts(clock: Clock, options: { pdfRenderer?: PdfRendererPort
     pdfRenderer,
     model: scriptedModel(),
     timestamps: lazyTimestamps(clock),
+    domainRecords: domainRecords.port,
   };
   /** `staticPdf` is the fake; `ports.pdfRenderer` is it unless the caller passed a real one. */
-  return { ports, storage, email, source, documentProcessing, staticPdf };
+  return { ports, storage, email, source, documentProcessing, staticPdf, domainRecords };
 }

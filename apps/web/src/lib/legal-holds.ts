@@ -44,7 +44,8 @@ function scopeOf(
 }
 
 /** A day of a hold, `YYYY-MM-DD`, in words, as the day it names. */
-const day = (d: string) => formatDate(`${d}T12:00:00Z`);
+/** A day as itself, whatever the reader's zone (`formatDate` reads `YYYY-MM-DD` as a day). */
+const day = (d: string) => formatDate(d);
 
 /** "1 Mar 2026 to 30 Jun 2026", "From 1 Mar 2026", "Until 30 Jun 2026", or null for any day. */
 export function holdDays(hold: Pick<LegalHold, "starts_on" | "ends_on">): string | null {

@@ -662,13 +662,14 @@ describeDb("approval cards in Teams", () => {
     await h.drain();
     expect(approverTries()).toEqual([undefined]);
     const audited = await h.sql("system", (tx) =>
-      rows<{ detail: Record<string, unknown> }>(
+      rows<{ affected_actor_id: string | null; detail: Record<string, unknown> }>(
         tx,
-        sql`SELECT detail FROM audit_events WHERE kind = 'chat.card_undelivered'`,
+        sql`SELECT affected_actor_id, detail FROM audit_events WHERE kind = 'chat.card_undelivered'`,
       ),
     );
     expect(audited).toEqual([
       {
+        affected_actor_id: h.people.approver.id,
         detail: expect.objectContaining({
           platform: "teams",
           recipient_actor_id: h.people.approver.id,

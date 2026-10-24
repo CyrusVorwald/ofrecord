@@ -26,6 +26,8 @@ export async function seedDevelopment(service: Service, slug: string, name = "Ex
     projectSlug: "purchasing",
     adminEmail: "admin@example.com",
     adminName: "Avery Admin",
+    // The demo's agency is in New York: weekdays, skipping US federal holidays (owner, 22 October).
+    timeZone: "America/New_York",
   });
   const caller = {
     session: { organizationId, actorId: systemActorId },

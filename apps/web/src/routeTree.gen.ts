@@ -33,6 +33,7 @@ import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.sett
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app.settings.permissions'
 import { Route as AppSettingsPreferencesRouteImport } from './routes/_app.settings.preferences'
+import { Route as AppSettingsProfileRouteImport } from './routes/_app.settings.profile'
 import { Route as AppSettingsRolesRouteImport } from './routes/_app.settings.roles'
 import { Route as AppSettingsSignInRouteImport } from './routes/_app.settings.sign-in'
 import { Route as AppProjectsProjectSlugDecisionsRouteImport } from './routes/_app.projects.$projectSlug.decisions'
@@ -184,6 +185,11 @@ const AppSettingsPermissionsRoute = AppSettingsPermissionsRouteImport.update({
 const AppSettingsPreferencesRoute = AppSettingsPreferencesRouteImport.update({
   id: '/preferences',
   path: '/preferences',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsProfileRoute = AppSettingsProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsRolesRoute = AppSettingsRolesRouteImport.update({
@@ -398,6 +404,7 @@ export interface FileRoutesByFullPath {
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/profile': typeof AppSettingsProfileRoute
   '/settings/roles': typeof AppSettingsRolesRoute
   '/settings/sign-in': typeof AppSettingsSignInRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -454,6 +461,7 @@ export interface FileRoutesByTo {
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/settings/profile': typeof AppSettingsProfileRoute
   '/settings/roles': typeof AppSettingsRolesRoute
   '/settings/sign-in': typeof AppSettingsSignInRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -513,6 +521,7 @@ export interface FileRoutesById {
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
   '/_app/settings/preferences': typeof AppSettingsPreferencesRoute
+  '/_app/settings/profile': typeof AppSettingsProfileRoute
   '/_app/settings/roles': typeof AppSettingsRolesRoute
   '/_app/settings/sign-in': typeof AppSettingsSignInRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -572,6 +581,7 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/permissions'
     | '/settings/preferences'
+    | '/settings/profile'
     | '/settings/roles'
     | '/settings/sign-in'
     | '/settings/'
@@ -628,6 +638,7 @@ export interface FileRouteTypes {
     | '/settings/organization'
     | '/settings/permissions'
     | '/settings/preferences'
+    | '/settings/profile'
     | '/settings/roles'
     | '/settings/sign-in'
     | '/settings'
@@ -686,6 +697,7 @@ export interface FileRouteTypes {
     | '/_app/settings/organization'
     | '/_app/settings/permissions'
     | '/_app/settings/preferences'
+    | '/_app/settings/profile'
     | '/_app/settings/roles'
     | '/_app/settings/sign-in'
     | '/_app/settings/'
@@ -894,6 +906,13 @@ declare module '@tanstack/react-router' {
       path: '/preferences'
       fullPath: '/settings/preferences'
       preLoaderRoute: typeof AppSettingsPreferencesRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/profile': {
+      id: '/_app/settings/profile'
+      path: '/profile'
+      fullPath: '/settings/profile'
+      preLoaderRoute: typeof AppSettingsProfileRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/roles': {
@@ -1137,6 +1156,7 @@ interface AppSettingsRouteChildren {
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsPermissionsRoute: typeof AppSettingsPermissionsRoute
   AppSettingsPreferencesRoute: typeof AppSettingsPreferencesRoute
+  AppSettingsProfileRoute: typeof AppSettingsProfileRoute
   AppSettingsRolesRoute: typeof AppSettingsRolesRoute
   AppSettingsSignInRoute: typeof AppSettingsSignInRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
@@ -1162,6 +1182,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsPermissionsRoute: AppSettingsPermissionsRoute,
   AppSettingsPreferencesRoute: AppSettingsPreferencesRoute,
+  AppSettingsProfileRoute: AppSettingsProfileRoute,
   AppSettingsRolesRoute: AppSettingsRolesRoute,
   AppSettingsSignInRoute: AppSettingsSignInRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,

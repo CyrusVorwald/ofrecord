@@ -46,7 +46,8 @@ export const channelKinds = ["assistant", "mcp", "api", "app"] as const;
  * character ranges the model wrote and which the person did, so the label and the record read the
  * same stored spans. Staleness is derived from `base_version` against the Case, never stored. A
  * Draft is its owner's alone; an administrator reads one only through the audit read, which names
- * its id in `app.draft_audit_id` once the opening is recorded.
+ * its id in `app.draft_audit_id`, the statement recording the opening the first to read it (its
+ * owner, as the person the opening was done to; owner, 22 October).
  */
 export const drafts = pgTable(
   "drafts",

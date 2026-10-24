@@ -29,6 +29,7 @@ import { mayRun, useSession } from "@/lib/session";
 import { auditEventList, memberList, useActorNames } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
+import { AuditViews } from "./audit-views";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -140,6 +141,15 @@ export function AuditLogPage() {
       <p className="text-sm text-muted-foreground">
         Who did what across the organization, newest first. Reading it is recorded too.
       </p>
+      <AuditViews
+        search={search}
+        open={(definition, view) =>
+          void navigate({
+            to: ".",
+            search: { ...definition, ...(view ? { view } : {}) },
+          } as Parameters<typeof navigate>[0])
+        }
+      />
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
           label="Search the audit log"

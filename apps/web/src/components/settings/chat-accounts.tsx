@@ -39,13 +39,30 @@ const CARDS = "you can approve. Return, reject, and anything that needs a reason
  * (a boundary Teams cannot reach), the section says so instead. Nothing shows where the deployment
  * or the organization does not use the platform. A disconnect shows once the server answers.
  */
-export function ChatAccountsSection({ platform }: { platform: Platform }) {
+/** What Sign in with Slack's return said, by the address it came back to (SA-12). */
+const returnWords: Record<string, string> = {
+  connected: "Your Slack account is connected.",
+  cancelled: "Connecting Slack was cancelled. Nothing changed.",
+};
+
+export function ChatAccountsSection({
+  platform,
+  returned,
+}: {
+  platform: Platform;
+  returned?: string | undefined;
+}) {
   const chat = useSuspenseQuery(chatIdentitiesOptions).data;
   const items = chat.items.filter((i) => i.platform === platform);
   const tab = platform === "teams" && chat.teams_tab;
   if (!(chat[platform] || tab || items.length)) return null;
   return (
     <Section title={names[platform]}>
+      {returned && returnWords[returned] && (
+        <p role="status" className="text-sm">
+          {returnWords[returned]}
+        </p>
+      )}
       {tab ? (
         <p className="text-muted-foreground">
           Teams cannot reach this deployment, so approvals open in OfRecord inside Teams. Notices

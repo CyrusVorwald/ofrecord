@@ -172,6 +172,7 @@ const cardUndelivered = (
     actorId: null,
     channel: "system",
     ...(input.cardId ? { subjectKind: "chat_card", subjectId: input.cardId } : {}),
+    affected: { actorId: input.actorId },
     detail: {
       platform: input.platform,
       assignment_id: input.assignmentId,

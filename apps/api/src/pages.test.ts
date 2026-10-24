@@ -674,9 +674,16 @@ app.get("/participant/acknowledged", (c) =>
 // Self-serve sign-up (wave 7, OWN-2): the form, empty, with its problems, and the refusals.
 const signUpView = {
   email: "ana@ferncliff.org",
-  typed: { organization_name: "", organization_slug: "", display_name: "Ana Ruiz" },
+  typed: {
+    organization_name: "",
+    organization_slug: "",
+    display_name: "Ana Ruiz",
+    time_zone: "America/New_York",
+  },
   issues: [],
   memberOf: [{ slug: "kettle", name: "Kettle Basin" }],
+  // The organizations the address's domain may join (owner, 22 October).
+  joinable: [{ slug: "ferncliff", name: "Ferncliff Housing Alliance" }],
 };
 app.get("/sign-up", (c) => formPage(c, 200, signUpView));
 app.get("/sign-up/problems", (c) =>

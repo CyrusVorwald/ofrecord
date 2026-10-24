@@ -26,17 +26,32 @@ const choiceOf = (setting: boolean | null): Choice =>
  * review SB-1; docs/deployment-profiles.md, Microsoft 365 context and search); and the Case mailbox in that tenant, which mail forwarded or copied to
  * a case's plus address lands on that case from (wave 6, slice K2). Read as text by anyone else.
  */
+/** What Microsoft's return said, by the address it came back to (wave 7, SA-12). */
+const tenantWords: Record<string, string> = {
+  connected: "The Microsoft tenant is connected.",
+  declined: "Microsoft's consent was declined. Nothing changed.",
+  expired: "That Microsoft sign-in has expired or is not yours. Choose Connect again.",
+  taken: "Another organization already uses that Microsoft tenant.",
+};
+
 export function MeetingPlatformSection({
   settings,
   manages,
+  returned,
 }: {
   settings: Settings;
   manages: boolean;
+  returned?: string | undefined;
 }) {
   const { meetings, meetings_default: fallback } = settings;
   const native = useNativeMeetings();
   return (
     <Section title="Meetings">
+      {returned && tenantWords[returned] && (
+        <p role="status" className="text-sm">
+          {tenantWords[returned]}
+        </p>
+      )}
       <Facts
         facts={[
           ...(native

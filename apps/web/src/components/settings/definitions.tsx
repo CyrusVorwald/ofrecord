@@ -1,26 +1,39 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type LinkOptions, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useId } from "react";
-import { problemAt, TextField } from "@/components/fields";
+import { useId } from "react";
+import { TextField } from "@/components/fields";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { bySlugProjectFirst, formList, objectList, type Project, policyList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { DefinitionSection, NewDefinition } from "./definition-section";
+import { DefinitionSection, type ExtraField, NewDefinition } from "./definition-section";
 
-/** A definition's name, its slug muted, and "Across the organization" for one of no project. */
-const scoped = (d: { name: string; slug: string; project_id: string | null }) => (
+/** A definition's name, its slug muted. */
+const named = (d: { name: string; slug: string }) => (
   <>
     <span className="min-w-0 font-medium break-words">{d.name}</span>
     <span className="min-w-0 text-muted-foreground break-words">{d.slug}</span>
-    {d.project_id === null && (
-      <span className="text-muted-foreground md:ml-auto">Across the organization</span>
-    )}
   </>
 );
 
 const sortedByName = <T extends { name: string }>(rows: T[]) =>
   [...rows].sort((a, b) => a.name.localeCompare(b.name));
+/**
+ * The project's own rows, and the organization's that apply here, each by name (SA-10), for a
+ * `DefinitionSection` that folds the organization's under one line.
+ */
+const ownAndInherited = <T extends { name: string; slug: string; project_id: string | null }>(
+  items: T[],
+  one: string,
+  noun: string,
+) => {
+  const row = (d: T) => ({ key: d.slug, children: named(d) });
+  return {
+    rows: items.filter((d) => d.project_id !== null).map(row),
+    inherited: { one, noun, rows: items.filter((d) => d.project_id === null).map(row) },
+  };
+};
+
 const byName = <T extends { name: string; archived_at: string | null }>(rows: T[]) =>
   sortedByName(rows.filter((r) => !r.archived_at));
 /** The archived, by name, which a section lists behind its own disclosure (AU-4). */
@@ -53,10 +66,11 @@ export function Objects({ project }: { project: Project }) {
         }),
         heading: "object-heading",
       }}
-      rows={byName(useSuspenseQuery(objectList(project.id)).data.items).map((o) => ({
-        key: o.slug,
-        children: scoped(o),
-      }))}
+      {...ownAndInherited(
+        byName(useSuspenseQuery(objectList(project.id)).data.items),
+        "object",
+        "objects",
+      )}
     />
   );
 }
@@ -82,25 +96,26 @@ function CreateObject({
       act="Create object"
       write={create}
       prefix="object"
-      paths={["plural_name"]}
-      beside={
-        <TextField
-          id={`${id}-plural_name`}
-          name="plural_name"
-          label="Plural name"
-          problem={problemAt(create.error, "plural_name")}
-          aria-required
-        />
-      }
+      extra={[
+        {
+          path: "plural_name",
+          at: "beside",
+          field: ({ id: fieldId, value, onChange, problem }) => (
+            <TextField
+              id={fieldId}
+              label="Plural name"
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              problem={problem}
+              aria-required
+            />
+          ),
+        },
+      ]}
       onClose={onClose}
-      onSubmit={(data) =>
+      onSubmit={({ name, slug, extra }) =>
         create.mutate(
-          {
-            project_id: project.id,
-            name: String(data.get("name")),
-            plural_name: String(data.get("plural_name")),
-            slug: String(data.get("slug")),
-          },
+          { project_id: project.id, name, plural_name: extra.plural_name ?? "", slug },
           { onSuccess: (object) => onCreated(object.slug) },
         )
       }
@@ -114,8 +129,8 @@ interface Versioned {
   /** The page of one by its slug, and its editor. */
   page: (slug: string) => LinkOptions;
   editor: (slug: string) => LinkOptions;
-  /** A field after the slug, at `path` in the create's input. */
-  after?: { path: string; field: (id: string, problem: string | undefined) => ReactNode };
+  /** A field after the slug, at its `path` in the create's input. */
+  after?: ExtraField;
 }
 
 /**
@@ -143,12 +158,13 @@ function VersionedSection({
       }
       empty={`No ${title.toLowerCase()}`}
       page={{ link: page, heading: `${noun}-heading` }}
-      rows={byName(items.filter((r) => bySlugProjectFirst(items, r.slug) === r)).map((r) => ({
-        key: r.slug,
-        children: scoped(r),
-      }))}
       archived={archivedByName(items.filter((r) => bySlugProjectFirst(items, r.slug) === r)).map(
-        (r) => ({ key: r.slug, children: scoped(r) }),
+        (r) => ({ key: r.slug, children: named(r) }),
+      )}
+      {...ownAndInherited(
+        byName(items.filter((r) => bySlugProjectFirst(items, r.slug) === r)),
+        noun,
+        title.toLowerCase(),
       )}
     />
   );
@@ -173,16 +189,15 @@ function CreateVersioned({
       act={`Create ${noun}`}
       write={create}
       prefix={noun}
-      paths={after ? [after.path] : []}
-      after={after?.field(`${id}-${after.path}`, problemAt(create.error, after.path))}
+      extra={after ? [after] : []}
       onClose={onClose}
-      onSubmit={(data) => {
-        const added = after && String(data.get(after.path) ?? "").trim();
+      onSubmit={({ name, slug, extra }) => {
+        const added = after && (extra[after.path] ?? "").trim();
         create.mutate(
           {
             project_id: project.id,
-            name: String(data.get("name")),
-            slug: String(data.get("slug")),
+            name,
+            slug,
             ...(after && added ? { [after.path]: added } : {}),
           },
           {
@@ -226,12 +241,14 @@ export const Policies = ({ project }: { project: Project }) => (
     })}
     after={{
       path: "citation",
-      field: (id, problem) => (
+      at: "after",
+      field: ({ id, value, onChange, problem }) => (
         <TextField
           id={id}
-          name="citation"
           label="Citation"
           placeholder="Policy 3.1"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
           problem={problem}
         />
       ),

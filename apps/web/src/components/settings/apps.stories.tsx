@@ -103,13 +103,17 @@ const queries = (rows: Installation[]) => [
 ];
 let sent: Record<string, unknown>[] = [];
 
-/** Install app, then the paste of a manifest in place of the form. */
+/** Install app, which opens on the paste of a manifest, as its maker hands one over (SA-11). */
 async function openPaste(
   canvas: ReturnType<typeof within>,
   userEvent: { click: (element: Element) => Promise<void> },
 ) {
   await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
-  await userEvent.click(canvas.getByRole("button", { name: "Paste a manifest instead" }));
+  await waitFor(() =>
+    expect(
+      within(document.body).getByRole("button", { name: "Describe it by hand" }),
+    ).toBeVisible(),
+  );
 }
 const api =
   (writes: Route[] = [], after: Installation[] = apps) =>
@@ -146,8 +150,7 @@ export const List: Story = {
     await expect(
       within(canvas.getByRole("list", { name: "Uninstalled apps" })).getByRole("link"),
     ).toHaveTextContent("Uninstalled");
-    const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(nav.getByRole("link", { name: "Apps" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
   },
 };
 
@@ -188,15 +191,19 @@ export const Install: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await openPaste(canvas, userEvent);
-    const paste = within(canvas.getByRole("form", { name: "Install an app" }));
+    const paste = within(within(document.body).getByRole("form", { name: "Install an app" }));
     await userEvent.click(paste.getByLabelText("Manifest"));
     await userEvent.paste(JSON.stringify(manifest));
     await userEvent.click(paste.getByRole("button", { name: "Review" }));
-    const consent = within(await canvas.findByRole("form", { name: "Install Expense sync" }));
+    const consent = within(
+      await within(document.body).findByRole("form", { name: "Install Expense sync" }),
+    );
     await expect(consent.getByText("File each expense.")).toBeVisible();
     await expect(consent.getByText("By Kettle Basin IT.")).toBeVisible();
     // Only the sensitive Scope asks for a tick, and none is ticked until the administrator does.
-    const tick = consent.getByRole("checkbox", { name: /^Allow create-webhook/ });
+    const tick = consent.getByRole("checkbox", {
+      name: "Allow Create webhook. It reaches someone outside the organization.",
+    });
     await expect(tick).not.toBeChecked();
     await userEvent.click(tick);
     await expect(consent.getByRole("checkbox", { name: "Purchasing" })).toBeChecked();
@@ -207,7 +214,7 @@ export const Install: Story = {
       ]),
     );
     const secrets = within(
-      await canvas.findByRole("region", { name: "Expense sync is installed" }),
+      await within(document.body).findByRole("region", { name: "Expense sync is installed" }),
     );
     await expect(secrets.getByText("appsecret_sentinel")).toBeVisible();
     await expect(secrets.getByText("Copy these now. They are not shown again.")).toBeVisible();
@@ -218,7 +225,7 @@ export const Install: Story = {
 export const NotJson: Story = {
   play: async ({ canvas, userEvent }) => {
     await openPaste(canvas, userEvent);
-    const paste = within(canvas.getByRole("form", { name: "Install an app" }));
+    const paste = within(within(document.body).getByRole("form", { name: "Install an app" }));
     await userEvent.type(paste.getByLabelText("Manifest"), "not a manifest");
     await userEvent.click(paste.getByRole("button", { name: "Review" }));
     await expect(paste.getByText("Paste the app's manifest as JSON.")).toBeVisible();
@@ -243,12 +250,12 @@ export const Refused: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await openPaste(canvas, userEvent);
-    await userEvent.click(canvas.getByLabelText("Manifest"));
+    await userEvent.click(within(document.body).getByLabelText("Manifest"));
     await userEvent.paste(JSON.stringify(manifest));
-    await userEvent.click(canvas.getByRole("button", { name: "Review" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Install" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Review" }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Install" }));
     await expect(
-      await canvas.findByText(
+      await within(document.body).findByText(
         "Expense sync asks for grant-role, but no app changes access, settings, or installations.",
       ),
     ).toBeVisible();
@@ -261,7 +268,14 @@ export const Detail: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Sentinel app 1", level: 1 })).toBeVisible();
     await expect(canvas.getByText("Sentinel purpose two.")).toBeVisible();
-    await expect(canvas.getByText(/Not allowed/)).toBeVisible();
+    // Each scope leads with its plain title, the name muted after it, and says which risk applies.
+    await expect(
+      canvas.getByText("Not allowed. It reaches someone outside the organization."),
+    ).toBeVisible();
+    await expect(canvas.getAllByText(/^Create webhook/).length).toBeGreaterThan(0);
+    await expect(
+      canvas.queryByText(/reaches outside the organization or cannot be taken back/),
+    ).toBeNull();
     await expect(canvas.getByText("hooks.sentinel.example")).toBeVisible();
   },
 };
@@ -272,7 +286,11 @@ export const WaitingVersion: Story = {
   beforeEach: api([[/PATCH \/api\/v1\/installations\/[^/]+$/, () => json(200, waiting)]]),
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("Sentinel added purpose.")).toBeVisible();
-    await userEvent.click(canvas.getByRole("checkbox", { name: /^Allow create-comment/ }));
+    await userEvent.click(
+      canvas.getByRole("checkbox", {
+        name: "Allow Create comment. It writes words on a case that people read.",
+      }),
+    );
     await userEvent.click(canvas.getByRole("button", { name: "Approve version 3" }));
     await waitFor(() =>
       expect(sent).toEqual([{ approve_pending: true, sensitive: ["create-comment"] }]),
@@ -319,7 +337,10 @@ export const RotateClientSecret: Story = {
 export const InstallByForm: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
-    const form = within(canvas.getByRole("form", { name: "Describe an app" }));
+    await userEvent.click(
+      within(document.body).getByRole("button", { name: "Describe it by hand" }),
+    );
+    const form = within(within(document.body).getByRole("form", { name: "Describe an app" }));
     await userEvent.type(form.getByLabelText("Name"), "Expense sync");
     await expect(form.getByLabelText("Slug")).toHaveValue("expense-sync");
     await userEvent.type(form.getByLabelText("Purpose 1"), "Find the requests it filed.");
@@ -330,7 +351,9 @@ export const InstallByForm: Story = {
       "Its receiver.",
     );
     await userEvent.click(form.getByRole("button", { name: "Review" }));
-    const consent = within(await canvas.findByRole("form", { name: "Install Expense sync" }));
+    const consent = within(
+      await within(document.body).findByRole("form", { name: "Install Expense sync" }),
+    );
     await expect(consent.getByText("Find the requests it filed.")).toBeVisible();
     await expect(consent.getByText("expenses.example")).toBeVisible();
   },

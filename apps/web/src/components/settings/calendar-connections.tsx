@@ -59,10 +59,6 @@ function CalendarConnections({ returned }: { returned?: string | undefined }) {
   const { allowed, items } = useSuspenseQuery(calendarConnections()).data;
   return (
     <SettingsLayout section="Calendar">
-      <p className="text-sm text-pretty text-muted-foreground">
-        Read only. A case offers your meetings of the next two weeks about it, and nothing else is
-        kept.
-      </p>
       {returned && returnWords[returned] && (
         <p role="status" className="text-sm">
           {returnWords[returned]}

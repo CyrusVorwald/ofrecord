@@ -19,6 +19,10 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
   let h: Harness;
   beforeAll(async () => {
     h = await createHarness();
+    // Reminders go at 09:00 in the calendar's zone, UTC here: start after that hour, so 25 hours on
+    // is past the next day's 09:00 whatever the hour the test runs at.
+    const hour = h.clock.now().getUTCHours();
+    if (hour < 10) h.clock.advance((10 - hour) * HOUR);
     await h.installPurchaseRequest();
     await h.run("update-organization-settings", "admin", {
       reminders: { first_after_days: 1, every_days: 1, warn_before_days: 0, max: 2 },

@@ -1,6 +1,9 @@
 import type { AppManifest } from "@ofrecord/schemas";
+import type { SensitiveReason } from "@ofrecord/schemas/lists";
+import { operationTitle, sensitiveText } from "@ofrecord/schemas/operation-text";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
+import { useForm, useStore } from "@tanstack/react-form";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
@@ -23,6 +26,7 @@ import { mayRun, type Session } from "@/lib/session";
 import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DescribeApp, handOn, ManifestForm } from "./app-form";
+import { FormDialog } from "./form-dialog";
 import { LinkRowMenu } from "./link-row";
 import { SecretOnce } from "./secret-once";
 import {
@@ -125,11 +129,9 @@ export function AppsPage() {
         </Button>
       }
     >
-      <p className="text-sm text-muted-foreground">
-        Apps act as themselves, in the projects you choose. They never decide a review or an
-        approval.
-      </p>
-      {installing && <InstallApp onClose={close} />}
+      <FormDialog open={installing} title="Install an app" wide onClose={close}>
+        <InstallApp onClose={close} />
+      </FormDialog>
       {all.length === 0 && !installing && <NotHere title="No apps installed" level={2} />}
       {live.length > 0 && list(live, "Installed apps")}
       {gone.length > 0 && <Section title="Uninstalled">{list(gone, "Uninstalled apps")}</Section>}
@@ -157,7 +159,8 @@ type Installed = Output<"install-app">;
  */
 function InstallApp({ onClose }: { onClose: () => void }) {
   const [manifest, setManifest] = useState<AppManifest | null>(null);
-  const [pasting, setPasting] = useState(false);
+  // The manifest its maker gives first, as Slack approves the scopes an app asks for (SA-11).
+  const [describing, setDescribing] = useState(false);
   const [installed, setInstalled] = useState<Installed | null>(null);
   if (installed)
     return (
@@ -175,18 +178,20 @@ function InstallApp({ onClose }: { onClose: () => void }) {
     return (
       <Consent manifest={manifest} onBack={() => setManifest(null)} onInstalled={setInstalled} />
     );
-  return pasting ? (
-    <PasteManifest onRead={setManifest} onCancel={onClose} />
+  return describing ? (
+    <DescribeApp onRead={setManifest} onPaste={() => setDescribing(false)} onCancel={onClose} />
   ) : (
-    <DescribeApp onRead={setManifest} onPaste={() => setPasting(true)} onCancel={onClose} />
+    <PasteManifest onRead={setManifest} onDescribe={() => setDescribing(true)} onCancel={onClose} />
   );
 }
 
 function PasteManifest({
   onRead,
+  onDescribe,
   onCancel,
 }: {
   onRead: (manifest: AppManifest) => void;
+  onDescribe: () => void;
   onCancel: () => void;
 }) {
   const id = useId();
@@ -211,9 +216,12 @@ function PasteManifest({
         className="font-mono"
         autoFocus
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" touch>
           Review
+        </Button>
+        <Button variant="ghost" touch onClick={onDescribe}>
+          Describe it by hand
         </Button>
         <Button variant="ghost" touch onClick={onCancel}>
           Cancel
@@ -236,20 +244,25 @@ function Consent({
   const id = useId();
   const offline = useOfflineReason();
   const projects = useSuspenseQuery(projectList).data.items.filter((p) => !p.archived_at);
-  const [chosen, setChosen] = useState<string[]>(
-    projects.length === 1 ? projects.map((p) => p.id) : [],
-  );
-  const [ticked, setTicked] = useState<string[]>([]);
   const install = useWrite("install-app", { invalidates });
+  // The projects and the sensitive operations ticked, held by TanStack Form (SET-X5).
+  const form = useForm({
+    defaultValues: {
+      project_ids: projects.length === 1 ? projects.map((p) => p.id) : ([] as string[]),
+      sensitive: [] as string[],
+    },
+    onSubmit: ({ value }) => install.mutate({ manifest, ...value }, { onSuccess: onInstalled }),
+  });
+  const chosen = useStore(form.store, (state) => state.values.project_ids);
+  const ticked = useStore(form.store, (state) => state.values.sensitive);
+  const setChosen = (next: (was: string[]) => string[]) => form.setFieldValue("project_ids", next);
+  const setTicked = (next: (was: string[]) => string[]) => form.setFieldValue("sensitive", next);
   const scopes = Array.isArray(manifest.scopes) ? manifest.scopes : [];
   const toggle = (list: string[], value: string, on: boolean) =>
     on ? [...list, value] : list.filter((v) => v !== value);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    install.mutate(
-      { manifest, project_ids: chosen, sensitive: ticked },
-      { onSuccess: onInstalled },
-    );
+    void form.handleSubmit();
   };
   const projectsProblem = problemAt(install.error, "project_ids");
   return (
@@ -275,13 +288,11 @@ function Consent({
           {scopes.map((s, i) => (
             <li key={i} className="flex flex-col gap-0.5">
               <span>{s.purpose}</span>
-              <code className="text-xs text-muted-foreground">
-                {s.operation ?? `${s.group} (group)`}
-              </code>
-              {s.operation && sensitive(s.operation) && (
+              <ScopeName operation={s.operation ?? null} group={s.group ?? null} />
+              {s.operation && sensitiveOf(s.operation) && (
                 <Check
                   id={`${id}-tick-${i}`}
-                  label={`Allow ${s.operation}. It reaches outside the organization or cannot be taken back.`}
+                  label={allowLabel(s.operation)}
                   checked={ticked.includes(s.operation)}
                   onChange={(on) => setTicked((t) => toggle(t, s.operation as string, on))}
                 />
@@ -336,9 +347,27 @@ function Consent({
   );
 }
 
-/** Whether an operation is one an administrator ticks by name (tier 2b), as the registry marks it. */
-const sensitive = (operation: string) =>
-  (operations as Record<string, { sensitive?: true }>)[operation]?.sensitive === true;
+/**
+ * Why an operation is one an administrator ticks by name (tier 2b), as the registry says, or
+ * undefined for one that is not.
+ */
+const sensitiveOf = (operation: string): readonly SensitiveReason[] | undefined =>
+  (operations as Record<string, { sensitive?: readonly SensitiveReason[] }>)[operation]?.sensitive;
+
+/** The tick that grants a sensitive operation: its title, then which risk applies (SA-11). */
+const allowLabel = (operation: string) =>
+  `Allow ${operationTitle(operation)}. ${sensitiveText(sensitiveOf(operation) ?? [])}`;
+
+/** What a Scope names: an operation by its plain title, its name muted after it, or a group. */
+function ScopeName({ operation, group }: { operation: string | null; group: string | null }) {
+  return operation ? (
+    <span className="text-xs text-muted-foreground">
+      {operationTitle(operation)} <code>{operation}</code>
+    </span>
+  ) : (
+    <span className="text-xs text-muted-foreground">Every operation of the {group} group</span>
+  );
+}
 
 const UNINSTALL = "app-uninstall";
 const APP_HEADING = "app-heading";
@@ -439,7 +468,7 @@ function AppSettings({ app }: { app: Installation }) {
               <Check
                 key={s.operation}
                 id={`approve-tick-${s.operation}`}
-                label={`Allow ${s.operation}. It reaches outside the organization or cannot be taken back.`}
+                label={allowLabel(s.operation as string)}
                 checked={ticked.includes(s.operation as string)}
                 onChange={(on) =>
                   setTicked((t) =>
@@ -495,10 +524,14 @@ function Scopes({ scopes }: { scopes: Installation["scopes"] }) {
       {scopes.map((s, i) => (
         <li key={i} className="flex flex-col gap-0.5">
           <span className={s.granted ? undefined : "text-muted-foreground"}>{s.purpose}</span>
-          <span className="text-xs text-muted-foreground">
-            <code>{s.operation ?? `${s.group} (group)`}</code>
-            {s.sensitive && (s.granted ? " · Allowed by name" : " · Not allowed")}
-          </span>
+          <ScopeName operation={s.operation} group={s.group} />
+          {s.sensitive && s.operation && (
+            <span className="text-xs text-muted-foreground">
+              {s.granted
+                ? "Allowed by name."
+                : `Not allowed. ${sensitiveText(sensitiveOf(s.operation) ?? [])}`}
+            </span>
+          )}
         </li>
       ))}
     </ul>

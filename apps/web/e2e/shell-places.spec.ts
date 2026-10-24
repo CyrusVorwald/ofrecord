@@ -116,7 +116,7 @@ test("the palette finds a case in another Project and searches every case", asyn
 test("the palette reaches every settings section and Invite people", async ({ page, signedIn }) => {
   await signedIn("admin");
   await page.goto("/settings/members");
-  await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Members", level: 1 })).toBeVisible();
   let field = await openPalette(page);
   await field.fill("webhook");
   await page.getByRole("option", { name: "Webhooks" }).click();

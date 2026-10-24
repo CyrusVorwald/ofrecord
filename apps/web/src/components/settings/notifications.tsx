@@ -1,16 +1,15 @@
 import { type HeldNoticeKind, notificationModes } from "@ofrecord/schemas/lists";
-import { Button } from "@ofrecord/ui/components/button";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
-import { TimeZonePicker } from "@/components/time-zone-picker";
+import { textLink } from "@/components/tab-link";
 import type { Input, Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import {
   AT_ONCE_REASON,
   atOnceLabels,
-  browserTimeZone,
   heldKindLabels,
   kindsFor,
   modeLabels,
@@ -35,7 +34,12 @@ const AT_ONCE = "notifications-at-once";
  * by the time zone the reader's browser reported or they chose. A choice shows as made while it is
  * sent, and a refusal puts the stored value back and shows under the control that sent it.
  */
-export function NotificationsPage() {
+export function NotificationsPage({
+  slack,
+}: {
+  /** How Sign in with Slack came back: `connected` or `cancelled` (SA-12). */
+  slack?: string | undefined;
+}) {
   const preferences = useSuspenseQuery(notificationPreferencesOptions).data;
   const kinds = kindsFor(useSession());
   const queryClient = useQueryClient();
@@ -57,7 +61,7 @@ export function NotificationsPage() {
   return (
     <SettingsLayout section="Notifications">
       {/* The chat channels first, as Linear's notification settings lead with them (parity P-C1). */}
-      <ChatAccountsSection platform="slack" />
+      <ChatAccountsSection platform="slack" returned={slack} />
       <ChatAccountsSection platform="teams" />
       <Section title="Email">
         <p className="text-muted-foreground">
@@ -96,11 +100,12 @@ export function NotificationsPage() {
         </ul>
       </Section>
       <Section title="Daily summary">
-        <TimeZone
-          preferences={preferences}
-          onChoose={(zone) => choose("time_zone", { time_zone: zone })}
-        />
-        {problem("time_zone")}
+        <p>
+          {summaryLine(preferences.time_zone, preferences.summary_hour)}{" "}
+          <Link to="/settings/profile" className={textLink}>
+            Change your time zone
+          </Link>
+        </p>
       </Section>
     </SettingsLayout>
   );
@@ -148,56 +153,5 @@ function ModeControl({
         </label>
       ))}
     </fieldset>
-  );
-}
-
-/**
- * When the summary comes, by the time zone in force, UTC until the browser reports one; the zone
- * as a select of every zone the browser knows, and, where the device's own differs, a button to
- * use it. Each saves as it is chosen.
- */
-function TimeZone({
-  preferences,
-  onChoose,
-}: {
-  preferences: Preferences;
-  onChoose: (zone: string) => void;
-}) {
-  const offline = useOfflineReason();
-  const zone = preferences.time_zone;
-  const device = browserTimeZone();
-  return (
-    <div className="flex flex-col gap-3">
-      <p>
-        {summaryLine(zone, preferences.summary_hour)}
-        {zone === null && (
-          <span className="text-muted-foreground">
-            {" "}
-            Your browser has not reported your time zone yet.
-          </span>
-        )}
-      </p>
-      <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <TimeZonePicker
-          id="time-zone"
-          label="Time zone"
-          value={zone ?? "UTC"}
-          disabled={offline !== undefined}
-          onChange={onChoose}
-          className="md:max-w-sm"
-        />
-        {device && device !== zone && (
-          <Button
-            type="button"
-            variant="outline"
-            touch
-            aria-disabled={offline !== undefined || undefined}
-            onClick={() => offline === undefined && onChoose(device)}
-          >
-            Use {device}
-          </Button>
-        )}
-      </div>
-    </div>
   );
 }

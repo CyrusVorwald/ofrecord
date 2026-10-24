@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { named } from "./inputs.ts";
+import { isTimeZone, named } from "./inputs.ts";
 
 /**
  * Slugs no sign-up takes, so no organization's sign-in address reads as OfRecord's own or a
@@ -54,5 +54,13 @@ export const SignUpForm = z.strictObject({
   organization_name: shown("name for the organization"),
   organization_slug: organizationSlug,
   display_name: shown("name for yourself"),
+  /**
+   * The time zone the organization's deadlines count in (owner, 22 October): its working calendar
+   * is made with it, Monday to Friday, with the zone's country's holidays.
+   */
+  time_zone: z
+    .string({ error: "Choose the time zone deadlines count in." })
+    .trim()
+    .refine(isTimeZone, "Choose the time zone deadlines count in."),
 });
 export type SignUpForm = z.infer<typeof SignUpForm>;

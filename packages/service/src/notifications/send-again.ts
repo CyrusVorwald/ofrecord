@@ -111,6 +111,7 @@ async function addressOf(
     channel: ctx.channel,
     subjectKind: "actor",
     subjectId: f.actor_id,
+    affected: { actorId: f.actor_id },
     detail: { from: current, to: wanted, delivery_failure_id: f.id },
   });
   return { address: wanted, changed: true };
@@ -141,6 +142,7 @@ const sendNoticeAgain = implement(contracts.sendNoticeAgain, {
       channel: ctx.channel,
       subjectKind: "delivery_failure",
       subjectId: f.id,
+      affected: { actorId: f.actor_id },
       detail: {
         notification_id: notificationId,
         assignment_id: f.assignment_id,

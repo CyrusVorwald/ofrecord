@@ -107,3 +107,19 @@ await client.end();`;
     env: { ...process.env, DATABASE_URL: databaseUrl, CASE_ID: caseId },
   });
 }
+
+/**
+ * Frees `domain` from whichever organization an earlier run left holding it (owner, 22 October:
+ * a verified join domain belongs to one organization), as the database's owner.
+ */
+export async function releaseJoinDomain(databaseUrl: string, domain: string): Promise<void> {
+  const script = `import pg from "pg";
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await client.connect();
+await client.query("DELETE FROM join_domains WHERE domain = $1", [process.env.DOMAIN]);
+await client.end();`;
+  await run(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: dbPackage,
+    env: { ...process.env, DATABASE_URL: databaseUrl, DOMAIN: domain },
+  });
+}

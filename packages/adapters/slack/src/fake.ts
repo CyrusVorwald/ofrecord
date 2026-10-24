@@ -52,9 +52,20 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const slackError = (error: string) => json({ ok: false, error });
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/**
+ * The stand-in pages' look (wave 7, SA-12): a card in the system font with real buttons, so a demo
+ * does not look broken, and a line saying the page stands in for Slack.
+ */
+const STYLE = `body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4ede4;font:15px/1.5 system-ui,sans-serif;color:#1d1c1d}
+main{width:min(440px,calc(100vw - 32px));background:#fff;border-radius:12px;padding:28px;box-shadow:0 1px 3px #0002}
+h1{font-size:20px;margin:0 0 8px}p{margin:0 0 16px}.note{font-size:13px;color:#616061}
+form{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}label{display:flex;flex-direction:column;gap:4px;flex:1}
+input{font:inherit;padding:8px;border:1px solid #bbb;border-radius:6px}
+button,a.cancel{font:inherit;font-weight:600;padding:8px 16px;border-radius:6px;border:1px solid #bbb;background:#fff;color:#1d1c1d;cursor:pointer;text-decoration:none}
+button{background:#007a5a;border-color:#007a5a;color:#fff}`;
 const page = (title: string, body: string) =>
   new Response(
-    `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><h1>${escapeHtml(title)}</h1>${body}`,
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style><main><p class="note">This page stands in for Slack in the demo.</p><h1>${escapeHtml(title)}</h1>${body}</main>`,
     { headers: { "content-type": "text/html; charset=utf-8" } },
   );
 
@@ -202,6 +213,15 @@ export function fakeSlack(options: {
     url.searchParams.set("state", params.get("state") ?? "");
     return new Response(null, { status: 302, headers: { location: url.toString() } });
   }
+
+  /** Where Cancel goes: back to the caller with its own redirect and state, escaped for an attribute. */
+  const cancelQuery = (params: URLSearchParams) =>
+    escapeHtml(
+      new URLSearchParams({
+        redirect_uri: params.get("redirect_uri") ?? "",
+        state: params.get("state") ?? "",
+      }).toString(),
+    );
 
   const hidden = (params: URLSearchParams, keys: string[]) =>
     keys
@@ -369,6 +389,8 @@ export function fakeSlack(options: {
   > = {
     "GET oauth": (request) => {
       const params = new URL(request.url).searchParams;
+      // Cancel returns as Slack's does: an `error` in place of a code.
+      if (request.url.includes("/cancel")) return back(params, { error: "access_denied" });
       if (request.url.includes("/approve")) {
         const code = randomUUID();
         codes.set(code, { kind: "install" });
@@ -376,12 +398,13 @@ export function fakeSlack(options: {
       }
       return page(
         `Add OfRecord to ${FAKE_SLACK_TEAM.name}`,
-        `<p>OfRecord asks to send you messages and approval cards.</p><form action="${FAKE_SLACK_PATH}/oauth/v2/approve">${hidden(params, ["redirect_uri", "state"])}<button>Allow</button></form>`,
+        `<p>OfRecord asks to send you messages and approval cards.</p><form action="${FAKE_SLACK_PATH}/oauth/v2/approve">${hidden(params, ["redirect_uri", "state"])}<button>Allow</button><a class="cancel" href="${FAKE_SLACK_PATH}/oauth/v2/cancel?${cancelQuery(params)}">Cancel</a></form>`,
       );
     },
     "GET openid": (request) => {
       const params = new URL(request.url).searchParams;
       const chosen = params.get("user");
+      if (request.url.includes("/cancel")) return back(params, { error: "access_denied" });
       if (request.url.includes("/approve") && chosen && userById(chosen)) {
         const code = randomUUID();
         codes.set(code, { kind: "sign-in", user: chosen, nonce: params.get("nonce") ?? "" });
@@ -395,6 +418,7 @@ export function fakeSlack(options: {
               `<form action="${FAKE_SLACK_PATH}/openid/connect/approve">${hidden(params, ["redirect_uri", "state", "nonce"])}<input type="hidden" name="user" value="${u.id}"><button>Continue as ${escapeHtml(u.realName)}</button></form>`,
           ),
           `<form action="${FAKE_SLACK_PATH}/openid/connect/approve">${hidden(params, ["redirect_uri", "state", "nonce"])}<label>Slack user id <input name="user" pattern="[UW][A-Z0-9]{4,20}" required></label><button>Continue as this user</button></form>`,
+          `<p><a class="cancel" href="${FAKE_SLACK_PATH}/openid/connect/cancel?${cancelQuery(params)}">Cancel</a></p>`,
         ].join(""),
       );
     },

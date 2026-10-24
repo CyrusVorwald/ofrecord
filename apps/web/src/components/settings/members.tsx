@@ -40,6 +40,7 @@ import {
 import { say } from "@/lib/toasts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { GrantForm, type InviteAgain, RevokeForm } from "./member-forms";
+import { OutsideParticipants } from "./outside-participants";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -269,6 +270,11 @@ export function MembersPage() {
           {mayRun(session, "install-app") && <AppMembers />}
         </div>
       )}
+      <OutsideParticipants
+        q={search.q}
+        status={search.status}
+        project={projects.find((p) => !p.archived_at)}
+      />
     </SettingsLayout>
   );
 }

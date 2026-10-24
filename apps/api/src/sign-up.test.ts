@@ -89,6 +89,7 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
   const form = (name: string): [string, string][] => [
     ["organization_name", `${name} ${uuidv7().slice(-8)}`],
     ["display_name", "Ana"],
+    ["time_zone", "America/Chicago"],
   ];
 
   it("asks the provider, shows the form, answers every problem at once, then makes the organization and signs in", async () => {
@@ -112,12 +113,14 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     const problems = await refused.text();
     expect(problems).toContain("Enter a name for the organization.");
     expect(problems).toContain("Enter a name for yourself.");
+    expect(problems).toContain("Choose the time zone deadlines count in.");
     expect(problems).toContain('aria-invalid="true"');
 
     const name = `Ferncliff ${claims.subject.slice(-8)}`;
     const made = await post(cookie, [
       ["organization_name", name],
       ["display_name", "Ana Ruiz"],
+      ["time_zone", "America/Chicago"],
     ]);
     expect(made.status).toBe(303);
     expect(made.headers.get("location")).toBe("/");
@@ -134,10 +137,105 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
       slug: `ferncliff-${claims.subject.slice(-8)}`,
     });
     expect(whoami.actor.display_name).toBe("Ana Ruiz");
+    // Made with its working calendar: the zone chosen, Monday to Friday, US federal holidays.
+    const settings = await t.app.request("/api/v1/organization/settings", {
+      headers: { cookie: session },
+    });
+    expect(((await settings.json()) as { calendar: unknown }).calendar).toEqual({
+      time_zone: "America/Chicago",
+      working_days: [1, 2, 3, 4, 5],
+      holidays: "us_federal",
+      closed_days: [],
+    });
 
     // Signed up, the form lists the organization the identity is now in.
     const again = await t.app.request("/auth/sign-up", { headers: { cookie } });
     expect(await again.text()).toContain(`?organization=${whoami.organization.slug}`);
+  });
+
+  it("lets a verified address join an organization its domain lets in, with the join role, once its administrator adds the domain (owner, 22 October)", async () => {
+    // An administrator signs up, then adds their own address's domain with a role.
+    const admin = person();
+    const domain = admin.email?.split("@")[1] as string;
+    const made = await post(await verified(admin), form("Joinable"));
+    const adminSession = cookieOf(made, "ofrecord_session") as string;
+    const api = (path: string, init: RequestInit = {}) =>
+      t.app.request(`/api/v1${path}`, {
+        ...init,
+        headers: {
+          cookie: adminSession,
+          origin: origin(),
+          "content-type": "application/json",
+          ...(init.headers ?? {}),
+        },
+      });
+    const me = (await (await api("/whoami")).json()) as { organization: { slug: string } };
+    const roles = (await (await api("/roles")).json()) as {
+      items: { id: string; permissions: string[] }[];
+    };
+    // A role that manages nothing, as joiners may only be granted.
+    const requester = roles.items.find(
+      (r) => !r.permissions.some((p) => p.startsWith("org.") || p.endsWith(".manage")),
+    )?.id as string;
+    const offered = (await (await api("/organization/join-domains")).json()) as {
+      own_domain: string;
+    };
+    expect(offered.own_domain).toBe(domain);
+    const add = (body: Record<string, unknown>) =>
+      api("/organization/join-domains", { method: "POST", body: JSON.stringify(body) });
+    // A public mail service's domain is refused; another domain waits for its TXT record.
+    expect((await add({ domain: "gmail.com", role_id: requester })).status).toBe(422);
+    const waiting = (await (
+      await add({ domain: "elsewhere.example", role_id: requester })
+    ).json()) as {
+      domains: { domain: string; verified_by: string | null }[];
+    };
+    expect(waiting.domains).toEqual([
+      expect.objectContaining({ domain: "elsewhere.example", verified_by: null }),
+    ]);
+    const on = await add({ domain });
+    expect(on.status).toBe(200);
+
+    // A colleague at the domain is offered the organization and joins it, signed in.
+    const colleague = person({ email: `lee@${domain}` });
+    const cookie = await verified(colleague);
+    const shown = await (await t.app.request("/auth/sign-up", { headers: { cookie } })).text();
+    expect(shown).toContain("Your address lets you join:");
+    expect(shown).toContain(`value="${me.organization.slug}"`);
+    const joined = await t.app.request("/auth/sign-up/join", {
+      method: "POST",
+      headers: {
+        origin: origin(),
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ organization: me.organization.slug }).toString(),
+    });
+    expect(joined.status).toBe(303);
+    const session = cookieOf(joined, "ofrecord_session") as string;
+    const who = (await (
+      await t.app.request("/api/v1/whoami", { headers: { cookie: session } })
+    ).json()) as { organization: { slug: string }; permissions: { organization: string[] } };
+    expect(who.organization.slug).toBe(me.organization.slug);
+    expect(who.permissions.organization).not.toContain("org.manage");
+
+    // Someone at another domain is not offered it, and a post to join it is refused.
+    const stranger = person();
+    const strangerCookie = await verified(stranger);
+    const notShown = await (
+      await t.app.request("/auth/sign-up", { headers: { cookie: strangerCookie } })
+    ).text();
+    expect(notShown).not.toContain("Your address lets you join:");
+    const refused = await t.app.request("/auth/sign-up/join", {
+      method: "POST",
+      headers: {
+        origin: origin(),
+        cookie: strangerCookie,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ organization: me.organization.slug }).toString(),
+    });
+    expect(refused.status).toBe(403);
   });
 
   it("refuses a government, a throwaway, or an unverified address, making nothing", async () => {

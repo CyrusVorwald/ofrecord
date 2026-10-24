@@ -15,8 +15,8 @@ test("an administrator installs an app, then uninstalls it", async ({ page, sign
   const name = `Expense sync ${run}`;
   await signedIn("admin");
   await page.goto("/settings/apps");
+  // Install app opens on the manifest its maker hands over (SA-11).
   await page.getByRole("button", { name: "Install app", expanded: false }).click();
-  await page.getByRole("button", { name: "Paste a manifest instead" }).click();
   await page.getByLabel("Manifest").fill(
     JSON.stringify({
       slug: `expense-${run}`,
@@ -32,7 +32,12 @@ test("an administrator installs an app, then uninstalls it", async ({ page, sign
   await page.getByRole("button", { name: "Review" }).click();
   const consent = page.getByRole("form", { name: `Install ${name}` });
   await expect(consent.getByText("Find the purchase requests it filed.")).toBeVisible();
-  await consent.getByRole("checkbox", { name: /^Allow create-webhook/ }).check();
+  // The tick names the operation plainly and which risk it carries (SA-11).
+  await consent
+    .getByRole("checkbox", {
+      name: "Allow Create webhook. It reaches someone outside the organization.",
+    })
+    .check();
   const purchasing = consent.getByRole("checkbox", { name: "Purchasing", exact: true });
   await purchasing.check();
   await consent.getByRole("button", { name: "Install" }).click();
@@ -42,7 +47,7 @@ test("an administrator installs an app, then uninstalls it", async ({ page, sign
 
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  await expect(page.getByText("Allowed by name")).toBeVisible();
+  await expect(page.getByText("Allowed by name.")).toBeVisible();
   await page.getByRole("button", { name: "Uninstall" }).click();
   const confirm = page.getByRole("group", { name: "Uninstall" });
   await expect(confirm.getByText(`Uninstall ${name}. Its tokens stop at once.`)).toBeVisible();

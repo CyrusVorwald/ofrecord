@@ -1,11 +1,29 @@
-import { describe, expect, it } from "vitest";
-import {
-  calendarSentence,
-  remindedText,
-  remindersSentence,
-  suggestedCalendar,
-  workingDaysWords,
-} from "./calendar";
+import { defaultCalendar } from "@ofrecord/schemas/working-calendar";
+import { afterEach, describe, expect, it } from "vitest";
+import { calendarSentence, remindedText, remindersSentence, workingDaysWords } from "./calendar";
+import { formatDate } from "./format";
+
+const suggestedCalendar = defaultCalendar;
+
+describe("a closed day west of UTC (the walkthrough's 6.2)", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it("reads a closed day as the day typed, never the day before, wherever the reader is", () => {
+    for (const reader of ["America/Los_Angeles", "Pacific/Honolulu", "Pacific/Kiritimati"]) {
+      process.env.TZ = reader;
+      expect(formatDate("2026-12-24")).toBe("24 December 2026");
+      expect(
+        calendarSentence({ ...defaultCalendar("America/New_York"), closed_days: ["2026-12-24"] }),
+      ).toBe(
+        "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays and 24 December 2026.",
+      );
+    }
+  });
+});
 
 describe("the working calendar's words", () => {
   it("says a run of days as a range, all seven as every day, and others as a list", () => {

@@ -29,7 +29,15 @@ const NOT_SET = "";
  * in force in a line and its control at the row's end; the working calendar, the reminders, the
  * meetings, and Slack after. A reader who may not change them reads the lines alone.
  */
-export function OrganizationPage() {
+export function OrganizationPage({
+  slack,
+  tenant,
+}: {
+  /** How Add to Slack came back: `added` or `cancelled` (SA-12). */
+  slack?: string | undefined;
+  /** How connecting the Microsoft tenant came back. */
+  tenant?: string | undefined;
+}) {
   const settings = useSuspenseQuery(organizationSettingsOptions).data;
   const session = useSession();
   const manages = mayRun(session, "update-organization-settings");
@@ -45,7 +53,8 @@ export function OrganizationPage() {
           />
         </div>
       </Section>
-      <CalendarSection calendar={settings.calendar} manages={manages} />
+      {/* Every organization is made with one (owner, 22 October); the schema keeps null for old clients. */}
+      {settings.calendar && <CalendarSection calendar={settings.calendar} manages={manages} />}
       <RemindersSection settings={settings} manages={manages} />
       <Section title="Checks and the assistant">
         <div className="flex flex-col">
@@ -54,8 +63,8 @@ export function OrganizationPage() {
         </div>
       </Section>
       <DefaultHomeViewSection stored={settings.default_home_view} manages={manages} />
-      <MeetingPlatformSection settings={settings} manages={manages} />
-      <SlackWorkspacesSection />
+      <MeetingPlatformSection settings={settings} manages={manages} returned={tenant} />
+      <SlackWorkspacesSection returned={slack} />
     </SettingsLayout>
   );
 }
@@ -130,13 +139,13 @@ function CeilingRow({ settings, manages }: { settings: Settings; manages: boolea
   return (
     <SettingRow
       id="checks-ceiling-row"
+      controlId="checks-ceiling"
       label="Check ceiling"
       line={ceilingLine(settings)}
       control={
         manages && (
           <NativeSelect
             id="checks-ceiling"
-            aria-labelledby="checks-ceiling-row-label"
             aria-describedby={
               offline ? `checks-ceiling-row-line ${offline}` : "checks-ceiling-row-line"
             }

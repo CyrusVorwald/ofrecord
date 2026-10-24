@@ -35,6 +35,7 @@
     "dev:demo": "pnpm --filter @ofrecord/api demo",
     "dev:seed": "pnpm --filter @ofrecord/api seed",
     "dev:slot": "node tools/dev-slot.ts",
+    "refresh:free-mail-domains": "node tools/refresh-free-mail-domains.ts",
     "refresh:throwaway-domains": "node tools/refresh-throwaway-domains.ts"
   },
   "devDependencies": {

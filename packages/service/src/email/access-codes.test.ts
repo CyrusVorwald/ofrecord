@@ -45,9 +45,9 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
   const link = async (): Promise<ResolvedLink> => (await f.linkTo(address)).link;
   const audited = () =>
     h.sql("system", (tx) =>
-      rows<{ kind: string; detail: Record<string, unknown> }>(
+      rows<{ kind: string; detail: Record<string, unknown>; affected_actor_id: string | null }>(
         tx,
-        sql`SELECT kind, detail FROM audit_events WHERE kind LIKE 'access_code.%' ORDER BY occurred_at, id`,
+        sql`SELECT kind, detail, affected_actor_id FROM audit_events WHERE kind LIKE 'access_code.%' ORDER BY occurred_at, id`,
       ),
     );
   const raised = (on: string, prefix: string) =>
@@ -158,6 +158,8 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     );
     expect(stored?.code_hash).toMatch(/^scrypt\$[\w-]+\$[\w-]+$/);
     expect(JSON.stringify(await audited())).not.toMatch(/KB742QX/i);
+    // Each names the person the code is for (owner, 22 October).
+    expect(new Set((await audited()).map((a) => a.affected_actor_id))).toEqual(new Set([dana]));
     // The ask that waited goes now, saying a code is needed and carrying none.
     const { message } = await f.linkTo(address);
     expect(message.text).toContain("gives you another way. It is not in this email.");

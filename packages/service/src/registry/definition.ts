@@ -29,6 +29,12 @@ export interface ServiceDefaults {
    * its issuer, which "How people sign in" states and nothing configures.
    */
   sign_in: { provider: "oidc" | "workos"; issuer_host: string };
+  /**
+   * Self-serve sign-up (wave 7, OWN-2), the page people join an organization by their address's
+   * domain from (owner, 22 October): whether this deployment offers it, and its own throwaway
+   * domains, refused as the vendored list's are.
+   */
+  sign_up: { offered: boolean; blocked_domains: readonly string[] };
   mcp_tier4_enabled: boolean;
   /** The highest setting any Check may have in force (A). */
   checks_ceiling: ChecksCeiling;
@@ -151,6 +157,8 @@ export interface CallerContext {
   actor: ActingActor;
   /** web, email, api, or `mcp:<client>` (docs/glossary.md). */
   channel: Channel;
+  /** The browser session the call came through, where there is one, which `end-other-sessions` keeps. */
+  sessionId?: string;
   idempotencyKey?: string;
   dryRun?: boolean;
   /**

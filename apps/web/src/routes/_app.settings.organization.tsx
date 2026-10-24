@@ -5,8 +5,15 @@ import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-
 import { administers } from "@/lib/session";
 import { organizationSettingsOptions } from "@/lib/tables";
 
-/** The organization's own settings: the working calendar and the check ceiling. */
+/**
+ * The organization's own settings: the working calendar and the check ceiling. Slack's and
+ * Microsoft's returns land here with `slack` or `tenant` saying how they went (wave 7, SA-12).
+ */
 export const Route = createFileRoute("/_app/settings/organization")({
+  validateSearch: (search: Record<string, unknown>): { slack?: string; tenant?: string } => ({
+    ...(typeof search.slack === "string" ? { slack: search.slack } : {}),
+    ...(typeof search.tenant === "string" ? { tenant: search.tenant } : {}),
+  }),
   loader: async ({ context: { queryClient, session } }) => {
     if (!administers(session)) return;
     await queryClient.ensureQueryData(organizationSettingsOptions);
@@ -17,5 +24,8 @@ export const Route = createFileRoute("/_app/settings/organization")({
     </SettingsLayout>
   ),
   pendingComponent: () => <SettingsLoading section="Organization" />,
-  component: OrganizationPage,
+  component: function OrganizationRoute() {
+    const { slack, tenant } = Route.useSearch();
+    return <OrganizationPage slack={slack} tenant={tenant} />;
+  },
 });

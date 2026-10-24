@@ -1,7 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { Clock, IdentityClaims, Ports } from "@ofrecord/ports";
 import type { Issue } from "@ofrecord/schemas";
+import { isUsZone } from "@ofrecord/schemas/working-calendar";
 import {
+  type Joinable,
   type Service,
   type SignUpOutcome,
   type SignUpRefusal,
@@ -9,7 +11,7 @@ import {
 } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
 import { z } from "zod";
 import {
   SIGN_UP_PATH,
@@ -95,6 +97,7 @@ const typedOf = (body: Record<string, unknown>): Typed => {
   const text = (v: unknown) => (typeof v === "string" ? v : "");
   return {
     organization_name: text(body.organization_name),
+    time_zone: text(body.time_zone),
     organization_slug: text(body.organization_slug),
     display_name: text(body.display_name),
   };
@@ -118,8 +121,12 @@ export interface SignUpDeps {
   };
 }
 
+/** Who a post signed in, as the service answers it. */
+type SignUpSignedIn = Extract<SignUpOutcome, { signedIn: unknown }>["signedIn"];
+
 /** What the form holds as posted, so a page with its problems keeps what was typed. */
 interface Typed {
+  time_zone: string;
   organization_name: string;
   organization_slug: string;
   display_name: string;
@@ -156,14 +163,79 @@ export function bindSignUp(
         tryAgain: SIGN_UP_PATH,
       });
     const claims = claimsOf(held);
+    const joinable = await deps.service.signUp.joinable(claims, deps.signUp.blockedDomains);
     const address = deps.service.signUp.address(claims, deps.signUp.blockedDomains);
-    if ("refused" in address) return refusedPage(c, address.refused, claims, deps);
+    // A government address makes no organization here, but may join one its domain lets in.
+    if ("refused" in address && !(address.refused === "government" && joinable.length > 0))
+      return refusedPage(c, address.refused, claims, deps);
+    if ("refused" in address) return joinPage(c, claims.email ?? "", joinable);
     return formPage(c, 200, {
       email: address.email,
-      typed: { organization_name: "", organization_slug: "", display_name: claims.name ?? "" },
+      typed: {
+        organization_name: "",
+        organization_slug: "",
+        display_name: claims.name ?? "",
+        time_zone: "",
+      },
       issues: [],
       memberOf: await deps.service.signUp.organizationsOf(claims),
+      joinable,
     });
+  });
+
+  /**
+   * A post's verified sign-in, its client address, and now; or the page that ends it: not offered,
+   * the sign-in gone, or the address over its window.
+   */
+  const posted = async (c: Context) => {
+    if (!deps.signUp.offered) return { page: notOffered(c) };
+    const held = await verified(c);
+    if (!held) return { page: expired(c) };
+    const address = addressOf(c);
+    const now = deps.clock.now();
+    if (fromAddress.slowed(address, now)) return { page: limitedPage(c) };
+    return { held, claims: claimsOf(held), address, now };
+  };
+
+  /** Signs the person in to what the post made or joined, and lands them on `/`. */
+  const signedInTo = async (c: Context, signedIn: SignUpSignedIn, claims: IdentityClaims) => {
+    const session = await deps.service.sessions.create({
+      signedIn,
+      idToken: claims.idToken,
+      signIn: signInOf(claims),
+      channel: WEB_CHANNEL,
+    });
+    deleteCookie(c, SIGN_UP_COOKIE, { path: SIGN_UP_PATH });
+    setSessionCookie(c, session.token, deps.publicUrl);
+    // Getting started, or the joined organization's home.
+    return c.redirect("/", 303);
+  };
+
+  // Joining an organization the address's domain lets in (owner, 22 October), on the same verified
+  // sign-in and the same limits as making one.
+  app.post(`${SIGN_UP_PATH}/join`, async (c) => {
+    const at = await posted(c);
+    if ("page" in at) return at.page;
+    const { claims, address, now } = at;
+    const body = await c.req.parseBody();
+    const outcome = await deps.service.signUp.join({
+      claims,
+      slug: typeof body.organization === "string" ? body.organization : "",
+      channel: WEB_CHANNEL,
+      blocked: deps.signUp.blockedDomains,
+      perDay: deps.signUp.perDay.identity,
+    });
+    if ("limited" in outcome) return limitedPage(c);
+    if ("refused" in outcome)
+      return notice(
+        c,
+        403,
+        "You cannot join that organization",
+        joinRefusals[outcome.refused],
+        html`<a href="${SIGN_UP_PATH}" class="${textLink}">Back</a>`,
+      );
+    fromAddress.count(address, now);
+    return signedInTo(c, outcome.signedIn, claims);
   });
 
   /** A post that made nothing: refused, limited, or with problems at its fields. */
@@ -180,24 +252,14 @@ export function bindSignUp(
       typed: outcome.suggestedSlug ? { ...typed, organization_slug: outcome.suggestedSlug } : typed,
       issues: outcome.issues,
       memberOf: await deps.service.signUp.organizationsOf(claims),
+      joinable: await deps.service.signUp.joinable(claims, deps.signUp.blockedDomains),
     });
   };
 
   app.post(SIGN_UP_PATH, async (c) => {
-    if (!deps.signUp.offered) return notOffered(c);
-    const held = await verified(c);
-    if (!held)
-      return notice(
-        c,
-        400,
-        "Sign-up did not complete",
-        "The sign-up took too long or started somewhere else.",
-        html`<a href="${SIGN_UP_PATH}" class="${textLink}">Start again</a>`,
-      );
-    const claims = claimsOf(held);
-    const address = addressOf(c);
-    const now = deps.clock.now();
-    if (fromAddress.slowed(address, now)) return limitedPage(c);
+    const at = await posted(c);
+    if ("page" in at) return at.page;
+    const { held, claims, address, now } = at;
     const typed = typedOf(await c.req.parseBody());
     const outcome = await deps.service.signUp.create({
       claims,
@@ -210,16 +272,7 @@ export function bindSignUp(
     if (!("signedIn" in outcome)) return notMade(c, outcome, claims, typed);
     // A second post of the same sign-up signs in to what the first made, and counts nothing.
     if (!outcome.again) fromAddress.count(address, now);
-    const session = await deps.service.sessions.create({
-      signedIn: outcome.signedIn,
-      idToken: claims.idToken,
-      signIn: signInOf(claims),
-      channel: WEB_CHANNEL,
-    });
-    deleteCookie(c, SIGN_UP_COOKIE, { path: SIGN_UP_PATH });
-    setSessionCookie(c, session.token, deps.publicUrl);
-    // Getting started, which leads a new organization to its first project and invitations.
-    return c.redirect("/", 303);
+    return signedInTo(c, outcome.signedIn, claims);
   });
 
   return async (c, claims) => {
@@ -233,6 +286,54 @@ export function bindSignUp(
     });
     return c.redirect(SIGN_UP_PATH, 302);
   };
+}
+
+/** Why a join was refused, said to the person (review B2). */
+const joinRefusals = {
+  "not-joinable":
+    "Its administrators have not let addresses at your domain join. Ask one of them to invite you.",
+  removed: "An administrator removed this address. Ask them to invite you again.",
+  elsewhere:
+    "This address is already a member there under another sign-in. Sign in with that account instead.",
+} as const;
+
+/** A post whose verified sign-in is gone: too old, or begun in another browser. */
+const expired = (c: Context) =>
+  notice(
+    c,
+    400,
+    "Sign-up did not complete",
+    "The sign-up took too long or started somewhere else.",
+    html`<a href="${SIGN_UP_PATH}" class="${textLink}">Start again</a>`,
+  );
+
+/**
+ * The organizations the address's domain lets join, each a button that joins it, as Slack lists
+ * "Workspaces you can join" and Linear the workspaces of an approved domain (owner, 22 October).
+ */
+const joinList = (joinable: Joinable[]) =>
+  joinable.length
+    ? html`<div class="flex flex-col gap-2"><p class="text-pretty">Your address lets you join:</p>
+<ul class="flex flex-col gap-2">${joinable.map(
+        (o) =>
+          html`<li><form method="post" action="${SIGN_UP_PATH}/join"><input type="hidden" name="organization" value="${o.slug}"><button type="submit" class="${ui.buttonOutline}">Join ${o.name}</button></form></li>`,
+      )}</ul></div>`
+    : "";
+
+/** Only joining: a government address, which makes no organization here, whose domain may join one. */
+function joinPage(c: Context, email: string, joinable: Joinable[]) {
+  const heading = "Join your organization";
+  return page(
+    c,
+    200,
+    heading,
+    lead(
+      heading,
+      html`<p class="text-pretty">Signed in as ${email}.</p>
+${anotherAddress}
+${joinList(joinable)}`,
+    ),
+  );
 }
 
 /** Too many organizations from here, by address, identity, mailbox, or domain: said alike for each. */
@@ -288,7 +389,7 @@ export function refusedPage(
       c,
       403,
       "Government organizations are set up with you",
-      `OfRecord sets up an organization for a .gov or .mil address as an assisted install, so its records are kept under your agency's rules.`,
+      `OfRecord sets up an organization for a government address (.gov, .mil, fed.us, or a state's .us) as an assisted install, so its records are kept under your agency's rules.`,
       ...(deps.signUp.assistedInstallEmail
         ? [
             `Write to us from ${email} to arrange it.`,
@@ -322,9 +423,33 @@ const field = (
 ) => {
   const error = `${name}-error`;
   const help = view.help ? `${name}-help` : "";
+  if (name === "time_zone") return zoneField(view, error, help);
   return html`<div class="flex flex-col gap-2"><label for="${name}" class="${ui.label}">${label}</label>
 ${view.help ? html`<p id="${help}" class="text-sm text-pretty text-muted-foreground">${view.help}</p>` : ""}${fieldProblem(error, view.problem)}<input id="${name}" type="text" name="${name}" value="${view.typed[name]}" autocomplete="${autocomplete}"${describedBy(error, view.problem, help)}${view.first ? html` autofocus` : ""} data-size="touch" class="${ui.input}"></div>`;
 };
+
+/** Every time zone this runtime knows, those of the United States first, as the form offers them. */
+const zones = (() => {
+  const all = Intl.supportedValuesOf("timeZone");
+  return { us: all.filter(isUsZone), rest: all.filter((z) => !isUsZone(z)) };
+})();
+
+/**
+ * The time zone the organization's deadlines count in (owner, 22 October), chosen on the form,
+ * since a server page runs no script to read the browser's; its calendar is then Monday to Friday
+ * with the zone's country's holidays, set as the organization is made.
+ */
+function zoneField(
+  view: { typed: Typed; problem: string | undefined; first: boolean; help?: string },
+  error: string,
+  help: string,
+) {
+  const chosen = view.typed.time_zone;
+  const option = (z: string) =>
+    html`<option value="${z}"${z === chosen ? html` selected` : ""}>${z.replaceAll("_", " ")}</option>`;
+  return html`<div class="flex flex-col gap-2"><label for="time_zone" class="${ui.label}">Time zone</label>
+${view.help ? html`<p id="${help}" class="text-sm text-pretty text-muted-foreground">${view.help}</p>` : ""}${fieldProblem(error, view.problem)}<div class="${ui.selectWrapper}" data-size="touch"><select id="time_zone" name="time_zone"${describedBy(error, view.problem, help)}${view.first ? html` autofocus` : ""} data-size="touch" class="${ui.select}">${chosen ? "" : html`<option value="" selected disabled>Choose the time zone</option>`}<optgroup label="United States">${zones.us.map(option)}</optgroup><optgroup label="Everywhere else">${zones.rest.map(option)}</optgroup></select>${raw(ui.selectIcon)}</div></div>`;
+}
 
 /** The form's fields, in order: the summary and the first problem's focus follow it. */
 const fields: { name: keyof Typed; label: string; autocomplete: string; help?: string }[] = [
@@ -336,6 +461,12 @@ const fields: { name: keyof Typed; label: string; autocomplete: string; help?: s
     help: "Used in your sign-in link. Made from the name unless you type one.",
   },
   { name: "display_name", label: "Your name", autocomplete: "name" },
+  {
+    name: "time_zone",
+    label: "Time zone",
+    autocomplete: "off",
+    help: "Deadlines count in it, Monday to Friday, skipping the country's public holidays where OfRecord knows them. You can change each later.",
+  },
 ];
 
 /**
@@ -362,6 +493,7 @@ export function formPage(
     typed: Typed;
     issues: Issue[];
     memberOf: { slug: string; name: string }[];
+    joinable: Joinable[];
   },
 ) {
   const problems = fields.flatMap((f) => {
@@ -377,6 +509,7 @@ export function formPage(
       heading,
       html`<p class="text-pretty">Signed in as ${view.email}. You will be its administrator.</p>
 ${anotherAddress}
+${joinList(view.joinable)}
 ${summary(problems)}
 <form method="post" action="${SIGN_UP_PATH}" novalidate class="flex flex-col gap-4">
 ${fields.map((f) =>

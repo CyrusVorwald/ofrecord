@@ -283,13 +283,30 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       fx.A.participantActorId,
     ]);
     expect(await disabledAt(fx.A.participantActorId)).toEqual({ disabled_at: null });
-    const member = await admin.query("UPDATE actors SET disabled_at = now() WHERE id = $1", [
-      fx.A.adminActorId,
-    ]);
-    expect(member.rowCount).toBe(0);
+    // A member's own actor is theirs to rename, never to disable; another's is not reached.
+    expect(await admin.updater("actors", fx.A.adminActorId)("disabled_at = now()")).toBe("42501");
+    const other = await as(fx.B.limited.session).query(
+      "UPDATE actors SET disabled_at = now() WHERE id = $1",
+      [fx.B.admin.actorId],
+    );
+    expect(other.rowCount).toBe(0);
     expect(await admin.updater("actors", fx.A.participantActorId)("display_name = 'x'")).toBe(
       "42501",
     );
+    // An App's Actor, the trigger's other branch (review S10): disabled and brought back by an
+    // administrator, never renamed by the app role.
+    const app = uuidv7();
+    expect(
+      await admin.insert("actors", {
+        id: app,
+        organization_id: fx.A.id,
+        kind: "app",
+        display_name: "Expense sync",
+        created_by_actor_id: fx.A.adminActorId,
+      }),
+    ).toBeNull();
+    expect(await admin.updater("actors", app)("disabled_at = now()")).toBeNull();
+    expect(await admin.updater("actors", app)("display_name = 'Renamed'")).toBe("42501");
     expect(
       await as(fx.B.admin).query("UPDATE actors SET disabled_at = now() WHERE id = $1", [
         fx.A.participantActorId,
@@ -1688,6 +1705,22 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         await state("UPDATE members SET time_zone = 'Europe/London' WHERE id = $1"),
       ).toBeNull();
       expect(await state("UPDATE members SET email = email WHERE id = $1")).toBe("42501");
+    });
+  });
+
+  describe("a member's own name (wave 7)", () => {
+    it("lets a member rename their own Actor and no one else's", async () => {
+      const limited = fx.B.limited;
+      const rename = (id: string) =>
+        as(limited.session).tx(
+          async (c) =>
+            (await c.query(`UPDATE actors SET display_name = display_name WHERE id = $1`, [id]))
+              .rowCount,
+          { commit: false },
+        );
+      expect(await rename(limited.actorId)).toBe(1);
+      expect(await rename(fx.B.limited.other.session.actorId)).toBe(0);
+      expect(await rename(fx.B.admin.actorId)).toBe(0);
     });
   });
 

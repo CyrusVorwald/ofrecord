@@ -3,7 +3,7 @@ import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { delegateApprovals } from "./support/delegations.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
-import { isDecide } from "./support/page.ts";
+import { isDecide, settingsNav } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
@@ -48,14 +48,9 @@ test("an approver delegates approvals in settings, and the delegate decides for 
 
     await test.step("Ada delegates approvals to Rowan in Settings, Delegations", async () => {
       await signedIn("approver");
-      // Settings opens on the approver's own preferences, the first of Your account (OWN-1);
-      // Delegations is beside it.
-      await page.goto("/settings");
-      await expect(page).toHaveURL(/\/settings\/preferences$/);
-      await page
-        .getByRole("navigation", { name: "Settings" })
-        .getByRole("link", { name: "Delegations" })
-        .click();
+      // From the approver's own Profile, Delegations is in the settings' navigation.
+      await page.goto("/settings/profile");
+      await (await settingsNav(page)).getByRole("link", { name: "Delegations" }).click();
       await expect(page).toHaveURL(/\/settings\/delegations$/);
       const ends = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
       delegationId = await delegateApprovals(page, { projectNames: [projectName], until: ends });

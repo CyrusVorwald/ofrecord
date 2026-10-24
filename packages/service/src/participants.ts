@@ -8,8 +8,9 @@ import { audit } from "./audit/log.ts";
 import { invalid, notFound, ServiceError } from "./errors.ts";
 import { rebuildCasesReferencing } from "./jobs/kinds/rebuild-projections.ts";
 import { participantParties } from "./members.ts";
+import { idPage } from "./pagination.ts";
 import { asSystem } from "./permissions.ts";
-import { recordDisplayNames } from "./records/display-name.ts";
+import { displayNameOf, recordDisplayNames } from "./records/display-name.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
 import { scopeOf } from "./scope.ts";
 import { one, rows, type Tx } from "./session/index.ts";
@@ -210,6 +211,29 @@ const disableCounts = (tx: Tx, actorIds: string[]) =>
   );
 
 /**
+ * Each of `found` with what disabling them would close and the engine's confirmation of it, to a
+ * reader who may disable them while they are enabled (2); null otherwise.
+ */
+async function withDisabling<T extends z.input<typeof ParticipantRow>>(
+  ctx: OperationContext,
+  found: T[],
+) {
+  const enabled = ctx.permissions.organization.has("org.members.manage")
+    ? found.filter((p) => !p.disabled_at).map((p) => p.actor_id)
+    : [];
+  const counts = enabled.length
+    ? await asSystem(ctx.tx, ctx.session, (tx) => disableCounts(tx, enabled))
+    : [];
+  return found.map((p) => {
+    if (!enabled.includes(p.actor_id)) return { ...p, disabling: null };
+    const { open_cases = 0, unasked_cases = 0 } =
+      counts.find((c) => c.actor_id === p.actor_id) ?? {};
+    const confirmation = disableConfirmation(p.display_name, open_cases, unasked_cases);
+    return { ...p, disabling: { open_cases, unasked_cases, confirmation } };
+  });
+}
+
+/**
  * The people invited for each of `recordIds` that is a Party's, by Record, none for a Party with
  * none; to a reader who may disable them, each enabled one with what disabling them would close
  * and the engine's confirmation of it (2).
@@ -224,20 +248,56 @@ export async function peopleOf(ctx: OperationContext, recordIds: readonly string
     ctx.tx,
     sql`ep.party_record_id = ANY(${uuidArray(recordIds)})`,
   );
-  const enabled = ctx.permissions.organization.has("org.members.manage")
-    ? found.filter((p) => !p.disabled_at).map((p) => p.actor_id)
-    : [];
-  const counts = enabled.length
-    ? await asSystem(ctx.tx, ctx.session, (tx) => disableCounts(tx, enabled))
-    : [];
-  const people = found.map((p) => {
-    if (!enabled.includes(p.actor_id)) return { ...p, disabling: null };
-    const { open_cases = 0, unasked_cases = 0 } =
-      counts.find((c) => c.actor_id === p.actor_id) ?? {};
-    const confirmation = disableConfirmation(p.display_name, open_cases, unasked_cases);
-    return { ...p, disabling: { open_cases, unasked_cases, confirmation } };
-  });
+  const people = await withDisabling(ctx, found);
   return new Map(parties.map((r) => [r.id, people.filter((p) => p.party_record_id === r.id)]));
 }
 
-export const participantOperations = [inviteExternalParticipant, disableExternalParticipant];
+/**
+ * Everyone outside the organization invited for a party (wave 7, SET-X4), as Slack's admin lists
+ * its guests: each with their party's name, read as the reader reads the party, and when a case
+ * last asked them, by their newest Assignment.
+ */
+const listParticipants = implement(contracts.listParticipants, {
+  scope: "organization",
+  async handler(ctx, { status, q, ...input }) {
+    const party = displayNameOf(sql`ep.party_record_id`, null);
+    const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+    const where = [
+      status === "enabled"
+        ? sql`a.disabled_at IS NULL`
+        : status === "disabled"
+          ? sql`a.disabled_at IS NOT NULL`
+          : sql`true`,
+      like
+        ? sql`(a.display_name ILIKE ${like} OR ep.email ILIKE ${like} OR ${party} ILIKE ${like})`
+        : sql`true`,
+    ];
+    const found = await idPage<
+      z.input<typeof ParticipantRow> & {
+        id: string;
+        party_name: string | null;
+        last_asked_at: string | null;
+      }
+    >(
+      ctx.tx,
+      input,
+      contracts.listParticipants.name,
+      sql`ep.actor_id AS id, ${participantColumns}, ${party} AS party_name,
+        (SELECT max(s.created_at) FROM assignments s WHERE s.assignee_actor_id = ep.actor_id) AS last_asked_at
+        FROM external_participants ep JOIN actors a ON a.id = ep.actor_id`,
+      sql.join(where, sql` AND `),
+      sql`ep.actor_id`,
+    );
+    const items = await withDisabling(ctx, found.items);
+    return {
+      ...found,
+      items: items.map(({ id: _, ...p }) => ({ ...p, party_name: p.party_name ?? "A party" })),
+    };
+  },
+});
+
+export const participantOperations = [
+  inviteExternalParticipant,
+  disableExternalParticipant,
+  listParticipants,
+];

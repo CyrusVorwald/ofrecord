@@ -30,6 +30,14 @@ export const neverForApps: ReadonlySet<string> = new Set([
   "delegate-across-projects",
   "update-organization",
   "export-members",
+  // A person's own name and sessions (wave 7, SA-13).
+  "update-my-profile",
+  "end-other-sessions",
+  // Who may join by email domain (owner, 22 October).
+  "add-join-domain",
+  "verify-join-domain",
+  "remove-join-domain",
+  "update-join-role",
   "revoke-delegation",
   "connect-chat-identity",
   "disconnect-chat-identity",

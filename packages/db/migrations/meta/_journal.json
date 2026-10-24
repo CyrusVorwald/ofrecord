@@ -974,6 +974,13 @@
       "when": 1792806970292,
       "tag": "0138_unsent_new_record",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1792820091704,
+      "tag": "0139_p2_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -374,28 +374,18 @@ export const ProjectAdministrator: Story = {
 };
 
 /**
- * On a phone the rows stack, each control full width at the touch size; the settings' sections are
- * one row of tabs that scrolls within itself, as GitHub's and Linear's mobile settings, with the one
- * shown scrolled into view, and the page never scrolls sideways.
+ * On a phone the rows stack, each control full width at the touch size, under the page's title;
+ * the sections are the sidebar's sheet and the settings' index (SET-X2), and the page never scrolls
+ * sideways.
  */
 export const Phone: Story = {
   globals: phone,
   parameters: { url: "/settings/permissions" },
   play: async ({ canvas }) => {
-    const tabs = canvas.getByRole("navigation", { name: "Settings" });
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
       document.documentElement.clientWidth,
     );
-    await expect(tabs.getBoundingClientRect().height).toBeLessThan(60);
-    await expect(tabs.scrollWidth).toBeGreaterThan(tabs.clientWidth);
-    const current = within(tabs).getByRole("link", { name: "Permissions" });
-    await expect(current).toHaveAttribute("aria-current", "page");
-    await waitFor(() => {
-      const shown = current.getBoundingClientRect();
-      const strip = tabs.getBoundingClientRect();
-      expect(shown.left).toBeGreaterThanOrEqual(strip.left - 1);
-      expect(shown.right).toBeLessThanOrEqual(strip.right + 1);
-    });
+    await expect(canvas.getByRole("heading", { level: 1, name: "Permissions" })).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Rules" })).toBeVisible();
     // No hover on a phone: the row's menu shows at rest, at the touch size.
     const menu = canvas.getByRole("button", { name: "Actions for Sentinel rule 1" });

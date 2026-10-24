@@ -106,11 +106,6 @@ export function PermissionsPage() {
   const places = placesFor(session, managed);
   return (
     <SettingsLayout section="Permissions">
-      <p className="text-sm text-pretty text-muted-foreground">
-        What the assistant and outside clients, such as Claude Code, may do by themselves. A project
-        or a person may only tighten what the organization sets. Nothing here lets a client decide a
-        review or an approval.
-      </p>
       <Modes modes={modes} managed={managed} />
       <RuleList
         rules={rules}

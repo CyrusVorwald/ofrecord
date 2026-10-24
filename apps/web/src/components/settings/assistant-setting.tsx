@@ -51,6 +51,7 @@ export function AssistantRow({ settings, manages }: { settings: Settings; manage
   return (
     <SettingRow
       id="assistant-row"
+      controlId="assistant-enabled"
       label="Assistant"
       line={assistantLine(settings)}
       control={
@@ -58,7 +59,6 @@ export function AssistantRow({ settings, manages }: { settings: Settings; manage
         settings.assistant_available && (
           <NativeSelect
             id="assistant-enabled"
-            aria-labelledby="assistant-row-label"
             aria-describedby={offline ? `assistant-row-line ${offline}` : "assistant-row-line"}
             value={asking ?? choiceOf(stored)}
             disabled={save.isPending}

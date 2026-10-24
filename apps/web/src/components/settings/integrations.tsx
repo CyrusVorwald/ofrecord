@@ -36,9 +36,6 @@ export function IntegrationsPage() {
   );
   return (
     <SettingsLayout section="Integrations">
-      <p className="text-sm text-muted-foreground">
-        What OfRecord is connected to, and where each is managed.
-      </p>
       <ListGroup name="Integrations" layout="plain">
         {rows.map((row) => (
           <li key={row.id} className="flex flex-col">

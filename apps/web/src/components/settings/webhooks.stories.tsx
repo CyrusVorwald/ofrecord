@@ -144,8 +144,7 @@ export const FailingOnTheList: Story = {
     await expect(list.getAllByRole("link")[0]).toHaveTextContent(
       /Last delivery failed, 405, (12 October 2026|\d+ \w+ ago)/,
     );
-    const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(nav.getByRole("link", { name: /^Webhooks\s+1 failing$/ })).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Webhooks" })).toBeVisible();
   },
 };
 
@@ -182,7 +181,7 @@ async function adding(
   await userEvent.click(
     within(canvas).getByRole("button", { name: "Add webhook", expanded: false }),
   );
-  const form = within(within(canvas).getByRole("form", { name: "Add a webhook" }));
+  const form = within(within(document.body).getByRole("form", { name: "Add a webhook" }));
   await userEvent.type(form.getByLabelText("Address"), address);
   return form;
 }
@@ -193,7 +192,6 @@ export const Add: Story = {
     [/POST \/api\/v1\/webhooks$/, () => json(201, { ...hook(3), secret: "whsec_sentinel" })],
   ]),
   play: async ({ canvasElement, userEvent }) => {
-    const canvas = within(canvasElement);
     const form = await adding(canvasElement, userEvent, "https://hooks.example.com/x");
     await userEvent.click(form.getByRole("checkbox", { name: "A case ended" }));
     await expect(form.getByRole("checkbox", { name: "All events" })).not.toBeChecked();
@@ -201,7 +199,7 @@ export const Add: Story = {
     await waitFor(() =>
       expect(sent).toEqual([{ url: "https://hooks.example.com/x", events: ["case.ended"] }]),
     );
-    await expect(await canvas.findByText("whsec_sentinel")).toBeVisible();
+    await expect(await within(document.body).findByText("whsec_sentinel")).toBeVisible();
   },
 };
 

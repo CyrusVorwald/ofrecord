@@ -42,6 +42,28 @@ describe("what sign-up judges of an address", () => {
     expect(isPublicMailbox("ana@gmail.com")).toBe(true);
     expect(isPublicMailbox("ana@Outlook.com")).toBe(true);
     expect(isPublicMailbox("ana@ferncliff.org")).toBe(false);
+    // The vendored list (review B1): an ISP's, a country's, and a subdomain of one.
+    for (const domain of [
+      "googlemail.com",
+      "ymail.com",
+      "mac.com",
+      "pm.me",
+      "tutanota.com",
+      "yahoo.co.uk",
+      "hotmail.co.uk",
+      "outlook.de",
+      "gmx.de",
+      "web.de",
+      "qq.com",
+      "163.com",
+      "yandex.ru",
+      "mail.ru",
+      "comcast.net",
+      "att.net",
+    ])
+      expect(isPublicMailbox(`ana@${domain}`), domain).toBe(true);
+    expect(isPublicMailbox("ana@mail.Comcast.net")).toBe(true);
+    expect(isPublicMailbox("ana@agency.gov")).toBe(false);
   });
 });
 

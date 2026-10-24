@@ -89,6 +89,7 @@ export async function issueMagicLink(
     channel: "email",
     subjectKind: "magic_link",
     subjectId: id,
+    affected: { actorId: input.actorId },
     detail: {
       assignment_id: input.assignmentId,
       recipient_actor_id: input.actorId,
@@ -344,6 +345,7 @@ export async function recordLinkRejection(
         actorId: null,
         channel: "email",
         ...(input.linkId ? { subjectKind: "magic_link", subjectId: input.linkId } : {}),
+        ...(input.actorId ? { affected: { actorId: input.actorId } } : {}),
         detail: {
           reason: input.reason,
           ...(input.actorId ? { recipient_actor_id: input.actorId } : {}),

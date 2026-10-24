@@ -34,7 +34,13 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       checks_ceiling_default: "require",
       checks_ceiling_profile: "require",
       checks_ceiling_in_force: "require",
-      calendar: null,
+      // Made with one (owner, 22 October): the harness's UTC, every day.
+      calendar: {
+        time_zone: "UTC",
+        working_days: [0, 1, 2, 3, 4, 5, 6],
+        holidays: "none",
+        closed_days: [],
+      },
       reminders: null,
       reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
       meetings: {
@@ -155,13 +161,13 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     const setCalendar = (calendar: unknown, person: "admin" | "reviewer" = "admin") =>
       h.run("update-organization-settings", person, { calendar });
 
-    it("is confirmed by an owner, stored in order, audited once, and leaves the ceiling", async () => {
+    it("is set when the organization is made, changed by an owner, stored in order, audited once, and leaves the ceiling", async () => {
       const before = (await changes()).length;
       // The client names deadline days in the calendar's zone, which whoami gives (wave 7, CMP-3).
       const zone = async () =>
         (await h.run<{ organization: { time_zone: string | null } }>("whoami", "reviewer", {}))
           .organization.time_zone;
-      expect(await zone()).toBeNull();
+      expect(await zone()).toBe("UTC");
       await update("advise");
       const shown = await setCalendar(newYork);
       expect(shown).toMatchObject({
@@ -173,7 +179,12 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       expect((await changes()).slice(before + 1)).toEqual([
         {
           setting: "calendar",
-          from: null,
+          from: {
+            time_zone: "UTC",
+            working_days: [0, 1, 2, 3, 4, 5, 6],
+            holidays: "none",
+            closed_days: [],
+          },
           to: { ...newYork, working_days: [1, 2, 3, 4, 5], closed_days: [] },
         },
       ]);
@@ -206,7 +217,32 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         "details.issues",
         [{ path: ["calendar", "closed_days", 0], message: "Enter a date.", code: "invalid_value" }],
       );
-      expect(await setCalendar(newYork)).toMatchObject({ calendar: { closed_days: [] } });
+      // Each part given replaces its own and keeps the rest (review S4): a holiday change leaves
+      // the closed days another change set.
+      expect(await setCalendar({ holidays: "us_federal" })).toMatchObject({
+        calendar: {
+          time_zone: "America/New_York",
+          holidays: "us_federal",
+          closed_days: ["2026-12-24", "2026-12-31"],
+        },
+      });
+      expect(await setCalendar({ working_days: [1, 2, 3, 4] })).toMatchObject({
+        calendar: {
+          holidays: "us_federal",
+          working_days: [1, 2, 3, 4],
+          closed_days: ["2026-12-24", "2026-12-31"],
+        },
+      });
+      expect(await setCalendar({ ...newYork, closed_days: [] })).toMatchObject({
+        calendar: { closed_days: [] },
+      });
+      // Never unset, as a 2026-10-11 caller's null once did.
+      await expect(setCalendar(null)).rejects.toHaveProperty("details.issues", [
+        {
+          path: ["calendar"],
+          message: "An organization always has a working calendar. Change its parts instead.",
+        },
+      ]);
     });
 
     it("says so, once, when the runtime no longer knows a stored zone, rather than count in UTC silently (N6)", async () => {

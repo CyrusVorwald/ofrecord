@@ -1,4 +1,5 @@
 import { Drafted, type OperationDefinition, reachesOutsideAlways } from "@ofrecord/schemas";
+import { operationTitle } from "@ofrecord/schemas/operation-text";
 import { z } from "zod";
 
 /**
@@ -63,10 +64,7 @@ function outputSchemaOf(op: OperationDefinition): ObjectSchema {
 const drafted = asJson(Drafted, "output");
 
 /** "list-cases" reads "List cases": the tool's title, as a client shows it in a permission prompt. */
-export const titleOf = (name: string): string => {
-  const words = name.replaceAll("-", " ");
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-};
+export const titleOf = operationTitle;
 
 /** One operation as a tool: its name, title, description, schemas, and honest annotations. */
 export function toolOf(op: OperationDefinition): Tool {

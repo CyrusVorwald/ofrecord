@@ -468,6 +468,14 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     );
     expect(opened.owner_actor_id).toBe(h.people.approver.id);
     expect(await h.auditDetails("draft.audit_opened", body.draft.id)).toHaveLength(1);
+    // The opening names the Draft's owner as the person it was done to (owner, 22 October).
+    const affected = await h.sql("system", (tx) =>
+      rows<{ affected_actor_id: string | null }>(
+        tx,
+        sql`SELECT affected_actor_id FROM audit_events WHERE kind = 'draft.audit_opened' AND subject_id = ${body.draft.id}`,
+      ),
+    );
+    expect(affected).toEqual([{ affected_actor_id: h.people.approver.id }]);
     // The audit read shows that one Draft and nothing more.
     expect((await h.run<{ items: unknown[] }>("list-drafts", "admin", {})).items).toHaveLength(0);
   });

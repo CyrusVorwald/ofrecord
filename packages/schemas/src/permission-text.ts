@@ -37,6 +37,14 @@ export const permissionText: Record<PermissionName, string> = {
 export const organizationOnly = (permissions: readonly string[]): boolean =>
   permissions.some((p) => p.startsWith("org."));
 
+/**
+ * Whether people who join by their address's domain may be granted a role (owner, 22 October;
+ * review S3): none that administers the organization or manages anything in a project, since no
+ * person chose them, as Linear and Slack make a domain's joiners plain members.
+ */
+export const joinableRole = (permissions: readonly string[]): boolean =>
+  !organizationOnly(permissions) && !permissions.some((p) => p.endsWith(".manage"));
+
 /** What the server answers a project grant of such a role, said before anyone sends one. */
 export const organizationOnlyText = (role: string): string =>
   `${role} is granted across the organization.`;

@@ -83,6 +83,8 @@ export const keys = {
   conversation: (id: string) => ["conversations", "one", id] as const,
   /** The Organization's settings, which no list holds. */
   organizationSettings: () => ["organization-settings"] as const,
+  /** Who may join by email domain (owner, 22 October). */
+  joinDomains: () => ["join-domains"] as const,
   /**
    * A reading of a list (wave 6), under the Project's processes, which every change to a case
    * makes stale, as process health is.

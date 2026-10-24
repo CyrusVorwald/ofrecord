@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
 import { auditPackageFormats, auditPackageStatuses } from "../audit-package.ts";
-import { oneFieldSet, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
+import {
+  clientId,
+  named,
+  oneFieldSet,
+  optionalInstant,
+  queryBoolean,
+  rowId,
+  searchQuery,
+} from "../inputs.ts";
 import { sortDirections } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -299,7 +307,120 @@ export const recordCaseOpen = contract({
     "Records that the caller opened the case, for each open assignment that waits on them, or opened one evidence item's document version. Each is recorded once per person; it changes nothing on the case.",
 });
 
+/**
+ * A saved view of the audit log (owner, 22 October): one of the Organization's Views, of no
+ * Project, whose definition is the log's search and filters, as the screen keeps them in its
+ * address: the words, the person who acted, the kind, the time window, and acts on one's own item.
+ */
+export const AuditViewDefinition = z
+  .strictObject({
+    q: searchQuery.optional(),
+    actor: rowId.optional(),
+    kind: z.string().min(1).max(100).optional(),
+    time: z.enum(["day", "week", "month", "quarter"]).optional(),
+    own: z.literal(true).optional(),
+  })
+  .meta({ id: "AuditViewDefinition" });
+
+export const AuditViewRow = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    definition: AuditViewDefinition,
+    owner_actor_id: z.string(),
+    is_shared: z.boolean(),
+    created_at: z.string(),
+    updated_at: z.string(),
+    /** Whether the caller may change or delete it: its owner, or an organization administrator. */
+    may_change: z.boolean(),
+  })
+  .meta({ id: "AuditViewRow" });
+
+export const listAuditViews = contract({
+  name: "list-audit-views",
+  group: "audit",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/audit-events/views",
+  input: z.strictObject({ ...pageInput }),
+  output: page(AuditViewRow),
+  permissions: ["org.audit.read"],
+  description:
+    "The saved views of the audit log the caller can use, their own and those shared with whoever reads the log, by name.",
+});
+
+export const createAuditView = contract({
+  name: "create-audit-view",
+  group: "audit",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/audit-events/views",
+  input: z.strictObject({
+    id: clientId,
+    name: named(),
+    definition: AuditViewDefinition,
+    is_shared: z.boolean().default(false),
+  }),
+  output: AuditViewRow,
+  status: 201,
+  permissions: ["org.audit.read"],
+  archived: "allowed",
+  confirmation: "Save the view {name}.",
+  description:
+    "Saves the audit log's search and filters as a view, private or shared with whoever reads the audit log.",
+});
+
+export const updateAuditView = contract({
+  name: "update-audit-view",
+  group: "audit",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  idempotent: true,
+  method: "PATCH",
+  path: "/audit-events/views/{view_id}",
+  input: z.strictObject({
+    view_id: rowId,
+    name: named().optional(),
+    definition: AuditViewDefinition.optional(),
+    is_shared: z.boolean().optional(),
+  }),
+  output: AuditViewRow,
+  permissions: ["org.audit.read"],
+  archived: "allowed",
+  confirmation: "Change the view.",
+  description:
+    "Changes a saved view of the audit log: its owner's, or any for an organization administrator.",
+});
+
+export const deleteAuditView = contract({
+  name: "delete-audit-view",
+  group: "audit",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["removes"],
+  destructive: true,
+  method: "DELETE",
+  path: "/audit-events/views/{view_id}",
+  input: z.strictObject({ view_id: rowId }),
+  output: z.object({ id: z.string(), deleted: z.literal(true) }),
+  permissions: ["org.audit.read"],
+  archived: "allowed",
+  confirmation: "Delete the view.",
+  description:
+    "Deletes a saved view of the audit log: its owner's, or any for an organization administrator.",
+});
+
 export const auditContracts = [
+  listAuditViews,
+  createAuditView,
+  updateAuditView,
+  deleteAuditView,
   listAuditEvents,
   exportAuditLog,
   generateAuditPackage,

@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
-import { zoneLabel } from "@/lib/time-zones";
 import { failure, json } from "@/testing/fixtures";
 import { administrator, mockApi, offline, session, withShell } from "@/testing/stories";
 import { NotificationsPage } from "./notifications";
@@ -88,8 +87,10 @@ export const Defaults: Story = {
       }),
     ).toHaveTextContent("Something is waiting on you");
     await expect(canvas.getByText("Each morning at 08:00, Europe/London.")).toBeVisible();
-    await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveValue(
-      zoneLabel("Europe/London"),
+    // The time zone is Profile's (SA-13), one link away.
+    await expect(canvas.getByRole("link", { name: "Change your time zone" })).toHaveAttribute(
+      "href",
+      "/settings/profile",
     );
     const replies = group(canvas, "Replies");
     await userEvent.click(replies.getByRole("radio", { name: "At once" }));
@@ -131,42 +132,6 @@ export const Keyboard: Story = {
   },
 };
 
-/**
- * A time zone is found by typing any word of it and chosen, sent, and said in the line of when the
- * summary comes; the browser's and the common zones are suggested first.
- */
-export const ChangeTimeZone: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const field = canvas.getByRole("combobox", { name: "Time zone" });
-    await userEvent.click(field);
-    const list = within(document.body);
-    await expect(await list.findByText("Suggested")).toBeVisible();
-    await expect(list.getByRole("option", { name: /America\/New_York/ })).toBeVisible();
-    await userEvent.clear(field);
-    await userEvent.type(field, "tokyo");
-    await userEvent.click(await list.findByRole("option", { name: /Asia\/Tokyo/ }));
-    await waitFor(() => expect(sent).toEqual([{ time_zone: "Asia/Tokyo" }]));
-    await expect(await canvas.findByText("Each morning at 08:00, Asia/Tokyo.")).toBeVisible();
-  },
-};
-
-/** Before the browser has reported a zone, the summary follows UTC, and the page says so. */
-export const TimeZoneUnknown: Story = {
-  parameters: { queries: queries({ ...defaults, time_zone: null }, administrator()) },
-  beforeEach: () =>
-    mockApi([
-      [
-        /GET \/api\/v1\/notification-preferences$/,
-        () => json(200, { ...defaults, time_zone: null }),
-      ],
-    ]),
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText(/Each morning at 08:00, UTC\./)).toBeVisible();
-    await expect(canvas.getByText(/has not reported your time zone yet/)).toBeVisible();
-    await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveValue(zoneLabel("UTC"));
-  },
-};
-
 const refusal = "Sentinel refused setting.";
 
 /** A refusal puts the stored mode back and shows under the kind that sent it. */
@@ -194,21 +159,13 @@ export const Offline: Story = {
     await expect(canvas.getAllByText(why)).toHaveLength(1);
     for (const radio of canvas.getAllByRole("radio")) await expect(radio).toBeDisabled();
     await expect(canvas.getByRole("group", { name: "Mentions" })).toHaveAccessibleDescription(why);
-    await expect(canvas.getByRole("combobox", { name: "Time zone" })).toBeDisabled();
   },
 };
 
-/** The settings' sections list Notifications under Your account. */
+/** The page names itself, with its one line from the settings' map (SA-13). */
 export const InTheSettings: Story = {
   play: async ({ canvas }) => {
-    const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Preferences",
-      "Notifications",
-      "Webhooks",
-      "Connected accounts",
-      "Connected clients",
-    ]);
-    await expect(nav.getByText("Your account")).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
+    await expect(canvas.getByText(/How you hear of each kind of notice/)).toBeVisible();
   },
 };

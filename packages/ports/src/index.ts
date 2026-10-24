@@ -7,6 +7,7 @@ import type { ContextSearchPort } from "./context-search.ts";
 import type { ContextSourcePort } from "./context-source.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
 import type { DocumentSourcePort } from "./document-source.ts";
+import type { DomainRecordsPort } from "./domain-records.ts";
 import type { EmailPort } from "./email.ts";
 import type { IdentityPort } from "./identity.ts";
 import type { KmsPort } from "./kms.ts";
@@ -63,6 +64,11 @@ export type {
   DocumentSourcePort,
   SourceItem,
 } from "./document-source.ts";
+export {
+  type DomainRecordsPort,
+  domainVerificationRecord,
+  systemDomainRecords,
+} from "./domain-records.ts";
 export {
   type DeliveryFailure,
   type DeliveryReport,
@@ -186,4 +192,9 @@ export interface Ports {
    * SB-1); absent where the deployment serves one tenant of its own, or no Microsoft app.
    */
   microsoftTenant?: TenantConsentPort;
+  /**
+   * DNS TXT records, by which an Organization verifies a domain it lets people join by (owner,
+   * 22 October); absent, a domain is verified only by an administrator's own address there.
+   */
+  domainRecords?: DomainRecordsPort;
 }

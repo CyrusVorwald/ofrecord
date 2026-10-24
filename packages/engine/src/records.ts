@@ -38,12 +38,36 @@ export function holdStanding(input: {
   return { state: "released", deletionResumesAt: resumes, protects: input.now < resumes };
 }
 
-/** An address on a .gov or .mil domain: a sign-up that goes to an assisted install. */
+/**
+ * The two-letter codes of the states, the District, and the territories, under which the .us
+ * locality domains name a state or local government (RFC 1480: `state.tx.us`, `co.marin.ca.us`).
+ */
+const usLocalities = new Set(
+  (
+    "al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm " +
+    "ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy dc as gu mp pr vi"
+  ).split(" "),
+);
+
+/**
+ * An address of a government: a .gov or .mil domain, the federal `fed.us`, or a state or local
+ * government's .us locality domain (owner, 22 October); a sign-up that goes to an assisted
+ * install. A plain `example.us`, bought by anyone, is not one.
+ */
 export function isGovernmentAddress(email: string): boolean {
   const at = email.lastIndexOf("@");
   if (at < 1) return false;
   // A fully qualified domain's trailing dot ("agency.gov.") still delivers there.
-  return /\.(gov|mil)\.?$/i.test(email.slice(at + 1).trim());
+  const domain = email
+    .slice(at + 1)
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, "");
+  if (/\.(gov|mil)$/.test(domain)) return true;
+  const labels = domain.split(".");
+  if (labels.at(-1) !== "us" || labels.length < 3) return false;
+  const second = labels.at(-2) as string;
+  return second === "fed" || usLocalities.has(second);
 }
 
 /**

@@ -99,6 +99,7 @@ import {
 import { oauthOperations } from "./oauth/operations.ts";
 import { organizationsOf } from "./oauth/organizations.ts";
 import { organizationOperations } from "./organization/index.ts";
+import { joinableOrganizations, joinByDomain } from "./organization/join.ts";
 import { deploymentMeta } from "./organization/meta.ts";
 import {
   consentedMicrosoftTenant,
@@ -119,6 +120,7 @@ import { holdOperations } from "./retention/holds.ts";
 import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
 import { unsentOperations } from "./unsent/index.ts";
+import { auditViewOperations } from "./views/audit-views.ts";
 import { viewFollowOperations } from "./views/follows.ts";
 import { viewOperations } from "./views/index.ts";
 import { viewPreferenceOperations } from "./views/preferences.ts";
@@ -168,6 +170,7 @@ export {
 } from "./meetings/relay.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
+export type { Joinable } from "./organization/join.ts";
 export {
   SIGN_UP_PER_DAY,
   type SignUpOutcome,
@@ -204,6 +207,7 @@ export const operations = [
   ...unreadOperations,
   ...preferenceOperations,
   ...viewOperations,
+  ...auditViewOperations,
   ...viewPreferenceOperations,
   ...viewTabOperations,
   ...viewFollowOperations,
@@ -349,6 +353,18 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
         blocked?: readonly string[];
         perDay?: { identity: number; mailbox: number; domain: number };
       }) => signUp(db, { ...input, now: clock.now(), ceilingSeen: offeredCeiling(options) }),
+      /** The organizations the verified address may join by its domain (owner, 22 October). */
+      joinable: (claims: IdentityClaims, blocked?: readonly string[]) =>
+        joinableOrganizations(db, claims, blocked),
+      /** Joins one of them, with its join role, at most `perDay` a day per identity. */
+      join: (input: {
+        claims: IdentityClaims;
+        slug: string;
+        channel: string;
+        blocked?: readonly string[];
+        perDay?: number;
+        perDomain?: number;
+      }) => joinByDomain(db, { ...input, now: clock.now() }),
     },
     /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */
     signIn: (input: Omit<Parameters<typeof signIn>[1], "now">) =>

@@ -69,6 +69,28 @@ export const NotAdded: Story = {
   },
 };
 
+/** Back from Slack with the workspace added, the section says so at once (SA-12). */
+export const ReturnedAdded: Story = {
+  args: { returned: "added" },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("status")).toHaveTextContent(
+      "OfRecord is in your Slack workspace. Members connect their own accounts in Notifications.",
+    );
+  },
+};
+
+/** Back from Slack after Cancel, the section says nothing changed. */
+export const ReturnedCancelled: Story = {
+  args: { returned: "cancelled" },
+  beforeEach: () =>
+    mockApi([[/GET \/api\/v1\/chat-workspaces$/, () => json(200, { slack: true, items: [] })]]),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("status")).toHaveTextContent(
+      "Adding to Slack was cancelled. Nothing changed.",
+    );
+  },
+};
+
 /** A refused removal shows under the confirmation, and the workspace stays. */
 export const Refused: Story = {
   beforeEach: () =>
