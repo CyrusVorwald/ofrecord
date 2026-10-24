@@ -1,6 +1,6 @@
 import { canonical } from "@ofrecord/engine";
 import { permissionText } from "@ofrecord/schemas/permission-text";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { auditColumns, auditFrom, type ReadEvent, textOf } from "../audit/read.ts";
 import { csvFile } from "../audit-package/csv.ts";
 import type { ZipEntry } from "../audit-package/zip.ts";
@@ -36,12 +36,49 @@ export const NEVER_EXPORTED: readonly LeftOut[] = [
 
 const text = (s: string) => new TextEncoder().encode(s);
 /** Rows as JSON: instants as their ISO text, as the API answers them. */
-const json = (value: unknown) =>
-  text(`${canonical(JSON.parse(JSON.stringify(value)) as unknown, 2)}\n`);
+const json = (value: unknown) => text(`${canonical(value, 2)}\n`);
 const day = (at: Date | null) => at?.toISOString() ?? null;
 
 /** What an export would hold past its limit of bytes; the job fails it with the limit's sentence. */
 export class TooLarge extends Error {}
+
+/** Where the files go as they are made: the export's ZIP, entry by entry (runtime audit R2-6). */
+export interface ExportZip {
+  add(entry: ZipEntry): Promise<unknown>;
+  addDeflated(path: string, source: AsyncIterable<Uint8Array>): Promise<unknown>;
+}
+
+/** Rows read a page at a time, in a fixed order, after the last one's `page_key`. */
+const PAGE_ROWS = 1000;
+type PageOf = (after: string | null, limit: number) => SQL;
+
+/**
+ * The rows `page` reads, as `json` writes an array of them, one page in memory at a time: each
+ * element as `canonical(element, 2)` one level in, so the bytes are what `json(rows)` gives. Each
+ * row's `page_key`, its place in the order, is read and left out. `seen.rows` counts them.
+ */
+async function* jsonArray(tx: Tx, page: PageOf, seen: { rows: number }) {
+  let after: string | null = null;
+  for (;;) {
+    const found: Record<string, unknown>[] = await rows<Record<string, unknown>>(
+      tx,
+      page(after, PAGE_ROWS),
+    );
+    const parts = found.map(({ page_key: _key, ...row }) =>
+      canonical(row, 2).replaceAll("\n", "\n  "),
+    );
+    if (parts.length) yield text(`${seen.rows === 0 ? "[\n  " : ",\n  "}${parts.join(",\n  ")}`);
+    seen.rows += found.length;
+    if (found.length < PAGE_ROWS) break;
+    after = String(found[found.length - 1]?.page_key);
+  }
+  yield text(seen.rows === 0 ? "[]\n" : "\n]\n");
+}
+
+/** `query`'s rows after `after` by `key`, at most `limit`: one page of a keyset read. */
+const keyset = (query: SQL) => (after: string | null, limit: number) =>
+  sql`SELECT * FROM (${query}) q WHERE (${after}::uuid IS NULL OR q.page_key > ${after}::uuid)
+       ORDER BY q.page_key LIMIT ${limit}`;
 
 const auditColumnsCsv = [
   { name: "occurred_at", value: (e: ReadEvent) => new Date(e.occurred_at).toISOString() },
@@ -64,18 +101,15 @@ const auditColumnsCsv = [
 const PAGE = 5000;
 
 /**
- * The audit log as CSV, with each event's sentence, oldest first (SA-3), read a page at a time and
- * held as bytes within `budget`: past it, `TooLarge`, before the next page is read.
+ * The audit log as CSV, with each event's sentence, oldest first (SA-3), read and written a page
+ * at a time; `seen.events` counts them.
  */
-export async function auditLogCsv(
+export async function* auditLogCsv(
   tx: Tx,
   filter: Parameters<typeof auditFrom>[0],
-  budget: number,
-): Promise<{ data: Uint8Array; count: number }> {
+  seen: { events: number },
+): AsyncGenerator<Uint8Array> {
   const { from, where } = auditFrom(filter);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let count = 0;
   let after: string | null = null;
   for (;;) {
     const events: ReadEvent[] = await rows<ReadEvent>(
@@ -85,16 +119,11 @@ export async function auditLogCsv(
     );
     // The first page carries the byte order mark and the header; each later one its rows alone.
     const page = csvFile(auditColumnsCsv, events);
-    const body = count === 0 ? page : page.slice(page.indexOf("\r\n") + 2);
-    const bytes = text(body);
-    size += bytes.byteLength;
-    if (size > budget) throw new TooLarge();
-    chunks.push(bytes);
-    count += events.length;
+    yield text(seen.events === 0 ? page : page.slice(page.indexOf("\r\n") + 2));
+    seen.events += events.length;
     if (events.length < PAGE) break;
     after = events[events.length - 1]?.id ?? null;
   }
-  return { data: Buffer.concat(chunks), count };
 }
 
 interface Role {
@@ -117,17 +146,15 @@ export async function organizationFiles(
     asOf: Date;
     permissions: EffectivePermissions;
     everyProject: boolean;
-    /** The bytes the audit log may take, after the packages'. */
-    budget: number;
   },
-): Promise<{ entries: ZipEntry[]; counts: Record<string, number>; leftOut: LeftOut[] }> {
+  zip: ExportZip,
+): Promise<{ counts: Record<string, number>; leftOut: LeftOut[] }> {
   const at = input.asOf;
   /** A row's instant as it stood at the export's instant: null when it came after. */
   const asOf = (column: string) =>
     sql`CASE WHEN ${sql.raw(column)} <= ${at} THEN ${sql.raw(column)} END`;
   const counts: Record<string, number> = {};
   const leftOut: LeftOut[] = [];
-  const entries: ZipEntry[] = [];
   const org = await rows<Record<string, unknown>>(
     tx,
     sql`SELECT o.id, o.name, o.slug, o.created_at, s.checks_ceiling, s.calendar_time_zone, s.calendar_working_days,
@@ -136,18 +163,18 @@ export async function organizationFiles(
           FROM organizations o LEFT JOIN organization_settings s ON s.organization_id = o.id
          WHERE o.id = (SELECT session_organization_id())`,
   );
-  entries.push({ path: "organization.json", data: json(org[0] ?? {}) });
+  await zip.add({ path: "organization.json", data: json(org[0] ?? {}) });
 
   const members = await exportedMembers(tx, at, { createdBy: at });
   counts.members = members.count;
-  entries.push({ path: "members.csv", data: text(members.csv) });
+  await zip.add({ path: "members.csv", data: text(members.csv) });
 
   const roles = await rows<Role>(
     tx,
     sql`SELECT id, name, permissions FROM roles WHERE created_at <= ${at} ORDER BY name, id`,
   );
   counts.roles = roles.length;
-  entries.push({
+  await zip.add({
     path: "roles.csv",
     data: text(
       csvFile(
@@ -177,7 +204,7 @@ export async function organizationFiles(
          ORDER BY g.id`,
   );
   counts.role_grants = grants.length;
-  entries.push({
+  await zip.add({
     path: "role-grants.csv",
     data: text(
       csvFile(
@@ -209,7 +236,7 @@ export async function organizationFiles(
           FROM projects p WHERE p.created_at <= ${at} ORDER BY p.slug COLLATE "C"`,
   );
   counts.projects = projects.length;
-  entries.push({
+  await zip.add({
     path: "projects.csv",
     data: text(
       csvFile(
@@ -225,53 +252,49 @@ export async function organizationFiles(
     ),
   });
 
-  // Definitions: every version of each, as JSON, in id order.
+  // Definitions: every version of each, as JSON, in id order, a page at a time.
   const definitions = {
-    processes: sql`SELECT p.slug, p.name, p.project_id, ${asOf("p.archived_at")} AS archived_at, v.version_number, v.definition, v.created_at
-                     FROM process_versions v JOIN processes p ON p.id = v.process_id WHERE v.created_at <= ${at} ORDER BY v.id`,
-    forms: sql`SELECT f.slug, f.name, f.project_id, ${asOf("f.archived_at")} AS archived_at, v.version_number, v.schema, v.created_at
-                 FROM form_versions v JOIN forms f ON f.id = v.form_id WHERE v.created_at <= ${at} ORDER BY v.id`,
-    policies: sql`SELECT p.slug, p.name, p.citation, p.project_id, ${asOf("p.archived_at")} AS archived_at, v.version_number, v.text,
+    processes: sql`SELECT v.id AS page_key, p.slug, p.name, p.project_id, ${asOf("p.archived_at")} AS archived_at, v.version_number, v.definition, v.created_at
+                     FROM process_versions v JOIN processes p ON p.id = v.process_id WHERE v.created_at <= ${at}`,
+    forms: sql`SELECT v.id AS page_key, f.slug, f.name, f.project_id, ${asOf("f.archived_at")} AS archived_at, v.version_number, v.schema, v.created_at
+                 FROM form_versions v JOIN forms f ON f.id = v.form_id WHERE v.created_at <= ${at}`,
+    policies: sql`SELECT v.id AS page_key, p.slug, p.name, p.citation, p.project_id, ${asOf("p.archived_at")} AS archived_at, v.version_number, v.text,
                          v.effective_from, v.effective_until, v.source_url, v.created_at
-                    FROM policy_versions v JOIN policies p ON p.id = v.policy_id WHERE v.created_at <= ${at} ORDER BY v.id`,
-    objects: sql`SELECT o.slug, o.name, o.plural_name, o.project_id, ${asOf("o.archived_at")} AS archived_at,
+                    FROM policy_versions v JOIN policies p ON p.id = v.policy_id WHERE v.created_at <= ${at}`,
+    objects: sql`SELECT o.id AS page_key, o.slug, o.name, o.plural_name, o.project_id, ${asOf("o.archived_at")} AS archived_at,
                         (SELECT coalesce(json_agg(json_build_object('slug', a.slug, 'name', a.name, 'type', a.type, 'required', a.is_required,
                                  'unique', a.is_unique, 'multi_value', a.is_multi_value, 'config', a.config, 'archived_at', ${asOf("a.archived_at")}) ORDER BY a.id), '[]')
                            FROM attributes a WHERE a.object_id = o.id AND a.process_id IS NULL AND a.created_at <= ${at}) AS attributes
-                   FROM objects o WHERE o.created_at <= ${at} ORDER BY o.id`,
+                   FROM objects o WHERE o.created_at <= ${at}`,
   };
   for (const [name, query] of Object.entries(definitions)) {
-    const found = await rows(tx, query);
-    counts[name] = found.length;
-    entries.push({ path: `definitions/${name}.json`, data: json(found) });
+    const seen = { rows: 0 };
+    await zip.addDeflated(`definitions/${name}.json`, jsonArray(tx, keyset(query), seen));
+    counts[name] = seen.rows;
   }
 
   // Records are read with the cases that name them; whoever reads every project reads them all.
   if (input.everyProject) {
-    const records = await rows(
-      tx,
-      sql`SELECT r.id, o.slug AS object, r.project_id, ${asOf("r.archived_at")} AS archived_at, r.created_at,
+    const records = { rows: 0 };
+    const recordRows = sql`SELECT r.id AS page_key, r.id, o.slug AS object, r.project_id, ${asOf("r.archived_at")} AS archived_at, r.created_at,
                  (SELECT coalesce(json_object_agg(a.slug, v.values), '{}') FROM (
                     SELECT av.attribute_id, json_agg(av.value ORDER BY av.ordinal) AS values
                       FROM attribute_values av WHERE av.record_id = r.id AND av.case_id IS NULL
                        AND av.active_from <= ${at} AND (av.active_until IS NULL OR av.active_until > ${at})
                      GROUP BY av.attribute_id) v JOIN attributes a ON a.id = v.attribute_id) AS values
-            FROM records r JOIN objects o ON o.id = r.object_id WHERE r.created_at <= ${at} ORDER BY r.id`,
-    );
-    counts.records = records.length;
-    entries.push({ path: "records.json", data: json(records) });
+            FROM records r JOIN objects o ON o.id = r.object_id WHERE r.created_at <= ${at}`;
+    await zip.addDeflated("records.json", jsonArray(tx, keyset(recordRows), records));
+    counts.records = records.rows;
     // Who imported what (wave 7, OR-7; review S7): each import applied by then, what each row
     // did, and who applied and undid it, never its copy of the file, whose values the records hold.
-    const imports = await rows(
-      tx,
-      sql`SELECT j.id, o.slug AS object, j.project_id, j.file_name, j.row_count, j.mapping,
+    const imports = { rows: 0 };
+    const importRows = sql`SELECT j.id AS page_key, j.id, o.slug AS object, j.project_id, j.file_name, j.row_count, j.mapping,
                  j.outcome -> 'rows' AS rows, j.applied_at, j.applied_by_actor_id,
                  ${asOf("j.undone_at")} AS undone_at, CASE WHEN j.undone_at <= ${at} THEN j.undone_by_actor_id END AS undone_by_actor_id
             FROM import_jobs j JOIN objects o ON o.id = j.object_id
-           WHERE j.applied_at <= ${at} ORDER BY j.id`,
-    );
-    counts.imports = imports.length;
-    entries.push({ path: "imports.json", data: json(imports) });
+           WHERE j.applied_at <= ${at}`;
+    await zip.addDeflated("imports.json", jsonArray(tx, keyset(importRows), imports));
+    counts.imports = imports.rows;
   } else {
     leftOut.push({
       what: "Records",
@@ -279,9 +302,9 @@ export async function organizationFiles(
     });
   }
 
-  const log = await auditLogCsv(tx, { until: at }, input.budget);
-  counts.audit_events = log.count;
-  entries.push({ path: "audit-log.csv", data: log.data });
+  const log = { events: 0 };
+  await zip.addDeflated("audit-log.csv", auditLogCsv(tx, { until: at }, log));
+  counts.audit_events = log.events;
 
   if (input.permissions.organization.has("org.records.manage")) {
     type Hold = Record<string, unknown>;
@@ -292,9 +315,9 @@ export async function organizationFiles(
             FROM legal_holds WHERE created_at <= ${at} ORDER BY id`,
     );
     counts.legal_holds = holds.length;
-    entries.push({ path: "legal-holds.json", data: json(holds) });
+    await zip.add({ path: "legal-holds.json", data: json(holds) });
   } else {
     leftOut.push({ what: "Legal holds", why: "Only a records officer reads them." });
   }
-  return { entries, counts, leftOut };
+  return { counts, leftOut };
 }

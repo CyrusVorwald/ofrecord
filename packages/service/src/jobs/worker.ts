@@ -191,6 +191,7 @@ export function createWorker(options: WorkerOptions): Worker {
     actor: ActingActor = { id: system.id, kind: "system", displayName: system.displayName },
     channel: Channel = actor.kind === "check" ? "check" : "system",
     signal?: AbortSignal,
+    snapshot = false,
   ): Promise<T> =>
     runInContext(
       options,
@@ -203,6 +204,7 @@ export function createWorker(options: WorkerOptions): Worker {
         ...(actor.kind === "system" ? { permissions: systemPermissions() } : {}),
         auditSubject: { kind: "job", id: job.id, detail: { kind: job.kind } },
         now,
+        snapshot,
       },
       // An attempt cut off (its time limit, the worker's stop, or a lost lease) opens nothing more
       // and commits nothing it was doing: it rolls back, since its job was settled without it.
@@ -225,7 +227,8 @@ export function createWorker(options: WorkerOptions): Worker {
   ): WorkerView => ({
     kinds: known,
     transaction: (fn, channel) => inTransaction(job, system, now, fn, undefined, channel, signal),
-    actingAs: (actor, fn) => inTransaction(job, system, now, fn, actor, undefined, signal),
+    actingAs: (actor, fn, options) =>
+      inTransaction(job, system, now, fn, actor, undefined, signal, options?.snapshot),
     ...(options.execute ? { execute: options.execute } : {}),
     deps: options,
     signal,

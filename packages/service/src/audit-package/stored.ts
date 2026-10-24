@@ -15,15 +15,18 @@ export interface Reserved {
 
 /**
  * Records stored bytes as a File in the place reserved for them and confirms the reservation, so
- * the sweep keeps them; bytes another File already holds are left unconfirmed, for the sweep.
+ * the sweep keeps them; bytes another File already holds are left unconfirmed, for the sweep. `body`
+ * is the bytes, or their SHA-256 and size when they were streamed to storage.
  */
 export async function storeReserved(
   ctx: OperationContext,
   reserved: Reserved,
-  body: Uint8Array,
+  body: Uint8Array | { sha256: string; size: number },
   meta: { originalName: string },
 ): Promise<{ id: string; sha256: string }> {
-  const hashed = { sha256: sha256Hex(body), size: body.byteLength };
+  // Bytes streamed to storage were hashed as they went (an export); bytes in hand are hashed here.
+  const hashed =
+    body instanceof Uint8Array ? { sha256: sha256Hex(body), size: body.byteLength } : body;
   // A failure here rolls back, and the bytes go at once; a process that dies leaves them to the sweep.
   ctx.onRollback(() => ctx.ports.storage.delete(reserved.key));
   const fileId = await recordFile(ctx, {

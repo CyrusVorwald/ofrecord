@@ -13,8 +13,9 @@ import {
   isNotPermitted,
   refusedWith,
 } from "../testing/harness.ts";
-import { assembleZip } from "./assemble.ts";
-import { organizationFiles } from "./contents.ts";
+import { zipEntries } from "../testing/zip-entries.ts";
+import { writeArchive } from "./assemble.ts";
+import { auditLogCsv, organizationFiles } from "./contents.ts";
 import { exportLimits } from "./limits.ts";
 
 type Export = {
@@ -119,10 +120,10 @@ describe.skipIf(!hasDatabase())("organization export", () => {
     );
     const zip = await bytesOf(asked.id);
     expect(ready.size_bytes).toBe(zip.byteLength);
-    const entries = readZip(zip);
+    const entries = zipEntries(zip);
     const paths = entries.map((e) => e.path);
-    expect(paths[0]).toBe("manifest.json");
-    expect(paths.slice(1)).toEqual([...paths.slice(1)].sort());
+    // Written as it is made, the manifest last, once every file's hash is known.
+    expect(paths.at(-1)).toBe("manifest.json");
     expect(paths).toEqual(
       expect.arrayContaining([
         "organization.json",
@@ -138,14 +139,14 @@ describe.skipIf(!hasDatabase())("organization export", () => {
         "packages/purchasing/cases-1-2.zip",
       ]),
     );
-    const manifest = JSON.parse(text(entries[0]?.data)) as {
+    const manifest = JSON.parse(text(entries.at(-1)?.data)) as {
       export_id: string;
       files: { path: string; sha256: string }[];
       packages: { package_hash: string; case_numbers: number[] }[];
       never_exported: unknown[];
     };
     expect(manifest.export_id).toBe(asked.id);
-    expect(manifest.files.map((f) => f.path)).toEqual(paths.slice(1));
+    expect(manifest.files.map((f) => f.path)).toEqual(paths.slice(0, -1).sort());
     expect(manifest.packages).toEqual([
       expect.objectContaining({ case_numbers: [1, 2], package_hash: expect.any(String) }),
     ]);
@@ -175,7 +176,7 @@ describe.skipIf(!hasDatabase())("organization export", () => {
       "Records",
       "Legal holds",
     ]);
-    const paths = readZip(await bytesOf(asked.id)).map((e) => e.path);
+    const paths = zipEntries(await bytesOf(asked.id)).map((e) => e.path);
     expect(paths).not.toContain("records.json");
     expect(paths).not.toContain("legal-holds.json");
     expect(financeId).toBeTruthy();
@@ -229,40 +230,207 @@ describe.skipIf(!hasDatabase())("organization export", () => {
     const asOf = new Date(at);
     // A project made after the instant is left out of what is as of it.
     await h.run("create-project", "admin", { name: "Made later" });
-    const files = () =>
-      h.sql("admin", (tx) =>
-        organizationFiles(tx, {
+    const zip = async () => {
+      const out: Uint8Array[] = [];
+      await writeArchive(
+        async (chunk) => {
+          out.push(chunk);
+        },
+        {
+          exportId: "0190a000-0000-7000-8000-000000000001",
+          kind: "organization",
           asOf,
-          permissions: {
-            organization: new Set(["org.records.manage"]),
-          } as unknown as EffectivePermissions,
-          everyProject: true,
-          budget: 1e9,
-        }),
+          organization: { id: "o", name: "Example", slug: "example" },
+          requestedBy: { actor_id: "a", display_name: "Avery Admin" },
+          filters: {},
+        },
+        (into) =>
+          h.sql("admin", (tx) =>
+            organizationFiles(
+              tx,
+              {
+                asOf,
+                permissions: {
+                  organization: new Set(["org.records.manage"]),
+                } as unknown as EffectivePermissions,
+                everyProject: true,
+              },
+              into,
+            ),
+          ),
       );
-    const zip = async () =>
-      assembleZip({
-        exportId: "0190a000-0000-7000-8000-000000000001",
-        kind: "organization",
-        asOf,
-        organization: { id: "o", name: "Example", slug: "example" },
-        requestedBy: { actor_id: "a", display_name: "Avery Admin" },
-        filters: {},
-        counts: {},
-        leftOut: [],
-        entries: (await files()).entries,
-      }).zip;
+      return new Uint8Array(Buffer.concat(out));
+    };
     const first = await zip();
     h.clock.advance(60_000);
     await h.run("create-project", "admin", { name: "Made later still" });
     const second = await zip();
-    const differ = readZip(first)
-      .filter((e, i) => !Buffer.from(e.data).equals(Buffer.from(readZip(second)[i]?.data ?? [])))
+    const differ = zipEntries(first)
+      .filter((e, i) => !Buffer.from(e.data).equals(Buffer.from(zipEntries(second)[i]?.data ?? [])))
       .map((e) => e.path);
     expect(differ).toEqual([]);
     expect(Buffer.from(second).equals(Buffer.from(first))).toBe(true);
-    const projects = text(readZip(first).find((e) => e.path === "projects.csv")?.data);
+    const projects = text(zipEntries(first).find((e) => e.path === "projects.csv")?.data);
     expect(projects).not.toContain("Made later");
+  });
+
+  /**
+   * Runtime audit R2-6: the export read every package whole and built the ZIP in memory before it
+   * checked its size. Now it streams to storage, and the limit counts the archive as it is written.
+   */
+  describe("written straight to storage", () => {
+    const storage = () => h.ports.storage;
+    /** The package ZIPs stored while `run` runs, by key, and the limit set just above their sum. */
+    const packagesDuring = async (
+      run: () => Promise<unknown>,
+      options: { headroom?: number; keys?: string[] } = {},
+    ) => {
+      const put = storage().put;
+      const { headroom, keys = [] } = options;
+      let sum = 0;
+      storage().put = async (key, body, type) => {
+        if (body instanceof Uint8Array && type === "application/zip") {
+          keys.push(key);
+          sum += body.byteLength;
+          if (headroom !== undefined) exportLimits.bytes = sum + headroom;
+        }
+        return put(key, body, type);
+      };
+      try {
+        await run();
+      } finally {
+        storage().put = put;
+      }
+      return keys;
+    };
+    const exportZips = (before: Set<string>, packages: string[]) =>
+      [...storage().objects.entries()]
+        .filter(
+          ([key, o]) =>
+            !before.has(key) && !packages.includes(key) && o.contentType === "application/zip",
+        )
+        .map(([key]) => key);
+
+    it("fails an export that passes the limit while writing its records, before reading any package", async () => {
+      // Records enough to outweigh the packages: the old code never counted them.
+      await h.sql("admin", (tx) =>
+        tx.execute(sql`INSERT INTO records (id, organization_id, object_id, created_at, created_by_actor_id)
+              SELECT gen_random_uuid(), ${h.organization.organizationId}, (SELECT id FROM objects ORDER BY id LIMIT 1),
+                     now() - interval '1 minute', ${h.people.admin.id}
+                FROM generate_series(1, 10000)`),
+      );
+      // Room for the whole audit log as text, which the old code counted, and not for the records.
+      const log = { events: 0 };
+      let logBytes = 0;
+      await h.sql("admin", async (tx) => {
+        for await (const page of auditLogCsv(tx, { until: new Date(Date.UTC(2100, 0)) }, log))
+          logBytes += page.byteLength;
+      });
+      const before = new Set(storage().objects.keys());
+      const read = storage().read;
+      const keysRead: string[] = [];
+      storage().read = async (key) => {
+        keysRead.push(key);
+        return read(key);
+      };
+      let asked: Export | undefined;
+      let packages: string[] = [];
+      try {
+        packages = await packagesDuring(
+          async () => {
+            asked = await h.run<Export>("export-organization", "admin", {});
+            await h.drain();
+          },
+          { headroom: logBytes + 20_000 },
+        );
+      } finally {
+        storage().read = read;
+        exportLimits.bytes = MAX_EXPORT_BYTES;
+      }
+      expect(packages.length).toBeGreaterThan(0);
+      expect(await get(asked?.id ?? "")).toMatchObject({
+        status: "failed",
+        failure_reason:
+          "The export is larger than 1 GB. Export again without the files cited as evidence.",
+      });
+      expect(keysRead.filter((k) => packages.includes(k))).toEqual([]);
+      expect(exportZips(before, packages)).toEqual([]);
+    });
+
+    it("hands storage the export as a stream of small chunks, never as one buffer", async () => {
+      const put = storage().put;
+      const streamed: { key: string; largest: number }[] = [];
+      storage().put = async (key, body, type) => {
+        if (body instanceof Uint8Array) return put(key, body, type);
+        const entry = { key, largest: 0 };
+        streamed.push(entry);
+        const counted = body.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, out) {
+              entry.largest = Math.max(entry.largest, chunk.byteLength);
+              out.enqueue(chunk);
+            },
+          }),
+        );
+        return put(key, counted, type);
+      };
+      let asked: Export | undefined;
+      try {
+        asked = await h.run<Export>("export-organization", "admin", {});
+        await h.drain();
+      } finally {
+        storage().put = put;
+      }
+      expect((await get(asked?.id ?? "")).status).toBe("ready");
+      const key = await fileOf(asked?.id ?? "");
+      const mine = streamed.find((s) => s.key === key);
+      expect(mine).toBeDefined();
+      expect(mine?.largest).toBeLessThanOrEqual(1024 * 1024);
+    });
+
+    it("fails the attempt when a package's stored bytes change between its two reads, storing nothing", async () => {
+      const before = new Set(storage().objects.keys());
+      const read = storage().read;
+      const packages: string[] = [];
+      const reads = new Map<string, number>();
+      storage().read = async (key) => {
+        const body = await read(key);
+        if (!body || !packages.includes(key)) return body;
+        const n = (reads.get(key) ?? 0) + 1;
+        reads.set(key, n);
+        if (n % 2 === 1) return body;
+        // The same length, one byte different: a size check alone would pass it.
+        const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+        bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) ^ 1;
+        return new Blob([bytes]).stream();
+      };
+      let asked: Export | undefined;
+      try {
+        await packagesDuring(
+          async () => {
+            asked = await h.run<Export>("export-organization", "admin", {});
+            await h.drain();
+          },
+          { keys: packages },
+        );
+      } finally {
+        storage().read = read;
+      }
+      expect(reads.size).toBeGreaterThan(0);
+      expect((await get(asked?.id ?? "")).status).toBe("building");
+      expect(exportZips(before, packages)).toEqual([]);
+      const [job] = await h.sql("system", (tx) =>
+        rows<{ last_error: string | null }>(
+          tx,
+          sql`SELECT last_error FROM jobs WHERE kind = 'assemble-export' AND payload->>'export_id' = ${asked?.id ?? ""}`,
+        ),
+      );
+      expect(job?.last_error).toMatch(/changed while the archive was written/);
+      // Read as stored again, the next attempt builds it.
+      h.clock.advance(60 * 60 * 1000);
+      await h.drain();
+      expect((await get(asked?.id ?? "")).status).toBe("ready");
+    });
   });
 
   it("fails an export over the limit before reading its packages, and tells whoever asked", async () => {

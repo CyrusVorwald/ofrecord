@@ -29,6 +29,8 @@ interface ContextOptions<T> {
   asRequest?: boolean;
   /** The instant the context carries; the clock's when absent. */
   now?: Date;
+  /** Reads only, in one snapshot (`withSession`'s `snapshot`): an export's pages. */
+  snapshot?: boolean;
   /**
    * The transaction's last work, after its events are written, with the handler's result and the
    * last event sequence it wrote (null when it wrote none): a request stores its answer here, so a
@@ -60,44 +62,49 @@ export async function runInContext<T>(
   let written = false;
   let result: T;
   try {
-    result = await withSession(deps.db, caller.session, async (tx) => {
-      const permissions =
-        options.permissions ??
-        (caller.actor.kind === "system"
-          ? systemPermissions()
-          : await effectivePermissions(tx, caller.actor.id));
-      const ctx: OperationContext = {
-        ...caller,
-        tx,
-        now,
-        clock: deps.clock,
-        ports: deps.ports,
-        defaults: deps.defaults,
-        publicUrl: deps.publicUrl,
-        release: deps.release ?? "development",
-        ...(deps.capture && { capture: deps.capture }),
-        permissions,
-        require: permissions.require,
-        afterCommit: (work) => afterCommit.push(work),
-        onRollback: (work) => onRollback.push(work),
-        emit: (queued) => {
-          // Events are the transaction's last statement: one queued after they were written
-          // would be lost silently, so it is a fault of the code that queued it.
-          if (written)
-            throw new Error("An event was queued after the transaction's events were written.");
-          events.push(...queued);
-        },
-      };
-      const out = await fn(ctx);
-      written = true;
-      const lastSequence = await writeEvents(
-        tx,
-        { organizationId: caller.session.organizationId, actorId: caller.actor.id, now },
-        events,
-      );
-      await options.settle?.(ctx, out, lastSequence);
-      return out;
-    }).catch((error: unknown) => {
+    result = await withSession(
+      deps.db,
+      caller.session,
+      async (tx) => {
+        const permissions =
+          options.permissions ??
+          (caller.actor.kind === "system"
+            ? systemPermissions()
+            : await effectivePermissions(tx, caller.actor.id));
+        const ctx: OperationContext = {
+          ...caller,
+          tx,
+          now,
+          clock: deps.clock,
+          ports: deps.ports,
+          defaults: deps.defaults,
+          publicUrl: deps.publicUrl,
+          release: deps.release ?? "development",
+          ...(deps.capture && { capture: deps.capture }),
+          permissions,
+          require: permissions.require,
+          afterCommit: (work) => afterCommit.push(work),
+          onRollback: (work) => onRollback.push(work),
+          emit: (queued) => {
+            // Events are the transaction's last statement: one queued after they were written
+            // would be lost silently, so it is a fault of the code that queued it.
+            if (written)
+              throw new Error("An event was queued after the transaction's events were written.");
+            events.push(...queued);
+          },
+        };
+        const out = await fn(ctx);
+        written = true;
+        const lastSequence = await writeEvents(
+          tx,
+          { organizationId: caller.session.organizationId, actorId: caller.actor.id, now },
+          events,
+        );
+        await options.settle?.(ctx, out, lastSequence);
+        return out;
+      },
+      options.snapshot ? { snapshot: true } : {},
+    ).catch((error: unknown) => {
       throw options.asRequest ? translateDatabaseError(error) : error;
     });
   } catch (error) {

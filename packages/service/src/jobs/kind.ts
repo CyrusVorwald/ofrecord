@@ -86,8 +86,13 @@ export interface WorkerView {
   /**
    * Runs `fn` as `transaction` does, under a session bound to `actor`, never the System's, on the
    * channel of its kind, with the permissions its own grants give it: the Check Actor's decision (A).
+   * With `snapshot`, it only reads, in one snapshot.
    */
-  actingAs<T>(actor: ActingActor, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
+  actingAs<T>(
+    actor: ActingActor,
+    fn: (ctx: OperationContext) => Promise<T>,
+    options?: { snapshot?: boolean },
+  ): Promise<T>;
   /**
    * Runs a registry operation as `caller`, as a request does: a press on an approval card decides
    * through the registry as the person (ADR 0014). Absent from a worker built without the registry.

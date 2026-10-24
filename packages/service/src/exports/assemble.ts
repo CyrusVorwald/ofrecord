@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { crc32 } from "node:zlib";
 import { canonical, jobFailure } from "@ofrecord/engine";
 import {
   EXPORT_DAYS,
@@ -8,10 +10,8 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import type { AuditFilter } from "../audit/read.ts";
-import { readAll } from "../audit-package/files.ts";
-import { putReserved, storeReserved } from "../audit-package/stored.ts";
-import { writeZip, type ZipEntry } from "../audit-package/zip.ts";
-import { sha256Hex } from "../hash.ts";
+import { reserveStored, storeReserved } from "../audit-package/stored.ts";
+import { type Written, zipWriter } from "../audit-package/zip.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { createNotice } from "../notifications/index.ts";
@@ -23,6 +23,7 @@ import { exactlyOne, one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import {
   auditLogCsv,
+  type ExportZip,
   type LeftOut,
   NEVER_EXPORTED,
   organizationFiles,
@@ -32,7 +33,7 @@ import { exportLimits } from "./limits.ts";
 import { ASSEMBLE_EXPORT_JOB, assembleKey } from "./names.ts";
 
 /** The manifest's version of what an export holds and how it is laid out. */
-const EXPORT_GENERATOR_VERSION = "1";
+const EXPORT_GENERATOR_VERSION = "2";
 
 const EXPORT_FAILED_REASON = `The export could not be built. ${ERROR_IN_AUDIT_LOG}`;
 const EXPORT_REVOKED_REASON = "The person who asked for this export may no longer export it.";
@@ -163,7 +164,6 @@ async function begin(ctx: OperationContext, id: string) {
     row,
     permissions,
     packages,
-    packageBytes,
     readAt: ctx.now,
     requester: display_name,
     organization,
@@ -171,13 +171,38 @@ async function begin(ctx: OperationContext, id: string) {
   };
 }
 
-/** The files a package's place holds, its bytes checked against the File's SHA-256. */
+/** A stream read whole once, as storage answers it, for its size, CRC-32 and SHA-256. */
+async function measure(body: ReadableStream<Uint8Array>) {
+  const hash = createHash("sha256");
+  let size = 0;
+  let crc = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    crc = crc32(chunk, crc);
+    hash.update(chunk);
+  }
+  return { size, crc, sha256: hash.digest("hex") };
+}
+
+/**
+ * Each ready package's ZIP, stored in the archive as it is read (runtime audit R2-6): a first read
+ * checks its bytes against the File's SHA-256 and size and takes their CRC, which the entry's
+ * header needs before its data; the second read is piped in and checked against the same, so the
+ * archive never holds bytes its manifest does not describe, though they changed or went between
+ * the reads. Holds one chunk at a time. Answers how many it held and what it left out.
+ */
 async function packageEntries(
   storage: OperationContext["ports"]["storage"],
   packages: readonly Package[],
-): Promise<{ entries: ZipEntry[]; leftOut: LeftOut[] }> {
-  const entries: ZipEntry[] = [];
+  zip: ArchiveZip,
+): Promise<{ count: number; leftOut: LeftOut[] }> {
   const leftOut: LeftOut[] = [];
+  let count = 0;
+  const bytesOf = async (p: Package & { storage_key: string }) => {
+    const body = await storage.read(p.storage_key);
+    if (!body) throw new Error(`The stored bytes of audit package ${p.id} are missing.`);
+    return body;
+  };
   for (const p of packages) {
     const path = packagePath(p);
     if (p.status !== "ready" || !p.storage_key) {
@@ -187,41 +212,27 @@ async function packageEntries(
       });
       continue;
     }
-    const body = await storage.read(p.storage_key);
-    if (!body) throw new Error(`The stored bytes of audit package ${p.id} are missing.`);
-    const data = await readAll(body);
-    if (sha256Hex(data) !== p.sha256)
+    const stored = { ...p, storage_key: p.storage_key };
+    const known = await measure(await bytesOf(stored));
+    if (known.sha256 !== p.sha256 || known.size !== p.size_bytes)
       throw new Error(`The stored bytes of audit package ${p.id} do not match their SHA-256.`);
-    entries.push({ path, data });
+    await zip.addStored(path, known, await bytesOf(stored));
+    count += 1;
   }
-  return { entries, leftOut };
+  return { count, leftOut };
 }
 
-export interface Assembled {
-  zip: Uint8Array;
-  manifest: Record<string, unknown>;
-  counts: Record<string, number>;
-  leftOut: LeftOut[];
-}
+/** The export's ZIP as its files go in, each one's path, size and SHA-256 kept for the manifest. */
+type ArchiveZip = ExportZip & {
+  addStored(
+    path: string,
+    known: { size: number; crc: number; sha256: string },
+    source: AsyncIterable<Uint8Array>,
+  ): Promise<unknown>;
+};
 
-/**
- * The ZIP: `manifest.json` first, naming the export, who asked and when, what it holds with each
- * file's size and SHA-256 in path order, and what it left out; then the files in path order, each
- * timed at the export's instant, so the same records give the same bytes.
- */
-export function assembleZip(input: {
-  exportId: string;
-  kind: ExportKind;
-  asOf: Date;
-  organization: { id: string; name: string; slug: string };
-  requestedBy: { actor_id: string; display_name: string };
-  filters: Record<string, unknown>;
-  /**
-   * When the organization's own name, settings, and members' standing were read, which is when
-   * the assembly ran; everything else is as of `asOf`. Absent for an audit log, all as of `asOf`.
-   */
-  readAt?: Date | undefined;
-  entries: ZipEntry[];
+/** What the archive's own files say: what it counted and what it left out. */
+interface Filled {
   counts: Record<string, number>;
   leftOut: LeftOut[];
   packages?:
@@ -233,39 +244,72 @@ export function assembleZip(input: {
         package_hash: string | null;
       }[]
     | undefined;
-}): Assembled {
-  const files = [...input.entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const manifest = {
-    export_id: input.exportId,
-    kind: input.kind,
-    generator_version: EXPORT_GENERATOR_VERSION,
-    organization: input.organization,
-    as_of: input.asOf.toISOString(),
-    ...(input.readAt ? { read_at: input.readAt.toISOString() } : {}),
-    requested_by: input.requestedBy,
-    filters: input.filters,
-    counts: input.counts,
-    files: files.map((f) => ({
-      path: f.path,
-      size_bytes: f.data.byteLength,
-      sha256: sha256Hex(f.data),
-    })),
-    ...(input.packages ? { packages: input.packages } : {}),
-    left_out: input.leftOut,
-    never_exported: NEVER_EXPORTED,
-  };
-  const zip = writeZip(
-    [
-      { path: "manifest.json", data: new TextEncoder().encode(`${canonical(manifest, 2)}\n`) },
-      ...files,
-    ],
-    { modifiedAt: input.asOf },
-  );
-  return { zip, manifest, counts: input.counts, leftOut: input.leftOut };
 }
 
-/** The contents, read under the requester's own session, so the export holds only what they read. */
-async function contents(
+/**
+ * Writes the export's ZIP to `write` as it is made (runtime audit R2-6): the files `fill` adds,
+ * then `manifest.json` last, naming the export, who asked and when, what it holds with each file's
+ * size and SHA-256 in path order, and what it left out. Every entry is timed at the export's
+ * instant, so the same records give the same bytes.
+ */
+export async function writeArchive(
+  write: (chunk: Uint8Array) => Promise<void>,
+  head: {
+    exportId: string;
+    kind: ExportKind;
+    asOf: Date;
+    organization: { id: string; name: string; slug: string };
+    requestedBy: { actor_id: string; display_name: string };
+    filters: Record<string, unknown>;
+    /**
+     * When the organization's own name, settings, and members' standing were read, which is when
+     * the assembly ran; everything else is as of `asOf`. Absent for an audit log, all as of `asOf`.
+     */
+    readAt?: Date | undefined;
+  },
+  fill: (zip: ArchiveZip) => Promise<Filled>,
+): Promise<Filled> {
+  const zip = zipWriter(write, { modifiedAt: head.asOf });
+  const files: Written[] = [];
+  const kept = async (written: Promise<Written>) => {
+    files.push(await written);
+  };
+  const filled = await fill({
+    add: (entry) => kept(zip.add(entry)),
+    addDeflated: (path, source) => kept(zip.addDeflated(path, source)),
+    addStored: (path, known, source) => kept(zip.addStored(path, known, source)),
+  });
+  const manifest = {
+    export_id: head.exportId,
+    kind: head.kind,
+    generator_version: EXPORT_GENERATOR_VERSION,
+    organization: head.organization,
+    as_of: head.asOf.toISOString(),
+    ...(head.readAt ? { read_at: head.readAt.toISOString() } : {}),
+    requested_by: head.requestedBy,
+    filters: head.filters,
+    counts: filled.counts,
+    files: files
+      .map((f) => ({ path: f.path, size_bytes: f.size, sha256: f.sha256 }))
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    ...(filled.packages ? { packages: filled.packages } : {}),
+    left_out: filled.leftOut,
+    never_exported: NEVER_EXPORTED,
+  };
+  await zip.add({
+    path: "manifest.json",
+    data: new TextEncoder().encode(`${canonical(manifest, 2)}\n`),
+  });
+  await zip.finish();
+  return filled;
+}
+
+/**
+ * The contents, read under the requester's own session, so the export holds only what they read:
+ * one read-only snapshot for every page of the organization's files, committed before the packages,
+ * which need no database, are streamed in.
+ */
+function contents(
   worker: Pick<WorkerView, "actingAs">,
   read: NonNullable<Awaited<ReturnType<typeof begin>>>,
 ) {
@@ -275,81 +319,123 @@ async function contents(
     kind: "member" as const,
     displayName: read.requester,
   };
-  if (row.kind === "audit_log") {
-    const log = await worker.actingAs(requester, (ctx) =>
-      auditLogCsv(ctx.tx, filterOf(row), exportLimits.bytes),
+  return async (zip: ArchiveZip): Promise<Filled> => {
+    if (row.kind === "audit_log") {
+      const log = { events: 0 };
+      await worker.actingAs(
+        requester,
+        (ctx) => zip.addDeflated("audit-log.csv", auditLogCsv(ctx.tx, filterOf(row), log)),
+        { snapshot: true },
+      );
+      return { counts: { events: log.events }, leftOut: [] };
+    }
+    const own = await worker.actingAs(
+      requester,
+      (ctx) =>
+        organizationFiles(
+          ctx.tx,
+          {
+            asOf: row.as_of,
+            permissions: permissions as EffectivePermissions,
+            everyProject: row.left_out.length === 0,
+          },
+          zip,
+        ),
+      { snapshot: true },
     );
+    const packed = await packageEntries(read.storage, read.packages, zip);
+    const cases = read.packages.reduce((n, p) => n + (p.case_numbers?.length ?? 0), 0);
     return {
-      entries: [{ path: "audit-log.csv", data: log.data }],
-      counts: { events: log.count },
-      leftOut: [],
-      packages: undefined,
+      counts: { ...own.counts, packages: packed.count, cases },
+      leftOut: [...row.left_out, ...own.leftOut, ...packed.leftOut],
+      packages: read.packages
+        .filter((p) => p.status === "ready")
+        .map((p) => ({
+          path: packagePath(p),
+          audit_package_id: p.id,
+          project: p.project,
+          case_numbers: p.case_numbers ?? [],
+          package_hash: p.package_hash,
+        })),
     };
-  }
-  const everyProject = row.left_out.length === 0;
-  const own = await worker.actingAs(requester, (ctx) =>
-    organizationFiles(ctx.tx, {
-      asOf: row.as_of,
-      permissions: permissions as EffectivePermissions,
-      everyProject,
-      budget: exportLimits.bytes - read.packageBytes,
-    }),
-  );
-  const packed = await packageEntries(read.storage, read.packages);
-  const cases = read.packages.reduce((n, p) => n + (p.case_numbers?.length ?? 0), 0);
+  };
+}
+
+/**
+ * The archive's bytes on their way to storage: hashed and counted as they pass, and refused once
+ * past the export's limit (`TooLarge`), which ends the upload. A write waits for storage to take
+ * the chunk, so the archive is made as fast as it is stored.
+ */
+function archiveSink(limit: number) {
+  const hash = createHash("sha256");
+  let size = 0;
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
   return {
-    entries: [...own.entries, ...packed.entries],
-    counts: { ...own.counts, packages: packed.entries.length, cases },
-    leftOut: [...row.left_out, ...own.leftOut, ...packed.leftOut],
-    packages: read.packages
-      .filter((p) => p.status === "ready")
-      .map((p) => ({
-        path: packagePath(p),
-        audit_package_id: p.id,
-        project: p.project,
-        case_numbers: p.case_numbers ?? [],
-        package_hash: p.package_hash,
-      })),
+    readable,
+    async write(chunk: Uint8Array) {
+      size += chunk.byteLength;
+      if (size > limit) throw new TooLarge();
+      hash.update(chunk);
+      await writer.write(chunk);
+    },
+    close: () => writer.close(),
+    abort: (reason: unknown) => writer.abort(reason).catch(() => undefined),
+    stored: () => ({ sha256: hash.digest("hex"), size }),
   };
 }
 
 /**
  * Builds an export (wave 7, SET-X6 and SA-3) in parts, holding no lock while it reads or zips: the
  * System checks it is still being built and its requester still allowed, and for an organization
- * export that its last package settled; the contents are read as the requester; the ZIP is
- * stored in a place reserved first; and the last part, as the System, marks it ready until it
- * expires, records it, tells the requester by email, and queues its expiry.
+ * export that its last package settled; a place for the ZIP is reserved in a commit of its own;
+ * the ZIP is written straight to storage as its contents are read as the requester, so no part of
+ * it is held whole, and past the limit the upload ends and its bytes go; and the last part, as the
+ * System, marks it ready until it expires, records it, tells the requester by email, and queues its
+ * expiry. A transaction left idle past the database's limit by a stalled upload fails the attempt,
+ * which the job tries again.
  */
 async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: string) {
   const read = await worker.transaction((ctx) => begin(ctx, id));
   if (!read) return;
   const { row } = read;
-  let parts: Awaited<ReturnType<typeof contents>>;
+  const reserved = await reserveStored(worker.transaction, {
+    projectId: null,
+    contentType: "application/zip",
+    sizeBytes: 0,
+  });
+  const sink = archiveSink(exportLimits.bytes);
+  const upload = read.storage.put(reserved.key, sink.readable, reserved.contentType).then(
+    () => null,
+    (error: unknown) => error ?? new Error("The export could not be stored."),
+  );
+  let filled: Filled;
   try {
-    parts = await contents(worker, read);
+    filled = await writeArchive(
+      sink.write,
+      {
+        exportId: row.id,
+        kind: row.kind,
+        asOf: row.as_of,
+        organization: read.organization,
+        requestedBy: { actor_id: row.created_by_actor_id, display_name: read.requester },
+        filters: row.filters,
+        ...(row.kind === "organization" ? { readAt: read.readAt } : {}),
+      },
+      contents(worker, read),
+    );
+    await sink.close();
+    const failed = await upload;
+    if (failed) throw failed;
   } catch (error) {
+    await sink.abort(error);
+    await upload;
+    await read.storage.delete(reserved.key).catch(() => undefined);
     if (!(error instanceof TooLarge)) throw error;
     await worker.transaction((ctx) => markFailed(ctx, id, tooLarge));
     return;
   }
-  const assembled = assembleZip({
-    exportId: row.id,
-    kind: row.kind,
-    asOf: row.as_of,
-    organization: read.organization,
-    requestedBy: { actor_id: row.created_by_actor_id, display_name: read.requester },
-    filters: row.filters,
-    ...(row.kind === "organization" ? { readAt: read.readAt } : {}),
-    ...parts,
-  });
-  if (assembled.zip.byteLength > exportLimits.bytes) {
-    await worker.transaction((ctx) => markFailed(ctx, id, tooLarge));
-    return;
-  }
-  const reserved = await putReserved(worker.transaction, read.storage, assembled.zip, {
-    projectId: null,
-    contentType: "application/zip",
-  });
+  const stored = sink.stored();
   await worker.transaction(async (ctx) => {
     const again = await one<{ status: string }>(
       ctx.tx,
@@ -358,14 +444,14 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     // Another run finished it meanwhile; the sweep removes these bytes.
     if (again?.status !== "queued" && again?.status !== "building") return;
     const stamp = row.as_of.toISOString().slice(0, 10);
-    const stored = await storeReserved(ctx, reserved, assembled.zip, {
+    const file = await storeReserved(ctx, reserved, stored, {
       originalName: `${read.organization.slug}-${row.kind === "organization" ? "export" : "audit-log"}-${stamp}.zip`,
     });
     const expiresAt = new Date(ctx.now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000);
     await ctx.tx.execute(
-      sql`UPDATE exports SET status = 'ready', file_id = ${stored.id}, sha256 = ${stored.sha256},
-            size_bytes = ${assembled.zip.byteLength}, counts = ${jsonb(assembled.counts)},
-            left_out = ${jsonb(assembled.leftOut)}, ready_at = ${ctx.now}, expires_at = ${expiresAt}
+      sql`UPDATE exports SET status = 'ready', file_id = ${file.id}, sha256 = ${file.sha256},
+            size_bytes = ${stored.size}, counts = ${jsonb(filled.counts)},
+            left_out = ${jsonb(filled.leftOut)}, ready_at = ${ctx.now}, expires_at = ${expiresAt}
            WHERE id = ${id}`,
     );
     await audit(ctx.tx, scopeOf(ctx), {
@@ -379,10 +465,10 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
       detail: {
         export_id: id,
         kind: row.kind,
-        file_id: stored.id,
-        file_sha256: stored.sha256,
-        size_bytes: assembled.zip.byteLength,
-        counts: assembled.counts,
+        file_id: file.id,
+        file_sha256: file.sha256,
+        size_bytes: stored.size,
+        counts: filled.counts,
       },
     });
     await createNotice(ctx.tx, scopeOf(ctx), {
