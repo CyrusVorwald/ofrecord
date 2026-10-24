@@ -24,7 +24,6 @@ import {
   type InsightBucket,
   isDateField,
   MAX_BUCKETS,
-  MAX_GROUPS,
   measures,
   OTHER_GROUP,
   segmentOf,
@@ -54,8 +53,8 @@ import { coverageOf, queryWhere } from "../query/index.ts";
 import { valueNames } from "../query/words.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { exactlyOne } from "../session/index.ts";
-import { type Aggregate, aggregate, burnUpSeries, type PointRow } from "./aggregate.ts";
-import { type RowsQuery, readRows, rowsSelect } from "./rows.ts";
+import { type Aggregate, aggregate, type PointRow } from "./aggregate.ts";
+import { type RowsQuery, readRows } from "./rows.ts";
 import { itemsOf, type Measured, type Valued } from "./values.ts";
 
 /**
@@ -93,13 +92,16 @@ export interface Computed extends Answer {
 export interface ReadingLimits {
   timeoutMs: number;
   historyCases: number;
-  groups: number;
+  /** How many groups a slice by size keeps, the rest "Other"; null keeps every group. */
+  groups: number | null;
 }
 
 const readingLimits: ReadingLimits = {
   timeoutMs: 6_000,
   historyCases: 10_000,
-  groups: MAX_GROUPS,
+  // No fold yet: the web's drill builds `is any of` the mark's key, so "Other" would list nothing.
+  // The web lane sets this to 50 in the change that drills with the engine's `markDrill`.
+  groups: null,
 };
 
 /** The list's own filter as `caseListWhere` takes it: everything but the reading. */
@@ -223,6 +225,8 @@ const tooLarge = () =>
 /**
  * Whether an error is a statement this reading's limit cancelled. SQLSTATE 57014 also says an
  * administrator cancelled one, which stays `busyDatabase`'s "busy" (503), as do lock waits (55P03).
+ * The two are told apart by the server's English message alone: a server whose `lc_messages` is
+ * another language answers a real timeout as "busy" too.
  */
 function timedOut(error: unknown) {
   if (databaseCode(error) !== "57014") return false;
@@ -250,14 +254,17 @@ export async function computeInsight(
   const limit = (value: string) =>
     ctx.tx.execute(sql`SELECT set_config('statement_timeout', ${value}, true)`);
   await limit(`${limits.timeoutMs}ms`);
-  let computed: Computed;
+  // A refusal of the reading's own leaves the transaction open, so the limit is put back for what
+  // follows; a database error has aborted it, and nothing more can be sent.
+  let aborted = false;
   try {
-    computed = await read(ctx, query, asOf, options.keep ?? false, limits);
+    return await read(ctx, query, asOf, options.keep ?? false, limits);
   } catch (error) {
+    aborted = databaseCode(error) !== undefined;
     throw timedOut(error) ? tooLarge() : error;
+  } finally {
+    if (!aborted) await limit(setting);
   }
-  await limit(setting);
-  return computed;
 }
 
 async function read(
@@ -267,33 +274,34 @@ async function read(
   keep: boolean,
   limits: ReadingLimits,
 ): Promise<Computed> {
-  const { p, at, fold } = await readingRows(ctx, query, asOf, limits.groups);
+  const { p, at, fold, rows } = await readingRows(ctx, query, asOf, limits.groups);
   const ps = [...(query.percentiles ?? defaultPercentiles)];
   const counted = p.m.later
     ? nothing()
     : p.m.reads === "history"
       ? await fromHistory(ctx, { query, p, at, ps, fold, keep, limits })
-      : await inSql(ctx, { query, p, at, fold, keep });
+      : await inSql(ctx, { p, at, rows, fold, keep });
   refuseLongDates(p, counted.groups);
   return assemble(ctx, { query, p, counted, ps, asOf, at });
 }
 
 /**
  * A reading's fields resolved, the rows it reads as `rowsSelect` takes them, and how its slice and
- * segments fold to their `cap` largest: a slice by size folds, a date or a fixed list never does.
+ * segments fold to their `cap` largest: a slice by size folds, a date or a fixed list never does,
+ * and nothing folds with no cap.
  */
 export async function readingRows(
   ctx: OperationContext,
   query: InsightInput,
   asOf: Date | null,
-  cap: number,
+  cap: number | null,
 ) {
   const at = asOf ?? ctx.now;
   const p = await prepare(ctx, query, asOf);
   const fold: Fold = {
-    groups: !!p.slice && !p.bucket && !p.slice.field.values,
-    segments: !!p.segment && !p.segment.field.values,
-    cap,
+    groups: cap !== null && !!p.slice && !p.bucket && !p.slice.field.values,
+    segments: cap !== null && !!p.segment && !p.segment.field.values,
+    cap: cap ?? 0,
   };
   return { p, at, fold, rows: rowsQuery(query, p, at, p.m.reads === "drafts") };
 }
@@ -455,28 +463,28 @@ async function measured(
 /** A measure of rows alone, or of the Drafts on them: aggregated in Postgres. */
 async function inSql(
   ctx: OperationContext,
-  a: { query: InsightInput; p: Prepared; at: Date; fold: Fold; keep: boolean },
+  a: { p: Prepared; at: Date; rows: RowsQuery; fold: Fold; keep: boolean },
 ): Promise<Counted> {
-  const { query, p, at } = a;
-  const rows = rowsQuery(query, p, at, p.m.reads === "drafts");
+  const { p, at } = a;
+  const bucket = p.bucket as InsightBucket;
   const found: Aggregate = await aggregate(ctx.tx, {
-    rows,
+    rows: a.rows,
     fold: a.fold,
     points: MAX_POINTS,
     keep: a.keep,
+    burnUp:
+      p.m.chart === "burn_up"
+        ? {
+            bucket,
+            last: await lastBucket(ctx, at, bucket, p.list.env.timeZone),
+            max: MAX_BUCKETS,
+          }
+        : null,
   });
   if (found.collides) throw refuseOther(p);
   const segmentSizes = new Map(found.segmentSizes.map((s) => [s.key, s.count]));
   const unordered = groupsOf(found.cells);
-  const series =
-    p.m.chart === "burn_up"
-      ? await burnUpSeries(ctx.tx, {
-          rows: rowsSelect(rows),
-          bucket: p.bucket as InsightBucket,
-          last: await lastBucket(ctx, at, p.bucket as InsightBucket, p.list.env.timeZone),
-          max: MAX_BUCKETS,
-        })
-      : [];
+  const series = found.series;
   return {
     groups: inOrder(unordered, orderOf(p, unordered, segmentSizes)),
     segmentSizes,

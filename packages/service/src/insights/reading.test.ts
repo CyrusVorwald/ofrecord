@@ -1,6 +1,16 @@
-import { foldItems, groupItems, markDrill } from "@ofrecord/engine";
+import {
+  canonical,
+  foldItems,
+  groupItems,
+  type InsightItem,
+  keyCounts,
+  markDrill,
+  nextBucket,
+  segmentKeys,
+} from "@ofrecord/engine";
 import type { getInsight } from "@ofrecord/schemas/contracts/insights";
 import {
+  type InsightBucket,
   type InsightMeasure,
   insightMeasures,
   measures,
@@ -12,11 +22,12 @@ import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { readAllCases } from "../permissions.ts";
+import { draftFates } from "../processes/measures.ts";
 import { isClockField } from "../query/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
-import { rows, type Tx } from "../session/index.ts";
+import { exactlyOne, rows, type Tx } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
-import { aggregate, burnUpSeries } from "./aggregate.ts";
+import { aggregate, burnUpOf } from "./aggregate.ts";
 import { computeInsight, type InsightInput, type ReadingLimits, readingRows } from "./compute.ts";
 import { readRows } from "./rows.ts";
 
@@ -24,6 +35,31 @@ type Insight = z.output<typeof getInsight.output>;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+
+/** Newest first, a row with no date last, as `ORDER BY dated DESC NULLS LAST`. */
+const newer = (x: Date | null, y: Date | null) =>
+  x === null || y === null
+    ? (x === null ? 1 : 0) - (y === null ? 1 : 0)
+    : y.getTime() - x.getTime();
+
+/** A burn-up of rows by the calendar in Node, the engine's former `burnUp`: what the SQL must equal. */
+function seriesOf(
+  read: { opened: string | null; closed: string | null }[],
+  bucket: InsightBucket,
+  last: string,
+) {
+  const keys = read.flatMap((r) => [r.opened, r.closed]).filter((k): k is string => k !== null);
+  if (!keys.length) return [];
+  const all: { key: string; opened: number; closed: number }[] = [];
+  let open = 0;
+  let shut = 0;
+  for (let k = keys.sort()[0] as string; k <= last; k = nextBucket(k, bucket)) {
+    open += read.filter((r) => r.opened === k).length;
+    shut += read.filter((r) => r.closed === k).length;
+    all.push({ key: k, opened: open, closed: shut });
+  }
+  return all.slice(-400);
+}
 
 /**
  * How a reading is counted and cached (R2-1, R2-20): the counts aggregated in Postgres equal the
@@ -120,7 +156,8 @@ describe.skipIf(!hasDatabase())("readings", () => {
     await submitted(a.id);
     await submitted(c.id);
     h.clock.advance(HOUR);
-    await h.run("discard-draft", "approver", { draft_id: await drafted() }, { channel: "web" });
+    for (let n = 0; n < 2; n++)
+      await h.run("discard-draft", "approver", { draft_id: await drafted() }, { channel: "web" });
     h.clock.advance(HOUR);
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
     const enabled = await h.enable("purchase-request", other.id);
@@ -132,6 +169,8 @@ describe.skipIf(!hasDatabase())("readings", () => {
   });
 
   describe("counted in Postgres, as the engine groups the same rows", () => {
+    const byKey = <T extends { key: string }>(list: T[]) =>
+      [...list].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     const specs: [string, Person, Record<string, unknown>][] = [
       ["cases by state", "admin", { measure: "cases" }],
       [
@@ -154,20 +193,42 @@ describe.skipIf(!hasDatabase())("readings", () => {
       ],
       ["agents' decisions", "admin", { measure: "decided_by_agent" }],
       ["what became of Drafts", "admin", { measure: "draft_outcomes" }],
+      ["cases started in a window", "admin", { measure: "cases", since: "WINDOW" }],
+      ["requirements opened and closed, by week", "admin", { measure: "opened_and_decided" }],
+      [
+        "requirements opened and closed, by day",
+        "admin",
+        { measure: "opened_and_decided", bucket: "day" },
+      ],
     ];
 
-    /** The SQL's groups, digest, and ids for a reading, beside the engine's over `readRows`. */
-    const both = (person: Person, input: Record<string, unknown>, cap: number) =>
+    /**
+     * The SQL's answer for a reading beside the engine's over the same rows (`readRows`): groups and
+     * segments, the segments' sizes, the Cases the coverage counts, the points, a burn-up's series,
+     * the digest and the ids.
+     */
+    const both = (person: Person, input: Record<string, unknown>, cap: number | null) =>
       h.sql(person, async (tx) => {
         const ctx = contextOf(tx, person);
         const asOf = (input.as_of as Date | undefined) ?? null;
-        const { rows: q, fold } = await readingRows(
-          ctx,
-          { project_id: projectId, ...input } as InsightInput,
-          asOf,
-          cap,
-        );
-        const found = await aggregate(tx, { rows: q, fold, points: 2000, keep: true });
+        const {
+          rows: q,
+          fold,
+          p,
+          at,
+        } = await readingRows(ctx, { project_id: projectId, ...input } as InsightInput, asOf, cap);
+        const bucket = p.bucket;
+        const last =
+          p.m.chart === "burn_up" && bucket
+            ? (
+                await rows<{ day: string }>(
+                  tx,
+                  sql`SELECT to_char(date_trunc(${bucket}, ${at}::timestamptz AT TIME ZONE ${p.list.env.timeZone}), 'YYYY-MM-DD') AS day`,
+                )
+              )[0]?.day
+            : undefined;
+        const burnUp = bucket && last ? { bucket, last, max: 400 } : null;
+        const found = await aggregate(tx, { rows: q, fold, points: 2000, keep: true, burnUp });
         const read = await readRows(tx, q);
         const items = foldItems(
           read.map((r) => ({
@@ -175,9 +236,10 @@ describe.skipIf(!hasDatabase())("readings", () => {
             groups: r.slice.length ? r.slice.map((k) => k ?? "") : [""],
             segment: r.segment,
             value: null,
+            dated: r.dated === null ? null : new Date(r.dated),
           })),
           fold,
-        );
+        ) as (InsightItem & { dated: Date | null })[];
         const engine = groupItems(items, []).map((g) => ({
           key: g.key,
           count: g.count,
@@ -191,28 +253,44 @@ describe.skipIf(!hasDatabase())("readings", () => {
           cells.set(c.key, g);
         }
         const ids = [...new Set(read.map((r) => r.id))].sort();
+        const newest = [...items]
+          .sort((x, y) => newer(x.dated, y.dated) || (x.id < y.id ? -1 : 1))
+          .slice(0, 2001);
         return {
-          sql: [...cells].map(([key, g]) => ({ key, count: g.count, segments: g.segments.sort() })),
-          engine,
-          digest: [found.digest, sha256Hex(ids.join(","))],
-          ids: [found.ids, ids],
-          total: [found.total, read.length],
+          sql: {
+            groups: byKey(
+              [...cells].map(([key, g]) => ({ key, count: g.count, segments: g.segments.sort() })),
+            ),
+            segmentSizes: Object.fromEntries(found.segmentSizes.map((s) => [s.key, s.count])),
+            cases: found.cases,
+            points: found.points.map((pt) => [pt.id, [...pt.keys].sort(), pt.segment]),
+            series: found.series,
+            digest: found.digest,
+            ids: found.ids,
+            total: found.total,
+          },
+          engine: {
+            groups: byKey(engine),
+            segmentSizes: Object.fromEntries(keyCounts(items, segmentKeys)),
+            cases: new Set(read.map((r) => r.case_id)).size,
+            points: newest.map((i) => [i.id, [...i.groups].sort(), i.segment]),
+            series: bucket && last ? seriesOf(read, bucket, last) : [],
+            digest: sha256Hex(ids.join(",")),
+            ids,
+            total: read.length,
+          },
         };
       });
-
-    const byKey = <T extends { key: string }>(list: T[]) =>
-      [...list].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 
     for (const [name, person, input] of specs)
       it(`${name}, now and as of an instant before later rows`, async () => {
         const slice = input.slice === "attribute:category" ? `attribute:${category}` : input.slice;
-        const given = { ...input, ...(slice ? { slice } : {}) };
+        const since =
+          input.since === "WINDOW" ? new Date(h.clock.now().getTime() - 3 * DAY) : input.since;
+        const given = { ...input, ...(slice ? { slice } : {}), ...(since ? { since } : {}) };
         for (const at of [{}, { as_of: new Date(h.clock.now().getTime() - 4 * DAY) }]) {
           const got = await both(person, { ...given, ...at }, 50);
-          expect(byKey(got.sql)).toEqual(byKey(got.engine));
-          expect(got.digest[0]).toBe(got.digest[1]);
-          expect(got.ids[0]).toEqual(got.ids[1]);
-          expect(got.total[0]).toBe(got.total[1]);
+          expect(got.sql).toEqual(got.engine);
         }
       });
 
@@ -223,8 +301,72 @@ describe.skipIf(!hasDatabase())("readings", () => {
           { measure: "cases", slice: `attribute:${category}`, segment: "started_by" },
           cap,
         );
-        expect(byKey(got.sql)).toEqual(byKey(got.engine));
-        expect(got.sql.some((g) => g.key === OTHER_GROUP)).toBe(true);
+        expect(got.sql).toEqual(got.engine);
+        expect(got.sql.groups.some((g) => g.key === OTHER_GROUP)).toBe(true);
+      }
+    });
+
+    it("keeps every group with no cap, as a reading does until the web drills by filter", async () => {
+      const got = await both("admin", { measure: "cases", slice: `attribute:${category}` }, null);
+      expect(got.sql).toEqual(got.engine);
+      expect(got.sql.groups.some((g) => g.key === OTHER_GROUP)).toBe(false);
+    });
+
+    it("counts the Drafts resolved in the window as process health's draftFates reads them", async () => {
+      const resolved = await h.sql("admin", (tx) =>
+        rows<{ at: Date }>(
+          tx,
+          sql`SELECT resolved_at AS at FROM draft_outcomes WHERE project_id = ${projectId} ORDER BY resolved_at`,
+        ),
+      );
+      expect(resolved.length).toBeGreaterThanOrEqual(2);
+      // The first Draft falls before the window; an instant here keeps milliseconds, the row microseconds.
+      const since = new Date((resolved[0]?.at as Date).getTime() + 1);
+      const insight = await read("admin", {
+        measure: "draft_outcomes",
+        since: since.toISOString(),
+      });
+      const fates = await h.sql("admin", async (tx) => {
+        const cases = await rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM cases WHERE project_id = ${projectId}`,
+        );
+        return draftFates(
+          tx,
+          cases.map((c) => c.id),
+          h.clock.now(),
+        );
+      });
+      const inWindow = fates.filter((f) => new Date(f.resolved_at) > since);
+      expect(inWindow.length).toBeLessThan(fates.length);
+      expect(insight.total).toBe(inWindow.length);
+      const tally = (outcomes: string[]) =>
+        Object.fromEntries(
+          [...new Set(outcomes)].map((o) => [o, outcomes.filter((x) => x === o).length]),
+        );
+      const counted = insight.groups.flatMap((g) =>
+        g.segments.flatMap((s) => Array<string>(s.count).fill(s.key)),
+      );
+      expect(tally(counted)).toEqual(tally(inWindow.map((f) => f.outcome)));
+    });
+
+    it("hashes a reading's numbers with the digest of the rows it counted", async () => {
+      for (const input of [
+        { measure: "cases", slice: "state" },
+        { measure: "opened_and_decided" },
+      ]) {
+        const answer = await compute("admin", input);
+        const { insight } = answer;
+        const numbers = {
+          groups: insight.groups,
+          segments: insight.segments,
+          lines: insight.lines,
+          series: insight.series,
+          total: insight.total,
+          number: insight.number,
+        };
+        const digest = sha256Hex([...(answer.rowIds ?? [])].join(","));
+        expect(insight.result_hash).toBe(sha256Hex(canonical({ ...numbers, rows: digest })));
       }
     });
 
@@ -342,15 +484,15 @@ describe.skipIf(!hasDatabase())("readings", () => {
       max = 400,
     ) =>
       h.sql("admin", (tx) =>
-        burnUpSeries(tx, {
-          rows: sql`SELECT * FROM (VALUES ${sql.join(
+        exactlyOne<{ series: { key: string; opened: number; closed: number }[] }>(
+          tx,
+          sql`WITH r AS (SELECT * FROM (VALUES ${sql.join(
             values.map(([o, c]) => sql`(${o}::text, ${c}::text)`),
             sql`, `,
-          )}) v(opened, closed)`,
-          bucket,
-          last,
-          max,
-        }),
+          )}) v(opened, closed))
+              SELECT ${burnUpOf({ bucket, last, max })} AS series`,
+          "burn-up",
+        ).then((found) => found.series),
       );
     expect(
       await series(
