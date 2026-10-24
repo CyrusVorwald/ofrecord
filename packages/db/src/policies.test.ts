@@ -53,7 +53,7 @@ describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
     client = await connectOwner();
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   const policies = async (table: string, prefix?: string) =>

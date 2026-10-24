@@ -33,7 +33,7 @@ describe.skipIf(!databaseUrl())("legal holds", () => {
     );
   });
   afterAll(async () => {
-    await client.end();
+    await client?.end();
   });
 
   const held = async (kind: string, id: string) =>
