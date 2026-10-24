@@ -57,3 +57,10 @@ export async function askRow(layer: Locator, name: RegExp) {
   await expect(row).toBeVisible();
   return row;
 }
+
+/**
+ * The label an Outcome's button shows, less the widest form it keeps hidden for its width; read
+ * from the page, since a phone's modal sheet hides the row from the accessibility tree.
+ */
+export const shownLabel = (page: Page, outcome: string) =>
+  rowButton(page, outcome).evaluate((button) => (button as HTMLElement).innerText.trim());

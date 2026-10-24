@@ -1,5 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
-import { askRow, openDecision, outcomeButton, rowButton, sendOf } from "./support/decide.ts";
+import {
+  askRow,
+  openDecision,
+  outcomeButton,
+  rowButton,
+  sendOf,
+  shownLabel,
+} from "./support/decide.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, isDecide } from "./support/page.ts";
 import { countPresses } from "./support/presses.ts";
@@ -117,7 +124,7 @@ test("Return with an ask in the reviewer's own words is three presses and its wo
       // The reviewer's own ask, in its field: a press to reach it.
       await layer.getByRole("textbox", { name: "Anything else to fix" }).click();
       await page.keyboard.insertText("Sign the second page.");
-      await expect(rowButton(page, "Return")).toHaveAccessibleName("Return · 1 ask");
+      await expect.poll(() => shownLabel(page, "Return")).toBe("Return · 1 ask");
       expect(await sendReturn(page, layer)).toMatchObject({
         outcome: "Return",
         rationale: "The quote is not signed.",
@@ -141,7 +148,8 @@ test("a ticked candidate ask is one press more, never ticked for the reviewer", 
     async (layer) => {
       const asks = layer.getByRole("region", { name: "Asks" });
       await expect(asks.getByRole("checkbox", { checked: true })).toHaveCount(0);
-      await (await askRow(layer, /^Replace the quote\./)).click();
+      // A row a Check found a concern about leads, so ticking it takes no press to unfold.
+      await (await askRow(layer, /^Replace the quote with one whose total/)).click();
       const answered = decided(page);
       await (await sendOf(layer, "Return")).click();
       expect((await answered).status()).toBe(200);
@@ -245,11 +253,11 @@ test("Ask for this beside a file adds its ask to the Return, which says so and c
 }) => {
   await page.goto(casePage(atApproval.caseId));
   await confirmed(page);
-  const ask = page.getByRole("button", { name: /^Ask for this: Quote/ }).first();
+  const ask = page.getByRole("button", { name: /^Ask for this: Quote(?!d)/ }).first();
   await expect(ask).toBeVisible();
   await ask.click();
   await expect(ask).toHaveAttribute("aria-pressed", "true");
-  await expect(rowButton(page, "Return")).toHaveAccessibleName("Return · 1 ask");
+  await expect.poll(() => shownLabel(page, "Return")).toBe("Return · 1 ask");
   const layer = await openDecision(page, "Return");
   await layer.getByRole("textbox", { name: "Reason" }).fill("The quote is not signed.");
   await expect(layer.getByRole("checkbox", { checked: true })).toHaveCount(1);
