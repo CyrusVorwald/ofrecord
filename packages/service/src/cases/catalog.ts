@@ -73,6 +73,14 @@ export class RequirementCatalog {
     return this.spec(id)?.name;
   }
 
+  /**
+   * A Requirement's name as every list shows it (wave 7): as this catalog names it, else its id made
+   * readable, never the raw id.
+   */
+  label(id: string): string {
+    return this.name(id) ?? humanizeKey(id);
+  }
+
   /** The spec a change recorded for this id, whatever the definition says; for the stored row. */
   changedSpec(id: string): Requirement | undefined {
     return this.specs.get(id);
@@ -94,7 +102,7 @@ export class RequirementCatalog {
       ...this.specs.keys(),
       ...(this.definition?.requirements.map((r) => r.id) ?? []),
     ]);
-    return Object.fromEntries([...ids].map((id) => [id, this.name(id) ?? id]));
+    return Object.fromEntries([...ids].map((id) => [id, this.label(id)]));
   }
 
   /** The names a history entry carries beside its ids, named by this catalog's definition and specs. */
@@ -130,11 +138,12 @@ export async function loadRequirementSpec(
 }
 
 /**
- * A Case Requirement's name, the one rule every list follows (wave 7): as the evaluation stored it
- * with the row, else as its catalog names it, else its id made readable, never the raw id.
+ * A Case Requirement's name as the case list reads it: as the evaluation stored it with the row,
+ * else the catalog's `label`. cases/reads.ts, its one caller, is held; once it is free it calls
+ * `stored ?? catalog.label(id)` and this goes.
  */
 export const requirementNameOf = (
   stored: string | null,
-  catalog: { name: (id: string) => string | undefined },
+  catalog: Pick<RequirementCatalog, "label">,
   id: string,
-): string => stored ?? catalog.name(id) ?? humanizeKey(id);
+): string => stored ?? catalog.label(id);

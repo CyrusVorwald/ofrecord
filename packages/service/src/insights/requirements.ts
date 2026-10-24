@@ -78,7 +78,7 @@ const listRequirements = implement(contracts.listRequirements, {
     const at = sql`CASE WHEN ${open} AND cr.due_at IS NOT NULL THEN ${micros(sql`cr.due_at`)}
                         WHEN NOT ${open} AND (${field("status")}) <> 'blocked' THEN -${micros(sql`COALESCE(${field("closed")}, cr.opened_at, c.created_at)`)}
                         ELSE 0 END`;
-    // The name the evaluation stored with the row, as every list reads it (`requirementNameOf`),
+    // The name the evaluation stored with the row, as every list reads it (`RequirementCatalog.label`),
     // else any version of its Process names it, as an amendment adds one.
     const ownName = sql`COALESCE(cr.name,
         (SELECT x->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') x

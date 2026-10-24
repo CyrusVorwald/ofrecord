@@ -1,4 +1,4 @@
-import { asks, inboxReason } from "@ofrecord/engine";
+import { asks, humanizeKey, inboxReason } from "@ofrecord/engine";
 import type { InboxNoticeKind } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import type { InboxAskStanding, InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
@@ -143,8 +143,7 @@ async function requirementNames(tx: Tx, cases: Map<string, CaseRow>, notices: No
       const version = cases.get(r.case_id)?.process_version_id ?? "";
       const name =
         r.name ??
-        rowCatalog(definitions.get(version), r.requirement_id, r.spec).name(r.requirement_id) ??
-        r.requirement_id;
+        rowCatalog(definitions.get(version), r.requirement_id, r.spec).label(r.requirement_id);
       return [`${r.case_id}:${r.requirement_id}`, name] as const;
     }),
   );
@@ -247,7 +246,9 @@ function requirementOf(n: NoticeRow, page: Page): { id: string; name: string } |
     text(n.detail.requirement_id);
   if (!id) return null;
   const name =
-    page.requirements.names.get(`${n.case_id}:${id}`) ?? text(n.detail.requirement_name) ?? id;
+    page.requirements.names.get(`${n.case_id}:${id}`) ??
+    text(n.detail.requirement_name) ??
+    humanizeKey(id);
   return { id, name };
 }
 
@@ -271,7 +272,9 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
       requirement: requirement?.name,
       excerpt: excerpt ?? undefined,
       outcome: outcome ?? undefined,
-      fromName: from ? (page.requirements.names.get(`${n.case_id}:${from}`) ?? from) : undefined,
+      fromName: from
+        ? (page.requirements.names.get(`${n.case_id}:${from}`) ?? humanizeKey(from))
+        : undefined,
       escalated: n.detail.escalated === true,
       fallback: n.detail.fallback === true,
       what:
