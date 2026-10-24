@@ -35,6 +35,34 @@ describe("windowLimiter", () => {
     expect(limit.slowed("stranger", at(1_000))).toBe(false);
   });
 
+  it("counts a slowed key afresh once its own window ends, though a key slowed later still waits", () => {
+    // A key slowed late in its window sat behind one slowed earlier in a later window: past its
+    // end it was neither slowed nor counted, so it failed without limit.
+    const limit = windowLimiter(3, 60_000);
+    limit.count("a", at(0));
+    limit.count("a", at(0));
+    for (const t of [50_000, 50_000, 55_000]) limit.count("b", at(t));
+    limit.count("a", at(59_000));
+    let allowed = 0;
+    for (let i = 0; i < 1000; i++) {
+      const t = at(61_000 + i * 40);
+      if (limit.slowed("a", t)) continue;
+      allowed += 1;
+      limit.count("a", t);
+    }
+    expect(allowed).toBe(3);
+  });
+
+  it("counts 200,000 keys past its cap in time that does not grow with each eviction", () => {
+    const limit = windowLimiter(10, 60_000);
+    for (let i = 0; i < 100_000; i++) limit.count(`full-${i}`, at(0));
+    const started = performance.now();
+    for (let i = 0; i < 200_000; i++) limit.count(`past-${i}`, at(1_000));
+    // About 0.2 s here; deleting each oldest key from the front of a Map took 13 s for 100,000.
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(limit.size()).toBe(100_000);
+  });
+
   it("drops expired keys by time, without their being looked up again", () => {
     const limit = windowLimiter(2, 60_000);
     for (let i = 0; i < 1_000; i++) limit.count(`key-${i}`, at(0));

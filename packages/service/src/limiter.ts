@@ -6,49 +6,105 @@ const CAP = 100_000;
 /** Every caller's key is short and bounded by the server: an id, a link's id, a client's /64. */
 const MAX_KEY = 255;
 
+/** One key's window: its events so far, when the window began, and whether it is slowed. */
+interface Window {
+  count: number;
+  since: number;
+  slowed: boolean;
+}
+
+/**
+ * Keys in the order something happened to them, with a head index, so taking the oldest is O(1)
+ * amortized. A `Map` cannot be that queue: each delete from its front leaves a hole the next walk
+ * from the front passes again (runtime audit R2-2, 13 s for 100,000 counts at the cap).
+ */
+function arrivals() {
+  let items: [string, Window][] = [];
+  let head = 0;
+  return {
+    push: (key: string, window: Window) => {
+      items.push([key, window]);
+    },
+    peek: (): [string, Window] | undefined => items[head],
+    shift() {
+      head += 1;
+      // Compacted once the taken half outweighs the rest.
+      if (head > 1024 && head * 2 > items.length) {
+        items = items.slice(head);
+        head = 0;
+      }
+    },
+  };
+}
+
 /**
  * Counts events per key over a fixed window, kept in the process: past `most` in `windowMs`, a key
  * is slowed until its window is over. Used where an endpoint must neither check secrets nor write
  * rows without limit: an Installation's failed token requests, the sign-up form per client
  * address, an emailed link's code tries and "I can't do this" posts, and each person's engine reads
- * and import plans. Each limiter has its own maps, so a flood of one never touches another.
+ * and import plans. Each limiter has its own keys, so a flood of one never touches another.
  *
- * Keys still counting and keys slowed are held apart, each in the order it arrived, so expired
- * ones are dropped from the front by time, never only when looked up again (runtime audit R2-2).
- * At the cap the oldest counting key goes: its window is the nearest to ending, and it loses at
- * most `most - 1` counts. A slowed key is never evicted, so no flood of other keys frees it. Only
- * when the slowed keys alone fill the cap, which takes the cap times `most` events in one window,
- * is a new key refused, and that is logged. Each process counts on its own until the limiters move
- * to Postgres (runtime R1-8; docs/deployment-profiles.md).
+ * A key's window ends exactly `windowMs` after its first event, whatever else the limiter holds:
+ * an expired key, slowed or not, is counted afresh (runtime audit R2-2). Keys still counting and
+ * keys slowed are queued apart, each in the order it got there, so expired ones are dropped from
+ * the front by time and the oldest counting key is found at once. At the cap the oldest counting
+ * key goes: its window is the nearest to ending, and it loses at most `most - 1` counts. A slowed
+ * key is never evicted, so no flood of other keys frees it. Only when the slowed keys alone fill
+ * the cap, which takes the cap times `most` events in one window, is a new key refused, and that
+ * is logged. Each process counts on its own until the limiters move to Postgres (runtime R1-8;
+ * docs/deployment-profiles.md).
  */
 export function windowLimiter(most: number, windowMs: number) {
-  const counting = new Map<string, { count: number; since: number }>();
-  const slowedSince = new Map<string, number>();
+  const windows = new Map<string, Window>();
+  const counting = arrivals();
+  const slowedOnes = arrivals();
+  const held = { counting: 0, slowed: 0 };
   let warnedAt = Number.NEGATIVE_INFINITY;
-  const expired = (since: number, at: number) => at - since >= windowMs;
-  const sweep = (at: number) => {
-    for (const [key, entry] of counting) {
-      if (!expired(entry.since, at)) break;
-      counting.delete(key);
-    }
-    for (const [key, since] of slowedSince) {
-      if (!expired(since, at)) break;
-      slowedSince.delete(key);
+  const expired = (w: Window, at: number) => at - w.since >= windowMs;
+  const forget = (key: string, w: Window) => {
+    windows.delete(key);
+    held[w.slowed ? "slowed" : "counting"] -= 1;
+  };
+  /** Whether a queued item is still the key's live window in that queue. */
+  const current = (key: string, w: Window, slowed: boolean) =>
+    windows.get(key) === w && w.slowed === slowed;
+  /** Drops expired windows, and stale items, from the front of a queue. */
+  const sweep = (queue: ReturnType<typeof arrivals>, slowed: boolean, at: number) => {
+    for (let next = queue.peek(); next; next = queue.peek()) {
+      const [key, w] = next;
+      if (current(key, w, slowed) && !expired(w, at)) return;
+      if (current(key, w, slowed)) forget(key, w);
+      queue.shift();
     }
   };
-  const check = (key: string) => {
+  /** The key's window while it lasts; an expired one is forgotten here. */
+  const live = (key: string, at: number) => {
     if (key.length > MAX_KEY)
       throw new RangeError(`A limiter key is at most ${MAX_KEY} characters.`);
+    sweep(counting, false, at);
+    sweep(slowedOnes, true, at);
+    const w = windows.get(key);
+    if (w && expired(w, at)) {
+      forget(key, w);
+      return undefined;
+    }
+    return w;
+  };
+  /** Evicts the oldest key still counting. */
+  const evictOldest = () => {
+    for (let next = counting.peek(); next; next = counting.peek()) {
+      counting.shift();
+      const [key, w] = next;
+      if (current(key, w, false)) return forget(key, w);
+    }
   };
   return {
     /** Whether `key` has used its window's allowance, or is new while slowed keys fill the cap. */
     slowed(key: string, now: Date): boolean {
-      check(key);
       const at = now.getTime();
-      sweep(at);
-      const since = slowedSince.get(key);
-      if (since !== undefined) return !expired(since, at);
-      if (counting.has(key) || slowedSince.size < CAP) return false;
+      const w = live(key, at);
+      if (w) return w.slowed;
+      if (held.slowed < CAP) return false;
       if (at - warnedAt >= windowMs) {
         warnedAt = at;
         console.warn(`limiter: ${CAP} keys slowed at once; new keys are refused until some expire`);
@@ -57,28 +113,25 @@ export function windowLimiter(most: number, windowMs: number) {
     },
     /** Counts one event for `key`. */
     count(key: string, now: Date): void {
-      check(key);
       const at = now.getTime();
-      sweep(at);
-      if (slowedSince.has(key)) return;
-      let entry = counting.get(key);
-      if (entry && expired(entry.since, at)) {
-        counting.delete(key);
-        entry = undefined;
+      let w = live(key, at);
+      if (w?.slowed) return;
+      if (!w) {
+        if (held.counting >= CAP) evictOldest();
+        w = { count: 0, since: at, slowed: false };
+        windows.set(key, w);
+        counting.push(key, w);
+        held.counting += 1;
       }
-      if (!entry) {
-        if (counting.size >= CAP) counting.delete(counting.keys().next().value as string);
-        entry = { count: 0, since: at };
-        counting.set(key, entry);
-      }
-      entry.count += 1;
-      if (entry.count >= most) {
-        counting.delete(key);
-        slowedSince.set(key, entry.since);
-      }
+      w.count += 1;
+      if (w.count < most) return;
+      w.slowed = true;
+      held.counting -= 1;
+      held.slowed += 1;
+      slowedOnes.push(key, w);
     },
     /** How many keys it holds, counting and slowed. */
-    size: () => counting.size + slowedSince.size,
+    size: () => windows.size,
   };
 }
 
