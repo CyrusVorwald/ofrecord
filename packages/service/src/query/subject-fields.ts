@@ -49,7 +49,7 @@ const requirementSql: Record<string, FieldSql> = {
   opened: column(sql`cr.opened_at`),
   due: column(sql`cr.due_at`),
   closed: { column: closedAt },
-  timeliness: { column: timeliness },
+  timeliness: { column: timeliness, clock: true },
   waiting_on: {
     custom: (op, value, env) => {
       const open = sql`FROM assignments a WHERE a.case_requirement_id = cr.id AND ${assignmentOpenAt(env)}`;

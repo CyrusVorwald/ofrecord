@@ -56,6 +56,11 @@ export interface SqlField extends QueryField {
    * the column's own type, so its index serves the filter.
    */
   uuid?(env: QueryEnv): SQL;
+  /**
+   * Whether its SQL at now reads the instant, so its rows change with the clock alone, with no
+   * write: a reading that names it is read afresh each minute (insights' cache key).
+   */
+  clock?: true;
 }
 
 /** One value as a typed parameter of the field's kind. */

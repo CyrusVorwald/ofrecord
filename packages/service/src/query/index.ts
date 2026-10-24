@@ -6,6 +6,7 @@ import {
   isCondition,
   isNot,
   isOr,
+  isRelative,
   type QueryFilter,
   type QuerySubject,
 } from "@ofrecord/schemas/query";
@@ -47,6 +48,8 @@ async function attributesOf(ctx: OperationContext, place: QueryPlace) {
 
 /** The fields a filter in a place may name, and how a key reads: an Attribute by id or slug. */
 export interface QueryCatalog {
+  /** Where it was read: a Project's, whose Process versions name the parts a filter holds, or an Object's. */
+  place: QueryPlace;
   attributes: QueryAttribute[];
   fieldOf(subject: QuerySubject, key: string): SqlField | undefined | "ambiguous";
   /** The key as stored: an Attribute named by slug becomes `attribute:<id>`. */
@@ -75,6 +78,7 @@ export async function queryCatalog(
     return found.length === 1 ? `${ATTRIBUTE_FIELD}${found[0]?.id}` : key;
   };
   return {
+    place,
     attributes,
     canonical,
     fieldOf(subject, key) {
@@ -251,3 +255,24 @@ export const coverageOf = (
   time_zone: timeZone,
   note: coverageNote({ subject, counted, asOf, own }),
 });
+
+/**
+ * Whether a filter's rows over a subject change with the clock alone, with no write: it names a
+ * built-in field whose SQL at now reads the instant (`clock`), or a relative date, which counts from
+ * the query's day. A Case filter inside a Requirement's or a Decision's is read over Cases.
+ */
+export function readsTheClock(subject: QuerySubject, filter: QueryFilter): boolean {
+  if (isAnd(filter)) return filter.and.some((f) => readsTheClock(subject, f));
+  if (isOr(filter)) return filter.or.some((f) => readsTheClock(subject, f));
+  if (isNot(filter)) return readsTheClock(subject, filter.not);
+  if (!isCondition(filter)) return false;
+  const field = subjectFields[subject].find((f) => f.key === filter.field);
+  if (filter.op === "matches")
+    return readsTheClock(field?.nested ?? "cases", filter.value as QueryFilter);
+  const values = Array.isArray(filter.value) ? filter.value : [filter.value];
+  return field?.clock === true || values.some(isRelative);
+}
+
+/** Whether a built-in field of a subject reads the clock at now (`SqlField.clock`). */
+export const isClockField = (subject: QuerySubject, key: string) =>
+  subjectFields[subject].some((f) => f.key === key && f.clock === true);

@@ -99,7 +99,9 @@ async function namesFor(
     );
     for (const id of ids.record) names.set(id, records.text(id) ?? "A record");
   }
-  const parts = await read(ids.part, () =>
+  // A Record has no parts; a Project's are named by its own Processes alone.
+  const place = catalog.place;
+  const parts = await read("projectId" in place ? ids.part : new Set(), () =>
     rows<{ id: string; name: string }>(
       ctx.tx,
       // The current version's name, else the newest version that had the part: a Requirement since
@@ -107,7 +109,8 @@ async function namesFor(
       sql`SELECT DISTINCT ON (x->>'id') x->>'id' AS id, x->>'name' AS name
           FROM processes p JOIN process_versions v ON v.process_id = p.id,
                jsonb_array_elements(COALESCE(v.definition->'stages', '[]') || COALESCE(v.definition->'requirements', '[]') || COALESCE(v.definition->'milestones', '[]')) x
-         WHERE x->>'id' = ANY(${textArray([...ids.part])})
+         WHERE p.project_id = ${"projectId" in place ? place.projectId : null}::uuid
+           AND x->>'id' = ANY(${textArray([...ids.part])})
          ORDER BY x->>'id', (v.id = p.current_version_id) DESC, v.version_number DESC, p.id`,
     ),
   );

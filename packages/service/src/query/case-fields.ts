@@ -170,7 +170,7 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
         sql`NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)})`,
     ),
   },
-  overdue: { column: overdueAt, custom: yesNo(overdueAt) },
+  overdue: { column: overdueAt, custom: yesNo(overdueAt), clock: true },
   delivery_failed: { custom: yesNo(() => caseDeliveryFailed) },
   // The engine's stored verdict at the list's instant (CL-1), the mark's, the View's and the count's.
   no_one_able: {
