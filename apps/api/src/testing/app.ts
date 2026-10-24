@@ -56,37 +56,59 @@ export async function testApp({
   nativeMeetings,
   ...options
 }: TestAppOptions = {}): Promise<TestApp> {
+  // What setup has made, ended in reverse by close, or as soon as a later step of setup throws, so
+  // a failed setup leaves no pool, browser, or folder behind and reports its own error.
+  const made: (() => Promise<unknown>)[] = [];
+  const end = async () => {
+    const failed: unknown[] = [];
+    for (const step of made.splice(0).reverse()) await step().catch((e: unknown) => failed.push(e));
+    if (failed.length > 0) throw failed[0];
+  };
   const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-api-"));
-  const loaded = await loadProfile({
-    name: "dev",
-    env: {
-      OFRECORD_DATA_DIR: dataDir,
-      OFRECORD_DOCUMENTS_DIR: dataDir,
-      CHROMIUM_PATH: process.env.CHROMIUM_PATH,
-      ...(auditFilings ? { OFRECORD_AUDIT_FILINGS_FILE: auditFilings } : {}),
-    },
-  });
-  // Emailed links carry the app's own origin, the one its csrf check accepts.
-  const harness = await createHarness({
-    publicUrl: loaded.publicUrl,
-    ...(realPdf ? { pdfRenderer: loaded.ports.pdfRenderer } : {}),
-    ...(fetchClientMetadata ? { fetchClientMetadata } : {}),
-  });
-  // Packages are sealed by the harness's worker, so the app publishes the harness's signing keys;
-  // the profile's secrets, such as the chat platforms' signing secrets, stay the profile's.
-  const secrets = loaded.ports.kms;
-  const kms: typeof secrets = {
-    ...harness.ports.ports.kms,
-    getSecret: (name) => secrets.getSecret(name),
-  };
-  const profile: Profile = {
-    ...loaded,
-    ...(nativeMeetings ? { defaults: { ...loaded.defaults, native_meetings: true } } : {}),
-    ports: { ...loaded.ports, kms, ...(harnessClock ? { clock: harness.clock } : {}) },
-  };
-  const url = databaseUrl();
-  if (!url) throw new Error("DATABASE_URL is not set");
-  const app = createApp({ profile, db: harness.db, databaseUrl: url, ...options });
+  made.push(() => rm(dataDir, { recursive: true, force: true }));
+  let loaded: Profile;
+  let harness: Harness;
+  let app: App;
+  let profile: Profile;
+  try {
+    loaded = await loadProfile({
+      name: "dev",
+      env: {
+        OFRECORD_DATA_DIR: dataDir,
+        OFRECORD_DOCUMENTS_DIR: dataDir,
+        CHROMIUM_PATH: process.env.CHROMIUM_PATH,
+        ...(auditFilings ? { OFRECORD_AUDIT_FILINGS_FILE: auditFilings } : {}),
+      },
+    });
+    const renderer = loaded.ports.pdfRenderer;
+    made.push(() => renderer.close());
+    // Emailed links carry the app's own origin, the one its csrf check accepts.
+    harness = await createHarness({
+      publicUrl: loaded.publicUrl,
+      ...(realPdf ? { pdfRenderer: loaded.ports.pdfRenderer } : {}),
+      ...(fetchClientMetadata ? { fetchClientMetadata } : {}),
+    });
+    made.push(() => harness.close());
+    // Packages are sealed by the harness's worker, so the app publishes the harness's signing keys;
+    // the profile's secrets, such as the chat platforms' signing secrets, stay the profile's.
+    const secrets = loaded.ports.kms;
+    const kms: typeof secrets = {
+      ...harness.ports.ports.kms,
+      getSecret: (name) => secrets.getSecret(name),
+    };
+    profile = {
+      ...loaded,
+      ...(nativeMeetings ? { defaults: { ...loaded.defaults, native_meetings: true } } : {}),
+      ports: { ...loaded.ports, kms, ...(harnessClock ? { clock: harness.clock } : {}) },
+    };
+    const url = databaseUrl();
+    if (!url) throw new Error("DATABASE_URL is not set");
+    app = createApp({ profile, db: harness.db, databaseUrl: url, ...options });
+    made.push(() => app.close());
+  } catch (error) {
+    await end().catch(() => {});
+    throw error;
+  }
   const cookies = new Map<Person, string>();
   const cookieFor = async (person: Person) => {
     const known = cookies.get(person);
@@ -124,11 +146,6 @@ export async function testApp({
       "content-type": "application/json",
       ...extra,
     }),
-    close: async () => {
-      await app.close();
-      await harness.close();
-      await loaded.ports.pdfRenderer.close();
-      await rm(dataDir, { recursive: true, force: true });
-    },
+    close: end,
   };
 }
