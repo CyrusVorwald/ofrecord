@@ -13,7 +13,12 @@ import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header
 import { textLink } from "@/components/tab-link";
 import { TextDiff } from "@/components/text-diff";
 import { OtherDrafts, useDefines, useEditEntry, useSaveRefusal } from "@/components/version-editor";
-import { restoredFacts, VersionSection, VersionsList } from "@/components/versions-list";
+import {
+  reasonFacts,
+  restoredFacts,
+  VersionSection,
+  VersionsList,
+} from "@/components/versions-list";
 import { useCompareWith } from "@/lib/compare-with";
 import { formatDate, utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
@@ -98,9 +103,10 @@ export function usePolicy(project: Project, slug: string) {
 }
 
 const versionFacts = (version: PolicyVersion): Fact[] => [
+  ...reasonFacts(version),
   ["From", formatDate(version.effective_from)],
   ...(version.effective_until ? [["Until", formatDate(version.effective_until)] as Fact] : []),
-  ["Saved by", <ActorName key="by" id={version.saved_by_actor_id} />],
+  ["Published by", <ActorName key="by" id={version.saved_by_actor_id} />],
 ];
 
 const PolicyVersionSection = ({

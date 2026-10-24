@@ -2,14 +2,14 @@ import { z } from "zod";
 import { since } from "../api-versions.ts";
 import { requirementStatuses } from "../evaluation.ts";
 import { FormSchema } from "../form.ts";
-import { named, optionalInstant, queryBoolean, rowId, slug } from "../inputs.ts";
+import { named, optionalInstant, queryBoolean, rowId, slug, versionReason } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { NewProcessDefinition, ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnAskAbout } from "../return-asks.ts";
 import { DefinitionSentences, VerificationReport } from "../verification.ts";
 import { AttributeRow } from "./data.ts";
-import { versionedHeader } from "./forms.ts";
+import { published, versionedHeader } from "./forms.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 export const ProcessRow = z
@@ -36,8 +36,7 @@ export const ProcessVersionRow = z
     source: z.record(z.string(), z.unknown()).nullable(),
     /** The earlier version it was restored from, whose definition it copied (wave 7, AU-3); null otherwise. */
     restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
-    saved_by_actor_id: z.string(),
-    created_at: z.string(),
+    ...published,
   })
   .meta({ id: "ProcessVersionRow" });
 
@@ -210,16 +209,26 @@ export const createProcess = contract({
   path: "/projects/{project_id}/processes",
   input: z.strictObject({
     project_id: rowId,
-    object_id: rowId,
+    /**
+     * The object its cases are about. Absent (wave 7, authoring A6), the process makes its own, named
+     * after it, with a Name attribute that names its records and an intake form asking for it.
+     * Optional since 2026-10-21, an addition under ADR 0015: before, a request without it was refused.
+     */
+    object_id: rowId.optional(),
     name: named(),
     slug,
   }),
-  output: ProcessRow,
+  output: ProcessRow.extend({
+    /** The intake form made with it when no object was given (wave 7, authoring A6); null otherwise. */
+    intake_form_slug: since(z.string().nullable(), "2026-10-21"),
+  }),
   status: 201,
   permissions: ["project.definitions.manage"],
-  confirmation: "Create the process {name}.",
+  confirmation:
+    "Create the process {name}. Without an object it also makes an object named after it, with a Name attribute, and an intake form asking for Name.",
   errors: ["project-archived"],
-  description: "Creates a process for an object; its definition arrives with its first version.",
+  description:
+    "Creates a process for an object; its definition arrives with its first version. With no object, it makes one named after the process, with a Name attribute that names its records, and an intake form asking for Name, in the same transaction.",
 });
 
 export const saveProcessVersion = contract({
@@ -239,12 +248,14 @@ export const saveProcessVersion = contract({
     base_version_id: rowId.nullable().optional(),
     /** The earlier version of this process the definition was restored from (wave 7, AU-3). */
     restored_from_version_id: since(rowId.optional(), "2026-10-21"),
+    /** Why this version is published, kept with it (wave 7, AU-13); blank or absent is none. */
+    reason: since(versionReason, "2026-10-21"),
   }),
   output: ProcessVersionRow,
   status: 201,
   permissions: ["project.definitions.manage"],
   confirmation:
-    "Save a new version of the process. Cases in progress stay on their version until migrated.",
+    "Publish a new version of the process. New cases use it, and cases already open stay on their version.",
   errors: [
     "blocking-findings",
     "process-archived",
@@ -471,6 +482,16 @@ const TemplateSummary = z
     }),
     /** The process the template installed in the project `list-templates` named; null otherwise. */
     enabled_process_id: z.string().nullable(),
+    /** Each requirement of its process in the engine's sentence, in order, to read before enabling (wave 7, AU-12). */
+    requirement_sentences: since(z.array(z.string()), "2026-10-21"),
+    /**
+     * The reviews and approvals a fallback named at enable would cover, each with the role it asks
+     * (wave 7, authoring A2): a role that already decides one leaves its warning in place.
+     */
+    fallback_requirements: since(
+      z.array(z.object({ name: z.string(), role: z.string().nullable() })),
+      "2026-10-21",
+    ),
   })
   .meta({ id: "TemplateSummary" });
 
@@ -630,6 +651,43 @@ export const getProcessHealth = contract({
     "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
 });
 
+/** What the authoring index shows of one process, form, or policy (wave 7, AU-5). */
+const DefinitionSummary = z
+  .object({
+    kind: z.enum(["process", "form", "policy"]),
+    id: z.string(),
+    /** When its current version was published, and by whom; null before its first. */
+    changed_at: z.string().nullable(),
+    changed_by_actor_id: z.string().nullable(),
+    /**
+     * The open processes of the project whose current version uses it: a form taken in or asked
+     * for, a policy cited; empty for a process.
+     */
+    used_by: z.array(z.object({ process_id: z.string(), name: z.string() })),
+    /** A policy's requirements that cite it in those processes; 0 for the rest. */
+    citing_requirements: z.int(),
+    /** The decisions of the project made under any version of a policy; 0 for the rest. */
+    decisions: z.int(),
+    /** Whether the caller keeps an unpublished draft of its next version (AU-11), never its words. */
+    your_draft: z.boolean(),
+  })
+  .meta({ id: "DefinitionSummary" });
+
+export const listDefinitionSummaries = contract({
+  name: "list-definition-summaries",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/projects/{project_id}/definition-summaries",
+  input: z.strictObject({ project_id: rowId }),
+  output: z.object({ items: z.array(DefinitionSummary) }),
+  permissions: ["project.definitions.manage"],
+  description:
+    "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the requirements citing it and the decisions made under it.",
+});
+
 export const processContracts = [
   listProcesses,
   listOrganizationProcesses,
@@ -649,4 +707,5 @@ export const processContracts = [
   compareProcessVersions,
   tryProcess,
   replayProcess,
+  listDefinitionSummaries,
 ];

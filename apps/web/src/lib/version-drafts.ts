@@ -41,6 +41,8 @@ export interface Draft<T> {
   value: T;
   /** The earlier version the draft was restored from (wave 7, AU-3), which its save records. */
   restored_from_version_id?: string;
+  /** Why the version is published, as typed so far (wave 7, AU-13), which its save sends as `reason`. */
+  note?: string;
 }
 
 /** What a draft of `kind` is kept on: the definition it is the next version of. */
@@ -81,6 +83,7 @@ export function draftIn<K extends Kind>(kind: K, text: string): Draft<Kinds[K]> 
         ...(typeof stored?.restored_from_version_id === "string"
           ? { restored_from_version_id: stored.restored_from_version_id }
           : {}),
+        ...(typeof stored?.note === "string" && stored.note ? { note: stored.note } : {}),
       };
   } catch {
     // Not a draft of this kind: none is drawn from it.
@@ -88,9 +91,31 @@ export function draftIn<K extends Kind>(kind: K, text: string): Draft<Kinds[K]> 
   return null;
 }
 
+/** The draft as kept: on `base`, its value, and what it was restored from and why, where it says. */
+export const keptDraft = <T>(
+  base: string | null,
+  value: T,
+  restored: string | undefined,
+  note: string,
+): Draft<T> => ({
+  base_version_id: base,
+  value,
+  ...(restored ? { restored_from_version_id: restored } : {}),
+  ...(note ? { note } : {}),
+});
+
+/** Why a kept draft's version is published, as typed so far; empty for none. */
+export const noteOf = (draft: { note?: string } | null) => draft?.note ?? "";
+
+/** What a save sends beside the value: the version it was restored from, and why (AU-3, AU-13). */
+export const saveExtras = (restored: string | undefined, note: string) => ({
+  ...(restored ? { restored_from_version_id: restored } : {}),
+  ...(note.trim() ? { reason: note.trim() } : {}),
+});
+
 /** The text that keeps `draft`, or empty, which clears it, once it equals `base`, what it was edited from. */
 export const draftText = <T>(draft: Draft<T>, base: T): string =>
-  sameDefinition(draft.value, base) ? "" : JSON.stringify(draft);
+  sameDefinition(draft.value, base) && !draft.note ? "" : JSON.stringify(draft);
 
 /** Whether a draft is past what the server keeps, which the editor then says rather than sends. */
 export const draftTooLong = (text: string): boolean => text.length > VERSION_DRAFT_MAX;

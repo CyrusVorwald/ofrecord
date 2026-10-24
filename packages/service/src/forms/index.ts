@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { refusals, verify } from "@ofrecord/engine";
+import { formChanges, refusals, restoredSentence, verify } from "@ofrecord/engine";
 import type {
   FormField,
   FormResponseRow,
@@ -14,6 +14,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
   archiveDefinition,
+  type CurrentDefinition,
   currentDefinitions,
   lockDefinitionRow,
   renameDefinition,
@@ -32,7 +33,7 @@ import { refuseStaleBase, restoredFrom } from "../versions.ts";
 
 /** Forms (docs/api-surface.md, Evidence, Documents, Forms): a header, immutable versions, and responses. */
 const formColumns = sql`id, project_id, name, slug, current_version_id, archived_at, archived_by_actor_id, created_at, updated_at`;
-const versionColumns = sql`id, form_id, version_number, schema, schema_version, restored_from_version_id, created_by_actor_id AS saved_by_actor_id, created_at`;
+const versionColumns = sql`id, form_id, version_number, schema, schema_version, restored_from_version_id, changes, reason, created_by_actor_id AS saved_by_actor_id, created_at`;
 const responseColumns = sql`id, project_id, form_version_id, values, created_by_actor_id AS submitted_by_actor_id, channel, submitted_at, created_at`;
 
 async function loadForm(tx: Tx, formId: string) {
@@ -124,29 +125,66 @@ function checkMulti(f: FormField, v: unknown) {
 
 const formVersions = { table: sql`form_versions`, parentColumn: sql`form_id` };
 
+/** The open processes whose current version takes in a form, as `start-case` finds it by slug. */
+const takingProcesses = (form: { slug: string; project_id: string | null }) =>
+  sql`SELECT p.object_id FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+       WHERE v.definition->>'intake' = ${form.slug}
+         AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id)`}`;
+
+/** The names of the attributes a form's fields may save to, by slug: those of the objects of the processes taking it in. */
+async function attributeNames(tx: Tx, form: { slug: string; project_id: string | null }) {
+  const found = await rows<{ slug: string; name: string }>(
+    tx,
+    sql`SELECT DISTINCT ON (slug) slug, name FROM attributes WHERE object_id IN (${takingProcesses(form)}) ORDER BY slug, name`,
+  );
+  return Object.fromEntries(found.map((a) => [a.slug, a.name]));
+}
+
+/** What `schema` changes from the form's version `fromId` (none: every field added), a sentence each (AU-10). */
+async function changesFrom(
+  tx: Tx,
+  form: { slug: string; project_id: string | null },
+  fromId: string | null,
+  schema: FormSchema,
+) {
+  const before = fromId ? (await loadFormVersion(tx, fromId)).schema : null;
+  return formChanges(before as FormSchema | null, schema, await attributeNames(tx, form));
+}
+
 /**
  * Saves version n+1 and moves the pointer; with `base` (null for none), refuses a save after
  * another; `restored`, the earlier version of the form it was restored from, is recorded on it.
  */
 async function insertVersion(
   ctx: OperationContext,
-  form: { id: string; project_id: string | null; name: string },
+  form: { id: string; project_id: string | null; name: string; slug: string },
   schema: FormSchema,
-  base?: string | null,
-  restored?: string,
+  saving: { base?: string | null | undefined; restored?: string; reason?: string } = {},
 ) {
+  const { base, restored } = saving;
   const parent = { table: sql`forms`, id: form.id, name: form.name };
   const missing = "That form version was not found.";
-  await restoredFrom(ctx.tx, form.id, formVersions, restored, missing);
-  const { next: versionNumber } = await refuseStaleBase(ctx.tx, parent, formVersions, base, {
-    code: "form-changed",
-    missing,
-    archived: refusals.definitionArchived("form", form.name),
-  });
+  const restoredNumber = await restoredFrom(ctx.tx, form.id, formVersions, restored, missing);
+  const { current, next: versionNumber } = await refuseStaleBase(
+    ctx.tx,
+    parent,
+    formVersions,
+    base,
+    {
+      code: "form-changed",
+      missing,
+      archived: refusals.definitionArchived("form", form.name),
+    },
+  );
+  // What it changes from the version it replaces: the base, or the current one read under the lock (AU-10).
+  const changes = [
+    ...(restoredNumber === undefined ? [] : [restoredSentence(restoredNumber)]),
+    ...(await changesFrom(ctx.tx, form, base === undefined ? current : base, schema)),
+  ];
   const version = await exactlyOne<z.input<typeof FormVersionRow>>(
     ctx.tx,
-    sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, restored_from_version_id, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${restored ?? null}, ${ctx.actor.id})
+    sql`INSERT INTO form_versions (id, organization_id, project_id, form_id, version_number, schema, schema_version, restored_from_version_id, changes, reason, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${form.project_id}, ${form.id}, ${versionNumber}, ${jsonb(schema)}, ${schema.schemaVersion}, ${restored ?? null}, ${jsonb(changes)}, ${saving.reason || null}, ${ctx.actor.id})
         RETURNING ${versionColumns}`,
     "form version",
   );
@@ -186,8 +224,21 @@ export async function ensureForm(
     sql`SELECT id FROM forms WHERE slug = ${input.slug} AND project_id = ${projectId}`,
   );
   if (existing) return existing.id;
+  return makeForm(ctx, projectId, input);
+}
+
+/** A new Form of the Project with its first version, its slug taken or refused as a 409 (review N2). */
+export async function makeForm(
+  ctx: OperationContext,
+  projectId: string,
+  input: { slug: string; name: string; schema: FormSchema },
+): Promise<string> {
   const id = await insertForm(ctx, { projectId, name: input.name, slug: input.slug });
-  await insertVersion(ctx, { id, project_id: projectId, name: input.name }, input.schema);
+  await insertVersion(
+    ctx,
+    { id, project_id: projectId, name: input.name, slug: input.slug },
+    input.schema,
+  );
   return id;
 }
 
@@ -211,7 +262,14 @@ const getForm = implement(contracts.getForm, {
     const current_version = form.current_version_id
       ? await loadFormVersion(ctx.tx, form.current_version_id)
       : null;
-    return { form, current_version };
+    const used_by = (await usesOf(ctx, form)).map(({ process, use }) => ({
+      process_id: process.id,
+      project_id: process.project_id,
+      name: process.name,
+      slug: process.slug,
+      use,
+    }));
+    return { form, current_version, used_by };
   },
 });
 
@@ -238,7 +296,11 @@ const createForm = implement(contracts.createForm, {
     ctx.permissions.requireOn(projectId, "definitions");
     const id = await insertForm(ctx, { projectId, name: input.name, slug: input.slug });
     const current_version = input.schema
-      ? await insertVersion(ctx, { id, project_id: projectId, name: input.name }, input.schema)
+      ? await insertVersion(
+          ctx,
+          { id, project_id: projectId, name: input.name, slug: input.slug },
+          input.schema,
+        )
       : null;
     const form = await loadForm(ctx.tx, id);
     return { form, current_version };
@@ -252,9 +314,7 @@ const createForm = implement(contracts.createForm, {
  * one `start-case` names as archived.
  */
 async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, schema: FormSchema) {
-  const taking = sql`SELECT p.object_id FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-                      WHERE v.definition->>'intake' = ${form.slug}
-                        AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id)`}`;
+  const taking = takingProcesses(form);
   // Held until the version commits, as a process's save holds what it names (review S1), so an
   // archive of one waits for this save and then counts it.
   await tx.execute(
@@ -344,13 +404,11 @@ const saveFormVersion = implement(contracts.saveFormVersion, {
     await mayDefine(ctx, form.project_id);
     await refuseMissingAttributes(ctx.tx, form, input.schema);
     await refuseSkippedSteps(ctx.tx, form, input.schema);
-    const saved = await insertVersion(
-      ctx,
-      form,
-      input.schema,
-      input.base_version_id,
-      input.restored_from_version_id,
-    );
+    const saved = await insertVersion(ctx, form, input.schema, {
+      base: input.base_version_id,
+      ...(input.restored_from_version_id ? { restored: input.restored_from_version_id } : {}),
+      ...(input.reason ? { reason: input.reason } : {}),
+    });
     // The saver's draft of this version is saved, so it is no longer kept (AU-11).
     await clearVersionDraft(ctx, { form_id: form.id });
     return saved;
@@ -418,16 +476,28 @@ async function definableForm(ctx: OperationContext, formId: string) {
   return form;
 }
 
-/** The processes a form serves now, by name: each whose current version takes it in or asks for it. */
+/**
+ * The open processes a form serves now, each whose current version takes it in or asks for it,
+ * with how: what archiving it is refused over, and its page's Used by (AU-10).
+ */
+const usesOf = async (
+  ctx: OperationContext,
+  form: { slug: string; project_id: string | null },
+): Promise<{ process: CurrentDefinition; use: "intake" | "asked" }[]> =>
+  (await currentDefinitions(ctx, "form", form)).flatMap(
+    (process): { process: CurrentDefinition; use: "intake" | "asked" }[] => {
+      const d = process.definition;
+      if (d.intake === form.slug) return [{ process, use: "intake" }];
+      return (d.forms ?? []).some((f) => f.form === form.slug) ||
+        d.requirements.some((r) => r.requires?.forms?.includes(form.slug))
+        ? [{ process, use: "asked" }]
+        : [];
+    },
+  );
+
+/** The processes a form serves now, by name. */
 const usersOf = async (ctx: OperationContext, form: z.input<typeof FormRow>) =>
-  (await currentDefinitions(ctx, "form", form))
-    .filter(
-      ({ definition: d }) =>
-        d.intake === form.slug ||
-        (d.forms ?? []).some((f) => f.form === form.slug) ||
-        d.requirements.some((r) => r.requires?.forms?.includes(form.slug)),
-    )
-    .map((p) => p.name);
+  (await usesOf(ctx, form)).map((u) => u.process.name);
 
 const renameForm = implement(contracts.renameForm, {
   scope: "handler",
@@ -459,6 +529,38 @@ const restoreForm = implement(contracts.restoreForm, {
   },
 });
 
+/** A version of the form by its id, or not found. */
+async function versionOf(tx: Tx, formId: string, versionId: string) {
+  const version = await one<{ schema: FormSchema }>(
+    tx,
+    sql`SELECT schema FROM form_versions WHERE id = ${versionId} AND form_id = ${formId}`,
+  );
+  if (!version) throw notFound("That form version was not found.");
+  return version.schema;
+}
+
+const compareFormVersions = implement(contracts.compareFormVersions, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const form = await loadForm(ctx.tx, input.form_id);
+    ctx.permissions.requireOn(form.project_id, "read");
+    const from = await versionOf(ctx.tx, form.id, input.from_version_id);
+    const to = await versionOf(ctx.tx, form.id, input.to_version_id);
+    return { changes: formChanges(from, to, await attributeNames(ctx.tx, form)) };
+  },
+});
+
+const checkForm = implement(contracts.checkForm, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const form = await loadForm(ctx.tx, input.form_id);
+    ctx.permissions.requireOn(form.project_id, "definitions");
+    const base = input.base_version_id ?? null;
+    if (base) await versionOf(ctx.tx, form.id, base);
+    return { changes: await changesFrom(ctx.tx, form, base, input.schema) };
+  },
+});
+
 export const formOperations = [
   listForms,
   getForm,
@@ -470,4 +572,6 @@ export const formOperations = [
   renameForm,
   archiveForm,
   restoreForm,
+  compareFormVersions,
+  checkForm,
 ];

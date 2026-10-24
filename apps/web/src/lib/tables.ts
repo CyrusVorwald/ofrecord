@@ -95,6 +95,8 @@ export const bySlugProjectFirst = <R extends { slug: string; project_id: string 
 export const formVersionList = (formId: string) =>
   defineCollection("forms", "list-form-versions").listOptions({ form_id: formId, limit: 200 });
 export type FormVersion = Output<"list-form-versions">["items"][number];
+/** One form as `get-form` reads it, with the open processes that use it (AU-10). */
+export const formDetail = (formId: string) => readUnder("forms", "get-form", { form_id: formId });
 /** A form's fields, as its current version holds them; none for a form no read has. */
 export function useFormFields(projectId: string, slug: string) {
   const form = bySlugProjectFirst(useSuspenseQuery(formList(projectId)).data.items, slug);
@@ -281,6 +283,15 @@ export const holdChoices = queryOptions({
 /** The templates a Project can enable, each with the process it installed there, in one read. */
 export const templateList = (projectId: string) =>
   readUnder("templates", "list-templates", { project_id: projectId });
+
+/**
+ * What the authoring index says of each process, form, and policy (AU-5): who published it last,
+ * what uses it, and whether the reader keeps a draft, under the processes so a definition's change
+ * reaches it.
+ */
+export const definitionSummaries = (projectId: string) =>
+  readUnder("processes", "list-definition-summaries", { project_id: projectId });
+export type DefinitionSummary = Output<"list-definition-summaries">["items"][number];
 
 /**
  * What waits on the reader across every Project, page by page, filtered and ordered as `params`

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { foreignKey, integer, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, timestamptz, versionedHeader } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -38,6 +39,10 @@ export const formVersions = pgTable(
     schemaVersion: integer("schema_version").notNull(),
     /** The earlier version this one was restored from, which it copies (wave 7, AU-3); null otherwise. */
     restoredFromVersionId: uuid("restored_from_version_id"),
+    /** What it changed from the version it replaced, a sentence each, rendered as it was saved (wave 7, AU-10). */
+    changes: jsonb("changes").$type<string[]>().notNull().default([]),
+    /** Why its author made it, as they wrote it at publish (wave 7, AU-13); null when they said nothing. */
+    reason: text("reason"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -45,6 +50,7 @@ export const formVersions = pgTable(
     const c = constraints("form_versions", t);
     return [
       ...c.scoped(),
+      c.check("reason", sql`${t.reason} is null or length(${t.reason}) between 1 and 500`),
       c.ref(t.formId, (): Scoped => forms),
       // A version is restored only from another of the same form (wave 7, AU-3).
       c.unique(t.formId, t.id),

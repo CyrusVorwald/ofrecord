@@ -26,6 +26,7 @@ import {
   SearchIcon,
   SparklesIcon,
   UserIcon,
+  WorkflowIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -59,6 +60,7 @@ import {
   ofCurrentRow,
   registered,
 } from "@/lib/actions";
+import type { Output } from "@/lib/api";
 import {
   builtInViews,
   caseQuery,
@@ -77,7 +79,7 @@ import { openState } from "@/lib/open-state";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { useStoredRows } from "@/lib/replica";
 import { apple } from "@/lib/send-keys";
-import { mayStartCase, type Session, useSession } from "@/lib/session";
+import { managesDefinitions, mayStartCase, type Session, useSession } from "@/lib/session";
 import {
   ALL_SECTIONS,
   SETTINGS_SECTIONS,
@@ -85,7 +87,10 @@ import {
   sectionsFor,
 } from "@/lib/settings-sections";
 import { useShownBuiltInViews } from "@/lib/shown-views";
-import { caseSearchOptions, type Project } from "@/lib/tables";
+import { caseSearchOptions, organizationProcessList, type Project } from "@/lib/tables";
+
+type OrganizationProcess = Output<"list-organization-processes">["items"][number];
+
 import { useViewRows, viewList } from "@/lib/views";
 
 /**
@@ -427,6 +432,43 @@ function createItems({
 }
 
 /**
+ * Typed, each process of a project the reader may define (authoring A11), as Linear's palette
+ * opens any team's workflow settings by name: "Open Purchase request process" and "Edit Purchase
+ * request", from the one read of every project's processes; nothing until something is typed.
+ */
+function processGroup(
+  processes: readonly OrganizationProcess[],
+  projects: Project[],
+  session: Session,
+  typed: string,
+  go: (to: NavigateOptions) => () => unknown,
+): PaletteGroup[] {
+  if (!typed) return [];
+  const items = processes.flatMap((p) => {
+    const project = projects.find((q) => q.id === p.project_id && !q.archived_at);
+    if (!project || p.archived_at || !managesDefinitions(session, project.id)) return [];
+    const params = { projectSlug: project.slug, processSlug: p.slug };
+    const more = { detail: project.name, keywords: ["process", "definition", project.name] };
+    // Edit first: changing how it runs is why a definer looks a process up by name.
+    return [
+      goes(
+        `process-edit:${p.id}`,
+        `Edit ${p.name}`,
+        go({ to: "/projects/$projectSlug/processes/$processSlug/edit", params }),
+        { ...more, keywords: [...more.keywords, "edit", "change"] },
+      ),
+      goes(
+        `process:${p.id}`,
+        `Open ${p.name} process`,
+        go({ to: "/projects/$projectSlug/processes/$processSlug", params }),
+        more,
+      ),
+    ];
+  });
+  return items.length ? [{ value: "Processes", icon: WorkflowIcon, items }] : [];
+}
+
+/**
  * What the palette offers anywhere: New case, My work, each Project's cases, the settings, the
  * Views of the Project shown, the current one marked, and Sign out, disabled offline with why.
  */
@@ -535,6 +577,9 @@ function builtInGroups({
 }
 
 const noDrafts: DraftSummary[] = [];
+const noProcesses: OrganizationProcess[] = [];
+/** Every project's processes, as one read lists them, which the palette offers by name typed. */
+const useOrganizationProcesses = () => useQuery(organizationProcessList).data?.items ?? noProcesses;
 
 /**
  * Needs attention, first, above the current row's own actions and everything else, as Claude lists a
@@ -605,6 +650,7 @@ function PaletteList({
   const go = (to: NavigateOptions) => () => navigate(to);
   const drafts = useQuery(openDrafts).data?.items ?? noDrafts;
   const startable = useStartableAcross(projects);
+  const definable = useOrganizationProcesses();
   // What needs the reader leads, as Claude puts a pending approval first; then the current row's
   // own actions.
   const offered = scoped
@@ -625,6 +671,7 @@ function PaletteList({
           typed,
           go,
         }),
+        ...processGroup(definable, projects, session, typed, go),
       ];
   const recent = typed === "" && !scoped ? recentGroup(offered) : { taken: new Set<string>() };
   const groups: PaletteGroup[] = [

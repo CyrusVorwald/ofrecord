@@ -19,7 +19,7 @@ import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
 import type { Decorator } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
 import { type ComponentType, createElement, Fragment } from "react";
-import { expect, screen, spyOn, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { ENGINE_IDLE_MS, endPdfEngine } from "@/components/case/pdf-viewer";
 import { EditProcess } from "@/components/process/editor";
 import { CommandPalette } from "@/components/shell/command-palette";
@@ -40,6 +40,7 @@ import {
   documentTypeList,
   type FormRow,
   type FormVersion,
+  formDetail,
   formList,
   formVersionList,
   objectList,
@@ -87,6 +88,10 @@ export const caseListExtras = {
   placements: null,
   column_values: null,
 };
+
+/** Opens the process editor's intake card, the stack's first, where the intake form's checks are (AU-7). */
+export const openIntake = async (canvas: { findByRole: typeof screen.findByRole }) =>
+  userEvent.click(await canvas.findByRole("button", { name: /^Intake: / }));
 
 /** The Actor directory's read, seeded so names resolve: every one of `people`. */
 export const directoryQuery = [
@@ -175,6 +180,11 @@ export const template = (fields: Partial<TemplateSummary> = {}): TemplateSummary
     document_types: ["Quote", "Justification", "Budget"],
   },
   enabled_process_id: null,
+  requirement_sentences: [
+    "Sentinel budget review: a review by anyone with the Finance role.",
+    "Sentinel approval: an approval by anyone with the Approver role.",
+  ],
+  fallback_requirements: [],
   ...fields,
 });
 
@@ -708,6 +718,8 @@ export const keepDraft = (
   subject: { process_id: string } | { form_id: string } | { policy_id: string },
   value: unknown,
   base: string | null,
+  /** Why the version is to be published, as typed with the draft (AU-13). */
+  note?: string,
 ) => {
   unsentKept = [
     {
@@ -718,7 +730,7 @@ export const keepDraft = (
       policy_id: null,
       ...subject,
       place: "version",
-      body: JSON.stringify({ base_version_id: base, value }),
+      body: JSON.stringify({ base_version_id: base, value, ...(note ? { note } : {}) }),
       updated_at: "2026-10-11T12:00:00.000Z",
     },
   ];
@@ -1082,6 +1094,7 @@ export const processVersion = (
   changes: [],
   source: null,
   restored_from_version_id: null,
+  reason: null,
   saved_by_actor_id: people.ada.id,
   open_cases: 0,
   created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
@@ -1466,7 +1479,7 @@ const attributes: Attribute[] = [
 export const editorApi =
   (
     handlers: [RegExp, Handler][] = [],
-    options: { draft?: ProcessDefinition; base?: string | null } = {},
+    options: { draft?: ProcessDefinition; base?: string | null; note?: string } = {},
   ) =>
   () => {
     mockApi([
@@ -1491,6 +1504,7 @@ export const editorApi =
         { process_id: PROCESS_ID },
         options.draft,
         options.base === undefined ? purchaseV2.id : options.base,
+        options.note,
       );
   };
 
@@ -1673,15 +1687,22 @@ export const formRow = (fields: Partial<FormRow> = {}): FormRow => ({
 });
 
 /** Version `n` of the purchase request's form, saved by Ada Approver. */
-export const formVersion = (n: number, schema: FormSchema = purchaseForm): FormVersion => ({
+export const formVersion = (
+  n: number,
+  schema: FormSchema = purchaseForm,
+  fields: Partial<FormVersion> = {},
+): FormVersion => ({
   id: formVersionId(n),
   form_id: FORM_ID,
   version_number: n,
   schema,
   schema_version: 1,
   restored_from_version_id: null,
+  changes: n === 1 ? [] : ["Sentinel notes added, text."],
+  reason: null,
   saved_by_actor_id: people.ada.id,
   created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
+  ...fields,
 });
 
 /**
@@ -1706,6 +1727,22 @@ export const formQueries = (
       ]),
     ],
     [formVersionList(FORM_ID).queryKey, page(versions)],
+    [
+      formDetail(FORM_ID).queryKey,
+      {
+        form: formRow({ current_version_id: versions.at(-1)?.id ?? null }),
+        current_version: versions.at(-1) ?? null,
+        used_by: [
+          {
+            process_id: PROCESS_ID,
+            project_id: PROJECT_ID,
+            name: "Purchase request",
+            slug: "purchase-request",
+            use: "intake" as const,
+          },
+        ],
+      },
+    ],
     [processList(PROJECT_ID).queryKey, page([processListItem()])],
     [attributeList({ object_id: OBJECT_ID }).queryKey, page(attributes)],
     ...draftQueries("form", FORM_ID),
@@ -1776,6 +1813,7 @@ export const policyVersion = (n: number, fields: Partial<PolicyVersion> = {}): P
   effective_until: null,
   source_url: null,
   restored_from_version_id: null,
+  reason: null,
   saved_by_actor_id: people.ada.id,
   created_at: `2026-09-${String(n).padStart(2, "0")}T09:00:00.000Z`,
   ...fields,

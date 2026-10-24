@@ -47,6 +47,9 @@ import { Route as AppSettingsWebhooksWebhookIdRouteImport } from './routes/_app.
 import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
 import { Route as AppProjectsProjectSlugCasesCaseIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId'
 import { Route as AppProjectsProjectSlugCasesNewRouteImport } from './routes/_app.projects.$projectSlug.cases.new'
+import { Route as AppProjectsProjectSlugFormsIndexRouteImport } from './routes/_app.projects.$projectSlug.forms.index'
+import { Route as AppProjectsProjectSlugPoliciesIndexRouteImport } from './routes/_app.projects.$projectSlug.policies.index'
+import { Route as AppProjectsProjectSlugProcessesIndexRouteImport } from './routes/_app.projects.$projectSlug.processes.index'
 import { Route as AppProjectsProjectSlugFormsFormSlugIndexRouteImport } from './routes/_app.projects.$projectSlug.forms.$formSlug.index'
 import { Route as AppProjectsProjectSlugFormsFormSlugEditRouteImport } from './routes/_app.projects.$projectSlug.forms.$formSlug.edit'
 import { Route as AppProjectsProjectSlugObjectsObjectSlugIndexRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.index'
@@ -266,6 +269,24 @@ const AppProjectsProjectSlugCasesNewRoute =
     path: '/cases/new',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
+const AppProjectsProjectSlugFormsIndexRoute =
+  AppProjectsProjectSlugFormsIndexRouteImport.update({
+    id: '/forms/',
+    path: '/forms/',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
+const AppProjectsProjectSlugPoliciesIndexRoute =
+  AppProjectsProjectSlugPoliciesIndexRouteImport.update({
+    id: '/policies/',
+    path: '/policies/',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
+const AppProjectsProjectSlugProcessesIndexRoute =
+  AppProjectsProjectSlugProcessesIndexRouteImport.update({
+    id: '/processes/',
+    path: '/processes/',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 const AppProjectsProjectSlugFormsFormSlugIndexRoute =
   AppProjectsProjectSlugFormsFormSlugIndexRouteImport.update({
     id: '/forms/$formSlug/',
@@ -419,6 +440,9 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
+  '/projects/$projectSlug/forms/': typeof AppProjectsProjectSlugFormsIndexRoute
+  '/projects/$projectSlug/policies/': typeof AppProjectsProjectSlugPoliciesIndexRoute
+  '/projects/$projectSlug/processes/': typeof AppProjectsProjectSlugProcessesIndexRoute
   '/projects/$projectSlug/forms/$formSlug/edit': typeof AppProjectsProjectSlugFormsFormSlugEditRoute
   '/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/projects/$projectSlug/objects/$objectSlug/import': typeof AppProjectsProjectSlugObjectsObjectSlugImportRoute
@@ -476,6 +500,9 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/projects/$projectSlug/cases': typeof AppProjectsProjectSlugCasesIndexRoute
+  '/projects/$projectSlug/forms': typeof AppProjectsProjectSlugFormsIndexRoute
+  '/projects/$projectSlug/policies': typeof AppProjectsProjectSlugPoliciesIndexRoute
+  '/projects/$projectSlug/processes': typeof AppProjectsProjectSlugProcessesIndexRoute
   '/projects/$projectSlug/forms/$formSlug/edit': typeof AppProjectsProjectSlugFormsFormSlugEditRoute
   '/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/projects/$projectSlug/objects/$objectSlug/import': typeof AppProjectsProjectSlugObjectsObjectSlugImportRoute
@@ -536,6 +563,9 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
   '/_app/projects/$projectSlug/cases/new': typeof AppProjectsProjectSlugCasesNewRoute
   '/_app/projects/$projectSlug/cases/': typeof AppProjectsProjectSlugCasesIndexRoute
+  '/_app/projects/$projectSlug/forms/': typeof AppProjectsProjectSlugFormsIndexRoute
+  '/_app/projects/$projectSlug/policies/': typeof AppProjectsProjectSlugPoliciesIndexRoute
+  '/_app/projects/$projectSlug/processes/': typeof AppProjectsProjectSlugProcessesIndexRoute
   '/_app/projects/$projectSlug/forms/$formSlug/edit': typeof AppProjectsProjectSlugFormsFormSlugEditRoute
   '/_app/projects/$projectSlug/objects/$objectSlug/attributes': typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   '/_app/projects/$projectSlug/objects/$objectSlug/import': typeof AppProjectsProjectSlugObjectsObjectSlugImportRoute
@@ -596,6 +626,9 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/cases/$caseId'
     | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases/'
+    | '/projects/$projectSlug/forms/'
+    | '/projects/$projectSlug/policies/'
+    | '/projects/$projectSlug/processes/'
     | '/projects/$projectSlug/forms/$formSlug/edit'
     | '/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/projects/$projectSlug/objects/$objectSlug/import'
@@ -653,6 +686,9 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/cases/$caseId'
     | '/projects/$projectSlug/cases/new'
     | '/projects/$projectSlug/cases'
+    | '/projects/$projectSlug/forms'
+    | '/projects/$projectSlug/policies'
+    | '/projects/$projectSlug/processes'
     | '/projects/$projectSlug/forms/$formSlug/edit'
     | '/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/projects/$projectSlug/objects/$objectSlug/import'
@@ -712,6 +748,9 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug/cases/$caseId'
     | '/_app/projects/$projectSlug/cases/new'
     | '/_app/projects/$projectSlug/cases/'
+    | '/_app/projects/$projectSlug/forms/'
+    | '/_app/projects/$projectSlug/policies/'
+    | '/_app/projects/$projectSlug/processes/'
     | '/_app/projects/$projectSlug/forms/$formSlug/edit'
     | '/_app/projects/$projectSlug/objects/$objectSlug/attributes'
     | '/_app/projects/$projectSlug/objects/$objectSlug/import'
@@ -1006,6 +1045,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectSlugCasesNewRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
+    '/_app/projects/$projectSlug/forms/': {
+      id: '/_app/projects/$projectSlug/forms/'
+      path: '/forms'
+      fullPath: '/projects/$projectSlug/forms/'
+      preLoaderRoute: typeof AppProjectsProjectSlugFormsIndexRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
+    '/_app/projects/$projectSlug/policies/': {
+      id: '/_app/projects/$projectSlug/policies/'
+      path: '/policies'
+      fullPath: '/projects/$projectSlug/policies/'
+      preLoaderRoute: typeof AppProjectsProjectSlugPoliciesIndexRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
+    '/_app/projects/$projectSlug/processes/': {
+      id: '/_app/projects/$projectSlug/processes/'
+      path: '/processes'
+      fullPath: '/projects/$projectSlug/processes/'
+      preLoaderRoute: typeof AppProjectsProjectSlugProcessesIndexRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
     '/_app/projects/$projectSlug/forms/$formSlug/': {
       id: '/_app/projects/$projectSlug/forms/$formSlug/'
       path: '/forms/$formSlug'
@@ -1204,6 +1264,9 @@ interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugCasesCaseIdRoute: typeof AppProjectsProjectSlugCasesCaseIdRoute
   AppProjectsProjectSlugCasesNewRoute: typeof AppProjectsProjectSlugCasesNewRoute
   AppProjectsProjectSlugCasesIndexRoute: typeof AppProjectsProjectSlugCasesIndexRoute
+  AppProjectsProjectSlugFormsIndexRoute: typeof AppProjectsProjectSlugFormsIndexRoute
+  AppProjectsProjectSlugPoliciesIndexRoute: typeof AppProjectsProjectSlugPoliciesIndexRoute
+  AppProjectsProjectSlugProcessesIndexRoute: typeof AppProjectsProjectSlugProcessesIndexRoute
   AppProjectsProjectSlugFormsFormSlugEditRoute: typeof AppProjectsProjectSlugFormsFormSlugEditRoute
   AppProjectsProjectSlugObjectsObjectSlugAttributesRoute: typeof AppProjectsProjectSlugObjectsObjectSlugAttributesRoute
   AppProjectsProjectSlugObjectsObjectSlugImportRoute: typeof AppProjectsProjectSlugObjectsObjectSlugImportRoute
@@ -1235,6 +1298,12 @@ const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
     AppProjectsProjectSlugCasesNewRoute: AppProjectsProjectSlugCasesNewRoute,
     AppProjectsProjectSlugCasesIndexRoute:
       AppProjectsProjectSlugCasesIndexRoute,
+    AppProjectsProjectSlugFormsIndexRoute:
+      AppProjectsProjectSlugFormsIndexRoute,
+    AppProjectsProjectSlugPoliciesIndexRoute:
+      AppProjectsProjectSlugPoliciesIndexRoute,
+    AppProjectsProjectSlugProcessesIndexRoute:
+      AppProjectsProjectSlugProcessesIndexRoute,
     AppProjectsProjectSlugFormsFormSlugEditRoute:
       AppProjectsProjectSlugFormsFormSlugEditRoute,
     AppProjectsProjectSlugObjectsObjectSlugAttributesRoute:

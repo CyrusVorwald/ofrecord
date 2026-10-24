@@ -1,6 +1,5 @@
-import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
-import { ItemActions, ItemContent } from "@ofrecord/ui/components/item";
+import { ItemContent } from "@ofrecord/ui/components/item";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Separator } from "@ofrecord/ui/components/separator";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -13,32 +12,21 @@ import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions } from "@/components/fields";
 import { FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
-import { ProcessReport } from "@/components/process/report";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
-import { ApiError, type Output } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { firstView } from "@/lib/case-list";
-import { focusShown, useFocusOn } from "@/lib/focus";
+import { useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesDefinitions, managesProject, mayRun, useSession } from "@/lib/session";
-import {
-  grantList,
-  memberList,
-  type Project,
-  processList,
-  projectList,
-  roleList,
-  templateList,
-} from "@/lib/tables";
+import { grantList, memberList, type Project, projectList, roleList } from "@/lib/tables";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { Forms, Objects, Policies } from "./definitions";
 import { GrantForm } from "./member-forms";
 import { NameSetting } from "./name-setting";
 import { Processes } from "./processes";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
-
-type Template = Output<"list-templates">["items"][number];
 
 export const PROJECT_HEADING = "project-heading";
 const NAME = "project-name";
@@ -125,8 +113,6 @@ function ProjectSettings({ project }: { project: Project }) {
           {restore.error && <ErrorMessage error={restore.error} />}
         </div>
       )}
-      {/* With no process yet, enabling a template is the next step, so it comes first (SA-10). */}
-      {!archived && <TemplatesAt project={project} first />}
       {!archived && managesDefinitions(session, project.id) && (
         <>
           <Processes project={project} />
@@ -136,7 +122,6 @@ function ProjectSettings({ project }: { project: Project }) {
         </>
       )}
       {!archived && <People project={project} />}
-      {!archived && <TemplatesAt project={project} first={false} />}
       {!archived && mayArchive && (
         <>
           <Separator />
@@ -176,136 +161,6 @@ function ProjectSettings({ project }: { project: Project }) {
         </>
       )}
     </SettingsLayout>
-  );
-}
-
-/**
- * The templates, for a reader who may enable one in the project: first while it has no process, as
- * enabling one is then the next step (SA-10), after its definitions otherwise.
- */
-function TemplatesAt({ project, first }: { project: Project; first: boolean }) {
-  const may = mayRun(useSession(), "enable-template", project.id);
-  const none = useSuspenseQuery(processList(project.id)).data.items.length === 0;
-  // Where the page opened them, they stay: enabling one makes a process, and moving the block
-  // then would drop its report and the focus on it.
-  const [atFirst] = useState(none);
-  return may && atFirst === first ? <Templates project={project} /> : null;
-}
-
-/** The templates the project may enable, for a reader who may enable one in it. */
-function Templates({ project }: { project: Project }) {
-  const templates = useSuspenseQuery(templateList(project.id)).data.items;
-  return (
-    <Section title="Templates">
-      <ListGroup name="Templates" layout="plain">
-        {templates.map((t) => (
-          <TemplateRow key={t.slug} template={t} project={project} />
-        ))}
-      </ListGroup>
-    </Section>
-  );
-}
-
-/**
- * A template: its name and the server's description, who reviews, and, where its reviews or
- * approvals are kept from their submitter, whom to ask if that leaves no one (wave 5; a role named
- * here, never a silent default), then "Enabled" with the way to its cases, or Enable, described by the registry's confirmation, which names what it installs and that it
- * cannot be undone. The verification report of the version it saved follows, with focus on its
- * heading; a refusal over blocking findings shows its report under the server's message.
- */
-function TemplateRow({ template: t, project }: { template: Template; project: Project }) {
-  const id = useId();
-  const [fallback, setFallback] = useState("");
-  // The template's own roles, then the organization's others, once they have loaded.
-  const known = useQuery(roleList).data?.items.map((r) => r.name) ?? [];
-  const roles = [...new Set([...t.installs.roles, ...known])];
-  const offline = useOfflineReason();
-  const enable = useWrite("enable-template", {
-    invalidates: [
-      templateList(project.id).queryKey,
-      keys.lists("processes", { project_id: project.id }),
-      // The object a template adds, which New process needs.
-      keys.lists("objects"),
-      // The roles a template adds, which the members page offers.
-      keys.lists("roles"),
-      // The forms and policies a template adds, which the settings list.
-      keys.lists("forms"),
-      keys.lists("policies"),
-    ],
-  });
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (enable.data) focusShown(heading.current);
-  }, [enable.data]);
-  const report =
-    enable.data?.process_version.verification_report ??
-    (enable.error instanceof ApiError ? enable.error.report : undefined);
-  return (
-    <ListRow layout="plain" render={<li />} className="items-start max-md:flex-col">
-      <ItemContent className="min-w-0 gap-2">
-        <h3 className="font-medium">{t.name}</h3>
-        <p className="text-muted-foreground">{t.description}</p>
-        {t.who_reviews && (
-          <p>
-            <span className="font-medium">Who reviews?</span> {t.who_reviews}
-          </p>
-        )}
-        {t.asks_fallback && !t.enabled_process_id && (
-          <div className="max-w-xs">
-            <Select
-              id={`${id}-fallback`}
-              label="If no one else may decide"
-              value={fallback}
-              onChange={setFallback}
-              aria-describedby={`${id}-fallback-about`}
-            >
-              <NativeSelectOption value="">Wait for someone</NativeSelectOption>
-              {selectOptions(roles.map((r) => [r, r]))}
-            </Select>
-            <p id={`${id}-fallback-about`} className="mt-1 text-muted-foreground">
-              Asked when separation of duties leaves no one else to review or approve, as when the
-              person who started a case is its only reviewer.
-            </p>
-          </div>
-        )}
-        {!t.enabled_process_id && (
-          <p id={`${id}-confirmation`} className="text-muted-foreground">
-            {operations["enable-template"].confirmation.replace("{template}", t.name)}
-          </p>
-        )}
-        {enable.error && <ErrorMessage error={enable.error} />}
-        {report && <ProcessReport report={report} heading={heading} />}
-      </ItemContent>
-      {t.enabled_process_id ? (
-        <ItemActions className="gap-3 md:flex-col md:items-end md:gap-1">
-          <span>Enabled</span>
-          <Link
-            to="/projects/$projectSlug/cases"
-            params={{ projectSlug: project.slug }}
-            search={{ process_id: t.enabled_process_id }}
-            className={textLink}
-          >
-            See cases
-          </Link>
-        </ItemActions>
-      ) : (
-        <CommandButton
-          pending={enable.isPending}
-          aria-describedby={offline ? `${id}-confirmation ${offline}` : `${id}-confirmation`}
-          onClick={() =>
-            enable.mutate({
-              project_id: project.id,
-              template: t.slug,
-              ...(fallback ? { fallback_role: fallback } : {}),
-            })
-          }
-          touch
-          className="max-md:w-full"
-        >
-          Enable
-        </CommandButton>
-      )}
-    </ListRow>
   );
 }
 

@@ -198,15 +198,22 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await page.keyboard.press("Enter");
     await expect(heading).toHaveText(renamed);
 
+    // Templates open from New process (AU-12); enabling one opens its process, whose report says
+    // what it found (authoring A3).
+    await page.getByRole("button", { name: "New process" }).click();
+    await page.getByRole("tab", { name: "From a template" }).click();
     const purchase = page
       .getByRole("listitem")
       .filter({ has: page.getByRole("heading", { name: "Purchase request", level: 3 }) });
     await expect(purchase).toContainText("Install the Purchase request template:");
     await purchase.getByRole("button", { name: "Enable" }).click();
-    await expect(purchase).toContainText("Enabled");
-    await expect(purchase.getByRole("heading", { name: "Verification report" })).toBeFocused();
-    await expect(purchase).toContainText("Every approved case passes Legal review.");
+    await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`, {
+      timeout: 20_000,
+    });
+    await expect(page.getByRole("heading", { name: "Purchase request", level: 1 })).toBeFocused();
+    await expect(page.getByRole("main")).toContainText("Every approved case passes Legal review.");
     expect(await axe(page)).toEqual([]);
+    await page.goto(`/settings/projects/${slug}`);
 
     await page.goto("/work");
     await openSidebar(page);

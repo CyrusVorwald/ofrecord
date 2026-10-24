@@ -87,19 +87,25 @@ export async function currentDefinitions(
   ctx: OperationContext,
   kind: "form" | "policy",
   definition: { slug: string; project_id: string | null },
-): Promise<{ name: string; definition: ProcessDefinition }[]> {
+): Promise<CurrentDefinition[]> {
   const own = definition.project_id
     ? sql`p.project_id = ${definition.project_id}`
     : sql`NOT EXISTS (SELECT 1 FROM ${tables[kind]} d WHERE d.slug = ${definition.slug} AND d.project_id = p.project_id)`;
-  const found = await rows<{ name: string; definition: unknown }>(
+  const found = await rows<Omit<CurrentDefinition, "definition"> & { definition: unknown }>(
     ctx.tx,
-    sql`SELECT p.name, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+    sql`SELECT p.id, p.project_id, p.name, p.slug, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
          WHERE p.archived_at IS NULL AND ${own} ORDER BY p.name, p.id`,
   );
-  return found.map((p) => ({
-    name: p.name,
-    definition: ProcessDefinitionSchema.parse(p.definition),
-  }));
+  return found.map((p) => ({ ...p, definition: ProcessDefinitionSchema.parse(p.definition) }));
+}
+
+/** An open process's current definition, with what names it (wave 7, AU-10: Used by links it). */
+export interface CurrentDefinition {
+  id: string;
+  project_id: string;
+  name: string;
+  slug: string;
+  definition: ProcessDefinition;
 }
 
 /**

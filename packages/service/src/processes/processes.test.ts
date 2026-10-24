@@ -120,6 +120,14 @@ describe.skipIf(!hasDatabase())("process operations", () => {
           document_types: ["Quote", "Justification", "Budget"],
         },
         enabled_process_id: null,
+        // Its steps as the engine says them, read before enabling (wave 7, AU-12).
+        requirement_sentences: expect.arrayContaining([expect.stringMatching(/^Budget review: /)]),
+        // What a fallback named at enable would cover, each with the role it asks (authoring A2).
+        fallback_requirements: [
+          { name: "Budget review", role: "Finance" },
+          { name: "Legal review", role: "Legal" },
+          { name: "Approval", role: "Approver" },
+        ],
       },
       ...[singleAuditFollowUpTemplate, subawardMonitoringTemplate].map((t) => ({
         slug: t.name,
@@ -136,6 +144,8 @@ describe.skipIf(!hasDatabase())("process operations", () => {
           document_types: t.documentTypes.map((d) => d.name),
         },
         enabled_process_id: null,
+        requirement_sentences: expect.any(Array),
+        fallback_requirements: expect.any(Array),
       })),
     ]);
     // Only whoever may install one reads the list.
@@ -737,7 +747,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const v3 = await save(v2?.id);
     expect(v3.version_number).toBe(3);
     const sentence =
-      "Version 3 of Purchase request was saved after the version you edited. Your changes were not saved.";
+      "Version 3 of Purchase request was published after the version you edited. Your changes were not published.";
     await fails(save(v2?.id), "process-changed", sentence);
     await fails(save(null), "process-changed", sentence);
     await fails(save("01900000-0000-7000-8000-000000000000"), "not_found");
@@ -749,7 +759,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     await fails(
       Promise.reject(lost?.reason),
       "process-changed",
-      "Version 4 of Purchase request was saved after the version you edited. Your changes were not saved.",
+      "Version 4 of Purchase request was published after the version you edited. Your changes were not published.",
     );
     // Without a base, a save is taken as the API always took it.
     expect((await save(undefined)).version_number).toBe(5);

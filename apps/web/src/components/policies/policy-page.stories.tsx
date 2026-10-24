@@ -90,9 +90,9 @@ export const InForce: Story = {
     await expect(text.innerText).toBe("Sentinel text of version 2.\nIts second line.");
     const versions = within(canvas.getByRole("list", { name: "Versions" }));
     const [inForce, earlier] = versions.getAllByRole("listitem");
-    await expect(inForce).toHaveTextContent(/^Version 2In forceFrom1 January 2026Saved by/);
+    await expect(inForce).toHaveTextContent(/^Version 2In forceFrom1 January 2026Published by/);
     await expect(earlier).toHaveTextContent(
-      "Version 1From1 January 2025Until1 January 2026Saved byAda Approver",
+      "Version 1From1 January 2025Until1 January 2026Published byAda Approver",
     );
     await expect(
       within(earlier as HTMLElement).getByRole("link", { name: "Version 1" }),
@@ -131,9 +131,9 @@ export const Scheduled: Story = {
     await expect(canvas.getByRole("heading", { name: "Version 3", level: 2 })).toBeVisible();
     const versions = within(canvas.getByRole("list", { name: "Versions" }));
     await expect(versions.getAllByRole("listitem").map((r) => r.textContent)).toEqual([
-      expect.stringMatching(/^Version 2From1 January 2099Saved by/),
-      expect.stringMatching(/^Version 3In forceFrom1 June 2026Saved by/),
-      expect.stringMatching(/^Version 1From1 January 2026Saved by/),
+      expect.stringMatching(/^Version 2From1 January 2099Published by/),
+      expect.stringMatching(/^Version 3In forceFrom1 June 2026Published by/),
+      expect.stringMatching(/^Version 1From1 January 2026Published by/),
     ]);
   },
 };

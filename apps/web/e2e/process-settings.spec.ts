@@ -17,7 +17,8 @@ test("each requirement setting is edited in its card and saved: whom it asks by 
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
     await expect(page.getByText(/through the API/)).toHaveCount(0);
 
-    // The process's own impact policy.
+    // The process's own impact policy, in the Process settings card after the milestones (AU-7).
+    await page.getByRole("button", { name: /^Process settings: / }).click();
     await page.getByRole("button", { name: /^When a case changes/ }).click();
     await page
       .getByRole("combobox", { name: "When new evidence replaces evidence a decision named" })
@@ -59,11 +60,8 @@ test("each requirement setting is edited in its card and saved: whom it asks by 
       .getByRole("combobox", { name: "When a fact a decision rests on changes" })
       .selectOption("keep");
 
-    const save = page.getByRole("button", { name: "Save as version 2" });
-    await expect(save).toHaveAccessibleDescription(
-      "Save a new version of the process. Cases in progress stay on their version until migrated.",
-      { timeout: 15_000 },
-    );
+    const save = page.getByRole("button", { name: "Publish version 2" });
+    await expect(save).not.toHaveAttribute("aria-disabled", "true", { timeout: 15_000 });
     expect(await axe(page)).toEqual([]);
     await save.click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);

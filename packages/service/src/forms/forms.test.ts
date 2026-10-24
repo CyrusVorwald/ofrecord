@@ -211,7 +211,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
       await expect(late).rejects.toHaveProperty("details.refusal", {
         code: "form-changed",
         message:
-          "Version 2 of Bases was saved after the version you edited. Your changes were not saved.",
+          "Version 2 of Bases was published after the version you edited. Your changes were not published.",
       });
     }
     const other = await h.run<{ current_version: { id: string } }>("create-form", "admin", {
@@ -314,7 +314,7 @@ describe.skipIf(!hasDatabase())("form operations", () => {
     expect(isServiceError(lost, "refused") && lost.details.refusal).toEqual({
       code: "form-changed",
       message:
-        "Version 2 of Raced was saved after the version you edited. Your changes were not saved.",
+        "Version 2 of Raced was published after the version you edited. Your changes were not published.",
     });
   });
 

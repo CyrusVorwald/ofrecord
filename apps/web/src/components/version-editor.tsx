@@ -6,6 +6,7 @@ import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
+import { TextareaField } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { type Crumb, PageHeader, PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
@@ -37,8 +38,11 @@ import {
   type Kind,
   type Kinds,
   keepsDraft,
+  keptDraft,
   keptDraftList,
+  noteOf,
   otherDrafts,
+  saveExtras,
   VERSION_PLACE,
 } from "@/lib/version-drafts";
 
@@ -171,6 +175,9 @@ export function useVersionDraft<K extends Kind>(
   }));
   // The earlier version the draft was restored from, until it is saved or the draft is cleared.
   const restored = useRef(stored?.restored_from_version_id);
+  // Why the version is published (AU-13), kept with the draft, so a reload keeps what was typed.
+  const [note, setNoteState] = useState(noteOf(stored));
+  const noteRef = useRef(note);
   const [tooLong, setTooLong] = useState(false);
   // The version this draft was saved as elsewhere, once it moved onto it.
   const [savedAs, setSavedAs] = useState<number>();
@@ -200,14 +207,11 @@ export function useVersionDraft<K extends Kind>(
     };
   }, []);
   const { value, history } = state;
-  const changed = !sameDefinition(value, read(base));
+  // A reason typed alone is a change too: it is published with the version it names (review S2).
+  const changed = !sameDefinition(value, read(base)) || note.trim() !== "";
 
   const keepOn = (next: Kinds[K], on: string | null, now = false) => {
-    const from = restored.current;
-    const text = draftText(
-      { base_version_id: on, value: next, ...(from ? { restored_from_version_id: from } : {}) },
-      read(on),
-    );
+    const text = draftText(keptDraft(on, next, restored.current, noteRef.current), read(on));
     setTooLong(draftTooLong(text));
     if (draftTooLong(text)) return;
     if (text) kept.keep(text, now);
@@ -294,6 +298,9 @@ export function useVersionDraft<K extends Kind>(
   /** Takes a draft from another device: its value and base, the one replaced left to Undo. */
   const take = (draft: Draft<Kinds[K]>, said: string) => {
     restored.current = draft.restored_from_version_id;
+    // The reason travels with the draft it was typed for (review S2).
+    noteRef.current = noteOf(draft);
+    setNoteState(noteRef.current);
     const before = latest.current.value;
     const after = recorded(latest.current.history, before, { act: { said } });
     setBase(draft.base_version_id);
@@ -309,7 +316,13 @@ export function useVersionDraft<K extends Kind>(
       base_version_id: current,
       value: structuredClone(read(current)),
     };
-    const what = arrivalOf(draft.value, latest.current.value, changedHere.current, sameDefinition);
+    // A draft that differs only by its reason has arrived too (review S2).
+    const what = arrivalOf(
+      { value: draft.value, note: noteOf(draft) },
+      { value: latest.current.value, note: noteRef.current },
+      changedHere.current,
+      (a, b) => a.note === b.note && sameDefinition(a.value, b.value),
+    );
     if (what === "adopt") {
       take(draft, "Brought in your changes from another device");
       say("Brought in your changes from another device.");
@@ -324,6 +337,11 @@ export function useVersionDraft<K extends Kind>(
   const savedElsewhere = newer !== undefined && changed && sameDefinition(value, read(newer.id));
   if (newer && (!changed || savedElsewhere)) {
     restored.current = undefined;
+    // The reason belonged to the version now published; the next one asks afresh (review S2).
+    if (noteRef.current) {
+      noteRef.current = "";
+      setNoteState("");
+    }
     setBase(newer.id);
     // Ids go on from the last, and any open act's toast closes, so no Undo meets a later step (S4).
     setState({ value: structuredClone(read(newer.id)), history: emptyHistory(history.next) });
@@ -334,7 +352,7 @@ export function useVersionDraft<K extends Kind>(
   // cancels the first before it is said.
   useEffect(() => {
     if (savedAs === undefined) return;
-    const later = setTimeout(() => say(`Your changes were saved as version ${savedAs}.`));
+    const later = setTimeout(() => say(`Your changes were published as version ${savedAs}.`));
     return () => clearTimeout(later);
   }, [savedAs]);
   const keep = () => {
@@ -353,8 +371,16 @@ export function useVersionDraft<K extends Kind>(
     newer: newer?.version_number,
     /** The earlier version the draft was restored from, while it holds a change (AU-3). */
     restored: changed ? versions.find((v) => v.id === restored.current) : undefined,
-    /** What a save sends of the restore, spread into its input: nothing for none. */
-    restoring: changed && restored.current ? { restored_from_version_id: restored.current } : {},
+    /** What a save sends of the restore and of why it is published, spread into its input. */
+    restoring: saveExtras(changed ? restored.current : undefined, note),
+    /** Why the version is published, as typed (AU-13). */
+    note,
+    /** Types why the version is published, kept with the draft. */
+    setNote: (text: string) => {
+      noteRef.current = text;
+      setNoteState(text);
+      keepOn(latest.current.value, latest.current.base);
+    },
     changed,
     change,
     keep,
@@ -399,6 +425,8 @@ interface EditorProps<K extends Kind> {
   failure?: ReactNode;
   adds: Pick<Action, "id" | "label" | "run">[];
   cards: { id: string; label: string; open: () => void }[];
+  /** The report's count beside Publish below 1280 px (AUT-X4); none for an editor with no report. */
+  findings?: { blocking: number; warnings: number } | undefined;
   head?: ReactNode;
   stack: ReactNode;
   rail: ReactNode;
@@ -406,7 +434,7 @@ interface EditorProps<K extends Kind> {
 
 /**
  * An editor of a definition's next version (docs/client-architecture.md, The process editor,
- * Forms): Discard changes and "Save as version N" in the header; the heading, the registry's
+ * Forms): Discard changes and "Publish version N" in the header; the heading, the registry's
  * confirmation, and why Save is disabled; the discard confirmation, the save's problem, and the
  * newer version's notice over `head`, `stack`, and beside it `rail`; and the palette's `adds`,
  * Discard changes, and Go to each of `cards`. A reader with a `refusal` is told it, with `back`.
@@ -454,7 +482,7 @@ export function useSaveRefusal(
   if (row.archived_at) return `This ${what} is archived`;
   return mayRun(session, `save-${what}-version`, row.project_id ?? undefined)
     ? null
-    : `You cannot save a version of this ${what}`;
+    : `You cannot publish a version of this ${what}`;
 }
 
 /**
@@ -472,10 +500,14 @@ export function useDefines(project: Project, row: { project_id: string | null },
 /** Why Save is disabled: `reason`, else offline. */
 const useSaveReason = (reason: string | null) => {
   const online = useOnline();
-  return reason ?? (online ? null : "You are offline. Saving needs a connection.");
+  return reason ?? (online ? null : "You are offline. Publishing needs a connection.");
 };
 
-/** "Save as version N", on a phone "Save", described by the confirmation and, while it may not save, `why`. */
+/**
+ * "Publish version N", on a phone "Publish" (authoring A30: saving puts the version in use, as
+ * Zapier's Publish does), described while it may not publish by `why`; the line under the heading
+ * says what publishing does, so a screen reader does not hear it again on every focus (A8).
+ */
 const SaveButton = ({
   next,
   why,
@@ -485,15 +517,67 @@ const SaveButton = ({
   <CommandButton
     {...button}
     disabled={why !== null || disabled}
-    aria-label={button.pending ? undefined : `Save as version ${next}`}
-    aria-describedby={why ? "save-confirmation save-reason" : "save-confirmation"}
+    aria-label={button.pending ? undefined : `Publish version ${next}`}
+    {...(why ? { "aria-describedby": "save-reason" } : {})}
     touch
   >
     <span>
-      Save<span className="max-md:hidden"> as version {next}</span>
+      Publish<span className="max-md:hidden"> version {next}</span>
     </span>
   </CommandButton>
 );
+
+/**
+ * Below 1280 px, where the report sits under the stack, its count beside Publish (AUT-X4), as
+ * Attio's publish check sits at its button: "1 blocking" or "3 warnings", a press away from the
+ * report, which it focuses; nothing while there is nothing to say.
+ */
+function ReportCount({
+  findings,
+}: {
+  findings: { blocking: number; warnings: number } | undefined;
+}) {
+  const { blocking, warnings } = findings ?? { blocking: 0, warnings: 0 };
+  const words = [
+    ...(blocking ? [`${blocking} blocking`] : []),
+    ...(warnings ? [`${warnings} ${warnings === 1 ? "warning" : "warnings"}`] : []),
+  ].join(", ");
+  if (!words) return null;
+  return (
+    <Button
+      variant="ghost"
+      touch
+      className="xl:hidden"
+      aria-label={`${words}: go to the verification report`}
+      onClick={() => {
+        const heading = document.getElementById("report-heading");
+        heading?.scrollIntoView({ block: "start" });
+        focusShown(heading);
+      }}
+    >
+      {words}
+    </Button>
+  );
+}
+
+/**
+ * Why this version is published (AU-13), optional, as GitHub keeps a revision's message and
+ * Zapier names a version at publish: one field in the rail, kept with the draft and sent with
+ * Publish, shown first on the version's page and in the versions list.
+ */
+export function VersionNote({ draft }: { draft: { note: string; setNote: (t: string) => void } }) {
+  return (
+    <TextareaField
+      id="version-note"
+      label="Why this version (optional)"
+      problem={undefined}
+      rows={2}
+      maxLength={500}
+      value={draft.note}
+      onChange={(event) => draft.setNote(event.target.value)}
+    />
+  );
+}
 
 /** Under an editor's heading, the registry's `confirmation` and, while Save is disabled, `why`. */
 const SaveNotes = ({ confirmation, why }: { confirmation: string; why: string | null }) => (
@@ -501,11 +585,11 @@ const SaveNotes = ({ confirmation, why }: { confirmation: string; why: string | 
     <p id="save-confirmation" className="text-xs text-muted-foreground">
       {confirmation}
     </p>
-    {why && (
-      <p id="save-reason" className="text-xs text-muted-foreground">
-        {why}
-      </p>
-    )}
+    {/* Its line keeps its space whether or not there is a reason, so nothing below moves as the
+        draft changes (ST-2, authoring A20). */}
+    <p id="save-reason" className="min-h-4 text-xs text-muted-foreground">
+      {why}
+    </p>
   </>
 );
 
@@ -523,6 +607,7 @@ function Editor<K extends Kind>({
   failure,
   adds,
   cards,
+  findings,
   head,
   stack,
   rail,
@@ -532,7 +617,7 @@ function Editor<K extends Kind>({
   const newer =
     draft.newer === undefined
       ? null
-      : `Version ${draft.newer} was saved after the version you edited. Keep my changes to save over it.`;
+      : `Version ${draft.newer} was published after the version you edited. Keep my changes to publish over it.`;
   const why = useSaveReason(reason ?? newer);
   const next = (draft.baseNumber ?? 0) + 1;
   const stale =
@@ -593,6 +678,8 @@ function Editor<K extends Kind>({
         crumbs={crumbs}
         actions={
           <>
+            {/* First, so a change in its width moves nothing to its right (review S3). */}
+            <ReportCount findings={findings} />
             {draft.changed && (
               <Button
                 id="discard-changes"
@@ -707,7 +794,7 @@ const NewerNotice = ({
       Your changes are based on {base ? `version ${base}` : "no version"}; version {newer} is now
       current.
     </p>
-    <p>Keep my changes saves your draft over version {newer}.</p>
+    <p>Keep my changes publishes your draft over version {newer}.</p>
     <div className="flex flex-wrap items-center gap-3">
       <Button variant="outline" size="sm" touch autoFocus={refused} onClick={onKeep}>
         Keep my changes

@@ -142,6 +142,7 @@ export function FormDialog({
   description,
   size = "md",
   finalFocus,
+  initialFocus,
   trigger,
   children,
 }: {
@@ -153,6 +154,8 @@ export function FormDialog({
   description?: ReactNode;
   size?: keyof typeof widths;
   finalFocus?: FinalFocus | undefined;
+  /** The id of the field focused as it opens, where it is not the first control (a tab row). */
+  initialFocus?: string | undefined;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -171,6 +174,9 @@ export function FormDialog({
         ref={popup}
         className={widths[size]}
         finalFocus={finalFocusOf(finalFocus)}
+        {...(initialFocus
+          ? { initialFocus: () => document.getElementById(initialFocus) ?? true }
+          : {})}
         keepMounted
         fullOnPhone
         {...stray}

@@ -40,12 +40,17 @@ export function Findings<F extends { message: string }>({
   actionOf?: ((finding: F) => (() => void) | undefined) | undefined;
 }) {
   if (!findings.length) return <p>No findings.</p>;
+  // Each item a row with its own marker, so a finding that is a button keeps its marker on its
+  // first line (AUT-X4), as a list's disc would not beside a touch-height button.
   return (
-    <ul className="list-disc pl-5">
+    <ul className="flex flex-col">
       {findings.map((f, i) => {
         const action = actionOf?.(f);
         return (
-          <li key={i}>
+          <li
+            key={i}
+            className="flex items-baseline gap-2 before:size-1 before:shrink-0 before:translate-y-[-0.2em] before:rounded-full before:bg-current before:content-['']"
+          >
             {action ? (
               <button
                 type="button"

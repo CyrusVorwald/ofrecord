@@ -1,7 +1,16 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { VERSION_DRAFT_MAX } from "@ofrecord/schemas/limits";
 import { describe, expect, it } from "vitest";
-import { draftIn, draftSubject, draftText, draftTooLong, keepsDraft } from "./version-drafts";
+import {
+  draftIn,
+  draftSubject,
+  draftText,
+  draftTooLong,
+  keepsDraft,
+  keptDraft,
+  noteOf,
+  saveExtras,
+} from "./version-drafts";
 
 const base: ProcessDefinition = {
   schemaVersion: 2,
@@ -37,6 +46,22 @@ describe("version drafts", () => {
   it("keep the version a draft was restored from (AU-3)", () => {
     const restored = { base_version_id: "v3", value: edited, restored_from_version_id: "v1" };
     expect(draftIn("process", draftText(restored, base))).toEqual(restored);
+  });
+
+  it("keep why the version is published with the draft, and send it trimmed as its reason (AU-13)", () => {
+    const kept = keptDraft("v3", edited, undefined, "Audit asked. ");
+    expect(kept).toEqual({ base_version_id: "v3", value: edited, note: "Audit asked. " });
+    const read = draftIn("process", draftText(kept, base));
+    expect(noteOf(read)).toBe("Audit asked. ");
+    expect(noteOf(null)).toBe("");
+    expect(saveExtras("v1", " Audit asked. ")).toEqual({
+      restored_from_version_id: "v1",
+      reason: "Audit asked.",
+    });
+    expect(saveExtras(undefined, "  ")).toEqual({});
+    // A reason alone, the definition as it was, is kept too, so it survives a reload (review N10).
+    const alone = keptDraft("v3", structuredClone(base), undefined, "Only why.");
+    expect(noteOf(draftIn("process", draftText(alone, base)))).toBe("Only why.");
   });
 
   it("keep nothing once the draft equals what it was edited from, and say when one is too long", () => {

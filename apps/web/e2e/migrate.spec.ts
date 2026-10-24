@@ -27,7 +27,7 @@ test("criterion 5: an administrator saves version 2 with a new review and moves 
     await addRequirement(page, review, "Review", "Legal", "Add requirement to Review");
     await closed(page, "Reviewed").click();
     await choose(page, opened(page, "Reviewed"), "Requires", review);
-    await page.getByRole("button", { name: "Save as version 2" }).click();
+    await page.getByRole("button", { name: "Publish version 2" }).click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
 
     // Version 1's open case, followed from its count on the Versions tab, moved with its own preview.

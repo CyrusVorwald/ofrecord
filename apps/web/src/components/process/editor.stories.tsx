@@ -50,7 +50,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const save = (canvas: ReturnType<typeof within>, n = 3) =>
-  canvas.getByRole("button", { name: `Save as version ${n}` });
+  canvas.getByRole("button", { name: `Publish version ${n}` });
 const report = (canvas: ReturnType<typeof within>) =>
   within(canvas.getByRole("region", { name: "Verification report" }));
 
@@ -63,16 +63,18 @@ export const Unchanged: Story = {
     await expect(canvas.getByRole("heading", { name: "Purchase request", level: 1 })).toBeVisible();
     await waitFor(() => expect(report(canvas).getByText("No findings.")).toBeVisible());
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
-    await expect(save(canvas)).toHaveAccessibleDescription(
-      "Save a new version of the process. Cases in progress stay on their version until migrated. No changes to save.",
-    );
+    // Described by why it is disabled alone; what publishing does is said once, under the heading.
+    await expect(save(canvas)).toHaveAccessibleDescription("No changes to publish.");
+    await expect(
+      canvas.getByText("New cases use version 3. Cases already open stay on their version."),
+    ).toBeVisible();
     await expect(
       canvas.getByRole("button", { name: purchaseSentences.requirements.budget }),
     ).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Discard changes" })).toBeNull();
-    await expect(canvas.getByRole("combobox", { name: "Intake form" })).toHaveValue(
-      "purchase-request",
-    );
+    // The intake is the stack's first card, closed to one line (AU-7).
+    await expect(canvas.getByRole("button", { name: /^Intake: Starts from / })).toBeVisible();
+    await expect(canvas.queryByRole("combobox", { name: "Intake form" })).toBeNull();
     await expect(canvas.queryByRole("region", { name: "What changes" })).toBeNull();
   },
 };
@@ -110,11 +112,9 @@ export const ChangedAndClean: Story = {
   beforeEach: api([], { draft: changed }),
   play: async ({ canvas }) => {
     await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
-    await expect(save(canvas)).toHaveAccessibleDescription(
-      "Save a new version of the process. Cases in progress stay on their version until migrated.",
-    );
+    await expect(save(canvas)).not.toHaveAttribute("aria-describedby");
     await expect(report(canvas).getByText("No findings.")).toBeVisible();
-    await expect(report(canvas).getByRole("status")).toHaveTextContent("You can save now.");
+    await expect(report(canvas).getByRole("status")).toHaveTextContent("You can publish now.");
     await expect(canvas.getByRole("textbox", { name: "Description" })).toHaveValue("Sentinel why.");
     await expect(canvas.getByRole("button", { name: "Discard changes" })).toBeVisible();
   },
@@ -139,6 +139,8 @@ export const Reminders: Story = {
   ]),
   play: async ({ canvas }) => {
     remindersChecked.length = 0;
+    // Reminders sit in the Process settings card after the milestones (AU-7).
+    await userEvent.click(canvas.getByRole("button", { name: /^Process settings: Reminders: / }));
     const reminders = canvas.getByRole("combobox", { name: "Reminders" });
     await expect(reminders).toHaveValue("default");
     await userEvent.selectOptions(reminders, "own");
@@ -206,12 +208,17 @@ export const Blocking: Story = {
     await expect(warning).toBeVisible();
     await expect(finding.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await expect(report(canvas).getByRole("status")).toHaveTextContent(bypass.message);
-    await expect(save(canvas)).toHaveAccessibleDescription(/Fix the blocking findings to save\.$/);
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      /Fix the blocking findings to publish\.$/,
+    );
     await userEvent.click(finding);
     const card = within(canvas.getByRole("group", { name: "Sentinel budget review" }));
     await waitFor(() => expect(card.getByRole("textbox", { name: "Name" })).toHaveFocus());
-    // In the report, in the status region, and in the card.
-    await expect(canvas.getAllByText(bypass.message)).toHaveLength(3);
+    // In the report and in the card; the status region says it after how many block.
+    await expect(canvas.getAllByText(bypass.message)).toHaveLength(2);
+    await expect(report(canvas).getByRole("status")).toHaveTextContent(
+      `1 finding blocks publishing. ${bypass.message}`,
+    );
   },
 };
 
@@ -221,9 +228,7 @@ export const CheckingPending: Story = {
   play: async ({ canvas }) => {
     await expect(await report(canvas).findByText("Checking")).toBeVisible();
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
-    await expect(save(canvas)).toHaveAccessibleDescription(
-      "Save a new version of the process. Cases in progress stay on their version until migrated.",
-    );
+    await expect(save(canvas)).not.toHaveAttribute("aria-describedby");
   },
 };
 
@@ -253,7 +258,7 @@ export const FieldProblem: Story = {
     await expect(
       await report(canvas).findByText("Fix the marked fields to see the report."),
     ).toBeVisible();
-    await expect(save(canvas)).toHaveAccessibleDescription(/Fix the marked fields to save\.$/);
+    await expect(save(canvas)).toHaveAccessibleDescription(/Fix the marked fields to publish\.$/);
     // With the draft's fields in question the server sends no sentences, so a card reads the
     // sentence its version saved, and closed, the problem a save named in it.
     await userEvent.click(
@@ -317,6 +322,93 @@ export const FieldProblemAfterAnEdit: Story = {
 export const FieldProblemDark: Story = {
   ...FieldProblem,
   globals: { theme: "dark" },
+};
+
+const warn = (n: number) => ({
+  code: `warning-${n}`,
+  level: "warning",
+  message: `Sentinel warning ${n}.`,
+});
+
+/**
+ * On a phone the report sits under the stack, so Publish has its count beside it (AUT-X4), a press
+ * from the report, which takes focus; the polite status says the count too.
+ */
+export const CountAtPublish: Story = {
+  globals: { viewport: { value: "phone" } },
+  beforeEach: api(
+    [[checking, () => json(200, answer({ findings: [warn(1), warn(2), warn(3)] }))]],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    const count = await canvas.findByRole("button", {
+      name: "3 warnings: go to the verification report",
+    });
+    await expect(count.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    await userEvent.click(count);
+    await expect(canvas.getByRole("heading", { name: "Verification report" })).toHaveFocus();
+    await expect(report(canvas).getByRole("status")).toHaveTextContent(
+      "3 warnings. You can publish now.",
+    );
+  },
+};
+
+/** At 1440 the report is beside the stack, so Publish has no count beside it. */
+export const NoCountBesideTheReport: Story = {
+  globals: { viewport: { value: "wide" } },
+  beforeEach: api([[checking, () => json(200, answer({ findings: [warn(1)] }))]], {
+    draft: changed,
+  }),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(report(canvas).getByText("Sentinel warning 1.")).toBeVisible());
+    await expect(
+      canvas.queryByRole("button", { name: /go to the verification report$/ }),
+    ).toBeNull();
+  },
+};
+
+/** What the last publish sent. */
+let published: Record<string, unknown> | undefined;
+
+/**
+ * The intake's card opens to its form and checks, and the settings' card, after the milestones,
+ * to Reminders (AU-7); why the version is published is asked in the rail and sent with Publish
+ * (AU-13).
+ */
+export const CardsAndWhy: Story = {
+  beforeEach: api(
+    [
+      [
+        saving,
+        (_request, body) => {
+          published = body;
+          return never();
+        },
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    published = undefined;
+    const intake = canvas.getByRole("button", { name: /^Intake: Starts from / });
+    await userEvent.click(intake);
+    await expect(canvas.getByRole("combobox", { name: "Intake form" })).toHaveValue(
+      "purchase-request",
+    );
+    await userEvent.keyboard("{Escape}");
+    await expect(canvas.getByRole("button", { name: /^Intake: / })).toHaveFocus();
+    const settings = canvas.getByRole("button", {
+      name: /^Process settings: Reminders: the organization's default · /,
+    });
+    await expect(settings).toBeVisible();
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: "Why this version (optional)" }),
+      "Sentinel audit asked.",
+    );
+    await waitFor(() => expect(save(canvas)).not.toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(save(canvas));
+    await waitFor(() => expect(published?.reason).toBe("Sentinel audit asked."));
+  },
 };
 
 /** A save on its way: Sending, busy, and not sent twice. */
@@ -408,7 +500,7 @@ export const ProcessChanged: Story = {
     await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
     await expect(save(canvas)).toHaveAccessibleDescription(
-      /Version 3 was saved after the version you edited\. Keep my changes to save over it\.$/,
+      /Version 3 was published after the version you edited\. Keep my changes to publish over it\.$/,
     );
     await expect(canvas.getByRole("link", { name: "See version 3" })).toHaveAttribute(
       "href",
@@ -509,7 +601,7 @@ export const MovedWithNoChanges: Story = {
   parameters: { queries: queries({ versions: [v3, v2] }) },
   beforeEach: api([], { draft: purchaseDefinition }),
   play: async ({ canvas }) => {
-    await expect(save(canvas, 4)).toHaveAccessibleDescription(/No changes to save\.$/);
+    await expect(save(canvas, 4)).toHaveAccessibleDescription(/No changes to publish\.$/);
     await expect(canvas.queryByText(/is now current/)).toBeNull();
   },
 };
@@ -525,14 +617,18 @@ export const SavedInAnotherTab: Story = {
   name: "Saved in another tab",
   decorators: [withToaster],
   parameters: { queries: queries({ versions: [v3Saved, v2] }) },
-  beforeEach: api([], { draft: changed }),
+  beforeEach: api([], { draft: changed, note: "Sentinel why version 3." }),
   play: async ({ canvas }) => {
-    await expect(save(canvas, 4)).toHaveAccessibleDescription(/No changes to save\.$/);
+    await expect(save(canvas, 4)).toHaveAccessibleDescription(/No changes to publish\.$/);
+    // The reason went with version 3; version 4 asks afresh (review S2).
+    await expect(canvas.getByRole("textbox", { name: "Why this version (optional)" })).toHaveValue(
+      "",
+    );
     await expect(canvas.queryByText(/is now current/)).toBeNull();
-    await expect(canvas.queryByText(/was saved after the version you edited/)).toBeNull();
+    await expect(canvas.queryByText(/was published after the version you edited/)).toBeNull();
     await expect(
       await within(document.body).findByRole("dialog", {
-        name: "Your changes were saved as version 3.",
+        name: "Your changes were published as version 3.",
       }),
     ).toBeVisible();
   },
@@ -634,6 +730,13 @@ export const Versionless: Story = {
     ],
   ]),
   play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Publishing makes version 1. New cases use it at once."),
+    ).toBeVisible();
+    // Closed, the intake's card says what to choose; the report's problem opens it at its field.
+    await userEvent.click(
+      await canvas.findByRole("button", { name: /^Intake: Choose the form a case starts from\./ }),
+    );
     const intake = canvas.getByRole("combobox", { name: "Intake form" });
     await expect(intake).toHaveValue("");
     await expect(within(intake).getByRole("option", { name: "Choose a form" })).toBeInTheDocument();
@@ -665,7 +768,7 @@ export const FromThePalette: Story = {
 export const NotPermitted: Story = {
   parameters: { queries: queries({ reader: session() }) },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("You cannot save a version of this process")).toBeVisible();
+    await expect(canvas.getByText("You cannot publish a version of this process")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Back to Purchase request" })).toHaveAttribute(
       "href",
       "/projects/purchasing/processes/purchase-request",

@@ -66,6 +66,7 @@ export {
   participantLabel,
 } from "./evaluate/names.ts";
 export { dueAtOf, endOf } from "./evaluate/requirements.ts";
+export { formChanges } from "./form-changes.ts";
 export * from "./history-sentence.ts";
 export * from "./insights.ts";
 export {

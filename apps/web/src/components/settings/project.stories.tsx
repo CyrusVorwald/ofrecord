@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import {
+  definitionSummaries,
   formList,
   grantList,
   memberList,
@@ -16,16 +17,17 @@ import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
   definitionManager,
+  directoryQuery,
   GRANT_ID,
   mockApi,
   never,
-  OBJECT_ID,
   objectRow,
   offline,
   PROCESS_ID,
   PROJECT_ID,
   page,
   partyObject,
+  people,
   processListItem,
   projectAdministrator,
   purchasing,
@@ -38,6 +40,7 @@ import { ProjectPage } from "./project";
 import { SettingsLoading } from "./settings-layout";
 
 const at = "2026-09-20T09:00:00.000Z";
+const OFFLINE_WHY = "You are offline. Changes need a connection.";
 const grant = template({
   slug: "grant",
   name: "Grant application",
@@ -55,6 +58,29 @@ const processes = page([
   processListItem({ open_cases: 1 }),
 ]);
 const objects = page([objectRow(), partyObject]);
+/** What the authoring index says of the purchase request and the project's own policy (AU-5). */
+const summaries = [
+  {
+    kind: "process",
+    id: PROCESS_ID,
+    changed_at: "2026-10-03T09:00:00.000Z",
+    changed_by_actor_id: people.ada.id,
+    used_by: [],
+    citing_requirements: 0,
+    decisions: 0,
+    your_draft: true,
+  },
+  {
+    kind: "policy",
+    id: "0190a000-0000-7000-8000-000000000330",
+    changed_at: null,
+    changed_by_actor_id: null,
+    used_by: [{ process_id: PROCESS_ID, name: "Purchase request" }],
+    citing_requirements: 2,
+    decisions: 39,
+    your_draft: false,
+  },
+];
 const definition = (n: number, name: string, project_id: string | null) => ({
   id: `0190a000-0000-7000-8000-0000000003${n}0`,
   project_id,
@@ -74,11 +100,28 @@ const queries = (
 ) => [
   [projectList.queryKey, page([purchasing(options.archived)])],
   [keys.session(), options.reader ?? administrator()],
+  directoryQuery,
   [
     templateList(PROJECT_ID).queryKey,
-    { items: [grant, template(options.asksFallback ? { asks_fallback: true } : {})] },
+    {
+      items: [
+        grant,
+        template(
+          options.asksFallback
+            ? {
+                asks_fallback: true,
+                fallback_requirements: [
+                  { name: "Sentinel budget review", role: "Finance" },
+                  { name: "Sentinel approval", role: "Approver" },
+                ],
+              }
+            : {},
+        ),
+      ],
+    },
   ],
   [processList(PROJECT_ID).queryKey, processes],
+  [definitionSummaries(PROJECT_ID).queryKey, { items: summaries }],
   [objectList(PROJECT_ID).queryKey, objects],
   [formList(PROJECT_ID).queryKey, page([definition(1, "Sentinel purchase form", PROJECT_ID)])],
   [
@@ -94,48 +137,6 @@ const queries = (
     ]),
   ],
 ];
-
-/** What `enable-template` answers, the saved version carrying `findings`. */
-const enabled = (findings: { code: string; level: string; message: string }[]) => ({
-  template: "purchase-request",
-  object_id: "0190a000-0000-7000-8000-0000000000d1",
-  process: {
-    id: PROCESS_ID,
-    project_id: PROJECT_ID,
-    object_id: "0190a000-0000-7000-8000-0000000000d1",
-    name: "Purchase request",
-    slug: "purchase-request",
-    current_version_id: "0190a000-0000-7000-8000-0000000000cc",
-    archived_at: null,
-    archived_by_actor_id: null,
-    created_at: at,
-    updated_at: at,
-  },
-  process_version: {
-    id: "0190a000-0000-7000-8000-0000000000cc",
-    process_id: PROCESS_ID,
-    version_number: 1,
-    definition: {
-      schemaVersion: 2,
-      name: "Purchase request",
-      intake: "purchase-request",
-      requirements: [],
-      milestones: [],
-    },
-    definition_schema_version: 2,
-    verification_report: { findings, blocking: false },
-    sentences: { requirements: {}, stages: {}, milestones: {} },
-    changes: [],
-    source: { kind: "template", name: "purchase-request" },
-    restored_from_version_id: null,
-    saved_by_actor_id: "0190a000-0000-7000-8000-0000000000ee",
-    created_at: at,
-  },
-  form_id: "0190a000-0000-7000-8000-0000000000f1",
-});
-const findings = ["Sentinel first finding.", "Sentinel second finding.", "Sentinel third."].map(
-  (message, n) => ({ code: `finding-${n}`, level: "ok", message }),
-);
 
 /** The reads the page makes again after a write, answered as the story says, behind its writes. */
 const api =
@@ -187,35 +188,27 @@ const row = (canvas: HTMLElement, name: string) =>
   within(within(canvas).getByRole("heading", { name, level: 3 }).closest("li") as HTMLElement);
 
 /**
- * An administrator's project: its name, and its Name field under it, its templates, one enabled with the way to
- * its cases and one with Enable described by what it installs, and Archive at the end.
+ * An administrator's project: its name, and its Name field under it, its definitions with no
+ * Templates section of its own (they open from New process, AU-12), and Archive at the end.
  */
 export const Open: Story = {
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Purchasing", level: 1 })).toBeVisible();
     await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue("Purchasing");
-    await expect(canvas.getByRole("heading", { name: "Templates", level: 2 })).toBeVisible();
-    const enabledRow = row(canvasElement, "Grant application");
-    await expect(enabledRow.getByText("Enabled")).toBeVisible();
-    await expect(enabledRow.getByRole("link", { name: "See cases" })).toHaveAttribute(
-      "href",
-      `/projects/purchasing/cases?process_id=${PROCESS_ID}`,
-    );
-    await expect(enabledRow.queryByRole("button", { name: "Enable" })).toBeNull();
-    // A template whose reviews keep out the person who starts a case asks who reviews, first.
-    await expect(enabledRow.getByText("Who reviews?")).toBeVisible();
-    await expect(
-      enabledRow.getByText("Sentinel name a second reviewer before the first case."),
-    ).toBeVisible();
-    const purchase = row(canvasElement, "Purchase request");
-    await expect(
-      purchase.getByText("Sentinel a purchase reviewed by finance and legal, then approved."),
-    ).toBeVisible();
-    await expect(purchase.getByRole("button", { name: "Enable" })).toHaveAccessibleDescription(
-      "Install the Purchase request template: its process, forms, policies, roles, and document types.",
-    );
+    await expect(canvas.queryByRole("heading", { name: "Templates" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Archive project" })).toBeVisible();
   },
+};
+
+/** New process, then From a template: the dialog's templates, each a row found by its heading. */
+const templates = async (
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (element: Element) => Promise<void> },
+) => {
+  await userEvent.click(canvas.getByRole("button", { name: "New process" }));
+  await userEvent.click(await screen.findByRole("tab", { name: "From a template" }));
+  return (name: string) => row(document.body, name);
 };
 
 /**
@@ -401,27 +394,27 @@ export const Processes: Story = {
       "href",
       "/projects/purchasing/processes/purchase-request",
     );
-    await expect(purchase).toHaveTextContent("Purchase requestVersion 2Open cases 1");
+    // Who published it and the reader's draft, from the authoring index (AU-5).
+    await expect(purchase).toHaveTextContent(
+      /^Purchase requestVersion 2Changed 3 Oct by Ada ApproverYour draftOpen cases 1$/,
+    );
     await expect(travel).toHaveTextContent("Sentinel travel requestNo version yetOpen cases 0");
     await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
   },
 };
 
-/**
- * No process yet: the section says so, and New process stays; Templates come first, since enabling
- * one is then the next step (SA-10).
- */
+/** No process yet: the section says how to start one, and New process stays (AU-12). */
 export const NoProcesses: Story = {
   parameters: { queries: [...queries(), [processList(PROJECT_ID).queryKey, page([])]] },
   play: async ({ canvas }) => {
-    const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    await expect(headings.indexOf("Templates")).toBeLessThan(headings.indexOf("Processes"));
-    await expect(canvas.getByText("No processes")).toBeVisible();
+    await expect(
+      canvas.getByText("No processes yet. New process starts one from scratch or from a template."),
+    ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
   },
 };
 
-/** No object a process can be about: New process waits for a template. */
+/** No object of the project's own: New process is still offered, as scratch makes one (A5). */
 export const NoObject: Story = {
   parameters: {
     queries: [
@@ -431,8 +424,8 @@ export const NoObject: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Enable a template first.")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "New process" })).toBeNull();
+    await expect(canvas.queryByText("Enable a template first.")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "New process" })).toBeVisible();
   },
 };
 
@@ -448,21 +441,61 @@ export const DefinitionManager: Story = {
   },
 };
 
-/** New process: the slug follows the name, the object is chosen, and Escape returns to the button. */
+/** What the last New process sent. */
+let createdProcess: Record<string, unknown> | undefined;
+
+/**
+ * New process opens on Start from scratch, its name focused: a name is all it asks; More holds
+ * what its cases are about (its own new object unless chosen) and the address that follows the
+ * name (A6, A9); Escape returns to the button.
+ */
 export const NewProcess: Story = {
+  beforeEach: api([
+    [
+      creating,
+      (_request, body) => {
+        createdProcess = body;
+        return never();
+      },
+    ],
+  ]),
   play: async ({ canvas, userEvent }) => {
+    createdProcess = undefined;
     await userEvent.click(canvas.getByRole("button", { name: "New process" }));
     const form = within(within(document.body).getByRole("form", { name: "New process" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Travel request");
-    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-request");
-    await expect(form.getByRole("combobox", { name: "Object" })).toHaveValue(OBJECT_ID);
+    await expect(form.queryByRole("textbox", { name: "Address" })).toBeNull();
+    await userEvent.click(form.getByRole("button", { name: "More" }));
+    await expect(form.getByRole("textbox", { name: "Address" })).toHaveValue("travel-request");
+    await expect(form.getByRole("combobox", { name: "Its cases are about" })).toHaveValue("");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.getByRole("button", { name: "New process" })).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "New process" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Create process" }));
+    await waitFor(() =>
+      // No object chosen: the process makes its own (A6); the project is in the path.
+      expect(createdProcess).toEqual({ name: "Travel request", slug: "travel-request" }),
+    );
   },
 };
 
-/** A taken slug: the server's sentence at Slug, which takes focus, and no alert. */
+/** The chooser's three ways in: scratch, a template, a copy of a process with a version (AU-12). */
+export const Chooser: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New process" }));
+    const tabs = (await screen.findAllByRole("tab")).map((t) => t.textContent);
+    await expect(tabs).toEqual(["Start from scratch", "From a template", "Copy a process"]);
+    await userEvent.click(screen.getByRole("tab", { name: "Copy a process" }));
+    const copy = within(screen.getByRole("form", { name: "Copy a process" }));
+    await expect(copy.getByRole("combobox", { name: "Process" })).toHaveValue(PROCESS_ID);
+    await waitFor(() =>
+      expect(copy.getByRole("textbox", { name: "Name of the copy" })).toBeVisible(),
+    );
+  },
+};
+
+/** A taken slug: the server's sentence at Address, opened under More, which takes focus. */
 export const SlugTaken: Story = {
   beforeEach: api([
     [
@@ -480,8 +513,10 @@ export const SlugTaken: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "New process" }));
     await userEvent.keyboard("Purchase request");
     await userEvent.click(within(document.body).getByRole("button", { name: "Create process" }));
-    const slug = within(document.body).getByRole("textbox", { name: "Slug" });
-    await waitFor(() => expect(slug).toHaveAccessibleDescription("Sentinel slug taken."));
+    const slug = await within(document.body).findByRole("textbox", { name: "Address" });
+    await waitFor(() =>
+      expect(slug).toHaveAccessibleDescription(expect.stringContaining("Sentinel slug taken.")),
+    );
     await expect(slug).toHaveFocus();
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
@@ -520,7 +555,7 @@ export const Definitions: Story = {
     await userEvent.click(more);
     await expect(
       within(canvas.getByRole("list", { name: "Organization objects" })).getByRole("link"),
-    ).toHaveTextContent("Partyparty");
+    ).toHaveTextContent("Party");
     await expect(canvas.getByRole("button", { name: "New object" })).toBeVisible();
     const forms = within(canvas.getByRole("list", { name: "Forms" }));
     await expect(forms.getByRole("link", { name: /Sentinel purchase form/ })).toHaveAttribute(
@@ -530,12 +565,47 @@ export const Definitions: Story = {
     await expect(canvas.getByRole("button", { name: "New form" })).toBeVisible();
     const policies = within(canvas.getByRole("list", { name: "Policies" }));
     const policy = policies.getByRole("link");
-    await expect(policy).toHaveTextContent(/^Sentinel own policysentinel-procurement-policy$/);
+    await expect(policy).toHaveTextContent(/^Sentinel own policy2 citing steps · 39 decisions$/);
     await expect(policy).toHaveAttribute(
       "href",
       "/projects/purchasing/policies/sentinel-procurement-policy",
     );
     await expect(canvas.getByRole("button", { name: "New policy" })).toBeVisible();
+  },
+};
+
+/**
+ * Past 8 rows a section offers a filter (AU-5): typing narrows it and opens the organization's
+ * that match; none matching says so with Clear filter, and Escape clears it.
+ */
+export const FilterLongList: Story = {
+  parameters: {
+    queries: [
+      ...queries(),
+      [
+        policyList(PROJECT_ID).queryKey,
+        page(
+          Array.from({ length: 10 }, (_, n) => ({
+            ...definition(n + 4, `Sentinel org policy ${n + 1}`, null),
+            citation: null,
+          })),
+        ),
+      ],
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const filter = canvas.getByRole("searchbox", { name: "Filter policies" });
+    await userEvent.type(filter, "policy 10");
+    const shown = within(canvas.getByRole("list", { name: "Organization policies" }));
+    await expect(shown.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Sentinel org policy 10",
+    ]);
+    await userEvent.type(filter, "x");
+    await expect(canvas.getByText("No policies match policy 10x.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear filter" }));
+    await expect(filter).toHaveValue("");
+    await userEvent.type(filter, "zz{Escape}");
+    await expect(filter).toHaveValue("");
   },
 };
 
@@ -555,7 +625,8 @@ export const NewPolicy: Story = {
     const form = within(within(document.body).getByRole("form", { name: "New policy" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Travel policy");
-    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-policy");
+    await userEvent.click(form.getByRole("button", { name: "More" }));
+    await expect(form.getByRole("textbox", { name: "Address" })).toHaveValue("travel-policy");
     await userEvent.type(form.getByRole("textbox", { name: "Citation" }), "Policy 7");
     await userEvent.click(form.getByRole("button", { name: "Create policy" }));
     await waitFor(() =>
@@ -576,7 +647,8 @@ export const NewObject: Story = {
     const form = within(within(document.body).getByRole("form", { name: "New object" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Vendor site");
-    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("vendor-site");
+    await userEvent.click(form.getByRole("button", { name: "More" }));
+    await expect(form.getByRole("textbox", { name: "Address" })).toHaveValue("vendor-site");
     await userEvent.type(form.getByRole("textbox", { name: "Plural name" }), "Vendor sites");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.getByRole("button", { name: "New object" })).toHaveFocus());
@@ -602,10 +674,15 @@ export const NewForm: Story = {
     const form = within(within(document.body).getByRole("form", { name: "New form" }));
     await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
     await userEvent.keyboard("Travel request");
-    const slug = form.getByRole("textbox", { name: "Slug" });
+    await userEvent.click(form.getByRole("button", { name: "More" }));
+    const slug = form.getByRole("textbox", { name: "Address" });
     await expect(slug).toHaveValue("travel-request");
     await userEvent.click(form.getByRole("button", { name: "Create form" }));
-    await waitFor(() => expect(slug).toHaveAccessibleDescription("Sentinel form slug taken."));
+    await waitFor(() =>
+      expect(slug).toHaveAccessibleDescription(
+        expect.stringContaining("Sentinel form slug taken."),
+      ),
+    );
     await expect(slug).toHaveFocus();
   },
 };
@@ -630,18 +707,55 @@ export const ObjectSlugTaken: Story = {
     await userEvent.keyboard("Purchase request");
     await userEvent.type(form.getByRole("textbox", { name: "Plural name" }), "Purchase requests");
     await userEvent.click(form.getByRole("button", { name: "Create object" }));
-    const slug = form.getByRole("textbox", { name: "Slug" });
-    await waitFor(() => expect(slug).toHaveAccessibleDescription("Sentinel object slug taken."));
+    const slug = form.getByRole("textbox", { name: "Address" });
+    await waitFor(() =>
+      expect(slug).toHaveAccessibleDescription(
+        expect.stringContaining("Sentinel object slug taken."),
+      ),
+    );
     await expect(slug).toHaveFocus();
     await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
+/**
+ * From a template (AU-12): each template's description, one enabled with the way to its process,
+ * one with Enable described by what it installs, and its steps under "What it does", read first.
+ */
+export const Templates: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const row = await templates(canvas, userEvent);
+    const enabledRow = row("Grant application");
+    await expect(enabledRow.getByText("Enabled")).toBeVisible();
+    await expect(enabledRow.getByRole("link", { name: "Open process" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/processes/purchase-request",
+    );
+    await expect(enabledRow.queryByRole("button", { name: "Enable" })).toBeNull();
+    const purchase = row("Purchase request");
+    await expect(
+      purchase.getByText("Sentinel a purchase reviewed by finance and legal, then approved."),
+    ).toBeVisible();
+    await expect(purchase.getByRole("button", { name: "Enable" })).toHaveAccessibleDescription(
+      "Install the Purchase request template: its process, forms, policies, roles, and document types.",
+    );
+    await userEvent.click(purchase.getByRole("button", { name: "What it does" }));
+    await expect(
+      within(purchase.getByRole("list", { name: "The steps of Purchase request" }))
+        .getAllByRole("listitem")
+        .map((i) => i.textContent),
+    ).toEqual([
+      "Sentinel budget review: a review by anyone with the Finance role.",
+      "Sentinel approval: an approval by anyone with the Approver role.",
+    ]);
   },
 };
 
 /** Enabling on its way: the button says so and cannot be pressed again. */
 export const Enabling: Story = {
   beforeEach: api([[enabling, never]]),
-  play: async ({ canvasElement, userEvent }) => {
-    const purchase = row(canvasElement, "Purchase request");
+  play: async ({ canvas, userEvent }) => {
+    const purchase = (await templates(canvas, userEvent))("Purchase request");
     await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
     const sending = purchase.getByRole("button", { name: "Sending" });
     await expect(sending).toHaveAttribute("aria-busy", "true");
@@ -653,7 +767,8 @@ let enabledWith: Record<string, unknown> | undefined;
 
 /**
  * A template whose reviews are kept from their submitter asks, by name, whom to ask when that
- * leaves no one (wave 5); there is no silent default, so "Wait for someone" sends none.
+ * leaves no one (wave 5); there is no silent default, so "Wait for someone" sends none. A role
+ * that already decides one of them says its warning stays (authoring A2).
  */
 export const FallbackAsked: Story = {
   name: "Fallback, asked before enabling",
@@ -670,44 +785,20 @@ export const FallbackAsked: Story = {
     ],
     { asksFallback: true },
   ),
-  play: async ({ canvasElement, userEvent }) => {
-    const purchase = row(canvasElement, "Purchase request");
+  play: async ({ canvas, userEvent }) => {
+    const purchase = (await templates(canvas, userEvent))("Purchase request");
     const fallback = purchase.getByLabelText("If no one else may decide");
     await expect(fallback).toHaveValue("");
     await userEvent.selectOptions(fallback, "Approver");
+    await expect(fallback).toHaveAccessibleDescription(
+      "Approver already decides Sentinel approval, so its warning stays.",
+    );
     await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
     await waitFor(() => expect(enabledWith?.fallback_role).toBe("Approver"));
   },
 };
 
-/** Enabled: the row says so, and the report's findings follow in the server's order. */
-export const Report: Story = {
-  beforeEach: api([[enabling, () => json(201, enabled(findings))]], { templateEnabled: true }),
-  play: async ({ canvasElement, userEvent }) => {
-    const purchase = row(canvasElement, "Purchase request");
-    await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
-    const heading = await purchase.findByRole("heading", { name: "Verification report" });
-    await waitFor(() => expect(heading).toHaveFocus());
-    await expect(purchase.getByText("Enabled")).toBeVisible();
-    await expect(
-      within(heading.parentElement as HTMLElement)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual(findings.map((f) => f.message));
-  },
-};
-
-/** A report with nothing in it says so. */
-export const CleanReport: Story = {
-  beforeEach: api([[enabling, () => json(201, enabled([]))]], { templateEnabled: true }),
-  play: async ({ canvasElement, userEvent }) => {
-    const purchase = row(canvasElement, "Purchase request");
-    await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
-    await expect(await purchase.findByText("No findings.")).toBeVisible();
-  },
-};
-
-/** Blocking findings refuse the template: the server's message, then its report; nothing installed. */
+/** Blocking findings refuse the template: the server's message; nothing installed, Enable stays. */
 export const BlockingFindings: Story = {
   beforeEach: api([
     [
@@ -717,21 +808,16 @@ export const BlockingFindings: Story = {
           422,
           failure("refused", "Sentinel the process cannot be saved.", {
             refusal: { code: "blocking-findings", message: "Sentinel refusal." },
-            report: {
-              findings: [{ code: "x", level: "blocking", message: "Sentinel Approval is lost." }],
-              blocking: true,
-            },
           }),
         ),
     ],
   ]),
-  play: async ({ canvasElement, userEvent }) => {
-    const purchase = row(canvasElement, "Purchase request");
+  play: async ({ canvas, userEvent }) => {
+    const purchase = (await templates(canvas, userEvent))("Purchase request");
     await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
     await expect(await purchase.findByRole("alert")).toHaveTextContent(
       "Sentinel the process cannot be saved.",
     );
-    await expect(purchase.getByText("Sentinel Approval is lost.")).toBeVisible();
     await expect(purchase.getByRole("button", { name: "Enable" })).toBeVisible();
   },
 };
@@ -739,15 +825,11 @@ export const BlockingFindings: Story = {
 /** Offline, the page says once why its writes are disabled, and each names it. */
 export const Offline: Story = {
   beforeEach: offline,
-  play: async ({ canvas, canvasElement }) => {
-    const why = "You are offline. Changes need a connection.";
-    await expect(canvas.getAllByText(why)).toHaveLength(1);
-    const enable = row(canvasElement, "Purchase request").getByRole("button", { name: "Enable" });
-    await expect(enable).toHaveAttribute("aria-disabled", "true");
-    await expect(enable).toHaveAccessibleDescription(expect.stringContaining(why));
+  play: async ({ canvas }) => {
     const archive = canvas.getByRole("button", { name: "Archive project" });
     await expect(archive).toHaveAttribute("aria-disabled", "true");
-    await expect(archive).toHaveAccessibleDescription(why);
+    await expect(archive).toHaveAccessibleDescription(OFFLINE_WHY);
+    await expect(canvas.getAllByText(OFFLINE_WHY)).toHaveLength(1);
   },
 };
 
@@ -762,15 +844,14 @@ export const NotFound: Story = {
   },
 };
 
-/** At 390 px Enable, Archive, Name, and New process are at touch size, and nothing scrolls sideways. */
+/** At 390 px Archive, Name, and New process are at touch size, and nothing scrolls sideways. */
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
-  play: async ({ canvas, canvasElement }) => {
-    const enable = row(canvasElement, "Purchase request").getByRole("button", { name: "Enable" });
+  play: async ({ canvas }) => {
     const archive = canvas.getByRole("button", { name: "Archive project" });
     const rename = canvas.getByRole("textbox", { name: "Name" });
     const newProcess = canvas.getByRole("button", { name: "New process" });
-    for (const control of [enable, archive, rename, newProcess]) {
+    for (const control of [archive, rename, newProcess]) {
       await expect(control.getBoundingClientRect().height).toBe(44);
     }
     const page = document.documentElement;

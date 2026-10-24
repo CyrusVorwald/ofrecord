@@ -441,7 +441,7 @@ const triggerLabels: Record<keyof ImpactTriggers, string> = {
 const effectWords = { reconfirm: "Ask again", keep: "Keep the decision" } as const;
 
 /** "Ask again on every change", or the triggers that keep, in a sentence. */
-const impactSummary = (triggers: ImpactEffects) => {
+export const impactSummary = (triggers: ImpactEffects) => {
   const kept = (Object.keys(triggerLabels) as (keyof ImpactTriggers)[]).filter(
     (k) => triggers[k] === "keep",
   );

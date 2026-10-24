@@ -19,14 +19,15 @@ test("an administrator creates a policy, saves a version in force today and one 
     await page.getByRole("button", { name: "New policy" }).click();
     const form = page.getByRole("form", { name: "New policy" });
     await form.getByRole("textbox", { name: "Name" }).fill("Travel rule");
-    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("travel-rule");
+    await form.getByRole("button", { name: "More" }).click();
+    await expect(form.getByRole("textbox", { name: "Address" })).toHaveValue("travel-rule");
     await form.getByRole("textbox", { name: "Citation" }).fill("Rule 7");
     await form.getByRole("button", { name: "Create policy" }).click();
     await expect(page).toHaveURL(`${policyPage}/edit`);
     await expect(page.getByRole("heading", { level: 1, name: "Travel rule" })).toBeFocused();
 
     await page.getByRole("textbox", { name: "Text" }).fill("Book travel through the desk.");
-    await page.getByRole("button", { name: "Save as version 1" }).click();
+    await page.getByRole("button", { name: "Publish version 1" }).click();
     await expect(page).toHaveURL(policyPage);
     await expect(page.getByRole("heading", { level: 1, name: "Travel rule" })).toBeFocused();
     await expect(page.getByText("Rule 7")).toBeVisible();
@@ -41,17 +42,17 @@ test("an administrator creates a policy, saves a version in force today and one 
       "Book travel through the desk.",
     );
     // Nothing changed, nothing to save (AUT-X3); a change shows its lines before Save.
-    const next = page.getByRole("button", { name: "Save as version 2" });
-    await expect(next).toHaveAccessibleDescription(/No changes to save\.$/);
+    const next = page.getByRole("button", { name: "Publish version 2" });
+    await expect(next).toHaveAccessibleDescription(/No changes to publish\.$/);
     await page.getByRole("textbox", { name: "Text" }).fill("Each team books its own travel.");
     await expect(page.getByRole("region", { name: "What changes" })).toContainText(
       "1 line added, 1 line removed.",
     );
     await page.getByLabel("In force from").fill("2099-01-01");
     await expect(
-      page.getByText("Save a new version of the policy, in force from 1 January 2099."),
+      page.getByText("Publish a new version of the policy, in force from 1 January 2099."),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Save as version 2" }).click();
+    await page.getByRole("button", { name: "Publish version 2" }).click();
     await expect(page).toHaveURL(policyPage);
     await expect(page.getByRole("heading", { level: 2, name: "Version 1" })).toBeVisible();
     await expect(page.getByText("Book travel through the desk.")).toBeVisible();

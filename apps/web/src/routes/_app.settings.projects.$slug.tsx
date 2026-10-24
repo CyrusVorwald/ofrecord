@@ -2,7 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ProjectPage } from "@/components/settings/project";
 import { SettingsLoading } from "@/components/settings/settings-layout";
 import { managesDefinitions, mayRun } from "@/lib/session";
-import { formList, objectList, policyList, processList, templateList } from "@/lib/tables";
+import {
+  definitionSummaries,
+  formList,
+  objectList,
+  policyList,
+  processList,
+  templateList,
+} from "@/lib/tables";
 
 /**
  * One project's settings, by its slug, archived or not; the page says when the reader does not
@@ -18,6 +25,7 @@ export const Route = createFileRoute("/_app/settings/projects/$slug")({
       definitions && queryClient.ensureQueryData(objectList(project.id)),
       definitions && queryClient.ensureQueryData(formList(project.id)),
       definitions && queryClient.ensureQueryData(policyList(project.id)),
+      definitions && queryClient.ensureQueryData(definitionSummaries(project.id)),
       mayRun(session, "enable-template", project.id) &&
         queryClient.ensureQueryData(templateList(project.id)),
     ]);

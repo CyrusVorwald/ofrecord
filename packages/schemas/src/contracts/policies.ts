@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
-import { isoDate, named, nullableProject, rowId, slug } from "../inputs.ts";
+import { isoDate, named, nullableProject, rowId, slug, versionReason } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { versionedHeader } from "./forms.ts";
+import { published, versionedHeader } from "./forms.ts";
 
 /** Policies (docs/api-surface.md): versioned governing texts with the dates each was in force. */
 export const PolicyRow = z
@@ -26,8 +26,7 @@ export const PolicyVersionRow = z
     source_url: z.string().nullable(),
     /** The earlier version it was restored from, whose text it copied (wave 7, AU-3); null otherwise. */
     restored_from_version_id: since(z.string().nullable(), "2026-10-21"),
-    saved_by_actor_id: z.string(),
-    created_at: z.string(),
+    ...published,
   })
   .meta({ id: "PolicyVersionRow" });
 
@@ -106,6 +105,8 @@ export const savePolicyVersion = contract({
       base_version_id: since(rowId.nullable().optional(), "2026-10-21"),
       /** The earlier version of this policy the text was restored from (wave 7, AU-3). */
       restored_from_version_id: since(rowId.optional(), "2026-10-21"),
+      /** Why this version is published, kept with it (wave 7, AU-13); blank or absent is none. */
+      reason: since(versionReason, "2026-10-21"),
     })
     .refine((v) => !v.effective_until || v.effective_until > v.effective_from, {
       path: ["effective_until"],
@@ -117,7 +118,7 @@ export const savePolicyVersion = contract({
   output: PolicyVersionRow,
   status: 201,
   permissions: ["project.definitions.manage"],
-  confirmation: "Save a new version of the policy, in force from {effective_from}.",
+  confirmation: "Publish a new version of the policy, in force from {effective_from}.",
   errors: ["policy-archived", "policy-changed", "project-archived"],
   description:
     "Saves a new policy version with the dates it is in force and makes it current; with `base_version_id`, refuses the save when another version was saved since.",

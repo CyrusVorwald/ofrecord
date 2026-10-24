@@ -1,12 +1,9 @@
 import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
-import { operations } from "@ofrecord/schemas/operations";
-import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AddButton, cardFocus, nameFieldId, useCardStack } from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
-import { Select, TextareaField } from "@/components/fields";
 import { Section } from "@/components/section";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
 import {
@@ -14,6 +11,7 @@ import {
   useSaveRefusal,
   useVersionDraft,
   VersionEditor,
+  VersionNote,
 } from "@/components/version-editor";
 import { ApiError } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
@@ -32,21 +30,42 @@ import {
   retiredHere,
   sameDefinition,
   setDescription,
-  setImpact,
   setIntake,
   stackOf,
 } from "@/lib/process-draft";
 import { formList, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
-import { DocumentChecks, FormChecks, problemAction, reachTarget } from "./check-stack";
+import { INTAKE_CARD, SETTINGS_CARD } from "./card-ids";
+import { DocumentChecks, problemAction, reachTarget } from "./check-stack";
 import { DefinitionView } from "./definition-view";
+import {
+  DescriptionLine,
+  IntakeCard,
+  ProcessSettingsCard,
+  publishLine,
+  useScratchStart,
+} from "./editor-cards";
 import { type Editing, milestoneFields, PartCard, stageFields, unnamed } from "./part-card";
 import { useProcess } from "./process-page";
-import { RemindersField } from "./reminders-field";
 import { Changes, Findings, FindingsByLevel, ProcessReport } from "./report";
 import { AddRequirementButton, RequirementCard } from "./requirement-card";
-import { ProcessImpact } from "./requirement-settings";
 import { TryIt } from "./try-it";
+
+/**
+ * What the report's polite status says as it changes (AUT-X4): the first blocking finding with
+ * how many block, else how many warnings and that publishing may go ahead; nothing while stale.
+ */
+const statusOf = (report: { findings: Finding[] } | undefined, held: boolean): string => {
+  if (!report) return "";
+  const of = (level: Finding["level"]) => report.findings.filter((f) => f.level === level);
+  const [blocking, warnings] = [of("blocking"), of("warning")];
+  if (blocking[0])
+    return `${blocking.length} ${blocking.length === 1 ? "finding blocks" : "findings block"} publishing. ${blocking[0].message}`;
+  const warned = warnings.length
+    ? `${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"}. `
+    : "";
+  return held ? warned.trim() : `${warned}You can publish now.`;
+};
 
 /** The editor, once a restore the address names has been asked about where a draft is kept. */
 export function EditProcess({ project, slug, restore, replace }: EditProcessProps) {
@@ -131,16 +150,21 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
     focusShown(heading);
   };
   const reason = !changed
-    ? "No changes to save."
+    ? "No changes to publish."
     : problems
-      ? "Fix the marked fields to save."
+      ? "Fix the marked fields to publish."
       : check.current && report?.blocking
-        ? "Fix the blocking findings to save."
+        ? "Fix the blocking findings to publish."
         : null;
   // One roving order over the stack: each stage's heading, then its requirements; then the milestones.
-  const order = stackOf(definition)
-    .flatMap((g) => [...(g.stage ? [g.stage.id] : []), ...g.tiers.flat()])
-    .concat(definition.milestones.map((m) => m.id));
+  const order = [INTAKE_CARD]
+    .concat(
+      stackOf(definition).flatMap((g) => [...(g.stage ? [g.stage.id] : []), ...g.tiers.flat()]),
+    )
+    .concat(
+      definition.milestones.map((m) => m.id),
+      SETTINGS_CARD,
+    );
   const stack = useCardStack(order, focusOn);
   const { open } = stack;
   const checkOpen = useState<string | null>(null);
@@ -168,6 +192,11 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
     open(to);
     focusOn(nameFieldId(to));
   };
+  useScratchStart(process.current_version_id, changed, (intake) => {
+    const id = mintId(definition, "requirement", saved);
+    change((def) => addRequirement(setIntake(def, intake), id, null));
+    open(id);
+  });
   const editing: Editing = {
     ...stack,
     projectId: project.id,
@@ -201,7 +230,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       back={(p) => (
         <Link to="/projects/$projectSlug/processes/$processSlug" params={params} {...p} />
       )}
-      confirmation={operations["save-process-version"].confirmation}
+      confirmation={publishLine(process.current_version_id, draft.baseNumber)}
       draft={draft}
       save={save}
       reason={reason}
@@ -246,54 +275,42 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
           run: () => focusShown(document.getElementById("report-heading")),
         },
       ]}
-      cards={(["requirements", "stages", "milestones"] as const).flatMap((section) =>
-        (definition[section] ?? []).map((p) => ({
-          id: p.id,
-          label: p.name || unnamed[section],
-          open: () => open(p.id),
-        })),
-      )}
+      cards={[
+        { id: INTAKE_CARD, label: "Intake", open: () => open(INTAKE_CARD) },
+        ...(["requirements", "stages", "milestones"] as const).flatMap((section) =>
+          (definition[section] ?? []).map((p) => ({
+            id: p.id,
+            label: p.name || unnamed[section],
+            open: () => open(p.id),
+          })),
+        ),
+        { id: SETTINGS_CARD, label: "Process settings", open: () => open(SETTINGS_CARD) },
+      ]}
+      // From the latest answer, kept while the next is read, so the count never leaves and returns
+      // with each check (review S3).
+      findings={
+        report
+          ? {
+              blocking: blocking.length,
+              warnings: report.findings.filter((f) => f.level === "warning").length,
+            }
+          : undefined
+      }
       head={
-        <>
-          {changed && check.current && report && report.changes.length > 0 && (
-            <Section title="What changes">
-              <Changes changes={report.changes} />
-            </Section>
-          )}
-          <Select
-            id="process-intake"
-            label="Intake form"
-            problem={own.intake}
-            value={definition.intake}
-            onChange={(intake) => change((def) => setIntake(def, intake))}
-          >
-            <NativeSelectOption value="">Choose a form</NativeSelectOption>
-            {forms.map((f) => (
-              <NativeSelectOption key={f.id} value={f.slug}>
-                {f.name}
-              </NativeSelectOption>
-            ))}
-            {definition.intake && !forms.some((f) => f.slug === definition.intake) && (
-              <NativeSelectOption value={definition.intake}>{definition.intake}</NativeSelectOption>
-            )}
-          </Select>
-          <FormChecks editing={editing} forms={forms} unavailable={report?.checks_unavailable} />
-          <TextareaField
-            id="process-description"
-            label="Description"
-            problem={own.description}
-            value={definition.description ?? ""}
-            onChange={(event) => change((def) => setDescription(def, event.target.value))}
-          />
-          <RemindersField definition={definition} change={change} problems={own} />
-          <ProcessImpact
-            impact={definition.impact}
-            onChange={(triggers) => change((def) => setImpact(def, triggers))}
-          />
-        </>
+        <DescriptionLine
+          value={definition.description ?? ""}
+          problem={own.description}
+          onChange={(text) => change((def) => setDescription(def, text))}
+        />
       }
       stack={
         <div className="flex flex-col gap-2">
+          <IntakeCard
+            editing={editing}
+            forms={forms}
+            problem={own.intake}
+            unavailable={report?.checks_unavailable}
+          />
           <DefinitionView
             definition={definition}
             sentences={report?.sentences ?? baseVersion?.sentences}
@@ -340,6 +357,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
           <AddButton id="add-milestone" onClick={() => addOne("milestones")}>
             Add milestone
           </AddButton>
+          <ProcessSettingsCard editing={editing} problems={own} />
         </div>
       }
       rail={
@@ -372,12 +390,23 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
               </p>
             )}
             <p role="status" className="sr-only">
-              {!check.current || !report
-                ? ""
-                : (blocking[0]?.message ??
-                  (reason || draft.newer !== undefined ? "" : "You can save now."))}
+              {statusOf(check.current ? report : undefined, !!reason || draft.newer !== undefined)}
             </p>
           </section>
+          {/* Beside the stack, never above the card being edited (authoring A20), and under the report, so
+              what it adds as the draft changes moves neither the report nor the card (review S3). */}
+          {/* From the latest answer, muted while the next is read, never taken away meanwhile (review S3). */}
+          {changed && report && report.changes.length > 0 && (
+            <Section title="What changes">
+              <div
+                aria-busy={!check.current}
+                className={check.current ? undefined : "text-muted-foreground"}
+              >
+                <Changes changes={report.changes} />
+              </div>
+            </Section>
+          )}
+          <VersionNote draft={draft} />
           <TryIt
             projectId={project.id}
             projectSlug={project.slug}

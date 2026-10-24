@@ -2,6 +2,7 @@ import {
   type Applicability,
   type Check,
   channels,
+  type FormSchema,
   historyCommands,
   type ProcessDefinition,
   type Requirement,
@@ -76,6 +77,7 @@ import {
   subrecipientReferences,
 } from "./fixtures/subrecipient.ts";
 import { largeOrNew, vendorRisk, withTable } from "./fixtures/tables.ts";
+import { formChanges } from "./form-changes.ts";
 import {
   automaticStart,
   type HistoryNames,
@@ -2243,6 +2245,50 @@ describe("how the engine writes", () => {
       `${name.actor} reconfirmed the decision on 1 May 2026.`,
     );
     expect(decisionSentence(names, budget, "sam")).toBe("You chose Approve on 1 May 2026.");
+  });
+
+  it("says what a form version changes by the rules (wave 7, AU-10)", () => {
+    const field = (over: object) => ({ slug: "f", label: name.field, type: "text", ...over });
+    const choice = (labels: string[]) => ({
+      type: "select",
+      options: labels.map((label, i) => ({ id: `o${i}`, label })),
+    });
+    const before = {
+      schemaVersion: 1 as const,
+      fields: [
+        field({ required: true, attribute: "a", description: "Help." }),
+        field({ slug: "g", label: name.check, ...choice([name.outcome, name.role]) }),
+        field({ slug: "h", label: name.milestone }),
+      ],
+    } as FormSchema;
+    const after = {
+      schemaVersion: 1 as const,
+      fields: [
+        field({ slug: "g", label: name.check, ...choice([name.outcome, name.policy]) }),
+        field({ label: name.requirement, type: "number", attribute: "b" }),
+        field({ slug: "n", label: name.other, ...choice([name.project]), required: true }),
+      ],
+    } as FormSchema;
+    const attributes = { a: name.attribute, b: name.actor };
+    expectWritten(
+      [
+        ...formChanges(null, before, attributes),
+        ...formChanges(before, after, attributes),
+        ...formChanges(after, before, attributes),
+        // An option renamed and options reordered, matched by id (review S1).
+        ...formChanges(
+          after,
+          {
+            ...after,
+            fields: after.fields.map((f) =>
+              f.options ? { ...f, options: [...f.options].reverse() } : f,
+            ),
+          },
+          attributes,
+        ),
+      ],
+      sampleNames,
+    );
   });
 
   it("says a reopened case, a form a requirement asks for, and who may add one, by the rules", () => {

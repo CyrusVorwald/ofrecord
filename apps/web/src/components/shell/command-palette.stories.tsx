@@ -10,7 +10,7 @@ import { type Action, inGroup, useActions } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/send-keys";
 import { sectionsFor } from "@/lib/settings-sections";
-import type { Project } from "@/lib/tables";
+import { organizationProcessList, type Project } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
@@ -24,7 +24,9 @@ import {
   openRequirement,
   optionWords,
   PROJECT_ID,
+  page,
   paletteOptions,
+  processListItem,
   session,
   viewRow,
 } from "@/testing/stories";
@@ -220,6 +222,47 @@ export const Opens: Story = {
     await expect(field()).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await closed();
+  },
+};
+
+/** A project's process, as every project's read lists it, for the palette to offer by name. */
+const definable = [
+  organizationProcessList.queryKey,
+  page([processListItem({ name: "Sentinel purchase", project_id: PROJECT_ID })]),
+];
+/** Opens the palette and types the process's name. */
+const typeProcess = async (
+  userEvent: Parameters<typeof opened>[0] & { keyboard: (text: string) => Promise<void> },
+) => {
+  await opened(userEvent);
+  await userEvent.keyboard("sentinel purch");
+};
+
+/**
+ * Typed, a process of a project the reader may define opens or edits from the palette (authoring
+ * A11), as Linear opens a team's workflow by name, Edit first.
+ */
+export const OpensAndEditsProcesses: Story = {
+  parameters: { queries: [...listQueries([]), [keys.session(), administrator()], definable] },
+  play: async ({ userEvent }) => {
+    await typeProcess(userEvent);
+    const processes = within(await palette().findByRole("group", { name: "Processes" }));
+    await expect(processes.getAllByRole("option").map(optionWords)).toEqual([
+      "Edit Sentinel purchasePurchasing",
+      "Open Sentinel purchase processPurchasing",
+    ]);
+  },
+};
+
+/** One who may not define the project's processes is offered neither. */
+export const NoProcessesToDefine: Story = {
+  parameters: { queries: [...listQueries([]), definable] },
+  play: async ({ userEvent }) => {
+    await typeProcess(userEvent);
+    await waitFor(() =>
+      expect(palette().queryByRole("option", { name: /^Search all/ })).not.toBeNull(),
+    );
+    await expect(palette().queryByRole("group", { name: "Processes" })).toBeNull();
   },
 };
 
