@@ -188,7 +188,7 @@ export function useReturnAsks({
     };
     const timer = setTimeout(send, LIVE_CHECKS_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [suggesting, online, reason, outcome]);
+  }, [suggesting, online, reason, outcome, newest, projectId, caseId, requirementId]);
 
   // The rows are the closed list, in its order; the newest answer for the reason only marks them.
   const base = listed.data?.candidates ?? [];
