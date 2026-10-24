@@ -1,3 +1,4 @@
+import type { Issue } from "@ofrecord/schemas";
 import type { OperationName } from "@ofrecord/schemas/operations";
 import { createTransaction, type Transaction } from "@tanstack/react-db";
 import {
@@ -7,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { ApiError, apiFetch, type Input, type Output, retryTransient } from "./api";
+import { ApiError, apiFetch, type Input, type Output, refuseInvalid, retryTransient } from "./api";
 import { uuidv7 } from "./ids";
 import { replicaOf } from "./replica";
 import { type DataOf, scopeOf } from "./store";
@@ -118,18 +119,26 @@ async function sendEchoed<N extends OperationName>(
   queryClient: QueryClient,
   operation: N,
   input: Input<N>,
-  options: { idempotencyKey: string; echo: boolean },
+  options: { idempotencyKey: string; echo: boolean; problems?: readonly Issue[] | undefined },
 ): Promise<{ output: Output<N>; echoed: boolean }> {
   let syncId: string | undefined;
   const output = await apiFetch(operation, input, {
     idempotencyKey: options.idempotencyKey,
     onSyncId: (id) => (syncId = id),
+    ...(options.problems?.length ? { problems: options.problems } : {}),
   });
   const echoed =
     options.echo &&
     syncId !== undefined &&
     (await replicaOf(queryClient).sync.settle(syncId, ECHO_MS));
   return { output, echoed };
+}
+
+/** One send of a write: its input, its key, and the problems the form's own check found in it. */
+interface Sent<I> {
+  input: I;
+  key: string;
+  problems?: readonly Issue[];
 }
 
 interface WriteOptions<N extends OperationName> {
@@ -161,17 +170,22 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
   const shown = useShown();
   const mutation = useMutation({
     ...(scope ? { scope: { id: scope } } : {}),
-    mutationFn: async ({ input, key }: { input: Input<N>; key: string }): Promise<Output<N>> => {
+    mutationFn: async ({ input, key, problems }: Sent<Input<N>>): Promise<Output<N>> => {
       const { output, echoed } = await sendEchoed(queryClient, operation, input, {
         idempotencyKey: key,
         echo: store !== undefined || unechoed !== undefined,
+        problems,
       });
       if (echoed) echoes.current.add(key);
       return output;
     },
     retry: retryTransient,
-    onMutate: ({ input }: { input: Input<N>; key: string }): Applied =>
-      store ? applyEdit(queryClient, store, input) : unapplied(),
+    // A request its contract refuses is refused before it is painted (owner, 24 October).
+    onMutate: async ({ input, problems }: Sent<Input<N>>): Promise<Applied> => {
+      if (!store) return unapplied();
+      await refuseInvalid(operation, input, problems);
+      return applyEdit(queryClient, store, input);
+    },
     onSuccess: (output, { input }, context) => {
       if (context) onSuccess?.(output, input, context);
     },
@@ -198,7 +212,9 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
       input: Input<N>,
       callbacks?: Parameters<typeof mutation.mutate>[1],
       key: string = uuidv7(),
-    ) => mutation.mutate({ input, key }, callbacks),
+      /** What the form's own check found in `input`, refused with its contract's (owner, 24 October). */
+      problems?: readonly Issue[],
+    ) => mutation.mutate({ input, key, ...(problems ? { problems } : {}) }, callbacks),
     /** Sends `input`, under `key` when a form keeps one for its round (`useRoundKey`). */
     mutateAsync: (input: Input<N>, key: string = uuidv7()) => mutation.mutateAsync({ input, key }),
   };

@@ -3,10 +3,11 @@ import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/fie
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
-import { type ComponentProps, type ReactNode, useEffect, useEffectEvent } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
+import { useAnswer } from "@/lib/form-answer";
 
 // The form kit every page's fields are drawn with, each problem as the server named it.
 
@@ -180,21 +181,58 @@ export const problemAt = (error: unknown, path: string) =>
     : undefined;
 
 /**
- * The problems the server named at `fields`, by path, each shown by the control with its id: once
- * per answer, focus goes to the first; `unshown` is the error when no field shows it.
+ * The problems named at `fields`, by path, each shown by the control with its id: the browser's
+ * own at once, and those the server's dry run adds as they arrive (`useAnswer`; owner, 24
+ * October). Once per answer, focus goes to the first; a field's problem clears as its control
+ * changes, until the next answer, and is never checked before a submit (interaction standard
+ * IN-5). `unshown` is what no field shows: the whole error when no field shows a problem, else the
+ * refusal the server added beside the fields, a missing permission or an archived Project.
  */
 export function useProblems(error: Error | null, fields: [path: string, id: string][]) {
+  const answer = useAnswer(error);
+  const changed = useChangedSince(error, fields);
   const problems: Record<string, string | undefined> = Object.fromEntries(
-    fields.map(([path]) => [path, problemAt(error, path)]),
+    fields.map(([path, id]) => [path, changed.has(id) ? undefined : problemAt(answer, path)]),
   );
   // Once per answer: the fields and their problems as they stand when it arrives.
-  const focusFirst = useEffectEvent((answer: Error | null) => {
-    if (!answer) return;
+  const focusFirst = useEffectEvent((arrived: Error | null) => {
+    if (!arrived) return;
     const first = fields.find(([path]) => problems[path]);
     if (first) focusShown(document.getElementById(first[1]));
   });
   useEffect(() => {
     focusFirst(error);
   }, [error]);
-  return { problems, unshown: Object.values(problems).some(Boolean) ? null : error };
+  const shown = fields.some(([path]) => problemAt(answer, path));
+  const also = answer instanceof ApiError ? (answer.also ?? null) : null;
+  return { problems, unshown: shown ? also : (also ?? answer) };
+}
+
+/**
+ * The ids of `fields` whose control changed since `error` arrived: a press or a key in it, heard
+ * on the document, so every form's fields clear their problem as they are edited.
+ */
+function useChangedSince(error: Error | null, fields: [path: string, id: string][]) {
+  const [changed, setChanged] = useState({ error, ids: new Set<string>() });
+  const ids = fields.map(([, id]) => id).join(" ");
+  useEffect(() => {
+    if (!error) return;
+    const watched = new Set(ids.split(" "));
+    const hear = (event: Event) => {
+      const id = (event.target as HTMLElement | null)?.id;
+      if (!id || !watched.has(id)) return;
+      setChanged((was) =>
+        was.error === error && was.ids.has(id)
+          ? was
+          : { error, ids: new Set([...(was.error === error ? was.ids : []), id]) },
+      );
+    };
+    document.addEventListener("input", hear, true);
+    document.addEventListener("change", hear, true);
+    return () => {
+      document.removeEventListener("input", hear, true);
+      document.removeEventListener("change", hear, true);
+    };
+  }, [error, ids]);
+  return changed.error === error ? changed.ids : new Set<string>();
 }

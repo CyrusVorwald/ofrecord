@@ -20,6 +20,7 @@ import {
   recordValueIssues,
   type TypedField,
   type ValueTypeName,
+  withDefaults,
 } from "@ofrecord/schemas/value-checks";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -51,7 +52,7 @@ export interface AttributeDef {
   archived_at: Date | string | null;
 }
 
-export { optionsOf, ratingMax, type TypedField };
+export { optionsOf, ratingMax, type TypedField, withDefaults };
 
 /** A select's options, by id and label. */
 type Options = z.infer<typeof SelectOptions>;
@@ -294,19 +295,6 @@ export function definitionIssues(
     if (!isServiceError(error, "invalid")) throw error;
     return [{ path: ["default_value"], message: error.message }];
   }
-}
-
-/** A new Record's values, each Attribute not archived and given none taking its default. */
-export function withDefaults(
-  attributes: readonly AttributeDef[],
-  values: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  const out = { ...values };
-  for (const a of attributes) {
-    if (!a.archived_at && a.default_value != null && out[a.slug] == null)
-      out[a.slug] = a.default_value;
-  }
-  return out;
 }
 
 /**

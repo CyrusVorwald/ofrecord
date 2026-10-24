@@ -7,7 +7,7 @@ import {
   json,
   PROJECT_ID as projectId,
 } from "../testing/fixtures";
-import { ApiError, apiFetch } from "./api";
+import { ApiError, answerOf, apiFetch, withServer } from "./api";
 
 function answer(response: Response | Error) {
   const fetch = vi.fn(async () => {
@@ -169,5 +169,74 @@ describe("apiFetch", () => {
       "The API is called from the browser only.",
     );
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+/** A write its contract refuses (owner, 24 October; docs/client-architecture.md, Checking a form). */
+describe("the browser's check of a write", () => {
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 50 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+
+  it("refuses it at once as the server would, sending nothing but its dry run", async () => {
+    const fetch = answer(json(400, failure("invalid", "The request is not valid.")));
+    const refused = await apiFetch("create-project", { name: "" }).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(ApiError);
+    expect((refused as ApiError).issues?.map((i) => i.path)).toEqual([["name"]]);
+    await until(() => fetch.mock.calls.length > 0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sent(fetch).url).toBe("/api/v1/projects?dry_run=true");
+  });
+
+  it("merges in what only the server's dry run refuses: a problem at another field, a refusal beside them", async () => {
+    answer(
+      json(403, {
+        error: { code: "not_permitted", message: "You may not create projects.", request_id: "r" },
+      }),
+    );
+    const refused = (await apiFetch("create-project", { name: "" }).catch((e) => e)) as ApiError;
+    await until(() => answerOf(refused) !== refused);
+    const merged = answerOf(refused);
+    expect(merged.issues?.map((i) => i.path)).toEqual([["name"]]);
+    expect(merged.also?.message).toBe("You may not create projects.");
+  });
+
+  it("refuses with the form's own problems beside the contract's, at their paths", async () => {
+    answer(json(400, failure("invalid", "The request is not valid.")));
+    const problems = [
+      { path: ["name"], message: "Taken." },
+      { path: ["slug"], message: "Bad." },
+    ];
+    const refused = (await apiFetch("create-project", { name: "" }, { problems }).catch(
+      (e) => e,
+    )) as ApiError;
+    expect(refused.issues?.map((i) => i.path.join("."))).toEqual(["name", "slug"]);
+  });
+
+  it("sends a request its contract takes, unchecked by the server's dry run", async () => {
+    const fetch = answer(json(201, { id: "p", name: "Grants" }));
+    await apiFetch("create-project", { name: "Grants" }).catch(() => null);
+    expect(sent(fetch).url).toBe("/api/v1/projects");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the browser's problems where the server's dry run names the same field", () => {
+    const browser = new ApiError(400, {
+      error: { code: "invalid", message: "One.", request_id: null },
+      issues: [{ path: ["name"], message: "Enter a name." }],
+    });
+    const server = new ApiError(400, {
+      error: { code: "invalid", message: "Two.", request_id: "r" },
+      issues: [
+        { path: ["name"], message: "Enter a name, please." },
+        { path: ["slug"], message: "That slug is taken." },
+      ],
+    });
+    const merged = withServer(browser, server);
+    expect(merged.issues).toEqual([
+      { path: ["name"], message: "Enter a name." },
+      { path: ["slug"], message: "That slug is taken." },
+    ]);
+    expect(merged.also).toBeUndefined();
   });
 });

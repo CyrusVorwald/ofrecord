@@ -3,6 +3,7 @@ import { RouteLoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { AppLayout, SignedInNotFound } from "@/components/shell/app-layout";
 import { setSingleKeys } from "@/lib/actions";
+import { preloadChecks } from "@/lib/api";
 import { newCaseSearch } from "@/lib/new-case";
 import { openGroups } from "@/lib/remembered";
 import { isSignedOut, sessionOptions } from "@/lib/session";
@@ -20,6 +21,8 @@ export const Route = createFileRoute("/_app")({
     ]);
     // The person's single keys are set before the shell draws, so no key is heard before it (KB-7).
     setSingleKeys(session.member?.single_key_shortcuts ?? true);
+    // The contracts a form is checked by load once the page is idle (owner, 24 October).
+    preloadChecks();
     return { session, projects: projects.items };
   },
   // The places of each Project group the sidebar shows open are read with the shell, so its rows

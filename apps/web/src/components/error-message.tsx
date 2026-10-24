@@ -6,6 +6,7 @@ import { useRouter } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { textLink } from "@/components/tab-link";
 import { ApiError, isTransient } from "@/lib/api";
+import { useAnswer } from "@/lib/form-answer";
 import { isSignedOut, signInHere } from "@/lib/session";
 
 /** The answers that are the reader's own to act on, which have nothing to report. */
@@ -27,7 +28,9 @@ export function Pending({ error, what }: { error: unknown; what: string }) {
  * A failure shown where it happened: the server's message, then `children`, such as a way to act
  * on it, and, but for the reader's own, the request's reference.
  */
-export function ErrorMessage({ error, children }: { error: unknown; children?: ReactNode }) {
+export function ErrorMessage({ error: shown, children }: { error: unknown; children?: ReactNode }) {
+  // A refusal the browser made shows what the server's dry run added once it answers.
+  const error = useAnswer(shown);
   const known = error instanceof ApiError;
   const toReport = known && !readersOwn.includes(error.code);
   return (
@@ -44,6 +47,8 @@ export function ErrorMessage({ error, children }: { error: unknown; children?: R
         )}
         {children && <> {children}</>}
       </p>
+      {/* What the server's dry run refused beside the browser's problems (owner, 24 October). */}
+      {known && error.also && <p className="text-destructive">{error.also.message}</p>}
       {toReport && error.requestId && (
         <p className="text-xs text-muted-foreground">
           Reference <span className="font-mono select-all">{error.requestId}</span>

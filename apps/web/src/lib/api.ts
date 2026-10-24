@@ -55,8 +55,14 @@ export class ApiError extends Error {
   readonly report: VerificationReport | undefined;
   /** The Checks that hold a submit, beside `check-held` (A). */
   readonly checks: HeldCheck[] | undefined;
+  /**
+   * Beside the problems the browser found at the fields, what the server's dry run of the same
+   * request refused that no field shows, a missing permission or an archived Project (owner, 24
+   * October; `withServer` in `src/lib/form-check.ts`).
+   */
+  readonly also: ApiError | undefined;
 
-  constructor(status: number, body: Failure) {
+  constructor(status: number, body: Failure, also?: ApiError) {
     super(body.error.message);
     this.name = "ApiError";
     this.status = status;
@@ -68,6 +74,138 @@ export class ApiError extends Error {
     this.changes = body.changes;
     this.report = body.report;
     this.checks = body.checks;
+    this.also = also;
+  }
+}
+
+/** How the browser checks one operation's request: its contract's input, and whether it writes. */
+interface RequestCheck {
+  kind: "read" | "write" | "command";
+  check: (input: unknown) => { ok: true } | { ok: false; message: string; issues: Issue[] };
+}
+
+let checks: Promise<ReadonlyMap<string, RequestCheck>> | undefined;
+
+/**
+ * Every operation's contract, as the server parses its input with, and the wording it answers in
+ * (`@ofrecord/schemas/contract-issues`): loaded once, in a chunk of its own, never in a page's first
+ * load (owner, 24 October; docs/client-architecture.md, Checking a form). The build leaves out the
+ * text the contracts document themselves with (tools/lib/schema-text.ts).
+ */
+export function loadChecks(): Promise<ReadonlyMap<string, RequestCheck>> {
+  checks ??= Promise.all([
+    import("@ofrecord/schemas/contracts/index"),
+    import("@ofrecord/schemas/contract-issues"),
+  ]).then(
+    ([{ contracts }, { checkRequest }]) =>
+      new Map(
+        contracts.map((c) => [
+          c.name,
+          { kind: c.kind, check: (input: unknown) => checkRequest(c.input, input) },
+        ]),
+      ),
+  );
+  return checks;
+}
+
+let values: Promise<typeof import("@ofrecord/schemas/value-checks")> | undefined;
+
+/**
+ * The checks of a value by its type and of a Form's values (`@ofrecord/schemas/value-checks`), as
+ * the server stores them by, which a form that lays out a definition's fields checks its answers
+ * with before sending: loaded with the contracts, never in a first load.
+ */
+export function loadValueChecks() {
+  values ??= import("@ofrecord/schemas/value-checks");
+  return values;
+}
+
+/** Loads the checks once the page is idle, so a form's first submit never waits for them. */
+export function preloadChecks() {
+  const load = () => {
+    void loadChecks().catch(() => (checks = undefined));
+    void loadValueChecks().catch(() => (values = undefined));
+  };
+  if ("requestIdleCallback" in window) window.requestIdleCallback(load, { timeout: 2000 });
+  else setTimeout(load, 200);
+}
+
+/** The server's answer to a request the browser refused, merged in as it arrives, by the refusal. */
+const answers = new WeakMap<ApiError, ApiError>();
+const listeners = new Set<() => void>();
+
+/** Hears each merge of a server's answer into a refusal the browser made (`answerOf`). */
+export function subscribeAnswers(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** A refusal as it stands: the browser's own, with what the server's dry run found merged in. */
+export const answerOf = <E>(error: E): E =>
+  error instanceof ApiError ? ((answers.get(error) as E | undefined) ?? error) : error;
+
+const pathOf = (issue: Issue) => issue.path.join(".");
+
+/**
+ * The browser's refusal with the server's dry run of the same request merged in: every problem at
+ * a field, the browser's first, then each the server alone named; a refusal no field shows, such as
+ * a missing permission, beside them (`also`). The browser's stay: the server saw the same request.
+ */
+export function withServer(browser: ApiError, server: ApiError): ApiError {
+  const known = new Set((browser.issues ?? []).map(pathOf));
+  const issues = [
+    ...(browser.issues ?? []),
+    ...(server.issues ?? []).filter((i) => !known.has(pathOf(i))),
+  ];
+  const beyond = server.issues?.length || server.code === "network" ? undefined : server;
+  return new ApiError(
+    browser.status,
+    {
+      error: { code: browser.code, message: browser.message, request_id: server.requestId },
+      issues,
+    },
+    beyond,
+  );
+}
+
+/** A 400's message, as the server's names it: the one problem's, else how many there are. */
+const fieldsSentence = (issues: readonly Issue[]) =>
+  issues.length === 1 && issues[0] ? issues[0].message : `${issues.length} fields need changes.`;
+
+/**
+ * Refuses a request its contract refuses, or with `problems` the form's own check found, at once,
+ * as the server would answer it (400, `invalid`, each problem at its path), and in the same moment
+ * sends the same request as a dry run, whose problems only the server can find (a permission, a
+ * taken name, the state it needs) merge into the refusal as they arrive (`answerOf`), so every
+ * problem shows in one round. A request that passes is sent as it is: nothing waits on the check.
+ */
+export async function refuseInvalid(name: string, input: unknown, problems: readonly Issue[] = []) {
+  const known = (await loadChecks().catch(() => undefined))?.get(name);
+  const checked = known?.check(input);
+  const contract = checked && !checked.ok ? checked.issues : [];
+  const at = new Set(contract.map(pathOf));
+  const issues = [...contract, ...problems.filter((i) => !at.has(pathOf(i)))];
+  if (!issues.length) return;
+  const refused = new ApiError(400, {
+    error: {
+      code: "invalid",
+      message: checked && !checked.ok ? checked.message : fieldsSentence(issues),
+      request_id: null,
+    },
+    issues,
+  });
+  if (known && known.kind !== "read") void askServer(name, input, refused);
+  throw refused;
+}
+
+/** The server's dry run of a request the browser refused, merged into that refusal. */
+async function askServer(name: string, input: unknown, refused: ApiError) {
+  try {
+    await apiFetch(name as OperationName, input as never, { dryRun: true });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code === "network") return;
+    answers.set(refused, withServer(refused, error));
+    for (const listener of listeners) listener();
   }
 }
 
@@ -82,6 +220,13 @@ export const retryTransient = (failures: number, error: Error) =>
 export interface FetchOptions {
   idempotencyKey?: string;
   dryRun?: true;
+  /**
+   * Further problems the form found in what it sends, by its own definition's check (an intake
+   * form's values), which `apiFetch` refuses with beside its contract's, before anything is sent.
+   */
+  problems?: readonly Issue[];
+  /** Sent as it is, unchecked in the browser: the caller checked it already. */
+  unchecked?: true;
   signal?: AbortSignal;
   /** Sent even as the page unloads, as a held write is (`useHeldWrite`). */
   keepalive?: true;
@@ -100,6 +245,10 @@ export async function apiFetch<N extends OperationName>(
 ): Promise<Output<N>> {
   if (typeof window === "undefined") throw new Error("The API is called from the browser only.");
   const { method, path: template, pathFields } = operations[name];
+  // A write the contract refuses is refused here at once, the server asked in the same moment for
+  // what only it can find (owner, 24 October; src/lib/form-check.ts).
+  if (method !== "GET" && !options.dryRun && !options.unchecked)
+    await refuseInvalid(name, input, options.problems);
   const rest: Record<string, unknown> = { ...(input as Record<string, unknown>) };
   let path: string = template;
   for (const field of pathFields) {

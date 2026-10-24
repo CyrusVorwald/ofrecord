@@ -12,6 +12,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { Check, useProblems } from "@/components/fields";
 import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
+import { loadValueChecks } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import { uuidv7 } from "@/lib/ids";
 import { fieldOfAttribute, formValues, type ValueField } from "@/lib/intake";
@@ -95,13 +96,17 @@ export function RecordForm({
     defaultValues,
   });
   /**
-   * Sends the round's values as the form's state holds them, with the round's one key. The
-   * server's contract checks them; nothing is checked here, so the send is never held back.
+   * Sends the round's values as the form's state holds them, with the round's one key. They are
+   * checked first as the server stores them (`recordValueIssues`, each Attribute not set taking
+   * its default), and refused at once with every problem; the server's dry run adds what only it
+   * finds, a taken unique value (owner, 24 October).
    */
-  const send = () => {
+  const send = async () => {
     const values = read();
     setSent(values);
     setMade(null);
+    const checks = await loadValueChecks();
+    const problems = checks.recordValueIssues(attributes, checks.withDefaults(attributes, values));
     create.mutate(
       { object_id: object.id, values },
       {
@@ -119,6 +124,7 @@ export function RecordForm({
         },
       },
       roundKey.current,
+      problems,
     );
   };
   /** The fields' values as they stand, into the form's state, and kept unsent on the server. */
@@ -167,7 +173,7 @@ export function RecordForm({
       aria-label={`New ${object.name.toLowerCase()}`}
       onSubmit={(event) => {
         event.preventDefault();
-        send();
+        void send();
       }}
       onInput={() => {
         typed.current = true;

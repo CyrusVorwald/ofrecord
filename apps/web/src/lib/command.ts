@@ -1,4 +1,4 @@
-import type { CaseCommandName } from "@ofrecord/schemas";
+import type { CaseCommandName, Issue } from "@ofrecord/schemas";
 import {
   notifyManager,
   type QueryClient,
@@ -69,11 +69,16 @@ export async function sendCommand<N extends CommandName>(
   command: N,
   input: Input<N>,
   key: string,
+  problems?: readonly Issue[],
 ): Promise<Answered> {
   let syncId: string | undefined;
   try {
     const result = (await retryInFlight(() =>
-      apiFetch(command, input, { idempotencyKey: key, onSyncId: (id) => (syncId = id) }),
+      apiFetch(command, input, {
+        idempotencyKey: key,
+        onSyncId: (id) => (syncId = id),
+        ...(problems?.length ? { problems } : {}),
+      }),
     )) as Result;
     const { sync, store } = replicaOf(queryClient);
     const echoed = syncId === undefined ? Promise.resolve(false) : sync.settle(syncId, ECHO_MS);
@@ -145,6 +150,8 @@ export function useCommand<N extends CommandName>(
   // The key lives as long as the body, until the server stores an answer to it; the version a
   // judgement is sent against is not the body.
   const armed = useRef<{ key: string; body: string } | null>(null);
+  // What the form's own check found in the body it sends now, refused beside its contract's.
+  const found = useRef<readonly Issue[]>([]);
 
   const mutation = useMutation({
     // A command sent offline fails at once rather than waiting to replay (ADR 0003).
@@ -153,7 +160,7 @@ export function useCommand<N extends CommandName>(
       const { expected_version: _version, ...rest } = input as Record<string, unknown>;
       const body = JSON.stringify(rest);
       if (armed.current?.body !== body) armed.current = { key: uuidv7(), body };
-      return sendCommand(queryClient, command, input, armed.current.key);
+      return sendCommand(queryClient, command, input, armed.current.key, found.current);
     },
     // "Sending" ends at once; what only the server can judge arrives with the delta, asked for now.
     onSuccess: async (sent) => {
@@ -176,11 +183,23 @@ export function useCommand<N extends CommandName>(
 
   return {
     /** Resolves to the answer, or to null when the command failed, whose reason is in `error`. */
-    send: (body: Body<N>, options: { expectedVersion?: number } = {}): Promise<Result | null> =>
-      mutation
+    send: (
+      body: Body<N>,
+      {
+        problems = [],
+        ...options
+      }: {
+        expectedVersion?: number;
+        /** What the form's own check found, such as an intake form's values (owner, 24 October). */
+        problems?: readonly Issue[];
+      } = {},
+    ): Promise<Result | null> => {
+      found.current = problems;
+      return mutation
         .mutateAsync(commandInput(body, { projectId, caseId, ...options }))
         .then(({ result }) => result)
-        .catch(() => null),
+        .catch(() => null);
+    },
     isPending: mutation.isPending,
     isSuccess: mutation.isSuccess,
     error: mutation.error,
