@@ -783,7 +783,7 @@ function CaseTabs({
           if (strip.current && event.target instanceof HTMLElement)
             tabInView(strip.current, event.target);
         }}
-        className="max-w-full justify-start scroll-px-4 overflow-x-auto data-more-after:mask-r-from-[calc(100%-2rem)] data-more-before:mask-l-from-[calc(100%-2rem)] md:-ml-1.5"
+        className="max-w-full justify-start scroll-px-4 overflow-x-auto data-more-after:edge-fade-end data-more-before:edge-fade-start md:-ml-1.5"
       >
         <TabsTrigger value="requirements" className="max-md:h-11">
           Requirements

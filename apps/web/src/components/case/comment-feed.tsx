@@ -527,17 +527,20 @@ function ResolvedThread({
   onOpen: () => void;
 }) {
   const nameOf = useActorNames();
+  // The row reaches past the feed's edge by its own padding, so its text lines up with the comments.
   return (
-    <button
-      type="button"
-      id={rowId(id)}
-      aria-expanded={false}
-      onClick={onOpen}
-      className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
-    >
-      <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
-      {resolvedLine((resolver && nameOf(resolver)) || "someone", comments)}
-    </button>
+    <div className="-mx-2">
+      <button
+        type="button"
+        id={rowId(id)}
+        aria-expanded={false}
+        onClick={onOpen}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
+      >
+        <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success" />
+        {resolvedLine((resolver && nameOf(resolver)) || "someone", comments)}
+      </button>
+    </div>
   );
 }
 

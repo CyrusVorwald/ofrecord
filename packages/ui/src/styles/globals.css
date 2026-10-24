@@ -41,6 +41,29 @@ html[data-save-bar] #main {
   height: var(--vvh, 100dvh);
 }
 
+/* A scroller's edge fades over 2rem where more of it lies past that edge, at its start, its end or
+   both: one mask whose two lengths each utility sets, so the two compose. */
+@utility edge-fade-start {
+  --edge-fade-start: --spacing(8);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--edge-fade-start, 0px),
+    black calc(100% - var(--edge-fade-end, 0px)),
+    transparent
+  );
+}
+@utility edge-fade-end {
+  --edge-fade-end: --spacing(8);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--edge-fade-start, 0px),
+    black calc(100% - var(--edge-fade-end, 0px)),
+    transparent
+  );
+}
+
 /* The loading bar's light, a third of the bar wide, crossing it from just off its left end to just
    off its right. */
 @theme {
