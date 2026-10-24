@@ -425,6 +425,43 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(resent[0]?.n).toBe("1");
   });
 
+  it("opens the case for its recipient signed in once the ask closed, and tells anyone else it closed (D-17)", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Closed Vendor" });
+    await t.harness.drain();
+    const closing = await lastTo((m) => m.text.includes("Closed Vendor"));
+    // Decided in the app: the emailed link's ask is no longer open.
+    await t.harness.decide("approver", other.case.id, "approval", "Reject", {
+      rationale: "Not this quarter.",
+    });
+    await t.harness.drain();
+    const slug = (
+      await query<{ slug: string }>(
+        t,
+        sql`SELECT slug FROM projects WHERE id = ${t.harness.organization.projectId}`,
+      )
+    )[0]?.slug;
+    const at = `/projects/${slug}/cases/${other.case.id}?requirement=approval`;
+
+    const signedIn = await t.app.request(`/email/${closing}`, {
+      headers: { cookie: await t.cookieFor("approver") },
+    });
+    expect(signedIn.status).toBe(303);
+    expect(signedIn.headers.get("location")).toBe(at);
+
+    for (const cookie of [undefined, await t.cookieFor("reviewer")]) {
+      const page = await t.app.request(`/email/${closing}`, cookie ? { headers: { cookie } } : {});
+      expect(page.status).toBe(410);
+      const text = await page.text();
+      expect(text).toContain("Nothing waits on you here.");
+      expect(text).toContain("Sign in to see the case");
+      expect(text).toContain(escapeHtml(`return_to=${encodeURIComponent(at)}`));
+      // No new link for an ask that is gone, and no one named to whoever holds the link.
+      expect(text).not.toContain("Send me a new link");
+      expect(text).not.toContain("Not this quarter.");
+      expect(text).not.toContain(t.harness.people.approver.displayName);
+    }
+  });
+
   it("records no decision on evidence added after the page opened, showing the page again with it", async () => {
     const other = await t.harness.purchaseToApproval({ vendor: "Late Vendor" });
     await t.harness.drain();

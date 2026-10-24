@@ -1,9 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { Tip } from "@ofrecord/ui/components/tip";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { KeyTip } from "@/components/key-tip";
 import { type Action, bind, useActions } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
 import { type RecordListPlace, type RecordStep, readsOnTo, stepOf } from "@/lib/record-steps";
@@ -134,12 +134,11 @@ function StepButton({
   Icon: typeof ChevronUpIcon;
 }) {
   return (
-    <Tip label={label} shortcut={shortcut.display}>
+    <KeyTip label={label} bound={shortcut}>
       <Button
         variant="ghost"
         size="icon-sm"
         aria-label={label}
-        aria-keyshortcuts={shortcut.aria}
         disabled={disabled}
         focusableWhenDisabled
         onClick={() => void onClick()}
@@ -147,6 +146,6 @@ function StepButton({
       >
         <Icon aria-hidden />
       </Button>
-    </Tip>
+    </KeyTip>
   );
 }

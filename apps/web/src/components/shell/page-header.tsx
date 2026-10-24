@@ -7,12 +7,13 @@ import {
   BreadcrumbSeparator,
 } from "@ofrecord/ui/components/breadcrumb";
 import { Separator } from "@ofrecord/ui/components/separator";
-import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
-import { cn } from "@ofrecord/ui/lib/utils";
+import { SidebarTrigger, useSidebar } from "@ofrecord/ui/components/sidebar";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
+import { KeyTip } from "@/components/key-tip";
 import { PageLoading } from "@/components/page-loading";
+import { SIDEBAR_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { managesProject, useSession } from "@/lib/session";
 import { type Project, useProject } from "@/lib/tables";
@@ -33,7 +34,6 @@ export function ProjectPage({
   subtitle,
   actions,
   missing,
-  fill = false,
   children,
 }: {
   crumbs: Crumb[];
@@ -42,30 +42,19 @@ export function ProjectPage({
   subtitle?: ReactNode;
   actions?: ReactNode;
   missing?: string | undefined;
-  /**
-   * The page's width and height are its content's, as a table's (an Object's Records, wave 7): from
-   * 768 px the content scrolls inside itself, so its header stays in view; a page column otherwise.
-   */
-  fill?: boolean;
   children?: ReactNode;
 }) {
   return (
     <>
       <PageHeader actions={actions} crumbs={crumbs} />
       <div
-        // A region that scrolls is reached by keyboard, even with nothing in it that takes focus.
-        tabIndex={fill ? undefined : 0}
-        className={cn(
-          "flex flex-col md:min-h-0 md:flex-1",
-          fill ? "md:overflow-hidden" : "md:overflow-y-auto",
-        )}
+        // A page that scrolls is reached by keyboard, even with nothing in it that takes focus;
+        // while it loads there is nothing to scroll.
+        tabIndex={heading ? 0 : undefined}
+        className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
       >
-        <div
-          className={cn(
-            "flex flex-col gap-6 px-4 py-6 text-sm md:px-8",
-            fill ? "md:min-h-0 md:flex-1 md:pb-0" : "max-w-3xl",
-          )}
-        >
+        {/* A reading page's one column, centred as the settings' is; a list fills the width. */}
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 text-sm md:px-8">
           {heading ? (
             <>
               <div className="flex flex-col gap-1">
@@ -171,7 +160,7 @@ export function PageHeader({
     back < 0 ? index === 0 && crumbs.length > 1 : index !== back;
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-      <SidebarTrigger aria-label="Toggle sidebar" touch />
+      <SidebarToggle />
       <Separator
         orientation="vertical"
         className="mr-1 data-vertical:h-4 data-vertical:self-center"
@@ -204,6 +193,18 @@ export function PageHeader({
         <PaletteButton className={palette} header />
       </div>
     </header>
+  );
+}
+
+/** The sidebar's toggle, its tip saying what it does now and its key, `[` (Linear's). */
+function SidebarToggle() {
+  const { isMobile, open } = useSidebar();
+  // Keys are not shown below 768 px (KB-6), and a phone's tap needs no tip.
+  if (isMobile) return <SidebarTrigger aria-label="Toggle sidebar" touch />;
+  return (
+    <KeyTip label={open ? "Collapse sidebar" : "Expand sidebar"} bound={SIDEBAR_KEY}>
+      <SidebarTrigger aria-label="Toggle sidebar" touch />
+    </KeyTip>
   );
 }
 

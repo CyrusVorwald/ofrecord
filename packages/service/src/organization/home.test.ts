@@ -34,6 +34,29 @@ describe.skipIf(!hasDatabase())("the home view", () => {
   const setDefault = (default_home_view: unknown) =>
     h.run("update-organization-settings", "admin", { default_home_view });
 
+  it("keeps single-key shortcuts on until the person turns them off, for them alone (KB-7)", async () => {
+    type Keys = { member: { single_key_shortcuts: boolean } };
+    const keysOf = async (person: Person) =>
+      (await h.run<Keys>("whoami", person, {})).member.single_key_shortcuts;
+    expect(await keysOf("reviewer")).toBe(true);
+    const off = await h.run<{ single_key_shortcuts: boolean; home: Home }>(
+      "update-my-preferences",
+      "reviewer",
+      { single_key_shortcuts: false },
+    );
+    expect(off.single_key_shortcuts).toBe(false);
+    expect(await keysOf("reviewer")).toBe(false);
+    expect(await keysOf("approver")).toBe(true);
+    // Choosing a home view leaves the keys as they are.
+    await choose("reviewer", { kind: "work" });
+    expect(await keysOf("reviewer")).toBe(false);
+    await h.run("update-my-preferences", "reviewer", {
+      single_key_shortcuts: true,
+      home_view: null,
+    });
+    expect(await keysOf("reviewer")).toBe(true);
+  });
+
   it("is the Inbox until someone chooses, then the person's own choice over the organization's", async () => {
     expect(await home("requester")).toEqual({
       kind: "inbox",

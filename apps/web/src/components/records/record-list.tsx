@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UploadIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pending } from "@/components/error-message";
+import { type Crumb, PageHeader } from "@/components/shell/page-header";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { inGroup, useActions } from "@/lib/actions";
@@ -30,19 +31,27 @@ import { type RecordListState, RecordViewsBar, recordViews } from "./record-view
 const NEW = "new-record";
 const IMPORT = "import-records";
 export const RECORD_HEADING = "record-heading";
+/** The list's name, read by a screen reader and focused on arrival; the header shows it. */
+const OBJECT_HEADING = "object-heading";
 
 /**
- * An Object's Records (docs/client-architecture.md, Objects and records): its Views, the search,
- * the filter, the reader's own display, and New record in one bar, then the records as a table.
+ * An Object's Records (docs/client-architecture.md, Objects and records) in the frame the case list
+ * has, as Linear keeps one frame for every list (wave 7, SC-7): the header with where the list sits
+ * and its count, and New record, Import, and the page's own `frame.actions` at its end; then the
+ * Views, the search, the filter, and the reader's own display in one bar, then the records as a
+ * table that fills the width.
  */
 export function RecordList({
   project,
   object,
   mayCreate,
+  frame,
 }: {
   project: Project;
   object: DataObject;
   mayCreate: boolean;
+  /** Where the list sits, and the page's own actions before New record and Import. */
+  frame: { crumbs: Crumb[]; actions?: ReactNode };
 }) {
   const navigate = useNavigate();
   const q = useSearch({ strict: false, select: (s: { q?: string }) => s.q });
@@ -102,6 +111,7 @@ export function RecordList({
       replace,
     });
   const { data, error } = read.query;
+  const total = data?.pages[0]?.total;
   let list: ReactNode;
   if (!data) list = <Pending error={error} what="records" />;
   else if (!read.rows.length)
@@ -139,72 +149,62 @@ export function RecordList({
       </div>
     );
   return (
-    <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
-      <RecordViewsBar
-        projectId={project.id}
-        objectId={object.id}
-        state={shown}
-        onChange={setShown}
-        definition={recordDefinition(display)}
-        titleAttributeId={object.title_attribute_id}
-        search={{
-          value: q,
-          onChange: setSearch,
-          label: `Search ${object.plural_name.toLowerCase()}`,
-        }}
-        actions={
-          <>
-            <RecordDisplayMenu {...shape.menu} />
-            {mayCreate && (
-              <Link
-                id={IMPORT}
-                to="/projects/$projectSlug/objects/$objectSlug/import"
-                params={params}
-                className={buttonVariants({ variant: "outline", size: "sm", touch: true })}
-              >
-                <UploadIcon aria-hidden />
-                <span className="max-md:sr-only">Import</span>
-              </Link>
-            )}
-            {mayCreate && (
-              <Button id={NEW} size="sm" touch onClick={() => setCreating(true)}>
-                <PlusIcon aria-hidden />
-                {/* On a phone the button is its icon, so the bar keeps one line. */}
-                <span className="max-md:sr-only">New {object.name.toLowerCase()}</span>
-              </Button>
-            )}
-          </>
-        }
+    <>
+      <RecordsHeader
+        object={object}
+        params={params}
+        frame={frame}
+        total={total}
+        onNew={mayCreate ? () => setCreating(true) : undefined}
       />
-      {/*
-       * New record opens over the list, which never moves (wave 7, CT-3): a dialog near the top
-       * from 768 px, a sheet from the bottom on a phone; Escape or Cancel closes it with focus back
-       * on New, and what was typed is kept for the next.
-       */}
-      <Dialog
-        open={mayCreate && creating}
-        onOpenChange={(opened) => {
-          if (!opened) setCreating(false);
-        }}
-      >
-        <DialogContent
-          initialFocus={false}
-          finalFocus={() => document.getElementById(NEW)}
-          className="max-h-svh max-w-full overflow-y-auto sm:max-w-full md:top-24 md:max-h-3/4 md:max-w-lg md:translate-y-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none"
+      <h1 id={OBJECT_HEADING} tabIndex={-1} className="sr-only">
+        {object.plural_name}
+      </h1>
+      <div className="flex flex-col gap-4 px-4 pt-4 text-sm md:min-h-0 md:flex-1 md:overflow-hidden md:px-8">
+        <RecordViewsBar
+          projectId={project.id}
+          objectId={object.id}
+          state={shown}
+          onChange={setShown}
+          definition={recordDefinition(display)}
+          titleAttributeId={object.title_attribute_id}
+          search={{
+            value: q,
+            onChange: setSearch,
+            label: `Search ${object.plural_name.toLowerCase()}`,
+          }}
+          actions={<RecordDisplayMenu {...shape.menu} />}
+        />
+        {/*
+         * New record opens over the list, which never moves (wave 7, CT-3): a dialog near the top
+         * from 768 px, a sheet from the bottom on a phone; Escape or Cancel closes it with focus back
+         * on New, and what was typed is kept for the next.
+         */}
+        <Dialog
+          open={mayCreate && creating}
+          onOpenChange={(opened) => {
+            if (!opened) setCreating(false);
+          }}
         >
-          <DialogTitle>New {object.name.toLowerCase()}</DialogTitle>
-          <RecordForm
-            object={object}
-            projectSlug={project.slug}
-            onDone={(created) => {
-              if (created) return void open(created);
-              setCreating(false);
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-      {list}
-    </div>
+          <DialogContent
+            initialFocus={false}
+            finalFocus={() => document.getElementById(NEW)}
+            className="max-h-svh max-w-full overflow-y-auto sm:max-w-full md:top-24 md:max-h-3/4 md:max-w-lg md:translate-y-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none"
+          >
+            <DialogTitle>New {object.name.toLowerCase()}</DialogTitle>
+            <RecordForm
+              object={object}
+              projectSlug={project.slug}
+              onDone={(created) => {
+                if (created) return void open(created);
+                setCreating(false);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+        {list}
+      </div>
+    </>
   );
 }
 
@@ -347,4 +347,62 @@ function useOpenedView(
     opened.current = row.id;
     if (shown.viewId !== row.id) setShown({ viewId: row.id, filter: row.definition.filter });
   }, [row, shown.viewId, setShown]);
+}
+
+/**
+ * The records' header: where the list sits and how many it holds, then the page's own actions, and
+ * Import and New record for whoever may add one (`onNew`).
+ */
+function RecordsHeader({
+  object,
+  params,
+  frame,
+  total,
+  onNew,
+}: {
+  object: DataObject;
+  params: { projectSlug: string; objectSlug: string };
+  frame: { crumbs: Crumb[]; actions?: ReactNode };
+  total: number | null | undefined;
+  onNew: (() => void) | undefined;
+}) {
+  return (
+    <PageHeader
+      crumbs={frame.crumbs}
+      actions={
+        <>
+          {frame.actions}
+          {onNew && (
+            <Link
+              id={IMPORT}
+              to="/projects/$projectSlug/objects/$objectSlug/import"
+              params={params}
+              aria-label={`Import ${object.plural_name.toLowerCase()}`}
+              className={buttonVariants({ variant: "ghost", size: "sm", touch: true })}
+            >
+              <UploadIcon aria-hidden />
+              <span className="max-md:sr-only">Import</span>
+            </Link>
+          )}
+          {onNew && (
+            <Button id={NEW} variant="outline" size="sm" touch onClick={onNew}>
+              <PlusIcon aria-hidden />
+              {/* On a phone the button is its icon, so the header keeps one line. */}
+              <span className="max-md:sr-only">New {object.name.toLowerCase()}</span>
+            </Button>
+          )}
+        </>
+      }
+    >
+      {total != null && (
+        <span className="text-sm text-muted-foreground tabular-nums">
+          {total}
+          <span className="sr-only">
+            {" "}
+            {(total === 1 ? object.name : object.plural_name).toLowerCase()}
+          </span>
+        </span>
+      )}
+    </PageHeader>
+  );
 }

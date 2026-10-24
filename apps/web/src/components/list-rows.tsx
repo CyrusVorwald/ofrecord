@@ -36,7 +36,9 @@ const listRowVariants = cva(
       layout: {
         inset: cn(
           "flex-nowrap gap-2 px-3 py-2.5 select-none",
-          "rounded-lg [a]:hover:bg-accent data-active:bg-accent",
+          // The pointer's row half the tint of the keys' row, as Linear's, so the row Enter opens
+          // never looks like the one under the pointer.
+          "rounded-lg [a]:hover:bg-accent/50 data-active:bg-accent data-active:hover:bg-accent",
           // Selected, a run of rows shares one tint, the accent at 8%, the most that keeps muted
           // text at 4.5:1; the keys' row within it carries an edge in the one accent.
           "data-selected:bg-brand/8 data-selected:hover:bg-brand/8 data-selected:data-active:bg-brand/8",

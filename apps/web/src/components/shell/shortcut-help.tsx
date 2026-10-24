@@ -1,20 +1,26 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
-import { type NavigateOptions, useMatchRoute, useNavigate } from "@tanstack/react-router";
-import { KeyboardIcon, SearchIcon } from "lucide-react";
+import { useSidebar } from "@ofrecord/ui/components/sidebar";
+import { Link, type NavigateOptions, useMatchRoute, useNavigate } from "@tanstack/react-router";
+import { KeyboardIcon, PanelLeftIcon, SearchIcon } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { KeyHint } from "@/components/key-hint";
+import { textLink } from "@/components/tab-link";
 import {
   type Action,
   type ActionKey,
   type ActionScope,
   bind,
   GO_KEYS,
+  heard,
   keyParts,
   NEW_CASE_KEY,
   ofCurrentRow,
   registered,
+  SIDEBAR_KEY,
+  setSingleKeys,
   useActions,
+  useSingleKeys,
 } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
@@ -145,6 +151,44 @@ function newCaseKey(
   ];
 }
 
+/** What G then H is called: the place it goes, where that has a line of its own, else Go home. */
+const homeLabel = (session: Session) =>
+  session.home.kind === "inbox"
+    ? "Go to Inbox"
+    : session.home.kind === "work"
+      ? "Go to My work"
+      : "Go home";
+
+/**
+ * `[` folds the sidebar and unfolds it, as Linear's "Collapse navigation sidebar"; on a phone it
+ * opens and closes the sheet, as the header's toggle does. The sidebar folds only by the person's
+ * act (owner, 22 October). Focus in the sidebar as it folds goes to the page's content, since the
+ * folded sidebar is inert.
+ */
+function sidebarAction({
+  isMobile,
+  open,
+  openMobile,
+  toggleSidebar,
+}: ReturnType<typeof useSidebar>): Action {
+  const shown = isMobile ? openMobile : open;
+  return {
+    id: "toggle-sidebar",
+    label: shown ? "Collapse sidebar" : "Expand sidebar",
+    group: "Navigation",
+    icon: PanelLeftIcon,
+    keywords: ["hide", "show", "sidebar", "navigation"],
+    key: SIDEBAR_KEY,
+    scope: "global",
+    kind: "focus",
+    run: () => {
+      const inSidebar = document.activeElement?.closest('[data-slot="sidebar"]');
+      toggleSidebar();
+      if (shown && inSidebar) requestAnimationFrame(() => focusShown(null));
+    },
+  };
+}
+
 /**
  * The keys of the whole app, registered by the shell: ? for this help, G then W for My work, G then
  * S for Settings, G then C for the cases of the Project shown, and Ctrl or Cmd with K, which the palette hears itself.
@@ -161,6 +205,9 @@ export function GlobalKeys({
 }) {
   const navigate = useNavigate();
   const onProject = !!useMatchRoute()({ to: "/projects/$projectSlug", fuzzy: true });
+  const singleKeys = session.member?.single_key_shortcuts ?? true;
+  useEffect(() => setSingleKeys(singleKeys), [singleKeys]);
+  const sidebar = useSidebar();
   useActions(
     useMemo(() => {
       // Focus a page left on its body goes to its content.
@@ -196,15 +243,6 @@ export function GlobalKeys({
           run: () => {},
         },
         {
-          id: "go-home",
-          label: "Go home",
-          key: GO_KEYS.home,
-          scope: "global",
-          kind: "navigate",
-          keywords: ["home", "start page"],
-          run: () => navigate({ to: "/" }).then(arrive),
-        },
-        {
           id: "go-inbox",
           label: "Go to Inbox",
           key: GO_KEYS.inbox,
@@ -219,6 +257,17 @@ export function GlobalKeys({
           scope: "global",
           kind: "navigate",
           run: () => navigate({ to: "/work" }).then(arrive),
+        },
+        {
+          id: "go-home",
+          // Where home is the Inbox or My work, its line in the help is that place's, with both
+          // keys (G then I or G then H), not a second line that goes to the same page.
+          label: homeLabel(session),
+          key: GO_KEYS.home,
+          scope: "global",
+          kind: "navigate",
+          keywords: ["home", "start page"],
+          run: () => navigate({ to: "/" }).then(arrive),
         },
         ...(seesSettings(session)
           ? [
@@ -252,9 +301,10 @@ export function GlobalKeys({
         ...newCaseKey(session, onProject ? project : undefined, projects, (to) =>
           navigate(to).then(arrive),
         ),
+        sidebarAction(sidebar),
         closeLayer,
       ];
-    }, [project, projects, navigate, session, onProject]),
+    }, [project, projects, navigate, session, onProject, sidebar]),
   );
   return <ShortcutHelp />;
 }
@@ -286,11 +336,22 @@ function ShortcutHelp() {
 }
 
 function HelpBody({ field }: { field: RefObject<HTMLInputElement | null> }) {
-  const [sections] = useState(() => helpSections(registered().flat()));
+  const singleKeys = useSingleKeys();
+  // With single keys off, only the keys held with a modifier are listed, since only they act (KB-7).
+  const [sections] = useState(() => helpSections(heard(registered().flat(), singleKeys)));
   const [typed, setTyped] = useState("");
   const shown = matchingLines(sections, typed);
   return (
     <div className="flex flex-col gap-5">
+      {!singleKeys && (
+        <p className="text-sm text-muted-foreground">
+          Single-key shortcuts are off.{" "}
+          <Link to="/settings/preferences" onClick={() => setOpen(false)} className={textLink}>
+            Turn them on in Preferences
+          </Link>
+          .
+        </p>
+      )}
       <InputGroup className="max-md:h-11">
         <InputGroupAddon>
           <SearchIcon aria-hidden />
@@ -309,12 +370,10 @@ function HelpBody({ field }: { field: RefObject<HTMLInputElement | null> }) {
           No shortcuts match.
         </p>
       )}
-      {shown.map((section) => (
-        <section key={section.heading} aria-labelledby={`keys-${section.heading}`}>
-          <h3
-            id={`keys-${section.heading}`}
-            className="pb-1 text-xs font-medium text-muted-foreground"
-          >
+      {shown.map((section, index) => (
+        // An id from the heading's place: a heading's words hold spaces, which an id may not.
+        <section key={section.heading} aria-labelledby={`keys-${index}`}>
+          <h3 id={`keys-${index}`} className="pb-1 text-xs font-medium text-muted-foreground">
             {section.heading}
           </h3>
           <ul className="flex flex-col divide-y">

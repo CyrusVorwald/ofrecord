@@ -7,6 +7,7 @@ import {
   FORM_BODY_LIMIT,
 } from "@ofrecord/schemas/limits";
 import {
+  type ClosedAsk,
   fileSizeText,
   fileTooLarge,
   isServiceError,
@@ -261,6 +262,19 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   };
 
   /**
+   * A Member's ask that closed, for that Member signed in here: the case's address, which opens it
+   * as GitHub opens a notification's thread; anyone else is told it closed (wave 7, D-17).
+   */
+  const ownClosedAsk = async (
+    c: Context,
+    rejected: { actorId?: string | undefined; closed?: ClosedAsk | undefined },
+  ) => {
+    if (!rejected.closed || c.req.method !== "GET") return undefined;
+    const caller = await callerFrom(c, deps);
+    return caller?.actor.id === rejected.actorId ? rejected.closed.path : undefined;
+  };
+
+  /**
    * The link the path names, or the page saying why it does not open, with the rejection audited.
    * A used link is gone (410) to a page request, and to a post it lost to an earlier one (409).
    */
@@ -271,9 +285,12 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     if (resolved.organizationId) {
       await service.recordLinkRejection({ ...resolved, organizationId: resolved.organizationId });
     }
+    const own = await ownClosedAsk(c, resolved);
+    if (own) return { page: c.redirect(own, 303) };
+    const { closed } = resolved;
     const used = resolved.reason === "used" ? (c.req.method === "GET" ? 410 : 409) : undefined;
     const shown = await service.emailRejectedLink(resolved);
-    return { page: await rejectionPage(c, secret, resolved.reason, used, shown) };
+    return { page: await rejectionPage(c, secret, resolved.reason, used, shown, closed) };
   };
 
   /**

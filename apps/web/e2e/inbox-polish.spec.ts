@@ -138,6 +138,9 @@ test("a case opened from the Inbox on a phone offers Done and Snooze as buttons"
   await expect(done).toBeVisible();
   expect((await done.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   expect(await axe(page)).toEqual([]);
+  // Held at the screen's top as the case scrolls, Done stays in reach (wave 7, D-9).
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(done).toBeInViewport();
   await done.tap();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(row).toHaveCount(0);

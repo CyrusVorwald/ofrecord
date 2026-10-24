@@ -10,12 +10,16 @@ import {
   chordOf,
   ESCAPE_RANK,
   GO_KEYS,
+  heard,
   inGroup,
+  isSingleKey,
   keyParts,
   nearestFirst,
   registered,
   resolve,
   SEQUENCE_MS,
+  SIDEBAR_KEY,
+  setSingleKeys,
   useActions,
 } from "./actions";
 
@@ -274,6 +278,64 @@ describe("a sequence", () => {
     document.body.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
     expect(help).toHaveBeenCalledOnce();
+    hook.unmount();
+  });
+});
+
+describe("single-key shortcuts (KB-7)", () => {
+  afterEach(() => setSingleKeys(true));
+
+  it("are the keys typed alone or in a sequence, never a chord or a named key", () => {
+    for (const key of [bind("j"), bind("h", { shift: true }), bind("?"), SIDEBAR_KEY, GO_KEYS.work])
+      expect(isSingleKey(key)).toBe(true);
+    for (const key of [
+      bind("z", { mod: true }),
+      bind("u", { alt: true }),
+      bind("Escape"),
+      bind("ArrowDown"),
+      bind("F10", { shift: true }),
+    ])
+      expect(isSingleKey(key)).toBe(false);
+  });
+
+  it("are heard only while on, and the chords always", () => {
+    const actions = [
+      of("next", bind("j")),
+      of("work", GO_KEYS.work),
+      of("undo", bind("z", { mod: true })),
+    ];
+    expect(heard(actions, true)).toEqual(actions);
+    expect(heard(actions, false).map((a) => a.id)).toEqual(["undo"]);
+  });
+
+  it("do nothing from the page once turned off, while Cmd with Z still acts", () => {
+    const next = vi.fn();
+    const undo = vi.fn();
+    const hook = renderHook(
+      () =>
+        useActions([
+          of("next", bind("j"), { run: next }),
+          of("work", GO_KEYS.work, { run: next }),
+          of("undo", bind("z", { mod: true }), { scope: "global", run: undo }),
+        ]),
+      undefined,
+    );
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    setSingleKeys(false);
+    expect(press("j").defaultPrevented).toBe(false);
+    // G starts no sequence, so W after it is not G then W.
+    expect(press("g").defaultPrevented).toBe(false);
+    expect(press("w").defaultPrevented).toBe(false);
+    expect(next).not.toHaveBeenCalled();
+    expect(press("z", { metaKey: true }).defaultPrevented).toBe(true);
+    expect(undo).toHaveBeenCalledOnce();
+    setSingleKeys(true);
+    press("j");
+    expect(next).toHaveBeenCalledOnce();
     hook.unmount();
   });
 });

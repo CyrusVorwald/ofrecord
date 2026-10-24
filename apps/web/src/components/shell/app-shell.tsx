@@ -30,7 +30,6 @@ import {
   SidebarProvider,
   useSidebar,
 } from "@ofrecord/ui/components/sidebar";
-import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -53,8 +52,10 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
+import { KeyTip } from "@/components/key-tip";
 import { SettingsNav } from "@/components/shell/settings-nav";
 import { Toaster } from "@/components/toaster";
+import { useTabBar } from "@/hooks/use-tab-bar";
 import { GO_KEYS, NEW_CASE_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
@@ -62,6 +63,7 @@ import { forgetShell, recall, remember } from "@/lib/remembered";
 import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { ROUTE_ANNOUNCER } from "@/lib/title";
+import { workCount } from "@/lib/work-count";
 import { AwayItems, useAway } from "./away-status";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavouriteViews } from "./favourite-views";
@@ -162,19 +164,18 @@ export function AppShell({
           )}
           <SidebarFooter className="flex-row items-center gap-1">
             <UserMenu session={session} offline={notConnected(connection)} />
-            <Tip label="Keyboard shortcuts" shortcut={HELP_KEY.display}>
+            <KeyTip label="Keyboard shortcuts" bound={HELP_KEY}>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 touch
                 aria-label="Keyboard shortcuts"
-                aria-keyshortcuts={HELP_KEY.aria}
                 onClick={openShortcutHelp}
                 className="text-muted-foreground"
               >
                 <CircleHelpIcon aria-hidden />
               </Button>
-            </Tip>
+            </KeyTip>
           </SidebarFooter>
         </Sidebar>
         <SidebarInset
@@ -186,6 +187,7 @@ export function AppShell({
           <ConnectionStatus connection={connection} waiting={waiting} />
           <ConnectionPill connection={connection} waiting={waiting} where="phone" />
           {children}
+          <TabBar unread={unread} />
         </SidebarInset>
         {/* Which page a navigation arrived at, said once (`announceArrival`), as Linear's announcer. */}
         <p id={ROUTE_ANNOUNCER} aria-live="polite" aria-atomic="true" className="sr-only" />
@@ -217,19 +219,18 @@ function AppNav({
         <header className="flex items-center gap-1">
           <OrganizationMenu session={session} />
           <ConnectionPill connection={connection} waiting={waiting} where="sidebar" />
-          <Tip label="Search or go to" shortcut={PALETTE_KEY.display}>
+          <KeyTip label="Search or go to" bound={PALETTE_KEY}>
             <Button
               variant="ghost"
               size="icon-sm"
               touch
               aria-label="Search or go to"
-              aria-keyshortcuts={PALETTE_KEY.aria}
               onClick={openPalette}
               className="ml-auto"
             >
               <SearchIcon aria-hidden />
             </Button>
-          </Tip>
+          </KeyTip>
           <NewCase session={session} project={project} projects={projects} />
           <CloseSheet />
         </header>
@@ -375,19 +376,18 @@ function NewCase({
   if (!here && !projects.some((p) => mayStartCase(session, p))) return null;
   const label = here ? `New case in ${here.name}` : "New case";
   return (
-    <Tip label={label} shortcut={NEW_CASE_KEY.display}>
+    <KeyTip label={label} bound={NEW_CASE_KEY}>
       <Link
         {...(here
           ? { to: "/projects/$projectSlug/cases/new", params: { projectSlug: here.slug } }
           : { to: "/new" })}
         aria-label={label}
-        aria-keyshortcuts={NEW_CASE_KEY.aria}
         onClick={() => setOpenMobile(false)}
         className={buttonVariants({ variant: "outline", size: "icon-sm", touch: true })}
       >
         <SquarePenIcon aria-hidden />
       </Link>
-    </Tip>
+    </KeyTip>
   );
 }
 
@@ -514,6 +514,68 @@ export function SessionNotice({ className }: { className?: string }) {
         </>
       )}
     </p>
+  );
+}
+
+/**
+ * The phone's tab bar (wave 7, D-9), as Linear Mobile's and GitHub's: the Inbox with how many are
+ * unread, My work with how many wait (D-11: on a phone neither the sidebar nor My work's header is in
+ * view, so the bar says both; from 768 px the sidebar keeps the Inbox's count alone, as Linear's),
+ * and Search, held at the foot of the screen in the page's flow
+ * on the places a person goes to and from (`useTabBar`), so it covers nothing at the page's end. It
+ * steps aside while a field has focus, when the on-screen keyboard is up. The sidebar's sheet stays
+ * the whole navigation.
+ */
+function TabBar({ unread }: { unread: number | undefined }) {
+  const shown = useTabBar();
+  const asks = useQuery({ ...workCount(), enabled: shown }).data;
+  const matchRoute = useMatchRoute();
+  if (!shown) return null;
+  const tab =
+    "relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:text-foreground";
+  const count = (n: number | undefined, words: string, brand: boolean) =>
+    n !== undefined &&
+    n > 0 && (
+      <span
+        className={cn(
+          "absolute top-0.5 left-1/2 ml-2.5 min-w-4 rounded-full bg-background px-1 text-center text-xs tabular-nums",
+          brand ? "text-brand" : "text-muted-foreground",
+        )}
+      >
+        {n}
+        <span className="sr-only"> {words}</span>
+      </span>
+    );
+  return (
+    <nav
+      aria-label="Tabs"
+      data-tab-bar
+      className="sticky bottom-0 z-10 flex gap-1 border-t bg-background px-2 pt-1 pb-safe md:hidden [body:has(:is(input,textarea,[contenteditable=true]):focus)_&]:hidden"
+    >
+      <Link
+        to="/inbox"
+        className={tab}
+        aria-current={matchRoute({ to: "/inbox" }) ? "page" : undefined}
+      >
+        <InboxIcon aria-hidden className="size-5" />
+        Inbox
+        {count(unread, "unread", true)}
+      </Link>
+      <Link
+        to="/work"
+        className={tab}
+        aria-current={matchRoute({ to: "/work" }) ? "page" : undefined}
+      >
+        <ListChecksIcon aria-hidden className="size-5" />
+        My work
+        {count(asks, "waiting on you", false)}
+      </Link>
+      {/* Named as the header's control it stands in for, its word "Search" within that name. */}
+      <button type="button" aria-label="Search or go to" className={tab} onClick={openPalette}>
+        <SearchIcon aria-hidden className="size-5" />
+        Search
+      </button>
+    </nav>
   );
 }
 

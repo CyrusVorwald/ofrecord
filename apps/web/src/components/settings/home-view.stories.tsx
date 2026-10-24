@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
+import { setSingleKeys, useSingleKeys } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { viewList } from "@/lib/views";
 import { failure, json } from "@/testing/fixtures";
@@ -29,6 +30,7 @@ const meta = {
           return json(200, {
             home_view: { kind: "work", id: null },
             home: { kind: "work", project_slug: null, view_id: null, from: "member" },
+            single_key_shortcuts: body.single_key_shortcuts ?? true,
           });
         },
       ],
@@ -83,5 +85,33 @@ export const Refused: Story = {
     await expect(
       await canvas.findByText("That project is archived or not one you can open."),
     ).toBeVisible();
+  },
+};
+
+/** Shows whether the page's single keys act, as the registry holds it. */
+function KeysState() {
+  return <output aria-label="Single keys">{useSingleKeys() ? "on" : "off"}</output>;
+}
+
+/**
+ * Single-key shortcuts (KB-7): on by default; unchecking turns them off at once, with no Save, and
+ * sends the choice; the server's refusal puts them back.
+ */
+export const SingleKeys: Story = {
+  name: "Single-key shortcuts",
+  render: () => (
+    <>
+      <PreferencesPage />
+      <KeysState />
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const box = await canvas.findByRole("checkbox", { name: /Single-key shortcuts/ });
+    await expect(box).toBeChecked();
+    await userEvent.click(box);
+    await expect(box).not.toBeChecked();
+    await expect(canvas.getByRole("status", { name: "Single keys" })).toHaveTextContent("off");
+    await waitFor(() => expect(sent).toEqual([{ single_key_shortcuts: false }]));
+    setSingleKeys(true);
   },
 };

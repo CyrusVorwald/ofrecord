@@ -6,6 +6,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CheckIcon, ClockIcon } from "lucide-react";
@@ -27,11 +28,18 @@ function useInboxRow(caseId: string): InboxRow | undefined {
 
 /**
  * A case opened from an Inbox row narrower than the split, as on a phone (wave 7, IW-8): Done and
- * Snooze as visible buttons under the header, so a person clears the notice after reading it with
- * one tap, as Linear Mobile clears from the opened item; each says so in a toast with Undo and goes
+ * Snooze as visible buttons under the header, held at the screen's top on a phone, so a person
+ * clears the notice after reading it with one tap, as Linear Mobile clears from the opened item; each says so in a toast with Undo and goes
  * to the Inbox, in place of the case. Nothing shows once the row is Done or not held.
  */
-export function InboxBar({ detail }: { detail: CaseDetail }) {
+export function InboxBar({
+  detail,
+  reading = false,
+}: {
+  detail: CaseDetail;
+  /** A document is open, which takes a phone's page with its own bar at the top. */
+  reading?: boolean;
+}) {
   const row = useInboxRow(detail.case.id);
   const navigate = useNavigate();
   // The case shown is the truth of what still waits on the reader, which Done says.
@@ -45,6 +53,7 @@ export function InboxBar({ detail }: { detail: CaseDetail }) {
     },
   });
   const [custom, setCustom] = useState(false);
+  // A document open takes a phone's page, its own bar at the top; this bar stays in the flow then.
   if (!row) return null;
   // To the Inbox itself, in place of this page, whatever the reader opened within the case since
   // (review S4).
@@ -56,7 +65,13 @@ export function InboxBar({ detail }: { detail: CaseDetail }) {
   return (
     <section
       aria-label="Inbox"
-      className="flex items-center justify-between gap-2 border-b px-4 py-1.5 md:px-8"
+      // On a phone it stays at the screen's top as the case scrolls, so Done is in reach when the
+      // case opens at a comment far down (wave 7, D-9), as Linear Mobile keeps its item's bar.
+      data-sticky-top={reading ? undefined : true}
+      className={cn(
+        "flex items-center justify-between gap-2 border-b bg-background px-4 py-1.5 md:px-8",
+        !reading && "max-md:sticky max-md:top-0 max-md:z-10",
+      )}
     >
       <span className="text-sm text-muted-foreground">From your Inbox</span>
       <div className="flex items-center gap-1">

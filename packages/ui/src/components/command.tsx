@@ -17,11 +17,15 @@ interface CommandEntry extends Scored {
   value: string;
 }
 
-/** A group of items under its heading; `unfiltered` ones were found elsewhere and stay as they are. */
+/**
+ * A group of items under its heading; `unfiltered` ones were found elsewhere and stay as they are,
+ * and a `trailing` one comes last (`rankGroups`).
+ */
 interface CommandEntries<Item extends CommandEntry> {
   value: string;
   items: readonly Item[];
-  unfiltered?: boolean;
+  unfiltered?: boolean | undefined;
+  trailing?: boolean | undefined;
 }
 
 /**
@@ -32,14 +36,20 @@ function Command<Item extends CommandEntry>({
   items,
   value,
   onValueChange,
+  foundLast = false,
   children,
 }: {
   items: readonly CommandEntries<Item>[];
   value: string;
   onValueChange: (value: string) => void;
+  /** What is found elsewhere arrives last, below the row the reader moved to (`rankGroups`). */
+  foundLast?: boolean;
   children: ReactNode;
 }) {
-  const filteredItems = useMemo(() => rankGroups(items, value), [items, value]);
+  const filteredItems = useMemo(
+    () => rankGroups(items, value, foundLast),
+    [items, value, foundLast],
+  );
   return (
     <AutocompletePrimitive.Root
       inline

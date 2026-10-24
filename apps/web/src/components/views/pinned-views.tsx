@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
+import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
@@ -115,7 +116,7 @@ export function PinnedViews({
   return (
     <section aria-label={label} className="flex flex-col gap-2">
       <div className="flex min-w-0 items-center gap-4 border-b">
-        <nav aria-label="Case views" className="flex min-w-0 items-center gap-4 overflow-x-auto">
+        <ScrollStrip render={<nav aria-label="Case views" />} className="items-center gap-4">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -127,7 +128,7 @@ export function PinnedViews({
               <span className="truncate">{tab.name}</span>
             </button>
           ))}
-        </nav>
+        </ScrollStrip>
         {mayPin && (pinnable.length > 0 || current.tabId) && (
           <TabMenu
             pinnable={pinnable}

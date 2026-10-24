@@ -84,7 +84,7 @@ function CasePage() {
         </>
       }
     >
-      {search.opened === "inbox" && <InboxBar detail={detail} />}
+      {search.opened === "inbox" && <InboxBar detail={detail} reading={!!search.file} />}
       <WithAssistant
         scope={{ kind: "case", project_id: project.id, case_id: caseId }}
         title={`Case ${detail.case.number}`}

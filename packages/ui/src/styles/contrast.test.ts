@@ -6,24 +6,38 @@ import { buttonVariants } from "../classes/button.ts";
 
 /**
  * The palette meets WCAG 2.2 AA in both modes: 4.5:1 for every text pair the product uses and
- * 3:1 for a focus ring and a control's border (non-text contrast). Colours are read from
+ * 3:1 for a focus ring and a control's border (non-text contrast), and for a reader whose system asks
+ * for more contrast, 7:1 for text and 4.5:1 for an edge or ring. Colours are read from
  * theme.css, converted from oklch to linear sRGB (Björn Ottosson's OKLab matrices), and weighed by
  * WCAG relative luminance; a colour with alpha is composited over its surface in gamma sRGB, and
  * every colour is rounded to 8 bits a channel, as a browser paints it and axe reads it.
  */
 const theme = readFileSync(new URL("./theme.css", import.meta.url), "utf8");
 
-function block(selector: string): Map<string, string> {
-  const start = theme.indexOf(`\n${selector} {`);
-  const body = theme.slice(theme.indexOf("{", start) + 1, theme.indexOf("}", start));
+/** The rules a reader whose system asks for more contrast gets on top (`prefers-contrast: more`). */
+const MORE = "@media (prefers-contrast: more) {";
+const more = theme.slice(theme.indexOf(MORE));
+
+function block(selector: string, within = theme): Map<string, string> {
+  const start = within.indexOf(`\n${selector} {`);
+  if (start < 0) return new Map();
+  const body = within.slice(within.indexOf("{", start) + 1, within.indexOf("}", start));
   return new Map(
     [...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1] as string, m[2] as string]),
   );
 }
 
-/** The tokens in force in a mode: `.dark` sits on the root, so what it leaves out is `:root`'s. */
-const tokensOf = (selector: string) =>
-  selector === ":root" ? block(":root") : new Map([...block(":root"), ...block(selector)]);
+/**
+ * The tokens in force in a mode: `.dark` sits on the root, so what it leaves out is `:root`'s; with
+ * `more`, the more-contrast rules of the mode on top.
+ */
+const tokensOf = (selector: string, withMore = false) => {
+  const base =
+    selector === ":root" ? block(":root") : new Map([...block(":root"), ...block(selector)]);
+  if (!withMore) return base;
+  const nested = (name: string) => block(`  ${name}`, more);
+  return new Map([...base, ...nested(":root"), ...(selector === ":root" ? [] : nested(selector))]);
+};
 
 type Rgb = [number, number, number];
 interface Colour {
@@ -81,6 +95,8 @@ interface Pair {
 }
 
 const TEXT = 4.5;
+/** A control's edge and focus ring, which more contrast raises to 4.5:1. */
+const EDGES = ["ring", "input", "sidebar-ring"];
 const NON_TEXT = 3;
 /** Each `--X-foreground` is text on `--X`, as shadcn names them; `--foreground` is on the page. */
 const onTheirOwn: Pair[] = [...block(":root").keys()]
@@ -116,8 +132,17 @@ const pairs: Pair[] = [
   ),
 ];
 
-describe.each([":root", ".dark"])("the palette in %s", (selector) => {
-  const tokens = tokensOf(selector);
+describe.each([
+  [":root", false],
+  [".dark", false],
+  [":root", true],
+  [".dark", true],
+])("the palette in %s, more contrast %s", (selector, withMore) => {
+  const tokens = tokensOf(selector, withMore);
+  // With more contrast asked for, text meets 7:1 (WCAG 1.4.6) and a control's edge and focus ring
+  // 4.5:1; a chart's marks keep 3:1.
+  const least = (min: number, on = "") =>
+    !withMore ? min : min === TEXT ? 7 : min === NON_TEXT && EDGES.includes(on) ? 4.5 : min;
   const colour = (name: string) => {
     const value = tokens.get(name);
     if (!value) throw new Error(`${selector} does not define --${name}`);
@@ -140,13 +165,26 @@ describe.each([":root", ".dark"])("the palette in %s", (selector) => {
       .split(" ")
       .find((c) => c.startsWith(prefix));
     const surface = over(colour("destructive"), page, Number(hover?.slice(prefix.length)) / 100);
-    expect(ratio(over(colour("destructive"), surface), surface)).toBeGreaterThanOrEqual(TEXT);
+    expect(ratio(over(colour("destructive"), surface), surface)).toBeGreaterThanOrEqual(
+      least(TEXT),
+    );
   });
 
   it.each(pairs)("--$on over --$under meets $min:1", ({ on, under, min, tint }) => {
     const alpha = tint ? tintAlpha(under) : 1;
     const surface = tint ? over(colour(under), opaque(tint), alpha) : opaque(under);
-    expect(ratio(over(colour(on), surface), surface)).toBeGreaterThanOrEqual(min);
+    expect(ratio(over(colour(on), surface), surface)).toBeGreaterThanOrEqual(least(min, on));
+  });
+});
+
+describe("more contrast", () => {
+  it("raises in each mode the tokens it names, and only tokens :root defines", () => {
+    const light = block(":root");
+    for (const name of ["  :root", "  .dark"]) {
+      const raised = block(name, more);
+      expect(raised.size, name).toBeGreaterThan(5);
+      for (const token of raised.keys()) expect(light.has(token), `${name} --${token}`).toBe(true);
+    }
   });
 });
 

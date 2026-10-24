@@ -1,3 +1,4 @@
+import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, Navigate, notFound, useNavigate, useParams } from "@tanstack/react-router";
@@ -264,13 +265,16 @@ export function ProcessPage({
       }
     >
       {lifecycle.panel}
-      <nav aria-label="Process" className="-mt-2 flex items-center gap-4 overflow-x-auto border-b">
+      <ScrollStrip
+        render={<nav aria-label="Process" />}
+        className="-mt-2 items-center gap-4 border-b"
+      >
         {processTabs
           .filter((t) => t !== "health" || health)
           .map((t) => (
             <TabLink key={t} tab={t} params={params} current={t === shown} />
           ))}
-      </nav>
+      </ScrollStrip>
       {shown === "process" && (
         <ProcessTabContent project={project} process={process} current={current} />
       )}

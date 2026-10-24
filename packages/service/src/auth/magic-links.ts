@@ -152,6 +152,18 @@ export interface ResolvedLink {
   expiresAt: Date;
 }
 
+/**
+ * Where a Member's link pointed once its ask closed (decided, withdrawn, or its case ended): the
+ * case page at the requirement, which the link's own recipient, signed in, is sent to (wave 7,
+ * D-17), and the address its sign-in returns to.
+ */
+export interface ClosedAsk {
+  /** `/projects/<slug>/cases/<id>?requirement=<id>` */
+  path: string;
+  organizationSlug: string;
+  email: string;
+}
+
 export type Resolved =
   | { ok: true; link: ResolvedLink }
   | {
@@ -160,6 +172,8 @@ export type Resolved =
       organizationId?: string;
       linkId?: string;
       actorId?: string;
+      /** For a Member's link whose ask is no longer open; never for a participant's (2). */
+      closed?: ClosedAsk;
     };
 
 interface LinkRow {
@@ -250,6 +264,36 @@ async function usedSibling(
 }
 
 /**
+ * A Member's link whose Assignment is no longer open, read under the Member's own session, so a
+ * removed Member, a lost grant, or a participant gets nothing: where the case is (`ClosedAsk`).
+ */
+async function closedAsk(
+  db: Db,
+  row: { organization_id: string; actor_id: string; assignment_id: string },
+): Promise<{ closed?: ClosedAsk }> {
+  const bound = await linkSession(db, row);
+  if (bound?.kind !== "member") return {};
+  const closed = await withSession(db, bound.session, async (tx) => {
+    const recipient = await recipientOf(tx, row.actor_id, false);
+    const target = await assignmentTarget(tx, row.assignment_id);
+    if (recipient?.kind !== "member" || !target || target.status === "open") return;
+    const at = await one<{ project: string; organization: string }>(
+      tx,
+      sql`SELECT p.slug AS project, o.slug AS organization FROM projects p
+            JOIN organizations o ON o.id = p.organization_id WHERE p.id = ${target.project_id}`,
+    );
+    if (!at) return;
+    const query = new URLSearchParams({ requirement: target.requirement_id });
+    return {
+      path: `/projects/${at.project}/cases/${target.case_id}?${query}`,
+      organizationSlug: at.organization,
+      email: recipient.email,
+    };
+  });
+  return closed ? { closed } : {};
+}
+
+/**
  * The link a secret names, or why it does not open. The row is found by its hash alone before any
  * Actor is bound; the page then binds the link's session and checks the Member is active or the
  * participant enabled, the Actor enabled, and the Assignment visible and open. A participant's
@@ -270,7 +314,7 @@ export async function resolveMagicLink(
     const decidedBy = await usedSibling(db, row);
     return decidedBy
       ? { ok: false, reason: "used", ...known, linkId: decidedBy }
-      : { ok: false, reason: "revoked", ...known };
+      : { ok: false, reason: "revoked", ...known, ...(await closedAsk(db, row)) };
   }
   if (row.expires_at.getTime() <= now.getTime()) return { ok: false, reason: "expired", ...known };
   const session = (await linkSession(db, row))?.session;
@@ -288,8 +332,9 @@ export async function resolveMagicLink(
         : undefined;
     }));
   // A removed Member, a disabled participant or Actor, links turned off, a lost grant, or a closed
-  // Assignment: the link no longer works.
-  if (!session || !found) return { ok: false, reason: "revoked", ...known };
+  // Assignment: the link no longer works; for the last, the page says where the case is.
+  if (!session || !found)
+    return { ok: false, reason: "revoked", ...known, ...(await closedAsk(db, row)) };
   return {
     ok: true,
     link: {

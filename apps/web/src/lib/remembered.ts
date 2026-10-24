@@ -62,3 +62,18 @@ export function shownProject<P extends { id: string; slug: string }>(
 ): P | undefined {
   return all.find((p) => p.slug === slug) ?? open.find((p) => p.id === lastId) ?? open[0];
 }
+
+/**
+ * The Projects whose sidebar groups show open: each as the reader left it, else open while it is
+ * the Project shown. The shell reads their places before it draws, so its rows never arrive late.
+ */
+export function openGroups<P extends { id: string; slug: string }>(
+  session: Session,
+  all: readonly P[],
+  open: readonly P[],
+  slug: string | undefined,
+): P[] {
+  const shown = shownProject(all, open, slug, recall(session, "project"));
+  const groups = recall(session, "groups") ?? {};
+  return open.filter((p) => groups[p.id] ?? p.id === shown?.id);
+}

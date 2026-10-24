@@ -22,7 +22,7 @@ alert, badge, button, card, comment, input, label, native select, and textarea k
 
 ## Our own components
 
-`components/tip.tsx`, a control's name and key in shadcn's tooltip; `components/loading-bar.tsx`, the indeterminate bar along the top of the screen a slow page shows, on Base UI's Progress, with its light's keyframes (`animate-loading-bar`) in `styles/globals.css`; and `components/command.tsx`, shadcn's command menu rebuilt on Base UI's Autocomplete in place of cmdk, with cmdk's scoring ported to `lib/command-score.ts` (MIT, its licence in a legal comment the build keeps), are this product's; no registry updates them.
+`components/tip.tsx`, a control's name and key in shadcn's tooltip; `components/loading-bar.tsx`, the indeterminate bar along the top of the screen a slow page shows, on Base UI's Progress, with its light's keyframes (`animate-loading-bar`) in `styles/globals.css`; `components/command.tsx`, shadcn's command menu rebuilt on Base UI's Autocomplete in place of cmdk, with cmdk's scoring ported to `lib/command-score.ts` (MIT, its licence in a legal comment the build keeps), and `components/scroll-strip.tsx`, a row of tabs or views that scrolls sideways within itself on a phone, its chosen item kept in view and the edge with more past it faded (the fade is in `styles/globals.css`; its pure helpers and their test in `lib/scroll-strip.ts`), are this product's; no registry updates them.
 
 ## Divergences from upstream
 

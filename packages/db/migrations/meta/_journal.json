@@ -988,6 +988,13 @@
       "when": 1792834659943,
       "tag": "0140_chat_unfurls",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1792854665356,
+      "tag": "0141_single_key_shortcuts",
+      "breakpoints": true
     }
   ]
 }

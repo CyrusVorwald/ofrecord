@@ -2,6 +2,7 @@ import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists"
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -11,6 +12,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { Toggle } from "@ofrecord/ui/components/toggle";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, MailOpenIcon } from "lucide-react";
@@ -100,7 +102,7 @@ export interface InboxMenuKeys {
 
 /**
  * The Inbox's list header, as Linear's: the sidebar's control, "Inbox", and its "…" menu (Mark all
- * as read, Done for all read, Notification settings); on the right Show unread only, Filter (f),
+ * as read, Done for every read notice, Notification settings); on the right Show unread only, Filter (f),
  * whose choices set the kind, who caused it, and the process, each then a chip that clears it,
  * and Display, whose choices order the rows newest or oldest first, show snoozed rows, and put
  * unread rows first. Each choice is a new address, so Back undoes it, and in the palette too.
@@ -165,7 +167,8 @@ export function InboxHeader({
               aria-label="Show unread only"
               pressed={!!search.unread}
               onPressedChange={() => toggle("unread")}
-              className={headerToggle}
+              // Below 360 px (400% zoom) it is in the "…" menu, so the header keeps "Inbox" (SHE-X4).
+              className={cn(headerToggle, "max-[22.5rem]:hidden")}
             >
               <MailOpenIcon aria-hidden />
             </Toggle>
@@ -219,6 +222,15 @@ export function InboxHeader({
           </DropdownMenuTrigger>
         </Tip>
         <DropdownMenuContent className="min-w-60">
+          <DropdownMenuGroup className="min-[22.5rem]:hidden">
+            <DropdownMenuCheckboxItem
+              checked={!!search.unread}
+              onCheckedChange={() => toggle("unread")}
+            >
+              Show unread only
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator className="min-[22.5rem]:hidden" />
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={onAllRead}>
               Mark all as read
@@ -227,7 +239,7 @@ export function InboxHeader({
               </DropdownMenuShortcut>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onReadDone}>
-              Done for all read
+              Done for every read notice
               <DropdownMenuShortcut className="pl-4 tracking-normal max-md:hidden">
                 <KeyHint bound={menuKeys.readDone} />
               </DropdownMenuShortcut>

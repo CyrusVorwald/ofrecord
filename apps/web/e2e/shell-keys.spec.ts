@@ -1,0 +1,129 @@
+import { expect, test } from "./support/fixtures.ts";
+import { axe, openPalette, phone } from "./support/page.ts";
+import { expectPresses } from "./support/presses.ts";
+
+// The shell's keys, its phone tab bar, and the palette's ranking (wave 7, p2-shell: SC-5, KB-7,
+// D-8, D-9, D-11, SHE-X4).
+
+test("C starts a case from the Inbox, G then S goes to Settings, and [ folds the sidebar and unfolds it", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "A phone has no keys.");
+  await signedIn("admin");
+  await page.goto("/inbox");
+  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  await page.locator("#main").focus();
+  await page.keyboard.press("c");
+  await expect(page).toHaveURL(/\/new$|\/cases\/new/);
+  await page.goto("/inbox");
+  await page.locator("#main").focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("s");
+  await expect(page).toHaveURL(/\/settings/);
+
+  await page.goto("/inbox");
+  const sidebar = page.locator('[data-slot="sidebar"][data-state]').first();
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  const main = page.locator("#main");
+  const before = (await main.boundingBox())?.x ?? 0;
+  await main.focus();
+  await page.keyboard.press("[");
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+  await expect.poll(async () => (await main.boundingBox())?.x ?? 0).toBeLessThan(before);
+  // Folded as the reader left it, across a reload; the header's toggle names the key.
+  await page.reload();
+  await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+  await expect(page.getByRole("button", { name: "Toggle sidebar" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "[",
+  );
+  await page.locator("#main").focus();
+  await page.keyboard.press("[");
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+});
+
+test("with single-key shortcuts off, J, C and [ do nothing and Ctrl or Cmd with K still opens the palette", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "A phone has no keys.");
+  await signedIn("reviewer");
+  // The person's preference, as whoami answers it to this page alone: the shared test people keep
+  // theirs on for every other worker.
+  await page.route("**/api/v1/whoami", async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    await route.fulfill({
+      response: answer,
+      json: { ...body, member: { ...body.member, single_key_shortcuts: false } },
+    });
+  });
+  await page.goto("/inbox");
+  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  const sidebar = page.locator('[data-slot="sidebar"][data-state]').first();
+  await page.locator("#main").focus();
+  for (const key of ["j", "c", "["]) await page.keyboard.press(key);
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(sidebar).toHaveAttribute("data-state", "expanded");
+  await page.keyboard.press("ControlOrMeta+/");
+  const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(help.getByText(/Single-key shortcuts are off/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await openPalette(page);
+});
+
+test("⌘K, a case's word, Enter goes to the case: three presses, the case ranked above the filters (D-8)", async ({
+  page,
+  atApproval,
+}) => {
+  test.skip(phone(page), "The keys' path.");
+  await page.goto("/inbox");
+  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  // ⌘K and Enter, typing aside: the walkthrough's three with the typed word counted as one.
+  await expectPresses(
+    page,
+    async () => {
+      await openPalette(page);
+      await page.keyboard.type(atApproval.run);
+      const found = page.getByRole("option", {
+        name: new RegExp(`^Case ${atApproval.caseNumber}`),
+      });
+      await expect(found).toBeVisible();
+      await expect(page.getByRole("option").first()).toHaveAccessibleName(
+        new RegExp(`^Case ${atApproval.caseNumber}`),
+      );
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}`));
+    },
+    2,
+  );
+});
+
+test("on a phone the tab bar holds the Inbox and My work with their counts, and Search", async ({
+  page,
+  atApproval,
+}) => {
+  test.skip(!phone(page), "The tab bar is a phone's.");
+  void atApproval;
+  await page.goto("/inbox");
+  const bar = page.getByRole("navigation", { name: "Tabs" });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("link", { name: /^My work/ })).toContainText(/\d+ waiting on you/);
+  // One Search on the screen, the bar's: the Inbox's header keeps its name (SHE-X4).
+  await expect(
+    page.locator("#main header").getByRole("button", { name: "Search or go to" }),
+  ).toHaveCount(0);
+  for (const target of await bar.locator("a, button").all())
+    expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect(await axe(page)).toEqual([]);
+  await bar.getByRole("link", { name: /^My work/ }).tap();
+  await expect(page).toHaveURL(/\/work/);
+  await bar.getByRole("button", { name: "Search or go to" }).tap();
+  await expect(page.getByRole("combobox", { name: "Search or go to" })).toBeFocused();
+  await page.getByRole("button", { name: "Cancel" }).tap();
+  // Inside a case the page's own bar takes the foot.
+  await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  await expect(bar).toHaveCount(0);
+});

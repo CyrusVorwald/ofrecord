@@ -15,6 +15,7 @@ import {
   recordAttributes,
   recordRow,
   wide,
+  withShell,
 } from "@/testing/stories";
 import { RecordList } from "./record-list";
 
@@ -41,14 +42,20 @@ const queries = (items = [recordRow(1), recordRow(2)]) => [
 const meta = {
   title: "Records/Record list",
   component: RecordList,
-  args: { project: purchasing(), object: objectRow(), mayCreate: false },
+  args: {
+    project: purchasing(),
+    object: objectRow(),
+    mayCreate: false,
+    frame: { crumbs: [{ label: "Purchasing" }, { label: "Purchase requests" }] },
+  },
   parameters: { queries: queries() },
   decorators: [
     (Story) => (
-      <div className="flex h-[600px] flex-col p-4">
+      <div className="flex h-[600px] flex-col">
         <Story />
       </div>
     ),
+    withShell,
   ],
 } satisfies Meta<typeof RecordList>;
 export default meta;
@@ -159,7 +166,10 @@ export const Empty: Story = {
       "href",
       importing,
     );
-    await expect(canvas.getByRole("link", { name: "Import" })).toHaveAttribute("href", importing);
+    await expect(canvas.getByRole("link", { name: "Import purchase requests" })).toHaveAttribute(
+      "href",
+      importing,
+    );
   },
 };
 
@@ -176,7 +186,8 @@ export const Untitled: Story = {
     ]),
   },
   play: async ({ canvas }) => {
-    const row = canvas.getByRole("link", { name: /^Purchase request/ });
+    const list = within(canvas.getByRole("list", { name: "Purchase requests" }));
+    const row = list.getByRole("link", { name: /^Purchase request/ });
     await expect(within(row).getByText("Sentinel 9.00 USD")).toBeVisible();
   },
 };

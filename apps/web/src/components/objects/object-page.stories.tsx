@@ -97,6 +97,17 @@ export const Records: Story = {
       `/projects/purchasing/objects/purchase-request/records/${recordRow(1).id}`,
     );
     await expect(canvas.queryByRole("button", { name: "New purchase request" })).toBeNull();
+    // The list's frame is the case list's (SC-7): the name and count in the header, the heading
+    // for a screen reader, Attributes at the header's end.
+    const header = within(canvas.getByRole("banner"));
+    await expect(header.getByText("1", { exact: true })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Attributes" })).toHaveAttribute(
+      "href",
+      "/projects/purchasing/objects/purchase-request/attributes",
+    );
+    await expect(canvas.getByRole("heading", { name: "Purchase requests", level: 1 })).toHaveClass(
+      "sr-only",
+    );
   },
 };
 

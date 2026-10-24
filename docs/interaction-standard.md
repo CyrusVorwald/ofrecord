@@ -459,7 +459,7 @@ The class decides the feedback. The repo's lint already requires every write to 
 - *Check:* review. *Enforced by:* review.
 
 **KB-7. Single-letter keys can be turned off.** WCAG 2.1.4 (AA) requires single-character shortcuts to be possible to turn off or remap, unless they work only while their component has focus.
-- OfRecord's j, k, t, d, c and x are page-wide, so Preferences needs a "Single-key shortcuts" switch, on by default.
+- OfRecord's j, k, t, d, c and x are page-wide, so Preferences has a "Single-key shortcuts" switch, on by default, kept for the Member on the server so it holds on every device (wave 7). Off, no key typed alone acts, sequences (G then W) and signs ("?", "[") included.
 - With the switch off, every action keeps its palette entry and any chord (⌘K, ⌘Z, ⌘Enter, Shift with F10), so nothing becomes unreachable.
 - *Evidence:* GitHub, Settings, Accessibility, Keyboard shortcuts, "Character keys": on by default, and turning it off leaves shortcuts with a modifier working (docs.github.com, "Managing accessibility settings", checked 22 October 2026). Gmail keeps its single-key shortcuts off until a person turns them on. Linear has no such switch in build 1.32.4 (none found in the cached code).
 - *Check:* e2e (with the switch off, j does nothing and ⌘K still works). *Enforced by:* test.
@@ -599,6 +599,7 @@ A status is always a glyph and its word, never colour alone (WCAG 1.4.1) and nev
 
 **PH-2.** The page's lead action is a bottom bar held in the page's flow: full width, 44 px, clearing the home indicator. It never covers the focused element (WCAG 2.4.11).
 - This is already `CA:36`.
+- The places a person goes to and from (the Inbox, My work, search, a list of cases or records) hold the tab bar there instead: Inbox and My work with their counts, and Search, as Linear Mobile's and GitHub's. It is navigation, not a lead action, so a page with its own bottom bar (a case, a record, a draft) has no tab bar, and it steps aside while the on-screen keyboard is up.
 - *Check:* e2e (the focused field is not covered by the bar or a toast). *Enforced by:* test.
 
 **PH-3.** A control used on a phone is at least 44 by 44 px (already `CA:409`). The WCAG 2.5.8 minimum is 24 px. Sizing moves to `pointer-coarse:` in the quality sweep's phase 2.
