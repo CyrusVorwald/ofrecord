@@ -1,9 +1,12 @@
+import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
+import { useForm } from "@tanstack/react-form";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { useRef } from "react";
 import { NotHere } from "@/components/empty-states";
+import { TextField, useProblems } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -11,8 +14,7 @@ import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList } from "@/lib/tables";
-import { useWrite } from "@/lib/writes";
-import { NewDefinition } from "./definition-section";
+import { useRoundKey, useWrite } from "@/lib/writes";
 import { LinkRowMenu } from "./link-row";
 import { PROJECT_HEADING } from "./project";
 import {
@@ -24,8 +26,8 @@ import {
 
 /**
  * The projects the reader configures (docs/client-architecture.md, Settings): New project in the
- * header, then the open projects by name and, under Archived, the rest, each a link to its own
- * page; the keys move through both lists as one.
+ * header, which opens its dialog over the list, then the open projects by name and, under Archived,
+ * the rest, each a link to its own page; the keys move through both lists as one.
  */
 export function ProjectsPage() {
   const session = useSession();
@@ -37,11 +39,6 @@ export function ProjectsPage() {
   const mayCreate = mayRun(session, "create-project");
   const [creating, setCreating] = useAskedToOpen(mayCreate, "open", open.length === 0);
   useSectionAction("Projects", mayCreate, () => setCreating(true));
-  const newProject = useRef<HTMLButtonElement>(null);
-  const closeCreate = () => {
-    setCreating(false);
-    newProject.current?.focus();
-  };
   const { itemProps } = useListNavigation(
     [...open, ...archived].map((p) => p.slug),
     undefined,
@@ -70,21 +67,23 @@ export function ProjectsPage() {
       section="Projects"
       actions={
         mayCreate && (
-          <Button
-            ref={newProject}
-            variant="outline"
-            touch
-            aria-expanded={creating}
-            aria-keyshortcuts={SECTION_ACTION_KEY.aria}
-            onClick={() => setCreating(true)}
+          <FormDialog
+            open={creating}
+            onOpenChange={setCreating}
+            title="New project"
+            size="sm"
+            trigger={
+              <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+                <PlusIcon aria-hidden />
+                New project
+              </Button>
+            }
           >
-            <PlusIcon aria-hidden />
-            New project
-          </Button>
+            <CreateProject onClose={() => setCreating(false)} />
+          </FormDialog>
         )
       }
     >
-      {mayCreate && creating && <CreateProject onClose={closeCreate} />}
       {listed.length === 0 && !mayCreate && <NotHere title="No projects" level={2} />}
       {open.length > 0 && list(open, "Projects")}
       {archived.length > 0 && (
@@ -94,30 +93,74 @@ export function ProjectsPage() {
   );
 }
 
-/** New project: its name and slug. Once created, its page opens if the reader configures it. */
+/** The slug typed, else the one the name makes. */
+const shownSlug = ({ name, slug }: { name: string; slug: string }) =>
+  slug || (name.trim() ? slugOf(name, "project") : "");
+
+/**
+ * New project: its name and the slug that follows it until typed over. Once created, its page
+ * opens if the reader configures it; the server alone checks what was typed.
+ */
 function CreateProject({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const navigate = useNavigate();
   const create = useWrite("create-project", { invalidates: [keys.lists("projects")] });
-  return (
-    <NewDefinition
-      label="New project"
-      prefix="project"
-      act="Create project"
-      write={create}
-      onClose={onClose}
-      onSubmit={(data) =>
-        create.mutate(
-          { name: String(data.get("name")), slug: String(data.get("slug")) || undefined },
-          {
-            onSuccess: async (project) => {
-              if (!managesProject(session, project.id)) return onClose();
-              await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
-              focusShown(document.getElementById(PROJECT_HEADING));
-            },
-          },
+  const round = useRoundKey();
+  const form = useForm({
+    // An empty slug follows the name.
+    defaultValues: { name: "", slug: "" },
+    onSubmit: ({ value }) =>
+      round
+        .send((key) =>
+          create.mutateAsync({ name: value.name, slug: shownSlug(value) || undefined }, key),
         )
-      }
-    />
+        .then(async (project) => {
+          form.reset();
+          if (!managesProject(session, project.id)) return onClose();
+          await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
+          focusShown(document.getElementById(PROJECT_HEADING));
+        }),
+  });
+  const { problems, unshown } = useProblems(create.error, [
+    ["name", "new-project-name"],
+    ["slug", "new-project-slug"],
+  ]);
+  return (
+    <DialogForm
+      form={form}
+      label="New project"
+      act="Create project"
+      pending={create.isPending}
+      error={unshown}
+    >
+      <form.Field name="name">
+        {(field) => (
+          <TextField
+            id="new-project-name"
+            label="Name"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            problem={problems.name}
+            aria-required
+          />
+        )}
+      </form.Field>
+      <form.Subscribe selector={(state) => shownSlug(state.values)}>
+        {(shown) => (
+          <form.Field name="slug">
+            {(field) => (
+              <TextField
+                id="new-project-slug"
+                label="Slug"
+                value={shown}
+                onChange={(event) => field.handleChange(event.target.value)}
+                problem={problems.slug}
+                spellCheck={false}
+              />
+            )}
+          </form.Field>
+        )}
+      </form.Subscribe>
+    </DialogForm>
   );
 }

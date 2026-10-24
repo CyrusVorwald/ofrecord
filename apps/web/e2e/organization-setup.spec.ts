@@ -182,9 +182,9 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await expect(heading).toHaveText(name);
     await expect(heading).toBeFocused();
 
-    await page.getByRole("button", { name: "Rename" }).click();
+    // The name is a field always shown: Enter renames, with no Rename or Save to press.
     await page.getByRole("textbox", { name: "Name" }).fill(renamed);
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.keyboard.press("Enter");
     await expect(heading).toHaveText(renamed);
 
     const purchase = page
@@ -209,13 +209,11 @@ test("an administrator creates a project, renames it, enables a template, and ar
 
     started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
     await page.goto(`/settings/projects/${slug}`);
-    await page.getByRole("button", { name: "Archive project" }).click();
-    const confirm = page.getByRole("group", { name: "Archive project" });
-    await expect(confirm).toContainText(
-      "Archive the project. Its cases stay readable and no case starts in it.",
-    );
-    await confirm.getByRole("button", { name: "Archive project" }).click();
-    await expect(confirm.getByRole("alert")).toContainText(
+    // Reversible, so archived at once (FB-4): refused here while a case is open, under the button.
+    const archive = page.getByRole("button", { name: "Archive project" });
+    await archive.click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toContainText(
       `${renamed} has 1 open case. Close it before archiving it.`,
     );
     const active = page.getByRole("link", { name: "Active cases" });
@@ -223,7 +221,8 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await expect(active).toHaveAttribute("href", /final_state=active/);
 
     await api(admin.ctx).post(`${started.casePath}/close-case`, { reason: `E2E ${run}` });
-    await confirm.getByRole("button", { name: "Archive project" }).click();
+    await archive.click();
+    await expect(page.getByText(`Archived ${renamed}`)).toBeVisible();
     await expect(page.getByText("Archived", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Restore project" })).toBeFocused();
 
@@ -314,10 +313,6 @@ test("on a phone an archive refused for open cases is brought into view, its lin
     started = await startPurchase({ requester: admin.ctx, marker: marker(), projectSlug: slug });
     await page.goto(`/settings/projects/${slug}`);
     await page.getByRole("button", { name: "Archive project" }).click();
-    await page
-      .getByRole("group", { name: "Archive project" })
-      .getByRole("button", { name: "Archive project" })
-      .click();
     const alert = page.getByRole("alert").filter({ hasText: "has 1 open case" });
     await expect(alert).toBeInViewport();
     const link = await alert.getByRole("link", { name: "Active cases" }).boundingBox();

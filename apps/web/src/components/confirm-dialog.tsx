@@ -1,0 +1,158 @@
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@ofrecord/ui/components/alert-dialog";
+import { Button } from "@ofrecord/ui/components/button";
+import { type ReactElement, type ReactNode, useEffect, useId, useRef } from "react";
+import { CommandButton } from "@/components/command-button";
+import { ErrorMessage } from "@/components/error-message";
+import { problemAt, TextField } from "@/components/fields";
+import { type FinalFocus, finalFocusOf, onSubmitKey } from "@/components/form-dialog";
+import { useStrayGuard } from "@/lib/stray-press";
+
+/**
+ * A write asked first, in an alert dialog over the page (docs/client-architecture.md, Layers, not
+ * reveals; interaction standard FB-4), for an act that cannot be undone or whose effect leaves
+ * OfRecord: its title, the consequence in a sentence (`text`), an optional Reason, then Cancel,
+ * which has focus, and the act, red unless `destructive` is false. The server's refusal, then
+ * `errorAction`, shows inside it, and it stays open until the write is done or cancelled; while the
+ * act is out, Escape and Cancel wait for its answer. A stray click from the press that opened it is
+ * dropped (`useStrayGuard`). Escape
+ * cancels; focus returns to the control that opened it, or to `finalFocus`. A bottom sheet below
+ * 768 px. It replaces confirming in place.
+ */
+export function ConfirmDialog({
+  open,
+  title,
+  text,
+  action,
+  destructive = true,
+  pending = false,
+  error,
+  errorAction,
+  onConfirm,
+  onCancel,
+  describedBy,
+  disabled = false,
+  alternative,
+  reason,
+  reasonRequired = false,
+  finalFocus,
+  trigger,
+  onOpen,
+}: {
+  open: boolean;
+  /** The control that asks for the act, a button, which says it is open; absent from a menu. */
+  trigger?: ReactElement | false | undefined;
+  /** Its trigger was pressed. */
+  onOpen?: () => void;
+  /** The question, "Archive Purchasing?"; the act's own name with a question mark by default. */
+  title?: string;
+  /** The consequence, in the registry's or the server's sentence. */
+  text: ReactNode;
+  action: string;
+  destructive?: boolean;
+  pending?: boolean;
+  error?: Error | null | undefined;
+  errorAction?: ReactNode;
+  /** The act, sent with the reason typed when there is a Reason field (else ""). */
+  onConfirm: (reason: string) => void;
+  onCancel: () => void;
+  /** What the act's button is described by, such as why it is disabled. */
+  describedBy?: string | undefined;
+  /** The act cannot be taken yet; `describedBy` says why. */
+  disabled?: boolean;
+  /** Another way out that stays beside Cancel, such as Reassign beside Send again. */
+  alternative?: ReactNode;
+  /** A Reason field, kept in the audit log: its label. */
+  reason?: string | undefined;
+  /** The server requires the reason, which the field says before anything is sent. */
+  reasonRequired?: boolean;
+  finalFocus?: FinalFocus | undefined;
+}) {
+  const id = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const stray = useStrayGuard(open);
+  // One send at a time, whatever the render has caught up with: a second key or press while the
+  // first is out does nothing.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!pending || !open) sent.current = false;
+  }, [pending, open]);
+  const reasonProblem = reason ? problemAt(error, "reason") : undefined;
+  const confirm = () => {
+    if (sent.current || pending || disabled) return;
+    sent.current = true;
+    onConfirm(String(new FormData(form.current ?? undefined).get("reason") ?? "").trim());
+  };
+  // While the act is out, nothing but its answer closes the question: what was asked for is
+  // being done, and its refusal must be seen.
+  const cancelUnlessSending = () => {
+    if (!pending) onCancel();
+  };
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => (next ? onOpen?.() : cancelUnlessSending())}>
+      {trigger && <AlertDialogTrigger render={trigger} />}
+      <AlertDialogContent initialFocus={cancel} finalFocus={finalFocusOf(finalFocus)} {...stray}>
+        <form
+          ref={form}
+          noValidate
+          aria-label={action}
+          className="contents"
+          onKeyDown={onSubmitKey}
+          onSubmit={(event) => {
+            // Portalled, yet React bubbles its events through the page's tree: a form the dialog
+            // sits inside must not send too.
+            event.preventDefault();
+            event.stopPropagation();
+            confirm();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{title ?? `${action}?`}</AlertDialogTitle>
+            <AlertDialogDescription className="text-pretty">{text}</AlertDialogDescription>
+          </AlertDialogHeader>
+          {reason && (
+            <TextField
+              id={`${id}-reason`}
+              name="reason"
+              label={reason}
+              problem={reasonProblem}
+              aria-required={reasonRequired || undefined}
+            />
+          )}
+          {error && !reasonProblem && <ErrorMessage error={error}>{errorAction}</ErrorMessage>}
+          <AlertDialogFooter>
+            {alternative}
+            <Button
+              ref={cancel}
+              type="button"
+              variant="ghost"
+              touch
+              disabled={pending}
+              onClick={cancelUnlessSending}
+            >
+              Cancel
+            </Button>
+            <CommandButton
+              type="submit"
+              touch
+              variant={destructive ? "destructive" : "default"}
+              pending={pending}
+              disabled={disabled}
+              aria-describedby={describedBy}
+            >
+              {action}
+            </CommandButton>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

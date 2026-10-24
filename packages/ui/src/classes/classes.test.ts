@@ -27,6 +27,7 @@ const shipped: Record<string, string[]> = {
     "text-[0.8rem]",
     "ring-[3px]",
   ],
+  "alert-dialog": ["grid-rows-[auto_1fr]", "grid-rows-[auto_auto_1fr]", "grid-rows-[auto_1fr]"],
   checkbox: ["rounded-[4px]"],
   combobox: [
     "min-w-[calc(var(--anchor-width)+--spacing(7))]",

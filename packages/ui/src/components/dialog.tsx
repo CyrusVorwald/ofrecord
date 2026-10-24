@@ -2,6 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Button } from "@ofrecord/ui/components/button";
+import { useVisualViewport } from "@ofrecord/ui/hooks/use-visual-viewport";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
@@ -39,17 +40,34 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  keepMounted = false,
+  fullOnPhone = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
+  /** Keeps what it holds while closed, such as a form's typing, until it opens again. */
+  keepMounted?: boolean;
+  /** Below 768 px, the whole visible screen, above the on-screen keyboard (`useVisualViewport`). */
+  fullOnPhone?: boolean;
 }) {
+  useVisualViewport(fullOnPhone);
   return (
-    <DialogPortal>
+    <DialogPortal keepMounted={keepMounted}>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        data-full={fullOnPhone || undefined}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // Below 768 px a bottom sheet, full width and as tall as its content up to the dynamic
+          // viewport, which follows the browser's bars; a form's sheet is the whole visible
+          // screen (`fullOnPhone`), sized from the visual viewport, so the keyboard never hides
+          // its footer, on iOS too; from 768 px
+          // its top sits an eighth of the way down, as Linear's dialogs do (interaction standard,
+          // CT-3 and CT-7).
+          "max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:mx-auto max-md:max-h-dvh max-md:max-w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none md:top-1/8 md:max-h-3/4 md:translate-y-0",
+          // A form's sheet takes the whole visible screen, following the keyboard as it opens.
+          "max-md:data-full:top-vv max-md:data-full:bottom-auto max-md:data-full:h-vv max-md:data-full:max-h-none max-md:data-full:rounded-none",
           className,
         )}
         {...props}
@@ -87,7 +105,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "sticky -bottom-4 -mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted p-4 sm:flex-row sm:justify-end max-md:rounded-b-none",
         className,
       )}
       {...props}

@@ -1,6 +1,6 @@
 import type { LegalHold } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { legalHoldList, memberList, projectList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -310,10 +310,14 @@ export const Release: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Release Ferncliff claim 1" }));
-    await expect(
-      canvas.getByText("Release this hold? What it covers can be deleted again 30 days from now."),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Release" }));
+    const asked = await screen.findByRole("alertdialog", { name: "Release Ferncliff claim 1?" });
+    await expect(asked).toHaveAccessibleDescription(
+      "What it covers can be deleted again 30 days from now.",
+    );
+    await waitFor(() =>
+      expect(within(asked).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+    );
+    await userEvent.click(within(asked).getByRole("button", { name: "Release" }));
     await expect(
       await canvas.findByText(/Released\. Deletion resumes 19 November 2026/),
     ).toBeVisible();
@@ -374,12 +378,14 @@ export const WholeOrganization: Story = {
     await expect(form.queryByRole("combobox", { name: "Cases" })).toBeNull();
     await userEvent.click(form.getByRole("button", { name: "Place hold" }));
     await expect(sent).toEqual([]);
-    await expect(
-      form.getByText(
-        "This holds everything in the organization: every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words.",
-      ),
-    ).toBeVisible();
-    await userEvent.click(form.getByRole("button", { name: "Hold everything" }));
+    // Asked over the Place hold dialog, which stays under it.
+    const asked = await screen.findByRole("alertdialog", {
+      name: "Hold everything in the organization?",
+    });
+    await expect(asked).toHaveAccessibleDescription(
+      "This holds every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words.",
+    );
+    await userEvent.click(within(asked).getByRole("button", { name: "Hold everything" }));
     await waitFor(() =>
       expect(sent).toEqual([
         {
@@ -396,6 +402,22 @@ export const WholeOrganization: Story = {
       ]),
     );
     await waitFor(() => expect(row(5)).toHaveTextContent("The whole organization"));
+  },
+};
+
+/** Escape on "Hold everything", asked over Place hold, closes the question alone. */
+export const WholeOrganizationEscape: Story = {
+  play: async (context) => {
+    const { userEvent } = context;
+    const form = await placing(context, "Agency-wide claim");
+    await userEvent.type(form.getByLabelText("Reason"), "A notice of claim.");
+    await userEvent.click(form.getByRole("checkbox", { name: "The whole organization" }));
+    await userEvent.click(form.getByRole("button", { name: "Place hold" }));
+    await screen.findByRole("alertdialog", { name: "Hold everything in the organization?" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(screen.getByRole("dialog", { name: "Place hold" })).toBeInTheDocument();
+    await expect(sent).toEqual([]);
   },
 };
 
@@ -437,12 +459,13 @@ export const EndProtection: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "End the protection of Ferncliff claim 6 now" }),
     );
-    await expect(
-      canvas.getByText(
-        "End this hold's protection now? What it covered can be deleted at once, by schedule or by a person.",
-      ),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "End protection" }));
+    const asked = await screen.findByRole("alertdialog", {
+      name: "End the protection of Ferncliff claim 6 now?",
+    });
+    await expect(asked).toHaveAccessibleDescription(
+      "What it covered can be deleted at once, by schedule or by a person.",
+    );
+    await userEvent.click(within(asked).getByRole("button", { name: "End protection" }));
     await expect(
       await canvas.findByText(/Released\. Protection ended 21 October 2026/),
     ).toBeVisible();

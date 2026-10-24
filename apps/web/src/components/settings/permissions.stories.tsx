@@ -172,9 +172,17 @@ export const RuleMenu: Story = {
     await waitFor(() => expect(getComputedStyle(menu).opacity).toBe("1"));
     await userEvent.keyboard("{Enter}");
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove" }));
-    await expect(
-      within(list).getByText("Remove Sentinel rule 1. Acts it decided keep naming this version."),
-    ).toBeVisible();
+    const asked = await within(document.body).findByRole("alertdialog", {
+      name: "Remove Sentinel rule 1?",
+    });
+    await expect(asked).toHaveAccessibleDescription(
+      "Remove Sentinel rule 1. Acts it decided keep naming this version.",
+    );
+    await userEvent.keyboard("{Escape}");
+    // Opened from the menu, focus goes back to the rule.
+    await waitFor(() =>
+      expect(within(list).getByRole("button", { name: /Edit Sentinel rule 1/ })).toHaveFocus(),
+    );
   },
 };
 
@@ -257,7 +265,7 @@ export const NoRules: Story = {
 export const AddRule: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Add rule" }));
-    const form = within(canvas.getByRole("form", { name: "Add a rule" }));
+    const form = within(await within(document.body).findByRole("form", { name: "Add a rule" }));
     await userEvent.type(form.getByRole("textbox", { name: "Name" }), "No client removes members");
     await userEvent.type(form.getByRole("combobox", { name: "Operations" }), "remove mem");
     await userEvent.click(
@@ -281,7 +289,7 @@ export const AddRule: Story = {
   },
 };
 
-/** The server's save-time check shows the example's own sentence under it, in place. */
+/** The server's save-time check shows the example's own sentence under it, in the dialog. */
 export const ExampleRefused: Story = {
   beforeEach: api([
     [
@@ -302,7 +310,9 @@ export const ExampleRefused: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: /Edit Sentinel rule 1/ }));
-    const form = within(canvas.getByRole("form", { name: "Edit Sentinel rule 1" }));
+    const form = within(
+      await within(document.body).findByRole("form", { name: "Edit Sentinel rule 1" }),
+    );
     await userEvent.click(form.getByRole("button", { name: "Save rule" }));
     const should = form.getByRole("combobox", { name: "Should" });
     await waitFor(() =>
@@ -312,13 +322,17 @@ export const ExampleRefused: Story = {
   },
 };
 
-/** Pressing a rule edits it in place: Save sends a new version of the same rule, its place kept. */
+/** Pressing a rule opens it in a dialog: Save sends a new version of the same rule, its place kept. */
 export const EditRule: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
       canvas.getByRole("button", { name: /Edit Sentinel comments are drafted/ }),
     );
-    const form = within(canvas.getByRole("form", { name: "Edit Sentinel comments are drafted" }));
+    const form = within(
+      await within(document.body).findByRole("form", {
+        name: "Edit Sentinel comments are drafted",
+      }),
+    );
     await expect(form.getByRole("combobox", { name: "Where" })).toBeDisabled();
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Does" }), "deny");
     await userEvent.click(form.getByRole("button", { name: "Save rule" }));

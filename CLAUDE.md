@@ -6,6 +6,8 @@ Intent and reading order: `README.md`. Principles: `docs/product-principles.md`.
 
 `docs/README.md` indexes the specifications. They are authoritative over code: when they disagree, fix the document first. `docs/adr/` holds accepted architecture decisions, one current-state record per question; while OfRecord is pre-production, change one by editing it, not by a superseding record (`docs/adr/README.md`), and cite a record by its number now: `pnpm adr-citations` fails on a citation that does not resolve, and the index's Former numbers table decodes an older one. `DECISIONS.md` records choices not covered by a spec or ADR. `OPEN_QUESTIONS.md` holds questions only the product owner can answer; make the reversible choice and continue.
 
+Every screen is held to `docs/interaction-standard.md`; its checklist is part of every parity review.
+
 ## Working loop
 
 Plan, build, review. Each work package in a plan (`docs/phase-1-plan.md` and every later `docs/*-plan.md`) starts with a plan naming the spec sections it implements and the tests that prove it, is built with its tests, and is reviewed against the spec before merge. Commit only when asked.

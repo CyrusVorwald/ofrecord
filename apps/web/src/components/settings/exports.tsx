@@ -1,11 +1,11 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { DownloadIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Check } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { exportCounts, exportStanding, exportTitle } from "@/lib/exports";
@@ -14,7 +14,7 @@ import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { type ExportRow, exportList, useActorNames } from "@/lib/tables";
 import { say } from "@/lib/toasts";
-import { useWrite } from "@/lib/writes";
+import { useRoundKey, useWrite } from "@/lib/writes";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -30,8 +30,8 @@ const invalidates = [keys.lists("exports")];
  * The organization's exports (wave 7, SET-X6; DECISIONS.md, the organization export), as GitHub
  * lists an organization's exports: newest first, each what it holds, who asked and when, where it
  * stands, and its SHA-256, with Download for whoever asked while it is ready. Export the
- * organization, in the header, asks first in place: everything leaves OfRecord, and an export is
- * never undone. There is no delete beside it; retention and legal holds govern disposal.
+ * organization, in the header, asks first in a dialog: everything leaves OfRecord, and an export
+ * is never undone. There is no delete beside it; retention and legal holds govern disposal.
  */
 export function ExportsPage() {
   const session = useSession();
@@ -39,7 +39,6 @@ export function ExportsPage() {
   const mayExport = mayRun(session, "export-organization");
   const [asking, setAsking] = useAskedToOpen(mayExport);
   useSectionAction("Exports", mayExport, () => setAsking(true));
-  const button = useRef<HTMLButtonElement>(null);
   const { itemProps } = useListNavigation(
     exports.map((e) => e.id),
     (id) => document.getElementById(`${rowId(id)}-download`)?.click(),
@@ -51,16 +50,20 @@ export function ExportsPage() {
       section="Exports"
       actions={
         mayExport && (
-          <Button
-            ref={button}
-            variant="outline"
-            touch
-            aria-expanded={asking}
-            aria-keyshortcuts={SECTION_ACTION_KEY.aria}
-            onClick={() => setAsking(true)}
+          <FormDialog
+            open={asking}
+            onOpenChange={setAsking}
+            title="Export the organization"
+            description="Every project you read whole goes in as audit packages, with the members, roles, definitions, records, and audit log. It is built in the background, you are emailed a link, and the export is recorded."
+            size="sm"
+            trigger={
+              <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+                Export organization
+              </Button>
+            }
           >
-            Export organization
-          </Button>
+            <ExportOrganization onDone={() => setAsking(false)} />
+          </FormDialog>
         )
       }
     >
@@ -68,14 +71,6 @@ export function ExportsPage() {
         Everything your organization holds, or its audit log, as a ZIP you download for 7 days. Each
         export and each download is recorded.
       </p>
-      {asking && (
-        <ExportOrganization
-          onDone={() => {
-            setAsking(false);
-            button.current?.focus();
-          }}
-        />
-      )}
       {exports.length === 0 ? (
         <p className="text-sm text-muted-foreground">No exports yet.</p>
       ) : (
@@ -171,16 +166,29 @@ function ExportItem({
 }
 
 /**
- * Export the organization, asked once in place, with whether the files cited as evidence go in;
- * the server records it before reading anything and refuses a second while one is built.
+ * Export the organization, the body of its dialog: whether the files cited as evidence go in, then
+ * Export; the server records it before reading anything and refuses a second while one is built.
  */
 function ExportOrganization({ onDone }: { onDone: () => void }) {
   const id = useId();
-  const offline = useOfflineReason();
   const [files, setFiles] = useState(true);
   const write = useWrite("export-organization", { invalidates });
+  const round = useRoundKey();
+  const send = () =>
+    round
+      .send((key) => write.mutateAsync({ include_file_content: files }, key))
+      .then(() => {
+        say("Exporting the organization. You are emailed when it is ready.");
+        onDone();
+      });
   return (
-    <div className="flex flex-col gap-3 rounded-lg border p-4">
+    <DialogForm
+      form={{ handleSubmit: send }}
+      label="Export the organization"
+      act="Export"
+      pending={write.isPending}
+      error={write.error}
+    >
       <Check
         id={`${id}-files`}
         label="Include the files cited as evidence"
@@ -188,25 +196,6 @@ function ExportOrganization({ onDone }: { onDone: () => void }) {
         onChange={setFiles}
         description="Up to 256 MB in each audit package; the rest are listed."
       />
-      <InlineConfirm
-        text="Export everything the organization holds? Every project you read whole goes in as audit packages, with the members, roles, definitions, records, and audit log. It is built in the background, you are emailed a link, and the export is recorded."
-        action="Export"
-        destructive={false}
-        pending={write.isPending}
-        error={write.error}
-        describedBy={offline}
-        disabled={offline !== undefined}
-        onCancel={onDone}
-        onConfirm={() =>
-          write
-            .mutateAsync({ include_file_content: files })
-            .then(() => {
-              say("Exporting the organization. You are emailed when it is ready.");
-              onDone();
-            })
-            .catch(() => {})
-        }
-      />
-    </div>
+    </DialogForm>
   );
 }

@@ -203,6 +203,131 @@ describe("the banned word", () => {
   });
 });
 
+describe("the interaction standard's lints", () => {
+  /** Each fixture, by the path it is linted at, and whether a plugin refuses it. */
+  const fixtures: [string, string, boolean][] = [
+    ["apps/web/src/zz_confirm.tsx", 'export const a = () => window.confirm("Sure?");\n', true],
+    [
+      "apps/web/src/zz_own_confirm.tsx",
+      "export const a = (confirm: () => void) => confirm();\n",
+      false,
+    ],
+    ["apps/web/src/zz_file_ui.tsx", 'export const A = () => <Input type="file" />;\n', true],
+    [
+      "apps/web/src/zz_file_open.tsx",
+      'export const A = () => <input type="file"></input>;\n',
+      true,
+    ],
+    ["apps/web/src/zz_file_braces.tsx", 'export const A = () => <input type={"file"} />;\n', true],
+    [
+      "apps/web/src/components/settings/zz_confirm_braces.tsx",
+      'export const A = () => <button type="button">{"Confirm"}</button>;\n',
+      true,
+    ],
+    [
+      "apps/api/src/zz_zoom.ts",
+      'export const meta = "width=device-width, maximum-scale=1";\n',
+      true,
+    ],
+    ["apps/web/src/zz_file.tsx", 'export const A = () => <input type="file" />;\n', true],
+    [
+      "apps/web/src/zz_files.tsx",
+      'export const A = () => <input type="file" multiple />;\n',
+      false,
+    ],
+    [
+      "apps/web/src/zz_toast.tsx",
+      'import { Toast } from "@ofrecord/ui/components/toast";\nexport { Toast };\n',
+      true,
+    ],
+    [
+      "apps/web/src/lib/toasts.ts",
+      'import { Toast } from "@ofrecord/ui/components/toast";\nexport { Toast };\n',
+      false,
+    ],
+    [
+      "apps/web/src/components/zz_fold.tsx",
+      'import { useSidebar } from "@ofrecord/ui/components/sidebar";\nexport { useSidebar };\n',
+      true,
+    ],
+    [
+      "apps/web/src/components/shell/zz_fold.tsx",
+      'import { useSidebar } from "@ofrecord/ui/components/sidebar";\nexport { useSidebar };\n',
+      false,
+    ],
+    [
+      "apps/web/src/components/settings/zz_confirm.tsx",
+      'export const A = () => <button type="button">Confirm</button>;\n',
+      true,
+    ],
+    [
+      "apps/web/src/components/zz_confirm_elsewhere.tsx",
+      'export const A = () => <button type="button">Confirm</button>;\n',
+      false,
+    ],
+  ];
+
+  it("refuse native dialogs, a zoom lock, a single-file input, a toast or sidebar import outside their owners, and Confirm in settings", () => {
+    const refused = new Set(
+      lintCopies(Object.fromEntries(fixtures.map(([path, source]) => [path, source])))
+        .diagnostics.filter((d) => d.category === "plugin" && d.severity === "error")
+        .map((d) => d.path),
+    );
+    assert.deepEqual(
+      [...refused].sort(),
+      fixtures
+        .filter(([, , bad]) => bad)
+        .map(([path]) => path)
+        .sort(),
+    );
+  });
+
+  it("refuse the browser's own confirm, alert and prompt called bare, but not a name of the same spelling", () => {
+    const refused = reported(
+      {
+        "apps/web/src/zz_bare.tsx": 'export const a = () => confirm("Sure?");\n',
+        "apps/web/src/zz_alert.tsx": 'export const a = () => alert("Done");\n',
+        "apps/web/src/zz_bound.tsx": "export const a = (confirm: () => void) => confirm();\n",
+      },
+      "lint/style/noRestrictedGlobals",
+    );
+    assert.deepEqual([...refused].sort(), [
+      "apps/web/src/zz_alert.tsx",
+      "apps/web/src/zz_bare.tsx",
+    ]);
+  });
+
+  it("say, never fail, where hover or focus sets state", () => {
+    const { diagnostics } = lintCopies({
+      "apps/web/src/components/zz_hover.tsx":
+        "export const A = ({ setOpen }: { setOpen: (o: boolean) => void }) => (\n  <div onMouseEnter={() => setOpen(true)} />\n);\n",
+    });
+    const said = diagnostics.filter((d) => d.category === "plugin");
+    assert.equal(said.length, 1);
+    assert.equal(said[0]?.severity, "info");
+  });
+
+  it("list in biome.json only the files that still break them, so the list only shrinks", () => {
+    const config = readFileSync(new URL("../biome.json", import.meta.url), "utf8");
+    const listed = (plugin: string) => {
+      const override = config.split("\n    {").find((o) => o.includes(`${plugin}.grit`)) ?? "";
+      return [...override.matchAll(/"!(apps\/web\/src\/[^"*]+\.tsx?)"/g)].map((m) => m[1] ?? "");
+    };
+    const still: Record<string, RegExp> = {
+      "file-input-multiple": /type="file"(?![^>]*\bmultiple\b)/,
+      "settings-confirm": />\s*Confirm\s*</,
+    };
+    for (const [plugin, breaks] of Object.entries(still)) {
+      const files = listed(plugin);
+      assert.ok(files.length > 0, `${plugin} lists the files that still break it`);
+      for (const file of files) {
+        const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+        assert.match(source, breaks, `${file} no longer breaks ${plugin}: take it off the list`);
+      }
+    }
+  });
+});
+
 describe("the complexity limit", () => {
   it("fails CI on a function over 15", () => {
     const ifs = Array.from(

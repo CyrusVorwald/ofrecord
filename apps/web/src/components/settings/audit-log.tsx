@@ -3,9 +3,9 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactElement, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Pending } from "@/components/error-message";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { SearchField } from "@/components/search-field";
@@ -75,7 +75,6 @@ export function AuditLogPage() {
   const mayExport = mayRun(session, "export-audit-log");
   const [exporting, setExporting] = useAskedToOpen(mayExport);
   useSectionAction("Audit log", mayExport, () => setExporting(true));
-  const exportButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<string>();
   const toggle = (id: string) => setOpen((was) => (was === id ? undefined : id));
   const { itemProps } = useListNavigation(
@@ -124,32 +123,23 @@ export function AuditLogPage() {
       section="Audit log"
       actions={
         mayExport && (
-          <Button
-            ref={exportButton}
-            variant="ghost"
-            touch
-            aria-expanded={exporting}
-            aria-keyshortcuts={SECTION_ACTION_KEY.aria}
-            onClick={() => setExporting(true)}
-          >
-            <DownloadIcon aria-hidden />
-            <span className="max-md:sr-only">Export CSV</span>
-          </Button>
+          <ExportConfirm
+            filter={filter}
+            open={exporting}
+            onOpenChange={setExporting}
+            trigger={
+              <Button variant="ghost" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
+                <DownloadIcon aria-hidden />
+                <span className="max-md:sr-only">Export CSV</span>
+              </Button>
+            }
+          />
         )
       }
     >
       <p className="text-sm text-muted-foreground">
         Who did what across the organization, newest first. Reading it is recorded too.
       </p>
-      {exporting && (
-        <ExportConfirm
-          filter={filter}
-          onDone={() => {
-            setExporting(false);
-            exportButton.current?.focus();
-          }}
-        />
-      )}
       <div className="flex flex-wrap items-center gap-2">
         <SearchField
           label="Search the audit log"
@@ -283,28 +273,39 @@ function EventRow({
 }
 
 /**
- * Export CSV, asked first in place, as the views bar asks a delete: an export leaves OfRecord and is
- * never undone. The server says how many events it holds, records it, builds it, and emails a link.
+ * Export CSV, asked first in a dialog over the log: an export leaves OfRecord and is never undone.
+ * The server says how many events it holds, records it, builds it, and emails a link.
  */
 function ExportConfirm({
   filter,
-  onDone,
+  open,
+  onOpenChange,
+  trigger,
 }: {
   filter: ReturnType<typeof auditFilter>;
-  onDone: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactElement;
 }) {
   const offline = useOfflineReason();
   const write = useWrite("export-audit-log", { invalidates: [keys.lists("exports")] });
   return (
-    <InlineConfirm
-      text="Export the events these filters keep as CSV? It is built in the background, you are emailed a link, and the export is recorded."
+    <ConfirmDialog
+      open={open}
+      trigger={trigger}
+      onOpen={() => onOpenChange(true)}
+      title="Export these events as CSV?"
+      text="The events these filters keep. It is built in the background, you are emailed a link, and the export is recorded."
       action="Export"
       destructive={false}
       pending={write.isPending}
       error={write.error}
       describedBy={offline}
       disabled={offline !== undefined}
-      onCancel={onDone}
+      onCancel={() => {
+        write.reset();
+        onOpenChange(false);
+      }}
       onConfirm={() =>
         write
           .mutateAsync(filter)
@@ -312,7 +313,7 @@ function ExportConfirm({
             say(
               `Exporting ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}. You are emailed when it is ready.`,
             );
-            onDone();
+            onOpenChange(false);
           })
           .catch(() => {})
       }

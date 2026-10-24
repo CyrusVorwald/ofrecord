@@ -1,0 +1,305 @@
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@ofrecord/ui/components/dialog";
+import { cn } from "@ofrecord/ui/lib/utils";
+import {
+  createContext,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
+import { ErrorMessage } from "@/components/error-message";
+import { bind } from "@/lib/actions";
+import { useOnline } from "@/lib/online";
+import { useStrayGuard } from "@/lib/stray-press";
+
+/** Cmd or Ctrl with Enter sends a layer's form from any of its fields, as Linear's create does. */
+export const SUBMIT_KEY = bind("Enter", { mod: true });
+
+const widths = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl" } as const;
+
+/** Where focus goes as a layer closes: the control that opened it unless told otherwise. */
+export type FinalFocus = RefObject<HTMLElement | null> | (() => HTMLElement | null | boolean);
+
+/**
+ * Base UI's `finalFocus` for a layer: by default the control that opened it; a function's element,
+ * or, when it finds none (the row it named is gone), the page's content, so focus never falls to
+ * the body; `false` leaves focus where the layer's own act put it.
+ */
+export const finalFocusOf = (focus: FinalFocus | undefined) =>
+  typeof focus === "function"
+    ? () => focus() ?? document.getElementById("main") ?? true
+    : (focus ?? true);
+
+/** Tells the dialog its form is sending, so nothing but the answer closes it. */
+const Busy = createContext<(busy: boolean) => void>(() => {});
+
+/** The mark on a history entry a dialog pushed as it opened, so Back closes it. */
+const LAYER = "ofrecordLayer";
+
+/**
+ * Back closes an open dialog (interaction standard CT-4, CT-7): opening pushes a history entry on
+ * the same address, Back pops it and closes the dialog, and closing it any other way takes the
+ * entry back off.
+ */
+function useBackCloses(open: boolean, close: () => void) {
+  const id = useId();
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  // Set as the dialog unmounts, before the history effect's cleanup reads it (effects clean up in
+  // order): an unmount, as when its create navigates away, takes no history step back.
+  const unmounting = useRef(false);
+  useEffect(
+    () => () => {
+      unmounting.current = true;
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!open) return;
+    window.history.pushState({ ...window.history.state, [LAYER]: id }, "");
+    // Back pops this dialog's entry: it closes only when its own entry is no longer current.
+    const onPop = () => {
+      if (window.history.state?.[LAYER] !== id) closeRef.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      if (window.history.state?.[LAYER] !== id) return;
+      if (unmounting.current) {
+        const { [LAYER]: _, ...rest } = window.history.state;
+        window.history.replaceState(rest, "");
+      } else window.history.back();
+    };
+  }, [open, id]);
+}
+
+/** Where focus goes back to: `finalFocus`'s element, else the opener while it is shown, else the page. */
+function backTo(finalFocus: FinalFocus | undefined, opener: Element | null): HTMLElement | null {
+  const named = typeof finalFocus === "function" ? finalFocus() : finalFocus?.current;
+  if (named === false) return null;
+  if (named instanceof HTMLElement) return named;
+  if (opener instanceof HTMLElement && opener.isConnected) return opener;
+  return document.getElementById("main");
+}
+
+/**
+ * Focus back where it came from when a kept dialog closes by its own act (a save that closes it),
+ * as Base UI does when it closes by Escape: to `finalFocus`, else to what had focus as it opened,
+ * else to the page's content, never left in the hidden popup or on the body.
+ */
+function useFocusBack(
+  open: boolean,
+  popup: RefObject<HTMLElement | null>,
+  finalFocus: FinalFocus | undefined,
+) {
+  const opener = useRef<Element | null>(null);
+  useEffect(() => {
+    if (open) {
+      opener.current = document.activeElement;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const at = document.activeElement;
+      if (at !== document.body && !popup.current?.contains(at)) return;
+      backTo(finalFocus, opener.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, popup, finalFocus]);
+}
+
+/**
+ * A create or an act of several fields in a layer over the page (docs/client-architecture.md,
+ * Layers, not reveals; interaction standard CT-3, CT-4 and CT-7), so nothing under it moves:
+ * centred an eighth of the way down from 768 px; below it the whole visible screen, above the
+ * keyboard, with a history entry so Back closes it. What is typed is kept while it is closed by
+ * Escape, a press outside or Back, until it is sent or Cancel discards it. Focus goes to the first
+ * field, Escape closes this layer alone, and focus returns to the control that opened it, or to
+ * `finalFocus` (the menu's trigger for a layer opened from a menu item, which is gone). While its
+ * form is sending, nothing but the answer closes it, and a stray click from the press that opened
+ * it is dropped (`useStrayGuard`). `trigger`, the page's control that opens it, renders where the
+ * dialog is placed and says it is open (`aria-expanded`), never moving.
+ */
+export function FormDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  size = "md",
+  finalFocus,
+  trigger,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The control that opens it, a button; absent when a menu item or a key opens it. */
+  trigger?: ReactElement | false | undefined;
+  title: string;
+  description?: ReactNode;
+  size?: keyof typeof widths;
+  finalFocus?: FinalFocus | undefined;
+  children: ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const change = (next: boolean) => {
+    if (!next && busy) return;
+    onOpenChange(next);
+  };
+  useBackCloses(open, () => change(false));
+  const stray = useStrayGuard(open);
+  const popup = useRef<HTMLDivElement>(null);
+  useFocusBack(open, popup, finalFocus);
+  return (
+    <Dialog open={open} onOpenChange={change} disablePointerDismissal={busy}>
+      {trigger && <DialogTrigger render={trigger} />}
+      <DialogContent
+        ref={popup}
+        className={widths[size]}
+        finalFocus={finalFocusOf(finalFocus)}
+        keepMounted
+        fullOnPhone
+        {...stray}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        <Busy.Provider value={setBusy}>{children}</Busy.Provider>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** What a layer's form sends through: TanStack Form's own submit, and its reset for the draft. */
+export interface Submittable {
+  handleSubmit: () => unknown;
+  /** Clears the draft when Cancel discards it; the form clears it itself once its write lands. */
+  reset?: () => void;
+}
+
+/**
+ * Sends `form` once at a time: a second Cmd or Ctrl with Enter, a held key, or a press while the
+ * first send is out does nothing, whatever the render has caught up with. A refusal stays with
+ * the write that shows it, and the draft with it; the form clears its draft once its write lands.
+ */
+export function useOneSend(form: Submittable, pending: boolean) {
+  const out = useRef(false);
+  return async () => {
+    if (out.current || pending) return;
+    out.current = true;
+    try {
+      await form.handleSubmit();
+    } catch {
+      // The write shows its own refusal.
+    } finally {
+      out.current = false;
+    }
+  };
+}
+
+/** Cmd or Ctrl with Enter sends the form from any field, a long text's included. */
+export const onSubmitKey = (event: KeyboardEvent<HTMLFormElement>) => {
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.currentTarget.requestSubmit();
+};
+
+/**
+ * The form of a `FormDialog`: its fields (TanStack Form's, as every form of more than one field
+ * holds its state), the refusal no field shows, then the footer, `secondary` and Cancel, then the
+ * act, which names what it does. The server's contract is the one check: nothing is refused here
+ * before it is sent, and the act is disabled only while sending or offline (IN-4, IN-5). One send
+ * at a time: Enter, Cmd or Ctrl with Enter, and the act do nothing while one is out, and Cancel
+ * waits for its answer. Cancel discards what was typed; Escape keeps it.
+ */
+export function DialogForm({
+  form,
+  label,
+  act,
+  pending,
+  error,
+  destructive = false,
+  secondary,
+  className,
+  children,
+}: {
+  form: Submittable;
+  label: string;
+  act: string;
+  pending: boolean;
+  /** The refusal no field shows (`useProblems`'s `unshown`). */
+  error?: Error | null | undefined;
+  destructive?: boolean;
+  /** Another way out beside Cancel, such as Use the default. */
+  secondary?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const online = useOnline();
+  const offline = useId();
+  const setBusy = useContext(Busy);
+  const send = useOneSend(form, pending);
+  useEffect(() => {
+    setBusy(pending);
+    return () => setBusy(false);
+  }, [pending, setBusy]);
+  return (
+    <form
+      noValidate
+      aria-label={label}
+      className={cn("flex min-w-0 flex-col gap-4", className)}
+      onKeyDown={onSubmitKey}
+      onSubmit={(event) => {
+        // A layer's form is portalled, but React bubbles its events through the page's tree:
+        // a form the layer sits inside must not send too.
+        event.preventDefault();
+        event.stopPropagation();
+        if (online) void send();
+      }}
+    >
+      {children}
+      {error && <ErrorMessage error={error} />}
+      {!online && (
+        <p id={offline} className="text-sm text-muted-foreground">
+          {OFFLINE_REASON}
+        </p>
+      )}
+      <DialogFooter>
+        {secondary}
+        <DialogClose
+          render={<Button type="button" variant="ghost" touch disabled={pending} />}
+          onClick={() => form.reset?.()}
+        >
+          Cancel
+        </DialogClose>
+        <CommandButton
+          type="submit"
+          touch
+          variant={destructive ? "destructive" : "default"}
+          pending={pending}
+          aria-describedby={online ? undefined : offline}
+          aria-keyshortcuts={SUBMIT_KEY.aria}
+          title={`${act} (${SUBMIT_KEY.display})`}
+        >
+          {act}
+        </CommandButton>
+      </DialogFooter>
+    </form>
+  );
+}

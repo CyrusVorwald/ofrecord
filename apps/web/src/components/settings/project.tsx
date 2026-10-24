@@ -1,16 +1,14 @@
 import { operations } from "@ofrecord/schemas/operations";
-import { Button } from "@ofrecord/ui/components/button";
 import { ItemActions, ItemContent } from "@ofrecord/ui/components/item";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Separator } from "@ofrecord/ui/components/separator";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, Select, selectOptions, TextField } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { Select, selectOptions } from "@/components/fields";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ProcessReport } from "@/components/process/report";
 import { Section } from "@/components/section";
@@ -22,8 +20,9 @@ import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesDefinitions, managesProject, mayRun, useSession } from "@/lib/session";
 import { type Project, projectList, roleList, templateList } from "@/lib/tables";
-import { useWrite } from "@/lib/writes";
+import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { Forms, Objects, Policies } from "./definitions";
+import { NameSetting } from "./name-setting";
 import { Processes } from "./processes";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
@@ -31,7 +30,6 @@ type Template = Output<"list-templates">["items"][number];
 
 export const PROJECT_HEADING = "project-heading";
 const NAME = "project-name";
-const RENAME = "project-rename";
 const RESTORE = "project-restore";
 const ARCHIVE = "project-archive";
 const invalidates = [keys.lists("projects")];
@@ -56,76 +54,44 @@ function ProjectSettings({ project }: { project: Project }) {
   const archived = project.archived_at !== null;
   const mayRename = !archived && mayRun(session, "update-project", project.id);
   const mayArchive = mayRun(session, "archive-project", project.id);
-  const [mode, setMode] = useState<"idle" | "renaming" | "archiving">("idle");
-  const rename = useWrite("update-project", { invalidates });
-  const archive = useWrite("archive-project", { invalidates });
+  const rename = useUndoableWrite("update-project", {
+    invalidates,
+    undo: (input) => ({
+      title: `Project renamed to ${input.name}`,
+      revert: (send) => send("update-project", { project_id: project.id, name: project.name }),
+    }),
+  });
+  // Reversible, so done at once, with Undo in its toast (interaction standard FB-4).
+  const archive = useUndoableWrite("archive-project", {
+    invalidates,
+    undo: () => ({
+      title: `Archived ${project.name}`,
+      revert: (send) => send("restore-project", { project_id: project.id }),
+    }),
+  });
   const restore = useWrite("restore-project", { invalidates });
   const focusOn = useFocusOn();
   const offline = useOfflineReason();
-  const settle = (on: string) => {
-    setMode("idle");
-    focusOn(on);
-  };
-
-  const submitName = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name") ?? "");
-    rename.mutate(
-      { project_id: project.id, name },
-      { onSuccess: () => settle(PROJECT_HEADING), onError: () => focusOn(NAME) },
-    );
-  };
-  const cancelRename = () => {
-    rename.reset();
-    settle(RENAME);
-  };
-  const nameProblem = problemAt(rename.error, "name");
   const refusedOverCases =
     archive.error instanceof ApiError && archive.error.refusal?.code === "project-has-open-cases";
+  // A refusal at the page's end is brought into view, focus staying on Archive project.
+  const refusal = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (archive.error) refusal.current?.scrollIntoView({ block: "nearest" });
+  }, [archive.error]);
 
   return (
     <SettingsLayout section="Projects" page={project.name}>
-      <div className="flex flex-wrap items-center gap-2">
-        <PageHeading id={PROJECT_HEADING}>{project.name}</PageHeading>
-        {mayRename && mode !== "renaming" && (
-          <Button id={RENAME} variant="ghost" size="sm" onClick={() => setMode("renaming")} touch>
-            Rename
-          </Button>
-        )}
-      </div>
-      {mode === "renaming" && (
-        <form
-          noValidate
-          onSubmit={submitName}
-          onKeyDown={(event) => event.key === "Escape" && cancelRename()}
-          aria-label="Rename the project"
-          className="flex flex-col gap-3 md:flex-row md:items-end"
-        >
-          <TextField
-            id={NAME}
-            name="name"
-            label="Name"
-            defaultValue={project.name}
-            problem={nameProblem}
-            aria-required
-            autoFocus
-            onFocus={(event) => event.currentTarget.select()}
-          />
-          <div className="flex gap-2">
-            <CommandButton
-              type="submit"
-              touch
-              pending={rename.isPending}
-              aria-describedby={offline}
-            >
-              Save
-            </CommandButton>
-            <Button variant="ghost" touch onClick={cancelRename}>
-              Cancel
-            </Button>
-          </div>
-          {rename.error && !nameProblem && <ErrorMessage error={rename.error} />}
-        </form>
+      <PageHeading id={PROJECT_HEADING}>{project.name}</PageHeading>
+      {mayRename && (
+        <NameSetting
+          id={NAME}
+          name={project.name}
+          what="The project's name, as its pages and cases show it."
+          manages
+          write={rename}
+          send={(name) => rename.mutate({ project_id: project.id, name })}
+        />
       )}
       {archived && (
         <div className="flex flex-col items-start gap-3">
@@ -136,7 +102,7 @@ function ProjectSettings({ project }: { project: Project }) {
               pending={restore.isPending}
               aria-describedby={offline}
               onClick={() =>
-                restore.mutate({ project_id: project.id }, { onSuccess: () => settle(ARCHIVE) })
+                restore.mutate({ project_id: project.id }, { onSuccess: () => focusOn(ARCHIVE) })
               }
               touch
               className="max-md:w-full"
@@ -161,15 +127,27 @@ function ProjectSettings({ project }: { project: Project }) {
       {!archived && mayArchive && (
         <>
           <Separator />
-          {mode === "archiving" ? (
-            <InlineConfirm
-              text={operations["archive-project"].confirmation}
-              action="Archive project"
+          <div ref={refusal} className="flex flex-col items-start gap-2">
+            <CommandButton
+              id={ARCHIVE}
+              variant="outline"
+              touch
+              className="max-md:w-full"
               pending={archive.isPending}
-              describedBy={offline}
-              error={archive.error}
-              errorAction={
-                refusedOverCases && (
+              aria-describedby={offline}
+              onClick={() =>
+                archive.mutate(
+                  { project_id: project.id },
+                  // Archived, the page shows Restore where Archive was.
+                  { onSuccess: () => focusOn(RESTORE) },
+                )
+              }
+            >
+              Archive project
+            </CommandButton>
+            {archive.error && (
+              <ErrorMessage error={archive.error}>
+                {refusedOverCases && (
                   <Link
                     to="/projects/$projectSlug/cases"
                     params={{ projectSlug: project.slug }}
@@ -178,27 +156,10 @@ function ProjectSettings({ project }: { project: Project }) {
                   >
                     Active cases
                   </Link>
-                )
-              }
-              onConfirm={() =>
-                archive.mutate({ project_id: project.id }, { onSuccess: () => settle(RESTORE) })
-              }
-              onCancel={() => {
-                archive.reset();
-                settle(ARCHIVE);
-              }}
-            />
-          ) : (
-            <Button
-              id={ARCHIVE}
-              variant="outline"
-              onClick={() => setMode("archiving")}
-              touch
-              className="self-start max-md:w-full"
-            >
-              Archive project
-            </Button>
-          )}
+                )}
+              </ErrorMessage>
+            )}
+          </div>
         </>
       )}
     </SettingsLayout>

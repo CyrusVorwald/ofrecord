@@ -7,6 +7,7 @@ import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
   mockApi,
+  never,
   offline,
   projectAdministrator,
   withShell,
@@ -95,14 +96,15 @@ const body = within(document.body);
 const lineOf = (row: string) => document.getElementById(`${row}-line`)?.textContent;
 
 /**
- * General first, as Linear's Workspace page: the name with Rename and the address name, read only;
+ * General first, as Linear's Workspace page: the name, a field always shown, and the address name,
+ * read only;
  * then one row per setting, its line saying what is in force and its select at the row's end. No
  * Save, and no confirmation sentence printed on the page (SA-8).
  */
 export const Administrator: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "General" })).toBeVisible();
-    await expect(lineOf("organization-name-row")).toBe("Example");
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue("Example");
     await expect(lineOf("organization-slug")).toMatch(
       /^example\. Set when the organization was made/,
     );
@@ -137,20 +139,19 @@ export const Tighten: Story = {
 
 const stored: Settings = { ...unset, checks_ceiling: "advise", checks_ceiling_in_force: "advise" };
 
-/** Loosening asks once first, naming what checks will start doing; Allow sends it. */
+/** Loosening asks once first, in a dialog naming what checks will start doing; Allow sends it. */
 export const LoosenAsksFirst: Story = {
   parameters: { queries: queries(stored) },
   play: async ({ canvas, userEvent }) => {
     const ceiling = canvas.getByRole("combobox", { name: "Check ceiling" });
     await expect(ceiling).toHaveValue("advise");
     await userEvent.selectOptions(ceiling, "require");
-    await expect(
-      canvas.getByText(
-        "From now on: Checks may hold a submission until it is fixed or given a reason.",
-      ),
-    ).toBeVisible();
+    const dialog = await body.findByRole("alertdialog");
+    await expect(dialog).toHaveAccessibleDescription(
+      "From now on: Checks may hold a submission until it is fixed or given a reason.",
+    );
     await expect(sent).toBeUndefined();
-    await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(sent).toEqual({ checks_ceiling: "require" }));
   },
 };
@@ -161,7 +162,7 @@ export const ReadOnly: Story = {
   play: async ({ canvas }) => {
     await expect(lineOf("checks-ceiling-row")).toMatch(/^Checks may hold a submission/);
     await expect(canvas.queryByRole("combobox", { name: "Check ceiling" })).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Rename the organization" })).toBeNull();
+    await expect(canvas.queryByRole("textbox", { name: "Name" })).toBeNull();
   },
 };
 
@@ -209,7 +210,7 @@ export const Offline: Story = {
 };
 
 let renamed: Record<string, unknown> | undefined;
-/** Rename opens the name's field in place; Save renames, said in a toast with Undo. */
+/** The name is a field always shown; Enter renames, said in a toast with Undo. No Rename, no Save. */
 export const Rename: Story = {
   beforeEach: () =>
     mockApi([
@@ -222,13 +223,29 @@ export const Rename: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Rename the organization" }));
     const field = canvas.getByRole("textbox", { name: "Name" });
-    await expect(field).toHaveFocus();
     await userEvent.clear(field);
     await userEvent.type(field, "Harbor County{Enter}");
     await waitFor(() => expect(renamed).toEqual({ name: "Harbor County" }));
     await expect(await body.findByText("Organization renamed to Harbor County")).toBeVisible();
+  },
+};
+
+/**
+ * While a rename is out, the field says it is saving; Escape takes nothing back that it cannot, and
+ * what is typed meanwhile is kept, never replaced by the name that lands.
+ */
+export const RenameWhileSaving: Story = {
+  beforeEach: () => mockApi([[/PATCH \/api\/v1\/organization$/, never]]),
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Name" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "Harbor{Enter}");
+    await waitFor(() => expect(field).toHaveAccessibleDescription("Saving…"));
+    await userEvent.keyboard("{Escape}");
+    await expect(field).toHaveValue("Harbor");
+    await userEvent.type(field, " County");
+    await expect(field).toHaveValue("Harbor County");
   },
 };
 
@@ -276,9 +293,9 @@ export const CalendarToConfirm: Story = {
 };
 
 /**
- * Change opens the calendar's fields: the zone, a checkbox for each day in the week's order, and
- * the holidays. Save sends what they say, and the sentence reads it back; Cancel returns focus to
- * Change.
+ * Change opens the calendar's fields in a dialog over the page: the zone, a checkbox for each day
+ * in the week's order, and the holidays. Save sends what they say, the sentence reads it back, and
+ * focus returns to Change.
  */
 export const CalendarChange: Story = {
   parameters: { queries: queries({ ...unset, calendar: newYork }) },
@@ -289,14 +306,14 @@ export const CalendarChange: Story = {
       ),
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
-    const form = within(canvas.getByRole("form", { name: "Working calendar" }));
+    const form = within(await body.findByRole("form", { name: "Working calendar" }));
     await expect(form.getByRole("combobox", { name: "Time zone" })).toHaveValue(
       zoneLabel("America/New_York"),
     );
     await expect(form.getAllByRole("checkbox")).toHaveLength(7);
     await userEvent.click(form.getByRole("checkbox", { name: "Friday" }));
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Holidays" }), "none");
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await userEvent.click(form.getByRole("button", { name: "Save calendar" }));
     await waitFor(() =>
       expect(sent).toEqual({
         calendar: {
@@ -317,6 +334,11 @@ export const CalendarChange: Story = {
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Change the working calendar" })).toHaveFocus(),
     );
+    // Escape from the first field, the zone, closes the dialog, focus back on Change.
+    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
+    await waitFor(() => expect(body.getByRole("combobox", { name: "Time zone" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
   },
 };
 
@@ -335,8 +357,8 @@ export const CalendarClosedDays: Story = {
       ),
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
-    const form = within(canvas.getByRole("form", { name: "Working calendar" }));
-    await expect(form.getByText("27 November 2026")).toBeVisible();
+    const form = within(await body.findByRole("form", { name: "Working calendar" }));
+    await waitFor(() => expect(form.getByText("27 November 2026")).toBeVisible());
     const add = form.getByRole("button", { name: "Add" });
     await expect(add).toBeDisabled();
     await userEvent.type(form.getByLabelText("Add a closed day"), "2026-12-24");
@@ -348,7 +370,7 @@ export const CalendarClosedDays: Story = {
       form.getByRole("combobox", { name: "Holidays" }),
       "us_federal_dc",
     );
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await userEvent.click(form.getByRole("button", { name: "Save calendar" }));
     await waitFor(() =>
       expect(sent).toEqual({
         calendar: { ...newYork, holidays: "us_federal_dc", closed_days: ["2026-12-24"] },
@@ -384,10 +406,10 @@ export const CalendarProblem: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
-    const form = within(canvas.getByRole("form", { name: "Working calendar" }));
+    const form = within(await body.findByRole("form", { name: "Working calendar" }));
     for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"])
       await userEvent.click(form.getByRole("checkbox", { name: day }));
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await userEvent.click(form.getByRole("button", { name: "Save calendar" }));
     await expect(await form.findByText("Choose at least one working day.")).toBeVisible();
   },
 };
@@ -407,7 +429,7 @@ export const CalendarReadOnly: Story = {
 
 /**
  * The default reminders read as one sentence, the deployment's until set; Change opens the three
- * numbers and the cap, Save sends them, and the sentence reads them back.
+ * numbers and the cap in a dialog, Save sends them, and the sentence reads them back.
  */
 export const RemindersChange: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -418,11 +440,11 @@ export const RemindersChange: Story = {
     ).toBeVisible();
     const section = within(canvas.getByRole("region", { name: "Reminders" }));
     await userEvent.click(section.getByRole("button", { name: "Change the reminders" }));
-    const form = within(canvas.getByRole("form", { name: "Reminders" }));
+    const form = within(await body.findByRole("form", { name: "Reminders" }));
     const max = form.getByRole("spinbutton", { name: "At most" });
     await userEvent.clear(max);
     await userEvent.type(max, "3");
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await userEvent.click(form.getByRole("button", { name: "Save reminders" }));
     await waitFor(() =>
       expect(sent).toEqual({
         reminders: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 3 },
@@ -436,7 +458,7 @@ export const RemindersChange: Story = {
 
 /**
  * Once confirmed, a change reaches new cases only, said under the sentence; Recompute open deadlines
- * asks to confirm with how many would move, then counts the open ones again and says how many moved.
+ * asks first, in a dialog, with how many would move, then counts the open ones again and says how many moved.
  */
 export const CalendarRecompute: Story = {
   parameters: { queries: queries({ ...unset, calendar: newYork }) },
@@ -454,12 +476,11 @@ export const CalendarRecompute: Story = {
       ),
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Recompute open deadlines" }));
-    await expect(
-      await canvas.findByText(
-        "This moves 7 open deadlines in 3 cases to the days they fall on in this calendar.",
-      ),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Move 7 deadlines" }));
+    const dialog = await body.findByRole("alertdialog", { name: "Recompute open deadlines?" });
+    await expect(dialog).toHaveAccessibleDescription(
+      "This moves 7 open deadlines in 3 cases to the days they fall on in this calendar.",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move 7 deadlines" }));
     await expect(await canvas.findByText("7 open deadlines moved in 3 cases.")).toBeVisible();
   },
 };

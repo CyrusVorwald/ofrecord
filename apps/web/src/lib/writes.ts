@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { apiFetch, type Input, type Output, retryTransient } from "./api";
+import { ApiError, apiFetch, type Input, type Output, retryTransient } from "./api";
 import { uuidv7 } from "./ids";
 import { replicaOf } from "./replica";
 import { type DataOf, scopeOf } from "./store";
@@ -199,7 +199,30 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
       callbacks?: Parameters<typeof mutation.mutate>[1],
       key: string = uuidv7(),
     ) => mutation.mutate({ input, key }, callbacks),
-    mutateAsync: (input: Input<N>) => mutation.mutateAsync({ input, key: uuidv7() }),
+    /** Sends `input`, under `key` when a form keeps one for its round (`useRoundKey`). */
+    mutateAsync: (input: Input<N>, key: string = uuidv7()) => mutation.mutateAsync({ input, key }),
+  };
+}
+
+/**
+ * One idempotency key for a form's round: the key a send uses until the server answers, so a press
+ * repeated while the answer is lost (a dropped connection) replays the first send rather than
+ * making a second. An answer, a success or a refusal, ends the round, and the next press is new.
+ */
+export function useRoundKey() {
+  const key = useRef(uuidv7());
+  return {
+    /** Sends under the round's key, ending the round once the server answers. */
+    send: async <T>(send: (key: string) => Promise<T>): Promise<T> => {
+      try {
+        const answer = await send(key.current);
+        key.current = uuidv7();
+        return answer;
+      } catch (error) {
+        if (error instanceof ApiError) key.current = uuidv7();
+        throw error;
+      }
+    },
   };
 }
 

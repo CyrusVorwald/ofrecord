@@ -1,0 +1,11 @@
+language js
+
+// Pinch zoom is never turned off (interaction standard PH-4).
+or {
+  JsStringLiteralExpression(),
+  JsTemplateChunkElement(),
+  JsxString()
+} as $s where {
+  $s <: r"(?s).*(?:user-scalable|maximum-scale).*",
+  register_diagnostic(span=$s, message="Never turn off pinch zoom: no user-scalable or maximum-scale (docs/interaction-standard.md, PH-4).", severity="error")
+}

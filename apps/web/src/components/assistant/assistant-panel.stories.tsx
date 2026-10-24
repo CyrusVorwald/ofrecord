@@ -412,8 +412,13 @@ export const Sharing: StoryObj<typeof AssistantAnswer> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Share this answer" }));
-    await canvas.findByText(/Everyone who can read the case will see it, as yours/);
-    await userEvent.click(canvas.getByRole("button", { name: "Share" }));
+    const asked = await within(document.body).findByRole("alertdialog", {
+      name: "Share this answer on the case?",
+    });
+    await expect(asked).toHaveAccessibleDescription(
+      /Everyone who can read the case will see it, as yours/,
+    );
+    await userEvent.click(within(asked).getByRole("button", { name: "Share" }));
     await canvas.findByText("Shared as your comment.");
   },
 };

@@ -149,17 +149,20 @@ export const List: Story = {
   },
 };
 
-/** Disconnect is confirmed in place, then ends the client's tokens and leaves the list. */
+const body = within(document.body);
+
+/** Disconnect asks first in a dialog, then ends the client's tokens and leaves the list. */
 export const Disconnect: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Actions for Claude Code" }));
     await userEvent.click(
       await within(document.body).findByRole("menuitem", { name: "Disconnect" }),
     );
-    await expect(
-      canvas.getByText("Disconnect Claude Code. It stops acting as you at once."),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Disconnect" }));
+    const asked = await body.findByRole("alertdialog", { name: "Disconnect Claude Code?" });
+    await expect(asked).toHaveAccessibleDescription(
+      "It stops acting as you at once. To use it again, sign in to it again.",
+    );
+    await userEvent.click(within(asked).getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(disconnected).toEqual([connection(1).oauth_client_id]));
     await waitFor(() =>
       expect(
@@ -206,7 +209,7 @@ export const AsMe: Story = {
 
 /**
  * An administrator's allowed clients: each with what it may do, its kind in words, and when it was
- * allowed or revoked; Revoke, confirmed in place, on a live one only.
+ * allowed or revoked; Revoke, asked first in a dialog, on a live one only.
  */
 export const AllowedClients: Story = {
   parameters: { queries: queries([connection(1)], administrator()) },
@@ -219,12 +222,11 @@ export const AllowedClients: Story = {
     ).toBeNull();
     await userEvent.click(list.getByRole("button", { name: "Actions for Claude Code" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Revoke" }));
-    await expect(
-      list.getByText(
-        "Revoke Claude Code. Every member connected through it is signed out of it at once.",
-      ),
-    ).toBeVisible();
-    await userEvent.click(list.getByRole("button", { name: "Revoke" }));
+    const asked = await body.findByRole("alertdialog", { name: "Revoke Claude Code?" });
+    await expect(asked).toHaveAccessibleDescription(
+      "Every member connected through it is signed out of it at once.",
+    );
+    await userEvent.click(within(asked).getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(sent).toEqual([{ revoked: client(1).id }]));
   },
 };
@@ -234,7 +236,7 @@ export const AllowClient: Story = {
   parameters: { queries: queries([], administrator()) },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Allow a client" }));
-    const form = within(canvas.getByRole("form", { name: "Allow a client" }));
+    const form = within(await body.findByRole("form", { name: "Allow a client" }));
     await userEvent.type(
       form.getByRole("textbox", { name: "Client id or metadata address" }),
       "https://codex.example/client.json",
@@ -244,7 +246,10 @@ export const AllowClient: Story = {
     await waitFor(() =>
       expect(sent).toEqual([{ client_id: "https://codex.example/client.json", access: "read" }]),
     );
-    await waitFor(() => expect(canvas.queryByRole("form", { name: "Allow a client" })).toBeNull());
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "Allow a client" })).toBeNull());
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Allow a client" })).toHaveFocus(),
+    );
   },
 };
 
@@ -265,9 +270,9 @@ export const AllowRefused: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Allow a client" }));
-    const field = canvas.getByRole("textbox", { name: "Client id or metadata address" });
+    const field = await body.findByRole("textbox", { name: "Client id or metadata address" });
     await userEvent.type(field, "nope");
-    await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
+    await userEvent.click(body.getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(field).toHaveAccessibleDescription(/Sentinel that is not a client/));
   },
 };

@@ -1,8 +1,8 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { ListRow } from "@/components/list-rows";
 import { formatDate } from "@/lib/format";
 import { useOfflineReason } from "./settings-layout";
@@ -10,7 +10,7 @@ import { useOfflineReason } from "./settings-layout";
 /**
  * One of the reader's own read-only accounts (a calendar, or an account OfRecord searches and
  * reads as them): its name, which account is connected and since when, and Connect, which sends
- * the browser to the provider, or Disconnect, confirmed in place.
+ * the browser to the provider, or Disconnect, asked first in a dialog.
  */
 export function AccountRow({
   name,
@@ -39,6 +39,7 @@ export function AccountRow({
 }) {
   const offline = useOfflineReason();
   const [confirming, setConfirming] = useState(false);
+  const menuId = useId();
   const [error, setError] = useState<Error | null>(null);
   const connect = async (url = authorizeUrl) => {
     setError(null);
@@ -59,45 +60,48 @@ export function AccountRow({
               : (detail ?? "Not connected")}
           </span>
         </span>
-        {account
-          ? !confirming && (
-              <ActionsMenu
-                label={`Actions for ${name}`}
-                onRow
-                actions={[
-                  ...adds.map((a) => ({ label: a.label, run: () => void connect(a.authorizeUrl) })),
-                  {
-                    label: "Disconnect",
-                    run: () => setConfirming(true),
-                    opens: true,
-                    destructive: true,
-                  },
-                ]}
-              />
-            )
-          : available && (
-              <Button
-                size="sm"
-                variant="outline"
-                touch
-                disabled={offline !== undefined}
-                onClick={() => void connect()}
-              >
-                Connect
-              </Button>
-            )}
+        {account ? (
+          <ActionsMenu
+            id={menuId}
+            label={`Actions for ${name}`}
+            onRow
+            actions={[
+              ...adds.map((a) => ({ label: a.label, run: () => void connect(a.authorizeUrl) })),
+              {
+                label: "Disconnect",
+                run: () => setConfirming(true),
+                opens: true,
+                destructive: true,
+              },
+            ]}
+          />
+        ) : (
+          available && (
+            <Button
+              size="sm"
+              variant="outline"
+              touch
+              disabled={offline !== undefined}
+              onClick={() => void connect()}
+            >
+              Connect
+            </Button>
+          )
+        )}
       </div>
-      {confirming && (
-        <InlineConfirm
-          text={`Disconnect your ${name}. OfRecord forgets its access at once.`}
-          action="Disconnect"
-          pending={disconnect.pending}
-          error={disconnect.error}
-          describedBy={offline}
-          onConfirm={() => disconnect.run(() => setConfirming(false))}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Disconnect your ${name}?`}
+        text="OfRecord forgets its access at once. Connect it again to use it."
+        action="Disconnect"
+        pending={disconnect.pending}
+        error={disconnect.error}
+        describedBy={offline}
+        // Disconnected, the menu is gone: focus goes to the page's content.
+        finalFocus={() => document.getElementById(menuId)}
+        onConfirm={() => disconnect.run(() => setConfirming(false))}
+        onCancel={() => setConfirming(false)}
+      />
       {error && <ErrorMessage error={error} />}
     </ListRow>
   );

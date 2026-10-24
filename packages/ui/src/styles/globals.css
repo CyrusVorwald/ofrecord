@@ -13,6 +13,34 @@
   padding-bottom: max(--spacing(2), env(safe-area-inset-bottom));
 }
 
+/* A bar floating at the foot of the screen, clear of the home indicator: 16 px, or 80 px on a phone
+   where it rises above a page's own bottom bar, as the toasts do. */
+@utility bottom-safe-4 {
+  bottom: calc(--spacing(4) + env(safe-area-inset-bottom));
+}
+@utility bottom-safe-20 {
+  bottom: calc(--spacing(20) + env(safe-area-inset-bottom));
+}
+
+/* While "Save n changes" floats (`data-save-bar`), a focused field scrolls clear of it and the
+   page's end can scroll above it. */
+html[data-save-bar],
+html[data-save-bar] #main {
+  scroll-padding-bottom: calc(var(--save-bar, 0px) + --spacing(24));
+}
+html[data-save-bar] #main {
+  padding-bottom: calc(var(--save-bar, 0px) + --spacing(24));
+}
+
+/* A phone's full sheet, sized to the visual viewport (`useVisualViewport`), which the on-screen
+   keyboard shrinks; before the hook runs, the dynamic viewport. */
+@utility top-vv {
+  top: var(--vv-top, 0px);
+}
+@utility h-vv {
+  height: var(--vvh, 100dvh);
+}
+
 /* The loading bar's light, a third of the bar wide, crossing it from just off its left end to just
    off its right. */
 @theme {

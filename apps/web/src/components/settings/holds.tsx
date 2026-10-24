@@ -11,12 +11,12 @@ import {
 } from "@ofrecord/ui/components/dialog";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { type ReactElement, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { Check, problemAt, TextareaField, TextField } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { RadioChoice } from "@/components/radio-choice";
@@ -112,12 +112,14 @@ type Download = { url: string; items: number };
 /** The confirmations a row asks before a destructive act. */
 const asks = {
   release: {
-    text: "Release this hold? What it covers can be deleted again 30 days from now.",
+    title: (name: string) => `Release ${name}?`,
+    text: "What it covers can be deleted again 30 days from now.",
     action: "Release",
     operation: "release-legal-hold",
   },
   end: {
-    text: "End this hold's protection now? What it covered can be deleted at once, by schedule or by a person.",
+    title: (name: string) => `End the protection of ${name} now?`,
+    text: "What it covered can be deleted at once, by schedule or by a person.",
     action: "End protection",
     operation: "end-hold-protection",
   },
@@ -206,7 +208,6 @@ function HoldItem({
             </span>
           </p>
         )}
-        {asking && <AskFirst hold={hold} ask={asking} onDone={() => setAsking(null)} />}
       </ListRow>
     </RowMenu>
   );
@@ -221,7 +222,7 @@ function InForceActions({
 }: {
   hold: LegalHold;
   asking: Ask | null;
-  onAsk: (ask: Ask) => void;
+  onAsk: (ask: Ask | null) => void;
   onExported: (download: Download) => void;
 }) {
   const offline = useOfflineReason();
@@ -248,15 +249,17 @@ function InForceActions({
       >
         Export
       </CommandButton>
-      <Button
-        {...ghost}
-        id={`${rowId(hold.id)}-release`}
-        aria-label={`Release ${hold.name}`}
-        aria-expanded={asking === "release"}
-        onClick={() => onAsk("release")}
-      >
-        Release
-      </Button>
+      <AskFirst
+        hold={hold}
+        ask="release"
+        open={asking === "release"}
+        onAsk={onAsk}
+        trigger={
+          <Button {...ghost} id={`${rowId(hold.id)}-release`} aria-label={`Release ${hold.name}`}>
+            Release
+          </Button>
+        }
+      />
       {exporting.error && <ErrorMessage error={exporting.error} />}
     </>
   );
@@ -270,7 +273,7 @@ function ReleasedActions({
 }: {
   hold: LegalHold;
   asking: Ask | null;
-  onAsk: (ask: Ask) => void;
+  onAsk: (ask: Ask | null) => void;
 }) {
   const offline = useOfflineReason();
   const focusOn = useFocusOn();
@@ -293,29 +296,54 @@ function ReleasedActions({
         Reactivate
       </CommandButton>
       {stillProtects(hold) && (
-        <Button
-          {...ghost}
-          id={`${rowId(hold.id)}-end`}
-          aria-label={`End the protection of ${hold.name} now`}
-          aria-expanded={asking === "end"}
-          onClick={() => onAsk("end")}
-        >
-          End protection
-        </Button>
+        <AskFirst
+          hold={hold}
+          ask="end"
+          open={asking === "end"}
+          onAsk={onAsk}
+          trigger={
+            <Button
+              {...ghost}
+              id={`${rowId(hold.id)}-end`}
+              aria-label={`End the protection of ${hold.name} now`}
+            >
+              End protection
+            </Button>
+          }
+        />
       )}
       {reactivate.error && <ErrorMessage error={reactivate.error} />}
     </>
   );
 }
 
-/** Release or End protection, confirmed in place, the row keeping focus after. */
-function AskFirst({ hold, ask, onDone }: { hold: LegalHold; ask: Ask; onDone: () => void }) {
+/**
+ * Release or End protection, asked first in a dialog over the list with what it means; done, the
+ * row has focus, since the control that asked is gone.
+ */
+function AskFirst({
+  hold,
+  ask,
+  open,
+  onAsk,
+  trigger,
+}: {
+  hold: LegalHold;
+  ask: Ask;
+  open: boolean;
+  onAsk: (ask: Ask | null) => void;
+  trigger: ReactElement;
+}) {
   const offline = useOfflineReason();
   const focusOn = useFocusOn();
-  const { text, action, operation } = asks[ask];
+  const { title, text, action, operation } = asks[ask];
   const write = useWrite(operation, { invalidates });
   return (
-    <InlineConfirm
+    <ConfirmDialog
+      open={open}
+      trigger={trigger}
+      onOpen={() => onAsk(ask)}
+      title={title(hold.name)}
       text={text}
       action={action}
       pending={write.isPending}
@@ -325,12 +353,15 @@ function AskFirst({ hold, ask, onDone }: { hold: LegalHold; ask: Ask; onDone: ()
         write
           .mutateAsync({ legal_hold_id: hold.id })
           .then(() => {
-            onDone();
+            onAsk(null);
             focusOn(rowId(hold.id));
           })
           .catch(() => {})
       }
-      onCancel={onDone}
+      onCancel={() => {
+        write.reset();
+        onAsk(null);
+      }}
     />
   );
 }
@@ -619,19 +650,21 @@ function PlaceHoldForm({ onPlaced }: { onPlaced: (id: string) => void }) {
           </form.Field>
         </div>
         {unshown && <ErrorMessage error={unshown} />}
-        {askingWhole && (
-          <InlineConfirm
-            text="This holds everything in the organization: every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words."
-            action="Hold everything"
-            pending={place.isPending}
-            describedBy={offline}
-            onConfirm={() => {
-              wholeConfirmed.current = true;
-              void form.handleSubmit().catch(() => {});
-            }}
-            onCancel={() => setAskingWhole(false)}
-          />
-        )}
+        {/* Over the Place hold dialog: Escape closes this question alone. */}
+        <ConfirmDialog
+          open={askingWhole}
+          title="Hold everything in the organization?"
+          text="This holds every case, meeting, transcript, page, and linked item, and every person's private notes and unsent words."
+          action="Hold everything"
+          pending={place.isPending}
+          error={place.error}
+          describedBy={offline}
+          onConfirm={() => {
+            wholeConfirmed.current = true;
+            void form.handleSubmit().catch(() => {});
+          }}
+          onCancel={() => setAskingWhole(false)}
+        />
         <DialogFooter>
           <form.Subscribe selector={(s) => s.isSubmitting}>
             {(submitting) => (

@@ -10,7 +10,7 @@ import {
   ComboboxList,
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { type ZoneGroup, type ZoneOption, zoneGroups, zoneMatches } from "@/lib/time-zones";
 
@@ -39,6 +39,9 @@ export function TimeZonePicker({
 }) {
   const groups = useMemo(() => zoneGroups(value), [value]);
   const chosen = groups.flatMap((g) => g.items).find((o) => o.value === value) ?? null;
+  // Whether the list is open: Escape with it closed belongs to the layer around the field, such as
+  // the calendar's dialog, which Base UI's combobox would otherwise keep (interaction standard NV-2).
+  const listed = useRef(false);
   return (
     <Field data-invalid={problem ? true : undefined} className={className}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -47,6 +50,9 @@ export function TimeZonePicker({
         value={chosen}
         disabled={disabled}
         autoHighlight
+        onOpenChange={(open: boolean) => {
+          listed.current = open;
+        }}
         onValueChange={(next: ZoneOption | null) => next && onChange(next.value)}
         itemToStringLabel={(o: ZoneOption) => o.label}
         isItemEqualToValue={(a: ZoneOption, b: ZoneOption) => a.value === b.value}
@@ -57,6 +63,9 @@ export function TimeZonePicker({
           disabled={disabled}
           // The field opens the list on a press; a second, unnamed control beside it would not help.
           showTrigger={false}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !listed.current) event.preventBaseUIHandler();
+          }}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : undefined}
           className="w-full max-md:h-11"

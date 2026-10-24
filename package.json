@@ -31,7 +31,7 @@
     "zizmor": "node tools/zizmor.ts",
     "turbo-graph": "node tools/turbo-graph.ts",
     "knip": "knip",
-    "quality": "node tools/quality.ts",
+    "quality": "node tools/quality.ts && node tools/ratchets.ts",
     "dev:demo": "pnpm --filter @ofrecord/api demo",
     "dev:seed": "pnpm --filter @ofrecord/api seed",
     "dev:slot": "node tools/dev-slot.ts",

@@ -128,15 +128,21 @@ export const List: Story = {
   },
 };
 
-/** Export organization asks first in place, with the files cited as evidence, then sends it once. */
+/**
+ * Export organization asks first in a dialog saying what goes in, with the files cited as
+ * evidence, then sends it once.
+ */
 export const ExportOrganization: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Export organization" }));
-    await expect(canvas.getByText(/Export everything the organization holds\?/)).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole("checkbox", { name: /Include the files cited as evidence/ }),
+    const dialog = within(
+      await within(document.body).findByRole("dialog", { name: "Export the organization" }),
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Export" }));
+    await expect(dialog.getByText(/^Every project you read whole goes in/)).toBeInTheDocument();
+    await userEvent.click(
+      dialog.getByRole("checkbox", { name: /Include the files cited as evidence/ }),
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(asked).toEqual([{ include_file_content: false }]));
     await waitFor(() =>
       expect(

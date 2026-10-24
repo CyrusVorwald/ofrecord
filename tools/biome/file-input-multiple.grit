@@ -1,0 +1,13 @@
+language js
+
+// Files arrive several at once (interaction standard IN-1): a file input, the element or the ui
+// package's `Input`, self-closing or not, its type written as a string or an expression, takes
+// `multiple`.
+or {
+  JsxSelfClosingElement(),
+  JsxOpeningElement()
+} as $input where {
+  $input <: r"(?s)<\s*(?:input|Input)\b.*\btype=(?:\"file\"|'file'|\{\s*[\"'`]file[\"'`]\s*\}).*",
+  not $input <: r"(?s).*\bmultiple\b.*",
+  register_diagnostic(span=$input, message="A file input takes several files at once: add multiple (docs/interaction-standard.md, IN-1).", severity="error")
+}

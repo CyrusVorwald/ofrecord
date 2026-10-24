@@ -1,0 +1,242 @@
+import { Button } from "@ofrecord/ui/components/button";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import { TextField } from "@/components/fields";
+import { ApiError } from "@/lib/api";
+import { expectStill, openSheet } from "@/testing/stability";
+import { offline } from "@/testing/stories";
+import { DialogForm, FormDialog } from "./form-dialog";
+
+/** A list with its page action above it, as a settings section has: the action opens the dialog. */
+function Section({
+  onSend,
+  refusal,
+}: {
+  onSend: (value: { name: string; slug: string }) => unknown;
+  refusal?: ApiError | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <FormDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="New project"
+        size="sm"
+        trigger={
+          <Button variant="outline" className="self-start">
+            New project
+          </Button>
+        }
+      >
+        <ProjectForm onSend={onSend} refusal={refusal} />
+      </FormDialog>
+      <ul aria-label="Projects" className="flex flex-col">
+        <li>Purchasing</li>
+        <li>Grants</li>
+      </ul>
+    </div>
+  );
+}
+
+function ProjectForm({
+  onSend,
+  refusal,
+}: {
+  onSend: (value: { name: string; slug: string }) => unknown;
+  refusal?: ApiError | undefined;
+}) {
+  // Pending while the send is out, as a write's `isPending` is.
+  const [pending, setPending] = useState(false);
+  const form = useForm({
+    defaultValues: { name: "", slug: "" },
+    onSubmit: async ({ value }) => {
+      setPending(true);
+      try {
+        await onSend(value);
+      } finally {
+        setPending(false);
+      }
+    },
+  });
+  return (
+    <DialogForm
+      form={form}
+      label="New project"
+      act="Create project"
+      pending={pending}
+      error={refusal}
+    >
+      <form.Field name="name">
+        {(field) => (
+          <TextField
+            id="project-name"
+            label="Name"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            problem={undefined}
+          />
+        )}
+      </form.Field>
+      <form.Field name="slug">
+        {(field) => (
+          <TextField
+            id="project-slug"
+            label="Slug"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            problem={undefined}
+          />
+        )}
+      </form.Field>
+    </DialogForm>
+  );
+}
+
+const meta = {
+  title: "Layers/Form dialog",
+  component: Section,
+  args: { onSend: fn() },
+} satisfies Meta<typeof Section>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * The page action opens the dialog over the list, nothing on the page moving; focus is in the first
+ * field; Cmd or Ctrl with Enter sends what was typed; Escape closes it and focus is back on the
+ * action.
+ */
+export const Opens: Story = {
+  play: async ({ canvas, args }) => {
+    const action = canvas.getByRole("button", { name: "New project" });
+    await expectStill(action, "press");
+    await screen.findByRole("dialog", { name: "New project" });
+    await expect(action).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+    await userEvent.type(screen.getByLabelText("Name"), "Fleet");
+    await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(args.onSend).toHaveBeenCalledWith({ name: "Fleet", slug: "" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(action).toHaveFocus());
+  },
+};
+
+/**
+ * Escape, or a press outside, closes it and keeps what was typed for the next open; Cancel
+ * discards it. Each returns focus to the action.
+ */
+export const Cancel: Story = {
+  play: async ({ canvas, args }) => {
+    const action = canvas.getByRole("button", { name: "New project" });
+    await userEvent.click(action);
+    await userEvent.type(await screen.findByLabelText("Name"), "Fleet");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(action).toHaveFocus());
+    await userEvent.click(action);
+    await expect(await screen.findByLabelText("Name")).toHaveValue("Fleet");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(action).toHaveFocus());
+    await expect(args.onSend).not.toHaveBeenCalled();
+    await userEvent.click(action);
+    await expect(await screen.findByLabelText("Name")).toHaveValue("");
+  },
+};
+
+/**
+ * A click that is the stray of the press that opened the dialog (a phone's menu item acts as the
+ * finger lifts, and the click lands on the sheet it opened) is dropped, on Cancel as on the act;
+ * a key's activation in the same moment passes.
+ */
+export const StrayClick: Story = {
+  play: async ({ canvas, args }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog");
+    within(dialog).getByRole("button", { name: "Cancel" }).click();
+    await expect(screen.getByRole("dialog")).toBe(dialog);
+    within(dialog).getByRole("button", { name: "Create project" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(args.onSend).toHaveBeenCalledOnce());
+  },
+};
+
+/**
+ * One send at a time: Cmd or Ctrl with Enter pressed twice while the first send is out sends once,
+ * and while it is out Escape and Cancel do not close the dialog, which says Sending.
+ */
+export const SendsOnce: Story = {
+  args: { onSend: fn(() => new Promise(() => {})) },
+  play: async ({ canvas, args }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    await userEvent.type(await screen.findByLabelText("Name"), "Fleet");
+    await userEvent.keyboard("{Meta>}{Enter}{Enter}{/Meta}");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(args.onSend).toHaveBeenCalledOnce());
+    const dialog = screen.getByRole("dialog");
+    await expect(within(dialog).getByRole("button", { name: "Sending" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await expect(screen.getByRole("dialog")).toBe(dialog);
+    await expect(args.onSend).toHaveBeenCalledOnce();
+  },
+};
+
+/**
+ * Opened by a key, or by assistive technology, no pointer was lifted: a virtual click (no pointer,
+ * no key) on the act at once is the person's and sends.
+ */
+export const VirtualClick: Story = {
+  play: async ({ canvas, args }) => {
+    // No pointer lifted lately, as for a person on a keyboard or a screen reader.
+    await new Promise((done) => setTimeout(done, 400));
+    canvas.getByRole("button", { name: "New project" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog");
+    await new Promise((done) => setTimeout(done, 150));
+    within(dialog).getByRole("button", { name: "Create project" }).click();
+    await waitFor(() => expect(args.onSend).toHaveBeenCalledOnce());
+  },
+};
+
+/** The server's refusal that no field shows is said inside the dialog, above its footer. */
+export const Refused: Story = {
+  args: {
+    refusal: new ApiError(409, {
+      error: { code: "conflict", message: "A project with this slug exists.", request_id: null },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog");
+    await expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A project with this slug exists.",
+    );
+    await expect(dialog).toContainElement(screen.getByRole("alert"));
+  },
+};
+
+/** Offline, the act is disabled and says why. */
+export const Offline: Story = {
+  beforeEach: offline,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const act = await screen.findByRole("button", { name: "Create project" });
+    await expect(act).toHaveAttribute("aria-disabled", "true");
+    await expect(act).toHaveAccessibleDescription(/offline/);
+  },
+};
+
+/** On a phone it is a sheet at the foot of the screen, full width, its act in view. */
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const sheet = await openSheet(canvas.getByRole("button", { name: "New project" }), "dialog");
+    await expect(sheet.getBoundingClientRect().width).toBe(window.innerWidth);
+    const act = within(sheet).getByRole("button", { name: "Create project" });
+    await expect(act.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+  },
+};

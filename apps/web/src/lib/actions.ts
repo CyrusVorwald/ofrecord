@@ -184,7 +184,7 @@ type PressedKey = Pick<
 
 /** Where keys belong to something else: a field, a dialog, a menu, a list box, or what is inert. */
 const FENCED =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"], [inert]';
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"], [inert]';
 
 const elementOf = (target: EventTarget | null) =>
   typeof Element !== "undefined" && target instanceof Element ? target : null;

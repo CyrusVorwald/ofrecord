@@ -2,10 +2,10 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { CitationLink } from "@/components/citation-link";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { apiFetch } from "@/lib/api";
 import { type CitedSource, type Scope, segmentsOf, type Turn, workedFor } from "@/lib/assistant";
 import { citationKinds } from "@/lib/citations";
@@ -125,11 +125,12 @@ function WorkLog({ turn }: { turn: Turn }) {
 
 /**
  * "Share this answer" (Slack AI's check before sharing): the answer as the reader's own Comment on
- * the case, confirmed in place with who will read it, offered only when everything it cites is the
- * case's; otherwise what stops it.
+ * the case, asked first in a dialog saying who will read it, offered only when everything it cites
+ * is the case's; otherwise what stops it.
  */
 function Share({ turn, caseId }: { turn: Turn; caseId: string }) {
   const [asking, setAsking] = useState(false);
+  const shareId = useId();
   const post = useMutation({
     mutationFn: () =>
       apiFetch(
@@ -143,21 +144,28 @@ function Share({ turn, caseId }: { turn: Turn; caseId: string }) {
     return <p className="text-xs text-pretty text-muted-foreground">{turn.share?.blocker}</p>;
   if (post.isSuccess)
     return <p className="text-xs text-muted-foreground">Shared as your comment.</p>;
-  if (asking)
-    return (
-      <InlineConfirm
-        text="Add this answer as your comment on the case. Everyone who can read the case will see it, as yours."
-        action="Share"
-        destructive={false}
-        pending={post.isPending}
-        error={post.error}
-        onConfirm={() => post.mutate()}
-        onCancel={() => setAsking(false)}
-      />
-    );
   return (
-    <Button variant="ghost" size="sm" className="-ms-2 w-fit" touch onClick={() => setAsking(true)}>
-      Share this answer
-    </Button>
+    <ConfirmDialog
+      open={asking}
+      onOpen={() => setAsking(true)}
+      onCancel={() => {
+        post.reset();
+        setAsking(false);
+      }}
+      trigger={
+        <Button id={shareId} variant="ghost" size="sm" className="-ms-2 w-fit" touch>
+          Share this answer
+        </Button>
+      }
+      // Shared, the button is gone and focus goes to the page's content.
+      finalFocus={() => document.getElementById(shareId)}
+      title="Share this answer on the case?"
+      text="It is added as your comment. Everyone who can read the case will see it, as yours."
+      action="Share"
+      destructive={false}
+      pending={post.isPending}
+      error={post.error}
+      onConfirm={() => post.mutate()}
+    />
   );
 }

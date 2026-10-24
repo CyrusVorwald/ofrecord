@@ -19,7 +19,10 @@
       "includeEntryExports": true
     },
     "apps/web": {
-      "ignore": ["public/capture-worklet.js"]
+      "ignore": ["public/capture-worklet.js"],
+      "ignoreIssues": {
+        "src/components/settings/settings-layout.tsx": ["exports"]
+      }
     }
   }
 }
