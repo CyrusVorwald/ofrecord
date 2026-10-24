@@ -55,7 +55,8 @@ export function DraftPage({ draftId }: { draftId: string }) {
   return (
     <>
       <PageHeader crumbs={crumbs} />
-      <div className="flex max-w-3xl min-w-0 flex-col gap-6 px-4 py-6 md:overflow-y-auto md:px-8">
+      {/* The column scrolls from 768 px, its foot held by Send and Discard: focus stops above them (S6). */}
+      <div className="flex max-w-3xl min-w-0 flex-col gap-6 px-4 py-6 md:scroll-pb-32 md:overflow-y-auto md:px-8">
         <div className="flex flex-col gap-1">
           {draft.subject && (
             <p className="text-sm text-muted-foreground">
@@ -481,7 +482,10 @@ function Actions({
   const sends = !discardOnly && !refused;
   return (
     // Held at the foot of the column while a long draft scrolls, as the act stays at hand (CP-10).
-    <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t bg-background px-4 pt-3 pb-safe md:-mx-8 md:px-8 md:pb-3">
+    <div
+      data-sticky-bar
+      className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t bg-background px-4 pt-3 pb-safe md:-mx-8 md:px-8 md:pb-3"
+    >
       {refused && <ErrorMessage error={refused}>This draft can no longer be sent.</ErrorMessage>}
       <div className="flex flex-wrap items-center gap-2">
         {sends && (

@@ -20,6 +20,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { subjectOf } from "./subject.ts";
+import { draftWords } from "./words.ts";
 
 /**
  * The stored Draft (ADR 0013, sections 4 to 6): made by the gateway, read and edited by its owner,
@@ -231,6 +232,12 @@ export async function summaryOf(
 ): Promise<Summary> {
   const by = names.get(row.drafted_via) ?? (await draftedBy(ctx.tx, row.drafted_via));
   names.set(row.drafted_via, by);
+  const subject = await subjectOf(ctx.tx, row);
+  const { title, act } = draftWords({
+    operation: row.operation,
+    input: effectiveInput(row),
+    subject,
+  });
   return {
     id: row.id,
     operation: row.operation,
@@ -242,7 +249,9 @@ export async function summaryOf(
     edited: isEdited(row),
     project_id: row.project_id,
     case_id: row.case_id,
-    subject: await subjectOf(ctx.tx, row),
+    subject,
+    title,
+    act,
     url: draftUrlOf(ctx.publicUrl, row.id),
     created_at: row.created_at.toISOString(),
   };

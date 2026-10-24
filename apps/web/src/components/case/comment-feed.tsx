@@ -126,7 +126,14 @@ export function CommentFeed({
     return true;
   };
   const anchor = useCommentAnchor(comments, history);
+  // A link to a comment in a resolved thread opens the thread, so the comment is there (review S5).
+  const anchored = anchor.thread;
+  useEffect(() => {
+    if (anchored) setOpened((was) => (was.has(anchored) ? was : new Set(was).add(anchored)));
+  }, [anchored]);
   const items = timeline(history.entries, comments, !history.hasNextPage, anchor.revealed);
+  /** A resolved thread the reader has not opened, folded to its line. */
+  const isFolded = (c: Comment) => c.resolved_at != null && !opened.has(c.id);
   const row = (comment: Comment, onReply?: () => void) => (
     <CommentRow
       key={comment.id}
@@ -143,7 +150,7 @@ export function CommentFeed({
       onEdit={() => setEditing(comment.id)}
       onEditEnd={() => setEditing(null)}
       onDelete={(title) => deletes.hold({ comment_id: comment.id }, title)}
-      deleteError={deletes.error(comment.id)}
+      deleteError={deletes.error(comment.id) ?? resolve.error(comment.id)}
       {...(onReply ? { onReply } : {})}
     />
   );
@@ -151,8 +158,10 @@ export function CommentFeed({
   const reasonOf = (entry: HistoryEntryPublic) =>
     entry.reason ?? (entry.decision_id ? rationales?.get(entry.decision_id) : undefined);
   const topLevel = items.flatMap((item) => (item.kind === "entry" ? [] : [item.comment]));
+  // Only what is drawn counts as read, so a reply inside a folded thread is never marked read
+  // unseen, nor the "New" rule placed on it (review B1).
   const shown = items.flatMap((item) =>
-    item.kind === "entry" ? [] : [item.comment, ...item.replies],
+    item.kind === "entry" || isFolded(item.comment) ? [] : [item.comment, ...item.replies],
   );
   useMarkRead(
     place.projectId,
@@ -230,7 +239,7 @@ export function CommentFeed({
         {folded(items).map((item) =>
           item.kind !== "comment"
             ? entryRow(item, reasonOf)
-            : item.comment.resolved_at && !opened.has(item.comment.id)
+            : isFolded(item.comment)
               ? foldedRow(item)
               : threadRow(item),
         )}
@@ -314,7 +323,7 @@ function useCommentAnchor(comments: Comment[], history: HistoryPages) {
     const fade = setTimeout(() => setHighlighted(undefined), 2_000);
     return () => clearTimeout(fade);
   });
-  return { revealed: giveUp ? thread : undefined, highlighted };
+  return { revealed: giveUp ? thread : undefined, highlighted, thread };
 }
 
 /** From 768 px a row's actions show while it is hovered or holds focus, or while its menu is open. */
@@ -551,36 +560,44 @@ function CollapseThread({ id, onCollapse }: { id: string; onCollapse: () => void
 }
 
 /**
- * Resolving a thread, a soft write shown at once, as the server will show it, with Undo in its
- * toast, as Linear's Resolve thread is undone (wave 7, CMP-6). What the reader pressed shows over
- * the comments read until they read it back.
+ * Resolving a thread, held under its toast for the Undo window before it is sent, as a comment's
+ * delete is (`useHeldWrite`), so an undone resolve never leaves the browser and tells no webhook
+ * (review S2). While held or sending it shows as pressed; once the server answers, or refuses, the
+ * comments read back decide, so another tab's later change is never painted over (review B3).
  */
 function useResolveThread(place: CommentPlace) {
   const { actor } = useSession();
-  const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const write = useWrite("resolve-comment", {
+  const write = useHeldWrite("resolve-comment", {
     invalidates: [commentList(place.subject).queryKey],
+    idOf: (input) => input.comment_id,
   });
-  const set = (id: string, resolved: boolean) => {
-    setPressed((was) => new Map(was).set(id, resolved));
-    write.mutate({ comment_id: id, resolved });
+  const [pressed, setPressed] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const waiting = (id: string) => {
+    const state = write.stateOf(id)?.state;
+    return state === "held" || state === "sending";
   };
   return {
     send: (comment: Comment, resolved: boolean) => {
-      set(comment.id, resolved);
-      say(resolved ? "Resolved the thread" : "Reopened the thread", {
-        undo: () => set(comment.id, !resolved),
-      });
+      setPressed((was) => new Map(was).set(comment.id, resolved));
+      write.hold(
+        { comment_id: comment.id, resolved },
+        resolved ? "Resolved the thread" : "Reopened the thread",
+      );
     },
-    /** `comment` as the reader's press shows it until the comments read back agree. */
+    /** `comment` as the reader's press shows it, while the press is held or being sent. */
     shown: (comment: Comment): Comment => {
       const resolved = pressed.get(comment.id);
-      if (resolved === undefined || resolved === (comment.resolved_at != null)) return comment;
+      if (resolved === undefined || !waiting(comment.id)) return comment;
       return {
         ...comment,
-        resolved_at: resolved ? new Date().toISOString() : null,
-        resolved_by_actor_id: resolved ? actor.id : null,
+        resolved_at: resolved ? (comment.resolved_at ?? new Date().toISOString()) : null,
+        resolved_by_actor_id: resolved ? (comment.resolved_by_actor_id ?? actor.id) : null,
       };
+    },
+    /** Why the server refused it, said by the comment. */
+    error: (id: string) => {
+      const held = write.stateOf(id);
+      return held?.state === "failed" ? held.error : undefined;
     },
   };
 }

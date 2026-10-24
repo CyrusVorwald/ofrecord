@@ -28,7 +28,12 @@ import { contextList } from "@/lib/context";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
-import { selectedTabInView, useOverflowEdges, useSelectedInView } from "@/lib/overflow-edges";
+import {
+  selectedTabInView,
+  tabInView,
+  useOverflowEdges,
+  useSelectedInView,
+} from "@/lib/overflow-edges";
 import { pageList } from "@/lib/pages";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
@@ -772,6 +777,11 @@ function CaseTabs({
         variant="line"
         data-more-before={edges.start || undefined}
         data-more-after={edges.end || undefined}
+        // A tab reached by the keys shows whole, clear of the fade, its focus ring with it (N7).
+        onFocus={(event) => {
+          if (strip.current && event.target instanceof HTMLElement)
+            tabInView(strip.current, event.target);
+        }}
         className="max-w-full justify-start scroll-px-4 overflow-x-auto data-more-after:mask-r-from-[calc(100%-2rem)] data-more-before:mask-l-from-[calc(100%-2rem)] md:-ml-1.5"
       >
         <TabsTrigger value="requirements" className="max-md:h-11">

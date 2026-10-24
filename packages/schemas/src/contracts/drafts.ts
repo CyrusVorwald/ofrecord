@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { PermissionDecision } from "../drafts.ts";
 import { rowId } from "../inputs.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
@@ -85,6 +86,10 @@ const DraftSummary = z
     project_id: z.string().nullable(),
     case_id: z.string().nullable(),
     subject: DraftSubject.nullable(),
+    /** What sending makes, as the Draft's heading says it: "New page: Case brief" (wave 7). */
+    title: since(z.string().optional(), "2026-10-21"),
+    /** The act its button names: "Create page", "Post comment", "Decide", "Update", "Send". */
+    act: since(z.string().optional(), "2026-10-21"),
     url: z.string(),
     created_at: z.string(),
   })
