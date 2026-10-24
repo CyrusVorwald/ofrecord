@@ -7,6 +7,9 @@ import type { AppManifest } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { JobKind } from "../jobs/kind.ts";
+import { enqueue } from "../jobs/queue.ts";
+import { createWorker } from "../jobs/worker.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import {
@@ -18,6 +21,7 @@ import {
   untilWaiting,
 } from "../testing/harness.ts";
 import { RETRY_MINUTES } from "./deliveries.ts";
+import { dispatch } from "./dispatch.ts";
 import { post } from "./send.ts";
 
 /**
@@ -688,5 +692,150 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     );
     expect(current).toHaveLength(1);
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
+  });
+
+  /** The System Actor's id, whose session ends a wait as the dispatch does. */
+  const systemActor = async () =>
+    (
+      await h.sql("system", (tx) =>
+        one<{ id: string }>(
+          tx,
+          sql`SELECT system_actor_id AS id FROM organizations WHERE id = ${h.organization.organizationId}`,
+        ),
+      )
+    )?.id as string;
+
+  it("sends no cancelled message for a cancel that waited on the Case's end, which ended the wait first", async () => {
+    hooks.answer = () => 200;
+    const { started, wait } = await waitingCase();
+    await h.drain();
+    const blocker = new Client({ connectionString: databaseUrl() });
+    await blocker.connect();
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("SET LOCAL ROLE ofrecord_app");
+      const settings = sessionSettings({
+        actorId: await systemActor(),
+        organizationId: h.organization.organizationId,
+      });
+      for (const [name, value] of settings)
+        await blocker.query("SELECT set_config($1, $2, true)", [name, value]);
+      await blocker.query("SELECT id FROM case_callbacks WHERE id = $1 FOR UPDATE", [
+        started.callback.id,
+      ]);
+      // A person cancels while the dispatch holds the wait to end it at the Case's end.
+      const cancel = h.run("cancel-case-callback", "admin", {
+        case_callback_id: started.callback.id,
+      });
+      await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+      await blocker.query(
+        "UPDATE case_callbacks SET ended_at = now(), end_reason = 'case_ended' WHERE id = $1",
+        [started.callback.id],
+      );
+      await blocker.query("COMMIT");
+      await cancel;
+    } finally {
+      await blocker.query("ROLLBACK").catch(() => undefined);
+      await blocker.end();
+    }
+    expect((await wait())?.end_reason).toBe("case_ended");
+    const cancelled = await h.sql("system", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM webhook_deliveries WHERE case_callback_id = ${started.callback.id}
+              AND body->>'type' = 'case_callback.cancelled'`,
+      ),
+    );
+    expect(cancelled).toEqual([]);
+  });
+
+  /** A worker that runs the dispatch alone, counting the transactions it opens. */
+  const countingDispatch = () => {
+    const counted = { transactions: 0 };
+    const perform = dispatch.perform as NonNullable<JobKind["perform"]>;
+    const kind: JobKind = {
+      maxAttempts: dispatch.maxAttempts,
+      leaseSeconds: dispatch.leaseSeconds,
+      perform: (job, view) =>
+        perform(job, {
+          ...view,
+          transaction: (fn, channel) => {
+            counted.transactions++;
+            return view.transaction(fn, channel);
+          },
+        }),
+    };
+    const worker = createWorker({
+      ...h.deps,
+      id: `dispatch-${h.slug}-${Math.random().toString(36).slice(2, 6)}`,
+      organizations: [h.organization.organizationId],
+      kinds: { [dispatch.name]: kind },
+    });
+    return { counted, worker };
+  };
+  const queueDispatch = () =>
+    h.sql("admin", (tx) =>
+      enqueue(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        },
+        { kind: dispatch.name, payload: {}, key: dispatch.name, keyMode: "waiting" },
+      ),
+    );
+
+  it("reads a wait far behind a batch at a time in one run, so the Case's end reaches it", async () => {
+    hooks.answer = () => 200;
+    const { started, wait } = await waitingCase();
+    await h.drain();
+    // More events on the Case than one batch reads, none a wait hears of, before its end.
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, created_by_actor_id)
+            SELECT gen_random_uuid(), ${h.organization.organizationId}, ${h.organization.projectId}, 'case.viewed',
+                   ${started.case.id}, ${started.case.id}, '{}', ${h.people.admin.id}
+              FROM generate_series(1, 250)`,
+      ),
+    );
+    await h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+      reason: "Not needed",
+    });
+    await queueDispatch();
+    const { worker } = countingDispatch();
+    await worker.runOnce();
+    expect((await wait())?.end_reason).toBe("case_ended");
+    await h.drain();
+  });
+
+  it("opens no transaction for a wait whose Case has nothing new", async () => {
+    hooks.answer = () => 200;
+    const quiet = await waitingCase();
+    const busy = await waitingCase();
+    await h.drain();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${h.organization.projectId}, 'case.viewed',
+                    ${busy.started.case.id}, ${busy.started.case.id}, '{}', ${h.people.admin.id})`,
+      ),
+    );
+    const live = await h.sql("system", (tx) =>
+      one<{ webhooks: number; waits: number }>(
+        tx,
+        sql`SELECT (SELECT count(*)::int FROM webhooks WHERE status = 'active' AND deleted_at IS NULL) AS webhooks,
+                   (SELECT count(*)::int FROM case_callbacks WHERE ended_at IS NULL) AS waits`,
+      ),
+    );
+    expect(live?.waits).toBeGreaterThanOrEqual(2);
+    await queueDispatch();
+    const { counted, worker } = countingDispatch();
+    await worker.runOnce();
+    // The list, each live webhook's read, and the one wait with something new.
+    expect(counted.transactions).toBe(1 + (live?.webhooks ?? 0) + 1);
+    expect((await quiet.wait())?.end_reason).toBeNull();
   });
 });
