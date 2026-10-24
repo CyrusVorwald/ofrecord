@@ -30,6 +30,10 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
   let h: Harness;
   beforeAll(async () => {
     h = await createHarness();
+    // The claims these tests draft need a pool of two: a pool of the approver alone offers none
+    // (only-you, wave 7 core-loop).
+    await h.installPurchaseRequest();
+    await h.grantRole("admin", "Approver");
   });
   afterAll(() => h.close());
 
@@ -485,6 +489,9 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
   let h: Harness;
   beforeAll(async () => {
     h = await createHarness();
+    // A claim on Approval needs a pool of two (only-you, wave 7 core-loop).
+    await h.installPurchaseRequest();
+    await h.grantRole("admin", "Approver");
   });
   afterAll(() => h.close());
 
