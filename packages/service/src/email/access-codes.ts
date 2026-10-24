@@ -12,6 +12,8 @@ import {
   accessCodeStates,
   askKey,
   type CodeRow,
+  codeLockedId,
+  codeNeededId,
   currentCode,
   maySetCode,
   requiresAccessCode,
@@ -217,31 +219,28 @@ export async function tryAccessCode(
 }
 
 /**
- * Tells of a lock at once, as a delivery failure is told: an acknowledgement on the case named for
- * the Requirement and the person, to whoever set the code while they can complete it, else the
+ * Tells of a lock at once, as a delivery failure is told: a task on the case to set a new code,
+ * which only a new code completes, to whoever set the code while they can complete it, else the
  * person the case is for, else whoever manages its assignments (`ackAssignees`).
  */
 async function raiseLocked(ctx: OperationContext, link: ResolvedLink, row: CodeRow) {
   const c = await ackCase(ctx, link.caseId);
   if (!c) return;
-  const spec = await linkSpec(ctx.tx, link.assignmentId);
   const person = link.actor.displayName;
   await raiseAcknowledgement(ctx, c, {
-    id: `access-code-locked-${row.id}`,
-    name: accessCode.title(spec?.name ?? link.requirementId, person),
-    description: accessCode.acknowledge,
+    id: codeLockedId(row.id),
+    name: accessCode.lockedTitle(person),
+    description: `${accessCode.lockedSentence(person)} ${accessCode.heldAgain(person)}`,
     reason: accessCode.lockedSentence(person),
     to: await ackAssignees(ctx, c, { first: row.created_by_actor_id }),
+    completedBy: { setAccessCode: link.actor.id },
   });
 }
 
-/** The acknowledgement that asks for a participant's code while an ask of theirs waits for it. */
-const codeNeededId = (actorId: string) => `access-code-needed-${actorId}`;
-
 /**
  * An ask held for its access code (`notifications/index.ts`, `sendToParticipant`): tells the person
- * the case is for, else whoever manages it, at once, by an acknowledgement on the case, once per
- * participant until a code is set.
+ * the case is for, else whoever manages it, at once, by a task on the case that setting the code
+ * completes (`completedBy`), once per participant until a code is set.
  */
 async function askForCode(
   ctx: OperationContext,
@@ -255,6 +254,7 @@ async function askForCode(
     description: accessCode.needed(input.person),
     reason: accessCode.neededSentence(input.person),
     to: await ackAssignees(ctx, c),
+    completedBy: { setAccessCode: input.actorId },
   });
 }
 
@@ -363,12 +363,11 @@ const setAccessCode = implement(contracts.setAccessCode, {
     });
     // What waited for the code goes now, and the ask for the code is withdrawn.
     await releaseHeld(ctx, c.id, input.actor_id);
+    // The task that asked for this code is done, and so is a locked code's.
     const ack = await ackCase(ctx, c.id);
-    if (ack)
-      await withdrawAcknowledgement(ctx, ack, {
-        id: codeNeededId(input.actor_id),
-        reason: accessCode.setSentence,
-      });
+    for (const done of [codeNeededId(input.actor_id), ...(before ? [codeLockedId(before.id)] : [])])
+      if (ack)
+        await withdrawAcknowledgement(ctx, ack, { id: done, reason: accessCode.setSentence });
     const now = (await accessCodeStates(ctx, await loadCase(ctx, { caseId: c.id }))).find(
       (s) => s.actor_id === input.actor_id,
     );

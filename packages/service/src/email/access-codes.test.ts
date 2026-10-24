@@ -73,15 +73,52 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     expect(held.map((n) => n.drop_reason)).toEqual(["access_code_unset"]);
     await h.drain();
     expect(await raised(caseId, "access-code-needed-")).toEqual([
-      { name: "Set an access code for Dana Reyes", status: "open" },
+      { name: "Set Dana Reyes's access code", status: "open" },
     ]);
-    const detail = await h.run<{ access_codes: unknown[] }>("get-case", "admin", {
-      project_id: f.projectId,
-      case_id: caseId,
-    });
+    const detail = await h.run<{
+      access_codes: unknown[];
+      evaluation: { headline: string | null; requirements: { id: string; outcomes: unknown[] }[] };
+    }>("get-case", "admin", { project_id: f.projectId, case_id: caseId });
     expect(detail.access_codes).toEqual([
       expect.objectContaining({ name: "Dana Reyes", state: "unset", waiting: true, may_set: true }),
     ]);
+    // The case waits on whoever sets the code, not on Dana, and says the task once (O15).
+    expect(detail.evaluation.headline).toBe(
+      "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 2 reports.",
+    );
+  });
+
+  it("makes setting the code a task no decision completes, its email through sign-in to the code", async () => {
+    const task = `access-code-needed-${dana}`;
+    await h.drain();
+    const [mail] = h.ports.email.sent.filter((m) =>
+      m.subject.startsWith("Set Dana Reyes's access code: "),
+    );
+    expect(mail?.to.map((t) => t.address)).toEqual([h.people.admin.email]);
+    expect(mail?.text).toContain("Dana Reyes's email is held until you set their access code.");
+    expect(mail?.text).toContain("Set the code");
+    expect(mail?.text).not.toContain("Acknowledge");
+    // A forwarded link must never set a code: the button signs in, and no emailed link is minted.
+    const url = new URL(mail?.text.match(/https?:\/\/\S+\/auth\/sign-in\?\S+/)?.[0] ?? "");
+    expect(url.searchParams.get("return_to")).toBe(
+      `/projects/purchasing/cases/${caseId}?requirement=${task}`,
+    );
+    expect(mail?.text).not.toMatch(/\/email\//);
+    const detail = await h.run<{ evaluation: { requirements: Record<string, unknown>[] } }>(
+      "get-case",
+      "admin",
+      { project_id: f.projectId, case_id: caseId },
+    );
+    expect(detail.evaluation.requirements.find((r) => r.id === task)).toMatchObject({
+      outcomes: [],
+      completedBy: { setAccessCode: dana },
+    });
+    await expect(h.decide("admin", caseId, task, "Acknowledge")).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "refused") &&
+        e.message ===
+          "Set Dana Reyes's access code is done by setting the access code, not by a decision.",
+    );
   });
 
   it("lets only the person the case is for or a manager set it, never answers it, and sends what waited", async () => {
@@ -189,10 +226,11 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     const kinds = (await audited()).filter((a) => a.detail.case_id === c).map((a) => a.kind);
     expect(kinds.filter((k) => k === "access_code.locked")).toHaveLength(1);
     expect(await raised(c, "access-code-locked-")).toEqual([
-      { name: "Access code locked: Quarter 2 reports, Dana Reyes", status: "open" },
+      { name: "Set a new access code for Dana Reyes", status: "open" },
     ]);
-    // A new code voids every earlier proof, through the link check too.
+    // A new code completes the task, and voids every earlier proof, through the link check too.
     await setOn(c, "admin", "NEWCODE8");
+    expect((await raised(c, "access-code-locked-"))[0]?.status).not.toBe("open");
     const old = await proofOf(l, "newcode8");
     await setOn(c, "admin", "THIRD999");
     await expect(

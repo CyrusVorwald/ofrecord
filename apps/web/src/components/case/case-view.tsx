@@ -83,6 +83,7 @@ const actKeywords = {
   override: ["veto"],
   reopen: ["undo", "again"],
   remove: ["withdraw"],
+  "set-code": ["access", "code"],
   add: ["requirement", "route"],
   migrate: ["version", "move", "route"],
   close: ["end"],

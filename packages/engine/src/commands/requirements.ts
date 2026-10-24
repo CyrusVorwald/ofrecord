@@ -87,6 +87,17 @@ export const remind: Handler<Input<"remind">> = {
   },
 };
 
+/**
+ * Whether the Actor may add Requirement `id`: one written inline with `project.route`, a task an
+ * operation completes only as the System that raises it (wave 7); a definition's by `plannableBy`.
+ */
+const mayAdd = (ctx: Context<Input<"add-requirement">>, id: string): boolean => {
+  const inline = ctx.input.requirement;
+  if (!inline) return mayPlan(ctx.state, ctx.actor, id);
+  if (inline.completedBy && ctx.actor.kind !== "system") return false;
+  return ctx.actor.permissions.includes(permissions.route);
+};
+
 export const addRequirement: Handler<Input<"add-requirement">> = {
   check(ctx) {
     const id = ctx.input.requirement?.id ?? ctx.input.requirementId;
@@ -94,10 +105,7 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
     const name =
       ctx.input.requirement?.name ?? ctx.analysis.normalized.requirements.get(id)?.name ?? id;
     // A `plannableBy` Role adds the definition's Requirement by id, never one written inline.
-    const permitted = ctx.input.requirement
-      ? ctx.actor.permissions.includes(permissions.route)
-      : mayPlan(ctx.state, ctx.actor, id);
-    if (!permitted)
+    if (!mayAdd(ctx, id))
       return refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), `add ${name}`);
     const existing = ctx.analysis.requirements.get(id);
     if (existing?.present) return refusals.alreadyPresent(existing.spec.name);

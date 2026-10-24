@@ -2,6 +2,7 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
 import {
+  accessCode,
   type CaseState,
   commentNotice,
   evaluate,
@@ -13,7 +14,13 @@ import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
-import { currentCode, queueAskForCode, requiresAccessCode } from "../cases/access-codes.ts";
+import {
+  codeLockedId,
+  currentCode,
+  participantName,
+  queueAskForCode,
+  requiresAccessCode,
+} from "../cases/access-codes.ts";
 import { loadRequirementSpec } from "../cases/catalog.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
@@ -538,6 +545,8 @@ async function assignmentDrop(
   | {
       projectId: string;
       caseRequirementId: string;
+      /** The Requirement's id on the case, which a task's link opens (wave 7). */
+      requirementId: string;
       loaded: LoadedCase;
       requirements: Evaluation["requirements"];
       requirement: AssignmentNotice["requirement"];
@@ -583,6 +592,7 @@ async function assignmentDrop(
   return {
     projectId: assignment.project_id,
     caseRequirementId: assignment.case_requirement_id,
+    requirementId: assignment.requirement_id,
     loaded,
     requirements,
     requirement: {
@@ -603,10 +613,34 @@ async function assignmentDrop(
       ...(undelivered ? { undelivered } : {}),
       ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
       ...(requirement.noOneInvited ? { uninvited: requirement.noOneInvited.sentence } : {}),
+      ...(requirement.completedBy
+        ? {
+            task: taskWords(
+              requirement,
+              await participantName(ctx.tx, requirement.completedBy.setAccessCode),
+            ),
+          }
+        : {}),
       // The deadline as the Case page says it.
       ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
       overdue: requirement.overdue,
     },
+  };
+}
+
+/**
+ * What a task an operation completes says in its notice (wave 7): its name, then that the person's
+ * email is held until their code is set, or set again once five wrong tries locked it.
+ */
+function taskWords(
+  requirement: { id: string; name: string },
+  person: string,
+): NonNullable<AssignmentNotice["requirement"]["task"]> {
+  const locked = requirement.id.startsWith(codeLockedId(""));
+  return {
+    name: requirement.name,
+    lead: locked ? accessCode.heldAgain(person) : accessCode.held(person),
+    action: accessCode.action,
   };
 }
 
@@ -1231,7 +1265,7 @@ async function memberNotice(
     return { content: { ...addressed, ...commented.content, link } };
   }
   if (checked && notice.assignment_id && notice.kind !== "job_failed") {
-    return assignmentNotice(ctx, notice, addressed, checked, notice.assignment_id);
+    return assignmentNotice(ctx, notice, { addressed, recipient }, checked, notice.assignment_id);
   }
   const failedOn =
     notice.kind === "job_failed" && notice.case_id
@@ -1253,18 +1287,29 @@ async function memberNotice(
 async function assignmentNotice(
   ctx: OperationContext,
   notice: NoticeRow,
-  addressed: Addressed,
+  { addressed, recipient }: { addressed: Addressed; recipient: Recipient },
   checked: Checked,
   assignmentId: string,
 ) {
   const platforms = Object.keys(ctx.ports.chat ?? {});
-  if (platforms.length && cardKinds.includes(notice.kind))
+  const { task } = checked.requirement;
+  // A task an operation completes has no card to decide on (wave 7).
+  if (platforms.length && cardKinds.includes(notice.kind) && !task)
     await queueCardPost(ctx.tx, scopeOf(ctx), {
       assignmentId,
       actorId: notice.actor_id,
       platforms,
     });
-  const link = await freshLink(ctx, notice, assignmentId, checked.projectId);
+  // Its link goes through sign-in to the task on the case, since a forwarded link never sets a
+  // code (docs/security.md, the access code); any other carries an emailed link.
+  const link = task ? undefined : await freshLink(ctx, notice, assignmentId, checked.projectId);
+  const url = task
+    ? signInLink(
+        ctx.publicUrl,
+        recipient,
+        `${(await casePage(ctx, checked.loaded.row.id, notice.actor_id)).path}?requirement=${checked.requirementId}`,
+      )
+    : (link as { url: string }).url;
   const returned = await returnedContent(ctx, notice, checked.requirements);
   const content: AssignmentNotice = {
     // An Assignment's notice, as the database's check holds: no comment kind names one.
@@ -1272,7 +1317,7 @@ async function assignmentNotice(
     ...addressed,
     case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
     requirement: checked.requirement,
-    link: { url: link.url, expiresAt: link.expiresAt },
+    link: link ? { url, expiresAt: link.expiresAt } : { url },
     ...(returned ? { returned } : {}),
     ...(notice.detail.escalated === true ? { escalated: true } : {}),
     ...(notice.detail.fallback === true ? { fallback: true } : {}),
@@ -1280,7 +1325,7 @@ async function assignmentNotice(
       ? { remindedBy: await nameOf(ctx.tx, notice.detail.by_actor_id) }
       : {}),
   };
-  return { content, link };
+  return link ? { content, link } : { content };
 }
 
 /**

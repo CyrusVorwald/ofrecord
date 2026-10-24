@@ -3628,3 +3628,45 @@ describe("a command's contract", () => {
     ]);
   });
 });
+
+describe("a task an operation completes (wave 7)", () => {
+  const task = {
+    id: "access-code-needed-dana",
+    name: "Set Dana Reyes's access code",
+    kind: "acknowledgement" as const,
+    satisfiedBy: { any: true as const },
+    assignment: { members: ["ana@example.org"] },
+    nudge: true,
+    completedBy: { setAccessCode: "dana" },
+  };
+  const system: Actor = {
+    id: "system",
+    kind: "system",
+    permissions: ["project.read", "project.route", "project.assignments.complete"],
+  };
+  const s = caseWith({ eligibility: { ...caseWith().eligibility, [task.id]: ["ana"] } });
+  const raise: CommandInput = {
+    command: "add-requirement",
+    requirement: task,
+    reason: "Dana Reyes's email waits for an access code.",
+    references,
+  };
+
+  it("is OfRecord's to raise, offers no Outcome, and refuses every decision", () => {
+    expect(refused(s, raise, actors.kim).code).toBe("not-permitted");
+    const raised = ok(s, raise, system);
+    const shown = requirement(evaluate(raised.state, now, actors.ana, "ana"), task.id);
+    expect(shown).toMatchObject({
+      outcomes: [],
+      completedBy: { setAccessCode: "dana" },
+      waitingOn: ["ana"],
+    });
+    expect(
+      refused(
+        raised.state,
+        { command: "decide", requirementId: task.id, decisionId: id("d"), outcome: "Acknowledge" },
+        actors.ana,
+      ),
+    ).toEqual(refusals.completedByOperation(task.name));
+  });
+});

@@ -13,7 +13,8 @@ import { caseRecipients } from "./raise.ts";
 
 /**
  * Acknowledgements OfRecord raises on a case to tell someone at once (wave 7): an access code
- * locked or still to set, and a person who cannot do what they were asked. Each is added through
+ * locked or still to set, each a task setting the code completes (`completedBy`), and a person who
+ * cannot do what they were asked. Each is added through
  * `add-requirement` as the System, a nudge that holds nothing, as a delivery failure's is, so its
  * notice is sent at once and it waits in My work until ticked; and each is withdrawn the same way
  * once what it asks is done. In a savepoint, so an ended or archived case, a requirement already
@@ -92,7 +93,15 @@ const passes = (error: unknown) =>
 export async function raiseAcknowledgement(
   ctx: OperationContext,
   c: AckCase,
-  ack: { id: string; name: string; description: string; reason: string; to: Recipient[] },
+  ack: {
+    id: string;
+    name: string;
+    description: string;
+    reason: string;
+    to: Recipient[];
+    /** A task an operation completes, which no one can acknowledge away (wave 7). */
+    completedBy?: Requirement["completedBy"];
+  },
 ): Promise<boolean> {
   if (c.final_state || !ack.to.length) return false;
   const requirement: Requirement = {
@@ -104,6 +113,7 @@ export async function raiseAcknowledgement(
     assignment: { members: ack.to.map((r) => r.email) },
     enforcement: "standard",
     nudge: true,
+    ...(ack.completedBy ? { completedBy: ack.completedBy } : {}),
   };
   try {
     await asTheSystem(ctx, (system) =>

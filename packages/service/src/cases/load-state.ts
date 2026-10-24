@@ -159,7 +159,37 @@ interface CaseTables {
   decisions: Map<string, Decision[]>;
   evidence: Map<string, ReadEvidence>;
   values: Map<string, Record<string, unknown>>;
+  /** The External Participants asked on each Case with no access code they can use (wave 7). */
+  withoutCode: Map<string, string[]>;
 }
+
+/**
+ * Of the External Participants an open Assignment on each Case asks, those with no current code
+ * a wrong try has not locked, whose ask waits for one where its Requirement asks for a code (wave
+ * 7; the engine reads only those). Now only: as of an instant, none.
+ */
+async function readWithoutCode(
+  tx: Tx,
+  ids: readonly string[],
+  asOf: Date | null | undefined,
+): Promise<Map<string, string[]>> {
+  if (asOf) return new Map();
+  const found = await rows<{ of_case: string; actor_id: string }>(
+    tx,
+    sql`SELECT DISTINCT a.case_id AS of_case, a.assignee_actor_id AS actor_id
+          FROM assignments a JOIN actors ac ON ac.id = a.assignee_actor_id
+         WHERE a.case_id = ANY(${uuidArray([...ids])}) AND a.status = 'open' AND ac.kind = 'external_participant'
+           AND NOT EXISTS (SELECT 1 FROM access_codes k WHERE k.case_id = a.case_id AND k.actor_id = a.assignee_actor_id
+                            AND k.replaced_at IS NULL AND k.locked_at IS NULL)
+         ORDER BY a.case_id, a.assignee_actor_id`,
+  );
+  const out = new Map<string, string[]>();
+  for (const f of found) out.set(f.of_case, [...(out.get(f.of_case) ?? []), f.actor_id]);
+  return out;
+}
+
+/** The state's `withoutCode`, absent when no one waits for a code. */
+const withoutCodeOf = (ids: string[] | undefined) => (ids?.length ? { withoutCode: ids } : {});
 
 /** Each Case's state from its rows, every table read once for all of them. */
 async function assembleCases(
@@ -210,7 +240,17 @@ async function readCaseTables(
     options.asOf,
   );
   const values = new Map(found.map((f, i) => [f.id, read[i] ?? {}]));
-  return { history, definitions, attributes, requirementRows, decisions, evidence, values };
+  const withoutCode = await readWithoutCode(tx, ids, options.asOf);
+  return {
+    history,
+    definitions,
+    attributes,
+    requirementRows,
+    decisions,
+    evidence,
+    values,
+    withoutCode,
+  };
 }
 
 /**
@@ -358,6 +398,7 @@ async function assembleCase(
     lastSequence,
     submitterId: starter,
     ...calendarPart(calendar),
+    ...withoutCodeOf(tables.withoutCode.get(row.id)),
   };
   return {
     row: asOf

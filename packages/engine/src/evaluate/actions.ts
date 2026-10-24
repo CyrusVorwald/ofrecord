@@ -86,7 +86,7 @@ export const reassignAuthority = (actor: Actor): Authority =>
  * either one holding a place already refuses it. The actions list and the `decide` refusal both
  * come from here, so they cannot disagree.
  */
-export function decideRefusal(
+function personRefusal(
   a: RequirementAnalysis,
   actor: Actor,
   state: CaseState,
@@ -121,6 +121,19 @@ export function decideRefusal(
     !("any" in a.spec.satisfiedBy) && [actor.id, decider].find((id) => a.decisions.placed.has(id));
   return placed ? refusals.alreadyDecided(who(placed), a.spec.name) : null;
 }
+
+/** `personRefusal`, after a task an operation completes, which takes no Decision from anyone (wave 7). */
+export const decideRefusal = (
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+  now: Date,
+  onBehalfOf?: string,
+): Refusal | null =>
+  a.spec.completedBy
+    ? refusals.completedByOperation(a.spec.name)
+    : personRefusal(a, actor, state, analysis, now, onBehalfOf);
 
 /** The authority a Decision rests on: a Check's own (A), a delegation (2), else eligibility. */
 export const decisionAuthority = (byCheck: boolean, onBehalfOf?: string): Authority =>

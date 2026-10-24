@@ -36,6 +36,7 @@ import {
 } from "../text.ts";
 import { barredRefusal } from "./actions.ts";
 import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
+import { heldFor, heldWords } from "./code-holds.ts";
 import { type ConditionLink, isMet, provideOf, verifyOf } from "./conditions.ts";
 import { satisfyingDecisions, supersededAt, type Trigger } from "./decisions.ts";
 import { delegationSentence, delegatorsOf } from "./delegations.ts";
@@ -390,8 +391,12 @@ export function noOneAbleCause(cause: NoOneAbleCause): string {
 export const whoMayReassign = (project: string, requirement: string): string =>
   `Someone who manages assignments in ${project} can reassign ${requirement}.`;
 
-/** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
+/**
+ * Whom a Requirement waits on as the evaluation reads it, whoever sets an access code in place of
+ * the people whose ask waits for it (wave 7); null when no one can decide it.
+ */
 const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): string | null =>
+  heldWords(a, state, waitingOn(a), reader) ??
   waitingOnWords({
     actorIds: waitingOn(a),
     role: null,
@@ -537,9 +542,11 @@ export function headline(
   const groups = new Map<string, string[]>();
   const nobody: string[] = [];
   const uninvited = new Set<string>();
-  // The reader's own turn leads.
+  // The reader's own turn leads; a task to set a code is said by the ask that waits for it.
   const mine = (a: RequirementAnalysis) => Number(waitingOnYou.includes(a.id));
-  for (const a of [...pending].sort((x, y) => mine(y) - mine(x))) {
+  const held = new Set(pending.flatMap((a) => heldFor(a, state, waitingOn(a))));
+  const said = (a: RequirementAnalysis) => held.has(a.spec.completedBy?.setAccessCode ?? "");
+  for (const a of [...pending].sort((x, y) => mine(y) - mine(x)).filter((x) => !said(x))) {
     const who = whoIsAsked(a, state, reader);
     const party = who ? undefined : partyOf(a, state)?.name;
     if (who) groups.set(who, [...(groups.get(who) ?? []), a.spec.name]);

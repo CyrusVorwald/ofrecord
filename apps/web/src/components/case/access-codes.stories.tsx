@@ -64,6 +64,29 @@ export const Generated: Story = {
   },
 };
 
+/**
+ * The task to set the code, or a case just started, opens the field with a code filled in and
+ * focused, so Set code is the one press (wave 7).
+ */
+export const OpenOnArrival: Story = {
+  args: { detail: detailWith(code("unset", true, true)), openFirst: true },
+  play: async ({ canvas }) => {
+    const field = canvas.getByRole("textbox", { name: "Access code" });
+    await expect(field).toHaveFocus();
+    await expect((field as HTMLInputElement).value).toMatch(/^[2-9A-HJKMNP-Z]{8}$/);
+    await expect(canvas.getByRole("button", { name: "Set code" })).toBeEnabled();
+  },
+};
+
+/** Opening on arrival leaves a code already set closed, and a reader who may not set it unasked. */
+export const OpenOnArrivalSet: Story = {
+  args: { detail: detailWith(code("set")), openFirst: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Set a new code" })).toBeVisible();
+  },
+};
+
 /** Set: by whom and when, and a new one may be set. */
 export const AlreadySet: Story = {
   args: { detail: detailWith(code("set")) },

@@ -47,6 +47,8 @@ function clipped(text: string, max: number): string {
  */
 export function memberSubject(input: {
   ask?: (typeof requirementKinds)[number] | "returned" | "overdue" | undefined;
+  /** A task OfRecord raised leads with its own name: "Set Dana Reyes's access code" (wave 7). */
+  task?: string | undefined;
   title: string | null;
   processName: string;
   caseNumber: number;
@@ -54,7 +56,8 @@ export function memberSubject(input: {
 }): string {
   const { ask } = input;
   const verb =
-    ask === "returned" ? "Returned" : ask === "overdue" ? "Overdue" : ask && subjectVerbs[ask];
+    input.task ??
+    (ask === "returned" ? "Returned" : ask === "overdue" ? "Overdue" : ask && subjectVerbs[ask]);
   const name = input.title?.trim()
     ? clipped(input.title, 60)
     : caseSubject(input.processName, input.caseNumber);
@@ -618,18 +621,24 @@ export const accessCode = {
     `Too many wrong codes, so this is held. ${organization} was told and will give you a new code.`,
   share: (person: string): string =>
     `Give it to ${person} by phone or in person. OfRecord never emails it.`,
-  title: (requirement: string, person: string): string =>
-    `Access code locked: ${requirement}, ${person}`,
   lockedSentence: (person: string): string =>
     `${person} entered a wrong access code ${ACCESS_CODE_TRIES} times, so it is locked.`,
-  acknowledge:
-    "Set a new access code on the case and give it to them another way. Acknowledge this once it is sorted out.",
-  /** Before a code is set, the ask waits: the acknowledgement that asks for one, and its history sentence. */
-  neededTitle: (person: string): string => `Set an access code for ${person}`,
+  /**
+   * The task OfRecord raises while an ask waits for a code, which setting the code completes and no
+   * decision can (wave 7): its name, which a Member's subject leads with, its description, and the
+   * reason its addition records; a locked code's names a new one.
+   */
+  neededTitle: (person: string): string => `Set ${person}'s access code`,
+  lockedTitle: (person: string): string => `Set a new access code for ${person}`,
+  held: (person: string): string => `${person}'s email is held until you set their access code.`,
+  heldAgain: (person: string): string =>
+    `${person}'s email is held until you set a new access code.`,
   needed: (person: string): string =>
-    `${person}'s email waits for an access code. Set one on the case and give it to them by phone or in person; OfRecord sends the email once it is set.`,
+    `Give ${person} the code by phone or in person. OfRecord sends their email once it is set.`,
   neededSentence: (person: string): string =>
     `${person}'s email waits for an access code, which no one has set.`,
+  /** The button of the task's notice, which opens the code's field through sign-in. */
+  action: "Set the code",
   setSentence: "The access code was set, so the email went.",
   waiting: (person: string): string => `${person}'s email waits for the code.`,
 };

@@ -16,6 +16,20 @@ import { starterIdOf } from "./starter.ts";
  * answers. Reads only, so the case's read and its commands take it without the page's writes.
  */
 
+/** The task that asks for a participant's code while an ask of theirs waits for it (wave 7). */
+export const codeNeededId = (actorId: string) => `access-code-needed-${actorId}`;
+/** The task a locked code raises, by the code's row, which a new code withdraws. */
+export const codeLockedId = (codeId: string) => `access-code-locked-${codeId}`;
+
+/** A participant's own name, without their Party, as a code's sentences name them. */
+export const participantName = async (tx: Tx, actorId: string): Promise<string> =>
+  (
+    await one<{ display_name: string }>(
+      tx,
+      sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
+    )
+  )?.display_name ?? "Someone";
+
 /** Whether a Requirement asks its participants for an access code. */
 export const requiresAccessCode = (spec: Pick<Requirement, "requireAccessCode"> | undefined) =>
   spec?.requireAccessCode === true;

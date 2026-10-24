@@ -238,6 +238,7 @@ describe("how the engine writes", () => {
       findings.partyAttributeSatisfaction(r.name, name.attribute, "r"),
       findings.partyAttributeSignIn(r.name, name.attribute, "r"),
       findings.accessCodeNotParty(r.name, "r"),
+      findings.completedByAuthored(r.name, "r"),
       findings.partyAttributeHeldCheck(r.name, name.attribute, "r", name.check),
       findings.partyAttributeEscalation(r.name, name.attribute, "r"),
 
@@ -356,6 +357,7 @@ describe("how the engine writes", () => {
       ["party-attribute-satisfaction", "blocking", ["r"], [], []],
       ["party-attribute-sign-in", "blocking", ["r"], [], []],
       ["access-code-not-party", "blocking", ["r"], [], []],
+      ["completed-by-authored", "blocking", ["r"], [], []],
       ["party-attribute-held-check", "blocking", ["r"], [], []],
       ["party-attribute-escalation", "blocking", ["r"], [], []],
       ["party-attribute-fallback", "blocking", ["r"], [], []],
@@ -784,6 +786,7 @@ describe("how the engine writes", () => {
       ]),
       refusals.notEnded(),
       refusals.permission(name.actor, "close this case"),
+      refusals.completedByOperation(r),
       refusals.notHuman(name.actor, `decide ${r}`),
       refusals.notHuman(name.actor, `override the veto on ${r}`),
       refusals.notEligible(name.actor, `decide ${r}`),
@@ -887,6 +890,7 @@ describe("how the engine writes", () => {
       ],
       ["not-ended", "This case has not ended, so it cannot be reopened."],
       ["not-permitted", `${name.actor} does not have permission to close this case.`],
+      ["completed-by-operation", `${r} is done by setting the access code, not by a decision.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot decide ${r}.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot override the veto on ${r}.`],
       [

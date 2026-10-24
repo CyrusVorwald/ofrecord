@@ -8,6 +8,7 @@ import {
   singleAuditFollowUp,
   subawardMonitoring,
   subrecipientCase,
+  subrecipientReferences,
 } from "./fixtures/subrecipient.ts";
 import { fileTarget } from "./index.ts";
 import type { Actor, CaseState, Fact } from "./state.ts";
@@ -214,6 +215,69 @@ describe("subaward monitoring", () => {
           (t) => t.missing,
         ),
       ).toEqual([expect.objectContaining({ slug: "performance-report" })]);
+    });
+  });
+
+  describe("an ask held for its access code waits on whoever sets it (O15)", () => {
+    const asking = subawardMonitoring.requirements.map((r) =>
+      r.id === "q1-reports" ? { ...r, requireAccessCode: true } : r,
+    );
+    const held = (patch: Partial<CaseState> = {}) =>
+      awarded(
+        subrecipientCase({ ...subawardMonitoring, requirements: asking }, low, {
+          submitterId: "avery",
+          ...patch,
+        }),
+      ).state;
+    const read = (state: CaseState, reader: string) =>
+      evaluate({ ...state, withoutCode: ["dana"] }, when("2026-10-02"), rowan, reader);
+
+    it("names the person who started the case while no task asks anyone", () => {
+      const e = read(held(), "avery");
+      expect(e.headline).toBe(
+        "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
+      );
+      expect(e.requirements.find((r) => r.id === "q1-reports")?.explanation).toContain(
+        "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs.",
+      );
+      // Once her code is set she is asked, as before.
+      expect(evaluate(held(), when("2026-10-02"), rowan, "avery").headline).toContain(
+        "Waiting on Dana Reyes",
+      );
+    });
+
+    it("names the task's people and says the task through the ask it holds", () => {
+      const task = {
+        id: "access-code-needed-dana",
+        name: "Set Dana Reyes's access code",
+        kind: "acknowledgement" as const,
+        satisfiedBy: { any: true as const },
+        assignment: { members: ["rowan@example.org"] },
+        nudge: true,
+        completedBy: { setAccessCode: "dana" },
+      };
+      const system: Actor = {
+        id: "system",
+        kind: "system",
+        permissions: ["project.read", "project.route", "project.assignments.complete"],
+      };
+      const base = held();
+      const raised = ok(
+        { ...base, eligibility: { ...base.eligibility, [task.id]: ["rowan"] } },
+        {
+          command: "add-requirement",
+          requirement: task,
+          reason: "Held.",
+          references: { ...subrecipientReferences, members: ["rowan@example.org"] },
+        },
+        system,
+      ).state;
+      expect(read(raised, "rowan").headline).toBe(
+        "Waiting on you to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
+      );
+      expect(read(raised, "ada").headline).toBe(
+        "Waiting on Rowan Reviewer to set the access code Dana Reyes of Ferncliff Housing Alliance needs for Quarter 1 reports.",
+      );
     });
   });
 

@@ -353,6 +353,15 @@ export const Requirement = z
        * recipient authentication). Only with `{ partyAttribute }`.
        */
       requireAccessCode: since(z.boolean().optional(), "2026-10-21"),
+      /**
+       * A task OfRecord adds that an operation completes, never a decision (wave 7): setting the
+       * access code of the External Participant it names, whose email waits for it. No Outcome is
+       * offered on it, and an authored definition may not carry it.
+       */
+      completedBy: since(
+        z.strictObject({ setAccessCode: z.string().min(1) }).optional(),
+        "2026-10-21",
+      ),
       checks: z.array(Check).optional(),
     },
     { error: (issue) => (issue.code === "invalid_type" ? "Describe the requirement." : undefined) },

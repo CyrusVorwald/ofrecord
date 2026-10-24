@@ -131,6 +131,13 @@ export const findings = {
       `${requirement} asks for an access code, which only the people invited for a party enter.`,
       id,
     ),
+  /** A task an operation completes is OfRecord's to add, never an author's (wave 7). */
+  completedByAuthored: (requirement: string, id: string) =>
+    blocking(
+      "completed-by-authored",
+      `${requirement} is completed by setting an access code, which only OfRecord asks for.`,
+      id,
+    ),
   partyAttributeSignIn: onParty(
     "party-attribute-sign-in",
     (r, a) => `${r} requires sign-in, which the people invited for ${a} never do.`,

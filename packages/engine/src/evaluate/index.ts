@@ -163,9 +163,9 @@ const deadlineOf = (a: RequirementAnalysis, state: CaseState, now: Date) => ({
   ...pausedSinceOf(a),
 });
 
-/** Each Outcome as the decision form offers it. */
+/** Each Outcome as the decision form offers it; none on a task an operation completes (wave 7). */
 const outcomesOf = (a: RequirementAnalysis) =>
-  a.spec.outcomes.map((o) => ({
+  (a.spec.completedBy ? [] : a.spec.outcomes).map((o) => ({
     name: o.name,
     effect: o.effect,
     rationaleRequired: needsRationale(o.effect),
@@ -270,6 +270,7 @@ export function render(
       ...provenanceOf(a),
       remaining: remaining(a),
       ...deadlineOf(a, state, now),
+      ...(a.spec.completedBy ? { completedBy: a.spec.completedBy } : {}),
       ...who,
       ...optional(
         "whoDecides",

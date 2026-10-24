@@ -112,6 +112,7 @@ export const decide = commandContract({
   description:
     "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
   errors: [
+    "completed-by-operation",
     "not-a-person",
     "not-permitted",
     "not-eligible",
