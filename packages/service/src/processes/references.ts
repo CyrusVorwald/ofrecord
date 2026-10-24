@@ -6,8 +6,9 @@ import { rows, type Tx } from "../session/index.ts";
 /**
  * What a definition may name (docs/process-definition.md, `unknown-reference`), resolved against
  * the Organization's rows: Roles by name, Forms and Policies by slug, Attributes of the Process's
- * Object plus the Process's own, whether each holds several values, Members by email, document
- * types by slug, and each Form's fields.
+ * Object plus the Process's own, whether each holds several values and has a default, Members by
+ * email, document types by slug, and each Form's fields with the Attribute each saves to, which say
+ * what a case starts with (wave 7).
  */
 export async function resolveReferences(
   tx: Tx,
@@ -25,7 +26,7 @@ export async function resolveReferences(
   );
   const attributes = await rows<References["attributes"][number]>(
     tx,
-    sql`SELECT slug, name, type, is_multi_value AS "multiValue",
+    sql`SELECT slug, name, type, is_multi_value AS "multiValue", default_value IS NOT NULL AS "hasDefault",
                type = 'record_reference' AND config->>'object_id' IN (
                  SELECT id::text FROM objects WHERE slug = 'party' AND is_builtin AND project_id IS NULL) AS party
           FROM attributes
@@ -64,7 +65,12 @@ export async function resolveReferences(
     formFields: formFields.map(({ slug, name, schema }) => ({
       slug,
       name,
-      fields: (schema?.fields ?? []).map(({ slug, label, type }) => ({ slug, label, type })),
+      fields: (schema?.fields ?? []).map(({ slug, label, type, attribute }) => ({
+        slug,
+        label,
+        type,
+        ...(attribute ? { attribute } : {}),
+      })),
     })),
   };
 }

@@ -38,8 +38,8 @@ const formFields: FormReference[] = [
     slug: "purchase-request",
     name: "Purchase request form",
     fields: [
-      { slug: "vendor", label: "Vendor name", type: "text" },
-      { slug: "total", label: "Total", type: "currency" },
+      { slug: "vendor", label: "Vendor name", type: "text", attribute: "vendor" },
+      { slug: "total", label: "Total", type: "currency", attribute: "amount" },
       { slug: "needed_by", label: "Needed by", type: "date" },
       { slug: "units", label: "Units", type: "number" },
     ],

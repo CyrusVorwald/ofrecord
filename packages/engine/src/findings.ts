@@ -66,6 +66,14 @@ const onParty =
   (requirement: string, attribute: string, id: string, ...a: A): Finding =>
     blocking(code, say(requirement, attribute, ...a), id);
 
+/** Why a case starts without some facts: its intake form asks for none of them and none has a default. */
+const unfilled = (intake: string, attributes: string[]): string =>
+  attributes.length === 1
+    ? `${intake} does not ask for it, and it has no default.`
+    : attributes.length === 2
+      ? `${intake} asks for neither, and neither has a default.`
+      : `${intake} asks for none of them, and none has a default.`;
+
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
   dependencyCycle: (a: string, b: string, ids: string[]) =>
@@ -88,6 +96,40 @@ export const findings = {
     ),
   unsatisfiable: (requirement: string, reason: string, id: string) =>
     blocking("unsatisfiable", `${requirement} can never be satisfied: ${reason}.`, id),
+  /**
+   * A party's people asked when no case starts with the party (wave 7, authoring B2): nothing fills
+   * `attribute` at the start, so the step asks no one unless someone sets it by hand.
+   */
+  unsatisfiableParty: (i: { requirement: Named; attribute: string; intake: string }) =>
+    blocking(
+      "unsatisfiable",
+      `${i.requirement.name} asks the people invited for ${i.attribute}, but no case starts with ${i.attribute}: ${unfilled(i.intake, [i.attribute])} So no one is asked unless someone sets ${i.attribute} by hand.`,
+      i.requirement.id,
+    ),
+  /** A condition no facts can meet (wave 7, authoring B2): the step is skipped on every case. */
+  neverApplies: (requirement: Named, sentence: string) =>
+    blocking(
+      "never-applies",
+      `${requirement.name} applies when ${sentence}, which no case can meet, so it never applies.`,
+      requirement.id,
+    ),
+  /**
+   * A condition that holds only once a fact nothing fills at the start is set (wave 7, authoring
+   * B2): every case skips the step unless someone sets the fact by hand.
+   */
+  neverAppliesUnfilled: (i: {
+    requirement: Named;
+    sentence: string;
+    attributes: string[];
+    intake: string;
+  }) => {
+    const facts = joinNames(i.attributes);
+    return blocking(
+      "never-applies",
+      `${i.requirement.name} applies when ${i.sentence}, but no case starts with ${facts}: ${unfilled(i.intake, i.attributes)} So every case skips ${i.requirement.name} unless someone sets ${facts} by hand.`,
+      i.requirement.id,
+    );
+  },
   mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }) =>
     blocking(
       "mandatory-bypass",

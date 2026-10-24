@@ -1644,3 +1644,169 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
       );
   });
 });
+
+describe("verify, on steps a case skips or stalls on (wave 7, authoring B2)", () => {
+  /** The purchase request's references with its intake form saving to `saves`, as the service reads them. */
+  const intake = (saves: Record<string, string>, patch: Partial<typeof references> = {}) => ({
+    ...references,
+    formFields: [
+      {
+        slug: "purchase-request",
+        name: "Equipment loan request",
+        fields: Object.entries(saves).map(([slug, attribute]) => ({
+          slug,
+          label: slug,
+          type: "text" as const,
+          attribute,
+        })),
+      },
+    ],
+    ...patch,
+  });
+  const found = (d: ProcessDefinition, refs: typeof references, code = "never-applies") =>
+    verify(d, refs).findings.filter((f) => f.code === code);
+  /** A step no milestone lists, applying when `appliesWhen` holds. */
+  const extra = (appliesWhen: Applicability): ProcessDefinition => ({
+    ...purchaseRequest,
+    requirements: [
+      ...purchaseRequest.requirements,
+      {
+        id: "manager",
+        name: "Manager approval",
+        kind: "approval",
+        dependsOn: ["documents"],
+        satisfiedBy: { any: true },
+        assignment: { role: "Approver" },
+        distinctFromSubmitter: true,
+        deadlineBusinessDays: 5,
+        appliesWhen,
+      },
+    ],
+  });
+  const moreThan = (value: number): Applicability => ({
+    all: [when("amount", [{ op: ">", value }])],
+  });
+
+  it("never-applies for a condition that contradicts itself, though no milestone lists the step", () => {
+    const never = extra({
+      all: [when("amount", [{ op: ">", value: 1000 }]), when("amount", [{ op: "<=", value: 500 }])],
+    });
+    expect(found(never, references)).toEqual([
+      findings.neverApplies(
+        { id: "manager", name: "Manager approval" },
+        "Amount is more than 1,000 and Amount is at most 500",
+      ),
+    ]);
+    expect(found(never, references)[0]?.message).toBe(
+      "Manager approval applies when Amount is more than 1,000 and Amount is at most 500, which no case can meet, so it never applies.",
+    );
+    expect(verify(never, references).blocking).toBe(true);
+    // A step added to a running case is told the same.
+    const added = never.requirements.at(-1) as Requirement;
+    expect(
+      verifyRequirement(added, purchaseRequest, references).findings.map((f) => [f.code, f.level]),
+    ).toContainEqual(["never-applies", "blocking"]);
+    expect(found(extra(moreThan(1000)), references)).toEqual([]);
+  });
+
+  it("never-applies for a condition on a fact the intake form does not fill, naming it", () => {
+    const manager = extra(moreThan(1000));
+    const nowhere = intake({ item: "item" });
+    // Legal review's Amount is at least 25,000 is said the same way.
+    expect(found(manager, nowhere).map((f) => [f.level, f.requirementIds, f.message])).toEqual([
+      [
+        "blocking",
+        ["legal"],
+        expect.stringMatching(/^Legal review applies when Amount is at least/),
+      ],
+      [
+        "blocking",
+        ["manager"],
+        "Manager approval applies when Amount is more than 1,000, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips Manager approval unless someone sets Amount by hand.",
+      ],
+    ]);
+    expect(verify(manager, nowhere).blocking).toBe(true);
+    // A field that saves to it, or a default, fills it.
+    expect(found(manager, intake({ amount: "amount" }))).toEqual([]);
+    const defaulted = intake(
+      {},
+      {
+        attributes: references.attributes.map((a) =>
+          a.slug === "amount" ? { ...a, hasDefault: true } : a,
+        ),
+      },
+    );
+    expect(found(manager, defaulted)).toEqual([]);
+    // Without the intake form's fields, what a case starts with is not verified.
+    expect(found(manager, references)).toEqual([]);
+    // A step added to a running case may find its facts set already.
+    const added = manager.requirements.at(-1) as Requirement;
+    expect(
+      verifyRequirement(added, purchaseRequest, nowhere).findings.filter(
+        (f) => f.code === "never-applies",
+      ),
+    ).toEqual([]);
+  });
+
+  it("says nothing of a condition that applies while its fact is unset, or one a filled fact can meet", () => {
+    const nowhere = intake({ vendor: "vendor" });
+    const onManager = (d: ProcessDefinition) =>
+      found(d, nowhere).filter((f) => f.requirementIds?.includes("manager"));
+    // Applies until someone says otherwise, as Single audit follow-up's findings do.
+    expect(onManager(extra({ all: [when("urgent", { not: [false] })] }))).toEqual([]);
+    // Vendor is new can apply, whatever Amount holds.
+    expect(onManager(extra(largeOrNew))).toEqual([]);
+    // Through a table: Vendor risk is high at 100,000 or more, which needs Amount, not Vendor.
+    const risky = withTable();
+    expect(found(risky, intake({ amount: "amount" }))).toEqual([]);
+    expect(found(risky, nowhere).map((f) => f.message)).toEqual([
+      "Legal review applies when Vendor risk is high, but no case starts with Amount: Equipment loan request does not ask for it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
+    ]);
+    // Several facts are named together.
+    const both = extra({
+      all: [when("amount", [{ op: ">", value: 1000 }]), when("category", ["it"])],
+    });
+    expect(found(both, intake({ item: "item" })).at(-1)?.message).toBe(
+      "Manager approval applies when Amount is more than 1,000 and Category is it, but no case starts with Amount and Category: Equipment loan request asks for neither, and neither has a default. So every case skips Manager approval unless someone sets Amount and Category by hand.",
+    );
+  });
+
+  it("unsatisfiable for a step asking a party's people when nothing fills the party", () => {
+    const party = {
+      slug: "supplier",
+      name: "Supplier",
+      type: "record_reference" as const,
+      party: true,
+    };
+    const asked: ProcessDefinition = {
+      ...purchaseRequest,
+      requirements: [
+        ...purchaseRequest.requirements,
+        {
+          id: "questionnaire",
+          name: "Supplier questionnaire",
+          kind: "submission",
+          dependsOn: ["documents"],
+          satisfiedBy: { any: true },
+          assignment: { partyAttribute: "supplier" },
+        },
+      ],
+    };
+    const attributes = [...references.attributes, party];
+    const stalled = found(asked, intake({ amount: "amount" }, { attributes }), "unsatisfiable");
+    expect(stalled.map((f) => [f.level, f.requirementIds, f.message])).toEqual([
+      [
+        "blocking",
+        ["questionnaire"],
+        "Supplier questionnaire asks the people invited for Supplier, but no case starts with Supplier: Equipment loan request does not ask for it, and it has no default. So no one is asked unless someone sets Supplier by hand.",
+      ],
+    ]);
+    expect(
+      found(
+        asked,
+        intake({ amount: "amount", supplier: "supplier" }, { attributes }),
+        "unsatisfiable",
+      ),
+    ).toEqual([]);
+  });
+});

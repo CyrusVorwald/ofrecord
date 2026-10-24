@@ -104,9 +104,14 @@ function sweepBySlug(cells: Cell[], references: References): Map<string, Fact[]>
 
 /**
  * Whether some facts make a Requirement apply: its applicability evaluated on every combination
- * the sweep tries for the Attributes it reads, its tables' inputs included, up to `SWEEP_LIMIT`.
+ * the sweep tries for the Attributes it reads, its tables' inputs included, up to `SWEEP_LIMIT`;
+ * an Attribute in `unset` held at not set, as a case starts without what nothing fills.
  */
-export function satisfiable(r: NormalizedRequirement, references: References): boolean {
+export function satisfiable(
+  r: NormalizedRequirement,
+  references: References,
+  unset: ReadonlySet<string> = new Set(),
+): boolean {
   const a = r.appliesWhen;
   if (!a) return true;
   const cells = [
@@ -114,7 +119,8 @@ export function satisfiable(r: NormalizedRequirement, references: References): b
     ...r.tables.flatMap(tableCells),
   ];
   // Values every test of an Attribute treats alike are one value to the applicability.
-  const inputs = [...sweepBySlug(cells, references)].map(([slug, values]) => {
+  const inputs = [...sweepBySlug(cells, references)].map(([slug, swept]) => {
+    const values = unset.has(slug) ? [null] : swept;
     const tests = cells.flatMap(([s, is]) => (s === slug ? [is] : []));
     const alike = (v: Fact) => tests.map((is) => Number(matchesTests(v, is))).join("");
     return [slug, [...new Map(values.map((v) => [alike(v), v])).values()]] as const;

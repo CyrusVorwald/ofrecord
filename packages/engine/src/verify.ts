@@ -1,4 +1,5 @@
 import type {
+  Applicability,
   Finding,
   Literal,
   ProcessDefinition,
@@ -179,7 +180,77 @@ function requirementFindings(
       : []),
     ...(stages.length > 1 ? [findings.stageMembership(r.name, r.id)] : []),
     ...applicabilityFindings(r, references),
+    ...(satisfiable(r, references)
+      ? []
+      : [
+          findings.neverApplies(
+            r,
+            describeApplicability(r.appliesWhen as Applicability, namesOf(n, references)),
+          ),
+        ]),
   ];
+}
+
+/** The names a condition's sentence says its Attributes and tables by. */
+const namesOf = (n: Normalized, references: References) => ({
+  attributes: bySlug(references.attributes),
+  tables: tableNames(n.definition.tables),
+});
+
+/**
+ * What a case starts with, by Attribute slug (wave 7, authoring B2): what the intake Form's fields
+ * save to and the Attributes with a default; undefined when the intake Form's fields are not known.
+ */
+function filledAtStart(d: ProcessDefinition, references: References) {
+  const intake = references.formFields?.find((f) => f.slug === d.intake);
+  if (!intake) return undefined;
+  const slugs = new Set([
+    ...intake.fields.flatMap((f) => (f.attribute ? [f.attribute] : [])),
+    ...references.attributes.filter((a) => a.hasDefault).map((a) => a.slug),
+  ]);
+  return { intake: intake.name, has: (slug: string) => slugs.has(slug) };
+}
+
+/**
+ * The steps a case started from the intake skips or stalls on (wave 7, authoring B2): a condition
+ * that can apply only once a fact nothing fills at the start is set, and a party's people asked
+ * when nothing fills the party. A condition no facts meet at all is `never-applies` already.
+ */
+function startFindings(n: Normalized, references: References): Finding[] {
+  const filled = filledAtStart(n.definition, references);
+  if (!filled) return [];
+  const missing = (slug: string) => !!attributeOf(references, slug) && !filled.has(slug);
+  const name = (slug: string) => attributeName(slug, references);
+  return [...n.requirements.values()].flatMap((r) => {
+    const unset = r.reads.filter(missing);
+    const skipped =
+      unset.length > 0 && satisfiable(r, references) && !satisfiable(r, references, new Set(unset));
+    const party = "partyAttribute" in r.assignment ? r.assignment.partyAttribute : undefined;
+    return [
+      ...(skipped
+        ? [
+            findings.neverAppliesUnfilled({
+              requirement: r,
+              sentence: describeApplicability(
+                r.appliesWhen as Applicability,
+                namesOf(n, references),
+              ),
+              attributes: unset.map(name),
+              intake: filled.intake,
+            }),
+          ]
+        : []),
+      ...(party && missing(party)
+        ? [
+            findings.unsatisfiableParty({
+              requirement: r,
+              attribute: name(party),
+              intake: filled.intake,
+            }),
+          ]
+        : []),
+    ];
+  });
 }
 
 /** `test-type-mismatch` for the first literal of the wrong type, as `item` compares `what`. */
@@ -539,10 +610,7 @@ function structureFindings(n: Normalized, references: References): Finding[] {
   const edges = graph(n);
   const cycle = findCycle(edges);
   const requirements = [...n.requirements.values()];
-  const names = {
-    attributes: bySlug(references.attributes),
-    tables: tableNames(n.definition.tables),
-  };
+  const names = namesOf(n, references);
   const policyNames = bySlug(references.policies);
   return [
     ...(cycle ? [cycleFinding(cycle, n)] : []),
@@ -674,6 +742,7 @@ export function verify(definition: ProcessDefinition, references: References): V
     ...attributeFindings(definition, references),
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),
+    ...startFindings(n, references),
     ...checkFindings(n, references),
     ...outlineFindings(definition, references),
     ...keyFactFindings(definition.keyFacts ?? [], references),
