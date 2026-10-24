@@ -38,7 +38,7 @@ const purchase: ProcessDefinition = {
   requirements: [
     {
       id: "documents",
-      name: "Quote and justification",
+      name: "Quote",
       kind: "submission",
       satisfiedBy: { any: true },
       assignment: { role: "Requester" },

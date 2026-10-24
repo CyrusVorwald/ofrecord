@@ -446,11 +446,15 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
 
   it("confirms an upload once and changes nothing else", async () => {
     const set = admin().updater("pending_uploads", project().pendingUploadId);
-    expect(await set("confirmed_at = NULL")).toBe(REFUSED);
+    // Kept longer only while a new case's form holds it, unconfirmed (wave 7); this one is not.
+    expect(await set("expires_at = now() + interval '1 year'")).toBe(REFUSED);
+    // Read once: its hash, size and text are set together, then never again.
+    expect(await set("sha256 = $2, read_size = 1, read_at = now()", ["a".repeat(64)])).toBeNull();
+    expect(await set("sha256 = $2", ["b".repeat(64)])).toBe(REFUSED);
     expect(await set("confirmed_at = now()")).toBeNull();
     expect(await set("confirmed_at = now()")).toBe(REFUSED);
     expect(await set("confirmed_at = NULL")).toBe(REFUSED);
-    expect(await set("expires_at = now() + interval '1 year'")).toBe(DENIED);
+    expect(await set("expires_at = now() + interval '1 year'")).toBe(REFUSED);
     expect(await set("storage_key = 'elsewhere'")).toBe(DENIED);
     expect(await set("document_id = NULL")).toBe(DENIED);
     expect(await set("size_bytes = 1")).toBe(DENIED);

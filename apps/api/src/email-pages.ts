@@ -823,29 +823,41 @@ function neededList(secret: string, view: ParticipantView) {
 }
 
 /**
- * The form to add a file, without a name: the type is asked only when more than one is still
- * missing, or none is and several are asked for, chosen only when a Return asks for it again, else
- * it is the one there is, sent as it is. Once nothing is missing it is folded under the checklist,
- * open again to say why a file was not added, which shows at the file.
+ * What is asked for, one row per document (wave 7, outside slice B; Tally's file question): each
+ * row its type, ticked once a current file of it is here, the files under it, and its own file
+ * field, `file[<type>]`, in the decision's one form, so one Submit adds every file chosen and
+ * submits. No "What is it?": the row says what the file is. A refusal shows above the rows, and
+ * focus lands on the first row still missing (O12).
  */
-function participantUpload(secret: string, view: ParticipantView, typed: Typed, owner: Owner) {
+function askedRows(secret: string, view: ParticipantView, typed: Typed) {
   const { upload } = view;
   const problem = typed.uploadRefusal;
-  if (!upload.allowed || !upload.accepts.length)
-    return problem ? refusal("Not added", problem) : "";
-  const missing = upload.accepts.filter((t) => t.missing);
-  const choices = missing.length ? missing : upload.accepts;
-  const [first] = choices;
-  const several = choices.length > 1;
-  const form = uploadCard(
-    secret,
-    html`${several ? typeSelect(choices, owner, upload.chosen, true) : html`<input type="hidden" name="document_type_slug" value="${first?.slug ?? ""}">`}
-${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem, owner)}`,
-    owner,
+  const files = (slug: string | null) => view.evidence.filter((e) => e.typeSlug === slug);
+  const needed = view.needed.filter((t) => upload.accepts.some((a) => a.slug === t.slug));
+  // A type taken but not asked for, as a condition's are, keeps "What is it?" on a row of its own.
+  const others = upload.accepts.filter((a) => !needed.some((t) => t.slug === a.slug));
+  const first = needed.find((t) => t.missing)?.slug;
+  const refusedHere = !!(problem || typed.refusal);
+  const rows = needed.map(
+    (t) =>
+      html`<li class="flex gap-3">${raw(t.missing ? ui.iconUnchecked : ui.iconChecked)}<div class="flex min-w-0 flex-1 flex-col gap-2"><label for="file-${t.slug}" class="font-medium">${t.name}<span class="sr-only">${t.missing ? ", still needed" : ", added"}</span></label>${
+        files(t.slug).length
+          ? html`<ul class="flex flex-col gap-1">${files(t.slug).map((e) => fileItem(secret, e))}</ul>`
+          : ""
+      }<input id="file-${t.slug}" type="file" name="file[${t.slug}]"${refusedHere && t.slug === first ? html` autofocus` : ""}${describedBy("upload-error", problem)} data-size="touch" class="${ui.input}"></div></li>`,
   );
-  if (missing.length) return form;
-  return html`<details${problem ? html` open` : ""}><summary class="${textLink} cursor-pointer">Add or replace a file</summary>
-<div class="mt-3">${form}</div></details>`;
+  const other = others.length
+    ? html`<div class="flex flex-col gap-5">${needed.length ? html`<p class="font-medium">Anything else</p>` : ""}
+${typeSelect(others, "inside", upload.chosen, true)}
+${fileField("File", upload.maxBytes, needed.length ? undefined : problem, "inside")}</div>`
+    : "";
+  return html`<section id="upload" class="flex flex-col gap-3">${needed.length ? subheading("Asked for") : ""}
+${typed.done === "file" ? alert("success", "File added") : ""}${typed.fileNotAdded ? alert("default", "The file you chose was not added", "Only an outcome that completes this takes a file.") : ""}
+${needed.length ? fieldProblem("upload-error", problem) : ""}
+<input type="hidden" name="upload_key" value="${randomUUID()}">
+${needed.length ? html`<ul class="flex flex-col gap-5">${rows}</ul>` : ""}
+${other}
+${needed.length ? html`<p class="text-sm text-muted-foreground">Each file up to ${fileSizeText(upload.maxBytes)}.</p>` : ""}</section>`;
 }
 
 /**
@@ -855,13 +867,13 @@ ${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem
  * of the note shows at it, any other above the form.
  */
 function participantDecision(secret: string, view: ParticipantView, typed: Typed) {
-  const upload = participantUpload(secret, view, typed, view.outcomes.length ? "inside" : "own");
-  if (!view.outcomes.length) return uploadSection(typed, upload);
+  const takesFiles = view.upload.allowed && view.upload.accepts.length > 0;
+  if (!view.outcomes.length) return "";
   const line = view.blocked?.sentence ?? view.ready;
   return html`${notRecorded(typed, (code) => code === "rationale-required")}${decisionShell(
     secret,
     view.evidence,
-    html`${uploadSection(typed, upload)}
+    html`${takesFiles ? askedRows(secret, view, typed) : ""}
 ${line ? html`<p id="decide-line" class="text-pretty">${view.blocked?.here ? html`<a href="#upload" class="${textLink}">${line}</a>` : line}</p>` : ""}
 ${reasonField("Note", view.noteHelp, typed)}
 <div class="mt-3 flex flex-col gap-3">${view.outcomes.filter((o) => o.effect === "satisfies").map((o) => outcomeButton(o, view.blocked))}
@@ -894,7 +906,7 @@ ${headed(view.ask, view.caseLine)}
 ${returnedTo(view)}
 ${r.hint ? html`<p class="text-pretty">${r.hint}</p>` : ""}
 ${dueLine(r)}
-${neededList(secret, view)}
+${view.outcomes.length && view.upload.allowed && view.upload.accepts.length ? "" : neededList(secret, view)}
 ${participantDecision(secret, view, typed)}
 ${footer([view.addedYou, view.link.life])}`,
   );

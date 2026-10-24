@@ -145,13 +145,13 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         {
           slug: "justification",
           name: "Justification",
-          missing: true,
+          missing: false,
           returned: false,
           replaces: null,
         },
       ],
       maxBytes: EMAIL_UPLOAD_MAX_BYTES,
-      stillNeeded: "Add what is still needed: Quote and Justification.",
+      stillNeeded: "Add what is still needed: Quote.",
     });
     expect(before.requirement.missing).toContain("The quote is missing.");
 
@@ -207,13 +207,6 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const after = await h.service.emailLanding(link, secret);
     expect(after.upload.accepts).toEqual([
       {
-        slug: "justification",
-        name: "Justification",
-        missing: true,
-        returned: false,
-        replaces: null,
-      },
-      {
         slug: "quote",
         name: "Quote",
         missing: false,
@@ -223,6 +216,13 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
           name: "Laptop quote",
           sentence: "Any quote added becomes a new version of Laptop quote.",
         },
+      },
+      {
+        slug: "justification",
+        name: "Justification",
+        missing: false,
+        returned: false,
+        replaces: null,
       },
     ]);
     expect(after.requirement.missing).not.toContain("The quote is missing.");
@@ -269,7 +269,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       (e) =>
         refusedWith("not-eligible")(e) &&
         e.message ===
-          "Rowan Reviewer may not add evidence toward Quote and justification because they are not among the people asked.",
+          "Rowan Reviewer may not add evidence toward Quote because they are not among the people asked.",
     );
     expect(h.ports.storage.objects.size).toBe(objects);
     expect(await boundToward(started.case.id, "documents")).toEqual([]);
@@ -285,9 +285,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         documentTypeSlug: "budget",
       }),
     ).rejects.toSatisfy(
-      (e) =>
-        refusedWith("type-not-needed")(e) &&
-        e.message === "Quote and justification asks for no budget.",
+      (e) => refusedWith("type-not-needed")(e) && e.message === "Quote asks for no budget.",
     );
     expect(h.ports.storage.objects.size).toBe(objects);
     expect(await pendingOf()).toHaveLength(pending);

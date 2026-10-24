@@ -806,6 +806,10 @@
                 "label": {
                   "type": "string"
                 },
+                "source": {
+                  "type": "string",
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "text": {
                   "type": "string"
                 }
@@ -3813,9 +3817,13 @@
                   "number",
                   "amount",
                   "date",
+                  "text",
                   "unknown"
                 ],
                 "type": "string",
+                "x-ofrecord-enum-since": {
+                  "text": "2026-10-21"
+                },
                 "x-ofrecord-open-enum": true
               },
               "type": {
@@ -3999,6 +4007,10 @@
                   "null"
                 ]
               },
+              "taken": {
+                "type": "boolean",
+                "x-ofrecord-since": "2026-10-21"
+              },
               "within": {
                 "type": "number"
               }
@@ -4148,6 +4160,13 @@
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "file_ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array",
+                      "x-ofrecord-since": "2026-10-21"
                     },
                     "form_response_id": {
                       "type": "string"
@@ -5032,6 +5051,13 @@
               "$ref": "#/components/schemas/ReturnedAsks"
             },
             "type": "object"
+          },
+          "sent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "title": {
             "type": "string"
@@ -7531,6 +7557,13 @@
             },
             "type": "array"
           },
+          "taken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "track_record": {
             "type": [
               "string",
@@ -7545,7 +7578,8 @@
           "result",
           "requester_sentence",
           "reviewer_sentences",
-          "track_record"
+          "track_record",
+          "taken"
         ],
         "type": "object"
       },
@@ -7723,6 +7757,29 @@
               "null"
             ]
           },
+          "type_sentence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "type_source": {
+            "enum": [
+              "only_type",
+              "file_name",
+              "check",
+              "person",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-open-enum": true,
+            "x-ofrecord-since": "2026-10-21"
+          },
           "version_number": {
             "type": [
               "integer",
@@ -7784,7 +7841,9 @@
           "stale_sentence",
           "superseded_by_evidence_id",
           "superseded_sentence",
-          "checks"
+          "checks",
+          "type_source",
+          "type_sentence"
         ],
         "type": "object"
       },
@@ -8008,6 +8067,10 @@
           },
           "slug": {
             "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "x-ofrecord-since": "2026-10-21"
           },
           "text": {
             "type": "string"
@@ -12949,9 +13012,13 @@
                     "enum": [
                       "number",
                       "amount",
-                      "date"
+                      "date",
+                      "text"
                     ],
-                    "type": "string"
+                    "type": "string",
+                    "x-ofrecord-enum-since": {
+                      "text": "2026-10-21"
+                    }
                   },
                   "type": {
                     "enum": [
@@ -18513,6 +18580,7 @@
               "separation-owner-only",
               "source-changed",
               "source-missing",
+              "submit-not-asked",
               "teams-blocked-by-policy",
               "teams-meeting-not-found",
               "teams-not-consented",
@@ -19142,7 +19210,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "min": {
-                      "minimum": 1,
+                      "minimum": 0,
                       "type": "integer"
                     },
                     "role": {
@@ -23429,8 +23497,20 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-shell adds single_key_shortcuts to whoami and update-my-preferences, in the unreleased 2026-10-21 version",
-      "date": "2026-10-24"
+      "reason": "wave 7 core-loop-2, squashed on p2-shell: a new case's files and submit in one command, uploads read on landing, a value Check may find text, an evidence check says what was taken",
+      "date": "2026-10-24",
+      "allowed_breaking": {
+        "reason": "2026-10-21 is unreleased: a document requirement may take min 0 (owner, 22 October), which the history and sync rows carry in their definitions; a 2026-10-11 caller is served them under optional_documents by a change module",
+        "changes": [
+          "response-property-one-of-added",
+          "response-property-min-decreased",
+          "response-property-min-decreased",
+          "response-property-min-decreased",
+          "response-property-min-decreased",
+          "response-property-min-decreased",
+          "response-property-one-of-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -55231,7 +55311,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Starts a case from a record and an intake form response, or from inline values that create both.",
+        "description": "Starts a case from a record and an intake form response, or from inline values that create both. With files, binds each uploaded file where it belongs; with submit, also submits what the starter is asked, all in one transaction: nothing is made if any part is refused.",
         "operationId": "start-case",
         "parameters": [
           {
@@ -55350,9 +55430,73 @@
                     ],
                     "type": "object"
                   },
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "check_run_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "document_type_slug": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "file_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "name": {
+                          "maxLength": 255,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "original_name": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type_source": {
+                          "enum": [
+                            "only_type",
+                            "file_name",
+                            "check",
+                            "person"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "file_id",
+                        "original_name",
+                        "document_type_slug",
+                        "type_source"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "intake_form_response_id": {
                     "format": "uuid",
                     "type": "string"
+                  },
+                  "intake_sources": {
+                    "additionalProperties": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "check_run_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "check_run_id"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "object",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "intake_values": {
                     "additionalProperties": {},
@@ -55369,6 +55513,10 @@
                   "requested_for": {
                     "format": "uuid",
                     "type": "string"
+                  },
+                  "submit": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "values": {
                     "additionalProperties": {},
@@ -55533,7 +55681,13 @@
           "check-held",
           "check-stale",
           "process-archived",
-          "project-archived"
+          "project-archived",
+          "evidence-missing",
+          "type-not-needed",
+          "upload-missing",
+          "upload-confirmed",
+          "submit-not-asked",
+          "not-eligible"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2,
@@ -55959,6 +56113,15 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as_new": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "check_run_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "document_type_slug": {
                     "type": "string"
                   },
@@ -55998,6 +56161,16 @@
                   },
                   "role": {
                     "type": "string"
+                  },
+                  "type_source": {
+                    "enum": [
+                      "only_type",
+                      "file_name",
+                      "check",
+                      "person"
+                    ],
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "required": [
@@ -56617,7 +56790,7 @@
                               "additionalProperties": false,
                               "properties": {
                                 "min": {
-                                  "minimum": 1,
+                                  "minimum": 0,
                                   "type": "integer"
                                 },
                                 "role": {
@@ -68360,6 +68533,33 @@
                     "format": "uuid",
                     "type": "string"
                   },
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "document_type_slug": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "file_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "original_name": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "file_id",
+                        "original_name"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "form": {
                     "minLength": 1,
                     "type": "string"
@@ -68371,6 +68571,23 @@
                   "requirement_id": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "sources": {
+                    "additionalProperties": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "check_run_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "check_run_id"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "object",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "values": {
                     "additionalProperties": {},
@@ -68391,11 +68608,121 @@
                   "allOf": [
                     {
                       "properties": {
+                        "accepts": {
+                          "items": {
+                            "properties": {
+                              "missing": {
+                                "type": "boolean"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "slug",
+                              "name",
+                              "missing"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
+                        },
+                        "files": {
+                          "items": {
+                            "properties": {
+                              "file_id": {
+                                "type": "string"
+                              },
+                              "sentence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "type": {
+                                "properties": {
+                                  "check_run_id": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "slug": {
+                                    "type": "string"
+                                  },
+                                  "source": {
+                                    "enum": [
+                                      "only_type",
+                                      "file_name",
+                                      "check",
+                                      "unknown"
+                                    ],
+                                    "type": "string",
+                                    "x-ofrecord-open-enum": true
+                                  }
+                                },
+                                "required": [
+                                  "slug",
+                                  "source",
+                                  "check_run_id"
+                                ],
+                                "type": [
+                                  "object",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "file_id",
+                              "type",
+                              "sentence"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
+                        },
                         "items": {
                           "items": {
                             "$ref": "#/components/schemas/CheckRunView"
                           },
                           "type": "array"
+                        },
+                        "offers": {
+                          "items": {
+                            "properties": {
+                              "check_run_id": {
+                                "type": "string"
+                              },
+                              "differs": {
+                                "type": "boolean"
+                              },
+                              "field": {
+                                "type": "string"
+                              },
+                              "file_id": {
+                                "type": "string"
+                              },
+                              "sentence": {
+                                "type": "string"
+                              },
+                              "value": {}
+                            },
+                            "required": [
+                              "field",
+                              "sentence",
+                              "check_run_id",
+                              "file_id",
+                              "differs"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
                         },
                         "summary": {
                           "type": "string"
@@ -68543,6 +68870,7 @@
         "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
+          "upload-missing",
           "checks-unavailable",
           "checks-limited",
           "evidence-unknown",
@@ -73649,7 +73977,7 @@
                                     "additionalProperties": false,
                                     "properties": {
                                       "min": {
-                                        "minimum": 1,
+                                        "minimum": 0,
                                         "type": "integer"
                                       },
                                       "role": {
@@ -74582,7 +74910,7 @@
                                     "additionalProperties": false,
                                     "properties": {
                                       "min": {
-                                        "minimum": 1,
+                                        "minimum": 0,
                                         "type": "integer"
                                       },
                                       "role": {
@@ -78234,7 +78562,7 @@
                                     "additionalProperties": false,
                                     "properties": {
                                       "min": {
-                                        "minimum": 1,
+                                        "minimum": 0,
                                         "type": "integer"
                                       },
                                       "role": {
@@ -79457,7 +79785,7 @@
                                     "additionalProperties": false,
                                     "properties": {
                                       "min": {
-                                        "minimum": 1,
+                                        "minimum": 0,
                                         "type": "integer"
                                       },
                                       "role": {
@@ -81320,7 +81648,7 @@
     },
     "/api/v1/projects/{project_id}/uploads": {
       "post": {
-        "description": "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires.",
+        "description": "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence, or with start-case's files, once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires, or for purpose intake 24 hours after its form's draft was last kept.",
         "operationId": "create-upload",
         "parameters": [
           {
@@ -81359,6 +81687,18 @@
                 "properties": {
                   "content_type": {
                     "type": "string"
+                  },
+                  "original_name": {
+                    "minLength": 1,
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "purpose": {
+                    "enum": [
+                      "intake"
+                    ],
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "size_bytes": {
                     "type": "integer"
@@ -81563,6 +81903,219 @@
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/uploads/{file_id}/read": {
+      "post": {
+        "description": "Reads your own upload once its bytes have arrived: records their hash and size and extracts their text, so the checks a new case's form runs can read it and start-case binds it without reading it again. A second call answers what was read.",
+        "operationId": "read-upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "file_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "has_text": {
+                          "type": "boolean"
+                        },
+                        "size_bytes": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "file_id",
+                        "size_bytes",
+                        "has_text"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Read an uploaded file.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "upload-missing",
+          "upload-confirmed",
+          "project-archived"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/view-favourites": {

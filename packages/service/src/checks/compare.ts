@@ -7,7 +7,7 @@ import { DAY_MS, dayOf, formatDate, groupDigits, parseDay } from "@ofrecord/engi
  * integer scaled to the most decimal places of the three, so no binary fraction moves a boundary;
  * a date is its day number. Currency codes are not compared.
  */
-type ValueKind = "number" | "amount" | "date";
+type ValueKind = "number" | "amount" | "date" | "text";
 type Op = "=" | "<" | "<=" | ">" | ">=";
 
 /** A value as compared, and as a person reads it. */
@@ -67,9 +67,20 @@ function parseNumber(text: string): Parsed | null {
   return { value: numeral, text: groupDigits(numeral) };
 }
 
+/** A short text as compared: its words, lower case, one space apart. */
+const normalText = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** A short text found, such as a name: as written, its spacing tidied; null for none or a long one. */
+function parseText(text: string): Parsed | null {
+  const tidy = text.trim().replace(/\s+/g, " ");
+  return tidy && tidy.length <= 200 ? { value: normalText(tidy), text: tidy } : null;
+}
+
 /** What the model found, read as the Check's kind; null when it does not parse. */
-export const parseValue = (of: ValueKind, text: string): Parsed | null =>
-  of === "date" ? parseDate(text) : parseNumber(text);
+export const parseValue = (of: ValueKind, text: string): Parsed | null => {
+  if (of === "text") return parseText(text);
+  return of === "date" ? parseDate(text) : parseNumber(text);
+};
 
 const decimal = (text: string) => (/^-?\d+(\.\d+)?$/.test(text) ? text : null);
 
@@ -78,6 +89,8 @@ const decimal = (text: string) => (/^-?\d+(\.\d+)?$/.test(text) ? text : null);
  * time's date in UTC; null for any other, or for a date that does not exist.
  */
 export function expectedValue(type: string, value: unknown): string | null {
+  if (type === "text" || type === "long_text")
+    return typeof value === "string" && value.trim() ? normalText(value) : null;
   if (type === "number" || type === "rating")
     return typeof value === "number" ? decimal(String(value)) : null;
   if (type === "currency") return decimal(String((value as { amount?: unknown } | null)?.amount));
@@ -96,6 +109,9 @@ const scaled = (text: string, scale: number): bigint => {
  * they differ by `within` at most; an inequality widened by it.
  */
 export function compareValues(found: string, expected: string, op: Op, within = 0): boolean {
+  // A text compares equal only, as its normal form; no order between names.
+  if (decimal(found) === null || decimal(expected) === null)
+    return op === "=" && found === expected;
   const texts = [found, expected, String(within)];
   const scale = Math.max(...texts.map((t) => t.split(".")[1]?.length ?? 0));
   const [f, e, w] = texts.map((t) => scaled(t, scale)) as [bigint, bigint, bigint];

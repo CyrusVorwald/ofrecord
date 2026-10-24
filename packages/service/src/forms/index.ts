@@ -377,11 +377,17 @@ export function insertFormResponse(
   projectId: string,
   formVersionId: string,
   values: Record<string, unknown>,
+  /** Where a value came from when the person took it from a file (wave 7), by field slug. */
+  sources?: Record<
+    string,
+    { check_run_id: string; check_id: string; sha256: string | null; document: string }
+  >,
 ) {
+  const kept = sources && Object.keys(sources).length ? jsonb(sources) : null;
   return exactlyOne<z.input<typeof FormResponseRow>>(
     ctx.tx,
-    sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, channel, submitted_at, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${projectId}, ${formVersionId}, ${jsonb(values)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})
+    sql`INSERT INTO form_responses (id, organization_id, project_id, form_version_id, values, value_sources, channel, submitted_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${projectId}, ${formVersionId}, ${jsonb(values)}, ${kept}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})
         RETURNING ${responseColumns}`,
     "form response",
   );

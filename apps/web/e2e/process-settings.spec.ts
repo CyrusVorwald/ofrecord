@@ -36,7 +36,7 @@ test("each requirement setting is edited in its card and saved: whom it asks by 
     await page.getByRole("button", { name: /^Outcomes/ }).click();
     const outcomes = page.getByRole("list", { name: "Outcomes" });
     await expect(outcomes.getByRole("textbox", { name: /^Name of outcome/ })).toHaveCount(2);
-    await choose(page, outcomes, "What Return sends back", "Quote and justification");
+    await choose(page, outcomes, "What Return sends back", "Quote");
     await page.getByRole("button", { name: "Actions for Approve" }).click();
     await page.getByRole("menuitem", { name: "Add a condition" }).click();
     const condition = page.getByRole("group", { name: "The condition of Approve" });

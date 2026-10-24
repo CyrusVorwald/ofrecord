@@ -49,7 +49,7 @@ const start = (runs: string[] = []): Partial<ScanEntry> => ({
   command: "start_case",
   check_run_ids: runs,
 });
-/** A satisfying submit of Quote and justification resting on `runs`. */
+/** A satisfying submit of Quote resting on `runs`. */
 const submit = (runs: string[], patch: Partial<ScanEntry> = {}): Partial<ScanEntry> => ({
   requirement_id: "documents",
   effect: "satisfies",
@@ -62,7 +62,7 @@ const ask = (about: ReturnAskAbout): StoredReturnAsk => ({
   text: "Fix it.",
   origin: "named",
 });
-/** A person's Return of Quote and justification from Approval, with `asks`. */
+/** A person's Return of Quote from Approval, with `asks`. */
 const returned = (asks: StoredReturnAsk[], patch: Partial<ScanEntry> = {}): Partial<ScanEntry> => ({
   requirement_id: "approval",
   effect: "returns",

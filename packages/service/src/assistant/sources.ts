@@ -221,7 +221,10 @@ const evidenceLabel = (e: Json): string =>
 
 /**
  * One Evidence item and the text of its Version, when it has some; written outside when it came
- * on an outside channel or from someone outside (`outsideAuthor`).
+ * on an outside channel or from someone outside (`outsideAuthor`), and, whoever added it, whenever
+ * it is a document's text (ADR 0013, section 8; quality R2-1): a vendor's quote a Member uploads is
+ * the vendor's words, so a document's extracted text is outside text by where it came from, not by
+ * who handed it in. A form response a Member typed stays inside.
  */
 export function evidenceSource(
   e: Json,
@@ -229,7 +232,9 @@ export function evidenceSource(
   text: string | null,
   outsideAuthor: string | null,
 ): Source {
-  const author = outsideAuthor ?? (isOutsideChannel(str(e.channel)) ? "someone outside" : null);
+  const written = text !== null && e.kind === "document" ? "the document's author" : null;
+  const author =
+    outsideAuthor ?? (isOutsideChannel(str(e.channel)) ? "someone outside" : null) ?? written;
   return source("evidence", {
     id: str(e.id),
     version: e.version_number === null ? null : Number(e.version_number),

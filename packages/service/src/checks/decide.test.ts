@@ -482,7 +482,7 @@ describe.skipIf(!hasDatabase())("a check that decides a submission", () => {
     () => checkActorId,
   );
   const onDocuments = { check: docsSigned, requirementId: "documents" };
-  /** A case with its justification added by the requester toward Quote and justification. */
+  /** A case with its justification added by the requester toward Quote. */
   const justified = async () => {
     const caseId = (await h.startPurchase({ amount: "100" })).case.id;
     await bind(caseId, "documents", "Why we buy.", { by: "requester", typeSlug: "justification" });

@@ -56,7 +56,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     );
     expect(preview.dry_run).toBe(true);
     expect(preview.confirmation).toBe(
-      "Starting a case under Purchase request introduces Quote and justification, Budget review, and Approval. Waiting on you for Quote and justification.",
+      "Starting a case under Purchase request introduces Quote, Budget review, and Approval. Waiting on you for Quote.",
     );
     expect(preview.after.requirements.map((r) => r.id)).toContain("documents");
     const after = await h.run<{ items: unknown[] }>("list-cases", "admin", {

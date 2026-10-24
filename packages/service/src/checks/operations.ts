@@ -12,7 +12,7 @@ import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import { loadCase } from "../cases/load-state.ts";
-import { notFound, refused } from "../errors.ts";
+import { isServiceError, notFound, refused } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
@@ -23,12 +23,13 @@ import {
   type OperationContext,
   type ServiceDeps,
 } from "../registry/definition.ts";
-import { one, type Tx } from "../session/index.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
 import { getCheckAccuracy, provingChecks } from "./accuracy.ts";
 import { candidates, planSuggestions, refuseUnasked, reopenedBy } from "./asks.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
-import { planRuns } from "./inputs.ts";
+import { planIntakeFiles, planRuns } from "./inputs.ts";
+import { DOCUMENT_TYPE_CHECK, fileAnswers } from "./intake-answers.ts";
 import { type Asking, ask, type NewRun, settingInForce } from "./run.ts";
 import { sampleRate } from "./sample.ts";
 import type { Planned } from "./sources.ts";
@@ -57,28 +58,56 @@ const CHECK_RUNS_PER_MINUTE = 120;
 const CONCURRENT_ASKS = 8;
 
 /**
- * The newest run that counts for a planned Check: of the same Check version, inputs, and setting in
- * force, for the same Case, or by the same Actor on no Case. Given the adapter's `description`, the
- * newest the caller may answer instead of asking again: one that answered, by that adapter and
- * model version, or one the test in code decided, which no model answered.
+ * The newest run that counts for each planned Check, in order, in one query (quality C-6): of the
+ * same Check version, inputs, and setting in force, for the same Case, or by the same Actor on no
+ * Case (with `caseOnly`, that only for no Case). Given the adapter's `description`, the newest the caller may answer instead of asking
+ * again: one that answered, by that adapter and model version, or one the test in code decided,
+ * which no model answered.
  */
-export async function newestRun(
+export async function newestRuns(
   tx: Tx,
-  planned: Planned,
+  planned: readonly Planned[],
   actorId: string,
-  { ceiling, description }: { ceiling: ChecksCeiling; description?: Asking["description"] },
-): Promise<string | null> {
-  const found = await one<{ id: string }>(
+  {
+    ceiling,
+    description,
+    caseOnly = false,
+  }: {
+    ceiling: ChecksCeiling;
+    description?: Asking["description"];
+    /** For a Case, only a run the Case shows: never a form's that joined no Case (review B2). */
+    caseOnly?: boolean;
+  },
+): Promise<(string | null)[]> {
+  if (!planned.length) return [];
+  const keys = planned.map((p, i) => ({
+    i,
+    project_id: p.projectId,
+    check_id: p.check.id,
+    process_version_id: p.processVersionId,
+    input_hash: p.inputHash,
+    setting: settingInForce(p, ceiling),
+    case_id: p.caseId,
+    decided: p.decided !== undefined,
+  }));
+  const answered = description
+    ? sql`AND (k.decided OR (r.adapter = ${description.adapter} AND r.model_version = ${description.model.version} AND r.result IN ('clear', 'concern', 'unsure')))`
+    : sql``;
+  const found = await rows<{ i: number; id: string | null }>(
     tx,
-    sql`SELECT id FROM check_runs
-         WHERE project_id = ${planned.projectId} AND check_id = ${planned.check.id}
-           AND process_version_id = ${planned.processVersionId} AND input_hash = ${planned.inputHash}
-           AND setting_in_force = ${settingInForce(planned, ceiling)}
-           AND ((case_id IS NULL AND created_by_actor_id = ${actorId}) OR case_id = ${planned.caseId}::uuid)
-           ${description && !planned.decided ? sql`AND adapter = ${description.adapter} AND model_version = ${description.model.version} AND result IN ('clear', 'concern', 'unsure')` : sql``}
-         ORDER BY id DESC LIMIT 1`,
+    sql`SELECT k.i, r.id
+          FROM jsonb_to_recordset(${jsonb(keys)}) AS k(i int, project_id uuid, check_id text, process_version_id uuid, input_hash text, setting text, case_id uuid, decided boolean)
+          LEFT JOIN LATERAL (
+            SELECT r.id FROM check_runs r
+             WHERE r.project_id = k.project_id AND r.check_id = k.check_id
+               AND r.process_version_id = k.process_version_id AND r.input_hash = k.input_hash
+               AND r.setting_in_force = k.setting
+               AND ${caseOnly ? sql`(CASE WHEN k.case_id IS NULL THEN r.case_id IS NULL AND r.created_by_actor_id = ${actorId} ELSE r.case_id = k.case_id END)` : sql`((r.case_id IS NULL AND r.created_by_actor_id = ${actorId}) OR r.case_id = k.case_id)`}
+               ${answered}
+             ORDER BY r.id DESC LIMIT 1) r ON true
+         ORDER BY k.i`,
   );
-  return found?.id ?? null;
+  return found.map((f) => f.id);
 }
 
 /**
@@ -152,6 +181,7 @@ async function lookup(
   ctx: OperationContext,
   planned: Planned[],
   limited: "filling" | "return" | null,
+  caseOnly = false,
 ): Promise<Lookup> {
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
   // A ceiling above off implies a model; a deployment with none is told Checks are unavailable.
@@ -162,9 +192,11 @@ async function lookup(
       message: unavailableSentence() as string,
     });
   const description = model.describe();
-  const stored: (string | null)[] = [];
-  for (const p of planned)
-    stored.push(await newestRun(ctx.tx, p, ctx.actor.id, { description, ceiling }));
+  const stored = await newestRuns(ctx.tx, planned, ctx.actor.id, {
+    description,
+    ceiling,
+    caseOnly,
+  });
   const counted = limited
     ? await one<{ n: number }>(
         ctx.tx,
@@ -245,7 +277,8 @@ export async function runPlannedIn(
   planned: Planned[],
   { retry = false } = {},
 ): Promise<CheckRunView[]> {
-  const found = await transact((ctx) => lookup(ctx, planned, null));
+  // A job's runs are the Case's: it reuses only a run the Case shows (review B2).
+  const found = await transact((ctx) => lookup(ctx, planned, null, true));
   const asked = await askAll(planned, found);
   const again = retry && asked.some(unanswered);
   const views = await transact((ctx) =>
@@ -266,17 +299,35 @@ export const runPlanned = (deps: ServiceDeps, caller: CallerContext, planned: Pl
 const runChecks = implement(contracts.runChecks, {
   scope: "project",
   async prepare(deps, caller, input) {
-    const { planned, found } = await runAs(deps, caller, contracts.runChecks.name, async (ctx) => {
-      ctx.require("project.write", input.project_id);
-      refuseIfArchived(await readProject(ctx.tx, input.project_id, { lock: false, visible: true }));
-      const planned = await planRuns(ctx.tx, input);
-      return { planned, found: await lookup(ctx, planned, "filling") };
-    });
-    return askAll(planned, found);
+    const { planned, found, intake, own } = await runAs(
+      deps,
+      caller,
+      contracts.runChecks.name,
+      async (ctx) => {
+        ctx.require("project.write", input.project_id);
+        refuseIfArchived(
+          await readProject(ctx.tx, input.project_id, { lock: false, visible: true }),
+        );
+        const own = await planRuns(ctx.tx, input);
+        // A new case's form's files (wave 7): their types, by rule or name, need no model, so they
+        // are answered with Checks off too.
+        const intake = input.process_id ? await planIntakeFiles(ctx.tx, input) : null;
+        const planned = [...own, ...(intake?.planned ?? [])];
+        const found = await lookup(ctx, planned, "filling").catch((error: unknown) => {
+          if (intake && isServiceError(error, "refused")) return null;
+          throw error;
+        });
+        return { planned, found, intake, own: own.length };
+      },
+    );
+    return { asked: found ? await askAll(planned, found) : null, intake, own };
   },
-  async handler(ctx, _input, asked) {
-    const items = await written(ctx, asked);
-    return { items, summary: requesterSummary(items.filter((i) => i.result).map(storedRun)) };
+  async handler(ctx, _input, { asked, intake, own }) {
+    const views = asked ? await written(ctx, asked) : [];
+    const items = views.filter((v) => v.check_id !== DOCUMENT_TYPE_CHECK);
+    const summary = requesterSummary(items.filter((i) => i.result).map(storedRun));
+    if (!intake) return { items, summary };
+    return { items, summary, ...fileAnswers(intake, views, own) };
   },
 });
 

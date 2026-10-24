@@ -234,7 +234,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       ]);
       // Sent on to the page, so a reload posts nothing again.
       expect(answer.status()).toBe(303);
-      await expect(page).toHaveURL(`${secretPath}?done=comment#comment`);
+      await expect(page).toHaveURL(`${secretPath}#comment`);
       await expect(page.getByRole("status")).toContainText("Comment posted");
       const comments = page.locator("section", {
         has: page.getByRole("heading", { level: 2, name: "Comments" }),
@@ -267,7 +267,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         page.getByRole("button", { name: "Tell Riley Requester" }).click(),
       ]);
       expect(answer.status()).toBe(303);
-      await expect(page).toHaveURL(`${secretPath}?done=cant#cant`);
+      await expect(page).toHaveURL(`${secretPath}#cant`);
       await expect(page.getByRole("status")).toContainText(
         "Riley Requester was told. You are still asked until someone else is.",
       );

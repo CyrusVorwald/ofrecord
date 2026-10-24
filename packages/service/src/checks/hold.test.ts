@@ -101,7 +101,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     },
     ...extra,
   });
-  /** A case with a quote holding `quote` and a justification bound toward Quote and justification. */
+  /** A case with a quote holding `quote` and a justification bound toward Quote. */
   const ready = async (quote: string) => {
     const c = await h.run<StartedCase>("start-case", "requester", startInput("Northwind"));
     const caseId = c.case.id;
@@ -200,7 +200,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         check_id: "vendor-on-quote",
         check_name: "Vendor on quote",
         requirement_id: "documents",
-        requirement_name: "Quote and justification",
+        requirement_name: "Quote",
         result: "concern",
         ask_id: null,
         sentence: "The check Vendor on quote found a concern.",
@@ -534,7 +534,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         dryRun: true,
       });
     const plain = (await preview()).confirmation;
-    expect(plain).toMatch(/^Submit satisfies Quote and justification /);
+    expect(plain).toMatch(/^Submit satisfies Quote /);
     const named = await preview({
       check_overrides: [reason(checks[0]?.check_run_id, "check_wrong")],
     });

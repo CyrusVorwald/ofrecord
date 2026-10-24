@@ -91,6 +91,7 @@ export async function keepAttachments(
     });
     await insertVersion(ctx, document, {
       fileId,
+      originalName: f.name,
       source,
       sourceItemId: f.attachmentId.slice(0, 500),
       sourceVersion: f.sha256,

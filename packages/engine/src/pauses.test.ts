@@ -71,13 +71,13 @@ describe("a deadline paused by a Return", () => {
       status: "blocked",
       overdue: false,
       pausedSince: "2026-05-02T09:00:00.000Z",
-      dueSentence: "Its deadline is paused until Quote and justification is resubmitted.",
+      dueSentence: "Its deadline is paused until Quote is resubmitted.",
     });
     // Its checklist's deadline line holds while the pause runs.
     expect(paused?.checklist.find((l) => l.kind === "deadline")).toEqual({
       kind: "deadline",
       met: true,
-      sentence: "Its deadline is paused until Quote and justification is resubmitted.",
+      sentence: "Its deadline is paused until Quote is resubmitted.",
     });
   });
 
@@ -188,7 +188,7 @@ describe("where a pause ends (wave 7 review)", () => {
   it("ends where the blocking ends, when a returned requirement stops applying", () => {
     let s = returnAt(reviewed({ definition: both }), "2026-05-02T09:00:00");
     expect(approval(s, day("2026-05-10T00:00:00"))?.dueSentence).toBe(
-      "Its deadline is paused until Quote and justification is resubmitted and Legal review is decided again.",
+      "Its deadline is paused until Quote is resubmitted and Legal review is decided again.",
     );
     // Legal stops applying on 20 May; Documents comes back on 21 May.
     s = ok(

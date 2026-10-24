@@ -336,3 +336,22 @@ export function describeApplicability(
   // A grouped part ends at a comma, the first of two too.
   return firstGrouped && parts.length === 2 ? parts.join(`, ${joiner} `) : joinNames(parts, joiner);
 }
+
+/**
+ * How an uploaded file's document type was set (wave 7; docs/interaction-standard.md, EF-5), on its
+ * evidence row wherever the approver reads it: "Type set by rule.", "Type chosen by Riley Requester.",
+ * or a guess the person kept, "Type guessed by a check, kept by Riley Requester."
+ */
+export function typeSourceSentence(
+  source: "only_type" | "file_name" | "check" | "person",
+  person: string,
+): string {
+  if (source === "only_type") return "Type set by rule.";
+  if (source === "person") return `Type chosen by ${person}.`;
+  const by = source === "check" ? "by a check" : "from its file name";
+  return `Type guessed ${by}, kept by ${person}.`;
+}
+
+/** Where a fact's value came from when it was taken from a file (wave 7): "from the quote, accepted by Riley Requester". */
+export const factSourceSentence = (document: string, person: string): string =>
+  `from the ${lower(document)}, accepted by ${person}`;

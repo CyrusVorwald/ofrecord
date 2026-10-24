@@ -9,11 +9,11 @@ export const purchaseRequest: ProcessDefinition = {
   requirements: [
     {
       id: "documents",
-      name: "Quote and justification",
+      name: "Quote",
       kind: "submission",
       satisfiedBy: { any: true },
       assignment: { role: "Requester" },
-      requires: { documents: [{ type: "quote" }, { type: "justification" }] },
+      requires: { documents: [{ type: "quote" }, { type: "justification", min: 0 }] },
     },
     {
       id: "budget",
@@ -130,3 +130,11 @@ export function withMilestone(
     milestones: base.milestones.map((m) => (m.id === id ? { ...m, ...patch } : m)),
   };
 }
+
+/**
+ * The purchase request as it asked before wave 7, for both the quote and a justification document:
+ * a submission short of two documents, which the tests of several missing documents read.
+ */
+export const bothDocuments = withRequirement("documents", {
+  requires: { documents: [{ type: "quote" }, { type: "justification" }] },
+});

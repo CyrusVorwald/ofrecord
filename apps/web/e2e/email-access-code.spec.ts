@@ -139,7 +139,7 @@ test("an outside participant enters the access code given another way before her
       await page.getByRole("button", { name: "Continue" }).click();
       await expect(page.getByRole("heading", { level: 1 })).toContainText("for Quarter 1 reports.");
       await addOnPage(page, "financial.pdf", run, "Financial report");
-      await addOnPage(page, "performance.pdf", run);
+      await addOnPage(page, "performance.pdf", run, "Performance report");
       await page.getByRole("button", { name: "Submit" }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sent");
     });

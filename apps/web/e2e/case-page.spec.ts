@@ -324,7 +324,7 @@ test("an assignment can be completed with the keyboard alone", async ({
   // What the focused control reads, not the labels a steady button keeps hidden for its width.
   const focusedText = () =>
     page.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText ?? "");
-  await tabTo(page, async () => (await focusedText()).startsWith("Quote and justification"));
+  await tabTo(page, async () => (await focusedText()).startsWith("Quote"));
   await endThenEnter(page);
   await expect(page.getByRole("heading", { level: 2, name: "Approval" })).toBeFocused();
   await confirmed(page, "Approve");

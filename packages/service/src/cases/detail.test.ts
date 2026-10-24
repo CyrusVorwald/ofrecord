@@ -73,7 +73,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     expect(read.assignments).toEqual([
       expect.objectContaining({
         requirement_id: "documents",
-        requirement_name: "Quote and justification",
+        requirement_name: "Quote",
         requirement_kind: "submission",
         assignee_actor_id: null,
         assignee_role: "Requester",
@@ -154,9 +154,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       .map((e) => e.sentence);
     await expect(refused).rejects.toHaveProperty("details.changes", changes);
     expect(changes).toHaveLength(5);
-    expect(changes.at(-1)).toBe(
-      "Riley Requester chose Submit on Quote and justification through the API.",
-    );
+    expect(changes.at(-1)).toBe("Riley Requester chose Submit on Quote through the API.");
   });
 
   it("names the way out of a requirement no one can act on: why to a manager, who may to anyone else", async () => {

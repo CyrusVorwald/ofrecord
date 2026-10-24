@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
 import {
@@ -7,6 +8,8 @@ import {
   checkRunMoments,
   checkRunResults,
   checkUnavailableReasons,
+  INTAKE_FILES_MAX,
+  typeSources,
 } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { Check, CheckInput, checkSettings, compareOps } from "../process-definition.ts";
@@ -31,6 +34,8 @@ const RunInput = z.object({
     document_version_ids: z.array(z.string()).optional(),
     rendition_ids: z.array(z.string()).optional(),
     decision_id: z.string().optional(),
+    /** The uploads a run on a new case's form read, before any case binds them (wave 7). */
+    file_ids: since(z.array(z.string()).optional(), "2026-10-21"),
   }),
   /** Null when the input has no value. */
   sha256: z.string().nullable(),
@@ -52,6 +57,11 @@ const Compared = z.object({
   outcome: z.boolean().nullable(),
   /** The label of the field or Attribute compared with. */
   label: z.string(),
+  /**
+   * The value compared was taken from the very document read (wave 7), so the run compared it with
+   * itself and checked nothing: decided in code, said "Amount was taken from the quote.".
+   */
+  taken: since(z.boolean().optional(), "2026-10-21"),
 });
 
 export const CheckRunView = z
@@ -156,6 +166,48 @@ const bodies = [
 const oneBody = (v: Partial<Record<(typeof bodyFields)[number], unknown>>) =>
   bodies.includes(bodyFields.filter((k) => v[k] !== undefined).join());
 
+/**
+ * A file a new case's form holds (wave 7): an upload of the caller's, read (`read-upload`), and its
+ * document type when one is set; a file with none is classified.
+ */
+const FormFile = z.strictObject({
+  file_id: rowId,
+  original_name: z.string().min(1),
+  document_type_slug: z.string().min(1).optional(),
+});
+
+/** What a run over a form's files says of each (wave 7; docs/interaction-standard.md, EF-5). */
+const FileAnswer = z.object({
+  file_id: z.string(),
+  /**
+   * Its type: applied by rule (`only_type`), or proposed by its name or by a Check; null when
+   * nothing decides it, the Check was unsure, or the file seems written to steer it.
+   */
+  type: z
+    .object({
+      slug: z.string(),
+      source: z.enum(typeSources).exclude(["person"]),
+      check_run_id: z.string().nullable(),
+    })
+    .nullable(),
+  /** The engine's sentence when the file needs a person to look at it; else null. */
+  sentence: z.string().nullable(),
+});
+
+/**
+ * A value a Check read in a file, offered under a field it compares, never filled (wave 7;
+ * docs/interaction-standard.md, EF-3): the field, the value as the field takes it, the engine's
+ * sentence ("The quote says 1,050.00 USD."), and whether the field already holds another value.
+ */
+const Offer = z.object({
+  field: z.string(),
+  value: z.unknown(),
+  sentence: z.string(),
+  check_run_id: z.string(),
+  file_id: z.string(),
+  differs: z.boolean(),
+});
+
 export const runChecks = contract({
   name: "run-checks",
   group: "checks",
@@ -175,6 +227,16 @@ export const runChecks = contract({
         case_id: rowId.optional(),
         requirement_id: z.string().min(1).optional(),
         document_version_id: rowId.optional(),
+        /**
+         * With a form's draft (wave 7): the files the form holds, each classified when it has no
+         * type and read by its type's checks when it has one, before any case binds them.
+         */
+        files: since(z.array(FormFile).max(INTAKE_FILES_MAX).optional(), "2026-10-21"),
+        /** With a form's draft (wave 7): the values the person took from a file, as start-case takes them. */
+        sources: since(
+          z.record(z.string(), z.strictObject({ check_run_id: rowId })).optional(),
+          "2026-10-21",
+        ),
       })
       .refine(
         oneBody,
@@ -186,9 +248,22 @@ export const runChecks = contract({
     items: z.array(CheckRunView),
     /** The engine's sentence above the submit button. */
     summary: z.string(),
+    /** With a form's files (wave 7): each file's type, as the rule, its name, or a Check gives it. */
+    files: since(z.array(FileAnswer).optional(), "2026-10-21"),
+    /** With a form's files (wave 7): values read in them, offered under the fields they compare. */
+    offers: since(z.array(Offer).optional(), "2026-10-21"),
+    /**
+     * With a form's files (wave 7): the document types the case takes, the missing first, each a
+     * file's type may be set to; a type taken but not asked for is not missing.
+     */
+    accepts: since(
+      z.array(z.object({ slug: z.string(), name: z.string(), missing: z.boolean() })).optional(),
+      "2026-10-21",
+    ),
   }),
   permissions: ["project.write"],
   errors: [
+    "upload-missing",
     "checks-unavailable",
     "checks-limited",
     "evidence-unknown",

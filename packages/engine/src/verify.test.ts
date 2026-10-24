@@ -90,7 +90,7 @@ describe("verify", () => {
       );
       expect(few(found)).toEqual([
         "As of 22 October 2026, 1 person holds Legal in this project, and Legal review needs 1 decision by someone other than the person who submitted the case, so it may be left with no one to decide it. Name who decides then.",
-        "As of 22 October 2026, 2 people hold Approver in this project, and Approval needs 1 decision by someone other than the person who submitted the case and the decider of Quote and justification, so it may be left with no one to decide it. Name who decides then.",
+        "As of 22 October 2026, 2 people hold Approver in this project, and Approval needs 1 decision by someone other than the person who submitted the case and the decider of Quote, so it may be left with no one to decide it. Name who decides then.",
       ]);
       // In place of the not verified line and of each fallback-missing; Budget review, staffed
       // today, keeps a standing note that it names no fallback (review S8).
@@ -148,7 +148,7 @@ describe("verify", () => {
   it("dependency-cycle", () => {
     const cycle = withRequirement("documents", { dependsOn: ["budget"] });
     expect(messages(cycle, "dependency-cycle")).toEqual([
-      "Budget review and Quote and justification each wait for the other.",
+      "Budget review and Quote each wait for the other.",
     ]);
     expect(level(cycle, "dependency-cycle")).toBe("blocking");
     const self = withRequirement("budget", { dependsOn: ["budget"] });
@@ -390,7 +390,7 @@ describe("verify", () => {
     expect(found(asking({ requireAccessCode: true }))).toEqual([
       [
         "access-code-not-party",
-        "Quote and justification asks for an access code, which only the people invited for a party enter.",
+        "Quote asks for an access code, which only the people invited for a party enter.",
       ],
     ]);
     // A task an operation completes is OfRecord's own, never authored (wave 7).
@@ -399,22 +399,13 @@ describe("verify", () => {
         .findings.filter((f) => f.code === "completed-by-authored")
         .map((f) => [f.level, f.message]),
     ).toEqual([
-      [
-        "blocking",
-        "Quote and justification is completed by setting an access code, which only OfRecord asks for.",
-      ],
+      ["blocking", "Quote is completed by setting an access code, which only OfRecord asks for."],
     ]);
     expect(found(asking({ kind: "approval" }))).toEqual([
-      [
-        "non-human-judgement",
-        "Quote and justification is an approval, so it must be decided by a person.",
-      ],
+      ["non-human-judgement", "Quote is an approval, so it must be decided by a person."],
     ]);
     expect(found(asking({ satisfiedBy: { atLeast: 2 } }))).toEqual([
-      [
-        "unsatisfiable",
-        "Quote and justification can never be satisfied: it asks for 2 decisions but names one app.",
-      ],
+      ["unsatisfiable", "Quote can never be satisfied: it asks for 2 decisions but names one app."],
     ]);
   });
 
@@ -437,21 +428,21 @@ describe("verify", () => {
       [
         "party-attribute-judgement",
         "blocking",
-        "Quote and justification is a review, so it cannot ask the people invited for Subrecipient.",
+        "Quote is a review, so it cannot ask the people invited for Subrecipient.",
       ],
     ]);
     expect(codes(asking({ assignment: { partyAttribute: "vendor" } }))).toEqual([
       [
         "party-attribute-not-party",
         "blocking",
-        "Quote and justification asks the people invited for Vendor, but Vendor does not name a party.",
+        "Quote asks the people invited for Vendor, but Vendor does not name a party.",
       ],
     ]);
     expect(codes(asking({ satisfiedBy: { atLeast: 2 } }))).toEqual([
       [
         "party-attribute-satisfaction",
         "blocking",
-        "Quote and justification asks the people invited for Subrecipient, so one of them must be enough to satisfy it.",
+        "Quote asks the people invited for Subrecipient, so one of them must be enough to satisfy it.",
       ],
     ]);
     expect(codes(asking({ requireAccessCode: true }))).toEqual([]);
@@ -459,7 +450,7 @@ describe("verify", () => {
       [
         "party-attribute-sign-in",
         "blocking",
-        "Quote and justification requires sign-in, which the people invited for Subrecipient never do.",
+        "Quote requires sign-in, which the people invited for Subrecipient never do.",
       ],
     ]);
     const held = (setting: "advise" | "require") =>
@@ -469,14 +460,14 @@ describe("verify", () => {
       [
         "party-attribute-held-check",
         "blocking",
-        "Quote and justification asks the people invited for Subrecipient, who see no checks, so Signed by an officer may only advise.",
+        "Quote asks the people invited for Subrecipient, who see no checks, so Signed by an officer may only advise.",
       ],
     ]);
     expect(
       verify(asking({ assignment: { partyAttribute: "nowhere" } }), refs).findings.find(
         (f) => f.code === "unknown-reference",
       )?.message,
-    ).toBe("Quote and justification refers to nowhere, which does not exist.");
+    ).toBe("Quote refers to nowhere, which does not exist.");
     const escalated = withRequirement("budget", {
       deadlineHours: 48,
       escalation: { afterHours: 24, to: { partyAttribute: "party" } },
@@ -510,7 +501,7 @@ describe("verify", () => {
       ],
     ]);
     expect(definitionSentences(asking({}), refs).requirements.documents).toMatch(
-      /^Quote and justification: a submission by the people invited for Subrecipient,/,
+      /^Quote: a submission by the people invited for Subrecipient,/,
     );
   });
 
@@ -519,7 +510,7 @@ describe("verify", () => {
       requires: { documents: [{ type: "quote" }, { type: "quote" }] },
     });
     expect(messages(twice, "duplicate-document-role")).toEqual([
-      "Quote and justification asks for quote twice without telling them apart.",
+      "Quote asks for quote twice without telling them apart.",
     ]);
     const roles = withRequirement("documents", {
       requires: {
@@ -540,7 +531,7 @@ describe("verify", () => {
       },
     });
     expect(messages(shared, "duplicate-document-role")).toEqual([
-      "Quote and justification asks for signed copy twice without telling them apart.",
+      "Quote asks for signed copy twice without telling them apart.",
     ]);
   });
 
@@ -663,7 +654,7 @@ describe("verify", () => {
       ],
     });
     expect(messages(empty, "return-empty")).toEqual([
-      "Quote and justification has a return outcome that returns nothing.",
+      "Quote has a return outcome that returns nothing.",
     ]);
     const self = withRequirement("approval", {
       outcomes: [
@@ -782,7 +773,7 @@ describe("verify", () => {
     const twice = withRequirement("budget", { dependsOn: ["documents", "documents"] });
     expect(verify(twice, references).blocking).toBe(false);
     expect(definitionSentences(twice, references).requirements.budget).toBe(
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
+      "Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
     );
   });
 
@@ -1024,7 +1015,7 @@ describe("attributeUses", () => {
       vendor: [],
       urgent: ["Terms"],
       category: [],
-      supplier: ["Quote and justification"],
+      supplier: ["Quote"],
       contact: ["Terms"],
       signer: ["Terms"],
       backup: ["Terms"],

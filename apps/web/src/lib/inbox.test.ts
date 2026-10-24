@@ -242,15 +242,13 @@ describe("where an ask stands (wave 7, IW-1, OWN-1)", () => {
     mine: { state: "waiting_on_you" as const, sentence: null },
     held: {
       state: "waiting" as const,
-      sentence: "Waiting for Quote and justification to be resubmitted.",
+      sentence: "Waiting for Quote to be resubmitted.",
     },
     gone: { state: "done" as const, sentence: "No longer waiting on you." },
   };
   it("adds what the ask waits for, or that it no longer waits, never while it still waits on the reader", () => {
     expect(standingWords(asked("mine"), standings)).toBeUndefined();
-    expect(standingWords(asked("held"), standings)).toBe(
-      "Waiting for Quote and justification to be resubmitted.",
-    );
+    expect(standingWords(asked("held"), standings)).toBe("Waiting for Quote to be resubmitted.");
     expect(standingWords(asked("gone"), standings)).toBe("No longer waiting on you.");
     expect(standingWords(notice(), standings)).toBeUndefined();
   });

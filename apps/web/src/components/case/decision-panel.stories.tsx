@@ -368,7 +368,7 @@ export const ASubmission: Story = {
   args: {
     requirement: requirement({
       id: "documents",
-      name: "Quote and justification",
+      name: "Quote",
       kind: "submission",
       outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
     }),
@@ -896,7 +896,7 @@ const quoteSigned = { ...vendorNamed, id: "quote-signed", name: "Quote signed" }
 const submission = {
   requirement: requirement({
     id: "documents",
-    name: "Quote and justification",
+    name: "Quote",
     kind: "submission",
     outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
   }),
@@ -1024,7 +1024,7 @@ export const HeldThenStale: Story = {
   args: {
     requirement: requirement({
       id: "documents",
-      name: "Quote and justification",
+      name: "Quote",
       kind: "submission",
       outcomes: [
         { name: "Submit", effect: "satisfies", rationaleRequired: false },

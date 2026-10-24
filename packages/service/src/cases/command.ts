@@ -54,8 +54,11 @@ import {
   type RunsInput,
 } from "../checks/hold.ts";
 import {
+  type PendingRead,
+  pendingReadColumns,
   pendingUpload,
   type ReadBack,
+  readOf,
   readStoredFile,
   recordFile,
   uploadMissing,
@@ -100,10 +103,11 @@ import { resolveEligibility } from "./eligibility.ts";
 import { changesSince } from "./history-names.ts";
 import { entryInstant } from "./instant.ts";
 import { type LoadedCase, loadCase, withDocumentName } from "./load-state.ts";
-import { persistResult } from "./persist.ts";
+import { persistResult, type TypeSourceOf } from "./persist.ts";
 import { repairProjections } from "./projections.ts";
 import { type RemindedAssignment, readRemindTargets } from "./remind.ts";
 import { starterIdOf } from "./starter.ts";
+import { verifiedTypeSource } from "./type-source.ts";
 
 type ConfirmationVars = Record<string, string | number | undefined>;
 
@@ -129,6 +133,8 @@ interface Mapped {
   held?: Held;
   /** The asks a Return carries, numbered and worded under the lock (A). */
   asks?: StoredReturnAsk[];
+  /** Where an uploaded file's document type came from (wave 7). */
+  typeSource?: TypeSourceOf;
 }
 
 type Mapper<B> = (
@@ -256,16 +262,17 @@ async function readUpload(
     const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now());
     if (denied)
       throw refusedWithAudit(ctx, { kind: "case", id: loaded.row.id }, "add-evidence", denied);
-    const upload = await one<{ storage_key: string; content_type: string }>(
+    const upload = await one<PendingRead>(
       ctx.tx,
-      sql`SELECT storage_key, content_type FROM pending_uploads
+      sql`SELECT ${pendingReadColumns} FROM pending_uploads
            WHERE id = ${fileId} AND project_id = ${input.project_id}
              AND document_id IS NULL AND confirmed_at IS NULL`,
     );
     if (!upload) throw uploadMissing();
     return upload;
   });
-  return readStoredFile(deps.ports, pending.storage_key, pending.content_type);
+  // An upload read when its bytes arrived (`read-upload`, wave 7) is not read again.
+  return readOf(pending) ?? readStoredFile(deps.ports, pending.storage_key, pending.content_type);
 }
 
 /** An uploaded file's body, whose contract requires these fields beside `file_id`. */
@@ -288,7 +295,13 @@ async function mapUploadedEvidence(
 ): Promise<Mapped> {
   if (!prepared) throw new Error("The upload was not read before the transaction.");
   const originalName = fileName(b.original_name);
-  const target = fileTarget(loaded.state, b.requirement_id, b.document_type_slug, ctx.actor);
+  const target = fileTarget(
+    loaded.state,
+    b.requirement_id,
+    b.document_type_slug,
+    ctx.actor,
+    b.as_new === true,
+  );
   if ("code" in target) throw refused(target);
   const upload = { fileId: b.file_id, documentId: null };
   const { key } = await pendingUpload(ctx, upload, { confirm: true });
@@ -310,15 +323,30 @@ async function mapUploadedEvidence(
   // Read without `retryLater`, so its text is there and the Version is ready now.
   const version = await insertVersion(ctx, document, {
     fileId,
+    originalName,
     source: "upload",
     extracted: prepared.extracted,
   });
-  return mapDocumentEvidence(
+  const mapped = await mapDocumentEvidence(
     ctx,
     loaded,
     { ...b, document_version_id: version.id, ...(target.role ? { role: target.role } : {}) },
     vars,
   );
+  return {
+    ...mapped,
+    typeSource: {
+      ...(await verifiedTypeSource(ctx, loaded, {
+        requirementId: b.requirement_id,
+        fileId: b.file_id,
+        originalName,
+        slug: b.document_type_slug,
+        claimed: b.type_source,
+        checkRunId: b.check_run_id,
+      })),
+      uploadId: b.file_id,
+    },
+  };
 }
 
 async function mapFormEvidence(
@@ -537,6 +565,11 @@ interface CommandRequest {
   expectedVersion?: number | undefined;
   /** What the command's `prepare` read before the transaction opened. */
   prepared?: unknown;
+  /**
+   * An inner command of a larger one whose answer no one reads (a start's files, wave 7, review
+   * S8): its entry is written and its id answered, and the Case is not read back for it.
+   */
+  answerless?: boolean;
 }
 
 type Output = z.input<typeof CommandOutput>;
@@ -749,16 +782,30 @@ export async function runCaseCommand(
     ...(mapped.afterPersist ? { afterPersist: mapped.afterPersist } : {}),
     checks,
     ...(mapped.asks ? { asks: mapped.asks } : {}),
+    typeSource: mapped.typeSource,
   });
-  // The command's own snapshot: read back in its transaction, under the Case lock it holds, as
-  // `get-case` would read it once this commits.
-  const after = await loadCase({ ...ctx, now }, { caseId: loaded.row.id });
-  return {
-    ...(await caseDetail(ctx, { loaded: after, asOf: null, at: now })),
+  return answerOf(ctx, request, loaded.row.id, now, {
     history_id: historyId,
     xid,
     difference: result.difference,
-  };
+  });
+}
+
+/**
+ * A recorded command's answer: the Case as `get-case` would read it once this commits, read back
+ * in its transaction under the Case lock it holds; for an inner command no one reads, its entry
+ * alone (review S8).
+ */
+async function answerOf(
+  ctx: OperationContext,
+  request: CommandRequest,
+  caseId: string,
+  now: Date,
+  entry: { history_id: string; xid: string; difference: unknown },
+): Promise<Output> {
+  if (request.answerless) return entry as unknown as Output;
+  const after = await loadCase({ ...ctx, now }, { caseId });
+  return { ...(await caseDetail(ctx, { loaded: after, asOf: null, at: now })), ...entry } as Output;
 }
 
 /**

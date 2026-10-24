@@ -1,7 +1,8 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, Outlet, useParams } from "@tanstack/react-router";
+import { Link, Outlet, useParams, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
+import { NewCaseDialog } from "@/components/cases/new-case-dialog";
 import { NotHere } from "@/components/empty-states";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
 import { useLeaveGuard } from "@/lib/leave-guard";
@@ -50,6 +51,8 @@ function Shell({ children }: { children: ReactNode }) {
   useLeaveGuard(queryClient, waiting > 0 || !online);
   useReportTimeZone(queryClient, session);
   const page = projects.find((p) => p.slug === projectSlug);
+  // New case over this page, by its masked address (wave 7, CT-4).
+  const newCase = useSearch({ strict: false }) as { new?: string; newProcess?: string };
   const [last, setLast] = useState(() => recall(session, "project"));
   useEffect(() => {
     if (!page || page.archived_at || page.id === last) return;
@@ -77,6 +80,13 @@ function Shell({ children }: { children: ReactNode }) {
       }
     >
       {children}
+      {newCase.new && (
+        <NewCaseDialog
+          key={`${newCase.new}:${newCase.newProcess ?? ""}`}
+          projectSlug={newCase.new}
+          process={newCase.newProcess}
+        />
+      )}
     </AppShell>
   );
 }

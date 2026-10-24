@@ -285,10 +285,11 @@ export const OwnEvidenceUnnamed: Story = {
   name: "Own evidence unnamed",
   args: { requirement: requirementOf(detail, "documents") },
   play: async ({ canvas }) => {
-    await expect(canvas.getAllByText("Quote and justification")).toHaveLength(1);
-    await expect(canvas.getByRole("heading", { name: "Quote and justification" })).toBeVisible();
+    // The requirement's name once, as its heading; "Quote" beside the file is its document type.
+    await expect(canvas.getAllByRole("heading", { name: "Quote" })).toHaveLength(1);
+    await expect(canvas.getByRole("heading", { name: "Quote" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Laptop quote" })).toBeVisible();
-    await expect(canvas.queryByRole("list", { name: "Quote and justification" })).toBeNull();
+    await expect(canvas.queryByRole("list", { name: "Quote" })).toBeNull();
   },
 };
 
@@ -365,7 +366,7 @@ export const WhileDocumentsAreMissing: Story = {
     await expect(shown()).toHaveLength(1);
     await expect(shown()[0]).toBeVisible();
     await expect(canvas.queryByText("Still needed")).toBeNull();
-    const add = canvas.getByRole("button", { name: "Choose file" });
+    const add = canvas.getByRole("button", { name: "Choose files" });
     await expect(add).toHaveAttribute("data-variant", "brand");
     const submit = canvas.getByRole("button", { name: "Submit" });
     await expect(submit).toHaveAttribute("data-variant", "outline");
@@ -388,7 +389,7 @@ export const OnceNothingIsMissing: Story = {
       "data-variant",
       "brand",
     );
-    await expect(canvas.getByRole("button", { name: "Choose file" })).toHaveAttribute(
+    await expect(canvas.getByRole("button", { name: "Choose files" })).toHaveAttribute(
       "data-variant",
       "outline",
     );
@@ -469,7 +470,7 @@ export const AddedUnderLoad: Story = {
       input,
       new File(["%PDF-1.7"], "added-quote.pdf", { type: "application/pdf" }),
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Add file" }));
+    // The one type it takes is applied, and the file is added as it lands: no Add file press.
     const link = await canvas.findByRole("link", { name: "Sentinel added quote" });
     await waitFor(() => expect(link).toHaveFocus());
   },
@@ -516,7 +517,7 @@ export const CheckedFor: Story = {
     ]),
   play: async ({ canvas }) => {
     const line = await canvas.findByText("Sentinel what you submit is checked for.");
-    const explanation = canvas.getByText("Sentinel Quote and justification explanation.");
+    const explanation = canvas.getByText("Sentinel Quote explanation.");
     await expect(
       explanation.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -551,6 +552,7 @@ export const OwnChecks: Story = {
             requester_sentence: "Sentinel give a reason.",
             reviewer_sentences: ["Sentinel Reason given found a concern."],
             track_record: "Sentinel no track record yet.",
+            taken: null,
           },
         ],
       },

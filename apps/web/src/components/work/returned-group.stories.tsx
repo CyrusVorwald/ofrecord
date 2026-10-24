@@ -13,9 +13,9 @@ const item = (n: number, fields: Partial<ReturnedItem> = {}): ReturnedItem => ({
   requirement_id: "approval",
   requirement_name: "Approval",
   returned_at: "2026-10-19T09:00:00.000Z",
-  waiting: "Waiting for Quote and justification to be resubmitted.",
+  waiting: "Waiting for Quote to be resubmitted.",
   waiting_on: "requester",
-  due_sentence: "Its deadline is paused until Quote and justification is resubmitted.",
+  due_sentence: "Its deadline is paused until Quote is resubmitted.",
   ...fields,
 });
 
@@ -64,11 +64,9 @@ export const Returned: Story = {
     const requester = within(canvas.getByRole("list", { name: "Waiting on the requester" }));
     const row = requester.getByRole("link");
     await expect(row).toHaveTextContent("Case 60");
-    await expect(row).toHaveTextContent("Waiting for Quote and justification to be resubmitted.");
+    await expect(row).toHaveTextContent("Waiting for Quote to be resubmitted.");
     await expect(row).toHaveTextContent("Paused");
-    await expect(row).toHaveTextContent(
-      "Its deadline is paused until Quote and justification is resubmitted.",
-    );
+    await expect(row).toHaveTextContent("Its deadline is paused until Quote is resubmitted.");
     await expect(
       within(canvas.getByRole("list", { name: "Waiting on others" })).getByRole("link"),
     ).toHaveTextContent("Waiting for Final review to be decided again.");

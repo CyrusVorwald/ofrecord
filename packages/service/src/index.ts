@@ -71,6 +71,7 @@ import {
   emailUsedLink,
   participantView,
 } from "./email/landing.ts";
+import { type EmailSubmitInput, emailSubmit } from "./email/submit.ts";
 import { definesOn, eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { exportOperations } from "./exports/operations.ts";
 import { formOperations } from "./forms/index.ts";
@@ -437,6 +438,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
      */
     emailAddEvidence: (link: ResolvedLink, input: EmailEvidenceInput) =>
       emailAddEvidence(executor, link, input),
+    /** The emailed page's one Submit: every file chosen and the decision, or nothing (wave 7). */
+    emailSubmit: (link: ResolvedLink, input: EmailSubmitInput) =>
+      emailSubmit(executor, link, input),
     /** Posts a top-level comment on the link's Case on channel email, leaving the link usable. */
     emailComment: (link: ResolvedLink, input: { signedInAs?: string; body: string }) =>
       emailComment(executor, link, input),

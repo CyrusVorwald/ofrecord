@@ -726,7 +726,10 @@ const getEvidence = implement(contracts.getEvidence, {
     const loaded = await loadCase(ctx, { caseId: item.case_id });
     ctx.require("project.read", loaded.row.project_id);
     const checks = await caseChecks(ctx, loaded, null);
-    return { ...standingOf(item, evidenceStanding(loaded.state)), checks: checks.of(item) };
+    return {
+      ...standingOf(item, evidenceStanding(loaded.state), loaded.state.names.actors),
+      checks: checks.of(item),
+    };
   },
 });
 

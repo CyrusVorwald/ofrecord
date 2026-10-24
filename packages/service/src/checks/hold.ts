@@ -17,7 +17,7 @@ import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { above, checksCeilingInForce } from "./ceiling.ts";
 import { planRuns, type RunsInput } from "./inputs.ts";
-import { newestRun, runPlanned } from "./operations.ts";
+import { newestRuns, runPlanned } from "./operations.ts";
 import { settingInForce } from "./run.ts";
 import type { Planned } from "./sources.ts";
 import { askTextOf, storedRun, viewsOf } from "./views.ts";
@@ -68,8 +68,7 @@ export async function standing(
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
   if (ceiling === "off") return null;
   const planned = (await planRuns(ctx.tx, scope)).map((p) => ({ ...p, moment: "submit" as const }));
-  const ids: (string | null)[] = [];
-  for (const p of planned) ids.push(await newestRun(ctx.tx, p, ctx.actor.id, { ceiling }));
+  const ids = await newestRuns(ctx.tx, planned, ctx.actor.id, { ceiling });
   const views = await viewsOf(
     ctx.tx,
     ids.filter((id) => id !== null),

@@ -12,8 +12,10 @@ import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { firstView } from "@/lib/case-list";
 import { newCaseSearch, processOptions, processToStart, startableProcesses } from "@/lib/intake";
+import { rememberLastProcess } from "@/lib/new-case";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { useProject } from "@/lib/tables";
+import { say } from "@/lib/toasts";
 
 /**
  * A new case, from the intake form of the process a case starts under, the only one or the one the
@@ -154,7 +156,11 @@ function StartForm({
         attributes={object_attributes}
         form={definition?.intake}
         checks={definition?.forms?.find((f) => f.form === definition.intake)?.checks}
+        definition={definition}
         onStarted={async (detail) => {
+          rememberLastProcess(project.slug, process.slug);
+          // A submit says whom the case went to; the case then opens (wave 7).
+          if (detail.sent) say(detail.sent);
           // The case opens on an access code to set first, its field focused (wave 7), else on
           // what it asks of the reader first, with focus on its control.
           const code = codeToSet(detail);

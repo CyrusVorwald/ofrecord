@@ -1,6 +1,6 @@
 Returned: Purchase request (Case 12), 30,000.00 USD
 Ada Approver returned Case 12 to you from Approval.
-Quote and justification is open again.
+Quote is open again.
 
 Purchase request, Case 12
 Started by Riley Requester on 1 June 2026.

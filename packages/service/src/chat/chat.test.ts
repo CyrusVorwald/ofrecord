@@ -229,8 +229,8 @@ describeDb("approval cards in Teams", () => {
     const conditions = texts.filter((t) => /^[✓○] /.test(t));
     expect(conditions).toEqual([
       "✓ The Reviewed milestone is reached.",
-      "○ The check Quoted amount found a concern.",
-      "✓ You did not submit this case or decide Quote and justification.",
+      "○ 2 checks found a concern.",
+      "✓ You did not submit this case or decide Quote.",
     ]);
     expect(texts).toContain("1 more condition is in OfRecord.");
     // Headed by the engine's one line, as the page and the emailed page head them.

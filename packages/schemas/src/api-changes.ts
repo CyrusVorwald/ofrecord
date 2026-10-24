@@ -100,8 +100,87 @@ const chosenEvents: ChangeModule = {
   },
 };
 
+/** The key an optional document waits under for a 2026-10-11 caller, beside the documents it reads. */
+const KEPT = "optional_documents";
+
+type Doc = { min?: unknown };
+
+/** `value` with each requirement's parts rewritten by `requires`, at any depth. */
+function eachRequires(
+  value: unknown,
+  requires: (r: Record<string, unknown>) => Record<string, unknown>,
+): unknown {
+  if (Array.isArray(value)) return value.map((v) => eachRequires(v, requires));
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value)) out[key] = eachRequires(inner, requires);
+  return isRequires(value) ? requires(out) : out;
+}
+
+/**
+ * `value` with every document a requirement takes optionally (`min: 0`) moved out of `documents`,
+ * which a 2026-10-11 client reads as required, into `optional_documents` beside them, which it
+ * keeps as it read them, so a save it sends back brings them forward again.
+ */
+const withoutOptionalDocuments = (value: unknown) =>
+  eachRequires(value, (r) => {
+    const documents = r.documents as Doc[];
+    const optional = documents.filter((d) => d.min === 0);
+    return optional.length
+      ? { ...r, documents: documents.filter((d) => d.min !== 0), [KEPT]: optional }
+      : r;
+  });
+
+/** `value` with each requirement's `optional_documents` back among its documents, `min: 0`. */
+const withOptionalDocuments = (value: unknown) =>
+  eachRequires(value, (r) => {
+    const { [KEPT]: kept, ...rest } = r;
+    if (!Array.isArray(kept)) return r;
+    return {
+      ...rest,
+      documents: [...(r.documents as Doc[]), ...kept.map((d: Doc) => ({ ...d, min: 0 }))],
+    };
+  });
+const isRequires = (value: object): value is Record<string, unknown> =>
+  Array.isArray((value as { documents?: unknown }).documents) &&
+  ((value as { documents: unknown[] }).documents as unknown[]).every(
+    (d) => !!d && typeof d === "object" && "type" in d,
+  );
+
+/**
+ * Wave 7, core-loop slice 2: a requirement may take a document optionally (`min: 0`), as the
+ * purchase request takes a justification only if one is added (owner, 22 October). A 2026-10-11
+ * client reads every document listed as required (its `min` is at least 1), so such a caller is
+ * served each optional document under `optional_documents` beside the documents, and a definition
+ * it sends back has them brought forward again, so a read and a save lose nothing.
+ */
+const optionalDocuments: ChangeModule = {
+  date: "2026-10-21",
+  title: "A requirement may take a document optionally",
+  reason:
+    "A document a requirement takes with `min: 0` is asked only if one is added; a caller pinned to 2026-10-11 reads every listed document as required, so it is served them under `optional_documents` beside the documents, which a save it sends back brings forward again.",
+  operations: [
+    "get-process",
+    "get-process-version",
+    "list-process-versions",
+    "save-process-version",
+    "enable-template",
+    "get-case-history",
+    "get-sync-delta",
+    "check-process",
+    "try-process",
+  ],
+  back: (_operation, body) => withoutOptionalDocuments(body) as Record<string, unknown>,
+  // A definition read at 2026-10-11 and sent back keeps its optional documents (review S7).
+  forward: (_operation, input) => withOptionalDocuments(input) as Record<string, unknown>,
+};
+
 /** Every change module, oldest first. */
-export const changeModules: readonly ChangeModule[] = [remindersGroup, chosenEvents];
+export const changeModules: readonly ChangeModule[] = [
+  remindersGroup,
+  chosenEvents,
+  optionalDocuments,
+];
 
 /**
  * A request from a caller pinned to `version` in the current shape: every module dated after that

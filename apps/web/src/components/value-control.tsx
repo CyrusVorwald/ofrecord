@@ -23,7 +23,7 @@ import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import { selectOptions } from "@/components/fields";
 import { RecordChoice } from "@/components/record-choice";
-import { two } from "@/lib/format";
+import { groupAmount, two } from "@/lib/format";
 import type { ValueField } from "@/lib/intake";
 import { actorDirectory } from "@/lib/tables";
 
@@ -282,6 +282,8 @@ function heldText(type: string, value: unknown): string {
     return String(value);
   }
   const held: Partial<Record<string, unknown>> = value;
+  // An amount is drawn grouped, as the offer it came from says it (review S3).
+  if (type === "currency" && typeof held.amount === "string") return groupAmount(held.amount);
   return String(
     held.amount ?? held.option_id ?? held.record_id ?? held.actor_id ?? held.e164 ?? "",
   );

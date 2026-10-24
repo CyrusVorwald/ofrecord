@@ -101,7 +101,7 @@ describe.skipIf(!hasDatabase())("process health", () => {
     );
     expect(of("documents")).toEqual({
       requirement_id: "documents",
-      requirement_name: "Quote and justification",
+      requirement_name: "Quote",
       satisfied: 3,
       hours_to_satisfy: { median: 2, p90: 10 },
       hours_to_decide: { median: 2, p90: 10 },

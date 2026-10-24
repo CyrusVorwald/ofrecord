@@ -457,7 +457,7 @@ export const FromThePalette: Story = {
       "Show pages",
       "Show context",
       "Show history",
-      "Open Quote and justification",
+      "Open Quote",
       "Open Budget review",
       "Open Legal review",
       "Open Approval",
@@ -656,14 +656,11 @@ export const AddingAFileFromThePalette: Story = {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     await openPalette(userEvent);
     await screen.findByRole("combobox", { name: "Search or go to" });
-    await expect(options().slice(0, 2)).toEqual([
-      "Add a file to Quote and justification",
-      "Decide on Quote and justification",
-    ]);
+    await expect(options().slice(0, 2)).toEqual(["Add a file to Quote", "Decide on Quote"]);
     await userEvent.keyboard("attach");
-    await waitFor(() => expect(options()[0]).toBe("Add a file to Quote and justification"));
+    await waitFor(() => expect(options()[0]).toBe("Add a file to Quote"));
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Choose file" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Choose files" })).toHaveFocus());
   },
 };
 
@@ -978,9 +975,7 @@ export const EndedAsClosed: Story = {
     const row = (name: RegExp) => within(canvas.getByRole("link", { name }));
     await expect(row(/^Budget review/).getByText("Ended", { exact: true })).toBeVisible();
     await expect(row(/^Approval/).getByText("Ended", { exact: true })).toBeVisible();
-    await expect(
-      row(/^Quote and justification/).getByText("Satisfied", { exact: true }),
-    ).toBeVisible();
+    await expect(row(/^Quote/).getByText("Satisfied", { exact: true })).toBeVisible();
   },
 };
 
@@ -1309,12 +1304,12 @@ export const ReturnedToTheRequester: Story = {
   args: {
     detail: storyCase({
       evaluation: {
-        headline: "Sentinel waiting on you for Quote and justification.",
+        headline: "Sentinel waiting on you for Quote.",
         waitingOnYou: ["documents"],
         requirements: [
           requirement({
             id: "documents",
-            name: "Quote and justification",
+            name: "Quote",
             kind: "submission",
             // The engine's explanation carries what is missing.
             explanation:
@@ -1338,7 +1333,7 @@ export const ReturnedToTheRequester: Story = {
   },
   globals: wide,
   play: async ({ canvas }) => {
-    const panel = within(canvas.getByRole("region", { name: "Quote and justification" }));
+    const panel = within(canvas.getByRole("region", { name: "Quote" }));
     for (const sentence of [
       "Sentinel Ada Approver returned it: the quote has expired. Sentinel a quote dated this month.",
       "Sentinel you started this case.",

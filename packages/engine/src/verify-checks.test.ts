@@ -78,10 +78,7 @@ describe("verify, on a definition's checks", () => {
       checks: [decider()],
     });
     expect(found(all, "check-cannot-satisfy")).toEqual([
-      blocking(
-        "Quote check cannot decide Quote and justification, which everyone named must decide.",
-        ["documents"],
-      ),
+      blocking("Quote check cannot decide Quote, which everyone named must decide.", ["documents"]),
     ]);
     expect(found(on("documents", decider()), "check-cannot-satisfy")).toEqual([]);
   });
@@ -112,12 +109,8 @@ describe("verify, on a definition's checks", () => {
         "documents",
       ]),
       blocking("Quote check reads nope, which this project does not have.", ["documents"]),
-      blocking("Quote check reads the budget, which Quote and justification does not have.", [
-        "documents",
-      ]),
-      blocking("Quote check reads signed, which Quote and justification does not have.", [
-        "documents",
-      ]),
+      blocking("Quote check reads the budget, which Quote does not have.", ["documents"]),
+      blocking("Quote check reads signed, which Quote does not have.", ["documents"]),
       blocking("Quote check reads gone, which Purchase request form does not have.", ["documents"]),
     ]);
     const roles = withRequirement("documents", {
@@ -166,8 +159,8 @@ describe("verify, on a definition's checks", () => {
     // A Form the references do not describe has its fields taken as known.
     expect(messages(onDocuments, "check-unknown-input", references)).toEqual([
       "Quote check reads nope, which this project does not have.",
-      "Quote check reads the budget, which Quote and justification does not have.",
-      "Quote check reads signed, which Quote and justification does not have.",
+      "Quote check reads the budget, which Quote does not have.",
+      "Quote check reads signed, which Quote does not have.",
     ]);
   });
 
@@ -326,13 +319,13 @@ describe("verify, on a definition's checks", () => {
 
   it("check-return-reason", () => {
     const reason = check("c", "Quote check", { reads: [{ returnReason: true }] });
-    // Budget review is returned by nothing: Approval returns Quote and justification only.
+    // Budget review is returned by nothing: Approval returns Quote only.
     expect(found(on("budget", reason), "check-return-reason")).toEqual([
       blocking("Quote check reads the reviewer's reason, but nothing returns Budget review.", [
         "budget",
       ]),
     ]);
-    // Quote and justification is returned by the default Return of the reviews that depend on it.
+    // Quote is returned by the default Return of the reviews that depend on it.
     const byDefault = withChecks(
       { requirements: { documents: [reason], budget: [reason] } },
       withRequirement("approval", {
@@ -498,7 +491,7 @@ describe("verify, on a definition's checks", () => {
       {
         level: "warning",
         message:
-          "Quote check may decide Quote and justification, so Approval will not be compared with a person's decision.",
+          "Quote check may decide Quote, so Approval will not be compared with a person's decision.",
         checkIds: ["c"],
         requirementIds: ["documents", "approval"],
       },
@@ -519,7 +512,7 @@ describe("verify, on a definition's checks", () => {
       withRequirement("approval", { distinctFrom: [] }),
     );
     expect(messages(naming, "check-weakens-separation")).toEqual([
-      "Quote check may decide Quote and justification, so Budget review will not be compared with a person's decision.",
+      "Quote check may decide Quote, so Budget review will not be compared with a person's decision.",
     ]);
   });
 

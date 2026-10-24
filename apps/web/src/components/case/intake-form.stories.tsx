@@ -13,11 +13,13 @@ import {
   choicesQuery,
   held,
   heldCheck,
+  intakeFields,
   mockApi,
   never,
   offline,
   PROCESS_ID,
   PROJECT_ID,
+  pageWidth,
   partyObject,
   preview,
   recordId,
@@ -39,18 +41,11 @@ const options = [
 const purchase: FormSchema = {
   schemaVersion: 1,
   fields: [
-    {
-      slug: "amount",
-      label: "Amount",
-      type: "currency",
-      currency: "USD",
-      required: true,
-      attribute: "amount",
-    },
-    { slug: "vendor", label: "Vendor", type: "text", required: true, attribute: "vendor" },
+    intakeFields.amount,
+    intakeFields.vendor,
     { slug: "urgent", label: "Urgent", type: "checkbox", attribute: "urgent" },
     { slug: "category", label: "Category", type: "select", attribute: "category", options },
-    { slug: "reason", label: "Reason for the purchase", type: "text", required: true },
+    intakeFields.reason,
   ],
 };
 
@@ -109,13 +104,7 @@ const meta = {
     sent = undefined;
     return startAnswers(() => json(201, commandResult(started)))();
   },
-  decorators: [
-    (Story) => (
-      <div className="max-w-2xl p-4">
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [pageWidth],
 } satisfies Meta<typeof IntakeForm>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -458,9 +447,7 @@ export const WhatStartingDoes: Story = {
         () =>
           json(
             200,
-            preview(
-              "Sentinel starting introduces Quote and justification and Approval. Waiting on you for Quote and justification.",
-            ),
+            preview("Sentinel starting introduces Quote and Approval. Waiting on you for Quote."),
           ),
       ],
       [
@@ -475,7 +462,7 @@ export const WhatStartingDoes: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Vendor" }), "Northwind");
     await userEvent.hover(canvas.getByRole("button", start));
-    const line = await canvas.findByText(/Sentinel starting introduces Quote and justification/);
+    const line = await canvas.findByText(/Sentinel starting introduces Quote/);
     await expect(line).toBeVisible();
     await expect(canvas.getByRole("button", start)).toHaveAccessibleDescription(
       line.textContent ?? "",

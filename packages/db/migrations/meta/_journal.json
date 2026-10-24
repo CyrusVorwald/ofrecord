@@ -995,6 +995,13 @@
       "when": 1792854665356,
       "tag": "0141_single_key_shortcuts",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1792866153494,
+      "tag": "0142_core_loop_files",
+      "breakpoints": true
     }
   ]
 }

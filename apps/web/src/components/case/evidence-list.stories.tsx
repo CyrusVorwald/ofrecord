@@ -51,6 +51,7 @@ const result = (n: number, reviewer_sentences: string[]) => ({
   requester_sentence: `Sentinel requester ${n}.`,
   reviewer_sentences,
   track_record: `Sentinel track record ${n}.`,
+  taken: null,
 });
 
 const meta = {
@@ -60,7 +61,7 @@ const meta = {
   args: {
     items: [form, hidden, old, newer, sheet],
     requirements: [
-      { id: "documents", name: "Quote and justification" },
+      { id: "documents", name: "Quote" },
       { id: "budget", name: "Budget review" },
     ],
     added: true,
@@ -76,7 +77,7 @@ type Story = StoryObj<typeof meta>;
 export const EveryKind: Story = {
   name: "Every kind",
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("list", { name: "Quote and justification" })).toBeVisible();
+    await expect(canvas.getByRole("list", { name: "Quote" })).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Budget review" })).toBeVisible();
     await expect(canvas.getByText("Purchase request")).toBeVisible();
     await expect(canvas.getByText("A document you cannot see")).toBeVisible();
@@ -286,5 +287,36 @@ export const AskForThis: Story = {
     await expect(check).toHaveAttribute("aria-pressed", "true");
     await expect(check).toHaveAccessibleName("Ask for this: Check 1");
     await expect(file).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+/**
+ * How each file's type was set, on its row, and a value a Check compared with the very file it
+ * read said as taken, never as an agreement (review B2, B3).
+ */
+export const TypeAndTakenValue: Story = {
+  name: "Type and taken value",
+  args: {
+    items: [
+      {
+        ...newer,
+        type_sentence: "Type guessed by a check, kept by Riley Requester.",
+        checks: [
+          {
+            ...result(3, ["Amount was taken from the quote."]),
+            result: "clear" as const,
+            taken: "Amount was taken from the quote.",
+          },
+        ],
+      },
+      { ...sheet, type_sentence: "Type set by rule." },
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Type guessed by a check, kept by Riley Requester."),
+    ).toBeVisible();
+    await expect(canvas.getByText("Type set by rule.")).toBeVisible();
+    await expect(canvas.getByText("Amount was taken from the quote.")).toBeVisible();
   },
 };

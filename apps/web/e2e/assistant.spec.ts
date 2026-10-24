@@ -50,7 +50,9 @@ test("asks about a case and reads a cited answer, its coverage, and its work log
   const answer = panel.getByRole("article", { name: "Answer from the assistant" });
   await expect(answer).toContainText("Here is what I read.");
   await expect(answer.getByText(/^Based on Case \d+ at version \d+: /)).toBeVisible();
-  await expect(answer.getByRole("link", { name: /^Evidence: Quote .+, version 1$/ })).toBeVisible();
+  // The fixture model cites what was written inside first; a quote's text is outside text now
+  // (ADR 0013, section 8), so the form response is the evidence it cites.
+  await expect(answer.getByRole("link", { name: /^Evidence: Purchase request$/ })).toBeVisible();
   await answer.getByRole("button", { name: /^Worked for/ }).click();
   await expect(
     answer.getByText(`Read Case ${atApproval.caseNumber}`, { exact: true }),

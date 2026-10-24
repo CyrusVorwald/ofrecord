@@ -37,9 +37,11 @@ export function say(
     undo?: () => unknown;
     onClose?: () => void;
     until?: (gone: () => void) => () => void;
+    /** A way to the change's subject, where it left the view: "View case" (wave 7). */
+    action?: { label: string; run: () => void };
   } = {},
 ) {
-  const { undo, onClose, until } = options;
+  const { undo, onClose, until, action } = options;
   let undone = false;
   const press = async () => {
     if (undone) return;
@@ -51,7 +53,11 @@ export function say(
   const id = toast.add({
     title,
     timeout: UNDO_MS,
-    ...(undo ? { actionProps: { children: "Undo", onClick: () => void press() } } : {}),
+    ...(undo
+      ? { actionProps: { children: "Undo", onClick: () => void press() } }
+      : action
+        ? { actionProps: { children: action.label, onClick: action.run } }
+        : {}),
     onClose: () => {
       open.delete(id);
       stop();

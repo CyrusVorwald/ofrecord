@@ -59,6 +59,7 @@ import { useTabBar } from "@/hooks/use-tab-bar";
 import { GO_KEYS, NEW_CASE_KEY } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
+import { newCaseOver, newCasePage, useNewCaseOffProject } from "@/lib/new-case";
 import { forgetShell, recall, remember } from "@/lib/remembered";
 import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
@@ -370,7 +371,9 @@ function NewCase({
   project: Project | undefined;
   projects: Project[];
 }) {
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const offProject = useNewCaseOffProject(session, projects);
+  const navigate = useNavigate();
   const onProject = !!useMatchRoute()({ to: "/projects/$projectSlug", fuzzy: true });
   const here = onProject && project && mayStartCase(session, project) ? project : undefined;
   if (!here && !projects.some((p) => mayStartCase(session, p))) return null;
@@ -378,11 +381,21 @@ function NewCase({
   return (
     <KeyTip label={label} bound={NEW_CASE_KEY}>
       <Link
+        // A phone opens New case as its page, never the dialog first (CT-7).
         {...(here
-          ? { to: "/projects/$projectSlug/cases/new", params: { projectSlug: here.slug } }
-          : { to: "/new" })}
+          ? isMobile
+            ? newCasePage(here.slug)
+            : newCaseOver(here.slug)
+          : { to: "/new" as const })}
         aria-label={label}
-        onClick={() => setOpenMobile(false)}
+        onClick={(event) => {
+          setOpenMobile(false);
+          // Off a Project, over this page on the one process or the last one (S2); a new tab
+          // or window keeps the link's own address.
+          if (here || event.metaKey || event.ctrlKey || event.shiftKey) return;
+          event.preventDefault();
+          void offProject().then((to) => navigate(to as Parameters<typeof navigate>[0]));
+        }}
         className={buttonVariants({ variant: "outline", size: "icon-sm", touch: true })}
       >
         <SquarePenIcon aria-hidden />

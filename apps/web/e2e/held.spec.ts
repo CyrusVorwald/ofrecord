@@ -1,6 +1,7 @@
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
+import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
 
 /**
@@ -37,7 +38,14 @@ test("a requester starts a case past a held check with a reason the reviewer the
     await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
     await page.getByRole("textbox", { name: "Vendor" }).fill(`TBD ${run}`);
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
-    const start = page.getByRole("button", { name: "Start case" });
+    // The quote, dropped on the form, which the one Submit binds and submits (wave 7).
+    await dropFiles(page.getByRole("textbox", { name: "Item" }), [
+      { name: `quote-${run}.txt`, mimeType: "text/plain", text: `TBD ${run} quote, 1,250.00 USD.` },
+    ]);
+    await expect(page.getByRole("button", { name: `Quote Type of quote-${run}.txt` })).toBeVisible({
+      timeout: 30_000,
+    });
+    const start = page.getByRole("button", { name: "Submit request" });
     await start.click();
     await expect(page.getByRole("alert")).toContainText(
       "This cannot be submitted yet. 1 check needs a fix or a reason.",
@@ -61,9 +69,9 @@ test("a requester starts a case past a held check with a reason the reviewer the
     ).toBeVisible();
     await expect(start).toHaveAccessibleDescription(/This submits past the check Vendor named\./);
     await start.click();
-    // The case opens on what it asks of the requester first.
+    // The case opens, started and submitted in one command.
     await expect(page).toHaveURL(
-      new RegExp(`/projects/${project.slug}/cases/[0-9a-f-]{36}\\?requirement=documents$`),
+      new RegExp(`/projects/${project.slug}/cases/[0-9a-f-]{36}(\\?.*)?$`),
     );
     const caseId = new URL(page.url()).pathname.split("/").pop() as string;
     casePath = `/api/v1/projects/${project.id}/cases/${caseId}`;

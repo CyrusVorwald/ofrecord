@@ -135,7 +135,8 @@ export function useFactCells(detail: CaseDetail) {
     const ofRecord = facts.onRecord.has(fact.slug);
     const may = ofRecord ? facts.mayRecord : facts.mayCase;
     const here = `${place}:${fact.slug}`;
-    if (!field || !may) return [fact.label, fact.text];
+    const sourced = { source: fact.source };
+    if (!field || !may) return [fact.label, fact.text, sourced];
     if (ofRecord && edits.open.has(fact.slug) && placeOf.current.get(fact.slug) === place)
       return [
         fact.label,
@@ -174,6 +175,7 @@ export function useFactCells(detail: CaseDetail) {
       >
         {fact.text}
       </ValueButton>,
+      sourced,
     ];
   };
   return {

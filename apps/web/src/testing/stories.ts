@@ -250,6 +250,8 @@ export function evidence(n: number, fields: Partial<EvidenceItem> = {}): Evidenc
     superseded_by_evidence_id: null,
     superseded_sentence: null,
     checks: [],
+    type_source: null,
+    type_sentence: null,
     ...fields,
   };
 }
@@ -352,7 +354,7 @@ export const suggestAnswer = (
 });
 
 /**
- * The asks of a Return of Quote and justification from the budget review, one per standing, each
+ * The asks of a Return of Quote from the budget review, one per standing, each
  * a sentinel, an ask in doubt submitted past with a reason, with `tally` once submitted again.
  */
 export const returnedAsks = (
@@ -468,7 +470,7 @@ export function storyCase(
       decision({
         id: "0190a000-0000-7000-8000-000000000d00",
         requirement_id: "documents",
-        requirement_name_snapshot: "Quote and justification",
+        requirement_name_snapshot: "Quote",
         outcome: "Submit",
         actor_id: people.riley.id,
         sentence: "Sentinel Riley Requester chose Submit on 26 September 2026.",
@@ -481,7 +483,7 @@ export function storyCase(
       requirements: [
         requirement({
           id: "documents",
-          name: "Quote and justification",
+          name: "Quote",
           kind: "submission",
           status: "satisfied",
           outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
@@ -1634,6 +1636,27 @@ export const purchaseForm: FormSchema = {
     },
   ],
 };
+
+/**
+ * The purchase request's intake fields as the template ships them, by slug, which the new case
+ * form's stories compose: the amount a quote's Check compares, the vendor, and why.
+ */
+export const intakeFields = {
+  amount: {
+    slug: "amount",
+    label: "Amount",
+    type: "currency",
+    currency: "USD",
+    required: true,
+    attribute: "amount",
+  },
+  vendor: { slug: "vendor", label: "Vendor", type: "text", required: true, attribute: "vendor" },
+  reason: { slug: "reason", label: "Reason for the purchase", type: "text", required: true },
+} satisfies Record<string, FormSchema["fields"][number]>;
+
+/** A form as wide as the new case page draws it. */
+export const pageWidth: Decorator = (Story) =>
+  createElement("div", { className: "max-w-2xl p-4" }, createElement(Story));
 
 /** The purchase request's form as `list-forms` lists it, on version 2 unless `fields` say otherwise. */
 export const formRow = (fields: Partial<FormRow> = {}): FormRow => ({

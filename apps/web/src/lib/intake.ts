@@ -1,4 +1,5 @@
-import type { FormField } from "@ofrecord/schemas";
+import type { FormField, FormSchema, ProcessDefinition } from "@ofrecord/schemas";
+import { intakeSubmission } from "@ofrecord/schemas/file-type";
 import { addressParts, countedAttributeTypes } from "@ofrecord/schemas/lists";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +12,57 @@ import { mayStartCase, useSession } from "./session";
 import { type Attribute, organizationProcessList, type Project, processes } from "./tables";
 
 // Starting a case from its process's intake form (docs/client-architecture.md, starting a case).
+
+/** The most asked fields a form shows as a dialog: what fits at 1440x900 with its files and footer. */
+const DIALOG_FIELDS_MAX = 8;
+
+/**
+ * The container a new case's form opens in, from the form's shape (wave 7; docs/interaction-
+ * standard.md, CT-4): a dialog for one group of fields that fits the screen, the page for more than
+ * a screen of fields. Sections and tables, when a form has them, are pages too; a phone always
+ * takes the page, which its caller decides.
+ */
+export const intakeContainer = (schema: Pick<FormSchema, "fields">): "dialog" | "page" =>
+  schema.fields.length > DIALOG_FIELDS_MAX ? "page" : "dialog";
+
+/**
+ * Whether starting a case under `definition` also submits what its starter is asked (wave 7): a
+ * submission open from the start, asked of a Role, asking for documents, as the service reads it,
+ * so the form says Submit and takes files; else it says Start case and the case asks for files once
+ * it opens.
+ */
+export const submitsAtStart = (definition: ProcessDefinition | undefined): boolean =>
+  !!definition && intakeSubmission(definition) !== null;
+
+/**
+ * The intake fields a document's value Check compares (wave 7, EF-3): never filled, a value read
+ * in a file offered under them, so their line is held for it once a file is in the form.
+ */
+/** Every intake field a document's Check reads or compares, which a file is read against again. */
+export const fileReadFields = (definition: ProcessDefinition | undefined): string[] => [
+  ...new Set(
+    (definition?.documentTypes ?? []).flatMap((t) =>
+      t.checks.flatMap((c) => [
+        ...c.reads.flatMap((r) => ("field" in r ? [r.field] : [])),
+        ...(c.answer.type === "value" && "field" in c.answer.compare.with
+          ? [c.answer.compare.with.field]
+          : []),
+      ]),
+    ),
+  ),
+];
+
+export const comparedFields = (definition: ProcessDefinition | undefined): string[] => [
+  ...new Set(
+    (definition?.documentTypes ?? []).flatMap((t) =>
+      t.checks.flatMap((c) =>
+        c.answer.type === "value" && "field" in c.answer.compare.with
+          ? [c.answer.compare.with.field]
+          : [],
+      ),
+    ),
+  ),
+];
 
 /** The Project's processes a case can start under, by the predicate `start-case` finds them with. */
 export const startableProcesses = (projectId: string) =>

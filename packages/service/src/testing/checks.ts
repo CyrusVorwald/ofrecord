@@ -188,7 +188,7 @@ export const terms: Requirement = {
   checks: [signed, dated],
 };
 
-/** A submission a Check may decide: the quote toward Quote and justification is signed. */
+/** A submission a Check may decide: the quote toward Quote is signed. */
 export const docsSigned = choice("docs-signed", "Documents signed", {
   setting: "decide",
   threshold: 0.8,

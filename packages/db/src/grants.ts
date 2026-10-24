@@ -207,7 +207,8 @@ export const tableGrants = {
   files: { policy: "files", update: [], delete: false },
   pending_uploads: {
     policy: "creator_or_worker",
-    update: ["confirmed_at"],
+    // Read once (`read-upload`), and an intake upload's expiry moved by its kept draft (wave 7).
+    update: ["confirmed_at", "expires_at", "sha256", "read_size", "read_text", "read_at"],
     delete: true,
     freeze: [],
   },

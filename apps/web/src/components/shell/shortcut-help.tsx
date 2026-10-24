@@ -24,6 +24,7 @@ import {
 } from "@/lib/actions";
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
+import { newCaseOver, useNewCaseOffProject } from "@/lib/new-case";
 import { openState } from "@/lib/open-state";
 import { apple } from "@/lib/send-keys";
 import { mayStartCase, type Session, seesSettings } from "@/lib/session";
@@ -130,6 +131,7 @@ function newCaseKey(
   project: Project | undefined,
   projects: Project[],
   go: (to: NavigateOptions) => unknown,
+  offProject: () => Promise<NavigateOptions>,
 ): Action[] {
   const here = project && mayStartCase(session, project) ? project : undefined;
   if (!here && !projects.some((p) => mayStartCase(session, p))) return [];
@@ -142,11 +144,7 @@ function newCaseKey(
       scope: "global",
       kind: "navigate",
       run: () =>
-        go(
-          here
-            ? { to: "/projects/$projectSlug/cases/new", params: { projectSlug: here.slug } }
-            : { to: "/new" },
-        ),
+        here ? go(newCaseOver(here.slug) as NavigateOptions) : offProject().then((to) => go(to)),
     },
   ];
 }
@@ -208,6 +206,7 @@ export function GlobalKeys({
   const singleKeys = session.member?.single_key_shortcuts ?? true;
   useEffect(() => setSingleKeys(singleKeys), [singleKeys]);
   const sidebar = useSidebar();
+  const offProject = useNewCaseOffProject(session, projects);
   useActions(
     useMemo(() => {
       // Focus a page left on its body goes to its content.
@@ -298,13 +297,17 @@ export function GlobalKeys({
               },
             ]
           : []),
-        ...newCaseKey(session, onProject ? project : undefined, projects, (to) =>
-          navigate(to).then(arrive),
+        ...newCaseKey(
+          session,
+          onProject ? project : undefined,
+          projects,
+          (to) => navigate(to).then(arrive),
+          offProject,
         ),
         sidebarAction(sidebar),
         closeLayer,
       ];
-    }, [project, projects, navigate, session, onProject, sidebar]),
+    }, [project, projects, navigate, session, onProject, sidebar, offProject]),
   );
   return <ShortcutHelp />;
 }

@@ -17,7 +17,7 @@ import {
 const historyNames: HistoryNames = {
   actors: { ana: "Ana Ruiz", sam: "Sam Lee", lee: "Lee Park", kim: "Kim Chen", system: "System" },
   requirements: {
-    documents: "Quote and justification",
+    documents: "Quote",
     budget: "Budget review",
     legal: "Legal review",
     approval: "Approval",
@@ -114,22 +114,20 @@ describe("historySentence per command", () => {
       { name: "Quote signed", confidence: 0.884 },
     ];
     expect(say({ ...byCheck, detail: { changes: [], checks: checks.slice(0, 1) } })).toBe(
-      "Quote and justification: Approve, by the check Vendor on quote at confidence 92%.",
+      "Quote: Approve, by the check Vendor on quote at confidence 92%.",
     );
     expect(
       say({
         ...byCheck,
         detail: { changes: [change({ kind: "ended", state: "approved" })], checks },
       }),
-    ).toBe(
-      "Quote and justification: Approve, by 2 checks, lowest confidence 88%. The case ended as approved.",
-    );
+    ).toBe("Quote: Approve, by 2 checks, lowest confidence 88%. The case ended as approved.");
     // With no checks, or no Outcome to name, it is told as any decision is.
     expect(say({ ...byCheck, detail: { changes: [], checks: [] } })).toBe(
-      "Someone chose Approve on Quote and justification.",
+      "Someone chose Approve on Quote.",
     );
     expect(say({ ...byCheck, decision_id: "dx", detail: { changes: [], checks } })).toBe(
-      "Someone decided Quote and justification.",
+      "Someone decided Quote.",
     );
   });
 
@@ -148,12 +146,12 @@ describe("historySentence per command", () => {
   it("add_evidence toward a Requirement, to the Case, and without a label", () => {
     expect(
       say({ command: "add_evidence", requirement_id: "documents", evidence_ids: ["e1"] }),
-    ).toBe("Ana Ruiz added Quote version 2 to Quote and justification.");
+    ).toBe("Ana Ruiz added Quote version 2 to Quote.");
     expect(say({ command: "add_evidence", evidence_ids: ["e1"] })).toBe(
       "Ana Ruiz added Quote version 2 to the case.",
     );
     expect(say({ command: "add_evidence", requirement_id: "documents", evidence_ids: [] })).toBe(
-      "Ana Ruiz added evidence to Quote and justification.",
+      "Ana Ruiz added evidence to Quote.",
     );
   });
 
@@ -442,7 +440,7 @@ describe("historySentence change clauses", () => {
         },
       }),
     ).toBe(
-      "Kim Chen chose Return on Approval. Quote and justification was sent back for resubmission. Budget review was sent back for resubmission.",
+      "Kim Chen chose Return on Approval. Quote was sent back for resubmission. Budget review was sent back for resubmission.",
     );
   });
 
@@ -480,7 +478,7 @@ describe("historySentence change clauses", () => {
         },
       }),
     ).toBe(
-      "Kim Chen moved the case to Purchase request version 2. Security clearance and Legal review were added by the new version. Budget review and Quote and justification were removed by the new version. Approval asks more under the new version.",
+      "Kim Chen moved the case to Purchase request version 2. Security clearance and Legal review were added by the new version. Budget review and Quote were removed by the new version. Approval asks more under the new version.",
     );
     expect(
       say({

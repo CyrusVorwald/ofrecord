@@ -13,7 +13,6 @@ import {
   isServiceError,
   type LinkRejection,
   linkRejectionMessages,
-  type ParticipantView,
   type ResolvedLink,
   type Service,
   type ServiceError,
@@ -90,12 +89,22 @@ async function formFields(c: Context) {
     Object.keys(body).flatMap((k) => /^reason_(?:kind_)?([0-9a-f-]{36})$/.exec(k)?.[1] ?? []),
   );
   const file = [body.file].flat()[0];
+  const chosen = (f: unknown): f is File => f instanceof File && f.size > 0;
+  // One file per asked document (wave 7, outside slice B): `file[<type>]`, the row's type.
+  const rows = Object.entries(body).flatMap(([k, v]) => {
+    const slug = /^file\[([a-z0-9-]{1,100})\]$/.exec(k)?.[1];
+    const f = [v].flat()[0];
+    return slug && chosen(f) ? [{ documentTypeSlug: slug, file: f }] : [];
+  });
+  const documentTypeSlug = text(body.document_type_slug) ?? "";
   return {
     uploadKey: text(body.upload_key) ?? "",
     outcome: text(body.outcome)?.trim() ?? "",
     /** The file chosen on a page that takes one; none when nothing was chosen. */
-    file: file instanceof File && file.size > 0 ? file : undefined,
-    documentTypeSlug: text(body.document_type_slug) ?? "",
+    file: chosen(file) ? file : undefined,
+    /** Every file chosen, each with the type of its row, or of the card's "What is it?". */
+    files: [...rows, ...(chosen(file) ? [{ documentTypeSlug, file }] : [])],
+    documentTypeSlug,
     name: text(body.name)?.trim() ?? "",
     rationale: text(body.rationale) ?? "",
     conditionText: text(body.condition_text) ?? "",
@@ -185,23 +194,25 @@ function refusedDecision(
   };
 }
 
-/** Why a decision after an added file was not recorded, when it was not a fault. */
-function whyNotDecided(failure: ServiceError): { why: string; status: PageStatus } {
-  if (failure.code === "conflict") return { why: linkRejectionMessages.used, status: 409 };
-  const rejection = failure.details.link_rejection as LinkRejection | undefined;
-  const why = rejection ? linkRejectionMessages[rejection] : failure.message;
-  return { why, status: failure.status as PageStatus };
-}
-
-/** A fault's answer: nothing the person did, and nothing to say but to try again. */
-const faulted = { why: "Something went wrong. Try again later.", status: 500 as PageStatus };
-
 /** What was typed in the decision's fields, which a page shown again keeps. */
 const typedOf = (fields: DecisionFields): Typed => ({
   ...(fields.rationale ? { rationale: fields.rationale } : {}),
   ...(fields.conditionText ? { conditionText: fields.conditionText } : {}),
   ...(fields.asks.length ? { asks: { given: fields.asks } } : {}),
 });
+
+/** Whether a refusal is of a file the form posted: its size, its type, or its upload. */
+const fileRefusal = (error: ServiceError) => {
+  const code = (error.details.refusal as { code?: string } | undefined)?.code;
+  return (
+    (error.code === "invalid" &&
+      (error.details.issues as { path: unknown[] }[] | undefined)?.some(
+        (i) => i.path[0] === "size_bytes",
+      ) === true) ||
+    code === "type-not-needed" ||
+    code === "upload-missing"
+  );
+};
 
 /** Whether the link is an External Participant's, whose pages are their own (2). */
 const participating = ({ link }: Opened) => link.actor.kind === "external_participant";
@@ -394,11 +405,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     if ("page" in o) return o.page;
     // Its notice arrived: a link never opened by its deadline is reported (docs/api-surface.md).
     await service.markLinkOpened(o.link);
-    const done = c.req.query("done");
-    // What the post before this page left, once: a file added, or why a decision was not recorded.
+    // What the post before this page left, once: a file added, a comment posted, or why a
+    // decision was not recorded; never from the address, so a reload shows it no more (D-2).
     const flash = await takeFlash(c, deps.kms, { secret: o.secret, linkId: o.link.id });
-    const typed: Typed =
-      flash?.typed ?? (done === "comment" || done === "file" || done === "cant" ? { done } : {});
+    const typed: Typed = flash?.typed ?? {};
     // Showing the page records nothing: a mail scanner fetches it too (docs/security.md).
     if (participating(o)) return (await codeGate(c, o, 200)) ?? again(c, 200, o, typed);
     const { secret, link, signedIn } = o;
@@ -471,46 +481,37 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   }
 
   /**
-   * The file a decision form posts with an Outcome that satisfies, added first under the same link
-   * checks, so one press adds the file chosen and decides citing it in place of any it replaced;
-   * the page's key makes a repeated post answer the file already added. Nothing chosen, or another
-   * Outcome, nothing is added. A file refused is the page again with why at the file and what was
-   * typed kept: nothing changed.
+   * The files a decision form posts with an Outcome that satisfies, and the decision, by the one
+   * service operation that binds files then decides (quality api D-5): all of them or nothing, the
+   * decision citing what the page showed less what a file replaced, plus each file.
    */
-  async function addPosted(c: Context, o: Opened, fields: DecisionFields) {
-    const { file } = fields;
-    if (!file) return { fields };
-    try {
-      const added = await addFile(o, file, fields);
-      const shown = fields.evidenceIds.filter(
-        (id) => id !== added.supersedes && id !== added.evidenceId,
-      );
-      return { fields: { ...fields, evidenceIds: [...shown, added.evidenceId] }, added: true };
-    } catch (error) {
-      return {
-        page: await formRefused(c, o, "Nothing was recorded", error, (problem) => ({
-          uploadRefusal: problem,
-          ...typedOf(fields),
-        })),
-      };
-    }
-  }
-
-  /**
-   * A decision not recorded after its file was added: the truth about both, whatever stopped it
-   * (another post used the link, a sign-in, a permission, or a fault), never "Nothing was recorded".
-   */
-  function addedNotDecided(c: Context, error: unknown) {
-    const failure = isServiceError(error) && error.status < 500 ? error : undefined;
-    if (!failure) console.error(c.get("requestId"), error);
-    const { why, status } = failure ? whyNotDecided(failure) : faulted;
-    return notice(
-      c,
-      status,
-      "Your decision was not recorded",
-      `The file was added. The decision was not recorded: ${why}`,
+  const submitPosted = (o: Opened, fields: DecisionFields, overrides: unknown[]) => {
+    const { rationale, condition_text, check_overrides, asks, outcome } = decideBody(
+      o.link,
+      fields,
+      overrides,
     );
-  }
+    return service.emailSubmit(o.link, {
+      ...(o.signedIn ? { signedInAs: o.signedIn.actor.id } : {}),
+      ...(o.proof ? { accessCode: o.proof } : {}),
+      ...(o.signedIn?.signIn ? { signIn: o.signedIn.signIn } : {}),
+      files: fields.files.map(({ file, documentTypeSlug }) => ({
+        body: file.stream(),
+        contentType: file.type,
+        sizeBytes: file.size,
+        originalName: file.name,
+        documentTypeSlug,
+      })),
+      decide: {
+        outcome,
+        ...(rationale ? { rationale } : {}),
+        ...(condition_text ? { condition_text } : {}),
+        ...(check_overrides ? { check_overrides: check_overrides as never } : {}),
+        ...(asks ? { asks: asks as never } : {}),
+      },
+      shown: fields.evidenceIds,
+    });
+  };
 
   /**
    * The Outcome a post names, as the page offers it to this person: whether it satisfies, so takes
@@ -519,54 +520,48 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   async function postedOutcome(o: Opened, outcome: string) {
     const satisfies = (outcomes: { name: string; effect: string }[]) =>
       outcomes.some((x) => x.name === outcome && x.effect.startsWith("satisfies"));
-    if (participating(o)) {
-      const view = await service.participantView(o.link, o.proof);
-      return { view, satisfying: satisfies(view.outcomes) };
-    }
-    const view = await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id);
-    return { satisfying: satisfies(view.outcomes) };
+    if (participating(o))
+      return satisfies((await service.participantView(o.link, o.proof)).outcomes);
+    return satisfies((await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id)).outcomes);
   }
 
-  /** What a participant's page after says, from their page before it, read once the file is added. */
-  async function participantDone(o: Opened, added: boolean, before?: ParticipantView) {
-    const view = added || !before ? await service.participantView(o.link, o.proof) : before;
+  /**
+   * What a participant's page after says, from their page as it stands once the decision is
+   * recorded: each file they sent named by the version sent (outside O13).
+   */
+  async function participantDone(o: Opened) {
+    const view = await service.participantView(o.link, o.proof);
     return {
       organization: { name: view.organization.name },
       recipient: { name: view.recipient.name },
       done: view.done,
       caseLine: view.caseLine,
-      evidence: view.evidence.map((e) => ({ label: e.label })),
+      evidence: view.evidence.map((e) => ({ label: e.sent ?? e.label })),
       next: view.next,
     };
   }
 
   /**
-   * Why a decision from the page was not recorded. After its file was added: the page again by a
-   * redirect, saying both, for a refusal of what was posted, else the page that says the file was
-   * added; with nothing changed, the page again or the page for the failure.
+   * Why a decision from the page was not recorded: the page again with why where the form shows
+   * it, or the page for the failure. Nothing was recorded, a file chosen with it included, since a
+   * submit binds its files and decides in one transaction.
    */
-  async function notDecided(
+  function notDecided(
     c: Context,
     o: Opened,
     error: unknown,
     at: {
       fields: DecisionFields;
       overrides: ReturnType<typeof reasonsSent>;
-      added: boolean;
       fileNotAdded: boolean;
     },
   ) {
-    const failure = isServiceError(error) ? error : undefined;
-    const shown = failure ? fieldRefusal(failure) : undefined;
-    if (at.added && !shown) return addedNotDecided(c, error);
     const typed = (message: string, refused: ServiceError): Typed => ({
       ...refusedDecision(at.fields, at.overrides, message, refused),
-      ...(at.added ? { done: "file" as const } : {}),
       ...(at.fileNotAdded ? { fileNotAdded: true } : {}),
+      // A refusal of a file chosen is said at the file: its size, or a type the page does not take.
+      ...(at.fields.files.length && fileRefusal(refused) ? { uploadRefusal: message } : {}),
     });
-    // A file added stays added; the page says so beside why the decision was not recorded.
-    if (at.added && shown && failure)
-      return afterChange(c, o, shown.status, typed(shown.problem, failure), "#decision");
     return formRefused(c, o, "Nothing was recorded", error, typed);
   }
 
@@ -589,25 +584,25 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         "Nothing was recorded. Go back and press one of the buttons.",
       );
     }
-    const { satisfying, view } = await postedOutcome(o, posted.outcome);
-    const fileNotAdded = !!posted.file && !satisfying;
-    const withFile = satisfying ? await addPosted(c, o, posted) : { fields: posted };
-    if ("page" in withFile) return withFile.page;
-    const { fields } = withFile;
-    const added = "added" in withFile;
+    const satisfying = await postedOutcome(o, posted.outcome);
+    const fileNotAdded = posted.files.length > 0 && !satisfying;
+    const fields = posted;
     const overrides = reasonsSent(fields);
-    let done: ParticipantDone | undefined;
     try {
-      // What the participant's page after shows: the link is used once this records.
-      done = view ? await participantDone(o, added, view) : undefined;
-      await service.execute(
-        "decide",
-        emailCaller(link, signedIn, o.proof),
-        decideBody(link, fields, overrides),
-      );
+      if (satisfying && fields.files.length) await submitPosted(o, fields, overrides);
+      else
+        await service.execute(
+          "decide",
+          emailCaller(link, signedIn, o.proof),
+          decideBody(link, fields, overrides),
+        );
     } catch (error) {
-      return notDecided(c, o, error, { fields, overrides, added, fileNotAdded });
+      return notDecided(c, o, error, { fields, overrides, fileNotAdded });
     }
+    // What the participant's page after shows, from the page as the decision left it.
+    const done: ParticipantDone | undefined = participating(o)
+      ? await participantDone(o).catch(() => undefined)
+      : undefined;
     // The decision is recorded: a page after that cannot be kept must not say it was not. The
     // link's own page then says it was used and what was decided.
     await keep(c, o, { decided: { fileNotAdded, ...(done ? { participant: done } : {}) } }).catch(
@@ -716,16 +711,15 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         ...kept,
       }));
     }
-    if (await keep(c, o, { typed: { done: "file", ...kept } }))
-      return c.redirect(`/email/${o.secret}#upload`, 303);
-    return c.redirect(`/email/${o.secret}?done=file#upload`, 303);
+    // The page after carries what was typed one way, the flash, or the page itself (quality D-2).
+    return afterChange(c, o, 200, { done: "file", ...kept }, "#upload");
   });
 
   /**
    * A text the page posts under the link's comment rule, from the form's `field`, its line breaks
    * one newline each (a form sends CRLF, which the field's `maxlength` counts as one), sent on to the
-   * page at `done` so a reload posts nothing twice; refused, the page again with the text kept and
-   * why at its field. The link stays unused.
+   * page with what it did in the flash (`afterChange`, D-2), so a reload posts nothing twice;
+   * refused, the page again with the text kept and why at its field. The link stays unused.
    */
   const textPost =
     (
@@ -746,7 +740,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
           at.done === "comment" ? { comment: { text, problem } } : { cant: { text, problem } },
         );
       }
-      return c.redirect(`/email/${o.secret}?done=${at.done}#${at.done}`, 303);
+      return afterChange(c, o, 200, { done: at.done }, `#${at.done}`);
     };
   const signedInOf = ({ signedIn }: Opened) => (signedIn ? { signedInAs: signedIn.actor.id } : {});
 

@@ -72,6 +72,7 @@ export const rowOf = {
     document_id: project.documentId,
     version_number: 2,
     file_id: project.fileId,
+    original_name: "quote-v2.pdf",
     source: "upload",
     channel: "web",
     ...overrides,

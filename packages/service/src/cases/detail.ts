@@ -23,6 +23,7 @@ import { actorFor } from "./actor.ts";
 import { allDecisions, assignmentsAsOf, decisionsAsOf, openAssignments } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { evidenceItems } from "./evidence-items.ts";
+import { factSources } from "./fact-sources.ts";
 import type { LoadedCase } from "./load-state.ts";
 import { causeSentence, type StoredCause } from "./no-one.ts";
 import { caseFacts } from "./summary.ts";
@@ -129,6 +130,19 @@ async function noOneAbleOn(
     }));
 }
 
+/** The facts as a person reads them, each with where its value came from when not typed (wave 7). */
+async function sourcedFacts(
+  ctx: Pick<OperationContext, "tx">,
+  loaded: LoadedCase,
+  asOf: Date | null,
+) {
+  const sources = asOf ? new Map<string, string>() : await factSources(ctx, loaded);
+  return (await caseFacts(ctx.tx, loaded, asOf)).map(({ value, ...f }) => {
+    const source = sources.get(f.slug);
+    return { ...f, text: value, ...(source ? { source } : {}) };
+  });
+}
+
 export async function caseDetail(
   ctx: OperationContext,
   input: DetailInput,
@@ -191,10 +205,7 @@ export async function caseDetail(
     title: caseTitle,
     process_name: loaded.processName,
     process_version_number: loaded.versionNumber,
-    facts: (await caseFacts(ctx.tx, loaded, asOf)).map(({ value, ...f }) => ({
-      ...f,
-      text: value,
-    })),
+    facts: await sourcedFacts(ctx, loaded, asOf),
     // What a fact's field opens with to change it, as of the read (wave 7, CMP-2).
     values: loaded.values,
     no_one_able: await noOneAbleOn(ctx, {

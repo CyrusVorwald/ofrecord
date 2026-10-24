@@ -194,7 +194,8 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     );
     expect(answer.work_log[0]?.sentence).toMatch(/^Read Case \d+$/);
     expect(answer.share).toEqual({ allowed: true, blocker: null });
-    expect(answer.read_outside_text).toBe(false);
+    // Its documents' text is the documents' authors', outside text (ADR 0013, section 8).
+    expect(answer.read_outside_text).toBe(true);
   });
 
   it("tells a person following the turn each round, each read, and the answer's text as it is written", async () => {
@@ -472,9 +473,10 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
         sql`SELECT drafted_via, why, owner_actor_id FROM drafts WHERE id = ${answer.drafts[0]?.id}`,
       ),
     );
+    // A judgement, and the case's documents read as outside text (ADR 0013, section 8).
     expect(draft).toEqual({
       drafted_via: "assistant",
-      why: ["judgement"],
+      why: ["judgement", "outside_text_read"],
       owner_actor_id: h.people.approver.id,
     });
     // Nothing was decided: the approval still waits on the person.

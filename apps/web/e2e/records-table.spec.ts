@@ -81,7 +81,7 @@ test("the records table shows each request's case, counts, orders by a column, h
     // Each request's case beside it, whom it waits on in the row (principle 1).
     const zephyr = table.getByRole("row").filter({ hasText: `Zephyr ${run}` });
     await expect(zephyr.getByRole("link", { name: `Case ${large.caseNumber}` })).toBeVisible();
-    await expect(zephyr).toContainText(/Quote and justification/);
+    await expect(zephyr).toContainText(/Quote/);
     // A reference is a link to the record it names.
     await zephyr.getByRole("link", { name: `Brindle ${run}` }).click();
     await expect(page).toHaveURL(new RegExp(`/objects/party/records/${party.id}`));

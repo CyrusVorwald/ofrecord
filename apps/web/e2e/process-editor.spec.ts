@@ -42,21 +42,21 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
     await page.getByRole("combobox", { name: "Intake form" }).selectOption({
       label: "Purchase request",
     });
-    await addRequirement(page, "Quote and justification", "Submission", "Requester");
+    await addRequirement(page, "Quote", "Submission", "Requester");
     const budget = await addRequirement(page, "Budget review", "Review", "Finance");
-    await choose(page, budget, "Waits for", "Quote and justification");
+    await choose(page, budget, "Waits for", "Quote");
     // Two reviews that wait only for the submission: the parallel reviews.
     const legal = await addRequirement(page, "Legal review", "Review", "Legal");
     await legal.getByRole("checkbox", { name: "Mandatory" }).check();
-    await choose(page, legal, "Waits for", "Quote and justification");
+    await choose(page, legal, "Waits for", "Quote");
 
     // Legal review is left out of what Reviewed requires.
     const reviewed = await add(page, "Add milestone", "Unnamed milestone", "Reviewed");
-    await choose(page, reviewed, "Requires", "Quote and justification", "Budget review");
+    await choose(page, reviewed, "Requires", "Quote", "Budget review");
     // The separation-of-duties rule.
     const approval = await addRequirement(page, "Approval", "Approval", "Approver");
     await choose(page, approval, "Waits for", "Reviewed");
-    await choose(page, approval, "Different decider from", "Quote and justification");
+    await choose(page, approval, "Different decider from", "Quote");
     const approved = await add(page, "Add milestone", "Unnamed milestone", "Approved");
     await choose(page, approved, "Requires", "Approval");
     await approved.getByRole("combobox", { name: "Ends the case" }).selectOption("approved");
@@ -73,7 +73,7 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
       label: "Approved",
     });
     for (const [name, stage] of [
-      ["Quote and justification", "Review"],
+      ["Quote", "Review"],
       ["Budget review", "Review"],
       ["Legal review", "Review"],
       ["Approval", "Decision"],
@@ -139,7 +139,7 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(page.locator("#editor-heading")).toBeFocused();
 
     const budgetBefore =
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.";
+      "Budget review: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.";
     await expect(page.getByRole("button", { name: budgetBefore, exact: true })).toBeVisible();
     const report = page.getByRole("region", { name: "Verification report" });
     const save = page.getByRole("button", { name: "Save as version 2" });
@@ -326,9 +326,7 @@ test("the process page's Health tab shows each check's figures and the process's
     decisions.getByRole("rowheader", { name: "Review and approval decisions" }),
   ).toBeVisible();
   await expect(
-    health
-      .getByRole("list", { name: "Requirements" })
-      .getByRole("heading", { name: "Quote and justification" }),
+    health.getByRole("list", { name: "Requirements" }).getByRole("heading", { name: "Quote" }),
   ).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });

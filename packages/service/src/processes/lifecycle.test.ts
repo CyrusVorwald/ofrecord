@@ -592,7 +592,7 @@ describe.skipIf(!hasDatabase())("the lifecycle of processes, forms, and policies
         h.people.reviewer.id,
       ]);
       expect(tried.requirements.find((r) => r.id === "documents")?.why).toBe(
-        "Quote and justification applies to every case.",
+        "Quote applies to every case.",
       );
       expect(tried.summary).toBe("4 of 4 requirements apply. Nothing was saved or sent.");
       expect(await written()).toEqual(before);

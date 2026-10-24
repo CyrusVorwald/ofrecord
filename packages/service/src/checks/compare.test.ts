@@ -55,7 +55,8 @@ describe("values compared in code", () => {
     expect(expectedValue("timestamp", "2026-05-03T23:59:00")).toBe(String(may3));
     process.env.TZ = zone;
     for (const [type, value] of [
-      ["text", "12"],
+      ["text", ""],
+      ["text", 12],
       ["number", "12"],
       ["currency", { amount: "x" }],
       ["currency", null],
@@ -65,6 +66,18 @@ describe("values compared in code", () => {
       ["timestamp", "garbage"],
     ] as const)
       expect(expectedValue(type, value), `${type} ${String(value)}`).toBeNull();
+  });
+
+  it("reads a name as written and compares it equal only, ignoring case and spacing", () => {
+    expect(parseValue("text", "  Acme   Supplies ")).toEqual({
+      value: "acme supplies",
+      text: "Acme Supplies",
+    });
+    expect(parseValue("text", " ")).toBeNull();
+    const expected = expectedValue("text", "ACME supplies") as string;
+    expect(compareValues("acme supplies", expected, "=")).toBe(true);
+    expect(compareValues("acme supply", expected, "=")).toBe(false);
+    expect(compareValues("acme supplies", expected, "<")).toBe(false);
   });
 
   it("holds equality within its margin and widens an inequality by it", () => {

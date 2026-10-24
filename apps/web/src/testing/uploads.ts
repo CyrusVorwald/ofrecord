@@ -58,3 +58,18 @@ export function fakeUploads(answer: (request: FakeUpload) => void = (r) => r.fin
   );
   return () => spy.mockRestore();
 }
+
+/** A small PDF named `name`, as a story drops or chooses one. */
+export const pdf = (name: string) => new File(["%PDF-1.7"], name, { type: "application/pdf" });
+
+/** Files dragged over `target` and dropped there, as a person's drag from the desktop does. */
+export function dropFiles(target: Element, files: File[]) {
+  const data = new DataTransfer();
+  for (const f of files) data.items.add(f);
+  target.dispatchEvent(
+    new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data }),
+  );
+  target.dispatchEvent(
+    new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }),
+  );
+}

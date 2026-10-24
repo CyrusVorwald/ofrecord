@@ -138,7 +138,10 @@ function EvidenceRow({
           {fresh && <Badge variant="success">Just added</Badge>}
         </p>
         <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground wrap-anywhere">
-          {item.document_type_name && <span>{item.document_type_name}</span>}
+          {/* Its type, and how it was set, so a guess the person kept never reads as a rule (B3). */}
+          {[item.document_type_name, item.type_sentence].flatMap((text) =>
+            text ? [<span key={text}>{text}</span>] : [],
+          )}
           {item.kind === "form_response" && item.form_name && <span>Form response</span>}
           {item.file_text && <span>{item.file_text}</span>}
           {item.version_text && <span>{item.version_text}</span>}

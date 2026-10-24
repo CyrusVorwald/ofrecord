@@ -1,7 +1,15 @@
 import type { ReactNode } from "react";
 
-/** A label and its value; `wide`, a value opened to be changed, takes its row's full width. */
-export type Fact = [label: string, value: ReactNode, options?: { wide?: boolean }];
+/**
+ * A label and its value; `wide`, a value opened to be changed, takes its row's full width; `source`,
+ * where a value taken from a file came from, said muted under it ("from the quote, accepted by
+ * Riley Requester"), so no reader takes it for one typed (wave 7, review B3).
+ */
+export type Fact = [
+  label: string,
+  value: ReactNode,
+  options?: { wide?: boolean; source?: string | null | undefined },
+];
 
 /**
  * Labelled values, label over value in a grid of two columns, four under an `@container` ancestor
@@ -31,7 +39,12 @@ export function Facts({ facts, inline = false }: { facts: Fact[]; inline?: boole
         >
           {/* A field open to change its value names it with its own label. */}
           <dt className={options?.wide ? "sr-only" : "text-xs text-muted-foreground"}>{label}</dt>
-          <dd className="wrap-anywhere">{value}</dd>
+          <dd className="wrap-anywhere">
+            {value}
+            {options?.source && !options.wide && (
+              <span className="block text-xs text-muted-foreground">{options.source}</span>
+            )}
+          </dd>
         </div>
       ))}
     </dl>

@@ -102,16 +102,16 @@ describe.skipIf(!hasDatabase())("search-cases", () => {
   it("finds a case by an open requirement's name, as the list does, counting only what the caller reads", async () => {
     // The palette, the search page and the case list share one search (wave 7, CL-7).
     const all = [ids.holds, ids.anyOrder, ids.starts, ids.own];
-    const byName = await search("admin", "quote and justif");
+    const byName = await search("admin", "quote");
     expect(new Set(byName.items.map((c) => c.id))).toEqual(new Set(all));
     expect(byName.total).toBe(4);
     // A case the requester cannot read neither counts nor ranks.
-    const own = await search("requester", "quote and justif");
+    const own = await search("requester", "quote");
     expect(own.items.map((c) => c.id)).toEqual([ids.own]);
     expect(own.total).toBe(1);
     const listed = await h.run<Found>("list-cases", "admin", {
       project_id: projectId,
-      q: "quote and justif",
+      q: "quote",
     });
     expect(new Set(listed.items.map((c) => c.id))).toEqual(
       new Set([ids.holds, ids.anyOrder, ids.own]),

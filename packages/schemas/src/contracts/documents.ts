@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import {
   documentName,
   named,
@@ -8,6 +9,7 @@ import {
   slug,
   written,
 } from "../inputs.ts";
+import { uploadPurposes } from "../lists.ts";
 import { page, pageInput, providerPageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -290,6 +292,13 @@ export const createUpload = contract({
     /** The file's type as the browser gives it; empty when it gives none. */
     content_type: z.string(),
     size_bytes: z.int(),
+    /**
+     * `intake` for a file dropped into a new case's form (wave 7): kept 24 hours after its
+     * reservation and after each save of the form's kept draft that names it, not an hour.
+     */
+    purpose: since(z.enum(uploadPurposes).optional(), "2026-10-21"),
+    /** The file's name as it came (wave 7), which a start binds it under when it names none. */
+    original_name: since(z.string().min(1).optional(), "2026-10-21"),
   }),
   output: UploadReserved,
   status: 201,
@@ -297,7 +306,34 @@ export const createUpload = contract({
   confirmation: "Upload a file.",
   errors: ["project-archived"],
   description:
-    "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires.",
+    "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists. Send the file_id with add-evidence, or with start-case's files, once the bytes are uploaded. A file that is empty or too large is refused here, before anything is uploaded. An upload never added is removed an hour after its link expires, or for purpose intake 24 hours after its form's draft was last kept.",
+});
+
+/**
+ * Reads your own upload's bytes once they have arrived (wave 7): hashes them and extracts their
+ * text, kept with the upload, so the checks a new case's form runs read the file and start-case
+ * binds it without reading its bytes again. Answered as kept on a second call.
+ */
+export const readUpload = contract({
+  name: "read-upload",
+  group: "documents",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/projects/{project_id}/uploads/{file_id}/read",
+  input: z.strictObject({ project_id: rowId, file_id: rowId }),
+  output: z.object({
+    file_id: rowId,
+    size_bytes: z.number(),
+    /** Whether the file has text a check can read; an image or an office file has none yet. */
+    has_text: z.boolean(),
+  }),
+  permissions: ["project.write"],
+  confirmation: "Read an uploaded file.",
+  errors: ["upload-missing", "upload-confirmed", "project-archived"],
+  since: "2026-10-21",
+  description:
+    "Reads your own upload once its bytes have arrived: records their hash and size and extracts their text, so the checks a new case's form runs can read it and start-case binds it without reading it again. A second call answers what was read.",
 });
 
 export const confirmDocumentVersion = contract({
@@ -407,6 +443,7 @@ export const documentContracts = [
   getDocumentVersion,
   createDocumentVersion,
   createUpload,
+  readUpload,
   confirmDocumentVersion,
   getRendition,
   listSourceItems,

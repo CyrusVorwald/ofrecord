@@ -48,6 +48,8 @@ export const outcomeEffects = [
   "satisfies_with_condition",
 ] as const;
 export const evidenceKinds = ["document", "form_response"] as const;
+/** Where an uploaded file's document type came from (wave 7), as `packages/schemas` lists them. */
+export const typeSources = ["only_type", "file_name", "check", "person"] as const;
 /** The lists equal `@ofrecord/schemas`' (docs/data-model.md, History and Decisions). */
 export const identificationMethods = [
   "signed_in",
@@ -388,6 +390,19 @@ export const evidence = pgTable(
     formResponseId: uuid("form_response_id"),
     role: text("role"),
     supersedesEvidenceId: uuid("supersedes_evidence_id"),
+    /**
+     * Where an uploaded file's document type came from (wave 7): the only type the requirement
+     * could take (`only_type`), its file's name, a Check's proposal, or the person's choice; null
+     * for any other item. A proposal the person submitted keeps its source.
+     */
+    typeSource: text("type_source", { enum: typeSources }),
+    /** The Check run that proposed the type; a run made before the case, kept with no reference. */
+    typeCheckRunId: uuid("type_check_run_id"),
+    /**
+     * The upload a new file was reserved as, which the Check runs over it before it bound name
+     * (`ref.file_ids`), so the case shows them beside its Version (wave 7, review B2).
+     */
+    uploadId: uuid("upload_id"),
     channel: text("channel").notNull(),
     historyId: uuid("history_id").notNull(),
     createdAt: createdAt(),
@@ -409,6 +424,8 @@ export const evidence = pgTable(
       c.ref(t.supersedesEvidenceId, (): Scoped => evidence),
       c.ref(t.historyId, (): Scoped => caseHistory),
       c.oneOf(t.kind, evidenceKinds),
+      c.oneOf(t.typeSource, typeSources),
+      c.check("type_check_run", sql`${t.typeCheckRunId} is null or ${t.typeSource} = 'check'`),
       c.check(
         "payload",
         sql`(${t.kind} = 'document' and ${t.documentVersionId} is not null and ${t.documentId} is not null and ${t.formResponseId} is null) or (${t.kind} = 'form_response' and ${t.formResponseId} is not null and ${t.documentVersionId} is null and ${t.documentId} is null)`,

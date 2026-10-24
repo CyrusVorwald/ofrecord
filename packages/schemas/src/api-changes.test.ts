@@ -69,3 +69,50 @@ describe("a webhook's chosen events (2026-10-21)", () => {
     expect(requestAt("list-cases", empty, "2026-10-11")).toBe(empty);
   });
 });
+
+describe("a document a requirement takes optionally (2026-10-21)", () => {
+  const definition = (documents: { type: string; min?: number }[], kept?: unknown[]) => ({
+    requirements: [
+      { id: "documents", requires: { documents, ...(kept ? { optional_documents: kept } : {}) } },
+    ],
+  });
+  const now = {
+    current_version: {
+      definition: definition([{ type: "quote" }, { type: "justification", min: 0 }]),
+    },
+  };
+
+  it("serves a 2026-10-11 caller only required documents, the optional ones kept beside them", () => {
+    const back = answerAt("get-process", now, "2026-10-11");
+    expect(back).toEqual({
+      current_version: {
+        definition: definition([{ type: "quote" }], [{ type: "justification", min: 0 }]),
+      },
+    });
+    // Every document it reads as asked has the minimum a 2026-10-11 client reads (at least 1).
+    const read = back.current_version as { definition: ReturnType<typeof definition> };
+    for (const d of read.definition.requirements[0]?.requires.documents ?? [])
+      expect(d.min ?? 1).toBeGreaterThanOrEqual(1);
+    expect(answerAt("get-process", now, "2026-10-21")).toBe(now);
+  });
+
+  it("brings them forward again on a save, so a read and a save at 2026-10-11 lose nothing", () => {
+    const read = answerAt("get-process", now, "2026-10-11").current_version as {
+      definition: unknown;
+    };
+    const saved = requestAt(
+      "save-process-version",
+      { process_id: "p", definition: read.definition },
+      "2026-10-11",
+    );
+    expect(saved).toEqual({ process_id: "p", definition: now.current_version.definition });
+    // A current caller's body is as it is.
+    const current = { process_id: "p", definition: now.current_version.definition };
+    expect(requestAt("save-process-version", current, "2026-10-21")).toBe(current);
+  });
+
+  it("keeps a list named documents that is not a requirement's", () => {
+    const other = { documents: ["a", "b"], min: 0 };
+    expect(answerAt("get-case-history", other, "2026-10-11")).toEqual(other);
+  });
+});

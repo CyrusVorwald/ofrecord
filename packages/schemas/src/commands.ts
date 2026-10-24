@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { since } from "./api-versions.ts";
 import { documentName, instantOf, named, rowId, written } from "./inputs.ts";
 import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
-import { checkOverrideReasonKinds } from "./lists.ts";
+import { checkOverrideReasonKinds, INTAKE_FILES_MAX, typeSources } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
 import { NewReturnAsk } from "./return-asks.ts";
 
@@ -66,6 +67,37 @@ const CaseCallback = z.strictObject(
   { error: "Give the address to call back." },
 );
 
+/** The file's name as it came; the server removes control characters and cuts it to 255. */
+const originalName = z.string({ error: "Enter the file's name." }).min(1, "Enter the file's name.");
+
+/** Where a file's document type came from, and the Check run that proposed it (wave 7). */
+const typeSourceOf = {
+  type_source: z.enum(typeSources, { error: "Say where the document type came from." }),
+  check_run_id: rowId.optional(),
+};
+
+/**
+ * A file a new case's form took (wave 7): an upload of the starter's (`create-upload`), its type,
+ * where the type came from, and the Document's name, the file's own when absent.
+ */
+const StartFile = z
+  .strictObject(
+    {
+      file_id: rowId,
+      original_name: originalName,
+      document_type_slug: z
+        .string({ error: "Choose a document type." })
+        .min(1, "Choose a document type."),
+      ...typeSourceOf,
+      name: documentName.optional(),
+    },
+    { error: "Give each file's upload id, name, and type." },
+  )
+  .refine((f) => !f.check_run_id || f.type_source === "check", {
+    path: ["check_run_id"],
+    error: "Only a type a check proposed names its run.",
+  });
+
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z
   .strictObject({
@@ -95,6 +127,35 @@ export const StartCase = z
      * who reads it (wave 5 exploratory X-S8), as a ticket names whom a request is for.
      */
     requested_for: rowId.optional(),
+    /**
+     * Files the form took (wave 7), each bound where the engine's `fileTarget` puts it toward the
+     * submission the starter is asked, in the same transaction as the start.
+     */
+    files: since(
+      z
+        .array(StartFile, { error: "Give the files as a list." })
+        .max(INTAKE_FILES_MAX, `A new case takes at most ${INTAKE_FILES_MAX} files.`)
+        .optional(),
+      "2026-10-21",
+    ),
+    /**
+     * Also submit (wave 7): decide the submission the starter is asked with its satisfying Outcome
+     * once the files are bound, all or nothing; refused when the starter is asked none.
+     */
+    submit: since(z.boolean({ error: "Choose whether to submit it." }).optional(), "2026-10-21"),
+    /**
+     * Where an intake value came from when the person took it from a document (wave 7): by field
+     * slug, the Check run whose reading they accepted. Kept only when the run is the caller's, of
+     * a value Check comparing that field, and found that very value.
+     */
+    intake_sources: since(
+      z
+        .record(z.string(), z.strictObject({ check_run_id: rowId }), {
+          error: "Give where each taken value came from, by field.",
+        })
+        .optional(),
+      "2026-10-21",
+    ),
   })
   .refine((b) => !(b.record_id && b.values), {
     path: ["values"],
@@ -137,15 +198,22 @@ export const AddEvidence = z
     form_response_id: rowId.optional(),
     file_id: rowId.optional(),
     document_type_slug: z.string({ error: "Choose a document type." }).optional(),
-    /** The file's name as it came; the server removes control characters and cuts it to 255. */
-    original_name: z
-      .string({ error: "Enter the file's name." })
-      .min(1, "Enter the file's name.")
-      .optional(),
+    original_name: originalName.optional(),
     /** The new Document's name, the file's own when absent; a new Version keeps its Document's. */
     name: documentName.optional(),
     requirement_id: requirementId.optional(),
     role: z.string({ error: "Choose a role." }).optional(),
+    /** For an uploaded file: where its document type came from (wave 7). */
+    type_source: since(typeSourceOf.type_source.optional(), "2026-10-21"),
+    check_run_id: since(typeSourceOf.check_run_id, "2026-10-21"),
+    /**
+     * For an uploaded file of a type already on the requirement: a new document beside it, where
+     * the file would otherwise become its new version (wave 7); the person chooses one or the other.
+     */
+    as_new: since(
+      z.boolean({ error: "Choose whether to add it as a new document." }).optional(),
+      "2026-10-21",
+    ),
   })
   .superRefine((b, ctx) => {
     const at = (field: string, message: string) =>
@@ -159,6 +227,8 @@ export const AddEvidence = z
     if (b.original_name === undefined) at("original_name", "Enter the file's name.");
     if (!b.requirement_id) at("requirement_id", "Choose a requirement.");
     if (b.role) at("role", "An uploaded file takes no role.");
+    if (b.check_run_id && b.type_source !== "check")
+      at("check_run_id", "Only a type a check proposed names its run.");
   });
 
 export const SetFact = z.strictObject({

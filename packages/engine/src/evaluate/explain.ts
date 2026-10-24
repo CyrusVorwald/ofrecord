@@ -385,7 +385,7 @@ export function noOneAbleCause(cause: NoOneAbleCause): string {
 
 /**
  * Who may fix a Requirement no one can act on, for a reader who may not: "Someone who manages
- * assignments in Purchasing can reassign Quote and justification." The Case page says it under the
+ * assignments in Purchasing can reassign Quote." The Case page says it under the
  * engine's "No one is currently able to act on" sentence, where a manager sees Reassign instead.
  */
 export const whoMayReassign = (project: string, requirement: string): string =>
@@ -567,6 +567,25 @@ export function headline(
   return { headline: text, waitingOnYou };
 }
 
+/**
+ * Whom a submission sent the case to, for its toast (wave 7): "Sent to Rowan Reviewer for Budget
+ * review." Each pending Requirement it waits on someone other than the reader for, by whom, in the
+ * case's order; null when it waits on no one else.
+ */
+export function sentTo(analysis: CaseAnalysis, state: CaseState, reader: string): string | null {
+  const groups = new Map<string, string[]>();
+  for (const id of analysis.order) {
+    const a = analysis.requirements.get(id) as RequirementAnalysis;
+    if (!isActive(a) || !isPending(a.status) || waitingOn(a).includes(reader)) continue;
+    const who = whoIsAsked(a, state, reader);
+    if (who) groups.set(who, [...(groups.get(who) ?? []), a.spec.name]);
+  }
+  const sent = [...groups].map(
+    ([who, names], i) => `${i ? "to " : ""}${who} for ${joinNames(names)}`,
+  );
+  return sent.length ? `Sent to ${joinNames(sent)}.` : null;
+}
+
 function returnSentences(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
@@ -736,7 +755,7 @@ function runningDueSentence(a: RequirementAnalysis, state: CaseState, now: Date)
 
 /**
  * A deadline paused while a Return waits (owner decision 2026-10-21): "Its deadline is paused until
- * Quote and justification is resubmitted.", or for a Return to a review, "until Final review is
+ * Quote is resubmitted.", or for a Return to a review, "until Final review is
  * decided again."
  */
 function pausedSentence(p: Pause): string {
@@ -744,9 +763,9 @@ function pausedSentence(p: Pause): string {
 }
 
 /**
- * What a Return named and how each comes back, by its own kind: "Quote and justification is
- * resubmitted", "Quote and justification is resubmitted and Legal review is decided again"; with
- * "to be", "Quote and justification to be resubmitted".
+ * What a Return named and how each comes back, by its own kind: "Quote is
+ * resubmitted", "Quote is resubmitted and Legal review is decided again"; with
+ * "to be", "Quote to be resubmitted".
  */
 function backClauses(p: Pause, verb: "is" | "to be"): string {
   const groups = [
@@ -768,7 +787,7 @@ function backClauses(p: Pause, verb: "is" | "to be"): string {
     .join(" and ");
 }
 
-/** What a paused Requirement waits for, as a row says it: "Waiting for Quote and justification to be resubmitted." */
+/** What a paused Requirement waits for, as a row says it: "Waiting for Quote to be resubmitted." */
 export const pausedWaiting = (p: Pause): string => `Waiting for ${backClauses(p, "to be")}.`;
 
 /**
@@ -792,7 +811,7 @@ export const dueShort = (dueAt: Date, endsDay = false, timeZone = "UTC", now = d
 
 /**
  * What a Requirement asks of the reader, by its kind and state and the actions open to them:
- * "Decide on Approval.", "Add the quote to Quote and justification.", "Submit Quote and
+ * "Decide on Approval.", "Add the quote to Quote.", "Submit Quote and
  * justification.", "Acknowledge Delivery.", "Reconfirm your decision on Budget review."; one that
  * waits says for what, "Approval waits for Budget review."; null when nothing is open to them.
  */

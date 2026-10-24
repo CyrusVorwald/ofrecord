@@ -87,7 +87,7 @@ export const refusals = {
       `${capitalize(actor)} cannot ${act} ${requirement} because ${pronoun} submitted the case.`,
     ),
   unknownRequirement: () => refusal("unknown-requirement", "That requirement is not on this case."),
-  /** "Quote and justification asks for no budget.", with no article to guess for "NDA". */
+  /** "Quote asks for no budget.", with no article to guess for "NDA". */
   typeNotNeeded: (requirement: string, type: string | undefined) =>
     refusal(
       "type-not-needed",
@@ -138,6 +138,12 @@ export const refusals = {
     ),
   evidenceUnknown: (requirement: string) =>
     refusal("evidence-unknown", `The evidence cited for ${requirement} is not on this case.`),
+  /** A start that brings files, when the starter is asked to submit nothing (wave 7). */
+  submitNotAsked: (process: string) =>
+    refusal(
+      "submit-not-asked",
+      `A case under ${process} asks you to submit nothing when it starts. Add its files once it has started.`,
+    ),
   evidenceMissing: (requirement: string, outcome: string, missing: string[]) =>
     refusal("evidence-missing", `${requirement} is not ready for ${outcome}. ${missing.join(" ")}`),
   /** "The quote is already added to Budget review.", or "... to this case." toward none. */

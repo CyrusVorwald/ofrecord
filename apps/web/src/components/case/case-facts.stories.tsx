@@ -225,3 +225,24 @@ export const ReadOnly: Story = {
     await expect(canvas.queryByRole("button", { name: /Edit$/ })).toBeNull();
   },
 };
+
+/** A value taken from a file says where it came from under it, muted, so no reader takes it for one typed (review B3). */
+export const TakenFromAFile: Story = {
+  name: "Taken from a file",
+  parameters: {
+    queries: queries(
+      {
+        ...factsCase(false),
+        facts: factsCase(false).facts.map((f) =>
+          f.slug === "amount" ? { ...f, source: "from the quote, accepted by Riley Requester" } : f,
+        ),
+      },
+      false,
+    ),
+  },
+  play: async ({ canvas }) => {
+    const source = await canvas.findByText("from the quote, accepted by Riley Requester");
+    await expect(source).toBeVisible();
+    await expect(source).toHaveClass("text-muted-foreground");
+  },
+};

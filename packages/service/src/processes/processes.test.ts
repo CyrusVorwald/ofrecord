@@ -36,7 +36,7 @@ it("names each template's records only by an attribute its seed has", () => {
       ).toContain(t.object.namedBy);
 });
 
-it("the template's definition is the engine fixture with three Checks and asks, none blocking", () => {
+it("the template's definition is the engine fixture with four Checks and asks, none blocking", () => {
   const { definition } = purchaseRequestTemplate.process;
   const { forms, documentTypes, returnAsks, outlines, description, ...rest } = definition;
   expect(rest).toEqual(purchaseRequest);
@@ -46,7 +46,7 @@ it("the template's definition is the engine fixture with three Checks and asks, 
   expect(returnAsks).toEqual({ setting: "advise" });
   expect(
     [...(forms ?? []), ...(documentTypes ?? [])].flatMap((p) => p.checks.map((c) => c.id)),
-  ).toEqual(["vendor-named", "vendor-on-quote", "quote-amount"]);
+  ).toEqual(["vendor-named", "vendor-on-quote", "quote-vendor", "quote-amount"]);
   const { form } = purchaseRequestTemplate;
   const { findings } = verify(definition, {
     ...references,
@@ -106,8 +106,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       {
         slug: "purchase-request",
         name: "Purchase request",
-        description:
-          "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
+        description: "A purchase with its quote, reviewed by Finance and Legal, then approved.",
         // Its requester is not its Finance or Legal reviewer, so it asks no one first.
         who_reviews: null,
         // Its reviews and approval are kept from the requester and name no fallback (wave 5).
@@ -534,17 +533,17 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       )
     ).items as [{ id: string; changes: string[] }, { id: string; changes: string[] }];
     const added = [
-      "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
-      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
-      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification, due within 10 business days.",
+      "Quote added: a submission by anyone with the Requester role, asking for the quote, taking a justification if one is added.",
+      "Budget review added: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
+      "Legal review added: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",
       "Approved milestone added.",
     ];
     // The template's checks, which the second version, the engine's fixture, leaves out.
-    const checks = "checks Vendor named, Vendor on quote, and Quoted amount.";
+    const checks = "checks Vendor named, Vendor on quote, Quoted vendor, and Quoted amount.";
     expect(v1.changes).toEqual([...added, `This adds the ${checks}`]);
     expect(v2.changes).toEqual([
       `This removes the ${checks}`,
@@ -604,7 +603,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
   it("says each part in a sentence, and keeps a version's as named when it was saved", async () => {
     type Sentences = { sentences: { requirements: Record<string, string> } };
     const legal = (when: string) =>
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when ${when} is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`;
+      `Legal review: a review by anyone with the Legal role, after Quote, when ${when} is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`;
     const checked = () =>
       h.run<Sentences>("check-process", "admin", {
         project_id: h.organization.projectId,

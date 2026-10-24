@@ -6,10 +6,12 @@ import {
   historyCommand,
   intakeDiffers,
   refusals,
+  sentTo,
 } from "@ofrecord/engine";
 import {
   type CaseRow,
   type CommandOutput,
+  type Evaluation,
   type Issue,
   type PreviewResult,
   ProcessDefinition,
@@ -52,12 +54,21 @@ import { uuidArray } from "../sql.ts";
 import { clearIntake } from "../unsent/index.ts";
 import { checkCallback, createCallback } from "../webhooks/callbacks.ts";
 import { actorFor } from "./actor.ts";
+import { bindThenDecide } from "./bind-files.ts";
 import { refusedWithAudit } from "./command.ts";
 import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
 import { engineContext, loadCase } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
 import { caseColumns } from "./rows.ts";
+import {
+  askedOfStarter,
+  type FileReads,
+  keptSources,
+  prepareStartFiles,
+  previewFiles,
+  submitting,
+} from "./start-files.ts";
 
 /** Carries a preview out of the transaction so it rolls back. */
 class PreviewOnly extends Error {
@@ -79,17 +90,20 @@ type StartInput = z.output<typeof contracts.startCase.input>;
  * those it rested on join the new Case.
  */
 export const startCase = implement(contracts.startCase, {
-  // The intake Checks of a start that could be made now are asked for before the transaction.
-  prepare: (deps, caller, input) =>
-    prepareHold(deps, caller, "start-case", input, async (ctx) => {
+  // The intake Checks of a start that could be made now are asked for before the transaction, and
+  // its files read and the Checks that may hold their submit asked for (wave 7).
+  async prepare(deps, caller, input) {
+    await prepareHold(deps, caller, "start-case", input, async (ctx) => {
       const { definition } = await startableProcess(ctx, input);
       const intake = await readIntake(ctx, input, definition);
       return intake.issues.length ? null : intakeScope(input, definition.intake, intake.values);
-    }),
-  async handler(ctx, body): Promise<z.input<typeof CommandOutput>> {
+    });
+    return prepareStartFiles(deps, caller, input);
+  },
+  async handler(ctx, body, reads): Promise<z.input<typeof CommandOutput>> {
     try {
       // A savepoint: a preview throws out of it and its writes roll back while the outer transaction stands.
-      return await inSavepoint(ctx, (inner) => start(inner, body));
+      return await inSavepoint(ctx, (inner) => start(inner, body, reads));
     } catch (error) {
       if (error instanceof PreviewOnly) return error.preview;
       throw error;
@@ -160,9 +174,18 @@ async function resolveIntake(
   definition: ProcessDefinition,
 ) {
   const intake = await readIntake(ctx, input, definition);
+  // Where a value came from when the person took it from a file, kept only when true (wave 7).
+  const sources = await keptSources(
+    ctx,
+    intake.formVersion.schema,
+    intake.values,
+    input.intake_sources,
+    (input.files ?? []).map((f) => f.file_id),
+  );
   const responseId =
     intake.responseId ??
-    (await insertFormResponse(ctx, input.project_id, intake.formVersion.id, intake.values)).id;
+    (await insertFormResponse(ctx, input.project_id, intake.formVersion.id, intake.values, sources))
+      .id;
   return { ...intake, responseId };
 }
 
@@ -310,6 +333,7 @@ async function requestedForOf(
 async function start(
   ctx: OperationContext,
   input: StartInput,
+  reads: FileReads = new Map(),
 ): Promise<z.input<typeof CommandOutput>> {
   const { process, definition } = await startableProcess(ctx, input);
   // A source system that retries gets the Case its first request started (ADR 0014, section 3).
@@ -353,24 +377,13 @@ async function start(
     // Read for the actor who previews, whom it calls "you", as a command's preview is.
     ctx.dryRun ? actor.id : undefined,
   );
-  if (ctx.dryRun) {
-    const { before, after, difference } = started;
-    throw new PreviewOnly({
-      dry_run: true,
-      before,
-      after,
-      difference,
-      confirmation: confirmationText(contracts.startCase.confirmation, {
-        process: process.name,
-        difference: consequence(before, after, { caseName: "the case" }),
-        overrides: await overridesConfirmed(ctx.tx, input.check_overrides),
-      }),
-    });
-  }
+  if (ctx.dryRun) throw await previewOnly(ctx, { input, started, actor, process });
   const refuse: Refuse = (refusal, details) =>
     refusedWithAudit(ctx, { kind: "process", id: process.id }, "start-case", refusal, details);
   const scope = intakeScope(input, definition.intake, intake.values);
-  const checks = await holdUnderLock(ctx, scope, input.check_overrides, refuse);
+  // A reason given for a file's Check is the submit's; the start's are the intake Form's own.
+  const overrides = await splitOverrides(ctx, input.check_overrides);
+  const checks = await holdUnderLock(ctx, scope, overrides.intake, refuse);
 
   const row = await insertCase(ctx, {
     projectId: input.project_id,
@@ -388,6 +401,7 @@ async function start(
   );
   if (checks?.runIds.some((id) => !joined.some((r) => r.id === id)))
     throw refuse(refusals.checkStale());
+
   const historyId = uuidv7();
   const xid = await persistResult({
     ctx,
@@ -403,12 +417,20 @@ async function start(
   });
   // The starter's intake form kept unsent is spent, as a sent comment's words are (wave 7, CP-5).
   await clearIntake(ctx, process.id);
-  // The new Case as `get-case` reads it, from this transaction.
-  const detail = await caseDetail(ctx, {
-    loaded: await loadCase(ctx, { caseId: row.id }),
-    asOf: null,
-    at: ctx.now,
+  // Its files bound and its submission decided, in this same transaction (wave 7).
+  const submitted = await fileAndSubmit(ctx, {
+    input,
+    caseId: row.id,
+    process,
+    reads,
+    refuse,
+    overrides,
+    after: started.after,
   });
+  // The new Case as `get-case` reads it, from this transaction, read once.
+  const loaded = await loadCase(ctx, { caseId: row.id });
+  const detail = await caseDetail(ctx, { loaded, asOf: null, at: ctx.now });
+  const sent = sentAfter(ctx, submitted, loaded, input.project_id);
   const callback =
     input.callback && expiresAt
       ? await createCallback(ctx, {
@@ -424,8 +446,128 @@ async function start(
     xid,
     difference: started.difference,
     ...(callback ? { callback } : {}),
+    ...(sent !== undefined ? { sent } : {}),
   };
 }
+
+/**
+ * A start's dry run: what starting does, and, with files and a submit, binding and submitting them
+ * too, in the engine alone, so its confirmation says whom the case goes to (wave 7).
+ */
+async function previewOnly(
+  ctx: OperationContext,
+  at: {
+    input: StartInput;
+    started: ReturnType<typeof engineStart>;
+    actor: ReturnType<typeof actorFor>;
+    process: { name: string };
+  },
+): Promise<PreviewOnly> {
+  const { input, started, actor } = at;
+  const { before } = started;
+  const filed =
+    input.files?.length || input.submit ? previewFiles(started, input, actor, ctx.now) : null;
+  const { after, difference } = filed ?? started;
+  return new PreviewOnly({
+    dry_run: true,
+    before,
+    after,
+    difference,
+    confirmation: confirmationText(contracts.startCase.confirmation, {
+      process: at.process.name,
+      difference: consequence(before, after, { caseName: "the case" }),
+      overrides: await overridesConfirmed(ctx.tx, input.check_overrides),
+    }),
+  });
+}
+
+/**
+ * A reason given to submit past a held Check, split by what it answers: the start's own, a run on
+ * the intake Form, or the submit's, a run on a file (wave 7). A reason naming no run stays with the
+ * start, which says it rests on no such run.
+ */
+async function splitOverrides(ctx: OperationContext, given: StartInput["check_overrides"]) {
+  const ids = (given ?? []).map((o) => o.check_run_id);
+  const files = ids.length
+    ? await rows<{ id: string }>(
+        ctx.tx,
+        sql`SELECT id FROM check_runs WHERE id = ANY(${uuidArray(ids)}) AND attached_to <> 'form'`,
+      )
+    : [];
+  const onFile = (o: { check_run_id: string }) => files.some((f) => f.id === o.check_run_id);
+  const intake = (given ?? []).filter((o) => !onFile(o));
+  const submit = (given ?? []).filter(onFile);
+  return {
+    intake: intake.length ? intake : undefined,
+    submit: submit.length ? submit : undefined,
+  };
+}
+
+/** A file's read, which `prepare` made before the transaction. */
+const readOf = (reads: FileReads, fileId: string) => {
+  const prepared = reads.get(fileId);
+  if (!prepared) throw new Error("The file was not read before the transaction.");
+  return prepared;
+};
+
+/** The submit's decision, with the reasons given for its own Checks. */
+const decision = (outcome: string, overrides: StartInput["check_overrides"]) => ({
+  outcome,
+  ...(overrides ? { check_overrides: overrides } : {}),
+});
+
+/**
+ * Binds a new case's files toward the submission it asks its starter and, with `submit`, decides
+ * it, under the lock the start holds (wave 7): refused, so nothing is made, when the starter is
+ * asked no submission that takes files. Answers whom the case went to, for the toast.
+ */
+async function fileAndSubmit(
+  ctx: OperationContext,
+  started: {
+    input: StartInput;
+    caseId: string;
+    process: { name: string };
+    reads: FileReads;
+    refuse: Refuse;
+    overrides: Awaited<ReturnType<typeof splitOverrides>>;
+    /** The engine's start, whose evaluation names what it asks the starter. */
+    after: Evaluation;
+  },
+): Promise<boolean | undefined> {
+  const { input, caseId, reads, refuse } = started;
+  if (!input.files?.length && !input.submit) return undefined;
+  const actor = actorFor(ctx, input.project_id);
+  const asked = askedOfStarter(started.after, actor.id);
+  const outcome = asked && submitting(asked);
+  // `submit` with no files submits what the starter is asked, and starts a case that asks them
+  // nothing as it is: a form that submits at the start serves whoever starts (wave 7).
+  if (!asked && !input.files?.length) return false;
+  if (!asked || (input.submit && !outcome)) {
+    if (input.submit) throw refuse(refusals.submitNotAsked(started.process.name));
+    throw invalidFields([{ path: ["files"], message: "This case takes no files when it starts." }]);
+  }
+  await bindThenDecide(ctx, {
+    projectId: input.project_id,
+    caseId,
+    requirementId: asked.id,
+    files: (input.files ?? []).map((f) => ({ ...f, prepared: readOf(reads, f.file_id) })),
+    ...(input.submit && outcome ? { decide: decision(outcome, started.overrides.submit) } : {}),
+    // The start reads the Case once, after everything (review S8).
+    answerless: true,
+  });
+  return input.submit === true;
+}
+
+/** Whom a start's submit sent the case to, for the toast; null when it submitted nothing. */
+const sentAfter = (
+  ctx: OperationContext,
+  submitted: boolean | undefined,
+  loaded: Awaited<ReturnType<typeof loadCase>>,
+  projectId: string,
+) => {
+  if (submitted === undefined) return undefined;
+  return submitted ? sentTo(loaded.state, ctx.now, actorFor(ctx, projectId).id) : null;
+};
 
 /** Nothing changed: the difference an answer for a Case that already existed carries. */
 const unchanged = {

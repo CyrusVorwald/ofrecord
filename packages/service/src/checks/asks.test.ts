@@ -572,7 +572,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     const refused = await failure(resubmit(sentBack));
     expect(refused.details.refusal).toMatchObject({ code: "evidence-missing" });
     expect(refused.message).toBe(
-      "Quote and justification is not ready for Submit. A new quote is missing, since the last one was sent back.",
+      "Quote is not ready for Submit. A new quote is missing, since the last one was sent back.",
     );
     const untouched = (await h.purchaseToApproval()).case.id;
     await returnWith(untouched, [

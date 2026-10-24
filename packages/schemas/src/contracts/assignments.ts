@@ -115,11 +115,11 @@ export const ReturnedItem = z
     requirement_name: z.string(),
     /** When it was returned, from when its deadline is paused. */
     returned_at: z.string(),
-    /** The engine's sentence: "Waiting for Quote and justification to be resubmitted." */
+    /** The engine's sentence: "Waiting for Quote to be resubmitted." */
     waiting: z.string(),
     /** Whom it waits on: the requester, for a submission returned, else others. */
     waiting_on: z.enum(["requester", "others"]),
-    /** "Its deadline is paused until Quote and justification is resubmitted."; null without a deadline. */
+    /** "Its deadline is paused until Quote is resubmitted."; null without a deadline. */
     due_sentence: z.string().nullable(),
   })
   .meta({ id: "ReturnedItem" });

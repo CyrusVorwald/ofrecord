@@ -1,7 +1,7 @@
 import type { Refusal } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { check, withChecks } from "../fixtures/checks.ts";
-import { purchaseRequest, withRequirement } from "../fixtures/purchase-request.ts";
+import { bothDocuments, purchaseRequest, withRequirement } from "../fixtures/purchase-request.ts";
 import {
   actors,
   at,
@@ -19,6 +19,10 @@ import type { Actor, CaseState, Change } from "../state.ts";
 import { explanationWithDue } from "./explain.ts";
 import { asks, evaluate } from "./index.ts";
 import { policiesInForce } from "./policies.ts";
+
+/** A case of the purchase request as it asked before wave 7, for the quote and a justification. */
+const caseWithBoth = (patch: Parameters<typeof caseWith>[0] = {}) =>
+  caseWith({ definition: bothDocuments, ...patch });
 
 const now = at(50);
 const status = (state: Parameters<typeof evaluate>[0], id: string) =>
@@ -40,7 +44,7 @@ describe("evaluate", () => {
       ["decision", "not_entered"],
     ]);
     expect(e.stages.map((s) => s.explanation)).toEqual([
-      "The Review stage is active with Quote and justification, Budget review, and Legal review open.",
+      "The Review stage is active with Quote, Budget review, and Legal review open.",
       "The Decision stage begins at the Reviewed milestone.",
     ]);
     expect(e.milestones.map((m) => [m.id, m.reached])).toEqual([
@@ -49,14 +53,14 @@ describe("evaluate", () => {
     ]);
     expect(e.ended).toBeUndefined();
     expect(e.blockers).toEqual([
-      "Quote and justification is waiting on Ana Ruiz.",
-      "Budget review waits for Quote and justification.",
-      "Legal review waits for Quote and justification.",
+      "Quote is waiting on Ana Ruiz.",
+      "Budget review waits for Quote.",
+      "Legal review waits for Quote.",
       "The Approved milestone waits for Approval, which waits for the Reviewed milestone.",
     ]);
     // Under the headline, only what it does not say.
     expect(e.whereItStands).toEqual(e.blockers.slice(1));
-    expect(e.headline).toBe("Waiting on Ana Ruiz for Quote and justification.");
+    expect(e.headline).toBe("Waiting on Ana Ruiz for Quote.");
     expect(e.requirements.map((r) => r.stageId)).toEqual([
       "review",
       "review",
@@ -421,7 +425,7 @@ describe("evaluate", () => {
     });
     expect(status(s, "budget")).toBe("satisfied");
     expect(req(s, "documents")?.evidence.stale).toEqual([
-      "The quote changed after it was added to Quote and justification.",
+      "The quote changed after it was added to Quote.",
     ]);
   });
 
@@ -436,14 +440,14 @@ describe("evaluate", () => {
     });
     expect(status(s, "budget")).toBe("satisfied");
     expect(req(s, "documents")?.evidence.stale).toEqual([
-      "The quote changed at its source after it was added to Quote and justification.",
+      "The quote changed at its source after it was added to Quote.",
     ]);
     // A newer current Version is the reason given when both apply.
     const both = caseWith({
       evidence: [{ ...quote, documentCurrentVersionId: "v2" }],
     });
     expect(req(both, "documents")?.evidence.stale).toEqual([
-      "The quote changed after it was added to Quote and justification.",
+      "The quote changed after it was added to Quote.",
     ]);
     // Once a Version fetched after the change is bound, nothing is stale.
     const rebound = caseWith({
@@ -490,10 +494,10 @@ describe("evaluate", () => {
     expect(status(s, "documents")).toBe("open");
     expect(status(s, "budget")).toBe("blocked");
     expect(req(s, "budget")?.needsReconfirmation[0]?.trigger).toBe(
-      "Quote and justification was reopened after Sam Lee decided Budget review on 1 May 2026.",
+      "Quote was reopened after Sam Lee decided Budget review on 1 May 2026.",
     );
     expect(req(s, "budget")?.explanation).toBe(
-      "Budget review waits for Quote and justification. Quote and justification was reopened after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again.",
+      "Budget review waits for Quote. Quote was reopened after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again.",
     );
     const resubmitted = caseWith({
       ...s,
@@ -519,7 +523,7 @@ describe("evaluate", () => {
       effect: "returns",
       rationale: "Quote is out of date.",
     });
-    const s = caseWith({
+    const s = caseWithBoth({
       decisions: [
         decision(2, "documents", "ana"),
         decision(3, "budget", "sam"),
@@ -542,26 +546,26 @@ describe("evaluate", () => {
     );
     expect(status(s, "approval")).toBe("blocked");
     expect(req(s, "approval")?.explanation).toBe(
-      "Approval waits for the Reviewed milestone. Kim Chen returned Quote and justification on 1 May 2026, and Approval waits for it to be resubmitted.",
+      "Approval waits for the Reviewed milestone. Kim Chen returned Quote on 1 May 2026, and Approval waits for it to be resubmitted.",
     );
     expect(asks(s, now, actors.kim).get("approval")?.ask).toBe(
-      "Approval waits for the Reviewed milestone and Quote and justification to be resubmitted.",
+      "Approval waits for the Reviewed milestone and Quote to be resubmitted.",
     );
     expect(evaluate(s, now).milestones.find((m) => m.id === "reviewed")?.reached).toBe(false);
     // Resubmission reopens only what the Return named; the reviews that depended on it must reconfirm.
-    const resubmitted = caseWith({
+    const resubmitted = caseWithBoth({
       ...s,
       decisions: [...s.decisions, decision(6, "documents", "ana")],
     });
     expect(status(resubmitted, "documents")).toBe("satisfied");
     expect(status(resubmitted, "budget")).toBe("needs_reconfirmation");
     expect(req(resubmitted, "budget")?.explanation).toBe(
-      "Quote and justification was returned after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again. Waiting on Sam Lee.",
+      "Quote was returned after Sam Lee decided Budget review on 1 May 2026. Budget review needs to be reconfirmed, or decided again. Waiting on Sam Lee.",
     );
     expect(status(resubmitted, "approval")).toBe("blocked");
     const budgetId = s.decisions[1]?.id as string;
     const legalId = s.decisions[2]?.id as string;
-    const reconfirmed = caseWith({
+    const reconfirmed = caseWithBoth({
       ...resubmitted,
       decisions: [
         ...resubmitted.decisions,
@@ -770,7 +774,7 @@ describe("evaluate", () => {
     expect(r?.barred).toEqual([
       {
         actorId: "ana",
-        reason: "Ana Ruiz cannot decide Approval because they decided Quote and justification.",
+        reason: "Ana Ruiz cannot decide Approval because they decided Quote.",
       },
     ]);
     expect(r?.waitingOn).toEqual(["kim"]);
@@ -815,7 +819,7 @@ describe("evaluate", () => {
     });
     const toAna = evaluate(reviewed, now, undefined, "ana");
     expect(toAna.requirements.find((r) => r.id === "approval")?.barred[0]?.reason).toBe(
-      "You cannot decide Approval because you decided Quote and justification.",
+      "You cannot decide Approval because you decided Quote.",
     );
     expect(toAna.requirements.find((r) => r.id === "documents")?.explanation).toBe(
       "You chose Approve on 1 May 2026.",
@@ -899,20 +903,20 @@ describe("evaluate", () => {
   });
 
   it("lists what a submission needs and what is missing", () => {
-    const r = req(caseWith(), "documents");
+    const r = req(caseWithBoth(), "documents");
     expect(r?.evidence.needs).toEqual(["quote", "justification"]);
     expect(r?.evidence.missing).toEqual(["The quote is missing.", "The justification is missing."]);
     expect(r?.explanation).toBe(
       "Waiting on Ana Ruiz. The quote is missing. The justification is missing.",
     );
-    const withQuote = caseWith({ evidence: [document(2, "documents", "doc-quote", "v1")] });
+    const withQuote = caseWithBoth({ evidence: [document(2, "documents", "doc-quote", "v1")] });
     expect(req(withQuote, "documents")?.evidence.missing).toEqual([
       "The justification is missing.",
     ]);
     expect(req(withQuote, "documents")?.explanation).toBe(
       "Waiting on Ana Ruiz. The justification is missing.",
     );
-    const withBoth = caseWith({
+    const withBoth = caseWithBoth({
       evidence: [
         document(2, "documents", "doc-quote", "v1"),
         document(3, "documents", "doc-why", "v1", { documentTypeSlug: "justification" }),
@@ -974,9 +978,9 @@ describe("evaluate", () => {
       "The Sign-off stage is active.",
     );
     expect(e.blockers).toEqual([
-      "Quote and justification is waiting on Ana Ruiz.",
-      "Budget review waits for Quote and justification.",
-      "Legal review waits for Quote and justification.",
+      "Quote is waiting on Ana Ruiz.",
+      "Budget review waits for Quote.",
+      "Legal review waits for Quote.",
       "Approval waits for the Reviewed milestone.",
       "The Approved milestone waits for Approval and Budget review.",
     ]);
@@ -1009,9 +1013,7 @@ describe("evaluate", () => {
     expect(req(removed, "budget")?.whyRequired).toBe(
       "Budget review was removed by Kim Chen on 1 May 2026: Renewal.",
     );
-    expect(req(caseWith(), "documents")?.whyRequired).toBe(
-      "Quote and justification applies to every case.",
-    );
+    expect(req(caseWith(), "documents")?.whyRequired).toBe("Quote applies to every case.");
     const twoTests = caseWith({
       facts: { amount: 30000, vendor: "Acme" },
       definition: withRequirement("legal", {
@@ -1035,7 +1037,7 @@ describe("evaluate", () => {
       effect: "returns",
       rationale: "Old quote.",
     });
-    const returned = caseWith({
+    const returned = caseWithBoth({
       evidence: [document(2, "documents", "doc-quote", "v1")],
       decisions: [
         decision(2, "documents", "ana"),
@@ -1057,10 +1059,10 @@ describe("evaluate", () => {
       req(returned, "approval")?.explanation,
     ]).toEqual([
       "Waiting on Ana Ruiz. The justification is missing. Kim Chen returned it from Approval on 1 May 2026: Old quote.",
-      "Approval waits for the Reviewed milestone. Kim Chen returned Quote and justification on 1 May 2026, and Approval waits for it to be resubmitted.",
+      "Approval waits for the Reviewed milestone. Kim Chen returned Quote on 1 May 2026, and Approval waits for it to be resubmitted.",
     ]);
     expect(evaluate(returned, now).blockers.at(-1)).toBe(
-      "The Approved milestone waits for Approval, which waits for the Reviewed milestone and Quote and justification to be resubmitted.",
+      "The Approved milestone waits for Approval, which waits for the Reviewed milestone and Quote to be resubmitted.",
     );
     // Once resubmitted, it no longer says who returned it.
     const again = {
@@ -1071,15 +1073,13 @@ describe("evaluate", () => {
     const stale = document(2, "documents", "doc-quote", "v1", { documentCurrentVersionId: "v2" });
     expect(
       req(
-        caseWith({ evidence: [stale], decisions: [decision(2, "documents", "ana")] }),
+        caseWithBoth({ evidence: [stale], decisions: [decision(2, "documents", "ana")] }),
         "documents",
       )?.explanation,
-    ).toBe(
-      "Ana Ruiz chose Approve on 1 May 2026. The quote changed after it was added to Quote and justification.",
-    );
-    const barred = caseWith({
+    ).toBe("Ana Ruiz chose Approve on 1 May 2026. The quote changed after it was added to Quote.");
+    const barred = caseWithBoth({
       definition: withRequirement("approval", { distinctFrom: ["budget", "documents"] }),
-      eligibility: { ...caseWith().eligibility, approval: ["kim", "sam", "ana"] },
+      eligibility: { ...caseWithBoth().eligibility, approval: ["kim", "sam", "ana"] },
       decisions: [decision(2, "budget", "sam"), decision(3, "documents", "ana")],
     });
     expect(req(barred, "approval")?.barred.map((b) => b.actorId)).toEqual(["ana", "sam"]);
@@ -1088,7 +1088,7 @@ describe("evaluate", () => {
   it("says what blocks the case through each requirement it waits on, each once", () => {
     const blockers = (s: CaseState) => evaluate(s, now).blockers;
     const nobody = caseWith({ eligibility: { ...caseWith().eligibility, documents: [] } });
-    expect(blockers(nobody)[0]).toBe("No one is currently able to act on Quote and justification.");
+    expect(blockers(nobody)[0]).toBe("No one is currently able to act on Quote.");
     // The headline says no one can act on it, so Where it stands leads with what waits behind it.
     expect(evaluate(nobody, now).whereItStands).toEqual(blockers(nobody).slice(1));
     const onlyBudget = caseWith({
@@ -1099,8 +1099,8 @@ describe("evaluate", () => {
       },
     });
     expect(blockers(onlyBudget)).toEqual([
-      "Quote and justification is waiting on Ana Ruiz.",
-      "The Approved milestone waits for Budget review, which waits for Quote and justification.",
+      "Quote is waiting on Ana Ruiz.",
+      "The Approved milestone waits for Budget review, which waits for Quote.",
     ]);
     const twoFinals = caseWith({
       definition: {
@@ -1141,7 +1141,7 @@ describe("evaluate", () => {
   });
 
   it("lists the document types a requirement accepts, those still missing first, and the document each replaces", () => {
-    expect(req(caseWith(), "documents")?.evidence.accepts).toEqual([
+    expect(req(caseWithBoth(), "documents")?.evidence.accepts).toEqual([
       { slug: "quote", name: "Quote", missing: true, returned: false, replaces: null },
       {
         slug: "justification",
@@ -1151,9 +1151,9 @@ describe("evaluate", () => {
         replaces: null,
       },
     ]);
-    const withQuote = caseWith({
+    const withQuote = caseWithBoth({
       evidence: [document(2, "documents", "doc-quote", "v1")],
-      names: { ...caseWith().names, documents: { "doc-quote": "Desk quote" } },
+      names: { ...caseWithBoth().names, documents: { "doc-quote": "Desk quote" } },
     });
     expect(req(withQuote, "documents")?.evidence.accepts).toEqual([
       {
@@ -1175,13 +1175,13 @@ describe("evaluate", () => {
         },
       },
     ]);
-    expect(req(caseWith(), "budget")?.evidence.accepts).toEqual([]);
+    expect(req(caseWithBoth(), "budget")?.evidence.accepts).toEqual([]);
     // An entry without a role counts a document in any role; a type is short while any entry is.
-    const inRole = caseWith({
+    const inRole = caseWithBoth({
       evidence: [document(2, "documents", "doc-quote", "v1", { role: "primary" })],
     });
     expect(req(inRole, "documents")?.evidence.missing).toEqual(["The justification is missing."]);
-    const twoRoles = caseWith({
+    const twoRoles = caseWithBoth({
       definition: withRequirement("documents", {
         requires: {
           documents: [
@@ -1196,7 +1196,7 @@ describe("evaluate", () => {
       { slug: "quote", missing: true },
     ]);
     // Only the replaced item is said to be replaced.
-    const replaced = caseWith({
+    const replaced = caseWithBoth({
       evidence: [
         document(2, "documents", "doc-quote", "v1"),
         document(3, "documents", "doc-quote", "v2"),
@@ -1241,10 +1241,10 @@ describe("evaluate", () => {
     const refused = caseWith({ definition: budgetOnly, names });
     // The type's name as running text lowers it, so these stay literal (the lowering is the subject).
     expect(slugs.map((t) => (fileTarget(refused, "documents", t) as Refusal).message)).toEqual([
-      "Quote and justification asks for no NDA.",
-      "Quote and justification asks for no SOW.",
-      "Quote and justification asks for no user guide.",
-      "Quote and justification asks for no quote.",
+      "Quote asks for no NDA.",
+      "Quote asks for no SOW.",
+      "Quote asks for no user guide.",
+      "Quote asks for no quote.",
     ]);
   });
 
@@ -1283,7 +1283,7 @@ describe("evaluate", () => {
     });
     expect(fileTarget(allArchived, "documents", "quote")).toEqual({});
     expect(fileTarget(caseWith(), "documents", "budget")).toEqual(
-      refusals.typeNotNeeded("Quote and justification", "budget"),
+      refusals.typeNotNeeded("Quote", "budget"),
     );
     expect(fileTarget(caseWith(), "budget", "quote")).toEqual(
       refusals.typeNotNeeded("Budget review", "quote"),
@@ -1351,7 +1351,7 @@ describe("evaluate", () => {
     );
     expect(documents).toMatchObject({
       status: "ended",
-      explanation: "Quote and justification ended with the case.",
+      explanation: "Quote ended with the case.",
       waitingOn: [],
       evidence: { missing: [] },
     });

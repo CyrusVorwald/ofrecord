@@ -662,6 +662,12 @@ export interface ParticipantView {
     version?: string;
     file?: string;
     downloadable: boolean;
+    /**
+     * Their own file as the page after their Submit names it (wave 7, outside O13): the file name of
+     * the version sent, and the version it replaced: "q2-financial-v2.pdf, version 2, replaces
+     * version 1".
+     */
+    sent?: string;
   }[];
   /** The line above the satisfying Outcome once every type asked for is here. */
   ready?: string;
@@ -836,6 +842,7 @@ async function towardEvidence(
       ...(e.version_text ? { version: e.version_text } : {}),
       ...(e.file_text ? { file: e.file_text } : {}),
       downloadable: own && e.document_id !== null,
+      ...(own && e.original_name ? { sent: sentName(e.original_name, e.version_text) } : {}),
     };
   });
 }
@@ -1171,9 +1178,9 @@ export async function emailEvidenceUrl(
       ? sql`AND h.actor_id = ${link.actor.id} AND cr.requirement_id = ${link.requirementId}`
       : sql``;
   return readAs(deps, link, "email-evidence-url", async (ctx) => {
-    const bound = await one<{ file_id: string }>(
+    const bound = await one<{ file_id: string; original_name: string }>(
       ctx.tx,
-      sql`SELECT dv.file_id
+      sql`SELECT dv.file_id, dv.original_name
             FROM evidence e
             JOIN document_versions dv ON dv.id = e.document_version_id
             JOIN case_history h ON h.id = e.history_id
@@ -1182,9 +1189,16 @@ export async function emailEvidenceUrl(
     );
     if (!bound) return null;
     await openEvidence(ctx.tx, linkOpener(link, ctx.now), evidenceId);
-    return (await signedFile(ctx, bound.file_id))?.url ?? null;
+    return (await signedFile(ctx, bound.file_id, bound.original_name))?.url ?? null;
   });
 }
+
+/**
+ * A file sent, as the page after names it (wave 7, outside O13): the file name of the version sent,
+ * then which version it is: "q2-financial-v2.pdf, version 2, replaces version 1".
+ */
+const sentName = (file: string, version: string | null) =>
+  version ? `${file}, ${version.charAt(0).toLowerCase()}${version.slice(1)}` : file;
 
 /** Who opened a link's page: its own recipient, on channel `email`, at `now`. */
 const linkOpener = (link: ResolvedLink, now: Date): Opener => ({

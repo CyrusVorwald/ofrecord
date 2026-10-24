@@ -2,6 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
+import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
 
 // Starting a case from the purchase request's intake form, against the running app.
@@ -17,14 +18,14 @@ test("a requester starts a case from the list's header and lands on it", async (
   await page.goto(list);
   await page.locator("#main header").getByRole("link", { name: "New case", exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/new$/);
-  await expect(page.getByRole("heading", { name: "New case" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^New (case|purchase request)$/ })).toBeVisible();
   // What is bought comes first and names the case (OWN-4).
   const item = page.getByRole("textbox", { name: "Item" });
   await expect(item).toBeFocused();
   expect(await axe(page)).toEqual([]);
 
   // Sent empty, the server names each field that needs a value; focus goes to the first.
-  await page.getByRole("button", { name: "Start case" }).click();
+  await page.getByRole("button", { name: "Submit request" }).click();
   await expect(item).toHaveAccessibleDescription(/Item is required\.$/);
   await expect(item).toBeFocused();
   const amount = page.getByRole("textbox", { name: "Amount" });
@@ -34,7 +35,7 @@ test("a requester starts a case from the list's header and lands on it", async (
   );
   await expect(
     page.getByRole("textbox", { name: "Reason for the purchase" }),
-  ).toHaveAccessibleDescription("Reason for the purchase is required.");
+  ).toHaveAccessibleDescription(/Reason for the purchase is required\.$/);
   expect(await axe(page)).toEqual([]);
 
   await item.fill(`Chairs ${run}`);
@@ -42,12 +43,30 @@ test("a requester starts a case from the list's header and lands on it", async (
   await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
   await page.getByRole("combobox", { name: "Category (optional)" }).selectOption("Equipment");
   await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
-  await page.getByRole("button", { name: "Start case" }).click();
+  // The quote, dropped on the form: the one type it asks for, applied by rule.
+  await dropFiles(item, [
+    {
+      name: `quote-${run}.txt`,
+      mimeType: "text/plain",
+      text: `Northwind ${run} quote, 1,250.00 USD.`,
+    },
+  ]);
+  await expect(page.getByRole("button", { name: `Quote Type of quote-${run}.txt` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Submit request" }).click();
 
-  // It opens on what it asks of the requester first.
-  await expect(page).toHaveURL(
-    /\/projects\/purchasing\/cases\/[0-9a-f-]{36}\?requirement=documents$/,
-  );
+  // One command started it, bound the quote, and submitted it; the toast names whom it went to.
+  await expect(page.getByText(/^Sent to .+ for Budget review\.$/).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  // Over the list, the dialog closes on the list, as Linear's create does, and its toast's View
+  // case opens the case; on a phone, the page opens the case itself.
+  if (!phone(page)) {
+    await expect(page).toHaveURL(/\/projects\/purchasing\/cases(\?.*)?$/);
+    await page.getByRole("button", { name: "View case" }).click();
+  }
+  await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/[0-9a-f-]{36}(\?.*)?$/);
   await expect(page.getByRole("heading", { level: 1, name: `Chairs ${run}` })).toBeVisible();
   const caseId = new URL(page.url()).pathname.split("/").pop() as string;
   const purchasing = await projectId(requester.ctx, "purchasing");
@@ -62,10 +81,9 @@ test("a requester starts a case from the list's header and lands on it", async (
       .getByText(started.evaluation.headline as string, { exact: true })
       .filter({ visible: true }),
   ).toBeVisible();
-  // The requirement it opens on says what it asks, in its own region.
+  // What the requester was asked is done: submitted with the quote.
   const documents = started.evaluation.requirements.find((r) => r.id === "documents");
-  const opened = page.getByRole("region", { name: documents?.name as string });
-  await expect(opened.getByText(documents?.explanation as string, { exact: true })).toBeVisible();
+  expect(documents?.status).toBe("satisfied");
 
   // The form is spent: Back returns to the list.
   await page.goBack();
@@ -98,7 +116,7 @@ test("New case across the projects lists what the reader may start, and opens a 
     await expect(
       page
         .locator("#main")
-        .getByText(/^A purchase with its quote and justification/)
+        .getByText(/^A purchase with its quote/)
         .first(),
     ).toBeVisible();
     // A search, open on a phone too, keeps the project it names, kept in the address.
@@ -156,7 +174,7 @@ test("the client hides the ways to start a case when whoami says the reader may 
 
   await page.goto(`${list}/new`);
   await expect(page.getByText("You cannot start cases in Purchasing")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start case" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Start case|Submit request)$/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "New case" })).toHaveCount(0);
   await page.getByRole("link", { name: "Back to cases" }).click();
   await expect(page).toHaveURL(new RegExp(`${list}(\\?|$)`));
@@ -183,7 +201,9 @@ test("an archived project offers no new case, in its list or at its address", as
 
     await page.goto(`/projects/${slug}/cases/new`);
     await expect(page.getByText(`${name} is archived, so no case starts in it.`)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start case" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^(Start case|Submit request)$/ })).toHaveCount(
+      0,
+    );
     await expect(page.getByRole("link", { name: "Back to cases" })).toBeVisible();
     expect(await axe(page)).toEqual([]);
   } finally {
@@ -194,7 +214,7 @@ test("an archived project offers no new case, in its list or at its address", as
 test.describe("the intake form kept and the start's dry run", () => {
   test.use({ keepIntake: true });
 
-  test("Start case says what starting does, a reload keeps what was typed, and the case opens on the file it needs", async ({
+  test("Submit request says whom the case goes to, a reload keeps what was typed and the file, and the start spends the draft", async ({
     page,
     signedIn,
   }) => {
@@ -216,10 +236,15 @@ test.describe("the intake form kept and the start's dry run", () => {
     await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
     await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
-    // Hovering Start case asks what starting does: what it introduces and whom it asks.
-    const startButton = page.getByRole("button", { name: "Start case" });
+    await dropFiles(page.getByRole("textbox", { name: "Item" }), [
+      { name: `quote-${run}.txt`, mimeType: "text/plain", text: `Northwind ${run}, 1,250.00 USD.` },
+    ]);
+    const chip = page.getByRole("button", { name: `Quote Type of quote-${run}.txt` });
+    await expect(chip).toBeVisible({ timeout: 30_000 });
+    // Hovering Submit request asks what it does: whom the case goes to once the quote is in.
+    const startButton = page.getByRole("button", { name: "Submit request" });
     await startButton.hover();
-    await expect(startButton).toHaveAccessibleDescription(/introduces .*Waiting on you for /);
+    await expect(startButton).toHaveAccessibleDescription(/Waiting on .+ for Budget review\./);
 
     // A reload opens the form with what was typed, kept on the server a second after typing.
     await expect
@@ -237,11 +262,13 @@ test.describe("the intake form kept and the start's dry run", () => {
     await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
       `Chairs ${run}`,
     );
+    // The file is kept with the draft, its chip shown again.
+    await expect(chip).toBeVisible();
 
-    await page.getByRole("button", { name: "Start case" }).click();
-    await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/[0-9a-f-]{36}\?requirement=/);
-    // The case opens on what it asks of the requester first, the file it needs.
-    await expect(page.getByRole("button", { name: "Choose file" })).toBeFocused();
+    await page.getByRole("button", { name: "Submit request" }).click();
+    await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/[0-9a-f-]{36}(\?.*)?$/, {
+      timeout: 30_000,
+    });
     // The start spent what was kept.
     const kept = await api(requester.ctx).get<{ items: unknown[] }>(
       `/api/v1/unsent-texts?process_id=${processId}`,

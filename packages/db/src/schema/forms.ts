@@ -66,6 +66,17 @@ export const formResponses = pgTable(
     projectId: uuid("project_id").notNull(),
     formVersionId: uuid("form_version_id").notNull(),
     values: jsonb("values").$type<Record<string, unknown>>().notNull(),
+    /**
+     * Where a value came from when not typed (wave 7): by field slug, the Check run whose reading of
+     * a document the person accepted ("The quote says 1,050.00 USD · Use").
+     */
+    valueSources:
+      jsonb("value_sources").$type<
+        Record<
+          string,
+          { check_run_id: string; check_id: string; sha256: string | null; document: string }
+        >
+      >(),
     channel: text("channel").notNull(),
     submittedAt: timestamptz("submitted_at").notNull().defaultNow(),
     createdAt: createdAt(),

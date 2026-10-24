@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type HistoryEntry, isPending, type Result, storedStatus } from "@ofrecord/engine";
-import type { ActorKind, Evaluation, StoredReturnAsk } from "@ofrecord/schemas";
+import type { ActorKind, Evaluation, StoredReturnAsk, TypeSource } from "@ofrecord/schemas";
 import { signInFactorsOf } from "@ofrecord/schemas/identification";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
@@ -58,6 +58,16 @@ export interface PersistInput {
   checks?: Held | undefined;
   /** The asks a Return carries (A). */
   asks?: StoredReturnAsk[];
+  /** Where an uploaded file's document type came from, on its Evidence (wave 7). */
+  typeSource?: TypeSourceOf | undefined;
+}
+
+/** Where an uploaded file's document type came from, and the Check run that proposed it (wave 7). */
+export interface TypeSourceOf {
+  source: TypeSource;
+  checkRunId: string | null;
+  /** The upload the file was reserved as, which runs over it before it bound name. */
+  uploadId?: string | undefined;
 }
 
 interface Writer {
@@ -98,6 +108,13 @@ export async function persistResult(input: PersistInput): Promise<string> {
 
   const xid = await insertHistory(w, input, result.entry, sequence);
   await auditChecks(w, input, result.decision);
+  // Runs the submit rested on that were asked before the Case existed (a new case's files, wave 7)
+  // join it, as a start's intake runs do, so its readers read them.
+  if (input.checks?.counted.length)
+    await w.tx.execute(
+      sql`UPDATE check_runs SET case_id = ${w.caseId}
+           WHERE id = ANY(${uuidArray(input.checks.counted)}) AND case_id IS NULL AND created_by_actor_id = ${w.scope.actorId}`,
+    );
   const deciding = await decidingRequirementIds(ctx, result.state.definition);
   await upsertCaseRequirements(
     w,
@@ -111,7 +128,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
       checkRunIds: result.decision.authority === "check" ? (input.checks?.runIds ?? []) : [],
       asks: input.asks ?? [],
     });
-  if (result.evidence) await insertEvidence(w, result, result.evidence, deciding);
+  if (result.evidence) await insertEvidence(w, result, result.evidence, deciding, input.typeSource);
   if (result.supersededDecisionIds.length) {
     await w.tx.execute(
       sql`UPDATE decisions SET superseded_by_history_id = ${w.historyId}
@@ -487,20 +504,24 @@ async function insertEvidence(
   { supersedesEvidenceId, state }: Result,
   item: NonNullable<Result["evidence"]>,
   deciding: ReadonlySet<string>,
+  typeSource: TypeSourceOf | undefined,
 ): Promise<void> {
   await w.tx.execute(
-    sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_at, created_by_actor_id)
+    sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, type_source, type_check_run_id, upload_id, channel, history_id, created_at, created_by_actor_id)
         VALUES (${item.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(item.requirementId)}, ${item.kind}, ${item.documentVersionId ?? null},
                 (SELECT document_id FROM document_versions WHERE id = ${item.documentVersionId ?? null}::uuid), ${item.formResponseId ?? null},
-                ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.now}, ${w.scope.actorId})`,
+                ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${typeSource?.source ?? null}, ${typeSource?.checkRunId ?? null}, ${typeSource?.uploadId ?? null},
+                ${w.channel}, ${w.historyId}, ${w.scope.now}, ${w.scope.actorId})`,
   );
-  // A file of a type with Checks is checked by a job, but on the emailed page, which checks it
-  // itself, and toward a Requirement a Check may decide, whose job checks the types it asks for.
+  // A file of a type with Checks is checked by a job in every channel (quality J-3): one that ran
+  // its Checks already, as the emailed page and a submit do, finds its runs stored and asks the
+  // model again only for one that did not answer. A Requirement a Check may decide has its own job,
+  // which checks the types it asks for.
   const type = item.documentTypeSlug ?? "";
   const asked = state.definition.requirements
     .find((r) => r.id === item.requirementId && deciding.has(r.id))
     ?.requires?.documents?.some((d) => d.type === type);
-  const version = w.channel === "email" || asked ? undefined : item.documentVersionId;
+  const version = asked ? undefined : item.documentVersionId;
   if (version && checksOfType(state.definition, type).length)
     await versionChecks.enqueue(w.tx, w.scope, {
       project_id: w.projectId,

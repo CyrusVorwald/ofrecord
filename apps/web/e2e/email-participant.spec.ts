@@ -154,7 +154,8 @@ test("an external participant adds her reports and submits from her emailed page
         caseLine,
         "Add the quarter's financial report and performance report, then submit.",
         "Asked for",
-        "Add file",
+        'name="file[financial-report]"',
+        'name="file[performance-report]"',
         "Add the financial report and performance report above, then Submit.",
         ">Note</label>",
         ">Submit</span></button>",
@@ -177,23 +178,18 @@ test("an external participant adds her reports and submits from her emailed page
       await judged(page);
     });
 
-    await test.step("she adds both reports, each ticking its line, and the page says it is ready", async () => {
-      await add("financial.pdf", "Financial report");
-      await expect(needed.getByText(", still needed")).toHaveCount(1);
-      await expect(needed).toContainText("financial.pdf");
+    await test.step("she chooses both reports, one per row, and submits once; the page says it was sent", async () => {
+      // One file field per asked document, no "What is it?", and no Add file (outside slice B).
       await expect(page.getByLabel("What is it?")).toHaveCount(0);
-      await add("performance.pdf");
-      await expect(needed.getByText(", added")).toHaveCount(2);
-      await expect(
-        page.getByText(`Everything asked for is here. Submit sends it to ${org}.`),
-      ).toBeVisible();
-      await judged(page);
-    });
-
-    await test.step("she submits, and the page says it was sent", async () => {
+      await expect(page.getByRole("button", { name: "Add file" })).toHaveCount(0);
+      await add("financial.pdf", "Financial report");
+      await add("performance.pdf", "Performance report");
       await page.getByLabel("Note").fill(`Both reports ${run}.`);
       await page.getByRole("button", { name: "Submit" }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sent");
+      // The page after names each file she sent (O13).
+      await expect(page.getByText("financial.pdf")).toBeVisible();
+      await expect(page.getByText("performance.pdf")).toBeVisible();
       await expect(page.getByText(/^You chose Submit on /)).toHaveCount(0);
       await expect(
         page.getByText(`${org} looks at it next. If it needs more, you will get a new email.`),
@@ -219,9 +215,9 @@ test("an external participant adds her reports and submits from her emailed page
       await expect(page.getByText("Send a performance report for the whole quarter")).toBeVisible();
       await expect(needed).toContainText("financial.pdf");
       await expect(needed).toContainText("performance.pdf");
-      // The report asked for again is open, and the form sends that type.
+      // The report asked for again is open, its row taking the new file.
       await expect(needed.getByText("Performance report, still needed")).toHaveCount(1);
-      await expect(page.locator('[name="document_type_slug"]')).toHaveValue("performance-report");
+      await expect(page.locator('input[name="file[performance-report]"]')).toHaveCount(1);
       await expect(page.getByText("Everything asked for is here.")).toHaveCount(0);
       await judged(page);
       // Only a file she added downloads: not a member's on her case, nor one on another party's.
@@ -248,7 +244,7 @@ test("an external participant adds her reports and submits from her emailed page
         .locator('#decision input[type="hidden"][name="evidence_id"]')
         .evaluateAll((inputs) => inputs.map((i) => (i as HTMLInputElement).value));
       // One press: the file chosen goes with Submit, as DocuSign's Finish takes what was filled.
-      await page.locator('input[type="file"]').setInputFiles({
+      await page.locator('input[name="file[performance-report]"]').setInputFiles({
         name: "performance-whole-quarter.pdf",
         mimeType: "application/pdf",
         buffer: Buffer.from(`%PDF-1.4 performance-whole-quarter.pdf ${run}`),

@@ -172,13 +172,20 @@ async function people(run: TurnRun, ids: string[]) {
   };
 }
 
-/** Whether a current value of the Case or its Record was set on a channel from outside. */
+/**
+ * Whether a current value of the Case or its Record was set on a channel from outside, or is text a
+ * Check set from what it read (ADR 0013, section 8; quality R2-1): a Check reading a document reads
+ * outside text, and a value it sets is outside when it is text. A parsed amount, number, date, or
+ * choice cannot carry an instruction and stays inside; so does a value a person accepted from a
+ * file, which is always parsed (wave 7, a new case's offered values).
+ */
 async function outsideFacts(run: TurnRun, caseId: string): Promise<boolean> {
   const found = await withSession(run.deps.db, run.caller.session, (tx) =>
     rows<{ n: number }>(
       tx,
-      sql`SELECT count(*)::int AS n FROM attribute_values v
-           WHERE v.active_until IS NULL AND v.channel IN ('email', 'fac')
+      sql`SELECT count(*)::int AS n FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
+           WHERE v.active_until IS NULL
+             AND (v.channel IN ('email', 'fac') OR (v.channel = 'check' AND a.type IN ('text', 'email', 'phone', 'location')))
              AND (v.case_id = ${caseId} OR v.record_id = (SELECT record_id FROM cases WHERE id = ${caseId}))`,
     ),
   );

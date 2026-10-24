@@ -205,7 +205,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       case_id: caseId,
       attached_to: "requirement",
       requirement_id: "documents",
-      requirement_name: "Quote and justification",
+      requirement_name: "Quote",
       compared: {
         found: "USD 1,200.00",
         parsed: "1,200.00 USD",

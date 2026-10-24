@@ -87,7 +87,7 @@ export const EachType: Story = {
       "max",
       "10",
     );
-    await expect(canvas.getByRole("textbox", { name: "Amount (optional)" })).toHaveValue("1250");
+    await expect(canvas.getByRole("textbox", { name: "Amount (optional)" })).toHaveValue("1,250");
     await expect(
       canvas.getByRole("textbox", { name: "Amount (optional)" }),
     ).toHaveAccessibleDescription("USD");

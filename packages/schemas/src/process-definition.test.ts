@@ -16,7 +16,7 @@ const example = {
   requirements: [
     {
       id: "documents",
-      name: "Quote and justification",
+      name: "Quote",
       kind: "submission",
       satisfiedBy: { any: true },
       assignment: { role: "Requester" },
@@ -611,7 +611,9 @@ describe("checks on a process definition", () => {
       "a value of a kind not offered",
       "requirements.0.checks.0.answer.of",
       withChecks([
-        check({ answer: { type: "value", of: "text", compare: { op: "=", with: { fact: "a" } } } }),
+        check({
+          answer: { type: "value", of: "colour", compare: { op: "=", with: { fact: "a" } } },
+        }),
       ]),
     ],
     [

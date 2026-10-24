@@ -63,6 +63,8 @@ const emitsNothing: Record<string, string> = {
   "operation:create-document-version":
     "A version is processed by its job, which emits `document_version.ready` or `.failed`.",
   "operation:create-upload": "A pending upload is its uploader's alone until it is confirmed.",
+  "operation:read-upload":
+    "What it reads is kept on the uploader's own pending upload, which no client holds until a case binds it.",
   "operation:generate-audit-package":
     "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
   "operation:generate-cases-audit-package":

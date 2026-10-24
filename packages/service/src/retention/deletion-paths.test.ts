@@ -148,6 +148,11 @@ const register: Record<string, Path> = {
     verdict: "not material",
     why: "Bytes stored by an emailed upload that rolled back.",
   },
+  "email/submit.ts": {
+    sites: 1,
+    verdict: "not material",
+    why: "Bytes stored by an emailed page's files whose submit rolled back (wave 7).",
+  },
   "inbox/remind-me.ts": {
     sites: 2,
     verdict: "not material",

@@ -187,7 +187,7 @@ const checks: LandingView["checks"] = {
         check_id: "vendor-on-quote",
         check_name: "Vendor on quote",
         requirement_id: "documents",
-        requirement_name: "Quote and justification",
+        requirement_name: "Quote",
         result: "concern",
         ask_id: null,
         sentence: "The check Vendor on quote found a concern.",
@@ -209,7 +209,7 @@ const asked: LandingView["checks"] = {
         check_id: "ask:document:quote",
         check_name: "Replace the quote.",
         requirement_id: "documents",
-        requirement_name: "Quote and justification",
+        requirement_name: "Quote",
         result: "concern",
         ask_id: "1",
         sentence: "Still to do: Replace the quote.",
@@ -1392,12 +1392,13 @@ describe("an External Participant's page", () => {
       "Subaward monitoring, Case 4",
       escapeHtml("Add the quarter's financial report and performance report, then submit."),
       "Due on 30 October 2026.",
-      "Asked for",
-      "Financial report",
-      "Performance report",
       'id="decision" enctype="multipart/form-data"',
-      'formaction="/email/s/evidence"',
-      ">Add file</button>",
+      "Asked for",
+      '<label for="file-financial-report" class="font-medium">Financial report',
+      '<input id="file-financial-report" type="file" name="file[financial-report]"',
+      '<label for="file-performance-report" class="font-medium">Performance report',
+      '<input id="file-performance-report" type="file" name="file[performance-report]"',
+      "Each file up to 10 MB.",
       "Add the financial report and performance report above, then Submit.",
       ">Note</label>",
       `Anything ${org} should know.`,
@@ -1405,31 +1406,26 @@ describe("an External Participant's page", () => {
       "Avery Admin at",
       "This link works once",
     ]);
-    // Two types missing: the type, the file, Add file, Submit, and the note.
-    // And the line over Note, a link to the file.
-    expect(controls(page)).toHaveLength(6);
-    expect(page).not.toMatch(/>Name<|Evidence|Comments|Reason|Everything asked for/);
-    expect(page.match(/, still needed</g)).toHaveLength(2);
-    // Two missing and none asked again: no type is chosen for her.
-    expect(page).toContain('required data-size="touch"');
-    expect(page).toContain('<option value="" selected disabled>Choose one</option>');
-    expect(await text("/participant/chosen")).toContain(
-      '<option value="performance-report" selected>',
+    // One file field per asked document, the note, Submit, and the line over Note, a link to the
+    // fields (outside slice B): no "What is it?", and no Add file.
+    expect(controls(page)).toHaveLength(5);
+    expect(page).not.toMatch(
+      />Name<|Evidence|Comments|Reason|Everything asked for|<select|>Add file</,
     );
+    expect(page.match(/, still needed</g)).toHaveLength(2);
   });
 
   it("asks no type while one is missing, ticks the type a file is here for, and lists its files", async () => {
     const page = await text("/participant/one-missing");
     expect(page).not.toContain("<select");
-    expect(page).toContain(
-      '<input type="hidden" name="document_type_slug" value="financial-report">',
-    );
-    expect(page).toContain(">Financial report, up to 10 MB</label>");
-    expect(controls(page)).toHaveLength(5);
+    // Each row its own file: the one missing to add, the one here to replace.
+    expect(page).toContain('name="file[financial-report]"');
+    expect(page).toContain('name="file[performance-report]"');
     inOrder(page, [
       'Performance report<span class="sr-only">, added',
       "performance.pdf",
       `Added by ${org}.`,
+      'name="file[performance-report]"',
     ]);
     expect(page).toContain("File added");
   });
@@ -1438,13 +1434,12 @@ describe("an External Participant's page", () => {
     const page = await text("/participant/ready");
     inOrder(page, [
       "Q2 financial report",
-      "<details><summary",
-      ">Add or replace a file</summary>",
-      "</details>",
+      'name="file[financial-report]"',
       ready.ready as string,
       ">Note</label>",
       ">Submit</span></button>",
     ]);
+    expect(page).not.toContain("<details><summary");
     expect(page).toContain('href="/email/s/evidence/e1"');
     expect(page).not.toContain('href="/email/s/evidence/e2"');
     expect(page.match(/, added</g)).toHaveLength(2);
@@ -1467,7 +1462,8 @@ describe("an External Participant's page", () => {
       "Not recorded",
       "The financial report is missing.",
       '<p id="upload-error" class="text-sm font-medium text-destructive">Choose a file to add.</p>',
-      '<input id="upload-file" type="file" name="file" required aria-describedby="upload-error" aria-invalid="true"',
+      // Focus lands on the first row still missing, with why beside it (outside O12).
+      '<input id="file-financial-report" type="file" name="file[financial-report]" autofocus aria-describedby="upload-error" aria-invalid="true"',
       ">Submit</span></button>",
     ]);
   });
@@ -1488,10 +1484,10 @@ describe("an External Participant's page", () => {
       '<option value="" selected disabled>Choose one</option>',
       '<option value="financial-report">Financial report</option>',
       '<option value="performance-report">Performance report</option>',
-      ">Add file</button>",
+      '<input id="upload-file" type="file" name="file"',
       ">Submit</span></button>",
     ]);
-    expect(page).not.toMatch(/Asked for|still needed/);
+    expect(page).not.toMatch(/Asked for|still needed|>Add file</);
   });
 
   it("offers an acknowledgement's button and no upload", async () => {

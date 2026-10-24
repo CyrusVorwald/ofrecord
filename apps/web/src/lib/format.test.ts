@@ -10,6 +10,7 @@ import {
   formatShare,
   formatShortDate,
   formatTime,
+  groupAmount,
   readerZone,
   utcDay,
 } from "./format";
@@ -134,5 +135,14 @@ describe("how long ago, in words", () => {
     expect(ago(2 * 3_600_000)).toBe("2 hours ago");
     expect(ago(3 * 86_400_000)).toBe("3 days ago");
     expect(ago(8 * 86_400_000)).toBe("12 October 2026");
+  });
+});
+
+describe("groupAmount", () => {
+  it("groups an amount's whole part as a person reads it, and leaves anything else as it is", () => {
+    expect(groupAmount("1050.00")).toBe("1,050.00");
+    expect(groupAmount("-1234567")).toBe("-1,234,567");
+    expect(groupAmount("12.5")).toBe("12.5");
+    expect(groupAmount("1,050.00")).toBe("1,050.00");
   });
 });

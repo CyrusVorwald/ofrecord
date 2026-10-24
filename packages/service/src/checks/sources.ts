@@ -20,6 +20,7 @@ import {
   valueTexter,
 } from "../records/values.ts";
 import { one, rows, type Tx } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { expectedValue } from "./compare.ts";
 
 /**
@@ -41,6 +42,11 @@ export interface Found {
   noText?: true;
   /** A field's or fact's value, which a `value` answer is compared with. */
   value?: { type: string; value: unknown; text: string };
+  /**
+   * A field compared while still empty, on a new case's form reading a file (wave 7): its currency,
+   * so the value the Check finds can be offered in it.
+   */
+  offering?: { currency: string | null };
 }
 
 /** A Check ready to run: where it runs, what it read, and the hash a stored run is matched by. */
@@ -65,12 +71,21 @@ export interface Planned {
    * What a `value` answer is compared with, as compared and as a person reads it, and the
    * currency of an amount, which the value found is printed in.
    */
-  expected: { value: string; text: string; label: string; currency: string | null } | null;
+  expected: {
+    /** Null while the field compared is empty, on a new case's form reading a file (wave 7). */
+    value: string | null;
+    text: string;
+    label: string;
+    currency: string | null;
+  } | null;
   inputHash: string;
   /** For a Return's ask, the Return and the ask; a suggestion names neither. */
   ask?: { decisionId: string | null; askId: string | null };
-  /** The result the test in code reached, so no model is asked. */
-  decided?: "concern";
+  /**
+   * The result the test in code reached, so no model is asked: a Return's ask's concern, or a value
+   * taken from the very document read (wave 7), which compares it with itself.
+   */
+  decided?: "concern" | "taken";
   /** The setting a Return's ask about this Check asks it to hold at. */
   askedBy?: "advise" | "require";
 }
@@ -91,7 +106,7 @@ export const missing = (source: Source, label: string): Found => ({
 });
 
 /** A file's SHA-256 is over its items' hashes, so one item hashes the same on upload and at submit. */
-const hashOf = (f: Found): string | null => {
+export const hashOf = (f: Found): string | null => {
   if (f.texts === null) return null;
   if (f.source !== "document_text") return sha256Hex(f.texts.join(""));
   return sha256Hex(canonical(f.texts.map((t) => sha256Hex(t))));
@@ -141,8 +156,10 @@ export function planOf(
   }));
   const c = compared?.[1];
   const against = c?.value ? expectedValue(c.value.type, c.value.value) : null;
+  // An empty field a file is read for: the model is asked what the file says, to offer it (wave 7).
+  const offering = c && !c.value ? c.offering : undefined;
   const unavailable =
-    found.some(([, f]) => f.texts === null) || (c && against === null)
+    found.some(([, f]) => f.texts === null) || (c && against === null && !offering)
       ? "input_missing"
       : found.some(([, f]) => f.noText)
         ? "no_text"
@@ -156,7 +173,9 @@ export function planOf(
     expected:
       c?.value && against !== null
         ? { value: against, text: c.value.text, label: c.label, currency: currencyOf(c.value) }
-        : null,
+        : offering && c
+          ? { value: null, text: "", label: c.label, currency: offering.currency }
+          : null,
     inputHash: sha256Hex(canonical([check.question, check.answer, hashes, ...salt])),
   };
 }
@@ -211,6 +230,8 @@ export interface Item {
   role: string | null;
   renditionId: string | null;
   text: string | null;
+  /** An upload about to be bound (wave 7), whose `versionId` is the upload's id until it is. */
+  upload?: true;
 }
 
 /** Whether a file is of the type a read names, and of its role when it names one. */
@@ -232,8 +253,11 @@ export function documents(
     source: "document_text",
     label,
     ref: {
-      document_version_ids: mine.map((i) => i.versionId),
+      document_version_ids: mine.flatMap((i) => (i.upload ? [] : [i.versionId])),
       rendition_ids: mine.flatMap((i) => (i.renditionId ? [i.renditionId] : [])),
+      ...(mine.some((i) => i.upload)
+        ? { file_ids: mine.flatMap((i) => (i.upload ? [i.versionId] : [])) }
+        : {}),
     },
     texts: mine.flatMap((i) => (i.text === null ? [] : [i.text])),
     ...(mine.some((i) => i.text === null) ? { noText: true as const } : {}),
@@ -248,6 +272,46 @@ export interface Sources {
   returnReason?: Found;
   /** The fields of the Case's intake Form. */
   intake?: FormField[];
+  /** The intake values the person took from a file, by field slug (wave 7). */
+  taken?: Taken;
+}
+
+/**
+ * Values the person took from a file (wave 7), by field slug: the value Check whose reading they
+ * accepted and the SHA-256 of the file it read, so that Check over that file is decided in code.
+ */
+export type Taken = ReadonlyMap<string, { checkId: string; sha256: string | null }>;
+
+/**
+ * The runs a form's or a case's intake sources name, read as `Taken`: each a value Check's run the
+ * person may read, by its Check and the document it read; a source naming another is dropped.
+ */
+export async function takenOf(
+  tx: Tx,
+  sources:
+    | Record<string, { check_run_id: string; check_id?: string; sha256?: string | null }>
+    | null
+    | undefined,
+): Promise<Taken> {
+  // A case's own response keeps the Check and the file it read with each source, so its runs need
+  // not be readable by whoever plans: a job, or a reviewer.
+  const kept = Object.entries(sources ?? {}).flatMap(([slug, s]) =>
+    s.check_id ? [[slug, { checkId: s.check_id, sha256: s.sha256 ?? null }] as const] : [],
+  );
+  if (kept.length && kept.length === Object.keys(sources ?? {}).length) return new Map(kept);
+  const ids = Object.values(sources ?? {}).map((s) => s.check_run_id);
+  if (!ids.length) return new Map();
+  const runs = await rows<{ id: string; check_id: string; inputs: RunInput[] }>(
+    tx,
+    sql`SELECT id, check_id, inputs FROM check_runs WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  return new Map(
+    Object.entries(sources ?? {}).flatMap(([slug, s]) => {
+      const run = runs.find((r) => r.id === s.check_run_id);
+      const read = run?.inputs.find((i) => i.source === "document_text");
+      return run ? [[slug, { checkId: run.check_id, sha256: read?.sha256 ?? null }] as const] : [];
+    }),
+  );
 }
 
 export const reader =
@@ -284,9 +348,17 @@ export async function caseRow(tx: Tx, projectId: string, caseId: string): Promis
 /** A Case's intake response and the Form version it answered; none for a Case without one. */
 export async function intakeOf(tx: Tx, responseId: string | null) {
   const response = responseId
-    ? await one<{ id: string; form_version_id: string; values: Record<string, unknown> }>(
+    ? await one<{
+        id: string;
+        form_version_id: string;
+        values: Record<string, unknown>;
+        value_sources: Record<
+          string,
+          { check_run_id: string; check_id: string; sha256: string | null; document?: string }
+        > | null;
+      }>(
         tx,
-        sql`SELECT id, form_version_id, values FROM form_responses WHERE id = ${responseId}`,
+        sql`SELECT id, form_version_id, values, value_sources FROM form_responses WHERE id = ${responseId}`,
       )
     : undefined;
   const schema = response
@@ -326,6 +398,7 @@ export async function caseSources(tx: Tx, c: CaseRow): Promise<Sources> {
     fact: await bySlug(tx, "fact", facts),
     types: Object.fromEntries(types.map((t) => [t.slug, t.name])),
     intake: schema.fields,
+    taken: await takenOf(tx, response?.value_sources),
   };
 }
 

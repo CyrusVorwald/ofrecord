@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // Presses, as the interaction standard counts them (section 3): a pointer press with the primary
 // button, a key that is not a held repeat, and, in a text field, only Enter, Escape, Tab and a
@@ -84,4 +84,30 @@ export async function expectPresses(page: Page, task: () => Promise<void>, budge
     `presses (${counted.pointer} pointer, ${counted.keys} keys)`,
   ).toBeLessThanOrEqual(budget);
   return counted;
+}
+
+/**
+ * Drops `files` on `target` as a drag from the desktop does, and counts it as the one press a drop
+ * is (interaction standard, section 3), since Playwright's drop fires no pointer press.
+ */
+export async function dropFiles(
+  target: Locator,
+  files: { name: string; mimeType: string; text?: string; base64?: string }[],
+) {
+  const page = target.page();
+  const data = await page.evaluateHandle((list) => {
+    const transfer = new DataTransfer();
+    for (const f of list) {
+      const bytes = f.base64
+        ? Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0))
+        : (f.text ?? "");
+      transfer.items.add(new File([bytes], f.name, { type: f.mimeType }));
+    }
+    return transfer;
+  }, files);
+  await target.dispatchEvent("dragover", { dataTransfer: data });
+  await target.dispatchEvent("drop", { dataTransfer: data });
+  await page.evaluate(() => {
+    if (window.__presses) window.__presses.pointer += 1;
+  });
 }

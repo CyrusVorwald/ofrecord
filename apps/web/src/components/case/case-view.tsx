@@ -298,7 +298,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
     tab === "requirements"
       ? evaluation.requirements.find((r) => r.id === search.requirement)
       : undefined;
-  const facts = detail.facts.map((fact): Fact => [fact.label, fact.text]);
+  const facts = detail.facts.map((fact): Fact => [fact.label, fact.text, { source: fact.source }]);
   // The facts the reader may change, each changed in place (wave 7, CMP-2).
   const { cells, bar } = useFactCells(detail);
   const found = detail.evidence.find((item) => item.id === search.file);

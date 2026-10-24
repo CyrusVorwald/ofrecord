@@ -5,7 +5,7 @@ import { KeyTip } from "@/components/key-tip";
 import type { Action, ActionKey } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
-import { focusAddFile } from "./add-file";
+import { focusAddFile } from "./case-files";
 import { claimKeys, focusClaim } from "./claim-button";
 import { DECIDE_KEY, focusDecision } from "./decision-panel";
 import { openRequirement, REQUIREMENT_HEADING } from "./requirement-detail";

@@ -89,7 +89,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       open_requirements: [
         {
           id: "documents",
-          name: "Quote and justification",
+          name: "Quote",
           due_at: null,
           due_text: null,
           due_short: null,
@@ -232,7 +232,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       { dryRun: true },
     );
     expect(preview.confirmation).toBe(
-      "Adding Quote requires Quote and justification to reconfirm. Waiting on you for Quote and justification.",
+      "Adding Quote requires Quote to reconfirm. Waiting on you for Quote.",
     );
   });
 
@@ -798,7 +798,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       );
     // Its preview says what reconfirming does: the submission stands again and the reviews ask next.
     expect((await reconfirm("requester", "documents", true)).confirmation).toMatch(
-      /^Reconfirming the decision on Quote and justification satisfies Quote and justification and opens Budget review and Legal review\. Waiting on Rowan Reviewer/,
+      /^Reconfirming the decision on Quote satisfies Quote and opens Budget review and Legal review\. Waiting on Rowan Reviewer/,
     );
     await reconfirm("requester", "documents");
     await reconfirm("reviewer", "budget");

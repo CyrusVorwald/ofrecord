@@ -252,7 +252,7 @@ describe.skipIf(!hasDatabase())("delegation", () => {
     await fails(
       h.run("decide", "reviewer", forApprover(c.id)),
       "separation-of-duties",
-      "Rowan Reviewer cannot decide Approval because they decided Quote and justification.",
+      "Rowan Reviewer cannot decide Approval because they decided Quote.",
     );
     await revoke("requester", submits.id);
     await revoke("approver", approvals.id);
