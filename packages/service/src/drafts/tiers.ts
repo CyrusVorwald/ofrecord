@@ -12,8 +12,9 @@ import { one, type Tx } from "../session/index.ts";
 
 /**
  * The channels the gateway decides (ADR 0013, section 2; ADR 0014, section 1): the assistant, an
- * outside client (`isClientChannel`), and an App acting through its Installation (`app:<slug>`). A person's own channels (`web`, `email`, `teams`, `slack`) and
- * OfRecord's own (`system`, `import`, `check`, `fac`, an API token's `api`) are not gated.
+ * outside client (`isClientChannel`), and an App acting through its Installation (`app:<slug>`). A
+ * person's own channels (`web`, `email`, `teams`, `slack`) and OfRecord's own (`system`, `import`,
+ * `check`, `fac`, an API token's `api`) are not gated.
  */
 export const isGatedChannel = (channel: string): boolean =>
   channel === "assistant" || isClientChannel(channel) || channel.startsWith("app:");

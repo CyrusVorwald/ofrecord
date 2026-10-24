@@ -140,15 +140,14 @@ async function rulesWith(tx: Tx, replacing: StoredRule | null) {
   return replacing ? [...stored, replacing] : stored;
 }
 
-/** The decision the rules give an act, with one rule's new version in place of its old. */
+/** The decision `rules` give an act, with the modes of its channel. */
 async function decideWith(
   tx: Tx,
   act: Act,
-  replacing: StoredRule | null,
-  rules?: Awaited<ReturnType<typeof rulesWith>>,
+  rules: Awaited<ReturnType<typeof rulesWith>>,
 ): Promise<PermissionDecision> {
   const modes = (await modeRows(tx, channelKindOf(act.channel))).map(storedMode);
-  return decide(act, rules ?? (await rulesWith(tx, replacing)), modes);
+  return decide(act, rules, modes);
 }
 
 const effectWords = { act: "act", draft: "a draft", deny: "a refusal" } as const;
@@ -237,7 +236,7 @@ async function checkExamples(
       process: example.process ?? null,
       fields: example.fields ?? [],
     });
-    const decision = await decideWith(ctx.tx, act, rule, rules);
+    const decision = await decideWith(ctx.tx, act, rules);
     if (decision.effect !== example.expect) {
       const message = `Example ${i + 1} gets ${effectWords[decision.effect]}, not ${effectWords[example.expect]}: ${decisionSentence(decision, op.name)}`;
       throw invalid(message, [{ path: ["examples", i, "expect"], message }]);
@@ -414,7 +413,7 @@ const explainPermission = implement(contracts.explainPermission, {
             },
             matched: [],
           }
-        : await decideWith(ctx.tx, act, null);
+        : await decideWith(ctx.tx, act, await rulesWith(ctx.tx, null));
     const modes = (await modeRows(ctx.tx, channelKindOf(input.channel))).map(storedMode);
     const chain = recordedLayers.map((layer) => ({
       layer,
