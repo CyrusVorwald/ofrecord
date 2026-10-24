@@ -1,4 +1,13 @@
-import { boolean, foreignKey, index, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { createdAt, id, updatedAt, versionedHeader } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";

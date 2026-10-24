@@ -272,22 +272,23 @@ export const NewRecordDraft: Story = {
 
 let posts = 0;
 
+/** The API a story that creates records answers: each create by `answer`, the list read again. */
+const creating = (answer: () => Response | Promise<Response>) =>
+  mockApi([
+    [/POST .*\/records$/, answer],
+    [/GET .*\/records/, () => json(200, { items: [recordRow(1)], next_cursor: null, total: 1 })],
+  ]);
+
 /** Create more keeps the form open and empty for the next record, and says which one was made. */
 export const NewRecordCreateMore: Story = {
   name: "New record, create more",
   args: { mayCreate: true },
   beforeEach: () => {
     posts = 0;
-    return mockApi([
-      [
-        /POST .*\/records$/,
-        () => {
-          posts += 1;
-          return json(201, recordRow(7));
-        },
-      ],
-      [/GET .*\/records/, () => json(200, { items: [recordRow(1)], next_cursor: null, total: 1 })],
-    ]);
+    return creating(() => {
+      posts += 1;
+      return json(201, recordRow(7));
+    });
   },
   play: async ({ canvas, userEvent }) => {
     const form = await openNewRecord(canvas, userEvent);
@@ -335,23 +336,17 @@ export const NewRecordAfterARefusal: Story = {
   args: { mayCreate: true },
   beforeEach: () => {
     tries = 0;
-    return mockApi([
-      [
-        /POST .*\/records$/,
-        () => {
-          tries += 1;
-          return tries === 1
-            ? json(
-                400,
-                failure("invalid", "1 field needs changes.", {
-                  issues: [{ path: ["values", "vendor"], message: "Sentinel vendor is required." }],
-                }),
-              )
-            : json(201, recordRow(7));
-        },
-      ],
-      [/GET .*\/records/, () => json(200, { items: [recordRow(1)], next_cursor: null, total: 1 })],
-    ]);
+    return creating(() => {
+      tries += 1;
+      return tries === 1
+        ? json(
+            400,
+            failure("invalid", "1 field needs changes.", {
+              issues: [{ path: ["values", "vendor"], message: "Sentinel vendor is required." }],
+            }),
+          )
+        : json(201, recordRow(7));
+    });
   },
   play: async ({ canvas, userEvent }) => {
     const form = await openNewRecord(canvas, userEvent);
