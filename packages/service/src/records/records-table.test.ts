@@ -2,7 +2,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isNotPermitted,
+  untilWaiting,
+} from "../testing/harness.ts";
 import { retitleCases } from "./display-name.ts";
 
 /**
@@ -364,7 +370,7 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
       title_attribute_id: item.id,
     });
     // The change waits for the re-check holding the object's row, then commits after it.
-    await new Promise((r) => setTimeout(r, 300));
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
     release();
     await Promise.all([stale, change]);
     await h.drain();

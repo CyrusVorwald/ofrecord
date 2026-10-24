@@ -139,7 +139,6 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
              WHERE meeting_id = ${id} ORDER BY sequence`,
       ),
     );
-  const settled = () => new Promise((r) => setTimeout(r, 50));
   /** The person capturing says the notice, so the others' words may be kept from the start. */
   const noticed = (id: string) =>
     h.run("record-consent", "requester", { ...on(id), kind: "notice_spoken" });
@@ -167,7 +166,7 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       ...audio(0, 0, 2),
       writeFrame(0, 2000, new Uint8Array(500 * AUDIO_BYTES_PER_MS)),
     ]);
-    await settled();
+    await expect.poll(() => s.of("final").length).toBe(2);
     expect(s.of("final").map((f) => f.text)).toEqual(["second 1 on 0", "second 2 on 0"]);
     expect(s.of("interim").length).toBeGreaterThan(0);
     // Nothing is written before the batch: interim text never, finals once a minute or on stop.
@@ -202,7 +201,6 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     const s = await connect(id);
     await noticed(id);
     await send(s.conn, audio(1, 0, 3));
-    await settled();
     await h.run("stop-capture", "reviewer", on(id));
     expect((await stored(id)).map((r) => r.text)).toEqual([
       "second 1 on 1",
@@ -217,13 +215,12 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     const id = await meeting();
     const s = await connect(id);
     await send(s.conn, [...audio(0, 0, 2), ...audio(1, 0, 2)]);
-    await settled();
+    await expect.poll(() => s.of("final").filter((f) => f.channel === 0).length).toBe(2);
     await relay().flushAll();
     // Still starting: the others' channel is dropped, the person capturing's own is kept.
     expect((await stored(id)).map((r) => r.text)).toEqual(["second 1 on 0", "second 2 on 0"]);
     await noticed(id);
     await send(s.conn, audio(1, 2000, 1));
-    await settled();
     await h.run("stop-capture", "requester", on(id));
     expect((await stored(id)).map((r) => r.text)).toEqual([
       "second 1 on 0",
@@ -240,10 +237,9 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     try {
       const shown = await h.run<{ capture_state: string }>("get-meeting", "requester", on(id));
       expect(shown.capture_state).toBe("paused");
-      await settled();
+      await expect.poll(() => s.of("state").at(-1)?.capture_state).toBe("paused");
       // Audio still sent after it was turned off is never kept.
       await send(s.conn, audio(0, 0, 2));
-      await settled();
       await relay().flushAll();
       expect(await stored(id)).toEqual([]);
     } finally {
@@ -255,15 +251,16 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     const id = await meeting();
     const s = await connect(id);
     await send(s.conn, audio(0, 0, 2));
-    await settled();
+    await expect.poll(() => s.of("final").length).toBe(2);
     await h.run("pause-capture", "reviewer", on(id));
     expect((await stored(id)).map((r) => r.text)).toEqual(["second 1 on 0", "second 2 on 0"]);
     await send(s.conn, audio(0, 2000, 3));
     await h.run("resume-capture", "requester", on(id));
     const opened = speech.stats.opened;
     // The client stopped sending during the pause; it resumes 30 seconds on.
+    const heard = s.of("final").length;
     await send(s.conn, audio(0, 32_000, 2));
-    await settled();
+    await expect.poll(() => s.of("final").length).toBe(heard + 2);
     await relay().flushAll();
     expect(speech.stats.opened).toBe(opened + 1);
     expect((await stored(id)).map((r) => [r.starts_ms, r.text])).toEqual([
@@ -324,7 +321,6 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     ]);
     await send(ca, audio(0, 0, 3));
     await send(cb, audio(0, 0, 5));
-    await settled();
     await h.run("stop-capture", "requester", on(id));
     const losing = [a, b].find((x) => x.record.closed?.code === CLOSE.replaced);
     expect(losing).toBeDefined();
@@ -338,11 +334,11 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     const s = await connect(id);
     await noticed(id);
     await send(s.conn, [...audio(0, 0, 10), ...audio(1, 0, 4)]);
-    await settled();
+    await expect.poll(() => s.of("final").length).toBe(14);
     await relay().flushAll();
     // Twelve more seconds are heard but not yet written when the relay dies.
     await send(s.conn, [...audio(0, 10_000, 12), ...audio(1, 4_000, 6)]);
-    await settled();
+    await expect.poll(() => s.of("final").length).toBe(32);
     relay().abandon();
     expect((await stored(id)).length).toBe(14);
     // The client reconnects through start-capture and replays its 120-second buffer, beginning
@@ -355,7 +351,6 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       ...audio(1, 0, 12),
     ];
     await send(r.conn, replay);
-    await settled();
     await h.run("stop-capture", "requester", on(id));
     const all = await stored(id);
     const byChannel = (c: number) => all.filter((x) => x.channel === c).map((x) => x.text);
@@ -382,7 +377,7 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       const conn = await hd.service.capture.connect(token, m.id, s.socket);
       // A minute of silence is a quiet room, not a fault.
       await send(conn, audio(0, 0, 60));
-      await settled();
+      await expect.poll(() => deaf.stats.written).toBe(60 * 1000 * AUDIO_BYTES_PER_MS);
       expect(s.of("degraded")).toEqual([]);
       // Thirty-one seconds of speech with nothing transcribed is.
       await send(conn, loud(0, 60_000, 31));
@@ -431,7 +426,6 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       attendee_id: capturer?.id,
     });
     await send(s.conn, [...audio(0, 0, 2), ...audio(1, 0, 2)]);
-    await settled();
     await h.run("stop-capture", "requester", on(id));
     const listed = await h.run<{
       items: {
