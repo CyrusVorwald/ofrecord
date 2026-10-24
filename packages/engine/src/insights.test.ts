@@ -195,6 +195,18 @@ describe("insights", () => {
     expect(foldItems(items, { groups: false, segments: false, cap: 2 })).toEqual(items);
   });
 
+  it('breaks a tie at the cap in code-point order, as Postgres\' COLLATE "C" does', () => {
+    // U+1F600 is above U+FFFF: by UTF-16 code units it would sort before U+E000.
+    const items = ["\u{1F600}", "\uE000"].map((k, i) => ({
+      id: String(i),
+      groups: [k],
+      segment: null,
+      value: null,
+    }));
+    const folded = foldItems(items, { groups: true, segments: false, cap: 1 });
+    expect(folded.map((i) => i.groups)).toEqual([[OTHER_GROUP], ["\uE000"]]);
+  });
+
   it("names a slice's empty group with a built-in's noun lowercased and an Attribute's name as written", () => {
     expect(emptyGroupName({ name: "Assignee", attribute: false })).toBe("No assignee");
     expect(emptyGroupName({ name: "Cost Center", attribute: true })).toBe("No Cost Center");
