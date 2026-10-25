@@ -392,6 +392,24 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
     expect(last.turns[1].read_outside_text).toBe(true);
   });
 
+  it("reads a value the clearinghouse set as outside text", async () => {
+    const c = (await h.startPurchase({ amount: "60", vendor: "Clearinghouse vendor" })).case as {
+      id: string;
+      project_id: string;
+    };
+    const here = { project_id: c.project_id, case_id: c.id };
+    const { case: now } = await h.run<{ case: { version: number } }>("get-case", "requester", here);
+    // A value the Federal Audit Clearinghouse import sets arrives on its own channel.
+    await h.run("set-fact", h.caller("requester", { channel: "fac" }), {
+      ...here,
+      expected_version: now.version,
+      attribute: quantity,
+      value: 12,
+    });
+    h.useText(scriptedText(citeEachSource));
+    expect((await askOn(here, "What does it say?")).turns[1].read_outside_text).toBe(true);
+  });
+
   it("labels outside text to the model as written outside, by whom, in a source of its own", async () => {
     const port = scriptedText(citeEachSource);
     h.useText(port);
