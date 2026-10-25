@@ -5,7 +5,7 @@ import { eventTypes } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eventsAfter, newestEventQuery, newestEventSequence } from "./events.ts";
-import { writeEvents } from "./registry/context.ts";
+import { runInContext, writeEvents } from "./registry/context.ts";
 import { rows } from "./session/index.ts";
 import { lockTx } from "./sql.ts";
 import {
@@ -343,6 +343,23 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
     expect(newest).toBe(Number(written[0]?.sequence));
     expect(newest !== null && before !== null && newest > before).toBe(true);
     expect(await eventsAfter(h.db, reviewer, before)).toEqual([]);
+  });
+
+  it("refuses an event queued after the transaction's events were written, rather than lose it", async () => {
+    const late = runInContext(
+      h.deps,
+      h.caller("approver"),
+      {
+        auditSubject: { kind: "operation", detail: {} },
+        settle: async (ctx) => {
+          ctx.emit([{ type: "draft.changed", subjectId: "x", projectId: null, payload: {} }]);
+        },
+      },
+      async () => null,
+    );
+    await expect(late).rejects.toThrow(
+      "An event was queued after the transaction's events were written.",
+    );
   });
 
   it("reads the newest sequence from the Organization's index", async () => {

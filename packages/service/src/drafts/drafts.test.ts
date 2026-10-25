@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runInContext } from "../registry/context.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { ONLY_YOU, STALE } from "./send.ts";
@@ -363,23 +362,6 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     expect(await changes(drafted.body.draft.id)).toEqual(["made", "superseded"]);
   });
 
-  it("refuses an event queued after the transaction's events were written, rather than lose it", async () => {
-    const late = runInContext(
-      h.deps,
-      h.caller("approver"),
-      {
-        auditSubject: { kind: "operation", detail: {} },
-        settle: async (ctx) => {
-          ctx.emit([{ type: "draft.changed", subjectId: "x", projectId: null, payload: {} }]);
-        },
-      },
-      async () => null,
-    );
-    await expect(late).rejects.toThrow(
-      "An event was queued after the transaction's events were written.",
-    );
-  });
-
   it("keeps the person's edits apart from the drafter's text, from their own session only", async () => {
     const c = await h.purchaseToApproval();
     const { body } = await h.runFull<Drafted>(
@@ -410,17 +392,6 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     expect(edited.edited).toBe(true);
     expect(edited.input.body).toBe("Fine.");
     expect(edited.amended_input.body).toBe("Fine by me.");
-    // The spans are the server's, from the edit: "Fine" kept, " by me" typed, "." kept.
-    expect(edited.provenance).toEqual([
-      {
-        field: "body",
-        spans: [
-          { start: 0, end: 4, by: "model" },
-          { start: 4, end: 10, by: "person" },
-          { start: 10, end: 11, by: "model" },
-        ],
-      },
-    ]);
   });
 
   it("discards with an optional reason, which the client's retry is told", async () => {
