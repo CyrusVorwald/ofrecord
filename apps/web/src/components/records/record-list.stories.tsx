@@ -286,6 +286,14 @@ export const NewRecordDraft: Story = {
 };
 
 let posts = 0;
+/** Each create answered as made, counted in `posts`. */
+const countingCreates = () => {
+  posts = 0;
+  return creating(() => {
+    posts += 1;
+    return json(201, recordRow(7));
+  });
+};
 
 /** The API a story that creates records answers: each create by `answer`, the list read again. */
 const creating = (answer: () => Response | Promise<Response>) =>
@@ -298,13 +306,7 @@ const creating = (answer: () => Response | Promise<Response>) =>
 export const NewRecordCreateMore: Story = {
   name: "New record, create more",
   args: { mayCreate: true },
-  beforeEach: () => {
-    posts = 0;
-    return creating(() => {
-      posts += 1;
-      return json(201, recordRow(7));
-    });
-  },
+  beforeEach: countingCreates,
   play: async ({ canvas, userEvent }) => {
     const form = await openNewRecord(canvas, userEvent);
     await userEvent.click(form.getByRole("checkbox", { name: "Create more" }));
@@ -344,7 +346,6 @@ export const DisplayOpen: Story = {
   },
 };
 
-let tries = 0;
 /**
  * A refused create, Discard, then two creates with Create more: each round is a write of its own.
  * The required vendor left empty is refused in the browser, nothing sent (owner, 24 October).
@@ -352,19 +353,13 @@ let tries = 0;
 export const NewRecordAfterARefusal: Story = {
   name: "New record after a refusal",
   args: { mayCreate: true },
-  beforeEach: () => {
-    tries = 0;
-    return creating(() => {
-      tries += 1;
-      return json(201, recordRow(7));
-    });
-  },
+  beforeEach: countingCreates,
   play: async ({ canvas, userEvent }) => {
     const form = await openNewRecord(canvas, userEvent);
     await userEvent.click(form.getByRole("button", { name: "Create record" }));
     const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
     await waitFor(() => expect(vendor).toHaveAccessibleDescription("Sentinel vendor is required."));
-    await expect(tries).toBe(0);
+    await expect(posts).toBe(0);
     await userEvent.type(vendor, "Sentinel thrown");
     await userEvent.click(form.getByRole("button", { name: "Discard" }));
     await userEvent.click(
@@ -379,12 +374,12 @@ export const NewRecordAfterARefusal: Story = {
     await userEvent.click(form.getByRole("checkbox", { name: "Create more" }));
     await userEvent.type(form.getByRole("textbox", { name: "Sentinel vendor" }), "Sentinel one");
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await waitFor(() => expect(tries).toBe(1));
+    await waitFor(() => expect(posts).toBe(1));
     await waitFor(() =>
       expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveValue(""),
     );
     await userEvent.type(form.getByRole("textbox", { name: "Sentinel vendor" }), "Sentinel two");
     await userEvent.click(form.getByRole("button", { name: "Create record" }));
-    await waitFor(() => expect(tries).toBe(2));
+    await waitFor(() => expect(posts).toBe(2));
   },
 };

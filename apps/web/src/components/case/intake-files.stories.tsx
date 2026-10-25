@@ -287,6 +287,19 @@ export const Asked: Story = {
   },
 };
 
+type Played = Parameters<NonNullable<Story["play"]>>[0];
+/** A scan dropped and typed as a quote, the item named, and Submit request pressed. */
+async function submitWithScan(
+  canvas: Played["canvas"],
+  canvasElement: HTMLElement,
+  userEvent: Played["userEvent"],
+) {
+  drop(surface(canvasElement), [pdf("scan.pdf")]);
+  await canvas.findByRole("button", { name: "Quote Type of scan.pdf" });
+  await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
+  await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
+}
+
 /** A Check that holds the submit shows "Fix this, or give a reason" in the form; nothing was made. */
 export const HeldCheck: Story = {
   beforeEach: answering([
@@ -319,10 +332,7 @@ export const HeldCheck: Story = {
     ],
   ]),
   play: async ({ canvas, canvasElement, userEvent, args }) => {
-    drop(surface(canvasElement), [pdf("scan.pdf")]);
-    await canvas.findByRole("button", { name: "Quote Type of scan.pdf" });
-    await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
-    await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
+    await submitWithScan(canvas, canvasElement, userEvent);
     await canvas.findByRole("radio", { name: "The check is wrong" });
     expect(args.onStarted).not.toHaveBeenCalled();
   },
@@ -350,10 +360,7 @@ export const RefusedAtFiles: Story = {
     ],
   ]),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    drop(surface(canvasElement), [pdf("scan.pdf")]);
-    await canvas.findByRole("button", { name: "Quote Type of scan.pdf" });
-    await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
-    await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
+    await submitWithScan(canvas, canvasElement, userEvent);
     await canvas.findByText("That upload was not found. Start the upload again.");
     expect(canvas.getByRole("list", { name: "Files" })).toBeVisible();
   },
