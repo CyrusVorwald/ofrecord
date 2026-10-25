@@ -11,7 +11,7 @@ import {
   hasDatabase,
   type Person,
 } from "../testing/harness.ts";
-import { type Reply, scriptedText, sourcesIn } from "../testing/text.ts";
+import { callsThenAnswer, type Reply, scriptedText, sourcesIn } from "../testing/text.ts";
 
 /**
  * The case brief (ADR 0018, section 4; ADR 0016, section 7; docs/api-surface.md, wave 6): drafted
@@ -681,6 +681,120 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     expect(made).toHaveLength(1);
     // One turn: its scope read and its answer, not two of each.
     expect(port.inputs.length - asked).toBeLessThanOrEqual(2);
+  });
+
+  /** A model that proposes setting a fact, then fails before it writes the brief. */
+  const proposesThenFails = () =>
+    h.useText(
+      scriptedText(
+        callsThenAnswer(
+          [
+            [
+              {
+                name: "propose-follow-up",
+                input: { kind: "set_fact", attribute: "quantity", value: 4, text: "Four." },
+              },
+            ],
+          ],
+          () => {
+            throw new PortError("unavailable", "The model is down.");
+          },
+        ),
+      ),
+    );
+  const followUpsOn = (caseId: string) =>
+    h.sql("reviewer", (tx) =>
+      rows<{ status: string }>(
+        tx,
+        sql`SELECT status FROM drafts WHERE case_id = ${caseId} AND operation = 'set-fact'`,
+      ),
+    );
+
+  it("sets aside the follow-ups of a brief whose model failed, so trying again leaves none behind", async () => {
+    const c = await h.submittedPurchase({ vendor: "Failed brief" });
+    proposesThenFails();
+    const refusal = await failure(
+      h.run("draft-case-brief", web("reviewer"), { project_id: at.project_id, case_id: c.id }),
+    );
+    expect(refusal.code).toBe("unavailable");
+    expect((await followUpsOn(c.id)).map((d) => d.status)).toEqual(["superseded"]);
+  });
+
+  it("a brief job that fails after proposing leaves no open follow-ups across its tries", async () => {
+    const c = await h.submittedPurchase({ vendor: "Failed job" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    proposesThenFails();
+    const m = await h.run<{ id: string }>("create-meeting", "reviewer", {
+      ...on,
+      title: "Long failing call",
+      starts_at: h.clock.now().toISOString(),
+      attendees: [],
+      send_invitation: false,
+    });
+    await h.run("upload-transcript", "reviewer", {
+      project_id: on.project_id,
+      meeting_id: m.id,
+      format: "webvtt",
+      body: `WEBVTT\n\n00:00:01.000 --> 00:00:09.000\n<v Rowan Reviewer>${"We talked about the quote. ".repeat(100)}</v>\n`,
+    });
+    // Each try fails after proposing; the next is due once its backoff has passed.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await h.drain();
+      h.clock.advance(60 * 60_000);
+    }
+    // Each try proposed the same follow-up, which answers one Draft; it is left set aside.
+    expect((await followUpsOn(c.id)).map((d) => d.status)).toEqual(["superseded"]);
+  });
+
+  it("sets aside what a brief job drafted when its brief cannot be stored", async () => {
+    const c = await h.submittedPurchase({ vendor: "Unstored brief" });
+    const on = { project_id: at.project_id, case_id: c.id };
+    script(
+      () => ({
+        calls: [
+          {
+            name: "propose-follow-up",
+            input: { kind: "set_fact", attribute: "quantity", value: 5, text: "Five." },
+          },
+        ],
+      }),
+      brief,
+    );
+    const fn = `refuse_brief_${c.id.replaceAll("-", "_")}`;
+    await h.db.execute(
+      sql.raw(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.case_id = '${c.id}' THEN RAISE EXCEPTION 'The brief cannot be stored.'; END IF;
+          RETURN NEW; END $$;
+        CREATE TRIGGER ${fn} BEFORE INSERT ON case_briefs FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
+    );
+    try {
+      const m = await h.run<{ id: string }>("create-meeting", "reviewer", {
+        ...on,
+        title: "Unstored call",
+        starts_at: h.clock.now().toISOString(),
+        attendees: [],
+        send_invitation: false,
+      });
+      await h.run("upload-transcript", "reviewer", {
+        project_id: on.project_id,
+        meeting_id: m.id,
+        format: "webvtt",
+        body: `WEBVTT\n\n00:00:01.000 --> 00:00:09.000\n<v Rowan Reviewer>${"We talked about the quote. ".repeat(100)}</v>\n`,
+      });
+      await h.drain();
+    } finally {
+      await h.db.execute(sql.raw(`DROP TRIGGER ${fn} ON case_briefs; DROP FUNCTION ${fn}();`));
+    }
+    const drafted = await h.sql("reviewer", (tx) =>
+      rows<{ operation: string; status: string }>(
+        tx,
+        sql`SELECT operation, status FROM drafts WHERE case_id = ${c.id} ORDER BY operation`,
+      ),
+    );
+    expect(drafted).toEqual([
+      { operation: "create-page", status: "superseded" },
+      { operation: "set-fact", status: "superseded" },
+    ]);
   });
 
   it("reads no transcript of a meeting whose AI is off, makes no brief of it, and drafts no minutes of it", async () => {
