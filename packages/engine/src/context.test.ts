@@ -8,13 +8,17 @@ import {
   caseMailboxAddress,
   casesAddressed,
   contextKey,
+  coverageSentence,
+  emptyLedger,
   excerptOf,
   linkBack,
   linkStep,
   mergeCandidates,
   outsideTextSentence,
   rankLeads,
+  readSentence,
   searchCoverage,
+  tally,
 } from "./context.ts";
 
 const thread = (over: Partial<ContextCandidateShape> = {}): ContextCandidateShape => ({
@@ -301,5 +305,71 @@ describe("leads ranked across apps", () => {
   it("keeps the order the apps answered when nothing tells two apart", () => {
     const same = [lead("A", null, 1, "outlook"), lead("B", null, 1, "teams")];
     expect(rankLeads(same, "", now).map((l) => l.app)).toEqual(["outlook", "teams"]);
+  });
+});
+
+describe("the assistant's coverage note", () => {
+  it("says what a turn on a case read, at which version, and what it did not", () => {
+    const ledger = emptyLedger();
+    ledger.cases.push({ caseId: "c", number: 35, version: 12 });
+    tally(ledger, "history entry", 14);
+    tally(ledger, "evidence item", 6);
+    ledger.notRead.push("comments");
+    expect(coverageSentence(ledger)).toBe(
+      "Based on Case 35 at version 12: 14 history entries and 6 evidence items. Comments not read.",
+    );
+  });
+
+  it("says how many of a party's cases it read, over which years, and that unreadable ones are not counted", () => {
+    const ledger = emptyLedger();
+    ledger.party = { name: "Ferncliff Housing Alliance", cases: 4, from: 2023, to: 2026 };
+    expect(coverageSentence(ledger)).toBe(
+      "Read 4 cases for Ferncliff Housing Alliance, 2023 to 2026. Cases you cannot read are not counted.",
+    );
+    ledger.party = { name: "Marrow Hill", cases: 1, from: 2026, to: 2026 };
+    tally(ledger, "decision", 1);
+    expect(coverageSentence(ledger)).toBe(
+      "Read 1 case for Marrow Hill, 2026. Within them: 1 decision. Cases you cannot read are not counted.",
+    );
+  });
+
+  it("reads nothing as nothing, never a made-up sentence", () => {
+    expect(coverageSentence(emptyLedger())).toBe("Read nothing.");
+  });
+
+  it("adds what a turn reads more than once", () => {
+    const ledger = emptyLedger();
+    tally(ledger, "transcript line", 2);
+    tally(ledger, "transcript line", 1);
+    tally(ledger, "context item", 1);
+    expect(coverageSentence(ledger)).toBe("Read 3 transcript lines and 1 context item.");
+  });
+});
+
+describe("the assistant's work log", () => {
+  it("counts one of each in the singular and names the case as Case N", () => {
+    expect(readSentence({ kind: "comments", caseNumber: 12, n: 1 })).toBe(
+      "Read 1 comment on Case 12",
+    );
+    expect(readSentence({ kind: "case", caseNumber: 12 })).toBe("Read Case 12");
+    expect(readSentence({ kind: "history", caseNumber: 12, n: 1 })).toBe(
+      "Read 1 history entry of Case 12",
+    );
+    expect(readSentence({ kind: "connected", caseNumber: 12, n: 2 })).toBe(
+      "Read 2 items connected to Case 12",
+    );
+    expect(readSentence({ kind: "transcript", meeting: "Budget call", n: 1 })).toBe(
+      "Read 1 line of the transcript of Budget call",
+    );
+    expect(readSentence({ kind: "listed", n: 1, party: "Marrow Hill" })).toBe(
+      "Listed 1 case for Marrow Hill",
+    );
+    expect(readSentence({ kind: "listed", n: 3 })).toBe("Listed 3 cases");
+  });
+
+  it("names a search's words as written, unquoted, with what it found", () => {
+    expect(readSentence({ kind: "searched", q: "second quote", leads: 1, found: 0 })).toBe(
+      "Searched for second quote: 1 lead, 0 in OfRecord",
+    );
   });
 });

@@ -5,7 +5,8 @@ import {
   contextSourceWords,
 } from "@ofrecord/schemas/context";
 import { DAY_MS } from "./dates.ts";
-import { joinNames } from "./text.ts";
+import { caseLabel } from "./notices.ts";
+import { capitalize, count, joinNames } from "./text.ts";
 
 /**
  * The context item's rules (ADR 0014, section 7; docs/data-model.md, Context), pure: the key an
@@ -267,4 +268,95 @@ export function rankLeads<T extends RankedLead>(leads: readonly T[], q: string, 
     .map((lead, i) => ({ lead, i, s: score(lead) }))
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map((x) => x.lead);
+}
+
+/** Each kind of item the assistant's coverage note counts, with its plural. */
+const readPlurals = {
+  "history entry": "history entries",
+  "evidence item": "evidence items",
+  comment: "comments",
+  decision: "decisions",
+  "context item": "context items",
+  "transcript line": "transcript lines",
+} as const;
+export type ReadKind = keyof typeof readPlurals;
+
+/** What one assistant turn read, counted as its coverage note names it (ADR 0013, section 2). */
+export interface Ledger {
+  /** The Cases read whole, with the version each was read at. */
+  cases: { caseId: string; number: number; version: number }[];
+  /** Per kind of item, how many were read. */
+  counts: Map<ReadKind, number>;
+  /** What a turn on a Case reads and this one did not: "comments", "connected items". */
+  notRead: string[];
+  /** For a Party's Cases: the Party's name, how many Cases, and the years they started in. */
+  party: { name: string; cases: number; from: number | null; to: number | null } | null;
+}
+
+export const emptyLedger = (): Ledger => ({
+  cases: [],
+  counts: new Map(),
+  notRead: [],
+  party: null,
+});
+
+/** Counts `n` more items of a kind the turn read. */
+export const tally = (ledger: Ledger, kind: ReadKind, n: number): void => {
+  ledger.counts.set(kind, (ledger.counts.get(kind) ?? 0) + n);
+};
+
+const counted = (n: number, kind: ReadKind) => count(n, kind, readPlurals[kind]);
+
+/** The years a Party's Cases started in, as the note says them: "2023 to 2026", or "2026". */
+const years = (from: number | null, to: number | null) =>
+  from === null || to === null ? "" : from === to ? `, ${from}` : `, ${from} to ${to}`;
+
+/**
+ * The coverage note (DECISIONS.md, ADR 0013: "Based on Case 35 at version 12: 14 history entries
+ * and 6 evidence items. Comments not read."), written from what the turn's work log read and never
+ * by the model, as Granola ends an answer with what it searched.
+ */
+export function coverageSentence(ledger: Ledger): string {
+  const items = [...ledger.counts.entries()]
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => counted(n, k));
+  const notRead = ledger.notRead.length
+    ? ` ${capitalize(joinNames(ledger.notRead))} not read.`
+    : "";
+  if (ledger.party) {
+    const { name, cases, from, to } = ledger.party;
+    const read = items.length ? ` Within them: ${joinNames(items)}.` : "";
+    return `Read ${count(cases, "case")} for ${name}${years(from, to)}.${read} Cases you cannot read are not counted.`;
+  }
+  const at = joinNames(ledger.cases.map((c) => `${caseLabel(c.number)} at version ${c.version}`));
+  if (!at) return items.length ? `Read ${joinNames(items)}.${notRead}` : `Read nothing.${notRead}`;
+  return `Based on ${at}${items.length ? `: ${joinNames(items)}` : ""}.${notRead}`;
+}
+
+/** One read of an assistant turn, as its work log says it. */
+export type ReadStep =
+  | { kind: "case"; caseNumber: number }
+  | { kind: "history" | "comments" | "connected"; caseNumber: number; n: number }
+  | { kind: "transcript"; meeting: string; n: number }
+  | { kind: "listed"; n: number; party?: string }
+  | { kind: "searched"; q: string; leads: number; found: number };
+
+/** A read's line in the work log: "Read 1 comment on Case 12". */
+export function readSentence(step: ReadStep): string {
+  switch (step.kind) {
+    case "case":
+      return `Read ${caseLabel(step.caseNumber)}`;
+    case "history":
+      return `Read ${counted(step.n, "history entry")} of ${caseLabel(step.caseNumber)}`;
+    case "comments":
+      return `Read ${counted(step.n, "comment")} on ${caseLabel(step.caseNumber)}`;
+    case "connected":
+      return `Read ${count(step.n, "item")} connected to ${caseLabel(step.caseNumber)}`;
+    case "transcript":
+      return `Read ${count(step.n, "line")} of the transcript of ${step.meeting}`;
+    case "listed":
+      return `Listed ${count(step.n, "case")}${step.party ? ` for ${step.party}` : ""}`;
+    case "searched":
+      return `Searched for ${step.q}: ${count(step.leads, "lead")}, ${step.found} in OfRecord`;
+  }
 }
