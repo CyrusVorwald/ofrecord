@@ -8,6 +8,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { problemAt, Select, selectOptions } from "@/components/fields";
+import { ApiError } from "@/lib/api";
+import { useAnswer } from "@/lib/form-answer";
 import { kindLabels, kinds } from "@/lib/format";
 import { uniqueId } from "@/lib/process-draft";
 import { roleList } from "@/lib/tables";
@@ -73,10 +75,12 @@ function AddRequirementForm({
       void openRequirement(navigate, added, { replace: true });
     },
   );
+  // The browser's problems at once, and what the server's dry run adds as it arrives (owner, 24 October).
+  const answer = useAnswer(command.error);
   const problems = {
-    name: problemAt(command.error, "requirement.name"),
-    kind: problemAt(command.error, "requirement.kind"),
-    role: problemAt(command.error, "requirement.assignment.role"),
+    name: problemAt(answer, "requirement.name"),
+    kind: problemAt(answer, "requirement.kind"),
+    role: problemAt(answer, "requirement.assignment.role"),
   };
   const atField = Object.values(problems).some(Boolean);
   return (
@@ -128,7 +132,11 @@ function AddRequirementForm({
         </>
       }
       reason={{ value: reason, onChange: setReason, problem: command.missingReason }}
-      command={atField ? { ...command, error: null } : command}
+      command={
+        atField
+          ? { ...command, error: answer instanceof ApiError ? (answer.also ?? null) : null }
+          : command
+      }
       returnTo={CASE_ACTIONS}
     />
   );

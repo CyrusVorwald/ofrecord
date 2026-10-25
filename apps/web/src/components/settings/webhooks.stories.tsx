@@ -211,8 +211,9 @@ export const Add: Story = {
 };
 
 /**
- * Choose events with none ticked is sent as chosen, and the server's refusal shows at the events,
- * since the API reads at least one event when `events` is given (slice C, S5).
+ * Choose events with none ticked is refused at the events at once, in the contract's words, since
+ * the API reads at least one event when `events` is given (slice C, S5): nothing is sent to create
+ * the webhook (owner, 24 October).
  */
 export const ChooseNone: Story = {
   beforeEach: api([
@@ -232,7 +233,7 @@ export const ChooseNone: Story = {
     await userEvent.click(form.getByRole("radio", { name: "Choose events" }));
     await userEvent.click(form.getByRole("button", { name: "Add webhook" }));
     await expect(await form.findByText("Choose at least one event, or All events.")).toBeVisible();
-    await expect(sent).toEqual([{ url: "https://hooks.example.com/x", events: [] }]);
+    await expect(sent).toEqual([]);
   },
 };
 

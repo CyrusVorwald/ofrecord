@@ -296,7 +296,8 @@ export const ForSomeoneElse: Story = {
 export const Refused: Story = {
   beforeEach: api([
     [
-      /POST \/api\/v1\/projects\/[^/]+\/delegations$/,
+      // The dry run beside the browser's own problems says the refusal only the server knows.
+      /POST \/api\/v1\/projects\/[^/]+\/delegations(\?dry_run=true)?$/,
       () =>
         json(
           422,
@@ -373,7 +374,7 @@ export const SetAway: Story = {
   },
 };
 
-/** Each problem the server names shows at its field, and focus goes to the first. */
+/** Each problem the contract names shows at its field at once, and focus goes to the first. */
 export const Problems: Story = {
   beforeEach: api([
     [
@@ -394,12 +395,17 @@ export const Problems: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
     const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
     await userEvent.click(form.getByRole("button", { name: "Delegate" }));
+    // The first problem is the member not chosen, which takes focus.
+    const to = form.getByRole("combobox", { name: "To" });
+    await waitFor(() => expect(to).toHaveFocus());
+    await expect(to).toHaveAccessibleDescription(expect.stringContaining("Choose a member."));
     const kinds = form.getByRole("group", { name: "Decisions on" });
-    await waitFor(() => expect(kinds).toHaveFocus());
-    await expect(kinds).toHaveAccessibleDescription("Sentinel choose a kind.");
+    // Found in the browser, in the contract's words, nothing sent (owner, 24 October).
+    await expect(kinds).toHaveAccessibleDescription("Choose at least one kind of requirement.");
     const until = form.getByLabelText("Until");
     await expect(until).toHaveAttribute("aria-invalid", "true");
-    await expect(until).toHaveAccessibleDescription("Sentinel choose an end.");
+    await expect(until).toHaveAccessibleDescription("Choose when it ends.");
+    await expect(sent).toEqual([]);
   },
 };
 

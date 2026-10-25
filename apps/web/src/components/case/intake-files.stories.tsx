@@ -59,9 +59,11 @@ const schema: FormSchema = {
   schemaVersion: 1,
   fields: [
     { slug: "item", label: "Item", type: "text", required: true, attribute: "item" },
-    intakeFields.amount,
-    intakeFields.vendor,
-    intakeFields.reason,
+    // Not required here, so a story that names only the item sends it; a required field left
+    // empty is refused in the browser before anything is sent (owner, 24 October).
+    { ...intakeFields.amount, required: false },
+    { ...intakeFields.vendor, required: false },
+    { ...intakeFields.reason, required: false },
   ],
 };
 
@@ -228,17 +230,17 @@ export const OfferedValue: Story = {
     drop(surface(canvasElement), [pdf("scan.pdf")]);
     const use = await canvas.findByRole("button", { name: /^Use what the file says/ });
     expect(canvas.getByText("The quote says 1,050.00 USD")).toBeVisible();
-    expect(canvas.getByRole("textbox", { name: "Amount" })).toHaveValue("");
+    expect(canvas.getByRole("textbox", { name: /^Amount/ })).toHaveValue("");
     expect(canvas.getByRole("button", { name: "Quote Type of scan.pdf" })).toBeVisible();
     await userEvent.click(use);
     await waitFor(() =>
-      expect(canvas.getByRole("textbox", { name: "Amount" })).toHaveValue("1,050.00"),
+      expect(canvas.getByRole("textbox", { name: /^Amount/ })).toHaveValue("1,050.00"),
     );
     expect(canvas.queryByRole("button", { name: /^Use what the file says/ })).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
-    await userEvent.type(canvas.getByRole("textbox", { name: "Vendor" }), "Northwind");
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Vendor/ }), "Northwind");
     await userEvent.type(
-      canvas.getByRole("textbox", { name: "Reason for the purchase" }),
+      canvas.getByRole("textbox", { name: /^Reason for the purchase/ }),
       "None left.",
     );
     await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
@@ -319,6 +321,7 @@ export const HeldCheck: Story = {
   play: async ({ canvas, canvasElement, userEvent, args }) => {
     drop(surface(canvasElement), [pdf("scan.pdf")]);
     await canvas.findByRole("button", { name: "Quote Type of scan.pdf" });
+    await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
     await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
     await canvas.findByRole("radio", { name: "The check is wrong" });
     expect(args.onStarted).not.toHaveBeenCalled();
@@ -349,6 +352,7 @@ export const RefusedAtFiles: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     drop(surface(canvasElement), [pdf("scan.pdf")]);
     await canvas.findByRole("button", { name: "Quote Type of scan.pdf" });
+    await userEvent.type(canvas.getByRole("textbox", { name: "Item" }), "Desks");
     await userEvent.click(canvas.getByRole("button", { name: "Submit request" }));
     await canvas.findByText("That upload was not found. Start the upload again.");
     expect(canvas.getByRole("list", { name: "Files" })).toBeVisible();

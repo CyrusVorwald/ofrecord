@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ApiError, apiFetch, type Input, type Output, refuseInvalid, retryTransient } from "./api";
+import { useAnswer } from "./form-answer";
 import { uuidv7 } from "./ids";
 import { replicaOf } from "./replica";
 import { type DataOf, scopeOf } from "./store";
@@ -202,8 +203,11 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
       else applied?.settle?.resolve();
     },
   });
+  // A refusal the browser made, with what the server's dry run found merged in (owner, 24 October).
+  const error = useAnswer(mutation.error);
   return {
     ...mutation,
+    error,
     /**
      * Sends the write; `key` names it to the server, a fresh one unless the caller holds one for a
      * form's round, so a second press or a retry of the same round is the same write (review S5).

@@ -85,6 +85,8 @@ interface RequestCheck {
 }
 
 let checks: Promise<ReadonlyMap<string, RequestCheck>> | undefined;
+/** The checks once loaded, read without waiting, so a check adds no step to a send. */
+let ready: ReadonlyMap<string, RequestCheck> | undefined;
 
 /**
  * Every operation's contract, as the server parses its input with, and the wording it answers in
@@ -92,7 +94,7 @@ let checks: Promise<ReadonlyMap<string, RequestCheck>> | undefined;
  * load (owner, 24 October; docs/client-architecture.md, Checking a form). The build leaves out the
  * text the contracts document themselves with (apps/web/schema-text.ts).
  */
-function loadChecks(): Promise<ReadonlyMap<string, RequestCheck>> {
+export function loadChecks(): Promise<ReadonlyMap<string, RequestCheck>> {
   checks ??= Promise.all([
     import("@ofrecord/schemas/contracts/index"),
     import("@ofrecord/schemas/contract-issues"),
@@ -105,6 +107,7 @@ function loadChecks(): Promise<ReadonlyMap<string, RequestCheck>> {
         ]),
       ),
   );
+  void checks.then((loaded) => (ready = loaded)).catch(() => undefined);
   return checks;
 }
 
@@ -179,8 +182,24 @@ const fieldsSentence = (issues: readonly Issue[]) =>
  * taken name, the state it needs) merge into the refusal as they arrive (`answerOf`), so every
  * problem shows in one round. A request that passes is sent as it is: nothing waits on the check.
  */
-export async function refuseInvalid(name: string, input: unknown, problems: readonly Issue[] = []) {
-  const known = (await loadChecks().catch(() => undefined))?.get(name);
+export async function refuseInvalid(
+  name: string,
+  input: unknown,
+  problems: readonly Issue[] = [],
+  checkOnly = false,
+) {
+  const known = (ready ?? (await loadChecks().catch(() => undefined)))?.get(name);
+  refuse(known, name, input, problems, checkOnly);
+}
+
+/** `refuseInvalid` with the operation's check in hand: throws the refusal, or returns. */
+function refuse(
+  known: RequestCheck | undefined,
+  name: string,
+  input: unknown,
+  problems: readonly Issue[] = [],
+  checkOnly = false,
+) {
   const checked = known?.check(input);
   const contract = checked && !checked.ok ? checked.issues : [];
   const at = new Set(contract.map(pathOf));
@@ -194,7 +213,7 @@ export async function refuseInvalid(name: string, input: unknown, problems: read
     },
     issues,
   });
-  if (known && known.kind !== "read") void askServer(name, input, refused);
+  if (known && known.kind !== "read" && !checkOnly) void askServer(name, input, refused);
   throw refused;
 }
 
@@ -203,9 +222,16 @@ export async function refuseInvalid(name: string, input: unknown, problems: read
  * for what only it can find (owner, 24 October); a read, a dry run, or a request its caller
  * checked already goes as it is.
  */
-async function checkedFirst(name: string, method: string, input: unknown, options: FetchOptions) {
-  if (method === "GET" || options.dryRun || options.unchecked) return;
-  await refuseInvalid(name, input, options.problems);
+function checkedFirst(
+  name: string,
+  method: string,
+  input: unknown,
+  options: FetchOptions,
+): Promise<void> | undefined {
+  if (method === "GET" || options.dryRun || options.unchecked) return undefined;
+  if (!ready) return refuseInvalid(name, input, options.problems, options.checkOnly);
+  refuse(ready.get(name), name, input, options.problems, options.checkOnly);
+  return undefined;
 }
 
 /** The server's dry run of a request the browser refused, merged into that refusal. */
@@ -237,6 +263,11 @@ export interface FetchOptions {
   problems?: readonly Issue[];
   /** Sent as it is, unchecked in the browser: the caller checked it already. */
   unchecked?: true;
+  /**
+   * The request is itself a check, as `check-process` is: refused in the browser, nothing more is
+   * asked of the server, whose dry run would answer the same.
+   */
+  checkOnly?: true;
   signal?: AbortSignal;
   /** Sent even as the page unloads, as a held write is (`useHeldWrite`). */
   keepalive?: true;
@@ -255,7 +286,10 @@ export async function apiFetch<N extends OperationName>(
 ): Promise<Output<N>> {
   if (typeof window === "undefined") throw new Error("The API is called from the browser only.");
   const { method, path: template, pathFields } = operations[name];
-  await checkedFirst(name, method, input, options);
+  // Checked without a step of its own once the checks are loaded, so a send as the page unloads
+  // still leaves before it goes.
+  const checking = checkedFirst(name, method, input, options);
+  if (checking !== undefined) await checking;
   const rest: Record<string, unknown> = { ...(input as Record<string, unknown>) };
   let path: string = template;
   for (const field of pathFields) {

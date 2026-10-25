@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 import { configure } from "storybook/test";
 import { forgetRecents } from "../src/components/shell/command-palette";
-import { retryTransient } from "../src/lib/api";
+import { loadChecks, loadValueChecks, retryTransient } from "../src/lib/api";
 import { hold } from "../src/lib/replica";
 import { takeSeeds } from "../src/testing/stories";
 
@@ -25,6 +25,8 @@ configure({ asyncUtilTimeout: 5000 });
  */
 const contractsLoaded = async () => {
   await import("@ofrecord/schemas");
+  // And the checks a write is refused by in the browser, as an idle page loads them.
+  await Promise.all([loadChecks(), loadValueChecks()]);
   return {};
 };
 

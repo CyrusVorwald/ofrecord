@@ -796,6 +796,12 @@ const compareRoute: Route = [
   () => json(200, { changes: [] }),
 ];
 
+/**
+ * A write's dry run, which the browser sends beside a write it refused (owner, 24 October): finding
+ * nothing more, unless a story answers it itself.
+ */
+const dryRunRoute: Route = [/^POST .*[?&]dry_run=true$/, () => json(200, { dry_run: true })];
+
 export function mockApi(handlers: Route[]) {
   unsentSaved.length = 0;
   unsentKept = [];
@@ -813,6 +819,7 @@ export function mockApi(handlers: Route[]) {
       draftsRoute,
       versionDraftsRoute,
       compareRoute,
+      dryRunRoute,
     ].find(([pattern]) => pattern.test(line));
     return handler
       ? handler[1](request, body)

@@ -741,7 +741,8 @@ export const Versionless: Story = {
     await expect(intake).toHaveValue("");
     await expect(within(intake).getByRole("option", { name: "Choose a form" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(intake).toHaveAccessibleDescription("Sentinel choose an intake form."),
+      // The contract's own words, found in the browser (owner, 24 October).
+      expect(intake).toHaveAccessibleDescription("Choose an intake form."),
     );
     await expect(save(canvas, 1)).toHaveAttribute("aria-disabled", "true");
     await expect(canvas.getByText("No milestones")).toBeVisible();

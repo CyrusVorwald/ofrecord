@@ -345,7 +345,10 @@ export const DisplayOpen: Story = {
 };
 
 let tries = 0;
-/** A refused create, Discard, then two creates with Create more: each round is a write of its own. */
+/**
+ * A refused create, Discard, then two creates with Create more: each round is a write of its own.
+ * The required vendor left empty is refused in the browser, nothing sent (owner, 24 October).
+ */
 export const NewRecordAfterARefusal: Story = {
   name: "New record after a refusal",
   args: { mayCreate: true },
@@ -353,14 +356,7 @@ export const NewRecordAfterARefusal: Story = {
     tries = 0;
     return creating(() => {
       tries += 1;
-      return tries === 1
-        ? json(
-            400,
-            failure("invalid", "1 field needs changes.", {
-              issues: [{ path: ["values", "vendor"], message: "Sentinel vendor is required." }],
-            }),
-          )
-        : json(201, recordRow(7));
+      return json(201, recordRow(7));
     });
   },
   play: async ({ canvas, userEvent }) => {
@@ -368,6 +364,7 @@ export const NewRecordAfterARefusal: Story = {
     await userEvent.click(form.getByRole("button", { name: "Create record" }));
     const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
     await waitFor(() => expect(vendor).toHaveAccessibleDescription("Sentinel vendor is required."));
+    await expect(tries).toBe(0);
     await userEvent.type(vendor, "Sentinel thrown");
     await userEvent.click(form.getByRole("button", { name: "Discard" }));
     await userEvent.click(
@@ -382,12 +379,12 @@ export const NewRecordAfterARefusal: Story = {
     await userEvent.click(form.getByRole("checkbox", { name: "Create more" }));
     await userEvent.type(form.getByRole("textbox", { name: "Sentinel vendor" }), "Sentinel one");
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
-    await waitFor(() => expect(tries).toBe(2));
+    await waitFor(() => expect(tries).toBe(1));
     await waitFor(() =>
       expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveValue(""),
     );
     await userEvent.type(form.getByRole("textbox", { name: "Sentinel vendor" }), "Sentinel two");
     await userEvent.click(form.getByRole("button", { name: "Create record" }));
-    await waitFor(() => expect(tries).toBe(3));
+    await waitFor(() => expect(tries).toBe(2));
   },
 };
