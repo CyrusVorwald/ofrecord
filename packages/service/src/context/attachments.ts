@@ -8,6 +8,7 @@ import {
 import { sql } from "drizzle-orm";
 import { fileKey, putAndReadBack, type ReadBack, recordFile } from "../documents/files.ts";
 import { ensureDocumentType, insertDocument, insertVersion } from "../documents/operations.ts";
+import { isServiceError } from "../errors.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 
@@ -32,7 +33,8 @@ export interface FetchedAttachment extends ReadBack {
 
 /**
  * Reads and stores each attachment the item carries, before the transaction opens. One that is
- * gone or refused is left out, so a thread still links when one file cannot be read.
+ * gone, refused, or past the upload maximum is left out, so a thread still links when one file
+ * cannot be read.
  */
 export async function fetchAttachments(
   deps: Pick<ServiceDeps, "ports">,
@@ -52,7 +54,7 @@ export async function fetchAttachments(
       const stored = await putAndReadBack(deps.ports, key, file.body, file.contentType, true);
       fetched.push({ ...stored, attachmentId: a.id, fileId, key, name: file.name });
     } catch (error) {
-      if (!isPortError(error)) throw error;
+      if (!isPortError(error) && !isServiceError(error, "invalid")) throw error;
     }
   }
   return fetched;
