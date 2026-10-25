@@ -28,7 +28,8 @@ export function sha256Bytes(...parts: (Uint8Array | string)[]): Uint8Array {
 
 /**
  * A stream that hashes what passes through it to a reader that may stop early or cancel: `rest`
- * then reads what the reader left through the hash and answers the hash and length of the whole.
+ * then reads what the reader left through the hash and answers the hash and length of the whole,
+ * and `cancel` gives the source up instead, so a reader that failed leaves it open no longer.
  * The source is read once, and nothing is held beyond the chunk in hand.
  */
 export function hashingStream(source: ReadableStream<Uint8Array>) {
@@ -51,5 +52,6 @@ export function hashingStream(source: ReadableStream<Uint8Array>) {
     while (!(await next()).done);
     return { sha256: hash.digest("hex"), size };
   };
-  return { stream: ReadableStream.from(chunks()), rest };
+  const cancel = (reason?: unknown) => reader.cancel(reason);
+  return { stream: ReadableStream.from(chunks()), rest, cancel };
 }
