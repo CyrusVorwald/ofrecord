@@ -56,8 +56,15 @@ const subheading = (title: string) =>
 const fieldsetClasses = "flex flex-col gap-3 rounded-md border p-4";
 
 /** One radio or checkbox with its label, 44 px tall. */
-const choice = (type: string, name: string, value: string, on: boolean, label: string) =>
-  html`<label class="flex min-h-11 items-center gap-3"><input type="${type}" name="${name}" value="${value}"${on ? html` checked` : ""} class="size-5 shrink-0 accent-primary">${label}</label>`;
+const choice = (
+  type: string,
+  name: string,
+  value: string,
+  on: boolean,
+  label: string,
+  id?: string,
+) =>
+  html`<label class="flex min-h-11 items-center gap-3"><input type="${type}" name="${name}" value="${value}"${on ? html` checked` : ""}${id ? html` id="${id}"` : ""} class="size-5 shrink-0 accent-primary">${label}</label>`;
 
 /** The closing lines under a page's content. */
 const footer = (lines: string[]) =>
@@ -84,12 +91,9 @@ function alert(variant: keyof typeof alertStyles, title: string, description?: s
  */
 const errorSummary = (problems: readonly PageProblem[]) =>
   problems.length
-    ? html`<div id="problems">${alert(
-        "destructive",
-        "There is a problem",
-        html`<ul class="flex flex-col">${problems.map((p) => html`<li>${p.field ? html`<a href="#${p.field}" class="${textLink}">${p.text}</a>` : p.text}</li>`)}</ul>`,
-      )}</div>`
-    : "";
+    ? html`<div id="problems" role="alert" tabindex="-1" aria-labelledby="problems-title" class="${ui.alertDestructive}">${raw(ui.iconAlert)}<h2 id="problems-title" data-slot="alert-title" class="${ui.alertTitle}">There is a problem</h2><div data-slot="alert-description" class="${ui.alertDescription}"><ul class="flex flex-col">${problems.map((p) => html`<li>${p.field ? html`<a href="#${p.field}" class="${textLink}">${p.text}</a>` : p.text}</li>`)}</ul></div></div>`
+    : // Where the form's action lands when no field has a problem: the form's own top.
+      html`<span id="problems"></span>`;
 
 /** Why something was not recorded or added, above the form it concerns. */
 const refusal = (title: string, sentence: string) => alert("destructive", title, sentence);
@@ -414,10 +418,19 @@ function asksFieldset(view: LandingView, typed: Typed) {
   if (!view.asks) return "";
   const problem = typed.asks?.problem;
   const given = new Set(typed.asks?.given ?? []);
-  const box = (c: NonNullable<LandingView["asks"]>["candidates"][number]) =>
-    choice("checkbox", "asks", askValue(c), given.has(askValue(c)), c.text);
   const fields = view.asks.candidates.filter((c) => "field" in c.about);
   const others = view.asks.candidates.filter((c) => !("field" in c.about));
+  // The first box as shown takes the id the summary of problems links to (GOV.UK).
+  const first = [...others, ...fields][0];
+  const box = (c: NonNullable<LandingView["asks"]>["candidates"][number]) =>
+    choice(
+      "checkbox",
+      "asks",
+      askValue(c),
+      given.has(askValue(c)),
+      c.text,
+      c === first ? "asks-first" : undefined,
+    );
   const open = (list: typeof fields) => list.some((c) => given.has(askValue(c)));
   const nested = fields.length
     ? html`<details${open(fields) ? html` open` : ""}><summary class="${textLink} flex min-h-11 cursor-pointer items-center">Change a field (${fields.length})</summary><div class="flex flex-col">${fields.map(box)}</div></details>`
@@ -455,8 +468,8 @@ const outcomeButton = (
 };
 
 /**
- * The decision's form, posting to the link's decide path and opening at `#decision` when refused,
- * on the summary of its problems (GOV.UK's error summary),
+ * The decision's form, posting to the link's decide path and opening at `#problems` when refused,
+ * the summary of its problems at the form's top (GOV.UK's error summary),
  * with the Evidence it cites; as multipart only where the page takes a file, so a decision alone
  * stays a small form. Enter in a field submits the form by its first button, which, by the dialog
  * method, posts nothing.
@@ -468,7 +481,7 @@ const decisionShell = (
   takesFile: boolean,
   typed: Typed,
 ) =>
-  html`<form method="post" action="${base(secret)}/decide#decision" id="decision"${takesFile ? html` enctype="multipart/form-data"` : ""} class="flex flex-col gap-3">
+  html`<form method="post" action="${base(secret)}/decide#problems" id="decision"${takesFile ? html` enctype="multipart/form-data"` : ""} class="flex flex-col gap-3">
 ${errorSummary(decisionProblems(typed))}
 <button type="submit" formmethod="dialog" formnovalidate hidden></button>
 ${evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
@@ -506,7 +519,7 @@ function decisionProblems(typed: Typed): PageProblem[] {
   return [
     ...(typed.refusal && at ? [{ field: at, text: typed.refusal.message }] : []),
     ...checks,
-    ...(typed.asks?.problem ? [{ field: "asks", text: typed.asks.problem }] : []),
+    ...(typed.asks?.problem ? [{ field: "asks-first", text: typed.asks.problem }] : []),
     ...(typed.uploadRefusal ? [{ field: "upload-file", text: typed.uploadRefusal }] : []),
   ];
 }

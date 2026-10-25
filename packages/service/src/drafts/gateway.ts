@@ -249,9 +249,11 @@ async function rehearsed(
 }
 
 /**
- * Decides one write from an outside client or an App. Reads, previews, and every other channel pass
- * through untouched: a person's own call in OfRecord is never gated, and an API token is not an
- * outside client (ADR 0013, section 2).
+ * Decides one write from an outside client or an App. Reads and every other channel pass through
+ * untouched: a person's own call in OfRecord is never gated, and an API token is not an outside
+ * client (ADR 0013, section 2). A dry run meets the same refusals as the act, the person's own
+ * operations and a rule that denies it, and is never held as a Draft: it answers what the act
+ * would (since 2026-10-21).
  */
 export async function gateway(
   deps: GatewayDeps,
@@ -259,9 +261,10 @@ export async function gateway(
   caller: CallerContext,
   input: Record<string, unknown>,
 ): Promise<Gated> {
-  if (caller.dryRun || op.kind === "read" || !isGatedChannel(caller.channel)) return {};
+  if (op.kind === "read" || !isGatedChannel(caller.channel)) return {};
   if (ownSessionOnly(op)) throw notPermitted("Only you can do this, in OfRecord.");
   if (caller.app && op.name === OWN_VERSION) return {};
+  if (caller.dryRun) return refusedDryRun(deps, op, caller, input);
   const kind = channelKindOf(caller.channel);
   const { act, policy } = await withSession(deps.db, caller.session, async (tx) => ({
     act: await actOf(tx, deps, op, caller, input),
@@ -275,6 +278,27 @@ export async function gateway(
   if (decision.effect === "draft")
     return { drafted: { draft: await hold(deps, op, caller, input, decision) } };
   return { permission: { rule: decision.rule, matched: decision.matched } };
+}
+
+/**
+ * An outside caller's dry run: refused as the act would be by a rule that denies it, else
+ * answered, without the rehearsal a Draft is decided by and without holding one.
+ */
+async function refusedDryRun(
+  deps: GatewayDeps,
+  op: Operation,
+  caller: CallerContext,
+  input: Record<string, unknown>,
+): Promise<Gated> {
+  const kind = channelKindOf(caller.channel);
+  const { act, policy } = await withSession(deps.db, caller.session, async (tx) => ({
+    act: await actOf(tx, deps, op, caller, input),
+    policy: await policyFor(tx, kind),
+  }));
+  if (kind === "app" && act.tier === 4) return {};
+  const decision = decide(act, policy.rules, policy.modes);
+  if (decision.effect === "deny") return refuse(deps, caller, op, decision);
+  return {};
 }
 
 /**

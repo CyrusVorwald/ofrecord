@@ -69,7 +69,7 @@ test("a reviewer vetoes from the emailed page with JavaScript off, giving the re
 
     const { link, secretPath } = await test.step("find the reviewer's email in Mailpit", () =>
       emailedLink(inbox, reviewerAddress, run, "reviewer"));
-    const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
+    const form = page.locator(`form[action="${secretPath}/decide#problems"]`);
     const veto = decideBar(page).getByRole("button", { name: "Veto", exact: true });
     const decided = decidedBy(page, secretPath, veto);
 

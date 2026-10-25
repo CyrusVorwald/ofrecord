@@ -327,7 +327,7 @@ Show the inferred value on the result with one-press correction: a chip with a m
 - *Evidence:*
   - Attio's forms set a field's problem from the server and focus it;
   - Linear's settings name field saves on blur. It refuses an empty name with a *toast*, "Workspace name can't be empty", and puts the old name back. OfRecord deliberately differs: the problem shows at the field (FB-3). This is a single field, which IN-5's form rules do not govern.
-- *Check:* story (submit an empty form: every problem shows at once and nothing is sent for commit; the dry run's refusal joins it; typing clears a field's problem: `Settings/Projects` CheckedInTheBrowser and MergedWithTheServer) and e2e (`forms-instant.spec.ts`: an empty New case's problems within 100 ms of the press, no commit request). *Enforced by:* story, e2e, and the client-build check that fails on zod in a first load or contract text anywhere.
+- *Check:* story (submit an empty form: every problem shows at once and nothing is sent for commit; the dry run's refusal joins it; typing clears a field's problem: `Settings/Projects` CheckedInTheBrowser and MergedWithTheServer) and e2e (`forms-instant.spec.ts`: an empty New case's problems within 150 ms of the press (about 35 to 50 measured), no commit request). *Enforced by:* story, e2e, and the client-build check that fails on zod in a first load or contract text anywhere.
 
 ---
 

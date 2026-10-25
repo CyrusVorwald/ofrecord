@@ -842,7 +842,7 @@ describe("the decision page", () => {
       "You hold the Approver role in Purchasing. Approval applies to every case, under Delegation of authority.",
       ">30,000.00 USD</dd>",
       ">Evidence</h2>",
-      'action="/email/s/decide#decision"',
+      'action="/email/s/decide#problems"',
       "This link works once, until 27 October 2026.",
       "Not Ada Approver? Close this page.",
     ]);
@@ -896,7 +896,7 @@ describe("the decision page", () => {
       ">Deleted</p>",
       'action="/email/s/comment#comment"',
       ">Add a comment</label>",
-      'action="/email/s/decide#decision"',
+      'action="/email/s/decide#problems"',
     ]);
     expect(page).not.toContain("<b>now</b>");
     expect(await text("/landing/done")).toContain(">Comments</h2>");
@@ -979,7 +979,7 @@ describe("the decision form", () => {
     const page = await text(path);
     const forms = [
       ...page.matchAll(
-        /<form method="post" action="\/email\/s\/decide#decision" id="decision"[^>]*>([\s\S]*?)<\/form>/g,
+        /<form method="post" action="\/email\/s\/decide#problems" id="decision"[^>]*>([\s\S]*?)<\/form>/g,
       ),
     ];
     expect(forms).toHaveLength(1);
@@ -1175,7 +1175,8 @@ describe("the decision form", () => {
     expect(page).toMatch(/<title>Error: [^<]+<\/title>/);
     const form = await formOf("/landing/no-reason");
     inOrder(form, [
-      '<div id="problems">',
+      '<div id="problems" role="alert"',
+      '<h2 id="problems-title"',
       "There is a problem",
       '<a href="#reason"',
       "Reject on Approval needs a reason.</a>",
@@ -1239,7 +1240,8 @@ describe("the decision form", () => {
       ">If you send it back: what must they fix?</summary>",
       '<legend class="px-1 font-medium">Asks</legend>',
       '<p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>',
-      `<input type="checkbox" name="asks" value="${escapeHtml(quoteAsk)}" class=`,
+      // The first box takes the id the summary of problems links to (GOV.UK).
+      `<input type="checkbox" name="asks" value="${escapeHtml(quoteAsk)}" id="asks-first" class=`,
       ">Replace the quote.</label>",
       // The fields' asks folded again, under their count.
       "<details><summary",
@@ -1287,7 +1289,7 @@ describe("the decision form", () => {
     // Only the file, which was refused, is marked, at its card above the comments.
     expect(form).not.toContain('aria-invalid="true"');
     expect(page.match(/aria-invalid="true"/g)).toHaveLength(1);
-    inOrder(page, ["The evidence cited has been replaced.", 'action="/email/s/decide#decision"']);
+    inOrder(page, ["The evidence cited has been replaced.", 'action="/email/s/decide#problems"']);
   });
 });
 

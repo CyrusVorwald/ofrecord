@@ -23,7 +23,7 @@ import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, useProblems } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
-import { ApiError, loadValueChecks } from "@/lib/api";
+import { ApiError, valueChecksOrNothing } from "@/lib/api";
 import { awaitsConfirmation } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
@@ -250,9 +250,10 @@ export function IntakeForm({
     if (held.overriding && awaitsConfirmation(start.of(sent), () => start.ask(sent))) return;
     // The values checked against the form as the server stores them, refused at once with the
     // contract's problems, nothing sent but the dry run (owner, 24 October).
-    const { checkFormValues } = await loadValueChecks();
-    const { issues: problems } = checkFormValues(schema, sent.intake_values, "intake_values");
-    const detail = await command.send(sent, { problems });
+    // Without its checks (a chunk that cannot load), the form sends, and the server checks it.
+    const checks = await valueChecksOrNothing();
+    const problems = checks?.checkFormValues(schema, sent.intake_values, "intake_values").issues;
+    const detail = await command.send(sent, problems ? { problems } : {});
     if (detail) await done(detail);
   };
   // A start's dry run is asked for on intent, so the line under Submit says whom it goes to.

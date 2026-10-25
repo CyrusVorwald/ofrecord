@@ -161,7 +161,7 @@ function requestOf(op: OperationDefinition) {
     ? Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, forQuery(v)]))
     : op.kind === "command"
       ? { dry_run: z.boolean().optional() }
-      : op.kind === "write"
+      : op.kind === "write" && op.dryRun
         ? // A write's dry run rehearses it and stores nothing (owner, 24 October).
           { dry_run: since(z.boolean().optional(), "2026-10-21") }
         : {};

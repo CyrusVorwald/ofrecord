@@ -240,3 +240,54 @@ describe("the browser's check of a write", () => {
     expect(merged.also).toBeUndefined();
   });
 });
+
+/** A project as the server answers it. */
+const grants = {
+  id: "0190a000-0000-7000-8000-0000000000aa",
+  name: "Grants",
+  slug: "grants",
+  archived_at: null,
+  created_at: "2026-10-24T00:00:00.000Z",
+  updated_at: "2026-10-24T00:00:00.000Z",
+};
+
+/** What the browser's check reads, and what happens when it was wrong (review S1). */
+describe("the browser's check, against the server", () => {
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 50 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+
+  it("reads the body as it is sent: a field left undefined is not sent, so not refused", async () => {
+    const fetch = answer(json(201, grants));
+    await apiFetch("create-project", { name: "Grants", slug: undefined }).catch(() => null);
+    expect(sent(fetch).url).toBe("/api/v1/projects");
+  });
+
+  it("asks no dry run of a write that takes none: the browser's refusal alone shows", async () => {
+    const fetch = answer(json(400, failure("invalid", "Not sent.")));
+    const refused = await apiFetch("create-webhook", { url: "", events: [] }).catch((e) => e);
+    expect(refused).toBeInstanceOf(ApiError);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("says the form changed when the server takes what the browser refused, and sends it next time", async () => {
+    // A fresh answer each time: the dry run's, then the write's.
+    const fetch = vi.fn(async () => json(200, grants));
+    vi.stubGlobal("fetch", fetch);
+    const problems = [{ path: ["name"], message: "An older copy refused this." }];
+    const refused = (await apiFetch("create-project", { name: "Grants" }, { problems }).catch(
+      (e) => e,
+    )) as ApiError;
+    await until(() => answerOf(refused) !== refused);
+    expect(answerOf(refused).issues ?? []).toEqual([]);
+    expect(answerOf(refused).message).toBe(
+      "This form has changed since the page opened. Send it again.",
+    );
+    await apiFetch("create-project", { name: "Grants" }, { problems });
+    expect(fetch.mock.calls.map((c) => String(c[0]))).toEqual([
+      "/api/v1/projects?dry_run=true",
+      "/api/v1/projects",
+    ]);
+  });
+});

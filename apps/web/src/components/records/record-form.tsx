@@ -12,7 +12,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { Check, useProblems } from "@/components/fields";
 import { textLink } from "@/components/tab-link";
 import { ValueControl } from "@/components/value-control";
-import { loadValueChecks } from "@/lib/api";
+import { valueChecksOrNothing } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import { uuidv7 } from "@/lib/ids";
 import { fieldOfAttribute, formValues, type ValueField } from "@/lib/intake";
@@ -105,8 +105,11 @@ export function RecordForm({
     const values = read();
     setSent(values);
     setMade(null);
-    const checks = await loadValueChecks();
-    const problems = checks.recordValueIssues(attributes, checks.withDefaults(attributes, values));
+    // Without its checks (a chunk that cannot load), the form sends, and the server checks it.
+    const checks = await valueChecksOrNothing();
+    const problems = checks
+      ? checks.recordValueIssues(attributes, checks.withDefaults(attributes, values))
+      : [];
     create.mutate(
       { object_id: object.id, values },
       {

@@ -75,7 +75,7 @@ test("a requester submits past a held check from the emailed page with JavaScrip
 
     const { link, secretPath } = await test.step("find the requester's email in Mailpit", () =>
       emailedLink(inbox, requesterAddress, run, "requester"));
-    const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
+    const form = page.locator(`form[action="${secretPath}/decide#problems"]`);
     const submit = page.getByRole("button", { name: "Submit", exact: true });
     const decided = decidedBy(page, secretPath, submit);
 

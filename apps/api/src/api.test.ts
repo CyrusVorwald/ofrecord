@@ -272,16 +272,31 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(real.status).toBe(201);
   });
 
-  it("rehearses a write's dry run as its caller, answering 200 and writing nothing", async () => {
+  it("rehearses the dry run of a write that takes one, refuses the rest, and writes nothing", async () => {
     const admin = await t.headersFor("admin");
+    /** 200 for a write whose contract takes a dry run, else 400 saying it cannot be previewed. */
     const preview = async (method: string, path: string, body: object = {}) => {
       const response = await t.app.request(`/api/v1${path}?dry_run=true`, {
         method,
         headers: admin,
         body: JSON.stringify(body),
       });
-      expect(response.status, path).toBe(200);
+      if (response.status === 200) return;
+      expect(response.status, path).toBe(400);
+      expect(((await response.json()) as Failure).error.message, path).toBe(
+        "This write cannot be previewed. Send it, and the server checks it.",
+      );
     };
+    // A client pinned to the first API version is answered as it was then.
+    const pinned = await t.app.request(`/api/v1/projects?dry_run=true`, {
+      method: "POST",
+      headers: { ...admin, "OfRecord-Api-Version": "2026-10-11" },
+      body: JSON.stringify({ name: "Pinned" }),
+    });
+    expect(pinned.status).toBe(400);
+    expect(((await pinned.json()) as Failure).error.message).toBe(
+      "Only a command can be previewed.",
+    );
     const read = await t.app.request(`/api/v1/projects?dry_run=true`, { headers: admin });
     expect(read.status).toBe(400);
     expect(((await read.json()) as Failure).error).toMatchObject({

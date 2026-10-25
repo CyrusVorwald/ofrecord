@@ -153,3 +153,18 @@ export function limitEngineReads(
     );
   limiter.count(ctx.actor.id, ctx.now);
 }
+
+/**
+ * Each person's dry runs of a write (since 2026-10-21; docs/security.md): a form refused in the
+ * browser sends one beside its refusal, so 60 a minute is a person at work, and a run of probes for
+ * taken names, which leave no row, is slowed as a run of writes would be.
+ */
+const dryRuns = windowLimiter(60, 60_000);
+export function limitDryRuns(actorId: string, now: Date) {
+  if (dryRuns.slowed(actorId, now))
+    throw new ServiceError(
+      "unavailable",
+      "Changes are being checked faster than OfRecord checks them. Try again in a minute.",
+    );
+  dryRuns.count(actorId, now);
+}

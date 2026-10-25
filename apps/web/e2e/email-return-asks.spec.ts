@@ -39,7 +39,7 @@ test("an approver names what a return asks for from the emailed page with JavaSc
 
   const { link, secretPath } = await test.step("find the approver's email in Mailpit", () =>
     emailedLink(inbox, approverAddress, marker, "approver"));
-  const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
+  const form = page.locator(`form[action="${secretPath}/decide#problems"]`);
   const asks = form.getByRole("group", { name: legend });
 
   const fold = page.getByText("If you send it back: what must they fix?", { exact: true });

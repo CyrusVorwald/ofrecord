@@ -16,6 +16,7 @@ import {
   whileBusy,
 } from "../errors.ts";
 import { newestEventSequence, newestSequenceIn } from "../events.ts";
+import { limitDryRuns } from "../limiter.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
@@ -106,12 +107,12 @@ async function answerDrafted(
 
 /** The input as the operation's contract reads it, refused before anything runs when it may not. */
 function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<string, unknown> {
+  refuseDryRun(op, asked);
   const nul = nulAt(rawInput);
   if (nul) throw invalidFields([{ path: nul, message: "Text cannot hold a null character." }]);
   const result = op.input.safeParse(rawInput ?? {}, plainParse);
   if (!result.success) throw invalidRequest(result.error, op.input);
   const input = result.data as Record<string, unknown>;
-  if (asked.dryRun && op.kind === "read") throw invalid("A read changes nothing to preview.");
   if (personOnly(op, input) && !isPerson(asked.actor.kind))
     throw notPermitted(personOnlyMessage(op));
   // An emailed link authorizes deciding its one Assignment through the registry and nothing else.
@@ -119,6 +120,19 @@ function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<
   if (asked.magicLink && (op.name !== "decide" || asked.dryRun))
     throw notPermitted("An emailed link can only record a decision.");
   return input;
+}
+
+/**
+ * The dry runs an operation takes (docs/api-surface.md, Dry runs): a command's, the engine's preview;
+ * a write's, only where its contract takes one (`dryRun`), each counted against the caller's
+ * allowance; a read's, none.
+ */
+function refuseDryRun(op: Operation, asked: CallerContext) {
+  if (!asked.dryRun || op.kind === "command") return;
+  if (op.kind === "read") throw invalid("A read changes nothing to preview.");
+  if (!op.dryRun)
+    throw invalid("This write cannot be previewed. Send it, and the server checks it.");
+  limitDryRuns(asked.actor.id, new Date());
 }
 
 /**
@@ -136,7 +150,7 @@ async function parsedOrScoped(
   try {
     return parsed(op, asked, rawInput);
   } catch (error) {
-    if (asked.dryRun && op.kind === "write" && isServiceError(error, "invalid"))
+    if (asked.dryRun && op.kind === "write" && op.dryRun && isServiceError(error, "invalid"))
       await scopeAlone(executor, op, asked, rawInput);
     throw error;
   }
