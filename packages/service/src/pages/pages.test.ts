@@ -10,7 +10,7 @@ import {
   renderPageText,
   writeCitation,
 } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
@@ -23,6 +23,7 @@ import {
   type Person,
   refusedWith,
 } from "../testing/harness.ts";
+import { citedBy } from "./references.ts";
 
 const web = { channel: "web" as const };
 const POLICY_TEXT = "Two written quotes are required above 10000. A sole source needs a reason.";
@@ -710,6 +711,74 @@ describe.skipIf(!hasDatabase())("pages", () => {
           h.run("create-comment", "requester", { id: uuidv7(), case_id: at.case_id, body }),
           body.slice(0, 30),
         ).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
+    });
+
+    it("lists a Comment's citation from its newest body alone, counts it once, and drops it once the comment is deleted", async () => {
+      const at = await newCase();
+      const policy = await h.run<{ id: string }>("create-policy", "admin", {
+        name: "Travel policy",
+        slug: `travel-${uuidv7()}`,
+        project_id: h.organization.projectId,
+      });
+      const version = await h.run<{ id: string }>("save-policy-version", "admin", {
+        policy_id: policy.id,
+        text: "Book economy fares.",
+        effective_from: "2024-01-01",
+      });
+      const cite = writeCitation("Travel policy, version 1", {
+        target_kind: "policy_version",
+        target_id: version.id,
+        target_version: 1,
+        target_block_id: null,
+        target_start: 0,
+        target_end: 12,
+      });
+      const comment = await h.run<{ id: string }>("create-comment", "reviewer", {
+        id: uuidv7(),
+        case_id: at.case_id,
+        body: `First. ${cite} applies.`,
+      });
+      await h.run("update-comment", "reviewer", {
+        comment_id: comment.id,
+        body: `Second. ${cite} still applies.`,
+      });
+      const citing = () =>
+        h.run<{ items: CitedByRow[]; total: number | null }>("list-cited-by", "reviewer", {
+          target_kind: "policy_version",
+          target_id: version.id,
+        });
+      const listed = await citing();
+      expect(listed.total).toBe(1);
+      expect(listed.items.map((c) => [c.comment_id, c.sentence])).toEqual([
+        [comment.id, "Travel policy, version 1 still applies."],
+      ]);
+      await h.run("delete-comment", "reviewer", { comment_id: comment.id });
+      expect(await citing()).toMatchObject({ items: [], total: 0 });
+    });
+
+    it("reads Cited by without working out every comment's newest version", async () => {
+      // Each statement citedBy runs, explained as it ran: no Unique over every comment's versions.
+      const plans = await h.inContext("reviewer", async (ctx) => {
+        const ran: SQL[] = [];
+        const tx = new Proxy(ctx.tx, {
+          get: (target, property, receiver) =>
+            property === "execute"
+              ? (query: SQL) => {
+                  ran.push(query);
+                  return target.execute(query);
+                }
+              : Reflect.get(target, property, receiver),
+        });
+        await citedBy(tx, { target_kind: "policy_version", target_id: policyVersionId, limit: 10 });
+        const out: string[] = [];
+        for (const query of ran)
+          out.push(
+            JSON.stringify((await ctx.tx.execute(sql`EXPLAIN (FORMAT JSON) ${query}`)).rows),
+          );
+        return out;
+      });
+      expect(plans).toHaveLength(2);
+      for (const plan of plans) expect(plan).not.toMatch(/"Unique"|"Subplan Name":"hashed/);
     });
 
     it("finds unlinked mentions of what the reader may read, whole names only, outside linked spans", async () => {
