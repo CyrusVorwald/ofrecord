@@ -18,6 +18,8 @@ import {
   evidenceSource,
   historySource,
   hitSource,
+  type Json,
+  list,
   opensText,
   outsideChannels,
   type Source,
@@ -64,9 +66,6 @@ export interface TurnRun {
   /** How many documents the turn opened. */
   opened: number;
 }
-
-type Json = Record<string, unknown>;
-const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : []);
 
 /** Adds an entry to the work log and tells a person following the turn. */
 function logged(run: TurnRun, entry: WorkEntry): void {

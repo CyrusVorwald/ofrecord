@@ -350,10 +350,11 @@ function fixedReason(act: Act): string {
   if (act.tier === 3) return "a command waits for a person.";
   const reason = act.tierReasons.find((r) => !loosenable.includes(r));
   return reason
-    ? `${whySentence[reason].replace(/\.$/, "").toLowerCase()}.`
+    ? `${draftReasonSentences[reason].replace(/\.$/, "").toLowerCase()}.`
     : "it waits for a person.";
 }
 
+/** The sentences of `draftReasonSentences`, under the name the held gateway.ts still imports. */
 export const whySentence = draftReasonSentences;
 
 /** Each layer as a sentence names it. Exhaustive; a test holds each to one word. */

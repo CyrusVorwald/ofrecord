@@ -11,7 +11,7 @@ import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type DraftRow, standingsOf, statusOf, supersedeDrafts } from "../drafts/store.ts";
-import { caseNotFound, invalid, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
+import { caseNotFound, invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
 import { runAs } from "../registry/context.ts";
@@ -24,7 +24,7 @@ import {
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { type BriefMade, type BriefPlan, briefTask } from "./brief.ts";
-import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
+import { assistantSetting, refuseOffOwnPage, refuseUnlessServed } from "./enabled.ts";
 import type { Execute } from "./reads.ts";
 import { failure, runTurn, type TurnOutcome } from "./turn.ts";
 
@@ -336,8 +336,6 @@ async function shownBrief(tx: Tx, row: BriefRow): Promise<NonNullable<Brief>> {
   };
 }
 
-const ONLY_HERE = "Only you can ask the assistant, in OfRecord.";
-
 const atOf = (input: DraftInput): BriefAt => ({
   projectId: input.project_id,
   caseId: input.case_id,
@@ -348,10 +346,9 @@ const atOf = (input: DraftInput): BriefAt => ({
 const draftCaseBrief = implement(contracts.draftCaseBrief, {
   scope: "project",
   async prepare(deps, caller, input) {
-    if (caller.channel !== "web") throw notPermitted(ONLY_HERE);
-    const execute = (deps as ServiceDeps & { registryCall?: Execute }).registryCall;
-    if (!execute) throw new Error("The assistant needs the registry to call.");
-    return makeBrief(deps, execute, caller, atOf(input), "person");
+    refuseOffOwnPage(caller.channel);
+    if (!deps.registryCall) throw new Error("The assistant needs the registry to call.");
+    return makeBrief(deps, deps.registryCall, caller, atOf(input), "person");
   },
   retryWhenBusy: true,
   async handler(ctx, _input, prepared) {
@@ -362,7 +359,7 @@ const draftCaseBrief = implement(contracts.draftCaseBrief, {
 const getCaseBrief = implement(contracts.getCaseBrief, {
   scope: "project",
   async handler(ctx, input) {
-    if (ctx.channel !== "web") throw notPermitted(ONLY_HERE);
+    refuseOffOwnPage(ctx.channel);
     const row = await one<BriefRow>(
       ctx.tx,
       sql`SELECT ${briefColumns} FROM case_briefs

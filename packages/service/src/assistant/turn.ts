@@ -26,7 +26,7 @@ import {
   type TurnRun,
   type WorkEntry,
 } from "./reads.ts";
-import { asCited, forModel, type Source } from "./sources.ts";
+import { asCited, forModel, type Json, type Source, str } from "./sources.ts";
 
 /**
  * One turn of the assistant (ADR 0013, section 2): the person's words in, an answer out, worked
@@ -51,8 +51,6 @@ const SYSTEM = [
 const MAX_ROUNDS = 6;
 /** How long one round may take. */
 const ROUND_TIMEOUT_MS = 90_000;
-
-type Json = Record<string, unknown>;
 
 /** The registry operations offered to the model, beyond the scope read for it. */
 const WRITES = ["create-comment", "set-fact", "add-requirement", "decide", "attach-lead"] as const;
@@ -132,8 +130,6 @@ const readTools: ToolSpec[] = [
 const toolsFor = (readsOnly: boolean): ToolSpec[] =>
   readsOnly ? readTools : [...readTools, ...WRITES.map(writeTool)];
 
-const text = (v: unknown) => (typeof v === "string" ? v : "");
-
 /** Runs one tool call as the person, and what the model is told of it. */
 async function runTool(run: TurnRun, tc: ToolCall, offered: Set<string>): Promise<ToolResult> {
   const answer = (summary: string, sources: Source[] = [], isError = false): ToolResult => ({
@@ -145,22 +141,22 @@ async function runTool(run: TurnRun, tc: ToolCall, offered: Set<string>): Promis
   if (!offered.has(tc.name)) return answer(`${tc.name} is not offered.`, [], true);
   const input = tc.input as Json;
   if (tc.name === "get-case") {
-    const read = await readCase(run, text(input.project_id), text(input.case_id));
+    const read = await readCase(run, str(input.project_id), str(input.case_id));
     return answer(read.summary, read.sources);
   }
   if (tc.name === "get-rendition") {
-    const opened = await openDocument(run, text(input.document_version_id));
+    const opened = await openDocument(run, str(input.document_version_id));
     return answer(opened.summary, opened.sources, opened.refused);
   }
   if (tc.name === "list-record-cases") {
-    const read = await readParty(run, text(input.record_id));
+    const read = await readParty(run, str(input.record_id));
     return answer(read.summary, read.sources);
   }
   if (tc.name === "search-connected-sources") {
     const found = await searchConnected(run, {
-      projectId: text(input.project_id),
-      caseId: text(input.case_id),
-      q: text(input.q),
+      projectId: str(input.project_id),
+      caseId: str(input.case_id),
+      q: str(input.q),
     });
     return {
       ...answer(found.summary, found.sources, found.refused),
@@ -169,8 +165,8 @@ async function runTool(run: TurnRun, tc: ToolCall, offered: Set<string>): Promis
   }
   if (tc.name === "list-cases") {
     const listed = await listCasesFor(run, {
-      projectId: text(input.project_id),
-      q: text(input.q) || undefined,
+      projectId: str(input.project_id),
+      q: str(input.q) || undefined,
       filter: input.filter,
     });
     return answer(listed.summary, listed.sources, listed.sources.length === 0 && listed.refused);

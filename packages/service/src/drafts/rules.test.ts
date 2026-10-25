@@ -1,10 +1,6 @@
-import {
-  type ChannelMode,
-  draftReasons,
-  permissionEffects,
-  recordedLayers,
-} from "@ofrecord/schemas";
+import { type ChannelMode, draftReasons, recordedLayers } from "@ofrecord/schemas";
 import { contracts } from "@ofrecord/schemas/contracts/index";
+import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { describe, expect, it } from "vitest";
 import { auditKinds } from "../audit/log.ts";
 import { actFromRegistry } from "../permissions/operations.ts";
@@ -20,7 +16,6 @@ import {
   modeInForce,
   type StoredMode,
   type StoredRule,
-  whySentence,
 } from "./rules.ts";
 
 const contract = (name: string) => {
@@ -233,17 +228,16 @@ describe("modes", () => {
 });
 
 describe("what decided each act is recorded", () => {
-  it("maps every effect to exactly one record, each an audit kind or the Draft's own", () => {
-    expect(Object.keys(effectRecord).sort()).toEqual([...permissionEffects].sort());
+  // Each record is keyed by its full list by its type (a Record), so only what a type cannot hold
+  // is checked here: no two share a record, sentence, or word, and each record is an audit kind.
+  it("maps every effect to its own record, each an audit kind or the Draft's own", () => {
     const records = Object.values(effectRecord);
     expect(new Set(records).size).toBe(records.length);
     for (const r of records) expect(auditKinds as readonly string[]).toContain(r);
   });
 
-  it("gives every reason one sentence and every layer one word, none shared", () => {
-    expect(Object.keys(whySentence).sort()).toEqual([...draftReasons].sort());
-    expect(new Set(Object.values(whySentence)).size).toBe(draftReasons.length);
-    expect(Object.keys(layerWords).sort()).toEqual([...recordedLayers].sort());
+  it("gives every reason its own sentence and every layer its own word", () => {
+    expect(new Set(Object.values(draftReasonSentences)).size).toBe(draftReasons.length);
     expect(new Set(Object.values(layerWords)).size).toBe(recordedLayers.length);
   });
 

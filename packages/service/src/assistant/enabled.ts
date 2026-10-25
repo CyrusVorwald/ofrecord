@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { ServiceError } from "../errors.ts";
+import { notPermitted, ServiceError } from "../errors.ts";
 import type { ServiceDeps } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
 
@@ -43,4 +43,9 @@ export function refuseUnlessServed(s: AssistantSetting): void {
       "not_permitted",
       "The assistant is off for your organization. An administrator can turn it on in Settings.",
     );
+}
+
+/** The refusal of an assistant operation called from anywhere but the person's own page. */
+export function refuseOffOwnPage(channel: string): void {
+  if (channel !== "web") throw notPermitted("Only you can ask the assistant, in OfRecord.");
 }
