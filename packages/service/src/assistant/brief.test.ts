@@ -588,17 +588,13 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
 
   it("refuses an outside client, and says when no text adapter serves the deployment", async () => {
     script(() => null, brief);
-    expect(
-      (
-        await failure(
-          h.run("draft-case-brief", h.caller("reviewer", { channel: "mcp:claude" }), at),
-        )
-      ).code,
-    ).toBe("not_permitted");
+    for (const operation of ["draft-case-brief", "get-case-brief"])
+      expect(
+        (await failure(h.run(operation, h.caller("reviewer", { channel: "mcp:claude" }), at))).code,
+        operation,
+      ).toBe("not_permitted");
     h.useText(undefined);
-    expect((await failure(draft())).message).toBe(
-      "The assistant is unavailable in this deployment.",
-    );
+    expect((await failure(draft())).code).toBe("unavailable");
   });
 
   it("is made after a meeting without asking, for its uploader, once its words pass 2,500 characters", async () => {

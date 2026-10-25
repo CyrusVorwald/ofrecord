@@ -124,12 +124,12 @@ export interface ServiceDeps {
   publicUrl: string;
   /** The build this process runs (`OFRECORD_RELEASE`), as `get-meta` and `OfRecord-Release` name it. */
   release?: string;
+  /** Reads a client's metadata document in place of the network; tests pass one. */
+  fetchClientMetadata?: (url: string) => Promise<string>;
   /**
    * Told how many events each committed transaction of an operation or a job wrote; the tests'
    * emit-coverage check listens (registry-coverage.test.ts), and nothing else does.
    */
-  /** Reads a client's metadata document in place of the network; tests pass one. */
-  fetchClientMetadata?: (url: string) => Promise<string>;
   observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
   /** The registry itself, as `createService` binds it: the assistant's turn calls it as the person. */
   registryCall?: (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;

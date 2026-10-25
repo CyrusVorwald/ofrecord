@@ -3,7 +3,7 @@ import { outsideTextSentence } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, notFound, notPermitted } from "../errors.ts";
+import { invalid, notFound } from "../errors.ts";
 import { standingsOf, targetKey } from "../pages/targets.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import {
@@ -14,8 +14,8 @@ import {
 } from "../registry/definition.ts";
 import { one, rows, withSession } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
-import { type Execute, requirementRowsOf } from "./reads.ts";
+import { assistantSetting, refuseOffOwnPage, refuseUnlessServed } from "./enabled.ts";
+import { requirementRowsOf } from "./reads.ts";
 import { draftReason, pageSelection } from "./tasks.ts";
 import { changedAnything, failure, runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
 
@@ -32,9 +32,6 @@ import { changedAnything, failure, runTurn, type TurnOutcome, type TurnScope } f
 
 type AskInput = z.output<typeof contracts.askAssistant.input>;
 type Turn = z.output<typeof contracts.getConversation.output>["turns"][number];
-
-/** What the assistant's turn needs of the service: the registry itself, to call as the person. */
-type AssistantDeps = ServiceDeps & { registryCall?: Execute };
 
 interface ConversationRow {
   id: string;
@@ -142,14 +139,9 @@ async function shownTurns(ctx: OperationContext, turns: TurnRow[]): Promise<Turn
   return turns.map((t) => turnOf(t, stood));
 }
 
-const ONLY_HERE = "Only you can ask the assistant, in OfRecord.";
-const ownSession = (channel: string) => {
-  if (channel !== "web") throw notPermitted(ONLY_HERE);
-};
-
 /** Refuses when the assistant does not serve the caller's Organization (`assistant_enabled`). */
 async function served(ctx: OperationContext) {
-  ownSession(ctx.channel);
+  refuseOffOwnPage(ctx.channel);
   refuseUnlessServed(await assistantSetting(ctx.tx, ctx, ctx.session.organizationId));
 }
 
@@ -282,8 +274,8 @@ function taskOf(scope: TurnScopeJson, input: AskInput) {
 }
 
 /** Works the turn as the person on the assistant's channel, before any transaction opens. */
-async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: AskInput) {
-  ownSession(caller.channel);
+async function prepareTurn(deps: ServiceDeps, caller: CallerContext, input: AskInput) {
+  refuseOffOwnPage(caller.channel);
   refuseUnlessServed(
     await withSession(deps.db, caller.session, (tx) =>
       assistantSetting(tx, deps, caller.session.organizationId),
@@ -358,7 +350,7 @@ async function upsertConversation(ctx: OperationContext, input: AskInput, scope:
 
 const askAssistant = implement(contracts.askAssistant, {
   scope: "handler",
-  prepare: (deps, caller, input) => prepareTurn(deps as AssistantDeps, caller, input),
+  prepare: prepareTurn,
   // The answer is worked and paid for; a busy database waits a moment, not the person.
   retryWhenBusy: true,
   async handler(ctx, input, prepared) {
