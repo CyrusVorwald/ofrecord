@@ -858,6 +858,25 @@ describe.skipIf(!hasDatabase())("pages", () => {
       expect(evidence.items.length).toBeGreaterThan(0);
     });
 
+    it("cites a comment by its newest body, and not once deleted", async () => {
+      const at = await newCase();
+      const comment = await h.run<{ id: string }>("create-comment", "requester", {
+        case_id: at.case_id,
+        body: "The quote is late.",
+      });
+      await h.run("update-comment", "requester", {
+        comment_id: comment.id,
+        body: "The quote came in.",
+      });
+      const target = { ...at, target_kind: "comment", target_id: comment.id };
+      const read = await h.run<{ text: string | null }>("get-reference-target", "reviewer", target);
+      expect(read.text).toBe("The quote came in.");
+      await h.run("delete-comment", "requester", { comment_id: comment.id });
+      await expect(h.run("get-reference-target", "reviewer", target)).rejects.toSatisfy(
+        (e: unknown) => isServiceError(e, "invalid"),
+      );
+    });
+
     it("names where each citation opens, one link for every surface (landingHref)", async () => {
       const at = await newCase();
       const policy = await h.run<{ href: string | null }>("get-reference-target", "requester", {

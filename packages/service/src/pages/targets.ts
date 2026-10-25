@@ -9,6 +9,7 @@ import {
 import { type Landing, landingHref } from "@ofrecord/schemas/citation-landing";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { type SQL, sql } from "drizzle-orm";
+import { commentsAt } from "../comments/reads.ts";
 import { sha256Hex } from "../hash.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -404,11 +405,9 @@ async function evidenceItems(tx: Tx, ids: string[]): Promise<Resolving[]> {
 async function comments(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{ id: string; case_id: string | null; author: string; body: string }>(
     tx,
-    sql`SELECT c.id, c.case_id, a.display_name AS author,
-               COALESCE((SELECT v.body FROM comment_versions v WHERE v.comment_id = c.id
-                          ORDER BY v.created_at DESC, v.id DESC LIMIT 1), c.body) AS body
-          FROM comments c JOIN actors a ON a.id = c.author_actor_id
-         WHERE c.id = ANY(${uuidArray(ids)}) AND c.deleted_at IS NULL`,
+    sql`SELECT comments.id, comments.case_id, a.display_name AS author, v.current_body AS body
+          FROM ${commentsAt(null)} JOIN actors a ON a.id = comments.author_actor_id
+         WHERE comments.id = ANY(${uuidArray(ids)}) AND comments.deleted_at IS NULL`,
   );
   return found.map((r) => ({
     kind: "comment",
