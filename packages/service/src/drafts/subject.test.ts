@@ -1,6 +1,9 @@
+import { recordStatements } from "@ofrecord/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { OperationContext } from "../registry/definition.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { type PartyFixture, partyFixture } from "../testing/participants.ts";
+import { draftOperations } from "./operations.ts";
 
 /**
  * A Draft names what it acts on and who outside would see it (ADR 0013, section 4; DECISIONS.md,
@@ -15,6 +18,8 @@ interface Subject {
   project_slug: string | null;
   case_number: number | null;
   object_slug: string | null;
+  requirement_id: string | null;
+  requirement_name: string | null;
 }
 interface Drafted {
   draft: { id: string };
@@ -75,5 +80,54 @@ describe.skipIf(!hasDatabase())("what a Draft acts on and who would see it", () 
     });
     expect(detail.audience).toEqual([]);
     expect(detail.subject).toMatchObject({ kind: "case", project_slug: expect.any(String) });
+  });
+
+  it("names the added requirement a decision Draft is on", async () => {
+    const c = await h.purchaseToApproval();
+    await h.run("add-requirement", "admin", {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      reason: "The admin confirms delivery.",
+      requirement: {
+        id: "delivery",
+        name: "Delivery confirmed",
+        kind: "acknowledgement",
+        satisfiedBy: { any: true },
+        assignment: { members: [h.people.admin.email] },
+      },
+    });
+    const id = await draftOf("decide", {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      requirement_id: "delivery",
+      outcome: "Acknowledge",
+    });
+    expect((await listed(id))?.subject).toMatchObject({
+      requirement_id: "delivery",
+      requirement_name: "Delivery confirmed",
+    });
+  });
+
+  it("lists a page of Drafts in the same number of statements however many it holds", async () => {
+    const list = draftOperations.find((o) => o.name === "list-drafts");
+    if (!list?.handler) return expect.fail("list-drafts has no handler");
+    const handler = list.handler as (ctx: OperationContext, input: object) => Promise<unknown>;
+    const statementsFor = (caseId: string) => {
+      const statements: string[] = [];
+      return h
+        .inContext("admin", (ctx) =>
+          handler(
+            { ...ctx, tx: recordStatements(ctx.tx, statements) },
+            list.input.parse({ case_id: caseId }),
+          ),
+        )
+        .then(() => statements.length);
+    };
+    const one = await h.purchaseToApproval();
+    await draftOf("create-comment", { case_id: one.case.id, body: "One." });
+    const many = await h.purchaseToApproval();
+    for (const body of ["One.", "Two.", "Three.", "Four."])
+      await draftOf("create-comment", { case_id: many.case.id, body });
+    expect(await statementsFor(many.case.id)).toBe(await statementsFor(one.case.id));
   });
 });
