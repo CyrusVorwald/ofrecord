@@ -1,9 +1,10 @@
-import { formatOffset } from "@ofrecord/engine";
+import { caseLabel, formatOffset } from "@ofrecord/engine";
 import type { CompletionSource } from "@ofrecord/ports";
 import type { ReferenceTargetKind } from "@ofrecord/schemas";
 import { commentPlainText } from "@ofrecord/schemas/comment-markdown";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sha256Hex } from "../hash.ts";
+import { commentLabel, evidenceLabel, historyLabel, versioned } from "../pages/targets.ts";
 
 /**
  * What the assistant may cite (ADR 0013, section 8): each row a turn read through the registry, as
@@ -161,7 +162,7 @@ function policySources(
       caseId: null,
       id: str(v.policy_version_id),
       version: Number(v.version_number),
-      label: `${str(v.policy_name)}, version ${String(v.version_number)}`,
+      label: versioned(str(v.policy_name), Number(v.version_number)),
       text: str(v.text),
     }),
   );
@@ -204,7 +205,7 @@ export function caseSources(detail: Json): { ref: CaseRef; version: number; sour
         ...at,
         id: `${ref.caseId}/${str(r.id)}`,
         version,
-        label: `${str(r.name)} on case ${ref.number}`,
+        label: `${str(r.name)}, ${caseLabel(ref.number)}`,
         text: requirementText(r),
       }),
     ),
@@ -225,12 +226,6 @@ export function caseSources(detail: Json): { ref: CaseRef; version: number; sour
   return { ref, version, sources };
 }
 
-/** An Evidence item's name as the case page shows it: its Document or Form, and its version. */
-const evidenceLabel = (e: Json): string =>
-  e.document_name
-    ? `${str(e.document_name)}, version ${String(e.version_number)}`
-    : `${str(e.form_name) || "Form response"}`;
-
 /**
  * One Evidence item and the text of its Version, when it has some; written outside when it came
  * on an outside channel or from someone outside (`outsideAuthor`), and, whoever added it, whenever
@@ -250,7 +245,11 @@ export function evidenceSource(
   return source("evidence", {
     id: str(e.id),
     version: e.version_number === null ? null : Number(e.version_number),
-    label: evidenceLabel(e),
+    label: evidenceLabel({
+      document_name: str(e.document_name) || null,
+      version_number: typeof e.version_number === "number" ? e.version_number : null,
+      form_name: str(e.form_name) || null,
+    }),
     text:
       text ??
       (e.kind === "form_response"
@@ -267,7 +266,7 @@ export const historySource = (h: Json, ref: CaseRef, outsideAuthor: string | nul
   source("history", {
     id: str(h.id),
     version: null,
-    label: `History entry ${String(h.sequence)} of case ${ref.number}`,
+    label: historyLabel(Number(h.sequence), ref.number),
     text: [str(h.sentence), h.reason ? `Reason: ${str(h.reason)}` : ""].filter(Boolean).join(" "),
     caseId: ref.caseId,
     projectId: ref.projectId,
@@ -288,7 +287,7 @@ export const commentSource = (
   source("comment", {
     id: str(c.id),
     version: null,
-    label: `Comment by ${author.name}`,
+    label: commentLabel(author.name),
     text: commentPlainText(str(c.body), nameOf).join("\n"),
     stored: str(c.body),
     caseId: ref.caseId,

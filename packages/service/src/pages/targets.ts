@@ -1,4 +1,4 @@
-import { formatOffset, type Standing, standingOf } from "@ofrecord/engine";
+import { caseLabel, formatOffset, type Standing, standingOf } from "@ofrecord/engine";
 import {
   blockTexts,
   type CiteTarget,
@@ -52,7 +52,29 @@ type Resolving = Omit<ResolvedTarget, "href">;
 export const targetKey = (t: Pick<CiteTarget, "target_kind" | "target_id" | "target_block_id">) =>
   `${t.target_kind}:${t.target_id}:${t.target_block_id ?? ""}`;
 
-const versioned = (name: string, version: number) => `${name}, version ${version}`;
+/**
+ * A versioned target's name, "Desk quote, version 2". It and the three names below are what a
+ * citation shows, built once here for the resolver and for the assistant's sources, which name each
+ * row they read the same way (quality F-18).
+ */
+export const versioned = (name: string, version: number) => `${name}, version ${version}`;
+
+/** An Evidence item by its Document and version, or its Form. */
+export const evidenceLabel = (e: {
+  document_name: string | null;
+  version_number: number | null;
+  form_name: string | null;
+}): string =>
+  e.document_name !== null && e.version_number !== null
+    ? versioned(e.document_name, e.version_number)
+    : e.form_name || "Form response";
+
+/** A Comment by its author. */
+export const commentLabel = (author: string): string => `Comment by ${author}`;
+
+/** A history entry by its place in its Case's history. */
+export const historyLabel = (sequence: number, caseNumber: number): string =>
+  `History entry ${sequence} of ${caseLabel(caseNumber)}`;
 
 /** A versioned target with text to quote from: a Policy version or an Evidence Version. */
 const textTarget =
@@ -342,10 +364,16 @@ async function transcriptSegments(tx: Tx, ids: string[]): Promise<Resolving[]> {
 
 /** An Evidence item by its Document's name and version or its Form, and the item that replaced it. */
 async function evidenceItems(tx: Tx, ids: string[]): Promise<Resolving[]> {
-  const found = await rows<{ id: string; case_id: string; label: string; newer: string | null }>(
+  const found = await rows<{
+    id: string;
+    case_id: string;
+    document_name: string | null;
+    version_number: number | null;
+    form_name: string | null;
+    newer: string | null;
+  }>(
     tx,
-    sql`SELECT e.id, e.case_id,
-               COALESCE(d.name || ', version ' || dv.version_number, f.name, 'Form response') AS label,
+    sql`SELECT e.id, e.case_id, d.name AS document_name, dv.version_number, f.name AS form_name,
                (SELECT COALESCE(nd.name || ', version ' || ndv.version_number, 'a newer item')
                   FROM evidence n
                   LEFT JOIN document_versions ndv ON ndv.id = n.document_version_id
@@ -364,7 +392,7 @@ async function evidenceItems(tx: Tx, ids: string[]): Promise<Resolving[]> {
     id: r.id,
     version: null,
     blockId: null,
-    label: r.label,
+    label: evidenceLabel(r),
     detail: null,
     text: null,
     caseId: r.case_id,
@@ -389,7 +417,7 @@ async function comments(tx: Tx, ids: string[]): Promise<Resolving[]> {
     id: r.id,
     version: null,
     blockId: null,
-    label: `Comment by ${r.author}`,
+    label: commentLabel(r.author),
     detail: r.body.slice(0, 120),
     text: r.body,
     caseId: r.case_id,
@@ -411,7 +439,7 @@ async function historyEntries(tx: Tx, ids: string[]): Promise<Resolving[]> {
     id: r.id,
     version: null,
     blockId: null,
-    label: `History entry ${r.sequence} of case ${r.number}`,
+    label: historyLabel(r.sequence, r.number),
     detail: null,
     text: null,
     caseId: r.case_id,

@@ -782,6 +782,23 @@ describe.skipIf(!hasDatabase())("pages", () => {
       expect(JSON.stringify(kept.rows[0])).not.toContain("href");
     });
 
+    it("names a history entry by its Case", async () => {
+      const at = await newCase();
+      const { case: c } = await h.run<{ case: { number: number } }>("get-case", "requester", at);
+      const history = await h.run<{ items: { id: string; sequence: number }[] }>(
+        "get-case-history",
+        "requester",
+        at,
+      );
+      const entry = history.items[0];
+      const named = await h.run<{ label: string }>("get-reference-target", "requester", {
+        ...at,
+        target_kind: "case_history",
+        target_id: entry?.id,
+      });
+      expect(named.label).toBe(`History entry ${entry?.sequence} of Case ${c.number}`);
+    });
+
     it("offers a meeting's transcript to cite on its case, never a gap where an attendee was left out", async () => {
       const at = await newCase();
       const meeting = await h.run<{
