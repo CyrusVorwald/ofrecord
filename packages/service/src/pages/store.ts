@@ -23,6 +23,7 @@ import {
   withBlockIds,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { isClientChannel } from "../drafts/tiers.ts";
 import { invalidFields, notFound, refused } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
 import { sha256Hex } from "../hash.ts";
@@ -309,16 +310,24 @@ export async function contentToKeep(
   return restored;
 }
 
-/** Who writes a revision: the caller, or, for a sent suggestion, the person who suggested it. */
+/**
+ * Who drafted a sent Draft: a model, in OfRecord's assistant or in an MCP or REST client, writes
+ * for its Member as `assistant` (ADR 0013, section 3; ADR 0016, section 4), and a suggestion is its
+ * suggester's own words. Which client wrote it stays on record through the revision's `draft_id`.
+ */
+function drafterOf(draftedVia: string, createdBy: string): Author {
+  const byModel = draftedVia === "assistant" || isClientChannel(draftedVia);
+  return { by: byModel ? "assistant" : "person", actor_id: createdBy };
+}
+
+/** Who writes a revision: the caller, or, for a sent Draft, whoever drafted it (`drafterOf`). */
 export async function authorOf(ctx: OperationContext): Promise<Author> {
   if (ctx.draft) {
     const draft = await one<{ created_by_actor_id: string }>(
       ctx.tx,
       sql`SELECT created_by_actor_id FROM drafts WHERE id = ${ctx.draft.id}`,
     );
-    if (ctx.draft.drafted_via.startsWith("assistant"))
-      return { by: "assistant", actor_id: ctx.actor.id };
-    return { by: "person", actor_id: draft?.created_by_actor_id ?? ctx.actor.id };
+    return drafterOf(ctx.draft.drafted_via, draft?.created_by_actor_id ?? ctx.actor.id);
   }
   return { by: ctx.actor.kind === "agent" ? "agent" : "person", actor_id: ctx.actor.id };
 }
@@ -343,9 +352,7 @@ export async function draftedSpans(
   }>(ctx.tx, sql`SELECT created_by_actor_id, input FROM drafts WHERE id = ${ctx.draft.id}`);
   if (!row) return undefined;
   const base = await loadRevision(ctx.tx, row.input.page_id, baseRevisionId);
-  const drafter: Author = ctx.draft.drafted_via.startsWith("assistant")
-    ? { by: "assistant", actor_id: ctx.actor.id }
-    : { by: "person", actor_id: row.created_by_actor_id };
+  const drafter = drafterOf(ctx.draft.drafted_via, row.created_by_actor_id);
   const owner: Author = { by: "person", actor_id: ctx.actor.id };
   const theirs = spansThrough({ doc: base.content, spans: base.spans }, [
     { doc: row.input.content, author: drafter },

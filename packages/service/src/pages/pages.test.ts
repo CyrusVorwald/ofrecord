@@ -335,6 +335,38 @@ describe.skipIf(!hasDatabase())("pages", () => {
       expect(who("b")).toEqual([[0, 9, requester]]);
     });
 
+    it("credits page text an MCP client drafted to the assistant, never to the Member who sent it", async () => {
+      const { page, onPage } = await newPage("requester", doc(para("a", text("One"))));
+      const held = await h.runFull<{ draft: { id: string } }>(
+        "save-page-revision",
+        "requester",
+        {
+          ...onPage,
+          base_revision_id: page.head?.id ?? "",
+          content: doc(para("a", text("One, from a client"))),
+        },
+        { channel: "mcp:claude-code" },
+      );
+      expect(held.status).toBe(202);
+      const draft = await h.run<{ input: Record<string, unknown>; base_version: number | null }>(
+        "get-draft",
+        "requester",
+        { draft_id: held.body.draft.id },
+        web,
+      );
+      await h.run(
+        "send-draft",
+        "requester",
+        { draft_id: held.body.draft.id, input: draft.input, base_version: draft.base_version },
+        web,
+      );
+      const sent = await h.run<PageDetail>("get-page", "requester", onPage);
+      expect(sent.head?.spans.map((s) => [s.start, s.end, s.by])).toEqual([
+        [0, 3, "person"],
+        [3, 18, "assistant"],
+      ]);
+    });
+
     it("refuses a suggestion with no writer to send it, and a sent one that collides with the writer's change", async () => {
       const { page, onPage } = await newPage("requester", doc(para("a", text("One"))));
       const base = page.head?.id ?? "";
