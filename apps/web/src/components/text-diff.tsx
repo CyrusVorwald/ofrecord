@@ -46,13 +46,22 @@ export const changedLines = ({ added, removed }: { added: number; removed: numbe
  * the policy editor's "What changes" and a version's "Changes from version N", and kept generic for
  * comparing any two versions.
  */
-export function TextDiff({ before, after }: { before: string; after: string }) {
+export function TextDiff({
+  before,
+  after,
+  counted = true,
+}: {
+  before: string;
+  after: string;
+  /** False where the count is already said, as a version row's disclosure says it. */
+  counted?: boolean;
+}) {
   const lines = lineDiff(before, after);
   const { added, removed } = diffCounts(lines);
   if (!added && !removed) return <p className="text-muted-foreground">The text is the same.</p>;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-muted-foreground">{changedLines({ added, removed })}.</p>
+      {counted && <p className="text-muted-foreground">{changedLines({ added, removed })}.</p>}
       <div className="flex flex-col overflow-hidden rounded-md border text-sm">
         {shownLines(lines).map((line, i) =>
           line.kind === "hidden" ? (

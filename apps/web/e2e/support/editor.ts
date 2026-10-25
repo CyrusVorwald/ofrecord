@@ -20,8 +20,8 @@ export async function unfold(card: Locator) {
 
 /** Chooses each option in a card's chip list by its label, then closes the list. */
 export async function choose(page: Page, card: Locator, label: string, ...options: string[]) {
-  await unfold(card);
   const input = card.getByRole("combobox", { name: label, exact: true });
+  if (!(await input.isVisible())) await unfold(card);
   for (const option of options) {
     await input.click();
     await page.getByRole("option", { name: option, exact: true }).click();

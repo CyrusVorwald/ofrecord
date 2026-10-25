@@ -142,7 +142,7 @@ test("a form's version says what it changed and why, compares with another, and 
     // The editor's rail says what publishing changes as the draft changes (AU-10).
     await page.goto(`/projects/${slug}/forms/purchase-request/edit`);
     await page.getByRole("list", { name: "Fields" }).getByRole("button").last().click();
-    await page.getByRole("checkbox", { name: "Required" }).click();
+    await page.getByRole("checkbox", { name: "Required", exact: true }).click();
     await expect(page.getByRole("region", { name: "What changes" })).toContainText(
       /Reason for the purchase is (now|no longer) required\./,
       { timeout: 15_000 },

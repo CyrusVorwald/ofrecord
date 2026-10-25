@@ -14,6 +14,7 @@ import {
 import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
 import { checksAt } from "@/lib/check-draft";
 import { kindLabels, kinds } from "@/lib/format";
+import { citeOptions } from "@/lib/policies";
 import { marked } from "@/lib/process-check";
 import {
   decisionsOf,
@@ -29,7 +30,6 @@ import {
   stepAbove,
   updateRequirement,
 } from "@/lib/process-draft";
-import { citeOptions } from "@/lib/policies";
 import { useSession } from "@/lib/session";
 import {
   checksSummary,

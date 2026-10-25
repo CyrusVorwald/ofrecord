@@ -142,11 +142,9 @@ function VersionRowChanges({
       )}
       {before && counts ? (
         <Collapsible className="flex flex-col gap-2">
-          <DisclosureTrigger>
-            {changedLines(counts) || "The text is unchanged"}
-          </DisclosureTrigger>
+          <DisclosureTrigger>{changedLines(counts) || "The text is unchanged"}</DisclosureTrigger>
           <CollapsibleContent>
-            <TextDiff before={before.text} after={version.text} />
+            <TextDiff before={before.text} after={version.text} counted={false} />
           </CollapsibleContent>
         </Collapsible>
       ) : (

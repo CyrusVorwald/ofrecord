@@ -169,6 +169,20 @@ export const RequiredBesideTheCard: Story = {
   },
 };
 
+/** At 390 px a closed card keeps the row's width beside its Required, its words wrapping by word. */
+export const RequiredOnAPhone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const card = fields(canvas).getByRole("button", { name: /Sentinel reason/ });
+    await expect(card.getBoundingClientRect().width).toBeGreaterThan(200);
+    await expect(
+      canvas.getByRole("checkbox", { name: "Required for Sentinel reason" }),
+    ).toBeVisible();
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBe(page.clientWidth);
+  },
+};
+
 /**
  * A saved field's card opens in place with focus on its label: its type fixed and read-only,
  * Required, Description, its currency, and Saves to; Escape closes it, focus back on its card.

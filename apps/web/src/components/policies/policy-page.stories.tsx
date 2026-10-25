@@ -91,7 +91,9 @@ export const InForce: Story = {
     await expect(text.innerText).toBe("Sentinel text of version 2.\nIts second line.");
     const versions = within(canvas.getByRole("list", { name: "Versions" }));
     const [inForce, earlier] = versions.getAllByRole("listitem");
-    await expect(inForce).toHaveTextContent(/^Version 2In forceFrom1 January 2026Published2 September 2026, 09:00 UTCPublished by/);
+    await expect(inForce).toHaveTextContent(
+      /^Version 2In forceFrom1 January 2026Published2 September 2026, 09:00 UTCPublished by/,
+    );
     await expect(earlier).toHaveTextContent(
       "Version 1From1 January 2025Until1 January 2026Published1 September 2026, 09:00 UTCPublished byAda ApproverThe first version.",
     );

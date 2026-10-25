@@ -8255,6 +8255,10 @@
             "pattern": "\\S",
             "type": "string"
           },
+          "multiline": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "options": {
             "items": {
               "additionalProperties": false,
@@ -8323,6 +8327,10 @@
           "label": {
             "pattern": "\\S",
             "type": "string"
+          },
+          "multiline": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
           },
           "options": {
             "items": {

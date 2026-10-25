@@ -834,9 +834,7 @@ export const DeleteKey: Story = {
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
     card(canvas, "legal").focus();
     await userEvent.keyboard("{Delete}");
-    await waitFor(() =>
-      expect(canvas.queryByRole("button", { name: sentences.legal })).toBeNull(),
-    );
+    await waitFor(() => expect(canvas.queryByRole("button", { name: sentences.legal })).toBeNull());
     const notices = within(document.body);
     const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
     await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
