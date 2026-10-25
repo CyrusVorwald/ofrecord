@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { operationTitle, sensitiveText } from "./operation-text.ts";
+import { operationTitle, operationWords, sensitiveText } from "./operation-text.ts";
 
 describe("operation text", () => {
+  it("writes an operation's name as its words, lowercase", () => {
+    expect(operationWords("set-fact")).toBe("set fact");
+    expect(operationWords("whoami")).toBe("whoami");
+  });
+
   it("titles an operation by its name's words", () => {
     expect(operationTitle("list-cases")).toBe("List cases");
     expect(operationTitle("whoami")).toBe("Whoami");
