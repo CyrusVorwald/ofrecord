@@ -312,8 +312,8 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
   });
 
   it("proposes follow-ups as Drafts of real operations that never act, whatever their tier", async () => {
-    // A case whose only outside text is its documents' (ADR 0013, section 8): a follow-up is a
-    // Draft whatever the brief read, so set-fact is proposed, never applied.
+    // A case with no outside text read (its documents unopened): a follow-up is a Draft whatever
+    // the brief read, so set-fact is proposed, never applied.
     const plain = await h.submittedPurchase({ vendor: "Plain vendor" });
     const on = { project_id: at.project_id, case_id: plain.id };
     script(
@@ -350,7 +350,7 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       () => ({ text: "## What conflicts" }),
     );
     const made = await h.run<Brief>("draft-case-brief", web("reviewer"), on);
-    expect(made.read_outside_text).toBe(true);
+    expect(made.read_outside_text).toBe(false);
     expect(made.follow_ups.map((f) => [f.operation, f.status])).toEqual([
       ["set-fact", "open"],
       ["create-comment", "open"],

@@ -179,15 +179,16 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       ]),
     );
     expect(answer.work_log.map((s) => s.operation)).toEqual(
-      expect.arrayContaining(["get-case", "get-case-history", "list-comments", "get-rendition"]),
+      expect.arrayContaining(["get-case", "get-case-history", "list-comments"]),
     );
     expect(answer.work_log[0]?.sentence).toBe(`Read Case ${number}`);
     expect(answer.work_log.find((w) => w.operation === "list-comments")?.sentence).toBe(
       `Read 1 comment on Case ${number}`,
     );
     expect(answer.share).toEqual({ allowed: true, blocker: null });
-    // Its documents' text is the documents' authors', outside text (ADR 0013, section 8).
-    expect(answer.read_outside_text).toBe(true);
+    // Its documents are read by name; their text, outside text, waits until the turn opens one.
+    expect(answer.work_log.map((s) => s.operation)).not.toContain("get-rendition");
+    expect(answer.read_outside_text).toBe(false);
   });
 
   it("tells a person following the turn each round, each read, and the answer's text as it is written", async () => {
@@ -622,10 +623,10 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
         sql`SELECT drafted_via, why, owner_actor_id FROM drafts WHERE id = ${answer.drafts[0]?.id}`,
       ),
     );
-    // A judgement, and the case's documents read as outside text (ADR 0013, section 8).
+    // A judgement, drafted whatever the turn read (ADR 0013, section 3).
     expect(draft).toEqual({
       drafted_via: "assistant",
-      why: ["judgement", "outside_text_read"],
+      why: ["judgement"],
       owner_actor_id: h.people.approver.id,
     });
     // Nothing was decided: the approval still waits on the person.

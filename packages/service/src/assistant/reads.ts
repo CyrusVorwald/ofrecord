@@ -8,6 +8,7 @@ import type { CallerContext, Executed, ServiceDeps } from "../registry/definitio
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import {
+  type CaseRef,
   caseRowSource,
   caseSources,
   commentSource,
@@ -15,6 +16,7 @@ import {
   evidenceSource,
   historySource,
   hitSource,
+  opensText,
   type Source,
   segmentSource,
 } from "./sources.ts";
@@ -54,6 +56,10 @@ export interface TurnRun {
   meetings: { id: string; title: string; projectId: string }[];
   /** The text the current round has streamed so far, kept when the turn ends early. */
   streamed: string;
+  /** The documents the turn read on a Case, by Version, which the model may open. */
+  documents: Map<string, { evidence: Json; ref: CaseRef; outsider: string | null }>;
+  /** How many documents the turn opened. */
+  opened: number;
 }
 
 type Json = Record<string, unknown>;
@@ -195,23 +201,41 @@ async function outsideFacts(run: TurnRun, caseId: string): Promise<boolean> {
   return (found[0]?.n ?? 0) > 0;
 }
 
-/** The most document texts a turn reads from one Case. */
-const TEXTS_PER_CASE = 8;
+/** The most document texts one turn opens. */
+const TEXTS_PER_TURN = 8;
 
-/** The text of each document Evidence item that has some, at most `TEXTS_PER_CASE`. */
-async function documentTexts(run: TurnRun, evidence: Json[]) {
-  const texts = new Map<string, string>();
-  for (const e of evidence.filter((x) => x.has_text === true).slice(0, TEXTS_PER_CASE)) {
-    const read = await call(
-      run,
-      "get-rendition",
-      { document_version_id: e.document_version_id, kind: "text" },
-      () => `Read the text of ${String(e.document_name)}, version ${String(e.version_number)}`,
-      () => [String(e.document_version_id)],
-    );
-    if (typeof read?.content === "string") texts.set(String(e.id), read.content);
-  }
-  return texts;
+/**
+ * Opens the text of a document the turn read on a Case, as the person (`get-rendition`), when the
+ * model asks for it (quality R2-1): a document's words are its author's, outside text, so a turn
+ * that never opens one stays able to act, and one that does is marked, its writes then drafted. Only
+ * a Version the turn read may be opened, at most `TEXTS_PER_TURN`.
+ */
+export async function openDocument(
+  run: TurnRun,
+  versionId: string,
+): Promise<{ summary: string; sources: Source[]; refused: boolean }> {
+  const seen = run.documents.get(versionId);
+  if (!seen)
+    return {
+      summary: "Open only a document this turn read on a case.",
+      sources: [],
+      refused: true,
+    };
+  if (run.opened >= TEXTS_PER_TURN)
+    return { summary: "This turn opened as many documents as it may.", sources: [], refused: true };
+  run.opened += 1;
+  const source = evidenceSource(seen.evidence, seen.ref, null, seen.outsider);
+  const read = await call(
+    run,
+    "get-rendition",
+    { document_version_id: versionId, kind: "text" },
+    () => `Read the text of ${source.label}`,
+    () => [versionId],
+  );
+  if (typeof read?.content !== "string")
+    return { summary: run.work.at(-1)?.sentence ?? "", sources: [], refused: true };
+  const opened = keep(run, [evidenceSource(seen.evidence, seen.ref, read.content, seen.outsider)]);
+  return { summary: `The text of ${source.label}.`, sources: opened, refused: false };
 }
 
 /** The most context items' texts a turn reads from one Case. */
@@ -317,8 +341,9 @@ const aiOff = (run: TurnRun, ids: string[]): Promise<Set<string>> =>
     : Promise.resolve(new Set());
 
 /**
- * Reads one Case whole, as the person: the Case and its evaluation, its history, its comments,
- * and the text of its documents. Answers what the model is told, and keeps the sources.
+ * Reads one Case whole, as the person: the Case and its evaluation, its history, its comments, and
+ * its documents by name, each of which the model may open (`openDocument`). Answers what the model
+ * is told, and keeps the sources.
  */
 export async function readCase(
   run: TurnRun,
@@ -358,7 +383,6 @@ export async function readCase(
   const comments = await call(run, "list-comments", { case_id: caseId, limit: 200 }, (b) =>
     readSentence({ kind: "comments", caseNumber: ref.number, n: list(b.items).length }),
   );
-  const texts = await documentTexts(run, evidence);
   const context = await readContext(run, ref);
   const authorIds = [
     ...list(comments?.items).map((c) => String(c.author_actor_id)),
@@ -375,9 +399,12 @@ export async function readCase(
     ...list(comments?.items)
       .filter((c) => c.body !== null)
       .map((c) => commentSource(c, ref, who(String(c.author_actor_id)), (id) => who(id).name)),
-    ...evidence.map((e) =>
-      evidenceSource(e, ref, texts.get(String(e.id)) ?? null, outsider(e.created_by_actor_id)),
-    ),
+    ...evidence.map((e) => {
+      const by = outsider(e.created_by_actor_id);
+      if (opensText(e))
+        run.documents.set(String(e.document_version_id), { evidence: e, ref, outsider: by });
+      return evidenceSource(e, ref, null, by);
+    }),
     ...context,
   ];
   tally(run.ledger, "history entry", list(history?.items).length);
