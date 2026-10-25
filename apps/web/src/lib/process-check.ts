@@ -136,7 +136,8 @@ export function useProcessCheck(
           definition: debounced,
           base_version_id: base,
         },
-        { signal },
+        // A check: what the browser refuses, the server would answer the same (owner, 24 October).
+        { signal, checkOnly: true },
       ),
     placeholderData: keepPreviousData,
     enabled,

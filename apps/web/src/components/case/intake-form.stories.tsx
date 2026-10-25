@@ -49,6 +49,15 @@ const purchase: FormSchema = {
   ],
 };
 
+/**
+ * The same form with no field required, which the stories of what the server answers send: a
+ * required field left empty is refused in the browser before anything is sent (owner, 24 October).
+ */
+const unrequired: FormSchema = {
+  ...purchase,
+  fields: purchase.fields.map((f) => ({ ...f, required: false })),
+};
+
 /** A field of each of the ten types, the first two described. */
 const everyType: FormSchema = {
   schemaVersion: 1,
@@ -79,16 +88,26 @@ const everyType: FormSchema = {
 
 const started = storyCase();
 let sent: Record<string, unknown> | undefined;
-const startAnswers = (answer: () => Response | Promise<Response>) => () =>
-  mockApi([
-    [
-      /POST .*\/projects\/[^/]+\/cases$/,
-      (_request, body) => {
-        sent = body;
-        return answer();
-      },
-    ],
-  ]);
+/**
+ * The start answered by `answer`, and its dry run, which the browser sends beside a start it
+ * refuses (and on intent), by `dry`: by default it finds nothing more.
+ */
+const startAnswers =
+  (
+    answer: () => Response | Promise<Response>,
+    dry: () => Response = () => json(200, preview("Sentinel starting does this.")),
+  ) =>
+  () =>
+    mockApi([
+      [/POST .*\/cases\?dry_run=true$/, dry],
+      [
+        /POST .*\/projects\/[^/]+\/cases$/,
+        (_request, body) => {
+          sent = body;
+          return answer();
+        },
+      ],
+    ]);
 
 const meta = {
   title: "Case/Intake form",
@@ -182,11 +201,13 @@ const issues = [
 ];
 
 /**
- * Each problem at its field, and no summary: focus on the first reads its problem out, and no
- * count by the button goes stale. A field's problem clears when it is edited; the others stay
- * until the next send.
+ * Each problem at its field, at once, found in the browser by the form's own check, and no
+ * summary: focus on the first reads its problem out, and no count by the button goes stale. Nothing
+ * is sent to start the case (owner, 24 October). A field's problem clears when it is edited; the
+ * others stay until the next send.
  */
 export const Invalid: Story = {
+  args: { schema: purchase },
   beforeEach: startAnswers(() =>
     json(400, failure("invalid", "3 fields need changes.", { issues })),
   ),
@@ -197,7 +218,7 @@ export const Invalid: Story = {
     await waitFor(() => expect(amount).toHaveFocus());
     await expect(amount).toHaveAttribute("aria-invalid", "true");
     await expect(amount).toHaveAccessibleDescription("USD Amount is required.");
-    const vendor = canvas.getByRole("textbox", { name: "Vendor" });
+    const vendor = canvas.getByRole("textbox", { name: /^Vendor/ });
     await expect(vendor).toHaveAccessibleDescription("Vendor is required.");
     await expect(
       canvas.getByRole("textbox", { name: "Reason for the purchase" }),
@@ -209,28 +230,46 @@ export const Invalid: Story = {
     await expect(amount).not.toHaveAttribute("aria-invalid");
     await expect(amount).toHaveAccessibleDescription("USD");
     await expect(vendor).toHaveAttribute("aria-invalid", "true");
+    await expect(sent).toBeUndefined();
   },
 };
 
 /** One problem at its field needs no summary: focus and the field's description say it. */
 export const OneProblem: Story = {
   name: "One problem",
+  args: { schema: purchase },
   beforeEach: startAnswers(() =>
     json(400, failure("invalid", "Vendor is required.", { issues: issues.slice(1, 2) })),
   ),
   play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Amount" }), "10");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason for the purchase" }), "Desks");
     await userEvent.click(canvas.getByRole("button", start));
-    const vendor = canvas.getByRole("textbox", { name: "Vendor" });
+    const vendor = canvas.getByRole("textbox", { name: /^Vendor/ });
     await waitFor(() => expect(vendor).toHaveFocus());
     await expect(vendor).toHaveAccessibleDescription("Vendor is required.");
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 
-/** The summary lists only the problems no field shows, so none is lost and none is said twice. */
+/**
+ * The summary lists only the problems no field shows, so none is lost and none is said twice: the
+ * browser finds the vendor missing at once, and the dry run beside it the record's cost centre,
+ * which no field of the form holds, merged in the same round (owner, 24 October).
+ */
 export const ProblemNoFieldShows: Story = {
   name: "Problem no field shows",
-  beforeEach: startAnswers(() =>
+  args: {
+    schema: {
+      ...unrequired,
+      fields: [
+        ...unrequired.fields.slice(0, 1),
+        intakeFields.vendor,
+        ...unrequired.fields.slice(2),
+      ],
+    },
+  },
+  beforeEach: startAnswers(never, () =>
     json(
       400,
       failure("invalid", "2 fields need changes.", {
@@ -243,6 +282,12 @@ export const ProblemNoFieldShows: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", start));
+    await waitFor(() =>
+      expect(canvas.getByRole("textbox", { name: /^Vendor/ })).toHaveAccessibleDescription(
+        "Vendor is required.",
+      ),
+    );
+    await expect(sent).toBeUndefined();
     const alert = await canvas.findByRole("alert");
     await expect(within(alert).getByRole("listitem")).toHaveTextContent(
       "Sentinel cost centre is required.",
@@ -323,7 +368,8 @@ export const RequiredChoiceEmpty: Story = {
     await expect(canvas.getByRole("group", { name: "Areas" })).toHaveAccessibleDescription(
       "Areas is required.",
     );
-    await expect(sent).toEqual({ process_id: PROCESS_ID, intake_values: {} });
+    // Found in the browser: nothing was sent to start the case.
+    await expect(sent).toBeUndefined();
   },
 };
 
@@ -341,6 +387,7 @@ function ReadAgainForm(props: ComponentProps<typeof IntakeForm>) {
 /** A read of the process again moves no focus, after arrival or after an answer. */
 export const ReadAgain: Story = {
   name: "Read again",
+  args: { schema: purchase },
   render: (args) => <ReadAgainForm {...args} />,
   beforeEach: startAnswers(() =>
     json(400, failure("invalid", "3 fields need changes.", { issues })),
@@ -359,6 +406,7 @@ export const ReadAgain: Story = {
 
 /** "Sending" at once, busy, and not sent twice. */
 export const Sending: Story = {
+  args: { schema: unrequired },
   beforeEach: startAnswers(never),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", start));
@@ -370,10 +418,11 @@ export const Sending: Story = {
 
 /** The session ended: sign in again in a new tab, and what was typed is still here. */
 export const SignedOut: Story = {
+  args: { schema: unrequired },
   name: "Signed out",
   beforeEach: startAnswers(() => json(401, failure("not_signed_in", "Sign in to continue."))),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Vendor" }), "Northwind");
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Vendor/ }), "Northwind");
     await userEvent.click(canvas.getByRole("button", start));
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("Your session ended. Sign in again, then try again.");
@@ -381,7 +430,7 @@ export const SignedOut: Story = {
       "target",
       "_blank",
     );
-    await expect(canvas.getByRole("textbox", { name: "Vendor" })).toHaveValue("Northwind");
+    await expect(canvas.getByRole("textbox", { name: /^Vendor/ })).toHaveValue("Northwind");
     // Base UI's checkbox submits its unchecked value, so an unticked box is sent as no.
     await expect(sent).toEqual({
       process_id: PROCESS_ID,
@@ -401,7 +450,7 @@ export const Offline: Story = {
     );
     // Dimmed as a natively disabled button is, though it stays focusable.
     await expect(getComputedStyle(button).opacity).toBe("0.5");
-    await userEvent.type(canvas.getByRole("textbox", { name: "Vendor" }), "Northwind");
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Vendor/ }), "Northwind");
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -411,7 +460,7 @@ export const Offline: Story = {
 
 /** The button stays pending until the case's page has opened, and a press starts no second case. */
 export const Opening: Story = {
-  args: { onStarted: fn(() => new Promise<void>(() => {})) },
+  args: { schema: unrequired, onStarted: fn(() => new Promise<void>(() => {})) },
   play: async ({ canvas, userEvent, args }) => {
     await userEvent.click(canvas.getByRole("button", start));
     await waitFor(() => expect(args.onStarted).toHaveBeenCalled());
@@ -460,7 +509,7 @@ export const WhatStartingDoes: Story = {
     ]);
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Vendor" }), "Northwind");
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Vendor/ }), "Northwind");
     await userEvent.hover(canvas.getByRole("button", start));
     const line = await canvas.findByText(/Sentinel starting introduces Quote/);
     await expect(line).toBeVisible();
@@ -499,7 +548,9 @@ export const KeptFromBefore: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("textbox", { name: "Vendor" })).toHaveValue("Sentinel Northwind");
+    await expect(canvas.getByRole("textbox", { name: /^Vendor/ })).toHaveValue(
+      "Sentinel Northwind",
+    );
     await expect(canvas.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
       "Sentinel laptops",
     );
@@ -533,7 +584,7 @@ export const OpenInAnotherTab: Story = {
     return <IntakeForm {...args} />;
   },
   play: async ({ canvas, userEvent }) => {
-    const vendor = canvas.getByRole("textbox", { name: "Vendor" });
+    const vendor = canvas.getByRole("textbox", { name: /^Vendor/ });
     await userEvent.type(vendor, "Sentinel mine");
     // Once this tab's words are saved, the other tab's arrive.
     await waitFor(() => expect(unsentSaved.length).toBeGreaterThan(0), { timeout: 3000 });
@@ -608,9 +659,9 @@ const withChecks =
       ],
     ]);
   };
-const checkedArgs = { form: "purchase-request", checks: [vendorNamed] };
+const checkedArgs = { form: "purchase-request", checks: [vendorNamed], schema: unrequired };
 const vendorField = (canvas: Parameters<NonNullable<Story["play"]>>[0]["canvas"]) =>
-  canvas.getByRole("textbox", { name: "Vendor" });
+  canvas.getByRole("textbox", { name: /^Vendor/ });
 
 /** A concern shows under the field it is about, describing it and never announced. */
 export const ConcernUnderField: Story = {

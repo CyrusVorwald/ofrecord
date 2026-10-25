@@ -262,7 +262,9 @@ export const NameProblem: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(card(canvas, "vendor"));
     const name = canvas.getByRole("textbox", { name: "Name" });
+    // A name the contract takes and the server refuses, so the server's sentence shows.
     await userEvent.clear(name);
+    await userEvent.type(name, "Sentinel taken");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     // The field's description, its key and type, then the problem.
     await waitFor(() =>

@@ -134,7 +134,8 @@ export const AddStage: Story = {
     const completes = added.getByRole("combobox", { name: "Completes at" });
     await expect(completes).toHaveValue("");
     await waitFor(() =>
-      expect(completes).toHaveAccessibleDescription("Sentinel choose a milestone."),
+      // The contract's own words, found in the browser (owner, 24 October).
+      expect(completes).toHaveAccessibleDescription("Choose a milestone."),
     );
   },
 };

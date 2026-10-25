@@ -51,12 +51,18 @@ type Story = StoryObj<typeof meta>;
 
 /** Opens the budget review's card, read by its sentence, or by its name while a 400 stands. */
 const openBudget = async (canvas: ReturnType<typeof within>) => {
-  await userEvent.click(
-    await canvas.findByRole("button", {
-      name: /^Sentinel budget review(: sentinel review\.)?$/,
-    }),
+  // Its summary is the check's sentence, or the problem the check found in it.
+  const opener = { name: /^Sentinel budget review/ };
+  const group = { name: "Sentinel budget review" };
+  // A problem the draft's check finds at once opens its card (owner, 24 October), so it may be open.
+  await waitFor(() =>
+    expect(
+      canvas.queryByRole("group", group) ?? canvas.queryByRole("button", opener),
+    ).not.toBeNull(),
   );
-  return within(canvas.getByRole("group", { name: "Sentinel budget review" }));
+  if (!canvas.queryByRole("group", group))
+    await userEvent.click(canvas.getByRole("button", opener));
+  return within(canvas.getByRole("group", group));
 };
 const test = (card: ReturnType<typeof within>, n: number) =>
   within(card.getByRole("group", { name: `Test ${n}` }));

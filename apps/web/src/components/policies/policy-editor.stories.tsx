@@ -186,20 +186,15 @@ export const DateProblem: Story = {
   play: async ({ canvas }) => {
     fireEvent.change(canvas.getByLabelText("In force until"), { target: { value: "2020-01-01" } });
     await userEvent.click(save(canvas));
-    await waitFor(() => expect(sent).toBeDefined());
     const until = canvas.getByLabelText("In force until");
+    // Found in the browser by the contract, in its words; nothing is saved (owner, 24 October).
     await waitFor(() =>
       expect(until).toHaveAccessibleDescription(
-        "Optional. The first day it is no longer in force. Sentinel the version must end later.",
+        "Optional. The first day it is no longer in force. The version must end after it starts.",
       ),
     );
     await expect(until).toHaveFocus();
-    await expect(sent).toMatchObject({
-      text: "Sentinel text of version 2.\nIts second line.",
-      effective_from: utcDay(),
-      effective_until: "2020-01-01",
-      source_url: "https://example.gov/p",
-    });
+    await expect(sent).toBeUndefined();
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };

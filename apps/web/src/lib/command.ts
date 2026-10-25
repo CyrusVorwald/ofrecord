@@ -8,6 +8,7 @@ import {
 import { useRef } from "react";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { writeCaseDetail } from "./case";
+import { useAnswer } from "./form-answer";
 import { uuidv7 } from "./ids";
 import { filters, keys } from "./keys";
 import { replicaOf } from "./replica";
@@ -181,6 +182,7 @@ export function useCommand<N extends CommandName>(
     },
   });
 
+  const answer = useAnswer(mutation.error);
   return {
     /** Resolves to the answer, or to null when the command failed, whose reason is in `error`. */
     send: (
@@ -202,7 +204,11 @@ export function useCommand<N extends CommandName>(
     },
     isPending: mutation.isPending,
     isSuccess: mutation.isSuccess,
-    error: mutation.error,
+    /**
+     * Why it was refused: the browser's refusal at once, with what the server's dry run found
+     * merged in as it arrives (owner, 24 October).
+     */
+    error: answer,
     /** The body last sent, which `error` answers. */
     sent: mutation.variables,
     reset: mutation.reset,

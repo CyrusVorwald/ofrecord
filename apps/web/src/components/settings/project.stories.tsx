@@ -265,7 +265,9 @@ export const RenameProblem: Story = {
   ]),
   play: async ({ canvas, userEvent }) => {
     const field = canvas.getByRole("textbox", { name: "Name" });
+    // A name the contract takes and the server refuses, so the server's sentence shows.
     await userEvent.clear(field);
+    await userEvent.type(field, "Sentinel taken");
     await userEvent.keyboard("{Enter}");
     await waitFor(() =>
       expect(field).toHaveAccessibleDescription(expect.stringContaining("Sentinel enter a name.")),

@@ -175,25 +175,28 @@ export const NameProblem: Story = {
 export const InvalidRequirement: Story = {
   name: "Invalid requirement",
   args: { detail: newOnly },
-  beforeEach: api(() =>
-    json(
-      422,
-      failure("refused", "Sentinel Insurance check refers to Nobody, which does not exist.", {
-        refusal: {
-          code: "invalid-requirement",
-          message: "Sentinel Insurance check refers to Nobody, which does not exist.",
-        },
-      }),
-    ),
-  ),
+  // What only the server finds, which its dry run says beside the browser's own problems.
+  beforeEach: () => {
+    const refusal = () =>
+      json(
+        422,
+        failure("refused", "Sentinel Insurance check refers to Nobody, which does not exist.", {
+          refusal: {
+            code: "invalid-requirement",
+            message: "Sentinel Insurance check refers to Nobody, which does not exist.",
+          },
+        }),
+      );
+    commandApi(refusal, refusal)();
+  },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Insurance check");
     await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
     await userEvent.click(canvas.getByRole("button", { name: "Add requirement" }));
-    const alert = await canvas.findByRole("alert");
-    await expect(alert).toHaveTextContent(
-      "Sentinel Insurance check refers to Nobody, which does not exist.",
-    );
-    await expect(alert).not.toHaveTextContent("Reference");
+    // Said once, where the dry run's answer shows, beside the role the browser found missing.
+    await expect(
+      await canvas.findByText("Sentinel Insurance check refers to Nobody, which does not exist."),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/Reference/)).toBeNull();
   },
 };

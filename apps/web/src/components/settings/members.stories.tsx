@@ -282,7 +282,9 @@ let invited: Record<string, unknown>[] = [];
 export const InviteProblems: Story = {
   beforeEach: api([
     [
-      /POST \/api\/v1\/members$/,
+      // The browser refuses the empty address at once and sends the same request as a dry run,
+      // whose problem at Where only the server finds (owner, 24 October).
+      /POST \/api\/v1\/members(\?dry_run=true)?$/,
       (_request, body) => {
         invited = [body as Record<string, unknown>];
         return json(
@@ -314,7 +316,7 @@ export const InviteProblems: Story = {
     const email = form.getByRole("textbox", { name: "Emails" });
     await waitFor(() => expect(email).toHaveAttribute("aria-invalid", "true"));
     await waitFor(() => expect(email).toHaveFocus());
-    await expect(email).toHaveAccessibleDescription("Sentinel enter an email address.");
+    await expect(email).toHaveAccessibleDescription("Enter an email address.");
     await expect(form.getByRole("combobox", { name: "Where" })).toHaveAccessibleDescription(
       "Sentinel Approver is not granted in Purchasing.",
     );
@@ -370,7 +372,9 @@ export const AdminLocksWhere: Story = {
 export const InviteNotPermitted: Story = {
   beforeEach: api([
     [
-      /POST \/api\/v1\/members$/,
+      // No role chosen is refused in the browser; the dry run beside it says what only the server
+      // knows, which the form says too.
+      /POST \/api\/v1\/members(\?dry_run=true)?$/,
       () => json(403, failure("not_permitted", "Sentinel you may not invite here.")),
     ],
   ]),
@@ -481,7 +485,8 @@ export const GrantProblems: Story = {
     const role = dialog.getByRole("combobox", { name: "Role" });
     await waitFor(() => expect(role).toHaveFocus());
     await userEvent.click(dialog.getByRole("button", { name: "Grant" }));
-    await waitFor(() => expect(role).toHaveAccessibleDescription("Sentinel choose a role."));
+    // Found in the browser, in the contract's words (owner, 24 October).
+    await waitFor(() => expect(role).toHaveAccessibleDescription("Choose a role."));
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(lineOf(id(2))).toHaveFocus());
   },
