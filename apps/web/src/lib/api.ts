@@ -245,6 +245,13 @@ async function askServer(name: string, input: unknown, refused: ApiError) {
   }
 }
 
+/** The server parses every answer; development and tests check it again by its contract. */
+async function checkedInDevelopment(name: string, output: unknown) {
+  if (!import.meta.env.DEV) return;
+  const { contracts } = await import("@ofrecord/schemas");
+  contracts.find((c) => c.name === name)?.output.parse(output);
+}
+
 /** A failure the server or the network may not repeat: the server never reached, or its own fault. Never a refusal. */
 export const isTransient = (error: unknown): error is ApiError =>
   error instanceof ApiError && (error.status === 0 || error.status >= 500);
@@ -345,10 +352,6 @@ export async function apiFetch<N extends OperationName>(
   const { meta, ...output } = body;
   const syncId = (meta as { sync_id?: unknown } | undefined)?.sync_id;
   if (typeof syncId === "string") options.onSyncId?.(syncId);
-  // The server parses every answer; development and tests check it again, and no contract ships.
-  if (import.meta.env.DEV) {
-    const { contracts } = await import("@ofrecord/schemas");
-    contracts.find((c) => c.name === name)?.output.parse(output);
-  }
+  await checkedInDevelopment(name, output);
   return output as Output<N>;
 }
