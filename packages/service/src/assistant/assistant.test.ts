@@ -21,7 +21,6 @@ import {
   scriptedText,
   sourcesIn,
 } from "../testing/text.ts";
-import { coverageSentence, emptyLedger } from "./coverage.ts";
 
 /**
  * The assistant (ADR 0013, section 2; docs/api-surface.md, wave 6): it reads and acts as the person
@@ -39,6 +38,7 @@ type Turn = {
       target_kind: string;
       target_id: string;
       target_version: number | null;
+      label: string;
       hash: string;
       case_id: string | null;
       standing: string;
@@ -61,36 +61,6 @@ const versionShown = (input: Parameters<typeof citeEachSource>[0]) =>
   );
 
 type Asked = { conversation: { id: string; title: string }; turns: [Turn, Turn] };
-
-describe("the coverage note", () => {
-  it("says what a turn on a case read, at which version, and what it did not", () => {
-    const ledger = emptyLedger();
-    ledger.cases.push({ caseId: "c", number: 35, version: 12 });
-    ledger.counts.set("history entry", 14);
-    ledger.counts.set("evidence item", 6);
-    ledger.notRead.push("comments");
-    expect(coverageSentence(ledger)).toBe(
-      "Based on Case 35 at version 12: 14 history entries and 6 evidence items. Comments not read.",
-    );
-  });
-
-  it("says how many of a party's cases it read, over which years, and that unreadable ones are not counted", () => {
-    const ledger = emptyLedger();
-    ledger.party = { name: "Ferncliff Housing Alliance", cases: 4, from: 2023, to: 2026 };
-    expect(coverageSentence(ledger)).toBe(
-      "Read 4 cases for Ferncliff Housing Alliance, 2023 to 2026. Cases you cannot read are not counted.",
-    );
-    ledger.party = { name: "Marrow Hill", cases: 1, from: 2026, to: 2026 };
-    ledger.counts.set("decision", 1);
-    expect(coverageSentence(ledger)).toBe(
-      "Read 1 case for Marrow Hill, 2026. Within them: 1 decision. Cases you cannot read are not counted.",
-    );
-  });
-
-  it("reads nothing as nothing, never a made-up sentence", () => {
-    expect(coverageSentence(emptyLedger())).toBe("Read nothing.");
-  });
-});
 
 describe.skipIf(!hasDatabase())("asking the assistant", () => {
   let h: Harness;
@@ -171,6 +141,7 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
   });
 
   it("reads the case whole as the person, cites rows by id, version, and hash, and ends with the service's coverage note", async () => {
+    await h.run("create-comment", web("requester"), { case_id: at.case_id, body: "Any news?" });
     const port = script(citeEachSource);
     const { conversation, turns } = await ask("approver", {});
     const [person, answer] = turns;
@@ -191,13 +162,28 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
         expect(s.case_id).toBe(at.case_id);
       }
     }
-    expect(answer.coverage?.sentence).toMatch(
-      /^Based on Case \d+ at version \d+: \d+ history entries, \d+ evidence items, 2 decisions, and 0 comments\.$|^Based on Case \d+ at version \d+: /,
+    // The note names the case at the version read, and counts each kind the work log read.
+    const { number, version } = (
+      await h.run<{ case: { number: number; version: number } }>("get-case", "approver", at)
+    ).case;
+    expect(
+      answer.coverage?.sentence.startsWith(`Based on Case ${number} at version ${version}: `),
+    ).toBe(true);
+    expect(answer.coverage?.read).toEqual(
+      expect.arrayContaining([
+        { kind: "history entry", count: expect.any(Number) },
+        { kind: "evidence item", count: expect.any(Number) },
+        { kind: "comment", count: 1 },
+        { kind: "decision", count: expect.any(Number) },
+      ]),
     );
     expect(answer.work_log.map((s) => s.operation)).toEqual(
       expect.arrayContaining(["get-case", "get-case-history", "list-comments", "get-rendition"]),
     );
-    expect(answer.work_log[0]?.sentence).toMatch(/^Read Case \d+$/);
+    expect(answer.work_log[0]?.sentence).toBe(`Read Case ${number}`);
+    expect(answer.work_log.find((w) => w.operation === "list-comments")?.sentence).toBe(
+      `Read 1 comment on Case ${number}`,
+    );
     expect(answer.share).toEqual({ allowed: true, blocker: null });
     // Its documents' text is the documents' authors', outside text (ADR 0013, section 8).
     expect(answer.read_outside_text).toBe(true);
@@ -660,12 +646,15 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       (e) => e.document_version_id && e.requirement_id === "documents",
     );
     const submitted = detail.decisions.find((d) => d.requirement_id === "budget");
+    await h.run("create-comment", "requester", { case_id: on.case_id, body: "Quote attached." });
     script((input) => {
       const cited = sourcesIn(input).filter(
         (x) =>
           x.id.startsWith(`evidence:${quote?.id}`) ||
           x.id === `decision:${submitted?.id}` ||
-          x.id.startsWith(`requirement:${on.case_id}/documents`),
+          x.id.startsWith(`requirement:${on.case_id}/documents`) ||
+          x.id.startsWith("history:") ||
+          x.id.startsWith("comment:"),
       );
       return {
         text: "Rests on these.",
@@ -688,6 +677,21 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(sources.find((x) => x.target_kind === "case_requirement")?.target_id).toMatch(
       /^[0-9a-f-]{36}$/,
     );
+    // Each source is named as the reference resolver names it.
+    const named = sources.filter((x) =>
+      ["evidence", "case_history", "comment"].includes(x.target_kind),
+    );
+    expect(new Set(named.map((x) => x.target_kind))).toEqual(
+      new Set(["evidence", "case_history", "comment"]),
+    );
+    for (const x of named) {
+      const resolved = await h.run<{ label: string }>("get-reference-target", "requester", {
+        ...on,
+        target_kind: x.target_kind,
+        target_id: x.target_id,
+      });
+      expect(x.label, x.target_kind).toBe(resolved.label);
+    }
     // A newer version of the quote replaces it, and the budget review is reopened: decided again.
     await h.run("reopen-requirement", "admin", {
       ...on,

@@ -1,3 +1,4 @@
+import { coverageSentence, emptyLedger, type Ledger } from "@ofrecord/engine";
 import {
   type CompletionMessage,
   type CompletionOutput,
@@ -9,7 +10,6 @@ import {
 import { contracts } from "@ofrecord/schemas";
 import { z } from "zod";
 import { ServiceError } from "../errors.ts";
-import { coverageSentence, emptyLedger, type Ledger } from "./coverage.ts";
 import {
   call,
   type Execute,

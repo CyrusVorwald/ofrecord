@@ -1,3 +1,4 @@
+import { type Ledger, readSentence, tally } from "@ofrecord/engine";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sql } from "drizzle-orm";
@@ -6,7 +7,6 @@ import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { CallerContext, Executed, ServiceDeps } from "../registry/definition.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { count, type Ledger } from "./coverage.ts";
 import {
   caseRowSource,
   caseSources,
@@ -228,7 +228,7 @@ async function readContext(
     run,
     "list-case-context",
     { project_id: ref.projectId, case_id: ref.caseId },
-    (b) => `Read ${list(b.items).length} items connected to case ${ref.number}`,
+    (b) => readSentence({ kind: "connected", caseNumber: ref.number, n: list(b.items).length }),
   );
   const items = list(listed?.items).filter((i) => i.origin === "context_item");
   const read: Source[] = [];
@@ -243,7 +243,7 @@ async function readContext(
     );
     read.push(contextSource(got ?? item, ref, typeof got?.text === "string" ? got.text : null));
   }
-  count(run.ledger, "context item", read.length);
+  tally(run.ledger, "context item", read.length);
   if (!listed) run.ledger.notRead.push("connected items");
   const meetings = list(listed?.items).filter((i) => i.origin === "meeting");
   return [...read, ...(await readTranscripts(run, ref, meetings))];
@@ -277,7 +277,8 @@ async function readTranscripts(
       run,
       "list-transcript-segments",
       { project_id: ref.projectId, meeting_id: m.id },
-      (b) => `Read ${list(b.items).length} lines of the transcript of ${String(m.title)}`,
+      (b) =>
+        readSentence({ kind: "transcript", meeting: String(m.title), n: list(b.items).length }),
       () => [String(m.id)],
     );
     const spoken = list(got?.items)
@@ -296,7 +297,7 @@ async function readTranscripts(
       );
     }
   }
-  count(run.ledger, "transcript line", read.length);
+  tally(run.ledger, "transcript line", read.length);
   for (const m of meetings.filter((x) => off.has(String(x.id))))
     run.ledger.notRead.push(`the transcript of ${String(m.title)}, whose AI is off`);
   return read;
@@ -327,7 +328,7 @@ export async function readCase(
     run,
     "get-case",
     { project_id: projectId, case_id: caseId },
-    (b) => `Read Case ${String((b.case as Json)?.number)}`,
+    (b) => readSentence({ kind: "case", caseNumber: Number((b.case as Json)?.number) }),
     () => [caseId],
   );
   if (!detail) return { summary: "That case could not be read.", sources: [] };
@@ -343,20 +344,17 @@ export async function readCase(
   const evidence = list(detail.evidence);
   const decisions = list(detail.decisions).length;
   if (!whole) {
-    count(run.ledger, "decision", decisions);
+    tally(run.ledger, "decision", decisions);
     return { summary: `Case ${ref.number} at version ${version}.`, sources: keep(run, sources) };
   }
   const history = await call(
     run,
     "get-case-history",
     { project_id: projectId, case_id: caseId, limit: 200 },
-    (b) => `Read ${list(b.items).length} history entries of case ${ref.number}`,
+    (b) => readSentence({ kind: "history", caseNumber: ref.number, n: list(b.items).length }),
   );
-  const comments = await call(
-    run,
-    "list-comments",
-    { case_id: caseId, limit: 200 },
-    (b) => `Read ${list(b.items).length} comments on case ${ref.number}`,
+  const comments = await call(run, "list-comments", { case_id: caseId, limit: 200 }, (b) =>
+    readSentence({ kind: "comments", caseNumber: ref.number, n: list(b.items).length }),
   );
   const texts = await documentTexts(run, evidence);
   const context = await readContext(run, ref);
@@ -380,10 +378,10 @@ export async function readCase(
     ),
     ...context,
   ];
-  count(run.ledger, "history entry", list(history?.items).length);
-  count(run.ledger, "evidence item", evidence.length);
-  count(run.ledger, "comment", list(comments?.items).length);
-  count(run.ledger, "decision", decisions);
+  tally(run.ledger, "history entry", list(history?.items).length);
+  tally(run.ledger, "evidence item", evidence.length);
+  tally(run.ledger, "comment", list(comments?.items).length);
+  tally(run.ledger, "decision", decisions);
   if (!comments) run.ledger.notRead.push("comments");
   return { summary: `Case ${ref.number} at version ${version}.`, sources: keep(run, read) };
 }
@@ -404,11 +402,8 @@ export async function readParty(
     () => [recordId],
   );
   const name = String(list(party?.items)[0]?.title ?? "this party");
-  const listed = await call(
-    run,
-    "list-record-cases",
-    { record_id: recordId, limit: 50 },
-    (b) => `Listed ${list(b.items).length} cases for ${name}`,
+  const listed = await call(run, "list-record-cases", { record_id: recordId, limit: 50 }, (b) =>
+    readSentence({ kind: "listed", n: list(b.items).length, party: name }),
   );
   const rowsRead = list(listed?.items);
   const years = rowsRead.map((r) => Number(String(r.started_at).slice(0, 4))).filter(Boolean);
@@ -441,7 +436,7 @@ export async function listCasesFor(
       ...(query.q ? { q: query.q } : {}),
       ...(query.filter !== undefined && query.filter !== null ? { filter: query.filter } : {}),
     },
-    (b) => `Listed ${list(b.items).length} ${list(b.items).length === 1 ? "case" : "cases"}`,
+    (b) => readSentence({ kind: "listed", n: list(b.items).length }),
   );
   const found = keep(run, list(listed?.items).map(caseRowSource));
   const note = (listed?.coverage as { note?: string } | null | undefined)?.note;
@@ -472,7 +467,12 @@ export async function searchConnected(
     "search-context",
     { project_id: query.projectId, case_id: query.caseId, q: query.q },
     (b) =>
-      `Searched for ${JSON.stringify(query.q)}: ${list(b.leads).length} leads, ${list(b.records).length} in OfRecord`,
+      readSentence({
+        kind: "searched",
+        q: query.q,
+        leads: list(b.leads).length,
+        found: list(b.records).length,
+      }),
   );
   if (!found) return { summary: run.work.at(-1)?.sentence ?? "", sources: [], refused: true };
   const leads = list(found.leads);
