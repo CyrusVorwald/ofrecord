@@ -19,6 +19,14 @@ export const isAllowedLink = (url: string): boolean => ALLOWED_LINK.test(url);
 export const pageKinds = ["minutes", "determination", "memo", "analysis"] as const;
 export type PageKind = (typeof pageKinds)[number];
 
+/** Each kind of page by name: the Document type a first Freeze creates, and the menu that starts one. */
+export const pageKindNames: Record<PageKind, string> = {
+  minutes: "Minutes",
+  determination: "Determination",
+  memo: "Memo",
+  analysis: "Analysis",
+};
+
 /**
  * What a Reference may point to (ADR 0016, section 2), and where one may be written. An Evidence
  * item, a Comment, and a history entry are cited by the assistant's answers (wave 6), which resolve

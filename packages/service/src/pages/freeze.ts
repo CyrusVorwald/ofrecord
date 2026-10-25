@@ -10,6 +10,7 @@ import {
   type PageDoc,
   type PageKind,
   type PlacedReference,
+  pageKindNames,
   referencesOf,
   renderPageText,
 } from "@ofrecord/schemas";
@@ -48,13 +49,6 @@ import { resolveTargets, targetKey } from "./targets.ts";
  */
 
 type Input = z.output<typeof contracts.freezePage.input>;
-
-const kindNames: Record<PageKind, string> = {
-  minutes: "Minutes",
-  determination: "Determination",
-  memo: "Memo",
-  analysis: "Analysis",
-};
 
 /** How each reference of a revision stands for the freezer: found at its version, and its span's hash. */
 async function resolutions(
@@ -145,7 +139,7 @@ async function documentOf(
 ) {
   if (page.document_id !== null) return loadDocument(ctx.tx, page.document_id, true);
   if (slug === undefined)
-    await ensureDocumentType(ctx, { slug: page.kind, name: kindNames[page.kind] });
+    await ensureDocumentType(ctx, { slug: page.kind, name: pageKindNames[page.kind] });
   const document = await insertDocument(ctx, {
     projectId: page.project_id,
     documentTypeSlug: slug ?? page.kind,
