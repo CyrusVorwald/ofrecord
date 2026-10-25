@@ -18,7 +18,7 @@ import { ATTEMPTS, defineJobKind } from "../jobs/define.ts";
 import type { ActingActor, OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { decidingRequirementIds } from "./ceiling.ts";
-import { mayHold, raised, type Standing, standing, unique } from "./hold.ts";
+import { type CheckStanding, mayHold, raised, standing, unique } from "./hold.ts";
 import { planRuns } from "./inputs.ts";
 import { runPlannedIn } from "./operations.ts";
 import { probed } from "./run.ts";
@@ -42,7 +42,7 @@ class LeftToPeople extends Error {}
  * uncut and probed. `mapped` already made steering a concern and a confidence below the threshold
  * not sure.
  */
-function verdict(found: Standing[]) {
+function verdict(found: CheckStanding[]) {
   const deciding = unique(
     found.filter((s) => s.planned.attachedTo === "requirement" && s.setting === "decide"),
   );

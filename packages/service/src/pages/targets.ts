@@ -718,7 +718,7 @@ interface Stood {
  * reference (ADR 0013, section 8): gone or unreadable, replaced, edited since, or as cited. Keyed by
  * `targetKey`.
  */
-export async function standingsOf(
+export async function citationStandings(
   tx: Tx,
   cited: readonly CitedWhole[],
 ): Promise<Map<string, Stood>> {
