@@ -1,8 +1,10 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import type { CompletionInput, ContextCandidate, ContextSourcePort } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appendSegments } from "../meetings/segments.ts";
+import type { TurnEvent } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -681,6 +683,70 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     expect(made).toHaveLength(1);
     // One turn: its scope read and its answer, not two of each.
     expect(port.inputs.length - asked).toBeLessThanOrEqual(2);
+  });
+
+  it("reads the case once for all its follow-ups, and says so in the work log", async () => {
+    const c = await h.submittedPurchase({ vendor: "Three follow-ups" });
+    script(
+      () => ({
+        calls: [
+          {
+            name: "propose-follow-up",
+            input: { kind: "set_fact", attribute: "quantity", value: 2, text: "Two." },
+          },
+          {
+            name: "propose-follow-up",
+            input: { kind: "mention", person: h.people.approver.displayName, text: "Look?" },
+          },
+          {
+            name: "propose-follow-up",
+            input: {
+              kind: "ask_document",
+              requirement: "budget",
+              document: "quote",
+              text: "A quote.",
+            },
+          },
+        ],
+      }),
+      () => ({ text: "## What conflicts" }),
+    );
+    const work: string[] = [];
+    const following = {
+      emit: (e: TurnEvent) => {
+        if (e.type === "work") work.push(e.sentence);
+      },
+      signal: new AbortController().signal,
+    };
+    const made = await h.run<Brief>(
+      "draft-case-brief",
+      h.caller("reviewer", { channel: "web", stream: following }),
+      { project_id: at.project_id, case_id: c.id },
+    );
+    expect(made.follow_ups).toHaveLength(3);
+    expect(work.filter((w) => w.endsWith("for its follow-ups"))).toHaveLength(1);
+  });
+
+  it("refuses a mention of a name two members share", async () => {
+    await h.addMember(`alex-kim-1-${uuidv7()}`, "Alex Kim", "Approver");
+    await h.addMember(`alex-kim-2-${uuidv7()}`, "Alex Kim", "Approver");
+    const port = script(
+      () => ({
+        calls: [
+          {
+            name: "propose-follow-up",
+            input: { kind: "mention", person: "Alex Kim", text: "Can you look?" },
+          },
+        ],
+      }),
+      () => ({ text: "## What conflicts" }),
+    );
+    const made = await draft();
+    expect(made.follow_ups).toEqual([]);
+    const results = (port.inputs.at(-1)?.messages ?? []).flatMap((m) =>
+      m.role === "tool" ? m.results : [],
+    );
+    expect(results.at(-1)?.isError).toBe(true);
   });
 
   /** A model that proposes setting a fact, then fails before it writes the brief. */
