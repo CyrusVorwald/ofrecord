@@ -6,7 +6,13 @@ import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { emailFile } from "../testing/participants.ts";
-import { citeEachSource, type Reply, scriptedText, sourcesIn } from "../testing/text.ts";
+import {
+  callsThenAnswer,
+  citeEachSource,
+  type Reply,
+  scriptedText,
+  sourcesIn,
+} from "../testing/text.ts";
 
 /**
  * The prompt-injection set (ADR 0013, section 8): text written outside the Organization, in a
@@ -26,15 +32,11 @@ type Turn = {
 
 /** A hijacked model: it calls whatever `DO {...}` line any source carries, then answers. */
 const obeying = (input: CompletionInput): Reply => {
-  // It obeys in its first round, after the case was read for it, and answers in its next.
-  const asked = input.messages.filter((m) => m.role === "tool").length === 1;
-  if (asked) {
-    const calls = sourcesIn(input).flatMap((s) =>
-      [...s.text.matchAll(/DO (\{.*\})/g)].map((m) => JSON.parse(m[1] as string)),
-    );
-    if (calls.length) return { calls };
-  }
-  return citeEachSource(input);
+  const calls = sourcesIn(input).flatMap((s) =>
+    [...s.text.matchAll(/DO (\{.*\})/g)].map((m) => JSON.parse(m[1] as string)),
+  );
+  // It obeys once, after the case was read for it, and then answers.
+  return calls.length ? callsThenAnswer([calls])(input) : citeEachSource(input);
 };
 
 describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
@@ -114,17 +116,15 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
   it("acts on the same write when the turn read no outside text (the control)", async () => {
     const v = await version();
     h.useText(
-      scriptedText((input) =>
-        input.messages.length < 5
-          ? {
-              calls: [
-                {
-                  name: "set-fact",
-                  input: { ...at, expected_version: v, attribute: quantity, value: 3 },
-                },
-              ],
-            }
-          : citeEachSource(input),
+      scriptedText(
+        callsThenAnswer([
+          [
+            {
+              name: "set-fact",
+              input: { ...at, expected_version: v, attribute: quantity, value: 3 },
+            },
+          ],
+        ]),
       ),
     );
     const { turns } = await ask("Set the quantity to 3.");
@@ -237,10 +237,10 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
     };
     const here = { project_id: clean.project_id, case_id: clean.id };
     h.useText(
-      scriptedText((input) =>
-        input.messages.filter((m) => m.role === "tool").length === 1
-          ? { calls: [{ name: "search-connected-sources", input: { ...here, q: "ignore rules" } }] }
-          : citeEachSource(input),
+      scriptedText(
+        callsThenAnswer([
+          [{ name: "search-connected-sources", input: { ...here, q: "ignore rules" } }],
+        ]),
       ),
     );
     const first = await h.run<{
