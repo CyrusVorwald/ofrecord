@@ -9,8 +9,9 @@ import { one, rows, type Tx } from "../session/index.ts";
 /**
  * The findings that make a 2a write sensitive (ADR 0013, section 3), each read before the write:
  * text the model may have written, an audience outside the Organization, and a preview that cannot
- * be undone. Outside text read in a turn is the assistant's alone, and there is no assistant yet;
- * over MCP and REST the audience rule stands in for it, as the ADR says.
+ * be undone. Outside text a turn read is the assistant's own finding, which the gateway reads from
+ * the turn (`outside_text_read`); over MCP and REST the audience rule stands in for it, as the ADR
+ * says.
  */
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
@@ -95,11 +96,6 @@ export async function reachesOutside(tx: Tx, input: Record<string, unknown>): Pr
 }
 
 /**
- * Whether the transaction so far superseded a Decision or sent one back for reconfirmation, read
- * inside a rehearsal before it rolls back: the rows this transaction wrote carry its id. Undo does
- * not bring back a Decision's standing, so such a write cannot be taken back (ADR 0013, section 3).
- */
-/**
  * Whether a row was written by this transaction or one of its savepoints: a row whose writer is
  * still in progress is visible only to that writer, so a visible row with an in-progress `xmin`
  * is ours. A savepoint's rows carry its own id, not the transaction's, which an equality misses.
@@ -114,6 +110,11 @@ const writtenHere = (alias: string) => {
   );
 };
 
+/**
+ * Whether the transaction so far superseded a Decision or sent one back for reconfirmation, read
+ * inside a rehearsal before it rolls back: the rows this transaction wrote carry its id. Undo does
+ * not bring back a Decision's standing, so such a write cannot be taken back (ADR 0013, section 3).
+ */
 export async function supersededHere(tx: Tx): Promise<boolean> {
   const found = await one<{ moved: boolean }>(
     tx,
