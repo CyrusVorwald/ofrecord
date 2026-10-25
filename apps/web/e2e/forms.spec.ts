@@ -36,9 +36,10 @@ test("an administrator adds a required field, moves it above the last, keeps the
     const cards = page.getByRole("list", { name: "Fields" });
     const card = (name: string) => cards.getByRole("button", { name: new RegExp(`^${name}`) });
     await page.getByRole("button", { name: "Add field" }).click();
+    await page.getByRole("menuitem", { name: "Short answer" }).click();
     await expect(page.getByRole("textbox", { name: "Label" })).toBeFocused();
     await page.keyboard.type("Cost centre");
-    await page.getByRole("checkbox", { name: "Required" }).check();
+    await page.getByRole("checkbox", { name: "Required", exact: true }).check();
     const preview = page.getByRole("region", { name: "Preview" });
     await expect(preview.getByRole("textbox", { name: "Cost centre", exact: true })).toBeVisible();
     expect(await axe(page)).toEqual([]);
@@ -66,7 +67,7 @@ test("an administrator adds a required field, moves it above the last, keeps the
       .toBe(true);
     await page.evaluate(() => localStorage.clear());
     await page.reload();
-    await expect(card("Cost centre")).toHaveText("Cost centre · Text · Required");
+    await expect(card("Cost centre")).toHaveText("Cost centre · Short answer · Required · Only on this form");
     await expect(cards.getByRole("button").nth(5)).toHaveText(/^Cost centre/);
 
     await page.getByRole("button", { name: "Publish version 2" }).click();

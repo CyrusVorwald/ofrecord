@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
-import { add, addRequirement, choose, closed, opened } from "./support/editor.ts";
+import { add, addRequirement, choose, closed, opened, unfold } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
@@ -47,18 +47,23 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
       label: "Purchase request",
     });
     await addRequirement(page, "Quote", "Submission", "Requester");
+    // A step added runs after the one above it (A12): Budget review waits for the Quote.
     const budget = await addRequirement(page, "Budget review", "Review", "Finance");
-    await choose(page, budget, "Waits for", "Quote");
+    await expect(budget.getByRole("button", { name: "Remove Quote" })).toBeVisible();
     // Two reviews that wait only for the submission: the parallel reviews.
     const legal = await addRequirement(page, "Legal review", "Review", "Legal");
     await legal.getByRole("checkbox", { name: "Mandatory" }).check();
-    await choose(page, legal, "Waits for", "Quote");
+    await legal.getByRole("checkbox", { name: "At the same time as Budget review" }).check();
+    await expect(legal.getByRole("button", { name: "Remove Quote" })).toBeVisible();
 
     // Legal review is left out of what Reviewed requires.
     const reviewed = await add(page, "Add milestone", "Unnamed milestone", "Reviewed");
     await choose(page, reviewed, "Requires", "Quote", "Budget review");
     // The separation-of-duties rule.
     const approval = await addRequirement(page, "Approval", "Approval", "Approver");
+    // It waits for Reviewed alone, not the reviews above it.
+    await approval.getByRole("button", { name: "Remove Budget review" }).click();
+    await approval.getByRole("button", { name: "Remove Legal review" }).click();
     await choose(page, approval, "Waits for", "Reviewed");
     await choose(page, approval, "Different decider from", "Quote");
     const approved = await add(page, "Add milestone", "Unnamed milestone", "Approved");
@@ -83,7 +88,7 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
       ["Approval", "Decision"],
     ] as const) {
       await closed(page, name).click();
-      await opened(page, name).getByRole("combobox", { name: "Stage" }).selectOption({
+      await (await unfold(opened(page, name))).getByRole("combobox", { name: "Stage" }).selectOption({
         label: stage,
       });
     }
@@ -259,7 +264,7 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
 
     await closed(page, "Budget review").click();
     const check = await addCheck(
-      opened(page, "Budget review"),
+      await unfold(opened(page, "Budget review")),
       "Within budget",
       "Is the amount within budget?",
     );
@@ -329,7 +334,7 @@ test("the process page's Health tab shows each check's figures and the process's
     decisions.getByRole("rowheader", { name: "Review and approval decisions" }),
   ).toBeVisible();
   await expect(
-    health.getByRole("list", { name: "Requirements" }).getByRole("heading", { name: "Quote" }),
+    health.getByRole("list", { name: "Steps" }).getByRole("heading", { name: "Quote" }),
   ).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });

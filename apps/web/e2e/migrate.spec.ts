@@ -24,7 +24,7 @@ test("criterion 5: an administrator saves version 2 with a new review and moves 
 
     // Version 2 adds a review the Reviewed milestone requires.
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
-    await addRequirement(page, review, "Review", "Legal", "Add requirement to Review");
+    await addRequirement(page, review, "Review", "Legal", "Add step to Review");
     await closed(page, "Reviewed").click();
     await choose(page, opened(page, "Reviewed"), "Requires", review);
     await page.getByRole("button", { name: "Publish version 2" }).click();

@@ -8,8 +8,19 @@ export const closed = (page: Page, name: string) =>
 /** A part's open card, by its name. */
 export const opened = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
 
+/**
+ * Opens each folded row of an open step's card (wave 7, authoring A15), so every field is in reach
+ * as it was before the rows: a press each, as a person opens the one they need.
+ */
+export async function unfold(card: Locator) {
+  const folded = card.locator('button[aria-expanded="false"]:has(> span[id$="-row"])');
+  while ((await folded.count()) > 0) await folded.first().click();
+  return card;
+}
+
 /** Chooses each option in a card's chip list by its label, then closes the list. */
 export async function choose(page: Page, card: Locator, label: string, ...options: string[]) {
+  await unfold(card);
   const input = card.getByRole("combobox", { name: label, exact: true });
   for (const option of options) {
     await input.click();
@@ -27,16 +38,16 @@ export async function add(page: Page, button: string, unnamed: string, name: str
   return opened(page, name);
 }
 
-/** Adds a requirement of `kind` that asks `role` with `button`, and answers its open card. */
+/** Adds a step of `kind` that asks `role` with `button`, and answers its open card, unfolded. */
 export async function addRequirement(
   page: Page,
   name: string,
   kind: string,
   role: string,
-  button = "Add requirement",
+  button = "Add step",
 ) {
-  const card = await add(page, button, "Unnamed requirement", name);
+  const card = await add(page, button, "Unnamed step", name);
   await card.getByRole("combobox", { name: "Kind" }).selectOption({ label: kind });
   await card.getByRole("combobox", { name: "Who is asked" }).selectOption(role);
-  return card;
+  return await unfold(card);
 }

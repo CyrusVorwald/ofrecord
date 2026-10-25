@@ -318,6 +318,46 @@ export const FieldProblemAfterAnEdit: Story = {
   },
 };
 
+/**
+ * While a 400 stands, a stage keeps the last answer's sentence as a step joins it, since a stage's
+ * sentence never names its steps: it does not go and come back, so nothing under it moves (ST-1).
+ */
+export const StageSentenceHolds: Story = {
+  name: "Stage sentence holds through a problem",
+  beforeEach: () => {
+    let checks = 0;
+    return api([
+      [
+        checking,
+        () =>
+          checks++
+            ? json(
+                400,
+                failure("invalid", "Check the fields marked.", {
+                  issues: [
+                    {
+                      path: ["definition", "requirements", 4, "name"],
+                      message: "Sentinel enter a name.",
+                    },
+                  ],
+                }),
+              )
+            : json(200, answer({ sentences: purchaseSentences })),
+      ],
+    ])();
+  },
+  play: async ({ canvas }) => {
+    const stage = purchaseSentences.stages.review;
+    await waitFor(() => expect(report(canvas).getByText("No findings.")).toBeVisible());
+    await expect(canvas.getByText(stage)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /^Add step to / }));
+    await expect(
+      await report(canvas).findByText("Fix the marked fields to see the report."),
+    ).toBeVisible();
+    await expect(canvas.getByText(stage)).toBeVisible();
+  },
+};
+
 /** The field problem in dark mode, its control's text still readable. */
 export const FieldProblemDark: Story = {
   ...FieldProblem,

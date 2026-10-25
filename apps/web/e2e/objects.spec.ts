@@ -38,7 +38,9 @@ test("an administrator creates an object, then adds a choice with two options, r
     const form = page.getByRole("form", { name: "New attribute" });
     await expect(form.getByRole("textbox", { name: "Name" })).toBeFocused();
     await form.getByRole("textbox", { name: "Name" }).fill("Priority");
-    await expect(form.getByText("Key priority")).toBeVisible();
+    // The key the API uses waits under More (A18).
+    await form.getByRole("button", { name: "More" }).click();
+    await expect(form.getByText(/^Key used by the API/)).toHaveText("Key used by the API: priority");
     // The type is chosen by typing, from a list that says what each holds.
     await form.getByRole("combobox", { name: "Type" }).fill("one option");
     await page.getByRole("option", { name: "Choice One option from a list" }).click();
