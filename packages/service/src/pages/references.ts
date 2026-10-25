@@ -143,16 +143,26 @@ export async function referencesOfText(
 
 // Cited by ------------------------------------------------------------------------------------------
 
+/** A reference with the text that cites it, each join read as the reader may read it. */
+const citingFrom = sql`text_references t
+  LEFT JOIN page_revisions r ON t.source_kind = 'page_revision' AND r.id = t.source_id
+  LEFT JOIN pages p ON p.id = r.page_id
+  LEFT JOIN comment_versions cv ON t.source_kind = 'comment_version' AND cv.id = t.source_id
+  LEFT JOIN comments cm ON cm.id = cv.comment_id
+  LEFT JOIN decisions d ON t.source_kind = 'case_history' AND d.history_id = t.source_id
+  LEFT JOIN cases c ON c.id = t.case_id`;
+
 /**
  * The citations Cited by lists: a page's from its head alone, a Comment's from its newest body
  * while it lives, and every reason's, each only where row-level security lets the reader read the
- * citing text.
+ * citing text. Each reference is tested on its own row, so the cost follows the target's citations,
+ * never every comment's versions (a newer version found through `(comment_id, created_at)`).
  */
-const current = sql`(t.source_kind = 'page_revision' AND t.source_id IN (SELECT head_revision_id FROM pages WHERE archived_at IS NULL))
-   OR (t.source_kind = 'comment_version' AND t.source_id IN (
-        SELECT DISTINCT ON (v.comment_id) v.id FROM comment_versions v JOIN comments c ON c.id = v.comment_id
-         WHERE c.deleted_at IS NULL ORDER BY v.comment_id, v.created_at DESC, v.id DESC))
-   OR t.source_kind = 'case_history'`;
+const current = sql`((t.source_kind = 'page_revision' AND p.head_revision_id = r.id AND p.archived_at IS NULL)
+   OR (t.source_kind = 'comment_version' AND cm.id IS NOT NULL AND cm.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM comment_versions n
+                        WHERE n.comment_id = cv.comment_id AND (n.created_at, n.id) > (cv.created_at, cv.id)))
+   OR t.source_kind = 'case_history')`;
 
 interface CitingRow {
   id: string;
@@ -227,13 +237,13 @@ export async function citedBy(
     cursor?: string | undefined;
   },
 ): Promise<{ items: CitedByRow[]; next_cursor: string | null; total: number | null }> {
-  const where = sql`t.target_kind = ${input.target_kind} AND t.target_id = ${input.target_id} AND (${current})`;
+  const where = sql`t.target_kind = ${input.target_kind} AND t.target_id = ${input.target_id} AND ${current}`;
   const total =
     input.cursor === undefined
       ? ((
           await one<{ n: number }>(
             tx,
-            sql`SELECT count(*)::int AS n FROM text_references t WHERE ${where}`,
+            sql`SELECT count(*)::int AS n FROM ${citingFrom} WHERE ${where}`,
           )
         )?.n ?? 0)
       : null;
@@ -251,12 +261,7 @@ export async function citedBy(
                t.target_version, t.target_start, t.target_end, t.created_at, t.created_by_actor_id,
                p.id AS page_id, p.title AS page_title, c.number AS case_number, cv.comment_id,
                COALESCE(r.content, to_jsonb(cv.body), to_jsonb(d.rationale)) AS citing_text${p.keys}
-          FROM text_references t
-          LEFT JOIN page_revisions r ON t.source_kind = 'page_revision' AND r.id = t.source_id
-          LEFT JOIN pages p ON p.id = r.page_id
-          LEFT JOIN comment_versions cv ON t.source_kind = 'comment_version' AND cv.id = t.source_id
-          LEFT JOIN decisions d ON t.source_kind = 'case_history' AND d.history_id = t.source_id
-          LEFT JOIN cases c ON c.id = t.case_id
+          FROM ${citingFrom}
          WHERE ${where} AND ${p.after} ${p.tail}`,
   );
   return { items: found.items.map(asCitedBy), next_cursor: found.next_cursor, total };
