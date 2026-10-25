@@ -38,8 +38,7 @@ export const runColumns = sql`r.id, r.project_id, r.process_id, r.process_versio
   r.unavailable_reason, r.confidence, r.compared, r.steering_suspected, r.setting_authored, r.setting_in_force, r.threshold,
   r.sampled, r.adapter, r.model_name, r.model_version, r.input_units, r.output_units, r.latency_ms, r.channel,
   r.created_by_actor_id AS asked_by_actor_id, r.created_at, pv.version_number AS check_version, cr.requirement_id, ${askTextOf} AS ask_text,
-  COALESCE((SELECT q->>'name' FROM jsonb_array_elements(pv.definition->'requirements') q WHERE q->>'id' = cr.requirement_id),
-           cr.spec->>'name') AS requirement_name,
+  COALESCE(cr.name, cr.requirement_id) AS requirement_name,
   CASE WHEN ov.id IS NULL THEN NULL ELSE jsonb_build_object('history_id', ov.id, 'actor_id', ov.actor_id,
     'actor_name', oa.display_name, 'reason_kind', ov.o->>'reason_kind', 'reason', ov.o->'reason') END AS override`;
 /** The runs, each with the newest reason a submit recorded against it by `asOf`. */
