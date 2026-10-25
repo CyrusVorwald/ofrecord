@@ -4,8 +4,9 @@ import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 /**
- * A Version as its job processes it (docs/documents.md, Processing): the job reads the bytes with
- * no transaction open (quality I-4).
+ * A Version as its job processes it and its download names it (docs/documents.md, Processing): the
+ * job reads the bytes with no transaction open (quality I-4), and a Version whose bytes another
+ * already stored downloads under the name it was added under (quality I-5).
  */
 describe.skipIf(!hasDatabase())("a Version's processing and name", () => {
   let h: Harness;
@@ -73,5 +74,24 @@ describe.skipIf(!hasDatabase())("a Version's processing and name", () => {
       ),
     );
     expect(ready).toEqual([{ status: "ready" }]);
+  });
+
+  it("names a deduplicated Version's download by the name it was added under", async () => {
+    const text = "Budget for the laptops, as drafted.";
+    const draft = await upload(text, "Budget draft.txt");
+    const final = await upload(text, "Budget final.txt");
+    expect(final.file_id).toBe(draft.file_id);
+    for (const [version, name] of [
+      [draft, "Budget draft.txt"],
+      [final, "Budget final.txt"],
+    ] as const) {
+      const got = await h.run<{ file: { original_name: string }; download_url: string }>(
+        "get-document-version",
+        "requester",
+        { document_version_id: version.id },
+      );
+      expect(got.file.original_name).toBe(name);
+      expect(new URL(got.download_url).searchParams.get("name")).toBe(name);
+    }
   });
 });
