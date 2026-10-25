@@ -268,6 +268,18 @@ describe.skipIf(!hasDatabase())("outside text never causes a write", () => {
       { scope_kind: "case", ...here, conversation_id: first.conversation.id, text: "And now?" },
     );
     expect(second.turns[1].read_outside_text).toBe(true);
+    // Still once the turn that read it is too old to be sent again (quality F-9).
+    h.useText(scriptedText(() => ({ text: "word ".repeat(1000).trim() })));
+    const later = () =>
+      h.run<{ turns: [unknown, Turn & { coverage: { sentence: string } }] }>(
+        "ask-assistant",
+        h.caller("requester", { channel: "web" }),
+        { scope_kind: "case", ...here, conversation_id: first.conversation.id, text: "More?" },
+      );
+    for (let n = 0; n < 4; n++) await later();
+    const last = await later();
+    expect(last.turns[1].coverage.sentence).toContain("It did not reread the first");
+    expect(last.turns[1].read_outside_text).toBe(true);
   });
 
   it("labels outside text to the model as written outside, by whom, in a source of its own", async () => {

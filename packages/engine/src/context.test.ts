@@ -337,6 +337,16 @@ describe("the assistant's coverage note", () => {
     expect(coverageSentence(emptyLedger())).toBe("Read nothing.");
   });
 
+  it("says how many earlier turns of the conversation it did not reread", () => {
+    const ledger = emptyLedger();
+    ledger.cases.push({ caseId: "c", number: 35, version: 12 });
+    tally(ledger, "comment", 2);
+    ledger.leftOut = 4;
+    expect(coverageSentence(ledger)).toBe(
+      "Based on Case 35 at version 12: 2 comments. It did not reread the first 4 turns of this conversation.",
+    );
+  });
+
   it("adds what a turn reads more than once", () => {
     const ledger = emptyLedger();
     tally(ledger, "transcript line", 2);

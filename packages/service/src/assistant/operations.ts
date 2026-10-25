@@ -219,20 +219,43 @@ const turnScope = (s: TurnScopeJson): TurnScope =>
     ? { kind: "case", projectId: s.project_id, caseId: s.case_id }
     : { kind: "party", recordId: s.record_id };
 
+/** The most characters of earlier turns a turn sends the model again. */
+const HISTORY_CHARACTERS = 20_000;
+
 /**
- * The conversation to continue, with its turns as text, or a new one's scope. A conversation an
- * earlier answer of which read outside text stays tainted (ADR 0013, section 8): that answer's words
- * are in this turn's prompt, so this turn starts as having read outside text.
+ * The newest earlier turns that fit `HISTORY_CHARACTERS`, in whole pairs of the person's turn and
+ * the answer, so what is sent starts with the person's; and how many of the first were left out,
+ * which the coverage note says (quality F-9). The lean form of Claude's compaction: the API leaves
+ * which history to send to the application.
+ */
+function recentHistory(turns: { role: TurnRow["role"]; text: string }[]) {
+  let start = turns.length;
+  let used = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    if (turns[i]?.role !== "person") continue;
+    const size = turns.slice(i, start).reduce((n, t) => n + t.text.length, 0);
+    if (used + size > HISTORY_CHARACTERS) break;
+    used += size;
+    start = i;
+  }
+  return { history: turns.slice(start), leftOut: start };
+}
+
+/**
+ * The conversation to continue, with its newest turns as text, or a new one's scope. A conversation
+ * an earlier answer of which read outside text stays tainted (ADR 0013, section 8), whether or not
+ * that answer is sent again: its words may have steered the turns that are, so this turn starts as
+ * having read outside text.
  */
 async function priorOf(deps: ServiceDeps, caller: CallerContext, input: AskInput) {
   if (!input.conversation_id)
-    return { scope: scopeOfInput(input), history: [], readOutsideText: false };
+    return { scope: scopeOfInput(input), history: [], leftOut: 0, readOutsideText: false };
   return withSession(deps.db, caller.session, async (tx) => {
     const found = await readConversation(tx, input.conversation_id as string);
     const turns = await readTurns(tx, found.id);
     return {
       scope: found.scope,
-      history: turns.map((t) => ({ role: t.role, text: t.text })),
+      ...recentHistory(turns.map((t) => ({ role: t.role, text: t.text }))),
       readOutsideText: turns.some((t) => t.read_outside_text),
     };
   });
@@ -267,7 +290,7 @@ async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: As
     ),
   );
   if (!deps.registryCall) throw new Error("The assistant needs the registry to call.");
-  const { scope, history, readOutsideText } = await priorOf(deps, caller, input);
+  const { scope, history, leftOut, readOutsideText } = await priorOf(deps, caller, input);
   const task = taskOf(scope, input);
   const { idempotencyKey: _key, ...person } = caller;
   const outcome = await runTurn({
@@ -280,6 +303,7 @@ async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: As
     },
     scope: turnScope(scope),
     history,
+    leftOut,
     text: input.text,
     task,
   });

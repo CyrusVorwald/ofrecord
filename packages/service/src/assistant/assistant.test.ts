@@ -388,6 +388,43 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       ).toBe("not_found");
   });
 
+  it("sends the newest earlier turns that fit, and says how many it left out", async () => {
+    const long = "word ".repeat(1000).trim();
+    script(() => ({ text: long }));
+    const first = await ask("approver", { text: "Turn 1?" });
+    for (let n = 2; n <= 5; n++)
+      await h.run("ask-assistant", web("approver"), {
+        conversation_id: first.conversation.id,
+        text: `Turn ${n}?`,
+      });
+    const port = script(citeEachSource);
+    const sixth = await h.run<Asked>("ask-assistant", web("approver"), {
+      conversation_id: first.conversation.id,
+      text: "Turn 6?",
+    });
+    const sent = port.inputs[0]?.messages ?? [];
+    const history = sent.slice(
+      0,
+      sent.findIndex((m) => m.role === "person" && m.text === "Turn 6?"),
+    );
+    // Three whole pairs fit 20,000 characters; the first two turns' pairs are left out.
+    expect(history.map((m) => m.role)).toEqual([
+      "person",
+      "assistant",
+      "person",
+      "assistant",
+      "person",
+      "assistant",
+    ]);
+    expect(history[0]).toMatchObject({ role: "person", text: "Turn 3?" });
+    expect(
+      history.reduce((n, m) => n + (m.role === "tool" ? 0 : m.text.length), 0),
+    ).toBeLessThanOrEqual(20_000);
+    expect(sixth.turns[1].coverage?.sentence).toContain(
+      "It did not reread the first 4 turns of this conversation.",
+    );
+  });
+
   it("reads each cited source's standing when the answer is shown: edited since, then gone", async () => {
     const commentId = uuidv7();
     await h.run("create-comment", web("approver"), {

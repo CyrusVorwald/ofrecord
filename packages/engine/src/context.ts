@@ -291,6 +291,8 @@ export interface Ledger {
   notRead: string[];
   /** For a Party's Cases: the Party's name, how many Cases, and the years they started in. */
   party: { name: string; cases: number; from: number | null; to: number | null } | null;
+  /** How many of the conversation's first turns the model was not sent again. */
+  leftOut: number;
 }
 
 export const emptyLedger = (): Ledger => ({
@@ -298,6 +300,7 @@ export const emptyLedger = (): Ledger => ({
   counts: new Map(),
   notRead: [],
   party: null,
+  leftOut: 0,
 });
 
 /** Counts `n` more items of a kind the turn read. */
@@ -317,6 +320,15 @@ const years = (from: number | null, to: number | null) =>
  * by the model, as Granola ends an answer with what it searched.
  */
 export function coverageSentence(ledger: Ledger): string {
+  return `${readSummary(ledger)}${
+    ledger.leftOut > 0
+      ? ` It did not reread the first ${count(ledger.leftOut, "turn")} of this conversation.`
+      : ""
+  }`;
+}
+
+/** What the coverage note says the turn read, before what it left out of the conversation. */
+function readSummary(ledger: Ledger): string {
   const items = [...ledger.counts.entries()]
     .filter(([, n]) => n > 0)
     .map(([k, n]) => counted(n, k));
