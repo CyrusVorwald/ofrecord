@@ -8,7 +8,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { microsoftTenantOf } from "./access.ts";
-import { fetchAttachments, keepAttachments, releaseOnRollback } from "./attachments.ts";
+import { fetchAttachments, keepAttachments } from "./attachments.ts";
 import { contextItemId, recordContext } from "./store.ts";
 
 /**
@@ -140,9 +140,13 @@ export const readCaseMailbox = defineJobKind({
     for (const item of read.items) {
       const found = await worker.transaction((ctx) => casesOf(ctx, mailbox, item));
       for (const [projectId, caseIds] of byProject(found)) {
-        const files = await fetchAttachments(worker.deps, job.organization_id, port, access, item);
+        const files = await fetchAttachments(
+          worker.deps,
+          (fn) => worker.transaction(fn),
+          { port, access, projectId },
+          item,
+        );
         await worker.transaction(async (ctx) => {
-          releaseOnRollback(ctx, files);
           await recordContext(
             ctx,
             {
