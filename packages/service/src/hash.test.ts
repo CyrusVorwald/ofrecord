@@ -25,4 +25,18 @@ describe("hashingStream", () => {
     await reader.cancel();
     expect(await read.rest()).toEqual({ sha256: sha256Hex("abcdef"), size: 6 });
   });
+
+  it("cancels its source, so a reader that gives up leaves nothing open", async () => {
+    const cancelled: unknown[] = [];
+    const source = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new TextEncoder().encode("ab"));
+      },
+      cancel(reason) {
+        cancelled.push(reason);
+      },
+    });
+    await hashingStream(source).cancel("extraction failed");
+    expect(cancelled).toEqual(["extraction failed"]);
+  });
 });

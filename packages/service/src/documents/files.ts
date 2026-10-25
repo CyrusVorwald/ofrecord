@@ -142,8 +142,9 @@ export async function readStoredFile(
   const read = hashingStream(body);
   const extracted = await ports.documentProcessing
     .extractText({ body: read.stream, contentType })
-    .catch((error: unknown) => {
+    .catch(async (error: unknown) => {
       if (retryLater && isPortError(error, "provider_error")) return undefined;
+      await read.cancel(error).catch(() => {});
       throw error;
     });
   const hashed = await read.rest();
