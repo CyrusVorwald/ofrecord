@@ -1,13 +1,14 @@
 import type { ActorKind } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { supersedeDrafts } from "../drafts/store.ts";
 import { isServiceError, whileBusy } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { BRIEF_JOB, makeBrief, storeBrief } from "./brief-operations.ts";
+import { BRIEF_JOB, madeBy, makeBrief, storeBrief } from "./brief-operations.ts";
 
 /**
  * The case brief made after a meeting without asking (ADR 0018, section 4; DECISIONS.md, owner's
@@ -97,7 +98,14 @@ export const caseBriefAfterTranscript = defineJobKind({
         "transcript",
         meeting_id,
       );
-      await whileBusy(() => worker.actingAs(actor, (ctx) => storeBrief(ctx, prepared)));
+      await whileBusy(() => worker.actingAs(actor, (ctx) => storeBrief(ctx, prepared))).catch(
+        async (error: unknown) => {
+          // Not stored, so its Drafts are set aside before the job is tried again (quality F-7).
+          const ids = madeBy(prepared.made);
+          if (ids.length) await worker.actingAs(actor, (ctx) => supersedeDrafts(ctx, ids));
+          throw error;
+        },
+      );
     } catch (error) {
       // The assistant off, the case no longer readable, a meeting whose AI is off, or the person no
       // longer allowed: nothing to make, and the person can still ask on the Brief tab. Anything
