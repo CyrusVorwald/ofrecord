@@ -275,34 +275,32 @@ export const FieldProblem: Story = {
   },
 };
 
+/** The first check answers with the purchase request's sentences, every later one a 400 at `path`. */
+const answersThenProblem = (path: (string | number)[]) => () => {
+  let checks = 0;
+  return api([
+    [
+      checking,
+      () =>
+        checks++
+          ? json(
+              400,
+              failure("invalid", "Check the fields marked.", {
+                issues: [{ path: ["definition", ...path], message: "Sentinel enter a name." }],
+              }),
+            )
+          : json(200, answer({ sentences: purchaseSentences })),
+    ],
+  ])();
+};
+
 /**
  * While a 400 stands, a card the reader changed reads its name: neither the last answer's sentence
  * nor its version's says what the draft now holds.
  */
 export const FieldProblemAfterAnEdit: Story = {
   name: "Field problem after an edit",
-  beforeEach: () => {
-    let checks = 0;
-    return api([
-      [
-        checking,
-        () =>
-          checks++
-            ? json(
-                400,
-                failure("invalid", "Check the fields marked.", {
-                  issues: [
-                    {
-                      path: ["definition", "stages", 0, "name"],
-                      message: "Sentinel enter a name.",
-                    },
-                  ],
-                }),
-              )
-            : json(200, answer({ sentences: purchaseSentences })),
-      ],
-    ])();
-  },
+  beforeEach: answersThenProblem(["stages", 0, "name"]),
   play: async ({ canvas }) => {
     const sentence = purchaseSentences.milestones.approved;
     await waitFor(() => expect(report(canvas).getByText("No findings.")).toBeVisible());
@@ -324,28 +322,7 @@ export const FieldProblemAfterAnEdit: Story = {
  */
 export const StageSentenceHolds: Story = {
   name: "Stage sentence holds through a problem",
-  beforeEach: () => {
-    let checks = 0;
-    return api([
-      [
-        checking,
-        () =>
-          checks++
-            ? json(
-                400,
-                failure("invalid", "Check the fields marked.", {
-                  issues: [
-                    {
-                      path: ["definition", "requirements", 4, "name"],
-                      message: "Sentinel enter a name.",
-                    },
-                  ],
-                }),
-              )
-            : json(200, answer({ sentences: purchaseSentences })),
-      ],
-    ])();
-  },
+  beforeEach: answersThenProblem(["requirements", 4, "name"]),
   play: async ({ canvas }) => {
     const stage = purchaseSentences.stages.review;
     await waitFor(() => expect(report(canvas).getByText("No findings.")).toBeVisible());

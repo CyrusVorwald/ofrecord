@@ -141,9 +141,7 @@ export const OpenWithEveryField: Story = {
  */
 export const Forms: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
-    await userEvent.click(card(canvas, "legal"));
-    const fields = await unfolded(canvas, "Sentinel legal review");
+    const fields = await openLegal(canvas);
     await userEvent.click(fields.getByRole("combobox", { name: "Forms" }));
     await userEvent.click(
       within(document.body).getByRole("option", { name: "Sentinel purchase form" }),
@@ -161,9 +159,7 @@ export const Forms: Story = {
 /** Added only when needed, a requirement offers who besides route holders may add it, from the roles. */
 export const MayBeAddedBy: Story = {
   play: async ({ canvas }) => {
-    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
-    await userEvent.click(card(canvas, "legal"));
-    const fields = await unfolded(canvas, "Sentinel legal review");
+    const fields = await openLegal(canvas);
     await expect(fields.queryByRole("combobox", { name: "May be added by" })).toBeNull();
     await userEvent.click(fields.getByRole("checkbox", { name: "Added only when needed" }));
     await userEvent.click(fields.getByRole("combobox", { name: "May be added by" }));
@@ -208,7 +204,6 @@ const checking = api(
   ],
   { draft: parallel },
 );
-/** Budget review's card opened, with `checked` emptied. */
 /** Opens the legal review's card and its Outcomes. */
 async function openOutcomes(canvas: Parameters<typeof card>[0]) {
   checked.length = 0;
@@ -223,6 +218,7 @@ async function openLegal(canvas: Parameters<typeof card>[0]) {
   return await unfolded(canvas, "Sentinel legal review");
 }
 
+/** Budget review's card opened, with `checked` emptied. */
 async function openBudget(canvas: Parameters<typeof card>[0]) {
   checked.length = 0;
   await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
@@ -238,9 +234,7 @@ export const SeparationFromSubmitter: Story = {
   beforeEach: checking,
   play: async ({ canvas }) => {
     checked.length = 0;
-    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
-    await userEvent.click(card(canvas, "budget"));
-    const fields = await unfolded(canvas, "Sentinel budget review");
+    const fields = await openBudget(canvas);
     const rule = fields.getByRole("checkbox", {
       name: "Not decided by the person who submitted the case",
     });
@@ -279,9 +273,7 @@ export const SeparationOwnerOnly: Story = {
   name: "Separation, owner only",
   beforeEach: api([], { draft: parallel, base: null }),
   play: async ({ canvas }) => {
-    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
-    await userEvent.click(card(canvas, "budget"));
-    const fields = await unfolded(canvas, "Sentinel budget review");
+    const fields = await openBudget(canvas);
     await expect(fields.getByText("Only an organization owner can turn this off.")).toBeVisible();
     await userEvent.click(
       fields.getByRole("checkbox", { name: "Not decided by the person who submitted the case" }),
@@ -335,9 +327,7 @@ export const DueInBusinessDays: Story = {
   beforeEach: checking,
   play: async ({ canvas }) => {
     checked.length = 0;
-    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
-    await userEvent.click(card(canvas, "budget"));
-    const fields = await unfolded(canvas, "Sentinel budget review");
+    const fields = await openBudget(canvas);
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "business");
     await userEvent.type(fields.getByRole("spinbutton", { name: "Due within business days" }), "5");
     const budget = () => lastDraft()?.requirements.find((r) => r.id === "budget");
@@ -410,9 +400,7 @@ export const NoDateAttribute: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
-    await userEvent.click(card(canvas, "budget"));
-    const fields = await unfolded(canvas, "Sentinel budget review");
+    const fields = await openBudget(canvas);
     await expect(fields.getByRole("option", { name: "Hours after it opens" })).toBeInTheDocument();
     await expect(fields.queryByRole("option", { name: "After a date" })).toBeNull();
     await expect(fields.queryByRole("combobox", { name: "Opens" })).toBeNull();
@@ -932,9 +920,7 @@ export const WhoIsAskedCounts: Story = {
     { draft: parallel },
   ),
   play: async ({ canvas }) => {
-    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
-    await userEvent.click(card(canvas, "legal"));
-    const fields = await unfolded(canvas, "Sentinel legal review");
+    const fields = await openLegal(canvas);
     const asked = fields.getByRole("combobox", { name: "Who is asked" });
     await waitFor(() =>
       expect(within(asked).getByRole("option", { name: "Legal · 1 person" })).toBeTruthy(),
