@@ -176,10 +176,8 @@ async function decisions(tx: Tx, ids: string[]): Promise<Resolving[]> {
   }));
 }
 
-/** A Requirement's name: the one it was added with, else its Process version's. */
-const requirementName = sql`COALESCE(cr.spec->>'name',
-  (SELECT q->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') q
-    WHERE pv.id = c.process_version_id AND q->>'id' = cr.requirement_id LIMIT 1), cr.requirement_id)`;
+/** A Requirement's name as its Case's row keeps it (the added spec's, else its version's), else its id. */
+const requirementName = sql`COALESCE(cr.name, cr.requirement_id)`;
 
 async function requirements(tx: Tx, ids: string[]): Promise<Resolving[]> {
   const found = await rows<{
