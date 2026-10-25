@@ -24,9 +24,7 @@ import {
   readDraft,
   recordEvent,
   recordOutcome,
-  type Standing,
-  standingOf,
-  standingsOf,
+  summariesOf,
   summaryOf,
 } from "./store.ts";
 import { isGatedChannel } from "./tiers.ts";
@@ -69,12 +67,7 @@ const listDrafts = implement(contracts.listDrafts, {
                AND ${p.after} ${p.tail}`,
     );
     // Every Draft's Case read once, and its status derived as every other read derives it (X-N7).
-    const standings = await standingsOf(ctx.tx, found.items);
-    const names = new Map<string, string>();
-    const items = [];
-    for (const row of found.items)
-      items.push(await summaryOf(ctx, row, standings.get(row.id) as Standing, names));
-    return { items, next_cursor: found.next_cursor };
+    return { items: await summariesOf(ctx, found.items), next_cursor: found.next_cursor };
   },
 });
 
@@ -180,7 +173,7 @@ const discardDraft = implement(contracts.discardDraft, {
       throw new ServiceError("conflict", "This draft was already sent.");
     }
     const after = await readDraft(ctx.tx, row.id);
-    return summaryOf(ctx, after, await standingOf(ctx.tx, after));
+    return summaryOf(ctx, after);
   },
 });
 

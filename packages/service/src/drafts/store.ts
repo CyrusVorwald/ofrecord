@@ -20,7 +20,7 @@ import type { CallerContext, OperationContext } from "../registry/definition.ts"
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
-import { subjectOf } from "./subject.ts";
+import { subjectsOf } from "./subject.ts";
 import { draftWords } from "./words.ts";
 
 /**
@@ -201,15 +201,25 @@ export const statusOf = (
 
 const draftUrlOf = (publicUrl: string, id: string) => `${new URL(publicUrl).origin}/drafts/${id}`;
 
-/** Who drafted, as a label reads it: the client's name as the Organization's list has it. */
-async function draftedBy(tx: Tx, channel: string): Promise<string> {
-  if (channel === "assistant") return "the assistant";
-  const slug = channel.replace(/^(mcp|api):/, "");
-  const found = await one<{ name: string }>(
-    tx,
-    sql`SELECT name FROM oauth_clients WHERE slug = ${slug} ORDER BY created_at DESC LIMIT 1`,
+/**
+ * Who drafted each channel, as a label reads it: the client's name as the Organization's list has
+ * it, every client read in one statement.
+ */
+async function draftersOf(tx: Tx, channels: readonly string[]): Promise<Map<string, string>> {
+  const clients = [...new Set(channels.filter((c) => c !== "assistant"))];
+  const slugOf = (channel: string) => channel.replace(/^(mcp|api):/, "");
+  const found =
+    clients.length === 0
+      ? []
+      : await rows<{ slug: string; name: string }>(
+          tx,
+          sql`SELECT DISTINCT ON (slug) slug, name FROM oauth_clients
+               WHERE slug = ANY(${textArray(clients.map(slugOf))}) ORDER BY slug, created_at DESC`,
+        );
+  const names = new Map(found.map((f) => [f.slug, f.name]));
+  return new Map(
+    channels.map((c) => [c, c === "assistant" ? "the assistant" : (names.get(slugOf(c)) ?? c)]),
   );
-  return found?.name ?? channel;
 }
 
 /** The answer a held write gives, and a retry of it (ADR 0017, section 8). */
@@ -229,15 +239,50 @@ export function asDrafted(row: DraftRow, publicUrl: string, standing: Standing):
 
 type Summary = OutputOf<typeof listDrafts>["items"][number];
 
+/**
+ * Drafts as a list reads them, in their order: their standings (unless given), subjects and
+ * drafters each read once for all of them, so a page costs the same statements however long.
+ */
+export async function summariesOf(
+  ctx: Pick<OperationContext, "tx" | "publicUrl">,
+  drafts: readonly DraftRow[],
+  given?: Map<string, Standing>,
+): Promise<Summary[]> {
+  const standings = given ?? (await standingsOf(ctx.tx, drafts));
+  const subjects = await subjectsOf(ctx.tx, drafts);
+  const by = await draftersOf(
+    ctx.tx,
+    drafts.map((d) => d.drafted_via),
+  );
+  return drafts.map((row) =>
+    summaryFrom(
+      ctx,
+      row,
+      standings.get(row.id) ?? NO_CASE,
+      subjects.get(row.id) ?? null,
+      by.get(row.drafted_via) ?? row.drafted_via,
+    ),
+  );
+}
+
+/** One Draft as a list reads it, through `summariesOf`. */
 export async function summaryOf(
   ctx: Pick<OperationContext, "tx" | "publicUrl">,
   row: DraftRow,
-  standing: Standing,
-  names: Map<string, string> = new Map(),
+  standing?: Standing,
 ): Promise<Summary> {
-  const by = names.get(row.drafted_via) ?? (await draftedBy(ctx.tx, row.drafted_via));
-  names.set(row.drafted_via, by);
-  const subject = await subjectOf(ctx.tx, row);
+  const [summary] = await summariesOf(ctx, [row], standing && new Map([[row.id, standing]]));
+  return summary as Summary;
+}
+
+/** One Draft as a list reads it, from what `summariesOf` read. */
+function summaryFrom(
+  ctx: Pick<OperationContext, "publicUrl">,
+  row: DraftRow,
+  standing: Standing,
+  subject: Summary["subject"],
+  by: string,
+): Summary {
   const { title, act } = draftWords({
     operation: row.operation,
     input: effectiveInput(row),
