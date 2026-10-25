@@ -1,6 +1,6 @@
 import { caseLabel, formatOffset } from "@ofrecord/engine";
 import type { CompletionSource } from "@ofrecord/ports";
-import type { ReferenceTargetKind } from "@ofrecord/schemas";
+import type { Channel, ReferenceTargetKind } from "@ofrecord/schemas";
 import { commentPlainText } from "@ofrecord/schemas/comment-markdown";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sha256Hex } from "../hash.ts";
@@ -59,10 +59,22 @@ export interface Source {
   stored?: string;
 }
 
-/** Channels whose text was written outside the Organization (ADR 0013, section 8). */
-const outsideChannels = new Set(["email", "fac"]);
+/**
+ * Channels whose text was written outside the Organization (ADR 0013, section 8): the one list the
+ * assistant's reads and OfRecord's own search both test (quality F-10).
+ */
+export const outsideChannels = ["email", "fac"] as const satisfies readonly Channel[];
 const isOutsideChannel = (channel: string | null | undefined) =>
-  channel !== null && channel !== undefined && outsideChannels.has(channel);
+  (outsideChannels as readonly (string | null | undefined)[]).includes(channel);
+
+/**
+ * Who wrote a row, as the reader may read its Actor: a name, and whether they are outside. An
+ * author the reader cannot see is not known to be a Member, so is outside (quality F-11).
+ */
+export const authorOf = (a: { display_name: string; kind: string } | undefined) => ({
+  name: a?.display_name ?? "someone",
+  outside: a === undefined || a.kind === "external_participant",
+});
 
 /** The most characters of one source's text a turn hands the model. */
 const SOURCE_TEXT_LIMIT = 12_000;
@@ -341,7 +353,7 @@ export function contextSource(item: Json, ref: CaseRef, text: string | null): So
     id: str(item.id),
     version: null,
     label: `${app}: ${str(item.title)}, from ${str(author.name)}`,
-    text: text ?? str(item.excerpt) ?? "Only its title can be read.",
+    text: text || str(item.excerpt) || "Only its title can be read.",
     caseId: ref.caseId,
     projectId: ref.projectId,
     outsideAuthor: item.outside === true ? str(author.name) || "someone outside" : null,

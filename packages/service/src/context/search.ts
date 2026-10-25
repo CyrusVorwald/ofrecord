@@ -8,7 +8,7 @@ import {
 import { blockTexts, type PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { type SQL, sql } from "drizzle-orm";
-import { DOCUMENT_AUTHOR } from "../assistant/sources.ts";
+import { DOCUMENT_AUTHOR, outsideChannels } from "../assistant/sources.ts";
 import { caseTitleSearch } from "../cases/reads.ts";
 import { caseIn } from "../cases/rows.ts";
 import { starterOf } from "../cases/starter.ts";
@@ -18,6 +18,7 @@ import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { implement } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
+import { textArray } from "../sql.ts";
 import { accountNeeded, grantFor } from "./access.ts";
 import {
   type FetchedAttachment,
@@ -162,11 +163,14 @@ const MARK = "StartSel=<<, StopSel=>>, MaxWords=30, MinWords=12, ShortWord=2";
 const unmarked = (s: string | null) =>
   s ? s.replace(/<<|>>/g, "").replace(/\s+/g, " ").trim().slice(0, 500) : null;
 
-/** The name of the person who wrote it, when that person or its channel is outside. */
+/**
+ * The name of the person who wrote it, when that person or its channel is outside; an author the
+ * reader cannot see is not known to be a Member, so is outside too (quality F-11).
+ */
 const outsideBy = (actor: SQL, channel: SQL | null = null) =>
-  sql`(SELECT CASE WHEN a.kind = 'external_participant' ${channel ? sql`OR ${channel} IN ('email', 'fac')` : sql``}
+  sql`(SELECT CASE WHEN a.id IS NULL OR a.kind = 'external_participant' ${channel ? sql`OR ${channel} = ANY(${textArray(outsideChannels)})` : sql``}
                    THEN coalesce(a.display_name, 'someone outside') END
-         FROM actors a WHERE a.id = ${actor})`;
+         FROM (SELECT 1) one LEFT JOIN actors a ON a.id = ${actor})`;
 
 /** A page's block texts, as one string to excerpt from. */
 const pageText = (content: SQL) =>

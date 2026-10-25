@@ -6,8 +6,9 @@ import { isServiceError } from "../errors.ts";
 import { meetingsWithAiOff } from "../meetings/operations.ts";
 import type { CallerContext, Executed, ServiceDeps } from "../registry/definition.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
+import { textArray, uuidArray } from "../sql.ts";
 import {
+  authorOf,
   type CaseRef,
   caseRowSource,
   caseSources,
@@ -17,6 +18,7 @@ import {
   historySource,
   hitSource,
   opensText,
+  outsideChannels,
   type Source,
   segmentSource,
 } from "./sources.ts";
@@ -150,15 +152,15 @@ const operationReads = (operation: string) => readOperations.has(operation);
 
 /**
  * Each Requirement of the Cases by the row every reference names it by, keyed `<case>/<id>` as a
- * turn names one while it works: the newest row per Requirement the reader can read.
+ * turn names one while it works: a Case holds one row per Requirement (unique on the pair), and
+ * one the reader cannot read is left out.
  */
 export async function requirementRowsOf(tx: Tx, caseIds: string[]): Promise<Map<string, string>> {
   if (caseIds.length === 0) return new Map();
   const found = await rows<{ id: string; case_id: string; requirement_id: string }>(
     tx,
-    sql`SELECT DISTINCT ON (case_id, requirement_id) id, case_id, requirement_id
-          FROM case_requirements WHERE case_id = ANY(${uuidArray(caseIds)})
-         ORDER BY case_id, requirement_id, created_at DESC`,
+    sql`SELECT id, case_id, requirement_id FROM case_requirements
+         WHERE case_id = ANY(${uuidArray(caseIds)})`,
   );
   return new Map(found.map((r) => [`${r.case_id}/${r.requirement_id}`, r.id]));
 }
@@ -175,10 +177,7 @@ async function people(run: TurnRun, ids: string[]) {
       )
     : [];
   const byId = new Map(found.map((a) => [a.id, a]));
-  return (id: string) => {
-    const a = byId.get(id);
-    return { name: a?.display_name ?? "someone", outside: a?.kind === "external_participant" };
-  };
+  return (id: string) => authorOf(byId.get(id));
 }
 
 /**
@@ -194,7 +193,7 @@ async function outsideFacts(run: TurnRun, caseId: string): Promise<boolean> {
       tx,
       sql`SELECT count(*)::int AS n FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
            WHERE v.active_until IS NULL
-             AND (v.channel IN ('email', 'fac') OR (v.channel = 'check' AND a.type IN ('text', 'email', 'phone', 'location')))
+             AND (v.channel = ANY(${textArray(outsideChannels)}) OR (v.channel = 'check' AND a.type IN ('text', 'email', 'phone', 'location')))
              AND (v.case_id = ${caseId} OR v.record_id = (SELECT record_id FROM cases WHERE id = ${caseId}))`,
     ),
   );
