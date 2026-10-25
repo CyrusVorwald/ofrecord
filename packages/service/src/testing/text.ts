@@ -32,6 +32,12 @@ export const sourcesIn = (input: CompletionInput): CompletionSource[] =>
     .reverse()
     .flatMap((m) => (m.role === "tool" ? m.results.flatMap((r) => r.sources) : []));
 
+/** The last tool result's summary the model was shown, or empty. */
+export const lastSummary = (input: CompletionInput): string => {
+  const last = input.messages.at(-1);
+  return last?.role === "tool" ? (last.results[0]?.summary ?? "") : "";
+};
+
 /** The default reply: one line per source of the newest tool result, each cited. */
 export function citeEachSource(input: CompletionInput): Reply {
   const sources = sourcesIn(input).slice(0, 5);
@@ -43,6 +49,28 @@ export function citeEachSource(input: CompletionInput): Reply {
     return { start, end: start + line.length, sourceIds: [s.id] };
   });
   return { text: text.trim() || "Nothing was read.", cite };
+}
+
+/** One step of a script: the calls it makes, fixed or read from what the model was shown. */
+type Step = Omit<ToolCall, "id">[] | ((input: CompletionInput) => Omit<ToolCall, "id">[]);
+
+/** Whether a tool result answers a call the script made (`call-<n>-<i>`), not one read for it. */
+const ownResult = (m: CompletionInput["messages"][number]) =>
+  m.role === "tool" && m.results.some((r) => /^call-\d+-\d+$/.test(r.callId));
+
+/**
+ * A model that makes each step's calls in turn, the next once a tool result answers the step
+ * before, then answers: it reads its own call ids, never how many messages the turn laid out.
+ */
+export function callsThenAnswer(
+  steps: Step[],
+  answer: (input: CompletionInput) => Reply = citeEachSource,
+): (input: CompletionInput) => Reply {
+  return (input) => {
+    const step = steps[input.messages.filter(ownResult).length];
+    if (step === undefined) return answer(input);
+    return { calls: typeof step === "function" ? step(input) : step };
+  };
 }
 
 const MAX_INPUT_CHARACTERS = 1_000_000;

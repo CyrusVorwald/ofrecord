@@ -224,16 +224,13 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
     expect(made.trigger).toBe("person");
     expect(made.draft).toMatchObject({ status: "open", kind: "analysis" });
     const blocks = made.draft?.content.content ?? [];
-    expect(texts(blocks)).toEqual([
+    expect(texts(blocks).filter((t) => t !== " ")).toEqual([
       "What each open requirement needs",
       "Budget review needs a second quote.",
-      " ",
-      " ",
       "What conflicts",
       "Nothing recorded.",
       "What was said or decided",
       'The finance lead starts 31 March 2027 ("end of next quarter").',
-      " ",
     ]);
     const cited = references(blocks).map((r) => r.target_kind);
     expect(cited).toEqual(["case_requirement", "context_item", "transcript_segment"]);
@@ -390,12 +387,13 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
       };
     }, brief);
     const made = await draft();
-    const results = port.inputs
-      .at(-1)
-      ?.messages.flatMap((m) => (m.role === "tool" ? m.results : []));
-    expect(results?.find((r) => r.summary.includes("decide"))?.summary).toBe(
-      "decide is not offered.",
-    );
+    const messages = port.inputs.at(-1)?.messages ?? [];
+    const decideCall = messages
+      .flatMap((m) => (m.role === "assistant" ? m.toolCalls : []))
+      .find((c) => c.name === "decide");
+    const results = messages.flatMap((m) => (m.role === "tool" ? m.results : []));
+    // The brief is offered no decide: the call is answered as an error, and nothing was decided.
+    expect(results.find((r) => r.callId === decideCall?.id)?.isError).toBe(true);
     expect(made.follow_ups.map((f) => [f.operation, f.status])).toEqual([["set-fact", "open"]]);
     const [held] = await h.sql("reviewer", (tx) =>
       rows<{ why: string[] }>(

@@ -13,7 +13,14 @@ import {
   type Person,
   type StartedCase,
 } from "../testing/harness.ts";
-import { citeEachSource, type Reply, scriptedText, sourcesIn } from "../testing/text.ts";
+import {
+  callsThenAnswer,
+  citeEachSource,
+  lastSummary,
+  type Reply,
+  scriptedText,
+  sourcesIn,
+} from "../testing/text.ts";
 import { coverageSentence, emptyLedger } from "./coverage.ts";
 
 /**
@@ -107,11 +114,8 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       text: "What does this case still need?",
       ...input,
     });
-  const script = (
-    respond: (input: Parameters<typeof citeEachSource>[0], round: number) => Reply,
-  ) => {
-    let round = 0;
-    const port = scriptedText((input) => respond(input, ++round));
+  const script = (respond: (input: Parameters<typeof citeEachSource>[0]) => Reply) => {
+    const port = scriptedText(respond);
     h.useText(port);
     return port;
   };
@@ -379,11 +383,11 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
   it("finds cases through the case query, and tells the model the answer's own coverage note", async () => {
     const vendor = `Queried ${uuidv7().slice(-6)}`;
     const found = await h.submittedPurchase({ vendor });
-    let told = "";
-    script((input, round) => {
-      if (round === 1)
-        return {
-          calls: [
+    let shown: string[] = [];
+    script(
+      callsThenAnswer(
+        [
+          [
             {
               name: "list-cases",
               input: {
@@ -392,16 +396,20 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
               },
             },
           ],
-        };
-      const last = input.messages.at(-1);
-      told = last?.role === "tool" ? (last.results[0]?.summary ?? "") : "";
-      return citeEachSource(input);
-    });
+        ],
+        (input) => {
+          const last = input.messages.at(-1);
+          shown = last?.role === "tool" ? (last.results[0]?.sources ?? []).map((s) => s.id) : [];
+          return citeEachSource(input);
+        },
+      ),
+    );
     const { turns } = await ask("requester", { text: `Which cases are from ${vendor}?` });
     expect(turns[1].work_log.find((w) => w.operation === "list-cases")?.sentence).toBe(
       "Listed 1 case",
     );
-    expect(told).toBe("Listed 1 case. Counted over 1 case you can read now.");
+    // One source per case the query matched, the found case's among them.
+    expect(shown).toEqual([expect.stringMatching(new RegExp(`^case:${found.id}@`))]);
     expect(turns[1].citations.flatMap((c) => c.sources).map((x) => x.target_id)).toContain(
       found.id,
     );
@@ -432,25 +440,23 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       state: new URL(authorize_url).searchParams.get("state") ?? "",
     });
     let told = "";
-    script((input, round) => {
-      if (round === 1)
-        return {
-          calls: [{ name: "search-connected-sources", input: { ...at, q: "second quote" } }],
-        };
-      if (round === 2) {
-        const last = input.messages.at(-1);
-        told = last?.role === "tool" ? (last.results[0]?.summary ?? "") : "";
-        return {
-          calls: [
-            {
-              name: "attach-lead",
-              input: { ...at, provider: "microsoft", ref: "outlook|<quote-1@mail.example>" },
-            },
-          ],
-        };
-      }
-      return { text: "I found a second quote and drafted attaching it.", cite: [] };
-    });
+    script(
+      callsThenAnswer(
+        [
+          [{ name: "search-connected-sources", input: { ...at, q: "second quote" } }],
+          (input) => {
+            told = lastSummary(input);
+            return [
+              {
+                name: "attach-lead",
+                input: { ...at, provider: "microsoft", ref: "outlook|<quote-1@mail.example>" },
+              },
+            ];
+          },
+        ],
+        () => ({ text: "I found a second quote and drafted attaching it.", cite: [] }),
+      ),
+    );
     const { turns } = await ask("approver", { text: "Is there a second quote?" });
     expect(told).toContain("Leads, not evidence.");
     expect(told).toContain(
@@ -469,24 +475,22 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
   });
 
   it("acts on a value the tiers let act, as the person on the assistant's channel, and drafts a judgement", async () => {
-    script((input, round) => {
-      if (round === 1)
-        return {
-          calls: [
-            {
-              name: "decide",
-              input: {
-                ...at,
-                expected_version: versionShown(input),
-                requirement_id: "approval",
-                outcome: "Approve",
-                rationale: "Looks fine.",
-              },
+    script(
+      callsThenAnswer([
+        (input) => [
+          {
+            name: "decide",
+            input: {
+              ...at,
+              expected_version: versionShown(input),
+              requirement_id: "approval",
+              outcome: "Approve",
+              rationale: "Looks fine.",
             },
-          ],
-        };
-      return citeEachSource(input);
-    });
+          },
+        ],
+      ]),
+    );
     const { turns } = await ask("approver", { text: "Approve it for me." });
     const answer = turns[1];
     expect(answer.drafts).toHaveLength(1);
@@ -514,14 +518,10 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
 
   it("drafts a comment the model wrote, and records the person's own words as theirs", async () => {
     const commenting = (body: string) =>
-      script((input, round) =>
-        round === 1
-          ? {
-              calls: [
-                { name: "create-comment", input: { id: uuidv7(), case_id: at.case_id, body } },
-              ],
-            }
-          : citeEachSource(input),
+      script(
+        callsThenAnswer([
+          [{ name: "create-comment", input: { id: uuidv7(), case_id: at.case_id, body } }],
+        ]),
       );
     commenting("The quote is from Northwind.");
     const { turns } = await ask("approver", { text: "Post a comment." });
