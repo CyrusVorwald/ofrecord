@@ -173,9 +173,14 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
 /**
  * Adds an empty review with the id `id`, in a stage or none, for its card to fill, decided by
  * someone other than the person who submitted the case (docs/process-definition.md, Separation of
- * duties).
+ * duties), and run after the last steps of its stage.
  */
 export function addRequirement(def: Definition, id: string, stageId: string | null): Definition {
+  // Added at the foot of its stage, it runs after the steps there, as a step list runs in the
+  // order shown (Zapier, Make; authoring A12); "At the same time" runs it beside them instead.
+  const last = stackOf(def)
+    .find((g) => (g.stage?.id ?? null) === stageId)
+    ?.tiers.at(-1);
   const added: Definition = {
     ...def,
     requirements: [
@@ -184,6 +189,7 @@ export function addRequirement(def: Definition, id: string, stageId: string | nu
         id,
         name: "",
         kind: "review",
+        ...(last?.length ? { dependsOn: last } : {}),
         satisfiedBy: { any: true },
         assignment: { role: "" },
         distinctFromSubmitter: true,

@@ -136,8 +136,15 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
   const sentenceOf = (section: PartKind, id: string) => {
     const part = (definition[section] ?? []).find((p) => p.id === id);
     const saved = (baseVersion?.definition[section] ?? []).find((p) => p.id === id);
+    const answered = (check.answered?.[section] ?? []).find((p) => p.id === id);
     return (
       report?.sentences[section][id] ??
+      // While a 400 stands, a part unchanged since the last answer keeps that answer's sentence
+      // rather than losing it and getting it back, which would move every card under it (ST-1);
+      // a stage's never names its steps, so a step joining it changes nothing it says.
+      (sameDefinition(wordsOf(section, part), wordsOf(section, answered))
+        ? check.answer?.sentences[section][id]
+        : undefined) ??
       (sameDefinition(part, saved) ? baseVersion?.sentences[section][id] : undefined) ??
       (part?.name || unnamed[section])
     );
@@ -423,3 +430,10 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
     />
   );
 }
+
+/** What a part's sentence is made of: a stage's all but the steps it holds. */
+const wordsOf = (section: PartKind, part: object | undefined) => {
+  if (section !== "stages" || !part) return part;
+  const { requirements: _, ...words } = part as { requirements?: unknown };
+  return words;
+};

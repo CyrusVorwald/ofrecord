@@ -137,6 +137,8 @@ describe("the process draft", () => {
       id: "requirement",
       name: "Sign-off",
       kind: "review",
+      // Added at the foot of the Decision stage, it runs after the approval there (A12).
+      dependsOn: ["approval"],
       satisfiedBy: { any: true },
       assignment: { role: "" },
       distinctFromSubmitter: true,
@@ -512,5 +514,14 @@ describe("the settings every requirement now edits (AUT-X2)", () => {
   it("keep a requirement's hand-off turned off, which its default would turn on", () => {
     const off = updateRequirement(def, "a", { reassignableByAssignee: false });
     expect(off.requirements[0]?.reassignableByAssignee).toBe(false);
+  });
+  it("add a step after the last of its stage, beside each other there, and first in an empty one", () => {
+    const after = addRequirement(purchase, "check", "review");
+    expect(after.requirements.at(-1)?.dependsOn).toEqual(["budget", "legal"]);
+    expect(stepAbove(after, "check")).toEqual({ id: "legal", sameTime: false });
+    const alone = addRequirement({ ...purchase, stages: [] }, "first", null);
+    expect(alone.requirements.at(-1)?.dependsOn).toEqual(["approval"]);
+    const empty = addRequirement({ ...purchase, requirements: [], stages: [] }, "first", null);
+    expect(empty.requirements[0]).not.toHaveProperty("dependsOn");
   });
 });

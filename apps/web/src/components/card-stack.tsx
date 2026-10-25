@@ -209,7 +209,6 @@ export function OpenCard({
       onKeyDown={onKeyDown}
       className={cn("flex flex-col gap-4", !bare && cn(cardClass, "p-3"), className)}
     >
-      {sentence && <p className="font-medium">{sentence}</p>}
       <fieldset
         aria-label={label}
         className={cn("grid gap-4", bare ? "md:grid-cols-3" : "md:grid-cols-2")}
@@ -230,6 +229,8 @@ export function OpenCard({
         )}
         {children}
       </fieldset>
+      {/* Under the fields, so the sentence growing as they change moves none of them (ST-1). */}
+      {sentence && <p className="font-medium">{sentence}</p>}
       {notes && <div className="flex flex-col gap-2 text-muted-foreground">{notes}</div>}
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

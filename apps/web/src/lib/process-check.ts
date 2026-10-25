@@ -110,7 +110,8 @@ export function findingTarget(finding: Finding, def: ProcessDefinition): Target 
 
 /**
  * The draft checked by `check-process` a moment after its last change: the latest answer, its
- * report, sentences, and changes from `base`; whether that answer is for the draft as it stands; and a 400's problems.
+ * report, sentences, and changes from `base`, and the draft it is about; whether that answer is for the draft as
+ * it stands; and a 400's problems.
  * Offline the read pauses, and the latest answer stays; a reader who may not edit sends none.
  */
 export function useProcessCheck(
@@ -143,10 +144,16 @@ export function useProcessCheck(
     enabled,
   });
   const latest = useRef<Output<"check-process"> | undefined>(undefined);
-  if (query.data) latest.current = query.data;
+  // The draft the latest answer is about, so a part unchanged since keeps its sentence.
+  const answered = useRef<ProcessDefinition | undefined>(undefined);
+  if (query.data && query.data !== latest.current) {
+    latest.current = query.data;
+    if (!query.isPlaceholderData) answered.current = debounced;
+  }
   const settled = debounced === definition && !query.isPlaceholderData && !query.isPending;
   return {
     answer: latest.current,
+    answered: answered.current,
     current: settled && query.isSuccess,
     checking: !settled || query.isFetching,
     problems: settled ? problemsOf(query.error, debounced) : null,
