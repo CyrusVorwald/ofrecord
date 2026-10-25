@@ -362,6 +362,11 @@ export const CountAtPublish: Story = {
       name: "3 warnings: go to the verification report",
     });
     await expect(count.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    // The count alone at 390 px, so the count, Discard and Publish fit beside the crumbs.
+    await expect(within(count).getByText("3", { exact: true })).toBeVisible();
+    await expect(within(count).getByText("3 warnings")).not.toBeVisible();
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBe(page.clientWidth);
     await userEvent.click(count);
     await expect(canvas.getByRole("heading", { name: "Verification report" })).toHaveFocus();
     await expect(report(canvas).getByRole("status")).toHaveTextContent(

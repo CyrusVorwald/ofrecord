@@ -1,6 +1,7 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { TriangleAlertIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
@@ -554,7 +555,10 @@ function ReportCount({
         focusShown(heading);
       }}
     >
-      {words}
+      {/* On a phone the count alone, with its mark, so the header's actions fit 390 px. */}
+      <TriangleAlertIcon aria-hidden className="md:hidden" />
+      <span className="md:hidden">{blocking + warnings}</span>
+      <span className="max-md:hidden">{words}</span>
     </Button>
   );
 }

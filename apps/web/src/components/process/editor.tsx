@@ -145,7 +145,9 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       (sameDefinition(wordsOf(section, part), wordsOf(section, answered))
         ? check.answer?.sentences[section][id]
         : undefined) ??
-      (sameDefinition(part, saved) ? baseVersion?.sentences[section][id] : undefined) ??
+      (sameDefinition(wordsOf(section, part), wordsOf(section, saved))
+        ? baseVersion?.sentences[section][id]
+        : undefined) ??
       (part?.name || unnamed[section])
     );
   };
