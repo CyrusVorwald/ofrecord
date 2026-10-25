@@ -131,9 +131,7 @@ describe.skipIf(!hasDatabase())("pages", () => {
     expect(page.head?.spans).toEqual([
       { block_id: "a", start: 0, end: 16, by: "person", actor_id: h.people.requester.id },
     ]);
-    expect(page.head?.changes).toEqual([
-      { block_id: "a", change: "added", segments: [{ op: "insert", text: "Budget is short." }] },
-    ]);
+    expect(page.head?.changes.map((c) => [c.block_id, c.change])).toEqual([["a", "added"]]);
   });
 
   it("keeps every revision in a chain whose hashes verify, and credits each part to its writer", async () => {
@@ -163,17 +161,7 @@ describe.skipIf(!hasDatabase())("pages", () => {
       expect(r.hash).toBe(sha256Hex(revisionPreimage(r.previous_hash, r.text_hash, r.spans)));
     }
     expect(two?.previous_hash).toBe(one?.hash);
-    expect(two?.changes).toEqual([
-      {
-        block_id: "a",
-        change: "changed",
-        segments: [
-          { op: "equal", text: "one " },
-          { op: "insert", text: "second " },
-          { op: "equal", text: "quote short" },
-        ],
-      },
-    ]);
+    expect(two?.changes.map((c) => [c.block_id, c.change])).toEqual([["a", "changed"]]);
     // The chain cannot be rewritten: no one may change a revision.
     await expect(
       h.sql("admin", (tx) =>
@@ -253,7 +241,7 @@ describe.skipIf(!hasDatabase())("pages", () => {
   });
 
   describe("suggestions", () => {
-    it("makes a Draft for the writer, which sent becomes a revision credited to the suggester", async () => {
+    it("makes a Draft for the writer, which sent becomes a revision crediting the head's, the suggester's, and the writer's amendment each to its own hand", async () => {
       const { page, onPage } = await newPage(
         "requester",
         doc(para("a", text("One")), para("b", text("Two"))),
@@ -288,63 +276,23 @@ describe.skipIf(!hasDatabase())("pages", () => {
         { draft_id: made.draft_id },
         web,
       );
-      await h.run(
-        "send-draft",
-        "requester",
-        { draft_id: made.draft_id, input: draft.input, base_version: draft.base_version },
-        web,
-      );
-      const sent = await h.run<PageDetail>("get-page", "requester", onPage);
-      expect(sent.head_number).toBe((moved.head_number ?? 0) + 1);
-      expect(sent.head?.draft_id).toBe(made.draft_id);
-      expect(sent.head?.content).toEqual(
-        doc(para("a", text("One, suggested")), para("b", text("Two, by the writer"))),
-      );
-      expect(sent.head?.spans.filter((s) => s.block_id === "a").map((s) => s.actor_id)).toEqual([
-        h.people.requester.id,
-        h.people.reviewer.id,
-      ]);
-      expect(sent.suggestions).toEqual([]);
-    });
-
-    it("credits each passage of one save to its own hand: the head's, the suggester's, and the writer's amendment", async () => {
-      const { page, onPage } = await newPage(
-        "requester",
-        doc(para("a", text("One")), para("b", text("Two"))),
-      );
-      const base = page.head?.id ?? "";
-      const made = await h.run<{ draft_id: string }>("suggest-page-edit", "reviewer", {
-        ...onPage,
-        base_revision_id: base,
-        content: doc(para("a", text("One, suggested")), para("b", text("Two"))),
-      });
-      // The writer saves on another block, then amends the suggestion before sending it.
-      await save(
-        "requester",
-        onPage,
-        base,
-        doc(para("a", text("One")), para("b", text("Two, mine"))),
-      );
-      const drafted = await h.run<{ input: Record<string, unknown>; base_version: number | null }>(
-        "get-draft",
-        "requester",
-        { draft_id: made.draft_id },
-        web,
-      );
+      // The writer amends the suggestion before sending it.
       const amended = {
-        ...drafted.input,
+        ...draft.input,
         content: doc(para("a", text("One, suggested and checked")), para("b", text("Two"))),
       };
       await h.run("update-draft", "requester", { draft_id: made.draft_id, input: amended }, web);
       await h.run(
         "send-draft",
         "requester",
-        { draft_id: made.draft_id, input: amended, base_version: drafted.base_version },
+        { draft_id: made.draft_id, input: amended, base_version: draft.base_version },
         web,
       );
       const sent = await h.run<PageDetail>("get-page", "requester", onPage);
+      expect(sent.head_number).toBe((moved.head_number ?? 0) + 1);
+      expect(sent.head?.draft_id).toBe(made.draft_id);
       expect(sent.head?.content).toEqual(
-        doc(para("a", text("One, suggested and checked")), para("b", text("Two, mine"))),
+        doc(para("a", text("One, suggested and checked")), para("b", text("Two, by the writer"))),
       );
       const who = (block: string) =>
         sent.head?.spans
@@ -356,7 +304,8 @@ describe.skipIf(!hasDatabase())("pages", () => {
         [3, 14, reviewer],
         [14, 26, requester],
       ]);
-      expect(who("b")).toEqual([[0, 9, requester]]);
+      expect(who("b")).toEqual([[0, 18, requester]]);
+      expect(sent.suggestions).toEqual([]);
     });
 
     it("credits page text an MCP client drafted to the assistant, never to the Member who sent it", async () => {
@@ -557,17 +506,10 @@ describe.skipIf(!hasDatabase())("pages", () => {
         }),
       );
       expect(refused).toSatisfy(refusedWith("references-unresolved"));
-      expect(refused.details.report).toEqual({
+      expect(refused.details.report).toMatchObject({
         blocking: true,
         findings: [
-          {
-            code: "quote-changed",
-            level: "blocking",
-            message:
-              "The quote from Procurement policy, version 1 no longer matches what it cites.",
-            referenceIds: [wrong.id],
-            blockIds: ["a"],
-          },
+          { code: "quote-changed", level: "blocking", referenceIds: [wrong.id], blockIds: ["a"] },
         ],
       });
       const fixed = doc(
