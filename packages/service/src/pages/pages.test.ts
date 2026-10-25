@@ -6,6 +6,7 @@ import {
   type PageDoc,
   type PageRevision,
   type PageRevisionRow,
+  pageKindNames,
   type ReferenceAttrs,
   renderPageText,
   writeCitation,
@@ -606,8 +607,10 @@ describe.skipIf(!hasDatabase())("pages", () => {
         async (tx) =>
           (
             await tx.execute(
-              sql`SELECT v.source, v.source_item_id, v.source_version, v.status, r.content AS text, d.document_type_slug
+              sql`SELECT v.source, v.source_item_id, v.source_version, v.status, r.content AS text, d.document_type_slug,
+                         t.name AS document_type_name
                   FROM document_versions v JOIN documents d ON d.id = v.document_id
+                  JOIN document_types t ON t.organization_id = d.organization_id AND t.slug = d.document_type_slug
                   JOIN renditions r ON r.document_version_id = v.id AND r.kind = 'text' WHERE v.id = ${frozen.document_version_id}`,
             )
           ).rows[0],
@@ -619,6 +622,7 @@ describe.skipIf(!hasDatabase())("pages", () => {
         status: "ready",
         text: renderPageText(fixed),
         document_type_slug: "determination",
+        document_type_name: pageKindNames.determination,
       });
       // Freezing it again answers the same Version.
       const again = await h.run<{ document_version_id: string }>("freeze-page", "requester", {
