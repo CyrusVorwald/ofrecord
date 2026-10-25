@@ -262,6 +262,8 @@ export interface TurnInput {
   scope: TurnScope;
   /** Earlier turns of the conversation, as text: the assistant's never become sources. */
   history: { role: "person" | "assistant"; text: string }[];
+  /** How many of the conversation's first turns `history` leaves out. */
+  leftOut?: number;
   text: string;
   /** A fixed task ("Draft my reason", a selection action), which reads alone and writes itself. */
   task?: Task | undefined;
@@ -443,6 +445,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     meetings: [],
     streamed: "",
   };
+  run.ledger.leftOut = input.leftOut ?? 0;
   const usage = { inputUnits: 0, outputUnits: 0, cachedInputUnits: 0 };
   let output: CompletionOutput | Ended;
   try {
