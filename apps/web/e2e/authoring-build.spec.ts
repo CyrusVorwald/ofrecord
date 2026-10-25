@@ -38,30 +38,26 @@ test("Task 4's approval is a step of its own within 16 presses, and the open car
     const card = opened(page, "Manager approval");
     const name = card.getByRole("textbox", { name: "Name" });
     let top: number | undefined;
-    // Its place under the page's heading, in the same scrolling column, so a scroll to reach a
-    // field is not taken for a move.
+    // Its place in the column that scrolls, so a scroll to reach a field is not taken for a move.
     const placeOf = () =>
-      name.evaluate(
-        (el) =>
-          el.getBoundingClientRect().top -
-          (document.getElementById("editor-heading")?.getBoundingClientRect().top ?? 0),
-      );
+      name.evaluate((el) => {
+        let scroller = el.parentElement;
+        while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY))
+          scroller = scroller.parentElement;
+        const box = el.getBoundingClientRect().top;
+        return scroller
+          ? box - scroller.getBoundingClientRect().top + scroller.scrollTop
+          : box + window.scrollY;
+      });
     const presses = await expectPresses(
       page,
       async () => {
         await page.getByRole("button", { name: "Add step to Decision", exact: true }).click();
-        await expect(opened(page, "Unnamed step").getByRole("textbox", { name: "Name" })).toBeFocused();
+        await expect(
+          opened(page, "Unnamed step").getByRole("textbox", { name: "Name" }),
+        ).toBeFocused();
         await page.keyboard.type("Manager approval");
         top = await placeOf();
-        const SP = "/private/tmp/claude-501/-Users-cyrusvorwald-dev/645d4293-d227-47aa-aa63-30b8a5f787a8/scratchpad/";
-        const html1 = await page.locator("main").innerHTML();
-        await page.screenshot({ path: SP + "s1.png" });
-        await page.waitForTimeout(2500);
-        await page.screenshot({ path: SP + "s2.png" });
-        const html2 = await page.locator("main").innerHTML();
-        (await import("node:fs")).writeFileSync(SP + "h1.html", html1);
-        (await import("node:fs")).writeFileSync(SP + "h2.html", html2);
-        console.log("PLACE after wait", await placeOf(), top);
         await pick(card.getByRole("combobox", { name: "Kind" }), "Approval");
         await pick(card.getByRole("combobox", { name: "Who is asked" }), { value: "Approver" });
         await pick(card.getByRole("combobox", { name: "Due" }), "Business days after it opens");
@@ -148,9 +144,7 @@ test("a form of 5 fields and 3 options is made and published within 16 presses, 
       type: "presses",
       description: `${presses.pointer} pointer, ${presses.keys} keys`,
     });
-    await expect(
-      page.getByRole("list", { name: "Fields" }).getByRole("listitem"),
-    ).toHaveText([
+    await expect(page.getByRole("list", { name: "Fields" }).getByRole("listitem")).toHaveText([
       "Item · Short answer · Only on this form",
       "Value · Money · Only on this form",
       "Needed by · Date · Only on this form",
@@ -207,9 +201,7 @@ test("an object of 4 attributes is made within 14 presses, named by its first te
         await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toBeFocused();
         await page.keyboard.type("Supplier");
         // The plural follows the name (A37).
-        await expect(dialog.getByRole("textbox", { name: "Plural name" })).toHaveValue(
-          "Suppliers",
-        );
+        await expect(dialog.getByRole("textbox", { name: "Plural name" })).toHaveValue("Suppliers");
         await page.keyboard.press("Enter");
         await expect(page).toHaveURL(`/projects/${slug}/objects/supplier/attributes`);
         await add("Legal name");

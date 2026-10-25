@@ -67,7 +67,9 @@ test("an administrator adds a required field, moves it above the last, keeps the
       .toBe(true);
     await page.evaluate(() => localStorage.clear());
     await page.reload();
-    await expect(card("Cost centre")).toHaveText("Cost centre · Short answer · Required · Only on this form");
+    await expect(card("Cost centre")).toHaveText(
+      "Cost centre · Short answer · Required · Only on this form",
+    );
     await expect(cards.getByRole("button").nth(5)).toHaveText(/^Cost centre/);
 
     await page.getByRole("button", { name: "Publish version 2" }).click();

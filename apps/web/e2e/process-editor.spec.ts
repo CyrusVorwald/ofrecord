@@ -88,9 +88,11 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
       ["Approval", "Decision"],
     ] as const) {
       await closed(page, name).click();
-      await (await unfold(opened(page, name))).getByRole("combobox", { name: "Stage" }).selectOption({
-        label: stage,
-      });
+      await (await unfold(opened(page, name)))
+        .getByRole("combobox", { name: "Stage" })
+        .selectOption({
+          label: stage,
+        });
     }
 
     const report = page.getByRole("region", { name: "Verification report" });

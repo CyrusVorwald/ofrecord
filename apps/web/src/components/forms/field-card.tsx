@@ -96,7 +96,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
           stack={editing}
           move={move}
           remove={remove}
-          className="flex flex-1 flex-col gap-0.5"
+          className="flex min-w-0 flex-1 flex-col gap-0.5"
         >
           <FieldSummary field={field} targets={editing.targets} />
           {Object.values(marked).map((message) => (
@@ -105,16 +105,18 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
             </span>
           ))}
         </ClosedCard>
-        <Check
-          id={fieldId(slug, "required-closed")}
-          label={
-            <span>
-              Required<span className="sr-only"> for {field.label || UNNAMED}</span>
-            </span>
-          }
-          checked={field.required ?? false}
-          onChange={(required) => update({ required })}
-        />
+        <div className="shrink-0">
+          <Check
+            id={fieldId(slug, "required-closed")}
+            label={
+              <span>
+                Required<span className="sr-only"> for {field.label || UNNAMED}</span>
+              </span>
+            }
+            checked={field.required ?? false}
+            onChange={(required) => update({ required })}
+          />
+        </div>
       </div>
     );
 

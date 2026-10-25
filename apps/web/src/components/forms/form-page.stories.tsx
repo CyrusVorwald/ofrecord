@@ -37,7 +37,10 @@ export const Current: Story = {
       "Preview",
     ]);
     const tabs = within(canvas.getByRole("navigation", { name: "Form" }));
-    await expect(tabs.getByRole("link", { name: "Fields" })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "Fields" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await expect(tabs.getByRole("link", { name: "Versions" })).toHaveAttribute(
       "href",
       "/projects/purchasing/forms/purchase-request/versions",
