@@ -297,9 +297,18 @@ async function converse(
   for (let round = 1; ; round++) {
     stopped(follow);
     follow?.emit({ type: "round" });
+    // The last round is told to call no tool, so it answers from what the turn read (quality F-8).
+    const last = round === MAX_ROUNDS;
     const out = await port
       .complete(
-        { system: SYSTEM, messages, tools, maxTokens: 4096, timeoutMs: ROUND_TIMEOUT_MS },
+        {
+          system: SYSTEM,
+          messages,
+          tools,
+          ...(last ? { toolChoice: "none" as const } : {}),
+          maxTokens: 4096,
+          timeoutMs: ROUND_TIMEOUT_MS,
+        },
         follow
           ? { onText: (delta) => follow.emit({ type: "text", delta }), signal: follow.signal }
           : {},
@@ -311,7 +320,7 @@ async function converse(
     usage.inputUnits += out.usage.inputUnits;
     usage.outputUnits += out.usage.outputUnits;
     usage.cachedInputUnits += out.usage.cachedInputUnits ?? 0;
-    if (out.stop !== "tool_use" || round === MAX_ROUNDS) return out;
+    if (out.stop !== "tool_use" || last) return out;
     messages.push({
       role: "assistant",
       text: out.text,

@@ -107,7 +107,10 @@ export function scriptedText(
       refuseInput(completionInputProblems(input, MAX_INPUT_CHARACTERS));
       inputs.push(input);
       await answerAfter(latencyMs, deadlineSignal(input.timeoutMs, follow.signal));
-      const reply = respond(input);
+      // Told to call no tool, it answers from what it was given, whatever its script says.
+      const scripted = respond(input);
+      const reply =
+        input.toolChoice === "none" && "calls" in scripted ? citeEachSource(input) : scripted;
       const base = {
         model: { name: "scripted", version: "1" },
         usage: { inputUnits: 1, outputUnits: 1 },

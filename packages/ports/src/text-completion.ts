@@ -82,6 +82,11 @@ export interface CompletionInput {
   /** Starts with the person; tool results answer the assistant message before them. */
   messages: CompletionMessage[];
   tools: ToolSpec[];
+  /**
+   * `none` keeps the tools offered but lets the round call none of them, so it answers in text from
+   * what the conversation holds: a caller's last round. `auto`, the default, lets it choose.
+   */
+  toolChoice?: "auto" | "none";
   maxTokens: number;
   timeoutMs: number;
 }
@@ -186,12 +191,18 @@ function citationProblems(input: CompletionInput, output: CompletionOutput): str
   ]);
 }
 
-/** How the tool calls break the contract: each offered, each id once, with the stop that says so. */
+/**
+ * How the tool calls break the contract: each offered, each id once, none when the caller chose
+ * none, with the stop that says so.
+ */
 function toolCallProblems(input: CompletionInput, output: CompletionOutput): string[] {
   const offered = new Set(input.tools.map((t) => t.name));
   const ids = output.toolCalls.map((c) => c.id);
   return [
     ...(new Set(ids).size === ids.length ? [] : ["A tool call id repeats."]),
+    ...(input.toolChoice === "none" && ids.length
+      ? ["A tool call came when the caller chose none."]
+      : []),
     ...output.toolCalls
       .filter((c) => !offered.has(c.name))
       .map((c) => `The tool ${c.name} was not offered.`),
