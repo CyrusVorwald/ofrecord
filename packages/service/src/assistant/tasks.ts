@@ -34,7 +34,8 @@ export function draftReason(at: CaseAt, requirementId: string, outcome: string):
       const key = [...run.sources.keys()].find((k) =>
         k.startsWith(`requirement:${at.caseId}/${requirementId}@`),
       );
-      const name = run.sources.get(key ?? "")?.label.split(" on case ")[0] ?? requirementId;
+      // The Requirement's whole label, "Budget review, Case 12", as the case page names it.
+      const name = run.sources.get(key ?? "")?.label ?? requirementId;
       return {
         text: `Draft my reason for choosing ${outcome} on ${name}. ${REASON}\n${text}`,
         read: [],
