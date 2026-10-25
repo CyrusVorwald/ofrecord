@@ -794,6 +794,20 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(read.suggestions.map((s) => s.draft_id)).toEqual([turns[1].drafts[0]?.id]);
   });
 
+  it("answers on its last round, told to call no tool, never with a tool call's empty text", async () => {
+    const port = script(() => ({ calls: [{ name: "get-case", input: at }] }));
+    const { turns } = await ask("approver", { text: "Keep reading." });
+    expect(port.inputs.map((i) => i.toolChoice ?? "auto")).toEqual([
+      "auto",
+      "auto",
+      "auto",
+      "auto",
+      "auto",
+      "none",
+    ]);
+    expect(turns[1].text).not.toBe("");
+  });
+
   it("refuses a reason without an outcome on a requirement", async () => {
     script(citeEachSource);
     expect((await failure(ask("approver", { task: "draft_reason" }))).message).toBe(

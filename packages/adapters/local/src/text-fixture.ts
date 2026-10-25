@@ -128,12 +128,14 @@ function reply(file: TextFixtureFile, input: CompletionInput) {
 
 /**
  * What a round answers: the reply's calls once, after the scope is read; the first tool offered
- * while nothing has been read since the person's last message; otherwise the reply.
+ * while nothing has been read since the person's last message; otherwise, or when the caller chose
+ * no tool, the reply.
  */
 function turnOf(
   file: TextFixtureFile,
   input: CompletionInput,
 ): Pick<CompletionOutput, "text" | "citations" | "toolCalls" | "stop"> {
+  if (input.toolChoice === "none") return { ...reply(file, input), toolCalls: [], stop: "end" };
   const read = input.messages.at(-1)?.role === "tool";
   const calls = read ? callsOf(file, input) : [];
   if (calls.length > 0) return { text: "", citations: [], toolCalls: calls, stop: "tool_use" };

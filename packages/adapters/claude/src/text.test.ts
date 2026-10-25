@@ -276,12 +276,26 @@ describe("the claude text adapter", () => {
 
   it("sends, under its version, the request shape that version was measured with", async () => {
     const model = await make();
-    await model.complete(contractConversation());
+    // A last round's request, which carries every part of the shape, the choice of no tool too.
+    await model.complete(contractConversation({ toolChoice: "none" }));
     expectFingerprint({
       file: new URL("./text-fingerprints.json", import.meta.url),
       adapter: "claude text",
       version: model.describe().model.version,
       sent: lastBody(),
+    });
+  });
+
+  it("tells the model to call no tool only when the caller chose none, keeping the tools offered", async () => {
+    const model = await make();
+    await model.complete(contractConversation());
+    expect(lastBody().tool_choice).toBeUndefined();
+    await model.complete(contractConversation({ toolChoice: "auto" }));
+    expect(lastBody().tool_choice).toBeUndefined();
+    await model.complete(contractConversation({ toolChoice: "none" }));
+    expect(lastBody()).toMatchObject({
+      tool_choice: { type: "none" },
+      tools: [{ name: "get-case" }],
     });
   });
 

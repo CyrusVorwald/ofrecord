@@ -121,7 +121,10 @@ function messageOf(m: CompletionMessage): Anthropic.MessageParam {
 
 /**
  * The Messages API body: fixed system text, the tools, and the conversation; low effort, in the US,
- * the longest prefix cached, which zero data retention allows.
+ * the longest prefix cached, which zero data retention allows. A caller's choice of no tool goes as
+ * `tool_choice: none`, which keeps the tools offered, as a conversation holding tool calls needs,
+ * and forbids a call. Changing the choice keeps the cached tools and system text and spends only
+ * the cached messages, so a turn's last round reads its history at the full rate once.
  */
 const requestBody = (input: CompletionInput): Anthropic.MessageStreamParams => ({
   model: CLAUDE_TEXT.model,
@@ -135,6 +138,7 @@ const requestBody = (input: CompletionInput): Anthropic.MessageStreamParams => (
     description: t.description,
     input_schema: t.inputSchema as Anthropic.Tool.InputSchema,
   })),
+  ...(input.toolChoice === "none" ? { tool_choice: { type: "none" as const } } : {}),
   messages: input.messages.map(messageOf),
 });
 

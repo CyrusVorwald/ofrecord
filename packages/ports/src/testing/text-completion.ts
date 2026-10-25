@@ -166,6 +166,27 @@ export function textCompletionContract(
     });
 
     if (calls)
+      it("sends the caller's choice of no tool, which a request letting it choose does not carry", async () => {
+        const fixture = await make();
+        await fixture.model.complete(contractConversation());
+        await fixture.model.complete(contractConversation({ toolChoice: "none" }));
+        const [chose, none] = sentOf(fixture).map((r) => r.body);
+        expect(none).not.toBe(chose);
+      });
+    else
+      it("answers in text, calling no tool, when the caller chose none", async () => {
+        const { asksTool } = await make();
+        const sent = contractConversation({
+          messages: [{ role: "person", text: "What does the quote say?" }],
+          toolChoice: "none",
+        });
+        const output = await asksTool.complete(sent);
+        expect(completionOutputProblems(sent, output)).toEqual([]);
+        expect(output.toolCalls).toEqual([]);
+        expect(output.stop).not.toBe("tool_use");
+      });
+
+    if (calls)
       it("keeps outside text in its own source, carried once, never in the system text", async () => {
         const fixture = await make();
         await fixture.model.complete(contractConversation());
