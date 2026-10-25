@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type BriefSection, briefDoc, readBrief } from "@ofrecord/engine";
+import { type BriefSection, briefDoc, readBrief, readSentence } from "@ofrecord/engine";
 import type { ToolCall, ToolResult, ToolSpec } from "@ofrecord/ports";
 import type { PageKind, ReferenceAttrs } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -150,27 +150,39 @@ function requirementNamed(requirements: Json[], named: string): Json | undefined
   return requirements.find((r) => r.id === id || str(r.name).toLowerCase() === lower);
 }
 
-/** The Member a mention names, by name exactly but for case, as the person may read them. */
-async function memberNamed(run: TurnRun, name: string) {
-  const [found] = await withSession(run.deps.db, run.caller.session, (tx) =>
+/**
+ * The Members a mention names, by name exactly but for case, as the person may read them: two
+ * when two share the name, which the mention then refuses rather than pick one (quality F-5).
+ */
+const membersNamed = (run: TurnRun, name: string) =>
+  withSession(run.deps.db, run.caller.session, (tx) =>
     rows<{ id: string; display_name: string }>(
       tx,
       sql`SELECT id, display_name FROM actors
            WHERE kind = 'member' AND lower(display_name) = lower(${name.trim()}) LIMIT 2`,
     ),
   );
-  return found;
-}
 
 type Planned = { operation: string; input: Json } | { refused: string };
 
 /** The Case as the follow-ups need it: its version and its Requirements' outcomes and documents. */
-async function caseNow(run: TurnRun, plan: BriefPlan) {
-  const got = await run.execute("get-case", run.caller, {
-    project_id: plan.projectId,
-    case_id: plan.caseId,
-  });
-  const body = (got.body ?? {}) as Json;
+type CaseNow = { version: number; requirements: Json[] } | { refused: string };
+
+/**
+ * Reads the Case for the follow-ups once per brief, through the registry as the person and in the
+ * work log; follow-ups are only ever Drafts, so the Case does not move while the turn proposes
+ * them, and a Draft on a Case that moved since shows as stale (quality F-6).
+ */
+async function readCaseNow(run: TurnRun, plan: BriefPlan): Promise<CaseNow> {
+  const body = await call(
+    run,
+    "get-case",
+    { project_id: plan.projectId, case_id: plan.caseId },
+    (b) =>
+      `${readSentence({ kind: "case", caseNumber: Number((b.case as Json | undefined)?.number) })} for its follow-ups`,
+    () => [plan.caseId],
+  );
+  if (!body) return { refused: run.work.at(-1)?.sentence ?? "The case could not be read." };
   return {
     version: Number((body.case as Json | undefined)?.version),
     requirements: list((body.evaluation as Json | undefined)?.requirements),
@@ -188,11 +200,17 @@ function returnWith(at: Json, requirement: Json | undefined, asks: Json[], text:
 }
 
 /** The registry call a follow-up is, or why it cannot be one. */
-async function planFollowUp(run: TurnRun, plan: BriefPlan, input: Json): Promise<Planned> {
+async function planFollowUp(
+  run: TurnRun,
+  plan: BriefPlan,
+  input: Json,
+  caseNow: () => Promise<CaseNow>,
+): Promise<Planned> {
   const kind = str(input.kind) as FollowUpKind;
   const text = str(input.text).trim().slice(0, 2000);
   if (!followUpKinds.includes(kind) || !text) return { refused: "Name a kind and its words." };
-  const now = await caseNow(run, plan);
+  const now = await caseNow();
+  if ("refused" in now) return now;
   const at = { project_id: plan.projectId, case_id: plan.caseId, expected_version: now.version };
   const requirement = requirementNamed(now.requirements, str(input.requirement));
   if (kind === "set_fact")
@@ -206,8 +224,12 @@ async function planFollowUp(run: TurnRun, plan: BriefPlan, input: Json): Promise
       input: { ...at, requirement_id: requirement?.id ?? str(input.requirement), reason: text },
     };
   if (kind === "mention") {
-    const member = await memberNamed(run, str(input.person));
+    const [member, another] = await membersNamed(run, str(input.person));
     if (!member) return { refused: `No member is named ${str(input.person)}.` };
+    if (another)
+      return {
+        refused: `Two members are named ${member.display_name}. Name them in the comment yourself.`,
+      };
     return {
       operation: "create-comment",
       input: {
@@ -257,6 +279,7 @@ const referenceOf =
 export function briefTask(given: BriefPlan): Task & { made: BriefMade } {
   const made: BriefMade = { draftId: null, followUps: [], dropped: 0 };
   let plan = given;
+  let caseRead: Promise<CaseNow> | null = null;
   return {
     made,
     tools: [proposeTool],
@@ -273,7 +296,10 @@ export function briefTask(given: BriefPlan): Task & { made: BriefMade } {
       };
     },
     async runTool(run: TurnRun, tc: ToolCall): Promise<ToolResult> {
-      const planned = await planFollowUp(run, plan, tc.input);
+      const planned = await planFollowUp(run, plan, tc.input, () => {
+        caseRead ??= readCaseNow(run, plan);
+        return caseRead;
+      });
       const answer = (summary: string, isError = false): ToolResult => ({
         callId: tc.id,
         summary,
