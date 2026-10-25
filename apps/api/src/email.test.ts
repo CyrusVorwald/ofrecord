@@ -113,7 +113,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
    */
   const press = async (page: string, outcome: string, rationale = "") => {
     const form =
-      /<form method="post" action="([^"#]+\/decide)(?:#decision)?" id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(
+      /<form method="post" action="([^"#]+\/decide)(?:#problems)?" id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(
         page,
       );
     const body = form?.[2] ?? "";
@@ -913,7 +913,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       /<form method="post" action="([^"]+)" id="decision" enctype="multipart\/form-data"/.exec(
         page,
       );
-    expect(form?.[1]).toBe(`/email/${secret}/decide#decision`);
+    expect(form?.[1]).toBe(`/email/${secret}/decide#problems`);
     const card = /<div id="upload"[^>]*>([\s\S]*?)<section/.exec(page)?.[1] ?? "";
     expect(card).toContain(`form="decision" formaction="/email/${secret}/evidence"`);
     expect([...card.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
@@ -1424,7 +1424,7 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
     );
     expect(shown).toContain(`value="${escapeHtml(quote[1])}" checked`);
     // Said at the group, and linked to it from the form's summary of its problems (GOV.UK).
-    expect(shown).toMatch(/<div id="problems">[\s\S]*?<a href="#asks"/);
+    expect(shown).toMatch(/<div id="problems"[^>]*>[\s\S]*?<a href="#asks-first"/);
     expect(shown).toContain(">The quote is not signed.</textarea>");
     // Nothing was recorded: the newest decision is still the review's.
     expect((await asksOf(caseId))[0]?.outcome).not.toBe("Return");

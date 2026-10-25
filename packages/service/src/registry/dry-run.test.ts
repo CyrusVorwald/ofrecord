@@ -1,6 +1,46 @@
+import { contracts } from "@ofrecord/schemas";
+import { checkRequest } from "@ofrecord/schemas/contract-issues";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { gateway } from "../drafts/gateway.ts";
 import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import type { GatewayDeps, Operation } from "./definition.ts";
+
+/** The writes that take a dry run, by their contracts' flag. */
+const dryRunWrites = contracts.filter((c) => c.kind === "write" && "dryRun" in c && c.dryRun);
+
+/**
+ * Only a write whose whole effect is rows in its own transaction takes a dry run (owner, 24
+ * October; review B1, B2): never one with outside work before its transaction, a port that can be
+ * away, a recorded read, or the person's own pages.
+ */
+describe("which writes take a dry run", () => {
+  it("names some, and none with outside work, a recorded read, or the person's own pages", async () => {
+    const h = await createHarness();
+    try {
+      expect(dryRunWrites.length).toBeGreaterThan(10);
+      for (const c of dryRunWrites) {
+        const op = h.service.registry.get(c.name) as Operation;
+        expect(op.prepare, c.name).toBeUndefined();
+        expect(c.tier, c.name).not.toBe(1);
+        expect("ownPagesOnly" in c && c.ownPagesOnly, c.name).toBeFalsy();
+        expect("unavailable" in c && c.unavailable, c.name).toBeFalsy();
+      }
+      for (const c of contracts)
+        if ("dryRun" in c && c.dryRun) expect(c.kind, c.name).toBe("write");
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("refuses an outside client's dry run of the person's own operation before it runs anything", async () => {
+    const op = contracts.find((c) => c.name === "set-access-code") as unknown as Operation;
+    const caller = { channel: "mcp:claude-code", dryRun: true } as never;
+    await expect(gateway({} as GatewayDeps, op, caller, {})).rejects.toSatisfy((e: unknown) =>
+      isServiceError(e, "not_permitted"),
+    );
+  });
+});
 
 /**
  * A write's dry run (since 2026-10-21; owner, 24 October): rehearsed as its caller and rolled back,
@@ -69,6 +109,41 @@ describe.skipIf(!hasDatabase())("a write's dry run", () => {
     );
     expect(invalid?.code).toBe("invalid");
     expect(invalid?.details.issues).toMatchObject([{ path: ["name"] }]);
+  });
+
+  it("refuses a write that does not take one: outside work, a signed link, the paid model", async () => {
+    const id = "0190a000-0000-7000-8000-000000000001";
+    for (const [name, input] of [
+      ["download-export", { export_id: id }],
+      ["run-checks", { project_id: id, process_id: id, form: "x", values: {} }],
+      ["disconnect-calendar", {}],
+    ] as const) {
+      const refused = await refusal(h.runFull(name, "admin", input, { dryRun: true }));
+      expect(refused?.message, name).toBe(
+        "This write cannot be previewed. Send it, and the server checks it.",
+      );
+    }
+  });
+
+  it("answers an outside client's dry run without holding a Draft", async () => {
+    const name = fresh();
+    const mcp = { channel: "mcp:claude-code" as const, dryRun: true };
+    const answer = await h.runFull<{ name: string }>("create-project", "admin", { name }, mcp);
+    expect(answer.status).toBe(200);
+    expect(answer.body.name).toBe(name);
+    expect(await projectNames()).not.toContain(name);
+  });
+
+  it("refuses what the browser refuses, in the same words, for every write that takes one", async () => {
+    for (const c of dryRunWrites) {
+      // The body as the browser sends it: JSON, its path fields strings.
+      const sent = JSON.parse(JSON.stringify({ name: 7, stray: true }));
+      const browser = checkRequest(c.input, sent);
+      const server = await refusal(h.runFull(c.name, "admin", sent, { dryRun: true }));
+      expect(browser.ok, c.name).toBe(false);
+      expect(server?.code, c.name).toBe("invalid");
+      expect(server?.details.issues, c.name).toEqual(browser.ok ? [] : browser.issues);
+    }
   });
 
   it("refuses a read's", async () => {

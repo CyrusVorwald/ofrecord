@@ -81,6 +81,8 @@ export class ApiError extends Error {
 /** How the browser checks one operation's request: its contract's input, and whether it writes. */
 interface RequestCheck {
   kind: "read" | "write" | "command";
+  /** Whether the server answers its dry run: a command's preview, or a write that takes one. */
+  asks: boolean;
   check: (input: unknown) => { ok: true } | { ok: false; message: string; issues: Issue[] };
 }
 
@@ -92,22 +94,32 @@ let ready: ReadonlyMap<string, RequestCheck> | undefined;
  * Every operation's contract, as the server parses its input with, and the wording it answers in
  * (`@ofrecord/schemas/contract-issues`): loaded once, in a chunk of its own, never in a page's first
  * load (owner, 24 October; docs/client-architecture.md, Checking a form). The build leaves out the
- * text the contracts document themselves with (apps/web/schema-text.ts).
+ * text the contracts document themselves with (apps/web/schema-text.ts). A load that fails is
+ * never kept, so the next asks again.
  */
 export function loadChecks(): Promise<ReadonlyMap<string, RequestCheck>> {
   checks ??= Promise.all([
     import("@ofrecord/schemas/contracts/index"),
     import("@ofrecord/schemas/contract-issues"),
   ]).then(
-    ([{ contracts }, { checkRequest }]) =>
-      new Map(
+    ([{ contracts }, { checkRequest }]) => {
+      ready = new Map(
         contracts.map((c) => [
           c.name,
-          { kind: c.kind, check: (input: unknown) => checkRequest(c.input, input) },
+          {
+            kind: c.kind,
+            asks: c.kind === "command" || ("dryRun" in c && c.dryRun === true),
+            check: (input: unknown) => checkRequest(c.input, input),
+          },
         ]),
-      ),
+      );
+      return ready;
+    },
+    (error: unknown) => {
+      checks = undefined;
+      throw error;
+    },
   );
-  void checks.then((loaded) => (ready = loaded)).catch(() => undefined);
   return checks;
 }
 
@@ -116,18 +128,37 @@ let values: Promise<typeof import("@ofrecord/schemas/value-checks")> | undefined
 /**
  * The checks of a value by its type and of a Form's values (`@ofrecord/schemas/value-checks`), as
  * the server stores them by, which a form that lays out a definition's fields checks its answers
- * with before sending: loaded with the contracts, never in a first load.
+ * with before sending: loaded with the contracts, never in a first load; a failed load not kept.
  */
 export function loadValueChecks() {
-  values ??= import("@ofrecord/schemas/value-checks");
+  values ??= import("@ofrecord/schemas/value-checks").catch((error: unknown) => {
+    values = undefined;
+    throw error;
+  });
   return values;
 }
+
+/**
+ * `load`, tried again once when it fails, else nothing: a chunk that cannot load (offline, or a
+ * deploy that renamed it under an open tab) never holds a send back, which the server checks in
+ * full (owner, 24 October; review S2).
+ */
+async function orNothing<T>(load: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await load();
+  } catch {
+    return load().catch(() => undefined);
+  }
+}
+
+/** The value checks, or nothing when they cannot load, so the form sends without them. */
+export const valueChecksOrNothing = () => orNothing(loadValueChecks);
 
 /** Loads the checks once the page is idle, so a form's first submit never waits for them. */
 export function preloadChecks() {
   const load = () => {
-    void loadChecks().catch(() => (checks = undefined));
-    void loadValueChecks().catch(() => (values = undefined));
+    void loadChecks().catch(() => undefined);
+    void loadValueChecks().catch(() => undefined);
   };
   if ("requestIdleCallback" in window) window.requestIdleCallback(load, { timeout: 2000 });
   else setTimeout(load, 200);
@@ -175,12 +206,37 @@ export function withServer(browser: ApiError, server: ApiError): ApiError {
 const fieldsSentence = (issues: readonly Issue[]) =>
   issues.length === 1 && issues[0] ? issues[0].message : `${issues.length} fields need changes.`;
 
+/** The body as it is sent: what JSON keeps of it, so the check reads what the server reads. */
+const asSent = (input: unknown): unknown =>
+  input === undefined ? {} : JSON.parse(JSON.stringify(input));
+
+/** A request by its operation and body, as the dry runs that took it are kept. */
+const keyOf = (name: string, input: unknown) => `${name} ${JSON.stringify(asSent(input))}`;
+
+/**
+ * Requests the browser refused and the server's dry run took: the browser read an older copy of a
+ * definition (an attribute made optional, a new form version), so the next send of the same body
+ * goes to the server unchecked, which checks it in full (review S1).
+ */
+const taken = new Set<string>();
+
+/** What the form says once the server took what the browser refused. */
+const tookIt = () =>
+  new ApiError(400, {
+    error: {
+      code: "invalid",
+      message: "This form has changed since the page opened. Send it again.",
+      request_id: null,
+    },
+  });
+
 /**
  * Refuses a request its contract refuses, or with `problems` the form's own check found, at once,
  * as the server would answer it (400, `invalid`, each problem at its path), and in the same moment
- * sends the same request as a dry run, whose problems only the server can find (a permission, a
- * taken name, the state it needs) merge into the refusal as they arrive (`answerOf`), so every
- * problem shows in one round. A request that passes is sent as it is: nothing waits on the check.
+ * sends the same request as a dry run where the server takes one, whose problems only the server
+ * can find (a permission, a taken name, the state it needs) merge into the refusal as they arrive
+ * (`answerOf`), so every problem shows in one round. A request that passes is sent as it is:
+ * nothing waits on the check, and when the checks cannot load, nothing is checked here.
  */
 export async function refuseInvalid(
   name: string,
@@ -188,8 +244,8 @@ export async function refuseInvalid(
   problems: readonly Issue[] = [],
   checkOnly = false,
 ) {
-  const known = (ready ?? (await loadChecks().catch(() => undefined)))?.get(name);
-  refuse(known, name, input, problems, checkOnly);
+  const loaded = ready ?? (await orNothing(loadChecks));
+  if (loaded) refuse(loaded.get(name), name, input, problems, checkOnly);
 }
 
 /** `refuseInvalid` with the operation's check in hand: throws the refusal, or returns. */
@@ -200,7 +256,8 @@ function refuse(
   problems: readonly Issue[] = [],
   checkOnly = false,
 ) {
-  const checked = known?.check(input);
+  if (taken.has(keyOf(name, input))) return;
+  const checked = known?.check(asSent(input));
   const contract = checked && !checked.ok ? checked.issues : [];
   const at = new Set(contract.map(pathOf));
   const issues = [...contract, ...problems.filter((i) => !at.has(pathOf(i)))];
@@ -213,14 +270,14 @@ function refuse(
     },
     issues,
   });
-  if (known && known.kind !== "read" && !checkOnly) void askServer(name, input, refused);
+  if (known?.asks && !checkOnly) void askServer(name, input, refused);
   throw refused;
 }
 
 /**
  * A write the contract refuses is refused before it is sent, the server asked in the same moment
  * for what only it can find (owner, 24 October); a read, a dry run, or a request its caller
- * checked already goes as it is.
+ * checked already goes as it is, and so does a send as the page unloads before the checks load.
  */
 function checkedFirst(
   name: string,
@@ -229,20 +286,29 @@ function checkedFirst(
   options: FetchOptions,
 ): Promise<void> | undefined {
   if (method === "GET" || options.dryRun || options.unchecked) return undefined;
+  if (!ready && options.keepalive) return undefined;
   if (!ready) return refuseInvalid(name, input, options.problems, options.checkOnly);
   refuse(ready.get(name), name, input, options.problems, options.checkOnly);
   return undefined;
 }
 
-/** The server's dry run of a request the browser refused, merged into that refusal. */
+/**
+ * The server's dry run of a request the browser refused, merged into that refusal; when the server
+ * takes it, the browser's refusal was of an older copy, so the next send goes unchecked.
+ */
 async function askServer(name: string, input: unknown, refused: ApiError) {
+  let answer: ApiError;
   try {
     await apiFetch(name as OperationName, input as never, { dryRun: true });
+    taken.add(keyOf(name, input));
+    if (import.meta.env.DEV) console.warn(`The browser refused ${name}, which the server took.`);
+    answer = tookIt();
   } catch (error) {
     if (!(error instanceof ApiError) || error.code === "network") return;
-    answers.set(refused, withServer(refused, error));
-    for (const listener of listeners) listener();
+    answer = withServer(refused, error);
   }
+  answers.set(refused, answer);
+  for (const listener of listeners) listener();
 }
 
 /** The server parses every answer; development and tests check it again by its contract. */

@@ -295,6 +295,7 @@ export const delegate = contract({
   name: "delegate",
   group: "assignments",
   kind: "write",
+  dryRun: true,
   tier: 2,
   sensitive: ["access"],
   method: "POST",

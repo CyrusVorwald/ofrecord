@@ -192,7 +192,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
 
       // One decision form, its reason, and the Outcomes in the bar held at the foot of the screen,
       // Approve first, each button posting its Outcome's name to the form by its id.
-      const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
+      const form = page.locator(`form[action="${secretPath}/decide#problems"]`);
       await expect(form).toHaveCount(1);
       await expect(form).toHaveAttribute("method", /^post$/i);
       const why = form.locator('textarea[name="rationale"]');

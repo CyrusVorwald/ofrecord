@@ -84,7 +84,7 @@ function commits(page: Page) {
   return sent;
 }
 
-test("an empty New case shows every problem the browser finds at once, and sends nothing to commit", async ({
+test("an empty New case shows every problem the browser finds at once, within 150 ms, and sends nothing to commit", async ({
   page,
   signedIn,
 }) => {
@@ -102,7 +102,9 @@ test("an empty New case shows every problem the browser finds at once, and sends
     () => page.getByRole("button", { name: "Submit request" }).click(),
   );
   record(`invalid New case: press to problems shown ${ms.toFixed(1)} ms`);
-  expect(ms).toBeLessThan(100);
+  // At once is about 35 to 50 ms here; 150 leaves room for a loaded machine (seen at load 40)
+  // without letting a round trip pass, which takes at least a server's answer.
+  expect(ms).toBeLessThan(150);
   await expect(item).toHaveAccessibleDescription(/Item is required\.$/);
   await expect(item).toBeFocused();
   await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveAccessibleDescription(
@@ -172,7 +174,7 @@ test("a valid New case shows Sending at the press, and is done when the server a
     record(
       `valid New case, ${files} files: press to Sending ${ms.sending?.toFixed(1)} ms, to the server's answer ${answered.toFixed(0)} ms, to done ${ms.done?.toFixed(0)} ms`,
     );
-    expect(ms.sending).toBeLessThan(100);
+    expect(ms.sending).toBeLessThan(150);
     expect(ms.done).toBeGreaterThan(0);
   }
 });

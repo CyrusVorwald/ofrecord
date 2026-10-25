@@ -78,6 +78,15 @@ export interface OperationDefinition<
    * never listed and then refused).
    */
   ownPagesOnly?: true;
+  /**
+   * A write that takes `dry_run` (since 2026-10-21; owner, 24 October): run as its caller and
+   * rolled back, answering what it would answer, so a form the browser refused hears in one round
+   * what only the server knows. Only a write whose whole effect is rows in its own transaction
+   * takes it: no `prepare`, no outside call, no storage or signed link, not a recorded read (tier
+   * 1), not `ownPagesOnly` (`registry/dry-run.test.ts` holds this). Every other write refuses
+   * `dry_run`; a command's dry run is the engine's preview, a mechanism of its own.
+   */
+  dryRun?: true;
   /** Ends or removes something: MCP `destructiveHint`. */
   destructive?: true;
   /**
