@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { PortError } from "@ofrecord/ports";
 import { memoryContextSearch } from "@ofrecord/ports/testing";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
@@ -207,31 +208,128 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(text).toBe(turns[1].text);
   });
 
-  it("stops and keeps nothing once the person stops following", async () => {
-    script(citeEachSource);
+  /** A fresh case, so what a turn wrote on it is counted alone. */
+  const freshCase = async (vendor: string) => {
+    const c = (await h.startPurchase({ amount: "90", vendor })).case as {
+      id: string;
+      project_id: string;
+    };
+    return { project_id: c.project_id, case_id: c.id };
+  };
+  /** The comments the model wrote on the case, as Drafts for the approver. */
+  const commentDrafts = (caseId: string) =>
+    h.sql("approver", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM drafts WHERE case_id = ${caseId} AND operation = 'create-comment'`,
+      ),
+    );
+  const conversationsOn = async (caseId: string) =>
+    (
+      await h.run<{ items: unknown[] }>("list-conversations", web("approver"), {
+        case_id: caseId,
+      })
+    ).items.length;
+  /** Comments first, then whatever `then` does with the round after. */
+  const commentsThen = (on: { case_id: string }, then: () => Reply) =>
+    callsThenAnswer(
+      [[{ name: "create-comment", input: { id: uuidv7(), case_id: on.case_id, body: "Noted." } }]],
+      then,
+    );
+
+  it("keeps a stopped turn: the person's words, what was written, and what it did", async () => {
+    const on = await freshCase("Stopped vendor");
+    script(commentsThen(on, () => ({ text: "Never reached." })));
     const stop = new AbortController();
     const following = {
       emit: (e: TurnEvent) => {
-        if (e.type === "work") stop.abort();
+        if (e.type === "work" && e.sentence.startsWith("Drafted for you")) stop.abort();
       },
       signal: stop.signal,
     };
-    const count = async () =>
-      (
-        await h.run<{ items: unknown[] }>("list-conversations", web("approver"), {
-          case_id: at.case_id,
-        })
-      ).items.length;
-    const before = await count();
-    const refused = await failure(
-      h.run("ask-assistant", web("approver", { stream: following }), {
-        scope_kind: "case",
-        ...at,
-        text: "Stop me.",
+    const { turns } = await h.run<Asked>("ask-assistant", web("approver", { stream: following }), {
+      scope_kind: "case",
+      ...on,
+      text: "Stop me.",
+    });
+    expect(turns[0].text).toBe("Stop me.");
+    expect(turns[1].work_log.find((w) => w.operation === "create-comment")?.outcome).toBe(
+      "drafted",
+    );
+    expect(
+      turns[1].text.endsWith("You stopped the assistant here. What it did is listed below."),
+    ).toBe(true);
+    expect(turns[1].citations).toEqual([]);
+    expect(await conversationsOn(on.case_id)).toBe(1);
+  });
+
+  it("keeps what a turn did when the model fails after a write, and a retry with its key replays it", async () => {
+    const on = await freshCase("Failing vendor");
+    const port = script(
+      commentsThen(on, () => {
+        throw new PortError("unavailable", "The model is down.");
       }),
     );
-    expect(refused.message).toBe("You stopped the assistant. Nothing was kept.");
-    expect(await count()).toBe(before);
+    const key = uuidv7();
+    const asking = () =>
+      h.run<Asked>("ask-assistant", web("approver", { idempotencyKey: key }), {
+        scope_kind: "case",
+        ...on,
+        text: "Comment on it.",
+      });
+    const first = await asking();
+    expect(first.turns[1].work_log.find((w) => w.operation === "create-comment")?.outcome).toBe(
+      "drafted",
+    );
+    expect(first.turns[1].text).toBe(
+      "The assistant could not finish. What it did is listed below.",
+    );
+    const asked = port.inputs.length;
+    const again = await asking();
+    expect(again.turns[1].text).toBe(first.turns[1].text);
+    expect(port.inputs.length).toBe(asked);
+    expect(await commentDrafts(on.case_id)).toHaveLength(1);
+    expect(await conversationsOn(on.case_id)).toBe(1);
+  });
+
+  it("keeps a failed turn when an unexpected error follows a write", async () => {
+    const on = await freshCase("Broken vendor");
+    script(
+      commentsThen(on, () => {
+        throw new Error("Something unforeseen.");
+      }),
+    );
+    const { turns } = await h.run<Asked>("ask-assistant", web("approver"), {
+      scope_kind: "case",
+      ...on,
+      text: "Comment on it.",
+    });
+    expect(turns[1].text).toBe("The assistant could not finish. What it did is listed below.");
+    expect(turns[1].drafts.map((d) => d.operation)).toEqual(["create-comment"]);
+  });
+
+  it("refuses a turn whose model failed having changed nothing, so a retry runs it afresh", async () => {
+    script(() => {
+      throw new PortError("unavailable", "The model is down.");
+    });
+    expect((await failure(ask("approver", {}))).message).toBe(
+      "The assistant could not answer just now. Try again.",
+    );
+  });
+
+  it("ends a turn before the key's takeover, its last round told to answer", async () => {
+    const port = script((input) => {
+      if (input.toolChoice === "none") return citeEachSource(input);
+      h.clock.advance(100_000);
+      return { calls: [{ name: "get-case", input: at }] };
+    });
+    const { turns } = await ask("approver", { text: "Read it again and again." });
+    expect(port.inputs.map((i) => [i.toolChoice ?? "auto", i.timeoutMs])).toEqual([
+      ["auto", 90_000],
+      ["auto", 90_000],
+      ["none", 40_000],
+    ]);
+    expect(turns[1].text).not.toBe("");
   });
 
   it("stores a finished answer once the database is no longer busy, rather than throwing it away", async () => {

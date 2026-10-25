@@ -17,13 +17,17 @@ import { jsonb } from "../sql.ts";
 import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
 import { type Execute, requirementRowsOf } from "./reads.ts";
 import { draftReason, pageSelection } from "./tasks.ts";
-import { runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
+import { changedAnything, failure, runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
 
 /**
  * The assistant's operations (ADR 0013, section 2; docs/api-surface.md, wave 6), only from the
  * person's own session in OfRecord. A conversation and its turns are their owner's alone, which
  * row-level security holds. `ask-assistant` works the turn before its transaction opens, each read
- * and write its own registry call as the person; its transaction stores the two turns.
+ * and write its own registry call as the person, committed as it is made; its transaction stores
+ * the two turns. A turn stopped on purpose is stored with what it did, and so is one that failed
+ * after it acted or drafted, so the answer is a 200 a retry with the request's key replays rather
+ * than acting again; one that failed having changed nothing is refused, its key released, and a
+ * retry runs it afresh (quality F-1).
  */
 
 type AskInput = z.output<typeof contracts.askAssistant.input>;
@@ -279,6 +283,8 @@ async function prepareTurn(deps: AssistantDeps, caller: CallerContext, input: As
     text: input.text,
     task,
   });
+  if (outcome.ended?.how === "failed" && !changedAnything(outcome.work))
+    failure(outcome.ended.error);
   return { scope, outcome } satisfies Prepared;
 }
 

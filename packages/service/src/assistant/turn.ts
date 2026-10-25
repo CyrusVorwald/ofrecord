@@ -1,8 +1,11 @@
 import { coverageSentence, emptyLedger, type Ledger } from "@ofrecord/engine";
 import {
+  type CompletionInput,
   type CompletionMessage,
   type CompletionOutput,
   isPortError,
+  PortError,
+  type TextCompletionPort,
   type ToolCall,
   type ToolResult,
   type ToolSpec,
@@ -10,6 +13,7 @@ import {
 import { contracts } from "@ofrecord/schemas";
 import { z } from "zod";
 import { ServiceError } from "../errors.ts";
+import { IN_FLIGHT_TAKEOVER_MS } from "../registry/idempotency.ts";
 import {
   call,
   type Execute,
@@ -186,6 +190,16 @@ async function readScope(run: TurnRun, scope: TurnScope): Promise<CompletionMess
   ];
 }
 
+/**
+ * How a turn ended early: stopped on purpose, or failed after it started (its model, or anything
+ * else), with the error. The caller keeps a stopped turn, and a failed one that acted or drafted, so
+ * a retry replays it rather than acting again (quality F-1).
+ */
+export interface Ended {
+  how: "stopped" | "failed";
+  error: unknown;
+}
+
 export interface TurnOutcome {
   text: string;
   citations: { start: number; end: number; sources: ReturnType<typeof asCited>[] }[];
@@ -205,7 +219,13 @@ export interface TurnOutcome {
   usage: { inputUnits: number; outputUnits: number; cachedInputUnits: number };
   startedAt: Date;
   workedMs: number;
+  /** Set when the turn ended before it answered; its text is then what streamed, and a sentence. */
+  ended: Ended | null;
 }
+
+/** Whether a turn changed anything: an act, or a Draft it made for the person. */
+export const changedAnything = (work: WorkEntry[]): boolean =>
+  work.some((w) => w.outcome === "acted" || w.outcome === "drafted");
 
 /** Each span's sources as the record names them; a span naming a row the turn did not read is dropped. */
 function citationsOf(run: TurnRun, output: CompletionOutput) {
@@ -263,14 +283,8 @@ export interface Task {
   runTool?(run: TurnRun, call: ToolCall): Promise<ToolResult>;
 }
 
-/** Ends the turn, storing nothing, once the person stopped following it. */
-function stopped(follow: TurnInput["caller"]["stream"]): void {
-  if (follow?.signal.aborted)
-    throw new ServiceError("unavailable", "You stopped the assistant. Nothing was kept.");
-}
-
-/** A provider failure in the product's words; a refusal is never tried again. */
-function unavailable(error: unknown): never {
+/** A provider failure in the product's words; a refusal is never tried again; anything else as it is. */
+export function failure(error: unknown): never {
   if (isPortError(error, "refused"))
     throw new ServiceError("refused", "The assistant declined to answer this. Ask another way.");
   if (isPortError(error))
@@ -278,65 +292,143 @@ function unavailable(error: unknown): never {
   throw error;
 }
 
-/** Rounds of the model and its tool calls until it answers, at most `MAX_ROUNDS`. */
+/** The time a whole turn may take: under the key's takeover, with a minute to store it (F-1). */
+const TURN_BUDGET_MS = IN_FLIGHT_TAKEOVER_MS - 60_000;
+
+const stoppedNow = (run: TurnRun): Ended | null =>
+  run.caller.stream?.signal.aborted ? { how: "stopped", error: null } : null;
+
+/** The tools a turn offers the model: the reads and writes, less its task's, plus its task's own. */
+const offeredTools = (input: TurnInput): ToolSpec[] => [
+  ...toolsFor(input.task !== undefined).filter((t) => !input.task?.without?.includes(t.name)),
+  ...(input.task?.tools ?? []),
+];
+
+/** Runs a round's tool calls as the person, ending early once the person stopped the turn. */
+async function runCalls(
+  run: TurnRun,
+  input: TurnInput,
+  calls: ToolCall[],
+  offered: Set<string>,
+): Promise<ToolResult[] | Ended> {
+  const results: ToolResult[] = [];
+  for (const tc of calls) {
+    const stop = stoppedNow(run);
+    if (stop) return stop;
+    const own = input.task?.tools?.some((t) => t.name === tc.name) && input.task.runTool;
+    results.push(own ? await own(run, tc) : await runTool(run, tc, offered));
+  }
+  return results;
+}
+
+/**
+ * One round of the model, its text told as it streams and kept on the run, its usage added to the
+ * turn's; a Stop or a failure ends the turn instead of throwing.
+ */
+async function round(
+  run: TurnRun,
+  port: TextCompletionPort,
+  asked: CompletionInput,
+  usage: TurnOutcome["usage"],
+): Promise<CompletionOutput | Ended> {
+  const follow = run.caller.stream;
+  follow?.emit({ type: "round" });
+  run.streamed = "";
+  const onText = (delta: string) => {
+    run.streamed += delta;
+    follow?.emit({ type: "text", delta });
+  };
+  const out = await port
+    .complete(asked, follow ? { onText, signal: follow.signal } : { onText })
+    .catch((error: unknown): Ended => stoppedNow(run) ?? { how: "failed", error });
+  if ("how" in out) return out;
+  usage.inputUnits += out.usage.inputUnits;
+  usage.outputUnits += out.usage.outputUnits;
+  usage.cachedInputUnits += out.usage.cachedInputUnits ?? 0;
+  return out;
+}
+
+/**
+ * Rounds of the model and its tool calls until it answers: at most `MAX_ROUNDS`, and within the
+ * turn's budget, each round's time limit the least of its own and what is left. The last round is
+ * told to call no tool, so it answers from what the turn read (quality F-8). A Stop or a failed
+ * round ends the turn instead of throwing; the round's text streamed so far stays on the run.
+ */
 async function converse(
   run: TurnRun,
   input: TurnInput,
   messages: CompletionMessage[],
   usage: TurnOutcome["usage"],
-): Promise<CompletionOutput> {
+): Promise<CompletionOutput | Ended> {
   const port = run.deps.ports.text;
   if (!port)
     throw new ServiceError("unavailable", "The assistant is unavailable in this deployment.");
-  const tools = [
-    ...toolsFor(input.task !== undefined).filter((t) => !input.task?.without?.includes(t.name)),
-    ...(input.task?.tools ?? []),
-  ];
+  const tools = offeredTools(input);
   const offered = new Set(tools.map((t) => t.name));
-  const follow = run.caller.stream;
-  for (let round = 1; ; round++) {
-    stopped(follow);
-    follow?.emit({ type: "round" });
-    // The last round is told to call no tool, so it answers from what the turn read (quality F-8).
-    const last = round === MAX_ROUNDS;
-    const out = await port
-      .complete(
-        {
-          system: SYSTEM,
-          messages,
-          tools,
-          ...(last ? { toolChoice: "none" as const } : {}),
-          maxTokens: 4096,
-          timeoutMs: ROUND_TIMEOUT_MS,
-        },
-        follow
-          ? { onText: (delta) => follow.emit({ type: "text", delta }), signal: follow.signal }
-          : {},
-      )
-      .catch((error) => {
-        stopped(follow);
-        return unavailable(error);
-      });
-    usage.inputUnits += out.usage.inputUnits;
-    usage.outputUnits += out.usage.outputUnits;
-    usage.cachedInputUnits += out.usage.cachedInputUnits ?? 0;
-    if (out.stop !== "tool_use" || last) return out;
+  const ends = run.deps.clock.now().getTime() + TURN_BUDGET_MS;
+  for (let n = 1; ; n++) {
+    const left = ends - run.deps.clock.now().getTime();
+    const stop =
+      stoppedNow(run) ??
+      (left > 0
+        ? null
+        : { how: "failed" as const, error: new PortError("timeout", "The turn ran out of time.") });
+    if (stop) return stop;
+    const last = n === MAX_ROUNDS || left <= ROUND_TIMEOUT_MS;
+    const out = await round(
+      run,
+      port,
+      {
+        system: SYSTEM,
+        messages,
+        tools,
+        ...(last ? { toolChoice: "none" as const } : {}),
+        maxTokens: 4096,
+        timeoutMs: Math.min(ROUND_TIMEOUT_MS, left),
+      },
+      usage,
+    );
+    if ("how" in out || out.stop !== "tool_use" || last) return out;
     messages.push({
       role: "assistant",
       text: out.text,
       toolCalls: out.toolCalls,
       opaque: out.opaque,
     });
-    const results: ToolResult[] = [];
-    for (const tc of out.toolCalls) {
-      stopped(follow);
-      const own = input.task?.tools?.some((t) => t.name === tc.name) && input.task.runTool;
-      results.push(own ? await own(run, tc) : await runTool(run, tc, offered));
-    }
+    const results = await runCalls(run, input, out.toolCalls, offered);
+    if (!Array.isArray(results)) return results;
     messages.push({ role: "tool", results });
   }
 }
 
+/** What an ended turn says after what streamed: that it stopped or failed, and where its work is. */
+const endings: Record<Ended["how"], string> = {
+  stopped: "You stopped the assistant here. What it did is listed below.",
+  failed: "The assistant could not finish. What it did is listed below.",
+};
+
+/** The turn's messages: the earlier turns as text, the person's words, then what was read for it. */
+async function opening(run: TurnRun, input: TurnInput): Promise<CompletionMessage[]> {
+  const read = await readScope(run, input.scope);
+  const asked = input.task
+    ? await input.task.ask(run, input.text)
+    : { text: input.text, read: [] as CompletionMessage[] };
+  return [
+    ...input.history.map((h) =>
+      h.role === "person"
+        ? { role: "person" as const, text: h.text }
+        : { role: "assistant" as const, text: h.text, toolCalls: [] },
+    ),
+    { role: "person", text: asked.text },
+    ...read,
+    ...asked.read,
+  ];
+}
+
+/**
+ * Works one turn. Whatever ends it early, a Stop, a failed round, or any error once it has started,
+ * comes back as `ended` with what the turn did, never thrown, so the caller decides what is kept.
+ */
 export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const startedAt = new Date();
   const started = performance.now();
@@ -349,30 +441,27 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     work: [],
     drafts: [],
     meetings: [],
+    streamed: "",
   };
-  const read = await readScope(run, input.scope);
-  const asked = input.task
-    ? await input.task.ask(run, input.text)
-    : { text: input.text, read: [] as CompletionMessage[] };
-  const messages: CompletionMessage[] = [
-    ...input.history.map((h) =>
-      h.role === "person"
-        ? { role: "person" as const, text: h.text }
-        : { role: "assistant" as const, text: h.text, toolCalls: [] },
-    ),
-    { role: "person", text: asked.text },
-    ...read,
-    ...asked.read,
-  ];
   const usage = { inputUnits: 0, outputUnits: 0, cachedInputUnits: 0 };
-  const output = await converse(run, input, messages, usage);
-  const { kept, refused } = citationsOf(run, output);
-  await input.task?.finish(run, output.text, output.citations);
-  const port = run.deps.ports.text;
-  const described = port?.describe();
+  let output: CompletionOutput | Ended;
+  try {
+    output = await converse(run, input, await opening(run, input), usage);
+    if (!("how" in output)) await input.task?.finish(run, output.text, output.citations);
+  } catch (error) {
+    output = { how: "failed", error };
+  }
+  const ended = "how" in output ? output : null;
+  const { kept, refused } = ended
+    ? { kept: [], refused: 0 }
+    : citationsOf(run, output as CompletionOutput);
+  const described = run.deps.ports.text?.describe();
+  const model = ended ? described?.model : (output as CompletionOutput).model;
   const counts = [...run.ledger.counts.entries()].map(([kind, n]) => ({ kind, count: n }));
   return {
-    text: output.text,
+    text: ended
+      ? [run.streamed.trim(), endings[ended.how]].filter(Boolean).join("\n\n")
+      : (output as CompletionOutput).text,
     citations: kept,
     refusedCitations: refused,
     coverage: {
@@ -386,11 +475,12 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     share: shareOf(input.scope, kept),
     model: {
       adapter: described?.adapter ?? "none",
-      name: output.model.name,
-      version: output.model.version,
+      name: model?.name ?? "none",
+      version: model?.version ?? "none",
     },
     usage,
     startedAt,
     workedMs: Math.round(performance.now() - started),
+    ended,
   };
 }

@@ -52,6 +52,8 @@ export interface TurnRun {
   drafts: { id: string; operation: string; confirmation: string }[];
   /** The meetings whose transcripts the turn read, for a task that reads more of them. */
   meetings: { id: string; title: string; projectId: string }[];
+  /** The text the current round has streamed so far, kept when the turn ends early. */
+  streamed: string;
 }
 
 type Json = Record<string, unknown>;

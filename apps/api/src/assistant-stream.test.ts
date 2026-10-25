@@ -154,7 +154,7 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     expect(await turnsOf(done.conversation.id)).toBe(2);
   });
 
-  it("keeps nothing of a turn stopped on purpose after its connection dropped", async () => {
+  it("ends a turn stopped on purpose with the turn it kept", async () => {
     const listed = async () =>
       ((await read(`/conversations?case_id=${at.case_id}`)) as { items: unknown[] }).items.length;
     const before = await listed();
@@ -169,7 +169,14 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     expect(stopped.status).toBe(202);
     const back = events(await (await reattach(turnId, 0)).text());
     expect(back.at(-1)?.name).toBe("stopped");
-    expect(await listed()).toBe(before);
+    // Kept as Claude keeps a stopped answer: the person's words, then what it did so far.
+    const kept = back.at(-1)?.data as { turns: { role: string; text: string }[] };
+    expect(kept.turns.map((x) => [x.role, x.text.length > 0])).toEqual([
+      ["person", true],
+      ["assistant", true],
+    ]);
+    expect(kept.turns[0]?.text).toBe("Stop me.");
+    expect(await listed()).toBe(before + 1);
   });
 
   it("serves one turn to two tabs at once, each hearing it whole and the answer stored once", async () => {
