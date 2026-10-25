@@ -12,6 +12,7 @@ import {
   type RuleRef,
 } from "@ofrecord/schemas";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
+import { operationTitle } from "@ofrecord/schemas/operation-text";
 
 /**
  * Permission rules, layers, and modes (ADR 0013, section 9), as pure functions: the one place the
@@ -331,7 +332,7 @@ export function looseningRefusal(
   if (rule.effect !== "act") return null;
   if (rule.layer !== "organization") {
     const act = acts[0];
-    const what = act ? operationLabel(act.operation) : "This";
+    const what = act ? operationTitle(act.operation) : "This";
     const above =
       act && act.tierReasons.length > 0
         ? `The organization drafts ${what}.`
@@ -340,7 +341,7 @@ export function looseningRefusal(
   }
   const fixed = acts.find((a) => a.tierReasons.length > 0 && !mayLoosen(a));
   if (!fixed) return null;
-  return `Nothing loosens ${operationLabel(fixed.operation)}: ${fixedReason(fixed)}`;
+  return `Nothing loosens ${operationTitle(fixed.operation)}: ${fixedReason(fixed)}`;
 }
 
 /** Why the built-in rule set holds an act for good, as the end of a sentence. */
@@ -352,10 +353,6 @@ function fixedReason(act: Act): string {
     ? `${whySentence[reason].replace(/\.$/, "").toLowerCase()}.`
     : "it waits for a person.";
 }
-
-/** An operation's name as the product writes it: "create-share" reads "Create share". */
-const operationLabel = (name: string) =>
-  `${name.charAt(0).toUpperCase()}${name.slice(1).replaceAll("-", " ")}`;
 
 export const whySentence = draftReasonSentences;
 
@@ -389,7 +386,7 @@ export function decidedBy(rule: RuleRef): string {
 
 /** The decision as one sentence, for the "explain" read and a refusal. */
 export function decisionSentence(decision: PermissionDecision, operation: string): string {
-  const what = operationLabel(operation);
+  const what = operationTitle(operation);
   const by = decidedBy(decision.rule);
   if (decision.effect === "act") return `${what} acts, under ${by}.`;
   if (decision.effect === "deny") return `${what} is refused, under ${by}.`;

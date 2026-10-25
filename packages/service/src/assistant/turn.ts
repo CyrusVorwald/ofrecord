@@ -11,6 +11,7 @@ import {
   type ToolSpec,
 } from "@ofrecord/ports";
 import { contracts } from "@ofrecord/schemas";
+import { operationWords } from "@ofrecord/schemas/operation-text";
 import { z } from "zod";
 import { ServiceError } from "../errors.ts";
 import { IN_FLIGHT_TAKEOVER_MS } from "../registry/idempotency.ts";
@@ -175,7 +176,7 @@ async function runTool(run: TurnRun, tc: ToolCall, offered: Set<string>): Promis
     return answer(listed.summary, listed.sources, listed.sources.length === 0 && listed.refused);
   }
   const before = run.work.length;
-  const body = await call(run, tc.name, input, () => `Did ${tc.name.replaceAll("-", " ")} as you`);
+  const body = await call(run, tc.name, input, () => `Did ${operationWords(tc.name)} as you`);
   const entry = run.work[before] as WorkEntry;
   if (!body) return answer(entry.sentence, [], true);
   return answer(

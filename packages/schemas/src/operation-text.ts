@@ -1,12 +1,15 @@
 import type { SensitiveReason } from "./lists.ts";
 
+/** An operation's name as words inside a sentence: "set-fact" reads "set fact". */
+export const operationWords = (name: string): string => name.replaceAll("-", " ");
+
 /**
  * An operation's plain title, as a person reads it where its name would be a code (wave 7, SA-11):
- * "list-cases" reads "List cases". MCP clients show it as the tool's title, and the Apps pages lead
- * with it, the name muted after it.
+ * "list-cases" reads "List cases". MCP clients show it as the tool's title, the Apps pages lead
+ * with it, the name muted after it, and a rule's sentences name it so.
  */
 export const operationTitle = (name: string): string => {
-  const words = name.replaceAll("-", " ");
+  const words = operationWords(name);
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 
