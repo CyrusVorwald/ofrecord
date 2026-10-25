@@ -11,9 +11,10 @@ import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type DraftRow, standingsOf, statusOf, supersedeDrafts } from "../drafts/store.ts";
-import { caseNotFound, invalid, notFound, notPermitted, refused } from "../errors.ts";
+import { caseNotFound, invalid, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
+import { runAs } from "../registry/context.ts";
 import {
   type CallerContext,
   implement,
@@ -25,7 +26,7 @@ import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { type BriefMade, type BriefPlan, briefTask } from "./brief.ts";
 import { assistantSetting, refuseUnlessServed } from "./enabled.ts";
 import type { Execute } from "./reads.ts";
-import { runTurn, type TurnOutcome } from "./turn.ts";
+import { failure, runTurn, type TurnOutcome } from "./turn.ts";
 
 /**
  * `draft-case-brief` and `get-case-brief` (ADR 0018, section 4; docs/api-surface.md, wave 6): the
@@ -153,8 +154,26 @@ export async function makeBrief(
     text: "",
     task,
   });
+  if (outcome.ended) {
+    // A brief that did not finish is not stored, so the Drafts it made are set aside, never left
+    // open with no brief naming them (quality F-7).
+    await setAside(deps, caller, madeBy(task.made));
+    if (outcome.ended.how === "stopped")
+      throw new ServiceError("unavailable", "You stopped the assistant. Nothing was kept.");
+    failure(outcome.ended.error);
+  }
   return { at, trigger, sourceMeetingId, outcome, made: task.made };
 }
+
+/** The Drafts a brief made: its page's and its follow-ups'. */
+export const madeBy = (made: BriefMade): string[] =>
+  [made.draftId, ...made.followUps].filter((id): id is string => id !== null);
+
+/** Sets the Drafts aside as the person, each told as superseded: a brief that was not stored. */
+const setAside = (deps: ServiceDeps, caller: CallerContext, ids: string[]) =>
+  ids.length
+    ? runAs(deps, caller, "draft-case-brief", (ctx) => supersedeDrafts(ctx, ids))
+    : Promise.resolve();
 
 /**
  * What a brief rests on now, as the reader reads it: the Case's version (every command moves it),

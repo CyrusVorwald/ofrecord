@@ -16,7 +16,8 @@ import { API_BASE, bodyInput } from "./router.ts";
  * storing its checked answer once; a client reattaches by the turn's id with `Last-Event-ID` and
  * hears what it missed (or, past the buffer, the turn as it stands), and one that comes back after
  * the turn ended hears its end, or, once the turn is forgotten, reads the conversation. Only an
- * explicit Stop ends a turn early, and then nothing of it is kept.
+ * explicit Stop ends a turn early, and then the turn is kept with what it streamed and what it did,
+ * as Claude keeps a stopped answer; a brief stopped on purpose is not kept.
  */
 
 /** Each followed turn's events kept for a reattaching client, at most. */
@@ -76,7 +77,9 @@ export class TurnHub {
     void service
       .execute(operation, { ...person, stream: { emit, signal: turn.stop.signal } }, input)
       .then(
-        ({ body }) => this.end(turn, { name: "done", data: body }),
+        // A turn stopped on purpose that the service kept ends `stopped`, carrying what it kept.
+        ({ body }) =>
+          this.end(turn, { name: turn.stop.signal.aborted ? "stopped" : "done", data: body }),
         (error) => {
           if (turn.stop.signal.aborted) return this.end(turn, { name: "stopped", data: {} });
           const failure = apiErrorOf(error);
@@ -125,7 +128,7 @@ export class TurnHub {
       : null;
   }
 
-  /** Stops a running turn: the service then keeps nothing of it. */
+  /** Stops a running turn: the service keeps what it did so far, and a brief nothing. */
   stop(turn: Turn): void {
     if (turn.final === null) turn.stop.abort();
   }
@@ -240,7 +243,7 @@ export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new 
     return streamSSE(c, (stream) => relay(stream, turn, after));
   });
 
-  // Stops a turn on purpose: the only way one ends early, and then nothing of it is kept.
+  // Stops a turn on purpose: the only way one ends early, kept with what it did so far.
   app.post(`${API_BASE}/conversations/turns/:turnId/stop`, async (c) => {
     const turn = await named(c);
     if (turn instanceof Response) return turn;

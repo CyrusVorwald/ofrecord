@@ -12,9 +12,18 @@ import { jsonb } from "../sql.ts";
  * Stripe's): a row is written in flight in its own transaction before the effect and completed with
  * the status and body in the effect's transaction, so a retry replays the first answer whatever it
  * was, and a row still in flight means no effect committed.
+ *
+ * Two operations break that last premise: `ask-assistant` and `draft-case-brief` work their turn
+ * in `prepare`, where each write the turn makes commits in its own registry call before the answer
+ * is stored. So a turn ends within its budget, under `IN_FLIGHT_TAKEOVER_MS`, and is never taken
+ * over while it runs; a turn that acted or drafted is stored and answered 200 however it ended, so a
+ * retry replays it; and only a process that dies mid-turn, or a store that fails after the turn
+ * acted, leaves writes no stored turn explains, which waits for a turn stored as it runs (quality
+ * F-1, BASELINE-TODO).
  */
 const KEY_TTL_MS = 24 * 60 * 60 * 1000;
-const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
+/** How long a claim stays in flight before a retry may take it over. */
+export const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 
 /**
  * What a request whose answer is never kept stores (`storedAnswer`): its key, its request's hash,
