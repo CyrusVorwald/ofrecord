@@ -19,13 +19,8 @@ import type { CallerContext, OperationContext, ServiceDeps } from "../registry/d
 import { implement } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { accountNeeded, grantFor } from "./access.ts";
-import {
-  type FetchedAttachment,
-  fetchAttachments,
-  keepAttachments,
-  releaseOnRollback,
-} from "./attachments.ts";
+import { accountNeeded, grantFor, mayAct } from "./access.ts";
+import { type FetchedAttachment, fetchAttachments, keepAttachments } from "./attachments.ts";
 import { contextItemOf, contextOfCases, recordContext } from "./store.ts";
 
 /**
@@ -116,7 +111,7 @@ async function federate(
   input: { project_id: string; case_id: string; q: string; within?: string | undefined },
 ): Promise<Federated> {
   // The case is read as the caller first, so no app is asked for one they cannot read.
-  await runAs(deps, caller, "search-context", (ctx) => caseIn(ctx.tx, input));
+  await mayAct(deps, caller, contracts.searchContext, input);
   const out: Federated = { asked: [], notConnected: [] };
   if (input.within === "ofrecord") return out;
   for (const port of Object.values(deps.ports.contextSearch ?? {})) {
@@ -385,7 +380,7 @@ async function readLead(
   caller: CallerContext,
   input: { project_id: string; case_id: string; provider: string; ref: string },
 ): Promise<Read> {
-  await runAs(deps, caller, "attach-lead", (ctx) => caseIn(ctx.tx, input));
+  await mayAct(deps, caller, contracts.attachLead, input);
   const port = Object.values(deps.ports.contextSearch ?? {}).find(
     (p) => p.provider === input.provider,
   );
@@ -413,9 +408,8 @@ async function readLead(
   const files = reader
     ? await fetchAttachments(
         deps,
-        caller.session.organizationId,
-        reader,
-        { grant: g.grant },
+        (fn) => runAs(deps, caller, contracts.attachLead.name, fn),
+        { port: reader, access: { grant: g.grant }, projectId: input.project_id },
         candidate,
       )
     : [];
@@ -428,7 +422,6 @@ const attachLead = implement(contracts.attachLead, {
   async handler(ctx, input, prepared) {
     await caseIn(ctx.tx, input);
     const read = prepared as Read;
-    releaseOnRollback(ctx, read.files);
     await read.kept(ctx);
     const { source, ...candidate } = read.candidate;
     const [recorded] = await recordContext(

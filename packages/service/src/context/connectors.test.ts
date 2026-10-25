@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   ContextAccess,
   ContextCandidate,
@@ -8,6 +9,7 @@ import { PortError, threadText } from "@ofrecord/ports";
 import { memoryContextSearch } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, refusedWith } from "../testing/harness.ts";
 import { CASE_MAILBOX_RULE } from "./mailbox.ts";
@@ -326,6 +328,77 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       url: "https://outlook.example/mail/id/files",
     });
     expect(await kept()).toHaveLength(1);
+  });
+
+  const withFile = (id: string) =>
+    thread(id, {
+      attachments: [
+        { id: `${id}|att`, name: `${id}.pdf`, contentType: "application/pdf", sizeBytes: 10 },
+      ],
+    });
+
+  it("reads no app and stores nothing for a link to a case the caller cannot find", async () => {
+    outlook.items.set("nowhere", withFile("nowhere"));
+    const [reads, stored] = [outlook.reads.length, h.ports.storage.objects.size];
+    await expect(
+      h.run("link-context", "requester", {
+        project_id: projectId,
+        case_id: randomUUID(),
+        url: "https://outlook.example/mail/id/nowhere",
+      }),
+    ).rejects.toSatisfy((e: unknown) => isServiceError(e, "not_found"));
+    expect(outlook.reads.length).toBe(reads);
+    expect(h.ports.storage.objects.size).toBe(stored);
+  });
+
+  it("keeps an attachment's bytes when an assistant's link is rehearsed first", async () => {
+    outlook.items.set("rehearsed", withFile("rehearsed"));
+    const url = "https://outlook.example/mail/id/rehearsed";
+    const answer = await h.runFull(
+      "link-context",
+      "requester",
+      { ...at, url },
+      {
+        channel: "assistant",
+        turn: { personText: url, readOutsideText: false },
+      },
+    );
+    expect(answer.status).toBe(201);
+    const [kept] = await h.sql("admin", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT f.storage_key FROM document_versions v JOIN files f ON f.id = v.file_id
+             WHERE v.source_item_id = 'rehearsed|att'`,
+      ),
+    );
+    expect(kept && h.ports.storage.objects.has(kept.storage_key)).toBe(true);
+  });
+
+  it("removes an attachment no link kept, with the abandoned uploads", async () => {
+    outlook.items.set("dropped", withFile("dropped"));
+    const url = "https://outlook.example/mail/id/dropped";
+    // Expiry is judged by the database's clock: both reservations are made two hours before it.
+    const resume = h.clock.now();
+    const [db] = await h.sql("admin", (tx) => rows<{ now: Date }>(tx, sql`SELECT now()`));
+    h.clock.set(new Date((db as { now: Date }).now.getTime() - 2 * 3_600_000));
+    try {
+      await link("requester", url);
+      // Refused after its attachment is stored: the thread is already on this case.
+      await expect(link("requester", url)).rejects.toSatisfy(refusedWith("context-already-linked"));
+    } finally {
+      h.clock.set(resume);
+    }
+    const [kept, dropped] = await h.sql("requester", (tx) =>
+      rows<{ confirmed: boolean; storage_key: string }>(
+        tx,
+        sql`SELECT confirmed_at IS NOT NULL AS confirmed, storage_key FROM pending_uploads
+             WHERE original_name = 'dropped.pdf' ORDER BY id`,
+      ),
+    );
+    expect([kept?.confirmed, dropped?.confirmed]).toEqual([true, false]);
+    await h.worker.maintenance();
+    expect(h.ports.storage.objects.has(kept?.storage_key ?? "")).toBe(true);
+    expect(h.ports.storage.objects.has(dropped?.storage_key ?? "")).toBe(false);
   });
 
   it("ends a grant the provider ended, and asks the person to connect again", async () => {

@@ -14,13 +14,8 @@ import { runAs } from "../registry/context.ts";
 import type { CallerContext, ServiceDeps } from "../registry/definition.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
-import { accessFor, accountNeeded, type PreparedAccess } from "./access.ts";
-import {
-  type FetchedAttachment,
-  fetchAttachments,
-  keepAttachments,
-  releaseOnRollback,
-} from "./attachments.ts";
+import { accessFor, accountNeeded, mayAct, type PreparedAccess } from "./access.ts";
+import { type FetchedAttachment, fetchAttachments, keepAttachments } from "./attachments.ts";
 import { caseMailboxOf } from "./mailbox.ts";
 import {
   confirmTie,
@@ -120,8 +115,10 @@ function refusalOf(port: ContextSourcePort, error: unknown, access?: ContextAcce
 async function resolveLink(
   deps: ServiceDeps,
   caller: CallerContext,
-  url: string,
+  input: { project_id: string; case_id: string; url: string },
 ): Promise<Resolved> {
+  await mayAct(deps, caller, contracts.linkContext, input);
+  const { url } = input;
   for (const port of Object.values(deps.ports.contextSources ?? {})) {
     const prepared = await accessFor(deps, caller, port);
     try {
@@ -133,9 +130,8 @@ async function resolveLink(
       if (!candidate) continue;
       const files = await fetchAttachments(
         deps,
-        caller.session.organizationId,
-        port,
-        prepared.access,
+        (fn) => runAs(deps, caller, contracts.linkContext.name, fn),
+        { port, access: prepared.access, projectId: input.project_id },
         candidate,
       );
       return { port, candidate, prepared, files };
@@ -160,11 +156,10 @@ const visibilityOf = (port: ContextSourcePort, asked: "case" | "title_only" | un
 
 const linkContext = implement(contracts.linkContext, {
   scope: "project",
-  prepare: (deps, caller, input) => resolveLink(deps, caller, input.url),
+  prepare: (deps, caller, input) => resolveLink(deps, caller, input),
   async handler(ctx, input, prepared) {
     await caseIn(ctx.tx, input);
     const { port, candidate, prepared: access, files } = prepared as Resolved;
-    releaseOnRollback(ctx, files);
     await access.kept(ctx);
     const [recorded] = await recordContext(
       ctx,

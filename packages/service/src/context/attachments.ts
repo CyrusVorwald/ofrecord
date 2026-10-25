@@ -1,12 +1,18 @@
-import { uuidv7 } from "@ofrecord/db/ids";
 import {
   type ContextAccess,
   type ContextCandidate,
   type ContextSourcePort,
   isPortError,
 } from "@ofrecord/ports";
+import { MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
-import { fileKey, putAndReadBack, type ReadBack, recordFile } from "../documents/files.ts";
+import {
+  pendingUpload,
+  putAndReadBack,
+  type ReadBack,
+  recordFile,
+  reservePendingUpload,
+} from "../documents/files.ts";
 import { ensureDocumentType, insertDocument, insertVersion } from "../documents/operations.ts";
 import { isServiceError } from "../errors.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -31,26 +37,53 @@ export interface FetchedAttachment extends ReadBack {
   name: string;
 }
 
+/** Runs `fn` in a short transaction of the reader's: the caller's own, or the worker's. */
+type InTransaction = <T>(fn: (ctx: OperationContext) => Promise<T>) => Promise<T>;
+
 /**
- * Reads and stores each attachment the item carries, before the transaction opens. One that is
- * gone, refused, or past the upload maximum is left out, so a thread still links when one file
+ * Reads and stores each attachment the item carries, before the transaction that keeps them opens.
+ * Each is first reserved as an upload in a short transaction of its own (docs/documents.md,
+ * Processing), so bytes no commit keeps are removed with the abandoned uploads whatever ends the
+ * request: a refusal, a crash, or a rehearsal's rollback before the real run. One that is empty,
+ * past the upload maximum, gone, or refused is left out, so a thread still links when one file
  * cannot be read.
  */
 export async function fetchAttachments(
   deps: Pick<ServiceDeps, "ports">,
-  organizationId: string,
-  port: ContextSourcePort,
-  access: ContextAccess | undefined,
+  inTransaction: InTransaction,
+  from: {
+    port: ContextSourcePort;
+    access: ContextAccess | undefined;
+    projectId: string;
+  },
   candidate: ContextCandidate,
 ): Promise<FetchedAttachment[]> {
-  const read = port.attachment;
-  if (!read || !access) return [];
+  const read = from.port.attachment;
+  if (!read || !from.access) return [];
+  const access = from.access;
+  const wanted = (candidate.attachments ?? [])
+    .slice(0, ATTACHMENTS_MAX)
+    .filter((a) => a.sizeBytes > 0 && a.sizeBytes <= MAX_UPLOAD_BYTES);
+  if (!wanted.length) return [];
+  const reserved = await inTransaction(async (ctx) => {
+    const out = [];
+    for (const a of wanted)
+      out.push(
+        await reservePendingUpload(ctx, {
+          documentId: null,
+          projectId: from.projectId,
+          contentType: a.contentType,
+          sizeBytes: a.sizeBytes,
+          originalName: a.name,
+        }),
+      );
+    return out;
+  });
   const fetched: FetchedAttachment[] = [];
-  for (const a of (candidate.attachments ?? []).slice(0, ATTACHMENTS_MAX)) {
+  for (const [i, a] of wanted.entries()) {
+    const { id: fileId, key } = reserved[i] as { id: string; key: string };
     try {
       const file = await read({ access, externalId: candidate.externalId, attachmentId: a.id });
-      const fileId = uuidv7();
-      const key = fileKey(organizationId, fileId);
       const stored = await putAndReadBack(deps.ports, key, file.body, file.contentType, true);
       fetched.push({ ...stored, attachmentId: a.id, fileId, key, name: file.name });
     } catch (error) {
@@ -60,12 +93,11 @@ export async function fetchAttachments(
   return fetched;
 }
 
-/** The stored bytes go if the transaction that keeps them rolls back; call it first. */
-export const releaseOnRollback = (ctx: OperationContext, files: readonly FetchedAttachment[]) => {
-  for (const f of files) ctx.onRollback(() => ctx.ports.storage.delete(f.key));
-};
-
-/** Keeps each fetched attachment as a Document in the Project, unless the same file already is. */
+/**
+ * Keeps each fetched attachment as a Document in the Project, unless the same file already is, and
+ * confirms its reserved upload, so the sweep leaves its bytes to its File. One not kept stays
+ * unconfirmed, and the sweep removes its bytes.
+ */
 export async function keepAttachments(
   ctx: OperationContext,
   projectId: string,
@@ -85,6 +117,7 @@ export async function keepAttachments(
       ctx.afterCommit(() => ctx.ports.storage.delete(f.key));
       continue;
     }
+    await pendingUpload(ctx, { fileId: f.fileId, documentId: null }, { confirm: true });
     const fileId = await recordFile(ctx, { ...f, originalName: f.name });
     const document = await insertDocument(ctx, {
       projectId,
