@@ -211,7 +211,7 @@ async function readScope(run: TurnRun, scope: TurnScope): Promise<CompletionMess
  * else), with the error. The caller keeps a stopped turn, and a failed one that acted or drafted, so
  * a retry replays it rather than acting again (quality F-1).
  */
-export interface Ended {
+interface Ended {
   how: "stopped" | "failed";
   error: unknown;
 }
