@@ -43,14 +43,14 @@ export interface Held {
 }
 
 /** One Check in scope of a submit, its setting in force, and the run that counts for it, if any. */
-export interface Standing {
+export interface CheckStanding {
   planned: Planned;
   setting: ChecksCeiling;
   run: CheckRunView | null;
 }
 
 /** Whether a Check may hold a submit: its setting in force is above advise. */
-export const mayHold = (s: Standing) => above(s.setting, "advise");
+export const mayHold = (s: CheckStanding) => above(s.setting, "advise");
 /** A concern, or a Check that could not run; a Return's ask holds on a concern alone (Return asks). */
 export const raised = (run: CheckRunView | null) =>
   run?.result === "concern" || (run?.result === "unavailable" && run.attached_to !== "return_ask");
@@ -64,7 +64,7 @@ export async function standing(
   ctx: OperationContext,
   scope: RunsInput,
   { blind = false } = {},
-): Promise<Standing[] | null> {
+): Promise<CheckStanding[] | null> {
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
   if (ceiling === "off") return null;
   const planned = (await planRuns(ctx.tx, scope)).map((p) => ({ ...p, moment: "submit" as const }));
@@ -82,7 +82,7 @@ export async function standing(
 }
 
 /** One entry per run, the first: two identical files share one run. */
-export const unique = (found: Standing[]) =>
+export const unique = (found: CheckStanding[]) =>
   found.filter((s, i) => found.findIndex((t) => t.run?.id === s.run?.id) === i);
 
 /** A Return's ask, or a Check one names. */
@@ -165,7 +165,7 @@ export async function holdUnderLock(
     ...o,
     run: named.find((r) => r.id === o.check_run_id),
   }));
-  const ofCheck = (run: NamedRun | undefined) => (s: Standing) =>
+  const ofCheck = (run: NamedRun | undefined) => (s: CheckStanding) =>
     s.planned.check.id === run?.check_id && s.planned.processVersionId === run.process_version_id;
   const outside = reasons.flatMap((o, i) =>
     found.some(ofCheck(o.run))

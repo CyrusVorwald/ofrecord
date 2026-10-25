@@ -4,7 +4,7 @@ import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound } from "../errors.ts";
-import { standingsOf, targetKey } from "../pages/targets.ts";
+import { citationStandings, targetKey } from "../pages/targets.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import {
   type CallerContext,
@@ -77,7 +77,7 @@ const conversationOf = (r: ConversationRow) => ({
   updated_at: r.updated_at.toISOString(),
 });
 
-type Stood = Awaited<ReturnType<typeof standingsOf>>;
+type Stood = Awaited<ReturnType<typeof citationStandings>>;
 
 const turnOf = (r: TurnRow, stood: Stood): Turn => ({
   id: r.id,
@@ -135,7 +135,7 @@ async function requirementRows(
 /** The turns as the reader reads them now: each cited source with where it stands today. */
 async function shownTurns(ctx: OperationContext, turns: TurnRow[]): Promise<Turn[]> {
   const cited = turns.flatMap((t) => t.citations.flatMap((c) => c.sources));
-  const stood = await standingsOf(ctx.tx, cited);
+  const stood = await citationStandings(ctx.tx, cited);
   return turns.map((t) => turnOf(t, stood));
 }
 
