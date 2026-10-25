@@ -120,7 +120,7 @@ export type Json = Record<string, unknown>;
 export const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : []);
 export const str = (value: unknown): string => (typeof value === "string" ? value : "");
 
-interface CaseRef {
+export interface CaseRef {
   caseId: string;
   projectId: string;
   number: number;
@@ -226,12 +226,29 @@ export function caseSources(detail: Json): { ref: CaseRef; version: number; sour
   return { ref, version, sources };
 }
 
+/** Who wrote a document's text, as a source names its outside author (ADR 0013, section 8). */
+export const DOCUMENT_AUTHOR = "the document's author";
+
+/** Whether an Evidence item's text can be opened: a document's Version with text extracted. */
+export const opensText = (e: Json): boolean =>
+  e.kind === "document" && e.has_text === true && typeof e.document_version_id === "string";
+
+/** What an Evidence item says before its text is opened: its file, and how to open it. */
+function unopened(e: Json): string {
+  if (e.kind === "form_response") return "Its answers are the case's facts.";
+  const file = `${str(e.file_text) || "No text was read from it"}.`;
+  return opensText(e)
+    ? `${file} Its text is not read yet. Open it with get-rendition, document_version_id ${str(e.document_version_id)}.`
+    : file;
+}
+
 /**
- * One Evidence item and the text of its Version, when it has some; written outside when it came
- * on an outside channel or from someone outside (`outsideAuthor`), and, whoever added it, whenever
- * it is a document's text (ADR 0013, section 8; quality R2-1): a vendor's quote a Member uploads is
- * the vendor's words, so a document's extracted text is outside text by where it came from, not by
- * who handed it in. A form response a Member typed stays inside.
+ * One Evidence item and the text of its Version, once the turn opened it; written outside when it
+ * came on an outside channel or from someone outside (`outsideAuthor`), and, whoever added it,
+ * whenever it is a document's text (ADR 0013, section 8; quality R2-1): a vendor's quote a Member
+ * uploads is the vendor's words, so a document's extracted text is outside text by where it came
+ * from, not by who handed it in. Until the turn opens it, the item is its name and file alone,
+ * which no one outside wrote. A form response a Member typed stays inside.
  */
 export function evidenceSource(
   e: Json,
@@ -239,7 +256,7 @@ export function evidenceSource(
   text: string | null,
   outsideAuthor: string | null,
 ): Source {
-  const written = text !== null && e.kind === "document" ? "the document's author" : null;
+  const written = text !== null && e.kind === "document" ? DOCUMENT_AUTHOR : null;
   const author =
     outsideAuthor ?? (isOutsideChannel(str(e.channel)) ? "someone outside" : null) ?? written;
   return source("evidence", {
@@ -250,11 +267,7 @@ export function evidenceSource(
       version_number: typeof e.version_number === "number" ? e.version_number : null,
       form_name: str(e.form_name) || null,
     }),
-    text:
-      text ??
-      (e.kind === "form_response"
-        ? "Its answers are the case's facts."
-        : `${str(e.file_text) || "No text was read from it"}.`),
+    text: text ?? unopened(e),
     caseId: ref.caseId,
     projectId: ref.projectId,
     outsideAuthor: author,

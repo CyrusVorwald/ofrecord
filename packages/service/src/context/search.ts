@@ -8,6 +8,7 @@ import {
 import { blockTexts, type PageDoc } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { type SQL, sql } from "drizzle-orm";
+import { DOCUMENT_AUTHOR } from "../assistant/sources.ts";
 import { caseTitleSearch } from "../cases/reads.ts";
 import { caseIn } from "../cases/rows.ts";
 import { starterOf } from "../cases/starter.ts";
@@ -208,7 +209,8 @@ function searchRecords(ctx: Ctx, q: string): Promise<Hit[]> {
         (SELECT 'evidence', e.id, doc.name,
                ts_headline('english', left(r.content, 200000), ${query}, ${MARK}),
                e.project_id, e.case_id, e.created_at,
-               ${outsideBy(sql`e.created_by_actor_id`, sql`e.channel`)}, NULL, NULL, NULL,
+               coalesce(${outsideBy(sql`e.created_by_actor_id`, sql`e.channel`)}, ${DOCUMENT_AUTHOR}),
+               NULL, NULL, NULL,
                ${rank(sql`r.search_vector`)} AS rank
           FROM evidence e
           JOIN documents doc ON doc.id = e.document_id
