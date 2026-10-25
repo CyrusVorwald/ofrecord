@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { appendSegments } from "../meetings/segments.ts";
+import type { Tx } from "../session/index.ts";
 import {
   createHarness,
   failure,
@@ -24,6 +25,7 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 import { citedBy } from "./references.ts";
+import { caseTargets } from "./targets.ts";
 
 const web = { channel: "web" as const };
 const POLICY_TEXT = "Two written quotes are required above 10000. A sole source needs a reason.";
@@ -85,6 +87,26 @@ describe.skipIf(!hasDatabase())("pages", () => {
     });
     return { at, page, onPage: { ...at, page_id: page.id } };
   }
+
+  /** The plan of each statement `read` runs as the reviewer, explained as it ran. */
+  const plansOf = (read: (tx: Tx) => Promise<unknown>) =>
+    h.inContext("reviewer", async (ctx) => {
+      const ran: SQL[] = [];
+      const tx = new Proxy(ctx.tx, {
+        get: (target, property, receiver) =>
+          property === "execute"
+            ? (query: SQL) => {
+                ran.push(query);
+                return target.execute(query);
+              }
+            : Reflect.get(target, property, receiver),
+      });
+      await read(tx);
+      const out: string[] = [];
+      for (const query of ran)
+        out.push(JSON.stringify((await ctx.tx.execute(sql`EXPLAIN (FORMAT JSON) ${query}`)).rows));
+      return out;
+    });
 
   const save = (by: Person, onPage: Record<string, string>, base: string, content: PageDoc) =>
     h.run<PageDetail>("save-page-revision", by, { ...onPage, base_revision_id: base, content });
@@ -758,25 +780,9 @@ describe.skipIf(!hasDatabase())("pages", () => {
 
     it("reads Cited by without working out every comment's newest version", async () => {
       // Each statement citedBy runs, explained as it ran: no Unique over every comment's versions.
-      const plans = await h.inContext("reviewer", async (ctx) => {
-        const ran: SQL[] = [];
-        const tx = new Proxy(ctx.tx, {
-          get: (target, property, receiver) =>
-            property === "execute"
-              ? (query: SQL) => {
-                  ran.push(query);
-                  return target.execute(query);
-                }
-              : Reflect.get(target, property, receiver),
-        });
-        await citedBy(tx, { target_kind: "policy_version", target_id: policyVersionId, limit: 10 });
-        const out: string[] = [];
-        for (const query of ran)
-          out.push(
-            JSON.stringify((await ctx.tx.execute(sql`EXPLAIN (FORMAT JSON) ${query}`)).rows),
-          );
-        return out;
-      });
+      const plans = await plansOf((tx) =>
+        citedBy(tx, { target_kind: "policy_version", target_id: policyVersionId, limit: 10 }),
+      );
       expect(plans).toHaveLength(2);
       for (const plan of plans) expect(plan).not.toMatch(/"Unique"|"Subplan Name":"hashed/);
     });
@@ -986,6 +992,58 @@ describe.skipIf(!hasDatabase())("pages", () => {
         save("requester", onPage, head, doc(para("a", { type: "reference", attrs: segment(id) })));
       await expect(cite(gap)).rejects.toSatisfy((e: unknown) => isServiceError(e, "invalid"));
       expect((await cite(said)).head_number).toBe(2);
+    });
+
+    it("offers a Case's other targets before its transcript lines, at most 50 in all, when a long meeting matches", async () => {
+      const heading = doc({
+        type: "heading",
+        attrs: { id: "h", level: 2 },
+        content: [text("Lower quote chosen")],
+      } as PageDoc["content"][number]);
+      const { page, onPage, at } = await newPage("requester", heading);
+      await h.run("freeze-page", "requester", {
+        ...onPage,
+        revision_id: page.head?.id,
+        text_hash: sha256Hex(renderPageText(heading)),
+      });
+      const meeting = await h.run<{ id: string }>("create-meeting", "requester", {
+        ...at,
+        title: "Vendor call",
+        starts_at: "2026-10-15T14:00:00Z",
+        attendees: [],
+      });
+      const on = { project_id: at.project_id, meeting_id: meeting.id };
+      await h.run("start-capture", "requester", on);
+      await h.inContext("requester", (ctx) =>
+        appendSegments(
+          ctx,
+          { meetingId: meeting.id, projectId: at.project_id, adapter: "platform" },
+          Array.from({ length: 60 }, (_, i) => ({
+            startsMs: i * 1000,
+            endsMs: i * 1000 + 900,
+            text: `The lower quote, point ${i}.`,
+            channel: null,
+            speakerLabel: h.people.requester.displayName,
+            speakerSource: "platform" as const,
+            model: { name: "teams", version: "webvtt" },
+          })),
+        ),
+      );
+      const offered = await h.run<{ items: { target_kind: string; target_block_id: string }[] }>(
+        "list-reference-targets",
+        "requester",
+        { ...at, q: "lower quote" },
+      );
+      expect(offered.items).toHaveLength(50);
+      expect(offered.items[0]).toMatchObject({ target_kind: "page_block", target_block_id: "h" });
+      expect(offered.items.slice(1).every((t) => t.target_kind === "transcript_segment")).toBe(
+        true,
+      );
+      // The transcript's branch stops at the limit in SQL, never reading every line of the meeting.
+      const [picked] = await plansOf((tx) =>
+        caseTargets(tx, at.case_id, at.project_id, { q: "lower", kind: "transcript_segment" }),
+      );
+      expect(picked).toContain('"Node Type":"Limit"');
     });
   });
 });

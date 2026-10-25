@@ -8,11 +8,11 @@ import {
 } from "@ofrecord/schemas";
 import { type Landing, landingHref } from "@ofrecord/schemas/citation-landing";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { sha256Hex } from "../hash.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
+import { containing, uuidArray } from "../sql.ts";
 
 /**
  * What a Reference cites, read under the caller's own session, so a target they cannot read is not
@@ -579,12 +579,98 @@ export const asTarget = (r: ResolvedTarget): ReferenceTarget => ({
 /** The most targets the picker lists at once. */
 const PICKER_LIMIT = 50;
 
+/** Where a Case's citable rows are read from, kind by kind, each with the text its label is about. */
+interface PickerBranch {
+  kind: ReferenceTargetKind;
+  /** The columns `id`, `block_id`, `haystack` and `ord`, from tables named in `from`. */
+  select: SQL;
+  from: SQL;
+}
+
+const pickerBranches = (caseId: string, projectId: string): PickerBranch[] => [
+  {
+    kind: "policy_version",
+    select: sql`v.id, NULL::text AS block_id, p.name AS haystack, p.name || v.version_number AS ord`,
+    from: sql`policy_versions v JOIN policies p ON p.id = v.policy_id
+       WHERE (v.id = p.current_version_id AND p.archived_at IS NULL AND (p.project_id IS NULL OR p.project_id = ${projectId}))
+          OR v.id IN (SELECT unnest(d.policy_version_ids) FROM decisions d WHERE d.case_id = ${caseId})`,
+  },
+  {
+    kind: "document_version",
+    select: sql`v.id, NULL::text, d.name, d.name || v.version_number`,
+    from: sql`document_versions v JOIN documents d ON d.id = v.document_id
+       WHERE v.status = 'ready'
+         AND v.id IN (SELECT e.document_version_id FROM evidence e WHERE e.case_id = ${caseId})`,
+  },
+  {
+    kind: "decision",
+    select: sql`d.id, NULL::text, d.outcome || ' ' || d.requirement_name_snapshot, d.id::text`,
+    from: sql`decisions d WHERE d.case_id = ${caseId}`,
+  },
+  {
+    kind: "case_requirement",
+    select: sql`cr.id, NULL::text, ${requirementName}, cr.id::text`,
+    from: sql`case_requirements cr WHERE cr.case_id = ${caseId} AND cr.status <> 'not_applicable'`,
+  },
+  {
+    kind: "page_block",
+    select: sql`v.id, h.node->'attrs'->>'id', p.title || ' ' || COALESCE(
+        (SELECT string_agg(t #>> '{}', '') FROM jsonb_path_query(h.node, 'lax $.content[*].text') t), ''),
+        p.id::text || lpad(v.version_number::text, 10, '0') || lpad(h.n::text, 10, '0')`,
+    from: sql`pages p JOIN document_versions v ON v.document_id = p.document_id AND v.source = 'authored' AND v.status = 'ready'
+       JOIN page_revisions r ON r.id = v.source_version::uuid
+       CROSS JOIN LATERAL jsonb_array_elements(r.content->'content') WITH ORDINALITY AS h(node, n)
+       WHERE p.case_id = ${caseId} AND h.node->>'type' = 'heading'`,
+  },
+  {
+    kind: "context_item",
+    select: sql`x.id, NULL::text, x.title || ' ' || COALESCE(x.author_name, ''), x.title`,
+    from: sql`case_context x
+       WHERE x.case_id = ${caseId} AND x.origin = 'context_item' AND x.unlinked_at IS NULL
+         AND (x.linked_by <> 'suggestion' OR x.confirmed_at IS NOT NULL)`,
+  },
+  // A meeting's lines last: a long meeting never pushes the Case's other targets off the list.
+  {
+    kind: "transcript_segment",
+    select: sql`s.id, NULL::text, m.title || ' ' || COALESCE(s.speaker_label, '') || ' ' || s.text,
+        s.meeting_id::text || lpad(s.starts_ms::text, 12, '0')`,
+    from: sql`meeting_cases mc JOIN transcript_segments s ON s.meeting_id = mc.meeting_id JOIN meetings m ON m.id = s.meeting_id
+       WHERE mc.case_id = ${caseId} AND s.excluded_attendee_id IS NULL AND s.redacted_at IS NULL AND s.text <> ''`,
+  },
+];
+
+/**
+ * A Case's citable rows matching every word, in the picker's order, at most `PICKER_LIMIT`: each
+ * kind matched in SQL on the columns its label and detail are about and cut at the limit, so a
+ * search reads and labels only what it may show (as Attio's record picker ranks on the server).
+ */
+function pickerCandidates(
+  caseId: string,
+  projectId: string,
+  filter: { q?: string | undefined; kind?: ReferenceTargetKind | undefined },
+): SQL {
+  const words = (filter.q ?? "").split(/\s+/).filter(Boolean);
+  const branches = pickerBranches(caseId, projectId)
+    .map((b, rank) => ({ ...b, rank }))
+    .filter((b) => !filter.kind || b.kind === filter.kind);
+  const union = sql.join(
+    branches.map((b) => {
+      const matches = words.map((w) => sql` AND t.haystack ILIKE ${containing(w)}`);
+      return sql`(SELECT ${b.kind}::text AS kind, ${b.rank}::int AS rank, t.id, t.block_id, t.ord
+          FROM (SELECT ${b.select} FROM ${b.from}) AS t(id, block_id, haystack, ord)
+         WHERE true${sql.join(matches, sql``)} ORDER BY t.ord, t.id LIMIT ${PICKER_LIMIT})`;
+    }),
+    sql` UNION ALL `,
+  );
+  return sql`SELECT kind, id, block_id FROM (${union}) AS c ORDER BY rank, ord, id LIMIT ${PICKER_LIMIT}`;
+}
+
 /**
  * What a writer on a Case may cite (docs/client-architecture.md, Pages and references), among what
  * they can read: the current Policy versions of its Project and the Organization and those its
- * Decisions cite, its Evidence versions, its Decisions and Requirements, the blocks of its frozen
- * pages, and the segments of its Meetings' transcripts with words in them (never a gap where an
- * attendee was left out), each matching every word given.
+ * Decisions cite, its Evidence versions, its Decisions and Requirements, the headings of its frozen
+ * pages, its context items, and the segments of its Meetings' transcripts with words in them
+ * (never a gap where an attendee was left out), each matching every word given.
  */
 export async function caseTargets(
   tx: Tx,
@@ -592,40 +678,22 @@ export async function caseTargets(
   projectId: string,
   filter: { q?: string | undefined; kind?: ReferenceTargetKind | undefined },
 ): Promise<ReferenceTarget[]> {
-  const ids = await rows<{ kind: ReferenceTargetKind; id: string; block_id: string | null }>(
+  if (pickerBranches(caseId, projectId).every((b) => filter.kind && b.kind !== filter.kind))
+    return [];
+  const found = await rows<{ kind: ReferenceTargetKind; id: string; block_id: string | null }>(
     tx,
-    sql`SELECT 'policy_version' AS kind, p.current_version_id AS id, NULL AS block_id FROM policies p
-         WHERE p.current_version_id IS NOT NULL AND p.archived_at IS NULL AND (p.project_id IS NULL OR p.project_id = ${projectId})
-        UNION SELECT 'policy_version', unnest(d.policy_version_ids), NULL FROM decisions d WHERE d.case_id = ${caseId}
-        UNION SELECT 'document_version', e.document_version_id, NULL FROM evidence e WHERE e.case_id = ${caseId} AND e.document_version_id IS NOT NULL
-        UNION SELECT 'decision', d.id, NULL FROM decisions d WHERE d.case_id = ${caseId}
-        UNION SELECT 'case_requirement', cr.id, NULL FROM case_requirements cr WHERE cr.case_id = ${caseId} AND cr.status <> 'not_applicable'
-        UNION SELECT 'page_block', v.id, b.id
-          FROM pages p JOIN document_versions v ON v.document_id = p.document_id AND v.source = 'authored'
-          JOIN page_revisions r ON r.id = v.source_version::uuid
-          CROSS JOIN LATERAL jsonb_path_query(r.content, 'strict $.content[*] ? (@.type == "heading").attrs.id') AS j(raw)
-          CROSS JOIN LATERAL (SELECT j.raw #>> '{}' AS id) b
-         WHERE p.case_id = ${caseId}
-        UNION SELECT 'transcript_segment', s.id, NULL
-          FROM meeting_cases mc JOIN transcript_segments s ON s.meeting_id = mc.meeting_id
-         WHERE mc.case_id = ${caseId} AND s.excluded_attendee_id IS NULL AND s.redacted_at IS NULL AND s.text <> ''
-        UNION SELECT 'context_item', x.id, NULL FROM case_context x
-         WHERE x.case_id = ${caseId} AND x.origin = 'context_item' AND x.unlinked_at IS NULL
-           AND (x.linked_by <> 'suggestion' OR x.confirmed_at IS NOT NULL)`,
+    pickerCandidates(caseId, projectId, filter),
   );
-  const wanted = ids.filter((t) => !filter.kind || t.kind === filter.kind);
-  const resolved = await resolveTargets(
-    tx,
-    wanted.map((t) => ({ target_kind: t.kind, target_id: t.id, target_block_id: t.block_id })),
-  );
-  const words = (filter.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  return [...resolved.values()]
-    .filter((r) => {
-      const haystack = `${r.label} ${r.detail ?? ""}`.toLowerCase();
-      return words.every((w) => haystack.includes(w));
-    })
-    .slice(0, PICKER_LIMIT)
-    .map(asTarget);
+  const wanted = found.map((t) => ({
+    target_kind: t.kind,
+    target_id: t.id,
+    target_block_id: t.block_id,
+  }));
+  const resolved = await resolveTargets(tx, wanted);
+  return wanted.flatMap((t) => {
+    const r = resolved.get(targetKey(t));
+    return r ? [asTarget(r)] : [];
+  });
 }
 
 /** One target with its text, as the picker reads it to choose a quote. */
