@@ -175,6 +175,23 @@ describe.skipIf(!hasDatabase())("a Draft's life", () => {
     ).rejects.toThrow();
   });
 
+  it("answers a Draft its own decision superseded, unchanged, when it is discarded", async () => {
+    const c = await h.purchaseToApproval();
+    const draft = await decideDraft(c.case.id, "Approve");
+    await h.decide("approver", c.case.id, "approval", "Approve");
+    const discarded = await h.run<{ status: string }>(
+      "discard-draft",
+      "approver",
+      { draft_id: draft.id },
+      web,
+    );
+    expect(discarded.status).toBe("superseded");
+    const outcomes = await h.sql("approver", (tx) =>
+      rows(tx, sql`SELECT 1 FROM draft_outcomes WHERE draft_id = ${draft.id}`),
+    );
+    expect(outcomes).toEqual([]);
+  });
+
   it("stays open while its person previews the decision it prefills", async () => {
     const c = await h.purchaseToApproval();
     const draft = await decideDraft(c.case.id, "Approve");

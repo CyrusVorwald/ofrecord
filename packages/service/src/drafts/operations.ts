@@ -169,7 +169,9 @@ const discardDraft = implement(contracts.discardDraft, {
           ...(ctx.permission ? { rule: ctx.permission.rule } : {}),
         },
       });
-    } else if (row.status !== "discarded") {
+    } else if (row.status === "sent") {
+      // A discarded Draft is answered as it is, and so is one its person's own decision superseded:
+      // it is already resolved, and the database keeps it so (ADR 0013, section 4).
       throw new ServiceError("conflict", "This draft was already sent.");
     }
     const after = await readDraft(ctx.tx, row.id);
