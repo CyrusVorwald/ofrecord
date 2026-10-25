@@ -209,8 +209,10 @@ export async function recordFile(
 
 /**
  * Stores a stream under `key` and reads it back once, outside any transaction, as `readStoredFile`
- * does. If either fails the bytes are deleted; a delete that fails too leaves them to the sweep of
- * unconfirmed uploads where a reserved upload names the key.
+ * does. A stream past `max` bytes is refused as it arrives, whatever its source promised, so an
+ * adapter's own cap is a second defence, not the only one. If anything fails the bytes are deleted;
+ * a delete that fails too leaves them to the sweep of unconfirmed uploads where a reserved upload
+ * names the key.
  */
 export async function putAndReadBack(
   ports: Pick<Ports, "storage" | "documentProcessing">,
@@ -218,13 +220,23 @@ export async function putAndReadBack(
   body: ReadableStream<Uint8Array>,
   contentType: string,
   retryLater = false,
+  max = MAX_UPLOAD_BYTES,
 ): Promise<ReadBack> {
+  let size = 0;
+  const capped = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > max) controller.error(fileTooLarge(max));
+      else controller.enqueue(chunk);
+    },
+  });
   try {
-    await ports.storage.put(key, body, contentType);
+    await ports.storage.put(key, body.pipeThrough(capped), contentType);
     return await readStoredFile(ports, key, contentType, retryLater);
   } catch (error) {
     await ports.storage.delete(key).catch(() => {});
-    throw error;
+    // An adapter may wrap the stream's own error; past the limit, the refusal is the limit's.
+    throw size > max ? fileTooLarge(max) : error;
   }
 }
 
