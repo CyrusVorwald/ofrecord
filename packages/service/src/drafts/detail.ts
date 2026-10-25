@@ -50,10 +50,6 @@ const labelOf = (key: string) => labels[key] ?? humanizeKey(key);
 
 type Field = Detail["fields"][number];
 
-/**
- * Each field the act sets, as the Draft page labels it: a record's values one by one with what the
- * record holds now, and every other field the drafter proposed, ticked when sending includes it.
- */
 /** A record's values one by one, each with what the record holds now. */
 async function valueFields(
   ctx: OperationContext,
@@ -80,6 +76,10 @@ async function valueFields(
   });
 }
 
+/**
+ * Each field the act sets, as the Draft page labels it: a record's values one by one with what the
+ * record holds now, and every other field the drafter proposed, ticked when sending includes it.
+ */
 async function fieldsOf(
   ctx: OperationContext,
   row: DraftRow,
