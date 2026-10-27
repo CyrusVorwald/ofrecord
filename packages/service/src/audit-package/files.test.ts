@@ -99,11 +99,15 @@ describe("evidence files in a package", () => {
     path,
     contentType,
   });
-  const zipOf = async (files: { file: PackageFile; stored: Uint8Array | null }[]) => {
+  const zipOf = async (
+    files: { file: PackageFile; stored: Uint8Array | null }[],
+    reads: string[] = [],
+  ) => {
     const chunks: Uint8Array[] = [];
     const zip = zipWriter(async (c) => void chunks.push(c), { modifiedAt: new Date(0) });
     const storage = {
       read: async (key: string) => {
+        reads.push(key);
         const data = files.find((f) => f.file.fileId === key)?.stored;
         return data ? new Blob([data]).stream() : null;
       },
@@ -118,7 +122,7 @@ describe("evidence files in a package", () => {
     return zipEntries(Buffer.concat(chunks));
   };
 
-  it("deflates a PDF and text, and stores a JPEG untried and bytes the trial finds do not shrink", async () => {
+  it("deflates a PDF and text, and stores a JPEG untried and bytes the trial finds do not shrink, reading each twice", async () => {
     const pdf = new Uint8Array(Buffer.from("%PDF-1.7 stream ".repeat(10_000)));
     const text = new Uint8Array(Buffer.from("Quote for 40 chairs. ".repeat(10_000)));
     const jpeg = new Uint8Array(randomBytes(200 * 1024));
@@ -129,9 +133,13 @@ describe("evidence files in a package", () => {
       cite(jpeg, "files/c-photo", "image/jpeg"),
       cite(noise, "files/d-scan.bin", "application/octet-stream"),
     ];
+    const reads: string[] = [];
     const entries = await zipOf(
       files.map((file, i) => ({ file, stored: [pdf, text, jpeg, noise][i] ?? null })),
+      reads,
     );
+    // Each is read twice, measured with the trial's bytes kept, then written (diff review).
+    expect(reads).toEqual(files.flatMap((f) => [f.fileId, f.fileId]));
     expect(entries.map((e) => [e.path, e.method])).toEqual([
       ["files/a-quote.pdf", 8],
       ["files/b-note.txt", 8],
