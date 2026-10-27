@@ -10,9 +10,13 @@ import { lockTx } from "../sql.ts";
 /**
  * The one way a Meeting's transcript is written, whatever its source (ADR 0018, section 2;
  * `/private/tmp/claude-501/wave6/transcript-contract.md`): the transcription port's final segments,
- * numbered in order after those stored, each once per Meeting, channel, and start, and one
- * `transcript.changed` event for the batch. The capture relay writes through it; a platform's or
- * an uploaded transcript does too. A segment heard from an attendee left out of the transcript is
+ * numbered in order after those stored, and one `transcript.changed` event for the batch. A
+ * captured segment, which has a channel, is kept once per Meeting, channel, and start. One with no
+ * channel, a platform's or an uploaded transcript's, is not: the unique index takes no two nulls as
+ * the same, so its callers write such a transcript once (a waiting `platform_state` under
+ * FOR UPDATE; an upload refused where segments exist) until that index treats nulls as equal
+ * (service E-13). The capture relay writes through it; a platform's or an uploaded transcript
+ * does too. A segment heard from an attendee left out of the transcript is
  * stored only as a gap marker (`excluded_attendee_id`, no text, no speaker).
  */
 export interface SegmentTarget {
@@ -95,7 +99,10 @@ async function insertSegment(
   return row?.id ?? null;
 }
 
-/** Appends `batch` to the Meeting's transcript; answers the segments it wrote, a repeat skipped. */
+/**
+ * Appends `batch` to the Meeting's transcript; answers the segments it wrote, a captured segment's
+ * repeat skipped (a segment with no channel is not, as the file's note says).
+ */
 export async function appendSegments(
   ctx: OperationContext,
   to: SegmentTarget,
