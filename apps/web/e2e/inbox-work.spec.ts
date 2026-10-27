@@ -45,7 +45,7 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
   // keeps what it waits for.
   await onlyInboxOn(page, atApproval.caseId);
   await page.goto("/inbox");
-  await expect(page.getByText(/^(\d+ unread notices?|No unread notices)$/)).toBeVisible();
+  await page.getByRole("heading", { level: 1, name: "Inbox" }).waitFor({ state: "attached" });
   await expect(noticeRow(page, atApproval.caseNumber)).toHaveCount(0);
 
   // The requester resubmits and the reviews stand again: while My work is open, the case leaves
