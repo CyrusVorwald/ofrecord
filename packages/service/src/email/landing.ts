@@ -1,13 +1,13 @@
 import {
   accessCode,
   addThenDecide,
+  decideBlocker,
   decisionEvidenceIds,
   evaluate,
   formatDateTime,
   groupDigits,
   isSatisfying,
   joinNames,
-  preview,
   requesterSummary,
   reviewerSentences,
   withSummary,
@@ -580,7 +580,9 @@ export async function landingFor(
       (a) => a.command === "decide" && a.requirementId === link.requirementId,
     );
     const outcomes = decide ? requirement.outcomes : [];
-    const cannotDecide = decide ? undefined : whyNot(loaded.state, requirement, actor, now);
+    const cannotDecide = decide
+      ? undefined
+      : decideBlocker(loaded.state, requirement.id, actor, now)?.message;
 
     const required = requiresSignIn(deps.defaults, spec);
     const signInSatisfied = !required || signedInAs === link.actor.id;
@@ -725,34 +727,6 @@ export function without(explanation: string, sentences: readonly string[]): stri
     .reduce((text, m) => text.replace(m, ""), explanation)
     .replace(/\s+/g, " ")
     .trim();
-}
-
-/**
- * The engine's own refusal for this person deciding now. An Outcome that needs no Evidence is
- * tried with a placeholder rationale, so the sentence names the real obstacle: who may decide,
- * what it waits for, or that the Case has ended.
- */
-function whyNot(
-  state: Parameters<typeof preview>[0],
-  requirement: Pick<RequirementEvaluation, "id" | "outcomes">,
-  actor: Parameters<typeof preview>[2],
-  now: Date,
-): string | undefined {
-  const outcome =
-    requirement.outcomes.find((o) => !isSatisfying(o.effect)) ?? requirement.outcomes[0];
-  const tried = preview(
-    state,
-    {
-      command: "decide",
-      requirementId: requirement.id,
-      decisionId: TRIED,
-      outcome: outcome?.name ?? "",
-      rationale: "-",
-    },
-    actor,
-    now,
-  );
-  return tried.ok ? undefined : tried.refusal.message;
 }
 
 /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
