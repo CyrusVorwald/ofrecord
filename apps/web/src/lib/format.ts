@@ -12,7 +12,7 @@ let chosenZone: string | null = null;
 let hourCycle: "h23" | "h12" = "h23";
 
 /** The device's own IANA zone. */
-export const deviceZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const deviceZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 /**
  * The reader's IANA time zone, which every instant the app shows is said in, as GitHub's
