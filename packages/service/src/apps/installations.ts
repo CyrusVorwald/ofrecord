@@ -1,5 +1,6 @@
 import { createPublicKey, type JsonWebKeyInput } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { canonical } from "@ofrecord/engine";
 import type { AppManifest, InstallationRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/apps";
 import { type SQL, sql } from "drizzle-orm";
@@ -501,7 +502,8 @@ async function rotateSecrets(
  */
 const asksMore = (before: AppManifest, after: AppManifest): boolean => {
   const grew = growth(before, after);
-  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  // One canonical JSON, since jsonb keeps a stored key's fields in its own order (quality H-2).
+  const same = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
   const renamed = ["name", "description", "publisher"].some(
     (k) => !same(before[k as keyof AppManifest], after[k as keyof AppManifest]),
   );

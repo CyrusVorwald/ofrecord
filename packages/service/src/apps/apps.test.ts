@@ -558,6 +558,25 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
     expect(identified).toEqual([{ identification_method: "app" }]);
   });
 
+  it("applies an unchanged manifest with a public key at once, whatever order jsonb keeps its fields in", async () => {
+    // Quality H-2: the stored key came back from jsonb as x, y, crv, kty, the input as kty, crv, x, y.
+    const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const jwk = publicKey.export({ format: "jwk" }) as Record<string, string>;
+    const public_key = {
+      kty: "EC" as const,
+      crv: "P-256" as const,
+      x: jwk.x as string,
+      y: jwk.y as string,
+    };
+    const installed = await install({ public_key }, []);
+    const slug = installed.channel.slice(4);
+    const again = await h.run<Installed>("submit-app-version", await asApp(installed), {
+      installation_id: installed.id,
+      manifest: manifest({ slug, name: `App ${slug}`, public_key }),
+    });
+    expect(again).toMatchObject({ version: 2, pending: null });
+  });
+
   it("applies a version that asks no more at once, and holds one that asks more for approval", async () => {
     const installed = await install({ scopes: manifest().scopes.slice(0, 3) }, []);
     const app = await asApp(installed);
