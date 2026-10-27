@@ -153,14 +153,17 @@ export const Added: Story = {
 export const NameProblem: Story = {
   name: "Name problem",
   args: { detail: newOnly },
-  beforeEach: api(() =>
-    json(
-      400,
-      failure("invalid", "Sentinel the request is not valid.", {
-        issues: [{ path: ["requirement", "name"], message: "Enter a name." }],
-      }),
-    ),
-  ),
+  // The browser finds it at once; the dry run beside it, as the server would, refuses it too.
+  beforeEach: () => {
+    const refused = () =>
+      json(
+        400,
+        failure("invalid", "Sentinel the request is not valid.", {
+          issues: [{ path: ["requirement", "name"], message: "Enter a name." }],
+        }),
+      );
+    commandApi(refused, refused)();
+  },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
     await userEvent.click(canvas.getByRole("button", { name: "Add requirement" }));
