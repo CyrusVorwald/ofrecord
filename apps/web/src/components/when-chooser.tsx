@@ -75,7 +75,7 @@ const named = (label: string, typed: string) => {
  * The rows the list shows for `typed`: the time it reads as (or the hint, while it reads as none
  * and no preset is named either), the presets it names, then Pick a date.
  */
-export function whenRows({
+function whenRows({
   typed,
   now,
   options,

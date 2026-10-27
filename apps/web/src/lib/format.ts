@@ -32,9 +32,6 @@ export const holdReaderTime = (zone: string | null, format: "24h" | "12h"): void
   hourCycle = format === "12h" ? "h12" : "h23";
 };
 
-/** The hour cycle the reader reads times in, for a formatter of a time of day. */
-export const readerHourCycle = (): "h23" | "h12" => hourCycle;
-
 /** A time of day by its hour and minute as the reader reads times: "09:00", or "9:00 am". */
 export function clockWords(h: number, m: number): string {
   const mm = String(m).padStart(2, "0");
