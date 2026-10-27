@@ -1,5 +1,5 @@
 import type { requirementKinds } from "@ofrecord/schemas";
-import { count, formatDate, formatInstant, joinNames, lower, stop } from "./text.ts";
+import { count, formatDate, formatInstant, groupDigits, joinNames, lower, stop } from "./text.ts";
 
 /** A Case by its number, "Case 12": how one whose Record has no title is named. */
 export const caseLabel = (n: number): string => `Case ${n}`;
@@ -85,6 +85,22 @@ export const commentNotice = {
   summaryLine: (kind: keyof typeof commentActs, by: string, words: string): string =>
     `${by} ${commentActs[kind]}: ${words}`,
 };
+
+/**
+ * What an emailed page says under the latest comments it shows, of the rest: "1 earlier comment is
+ * not shown.", "1,204 earlier comments are not shown." (quality service D-19).
+ */
+export const earlierComments = (n: number): string =>
+  n === 1
+    ? "1 earlier comment is not shown."
+    : `${groupDigits(String(n))} earlier comments are not shown.`;
+
+/**
+ * What an emailed page asks a person to add, by the document type names still missing: "Add what
+ * is still needed: Quote and Justification." (quality engine R-3).
+ */
+export const stillNeeded = (types: string[]): string =>
+  `Add what is still needed: ${joinNames(types)}.`;
 
 /**
  * A meeting's invitation (ADR 0018, section 6, layer 1): "Rowan Reviewer invited you to Risk review
