@@ -1,6 +1,12 @@
 import { contracts, type OperationDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { impliedPermissions, neverForApps, refusedForApps } from "./manifest.ts";
+import {
+  impliedPermissions,
+  neverForApps,
+  OWN_VERSION,
+  refusedForApps,
+  resolveScopes,
+} from "./manifest.ts";
 
 /**
  * What an App may hold and what its App Actor is granted (ADR 0014, section 1), each entry pinned,
@@ -61,10 +67,51 @@ describe("what no App holds", () => {
   });
 
   it("refuses a person's own Drafts and what only a person takes, and lets the engine hold a decision", () => {
-    for (const name of ["send-draft", "update-draft", "discard-draft", "audit-draft", "close-case"])
+    for (const name of ["send-draft", "update-draft", "audit-draft"])
+      expect([name, refusedForApps(op(name))]).toEqual([name, "only a person can, in OfRecord"]);
+    for (const name of ["discard-draft", "close-case"])
       expect([name, refusedForApps(op(name))]).toEqual([name, "only a person can"]);
     for (const name of ["decide", "reconfirm", "start-case", "add-evidence", "create-webhook"])
       expect([name, refusedForApps(op(name))]).toEqual([name, null]);
+  });
+});
+
+describe("the floor every App call meets, read from the contracts", () => {
+  const every = contracts as readonly OperationDefinition[];
+
+  it("refuses every operation tagged access, but an App's own next version", () => {
+    for (const c of every.filter((c) => c.sensitive?.includes("access")))
+      expect([c.name, refusedForApps(c)]).toEqual([
+        c.name,
+        c.name === OWN_VERSION ? null : "no app changes access, settings, or installations",
+      ]);
+  });
+
+  it("refuses every operation only a person's own pages call (registry: an outside client is refused it)", () => {
+    const own = every.filter((c) => c.ownPagesOnly);
+    expect(own.length).toBeGreaterThan(0);
+    for (const c of own) expect([c.name, refusedForApps(c)]).not.toEqual([c.name, null]);
+    for (const name of [
+      "get-personal-notes",
+      "get-case-brief",
+      "list-conversations",
+      "record-case-open",
+    ])
+      expect([name, refusedForApps(op(name))]).toEqual([name, "only a person can, in OfRecord"]);
+  });
+
+  it("never lets a group pick up an access or own-pages operation", () => {
+    const groupOf = (group: string) =>
+      resolveScopes({
+        slug: "x",
+        name: "X",
+        api_version: "2026-10-21",
+        scopes: [{ group, purpose: "x" }],
+        hosts: [],
+      } as never)[0]?.operations ?? [];
+    expect(groupOf("assignments")).not.toContain("set-access-code");
+    expect(groupOf("assignments")).not.toContain("delegate");
+    expect(groupOf("meetings")).not.toContain("get-personal-notes");
   });
 });
 

@@ -8,7 +8,13 @@ import type { AppCaller, OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { neverForApps, OWN_VERSION, refusedForApps } from "./manifest.ts";
+import {
+  ACCESS_REFUSAL,
+  floorRefusal,
+  neverForApps,
+  OWN_VERSION,
+  refusedForApps,
+} from "./manifest.ts";
 
 /**
  * The registry's hard floor for an App's call (ADR 0014, section 1; docs/api-surface.md, Apps and
@@ -21,7 +27,7 @@ import { neverForApps, OWN_VERSION, refusedForApps } from "./manifest.ts";
  */
 function appRefusal(op: OperationDefinition, app: AppCaller): string | null {
   if (op.name === OWN_VERSION) return null;
-  if (neverForApps.has(op.name))
+  if (neverForApps.has(op.name) || floorRefusal(op) === ACCESS_REFUSAL)
     return `${app.name} is an app, and no app changes access, settings, or installations.`;
   // DECISIONS.md, Values the ADRs rely on, ADR 0014: where a person's call would be drafted.
   if (refusedForApps(op)) return `${app.name} cannot do that here. A person can.`;

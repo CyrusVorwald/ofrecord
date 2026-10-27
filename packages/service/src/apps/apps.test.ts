@@ -79,8 +79,21 @@ describe("what an App may hold, read from its manifest", () => {
       expect(asking(operation)).toBe(
         `Expense sync asks for ${operation}, but no app changes access, settings, or installations.`,
       );
-    for (const operation of ["send-draft", "update-draft", "discard-draft", "audit-draft"])
-      expect(asking(operation)).toBe(`Expense sync asks for ${operation}, but only a person can.`);
+    for (const operation of ["send-draft", "update-draft", "audit-draft"])
+      expect(asking(operation)).toBe(
+        `Expense sync asks for ${operation}, but only a person can, in OfRecord.`,
+      );
+    expect(asking("discard-draft")).toBe(
+      "Expense sync asks for discard-draft, but only a person can.",
+    );
+    // Read from the contracts' tags (quality H-5): an access operation a Project permission alone
+    // would let through, and one only a person's own pages call.
+    expect(asking("set-access-code")).toBe(
+      "Expense sync asks for set-access-code, but no app changes access, settings, or installations.",
+    );
+    expect(asking("get-personal-notes")).toBe(
+      "Expense sync asks for get-personal-notes, but only a person can, in OfRecord.",
+    );
     expect(asking("decide")).toBeNull();
     // A group grants what an App may hold of it, and nothing else.
     const [cases] = resolveScopes(manifest({ scopes: [{ group: "cases", purpose: "x" }] }));
@@ -321,6 +334,17 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       project_ids: [h.organization.projectId],
     });
     expect((await failure(asMember)).code).toBe("not_permitted");
+    // An access operation is refused at install as a bad manifest (quality H-5).
+    expect(
+      (
+        await failure(
+          install({
+            slug: "codes",
+            scopes: [{ operation: "set-access-code", purpose: "Set codes." }],
+          }),
+        )
+      ).code,
+    ).toBe("invalid");
     expect((await failure(install({ slug: "ticks" }, ["list-cases"]))).message).toBe(
       "Tick only the sensitive scopes the app asks for. list-cases is not one.",
     );
