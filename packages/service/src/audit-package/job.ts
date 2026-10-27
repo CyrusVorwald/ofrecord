@@ -19,7 +19,7 @@ import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
+import { integerArray, uuidArray } from "../sql.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
 import { bundleCsvFiles } from "./csv.ts";
 import { planPackageFiles, readPackageFiles } from "./files.ts";
@@ -400,7 +400,7 @@ async function generateAuditPackageJob(
             signing_key_id = ${assembled.manifest.signing?.key_id ?? null},
             timestamped_at = ${assembled.manifest.signing?.timestamp?.at ?? null},
             timestamp_authority = ${assembled.manifest.signing?.timestamp?.authority ?? null},
-            case_numbers = ${`{${caseNumbers.join(",")}}`}::integer[]
+            case_numbers = ${integerArray(caseNumbers)}
            WHERE id = ${row.id}`,
     );
     // The archive timestamp the PDF ends with, which its renewals follow (renewal.ts).

@@ -20,6 +20,7 @@ import {
 import { builtinRoles } from "./permissions.ts";
 import { insertAttribute } from "./records/index.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
+import { smallintArray } from "./sql.ts";
 import { options } from "./templates/subrecipient.ts";
 
 /**
@@ -131,7 +132,7 @@ function insertSettings(
           ${input.governmentEntity ?? isGovernmentAddress(input.admin.email)},
           ${signUp ? signUp.id : null}::uuid, ${signUp ? signUp.identity : null},
           ${signUp ? signUp.mailbox : null}, ${signUp ? signUp.domain : null},
-          ${calendar.time_zone}, ${`{${calendar.working_days.join(",")}}`}::smallint[], ${calendar.holidays},
+          ${calendar.time_zone}, ${smallintArray(calendar.working_days)}, ${calendar.holidays},
           ${input.now}, ${by})`,
   );
 }

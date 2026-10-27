@@ -7,7 +7,7 @@ import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { lockTx, uuidArray } from "../sql.ts";
+import { integerArray, lockTx, uuidArray } from "../sql.ts";
 
 /**
  * Views pinned as tabs (docs/api-surface.md, Collaboration; wave 6): a shared View of Cases shown
@@ -120,7 +120,7 @@ const moveViewTab = implement(contracts.moveViewTab, {
     // Every changed position in one statement.
     await ctx.tx.execute(
       sql`UPDATE view_tabs t SET position = n.position
-            FROM unnest(${uuidArray(order.map((t) => t.id))}, ${sql.param(order.map((_, i) => i))}::int[]) AS n(id, position)
+            FROM unnest(${uuidArray(order.map((t) => t.id))}, ${integerArray(order.map((_, i) => i))}) AS n(id, position)
            WHERE t.id = n.id AND t.position <> n.position`,
     );
     return { items: await pageTabs(ctx, input.project_id, tab) };

@@ -3,11 +3,20 @@ import type { PermissionName } from "@ofrecord/schemas/lists";
 import { type SQL, sql } from "drizzle-orm";
 import { rows, type Tx, withSession } from "./session/index.ts";
 
-/** An array as one parameter; node-postgres sends a JS array as a Postgres array literal. */
-const array = (type: "text" | "uuid") => (values: readonly string[]) =>
-  sql`${sql.param(values)}::${sql.raw(type)}[]`;
-export const textArray = array("text");
-export const uuidArray = array("uuid");
+/**
+ * An array as one parameter; node-postgres sends a JS array as a Postgres array literal, so no
+ * caller builds one by hand (quality B-10).
+ */
+const array =
+  <T extends string | number>(type: "text" | "uuid" | "integer" | "smallint" | "date") =>
+  (values: readonly T[]) =>
+    sql`${sql.param(values)}::${sql.raw(type)}[]`;
+export const textArray = array<string>("text");
+export const uuidArray = array<string>("uuid");
+export const integerArray = array<number>("integer");
+export const smallintArray = array<number>("smallint");
+/** ISO calendar days, `2026-11-26`. */
+export const dateArray = array<string>("date");
 
 /** The Projects the session's Actor may see, as a predicate on a `projects` row. */
 export const visibleProject = sql`id = ANY((SELECT visible_project_ids())::uuid[])`;
