@@ -436,9 +436,14 @@ const mismatchAudits = windowLimiter(1, 3_600_000);
 /**
  * One event, as the System of the Organization its address names: what it asks done, or whether
  * it was refused. An event for no subscription the Organization holds writes nothing, since anyone
- * can post one; a known subscription's wrong secret is audited at most hourly (service E-2).
+ * can post one; a known subscription's wrong secret is audited at most hourly (service E-2), the
+ * subscriptions audited in this post gathered in `audited` and counted once it commits.
  */
-async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<"refused" | "unknown" | "taken"> {
+async function onEvent(
+  ctx: Ctx,
+  item: PlatformEvent,
+  audited: Set<string>,
+): Promise<"refused" | "unknown" | "taken"> {
   const s = await one<SubscriptionRow & { client_state_hash: string }>(
     ctx.tx,
     sql`SELECT s.id, s.subscription_id, s.meeting_id, s.expires_at, s.ended_at, s.client_state_hash,
@@ -448,8 +453,8 @@ async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<"refused" | "unkn
   );
   if (!s) return "unknown";
   if (!secretMatches(item.secret, s.client_state_hash)) {
-    if (!mismatchAudits.slowed(s.id, ctx.now)) {
-      mismatchAudits.count(s.id, ctx.now);
+    if (!(audited.has(s.id) || mismatchAudits.slowed(s.id, ctx.now))) {
+      audited.add(s.id);
       await audit(ctx.tx, scopeOf(ctx), {
         kind: "meeting.notification_refused",
         actorId: ctx.actor.id,
@@ -517,7 +522,9 @@ export async function receiveTeamsNotification(
     actor: { id: system.id, kind: "system" as const, displayName: system.displayName },
     channel: "teams" as const,
   };
-  await runInContext(
+  // Counted once the transaction commits, so a retried one counts once and a rolled-back audit
+  // spends nothing.
+  const { outcomes, audited } = await runInContext(
     deps,
     caller,
     {
@@ -525,16 +532,18 @@ export async function receiveTeamsNotification(
       auditSubject: { kind: "job", detail: { platform: "teams" } },
     },
     async (ctx) => {
-      let unknown = 0;
-      for (const event of read.events.slice(0, 100)) {
-        const taken = await onEvent(ctx, event);
-        if (taken === "taken") continue;
-        if (taken === "unknown") unknown += 1;
-        refusedEvents.count(organizationId, ctx.now);
-      }
-      if (unknown) console.warn(`${unknown} Teams notification events named no subscription.`);
+      const audited = new Set<string>();
+      const outcomes = [];
+      for (const event of read.events.slice(0, 100))
+        outcomes.push(await onEvent(ctx, event, audited));
+      return { outcomes, audited };
     },
   );
+  const now = deps.clock.now();
+  for (const id of audited) mismatchAudits.count(id, now);
+  for (const outcome of outcomes) if (outcome !== "taken") refusedEvents.count(organizationId, now);
+  const unknown = outcomes.filter((o) => o === "unknown").length;
+  if (unknown) console.warn(`${unknown} Teams notification events named no subscription.`);
   return answer(202);
 }
 
