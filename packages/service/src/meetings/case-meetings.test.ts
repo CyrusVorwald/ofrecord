@@ -732,6 +732,58 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
     expect(listed.unreachable).toEqual([]);
   });
 
+  const listEvents = () =>
+    h.run<{ items: unknown[]; unreachable: string[] }>("list-calendar-events", "requester", {
+      project_id: h.organization.projectId,
+      case_id: caseId,
+    });
+
+  it("reads each calendar with no transaction open while the provider answers (service E-8)", async () => {
+    const original = calendar.port.events;
+    let release = () => {};
+    const latch = new Promise<void>((r) => {
+      release = r;
+    });
+    let entered = () => {};
+    const asked = new Promise<void>((r) => {
+      entered = r;
+    });
+    calendar.port.events = async (input) => {
+      entered();
+      await latch;
+      return original.call(calendar.port, input);
+    };
+    try {
+      const listing = listEvents();
+      await asked;
+      // As the database's owner, every session of this file's database.
+      const waiting = await h.db.transaction((tx) =>
+        rows<{ n: number }>(
+          tx,
+          sql`SELECT count(*)::int AS n FROM pg_stat_activity
+               WHERE datname = current_database() AND state LIKE 'idle in transaction%'`,
+        ),
+      );
+      release();
+      expect((await listing).unreachable).toEqual([]);
+      expect(waiting[0]?.n).toBe(0);
+    } finally {
+      calendar.port.events = original;
+    }
+  });
+
+  it("fails on a fault reading a calendar, rather than saying it is unreachable (service E-11)", async () => {
+    const original = calendar.port.events;
+    calendar.port.events = async () => {
+      throw new TypeError("A bug in the adapter.");
+    };
+    try {
+      await expect(listEvents()).rejects.toThrow("A bug in the adapter.");
+    } finally {
+      calendar.port.events = original;
+    }
+  });
+
   it("disconnects, and the grant is forgotten", async () => {
     await h.run("disconnect-calendar", "requester", { provider: "microsoft" });
     expect(

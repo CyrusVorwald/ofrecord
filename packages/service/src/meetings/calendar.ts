@@ -14,15 +14,14 @@ import {
   type ConnectionRow,
   endConnection,
   finishConnect,
-  keepRotated,
   liveConnections,
-  refreshTokenOf,
   revokeAtProvider,
   startConnect,
 } from "../connections/grants.ts";
-import { organizationTenant } from "../context/access.ts";
-import { refused } from "../errors.ts";
+import { grantFor, organizationTenant } from "../context/access.ts";
+import { cleanError, refused } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { runAs } from "../registry/context.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -152,28 +151,34 @@ const disconnectCalendar = implement(contracts.disconnectCalendar, {
 // ---------------------------------------------------------------------------------------------
 // list-calendar-events
 
-type Read =
-  | { provider: Provider; events: CalendarEvent[] }
-  | { provider: Provider; unreachable: true };
+type Read = { provider: Provider } & (
+  | { events: CalendarEvent[]; kept(ctx: Ctx): Promise<void> }
+  | { unreachable: true; ended?(ctx: Ctx): Promise<void> }
+);
 
-/** One connection's events, its rotated token kept, a grant that ended disconnected. */
-async function readConnection(ctx: Ctx, c: ConnectionRow, from: Date, to: Date): Promise<Read> {
-  const provider = c.provider as Provider;
-  const port = portOf(ctx, provider);
-  if (!port) return { provider, unreachable: true };
+/**
+ * One connected calendar's events, read before any transaction opens (service E-8), through the
+ * grant every connected app reads with (`grantFor`): a grant whose seal no longer opens is ended,
+ * a refused grant (`access_revoked`) is ended in the handler's transaction, any other answer from
+ * the provider is logged and said unreachable, and anything else is a fault (service E-11).
+ */
+async function readCalendar(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  provider: Provider,
+  from: Date,
+  to: Date,
+): Promise<Read> {
+  const port = portOf(deps, provider);
+  const g = port && (await grantFor(deps, caller, provider, LIST_EVENTS, "calendar"));
+  if (!(port && g)) return { provider, unreachable: true };
   try {
-    let rotated: string | undefined;
-    const grant = {
-      refreshToken: await refreshTokenOf(ctx.ports.kms, "calendar", ctx.actor.id, c),
-      rotated: (next: string) => {
-        rotated = next;
-      },
-    };
-    const events = await port.events({ grant, from, to });
-    if (rotated) await keepRotated(ctx.tx, ctx.ports.kms, "calendar", ctx.actor.id, c, rotated);
-    return { provider, events };
+    return { provider, events: await port.events({ grant: g.grant, from, to }), kept: g.kept };
   } catch (error) {
-    if (isPortError(error, "access_revoked")) await endConnection(ctx.tx, c.id, ctx.now);
+    if (!isPortError(error)) throw error;
+    if (isPortError(error, "access_revoked"))
+      return { provider, unreachable: true, ended: g.ended };
+    console.warn("A calendar could not be read.", cleanError(error));
     return { provider, unreachable: true };
   }
 }
@@ -190,15 +195,37 @@ async function caseNames(ctx: Ctx, input: { project_id: string; case_id: string 
   return { found, byHash: new Map(linked.map((l) => [l.hash, l.id])) };
 }
 
+const LIST_EVENTS = "list-calendar-events";
+
+/** What list-calendar-events reads before its transaction: the Case's names and each calendar. */
+async function readCalendars(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  input: { project_id: string; case_id: string },
+) {
+  const { allowed, names, providers } = await runAs(deps, caller, LIST_EVENTS, async (ctx) => {
+    const allowed = await calendarAllowed(ctx);
+    return {
+      allowed,
+      names: allowed ? await caseNames(ctx, input) : null,
+      providers: allowed ? (await liveCalendars(ctx)).map((c) => c.provider as Provider) : [],
+    };
+  });
+  if (!(allowed && names)) throw calendarOff(deps.defaults);
+  const from = deps.clock.now();
+  const to = new Date(from.getTime() + CALENDAR_DAYS_AHEAD * 86_400_000);
+  // Each calendar at once, none inside a transaction.
+  const reads = await Promise.all(providers.map((p) => readCalendar(deps, caller, p, from, to)));
+  return { ...names, reads };
+}
+
 const listCalendarEvents = implement(contracts.listCalendarEvents, {
   scope: "project",
-  async handler(ctx, input) {
-    if (!(await calendarAllowed(ctx))) throw calendarOff(ctx.defaults);
-    const { found, byHash } = await caseNames(ctx, input);
-    const from = ctx.now;
-    const to = new Date(from.getTime() + CALENDAR_DAYS_AHEAD * 86_400_000);
-    const reads: Read[] = [];
-    for (const c of await liveCalendars(ctx)) reads.push(await readConnection(ctx, c, from, to));
+  prepare: readCalendars,
+  async handler(ctx, input, prepared) {
+    await caseIn(ctx.tx, input);
+    const { found, byHash, reads } = prepared as Awaited<ReturnType<typeof readCalendars>>;
+    for (const r of reads) await ("events" in r ? r.kept(ctx) : r.ended?.(ctx));
     const events = reads.flatMap((r) =>
       "events" in r
         ? r.events.map((e) => {

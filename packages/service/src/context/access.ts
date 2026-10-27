@@ -10,6 +10,7 @@ import {
   contextSourceWords,
 } from "@ofrecord/schemas/context";
 import {
+  type AccountPurpose,
   endConnection,
   keepRotated,
   liveConnections,
@@ -112,6 +113,8 @@ export async function grantFor(
   caller: CallerContext,
   provider: string,
   operation: string,
+  /** The grant's purpose in `account_connections`: a context source's, or a calendar's. */
+  purpose: AccountPurpose = PURPOSE,
 ): Promise<{
   grant: RefreshGrant;
   account: string;
@@ -121,12 +124,12 @@ export async function grantFor(
   ended(ctx: Ctx): Promise<void>;
 } | null> {
   const row = await runAs(deps, caller, operation, async (ctx) =>
-    (await liveConnections(ctx.tx, ctx.actor.id, PURPOSE)).find((c) => c.provider === provider),
+    (await liveConnections(ctx.tx, ctx.actor.id, purpose)).find((c) => c.provider === provider),
   );
   if (!row) return null;
   // A grant sealed under a key this deployment no longer holds is of no use: it is ended, and the
   // person connects again, as after the provider ended it.
-  const sealed = await refreshTokenOf(deps.ports.kms, PURPOSE, caller.actor.id, row).catch(
+  const sealed = await refreshTokenOf(deps.ports.kms, purpose, caller.actor.id, row).catch(
     (error: unknown) => {
       // The KMS refuses the key, or what it answers is not the token sealed.
       if (isPortError(error) || error instanceof SyntaxError) return null;
@@ -151,7 +154,7 @@ export async function grantFor(
     account: row.account,
     scopes: row.scopes,
     kept: async (ctx) => {
-      if (rotated) await keepRotated(ctx.tx, ctx.ports.kms, PURPOSE, ctx.actor.id, row, rotated);
+      if (rotated) await keepRotated(ctx.tx, ctx.ports.kms, purpose, ctx.actor.id, row, rotated);
     },
     ended: (ctx) => endConnection(ctx.tx, row.id, ctx.now),
   };
