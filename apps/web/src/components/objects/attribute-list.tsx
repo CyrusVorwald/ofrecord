@@ -4,24 +4,23 @@ import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { typeIcons } from "@/components/attribute-types";
 import {
   AddButton,
-  type CardStack,
   ClosedCard,
   cardId,
   fieldId,
   nameFieldId,
-  OpenCard,
   useCardStack,
 } from "@/components/card-stack";
-import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { underscoreSlug } from "@/lib/form-draft";
@@ -37,7 +36,7 @@ import {
   type DataObject,
   objectList,
 } from "@/lib/tables";
-import { useUndoableWrite, useWrite } from "@/lib/writes";
+import { useRoundKey, useUndoableWrite, useWrite } from "@/lib/writes";
 import { OptionsEditor, optionsOf } from "./options-editor";
 import { TypePicker } from "./type-picker";
 
@@ -205,8 +204,10 @@ export function AttributeList({
   const namingId = owned ? namingAttribute(owned, rows)?.id : undefined;
   const changes = (a: Attribute) => editable && !a.is_builtin;
   const order = active.filter(changes).map((a) => a.id);
-  // An attribute's row does not move: the list keeps the order they were made in.
-  const stack = useCardStack(order, useFocusOn(), undefined, false);
+  // An attribute's row does not move: the list keeps the order they were made in. The row that
+  // is open is edited in the dialog, never in place.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const stack = useCardStack(order, useFocusOn(), [openId, setOpenId], false);
   const { open } = stack;
   useActions(
     useMemo(
@@ -255,7 +256,7 @@ export function AttributeList({
           </div>
           <ul aria-label="Attributes" className="flex flex-col divide-y">
             {active.map((a) => (
-              <li key={a.id} className={changes(a) && stack.openId === a.id ? "p-2" : undefined}>
+              <li key={a.id}>
                 {!changes(a) ? (
                   <div className={rowPad}>
                     <Summary
@@ -265,20 +266,12 @@ export function AttributeList({
                       uses={uses.get(a.id)}
                     />
                   </div>
-                ) : stack.openId === a.id ? (
-                  <AttributeForm
-                    attribute={a}
-                    owner={owner}
-                    objects={objects}
-                    stack={stack}
-                    after={order[order.indexOf(a.id) + 1]}
-                    archiveRefusal={uses.get(a.id)?.archive_refusal}
-                  />
                 ) : (
                   <ClosedCard
                     id={a.id}
                     stack={stack}
                     bare
+                    aria-haspopup="dialog"
                     className={cn(rowPad, "block w-full hover:bg-muted")}
                   >
                     <Summary
@@ -296,14 +289,22 @@ export function AttributeList({
       ) : (
         <p className="text-muted-foreground">No attributes</p>
       )}
-      {editable &&
-        (stack.openId === NEW ? (
-          <AttributeForm owner={owner} objects={objects} stack={stack} />
-        ) : (
-          <AddButton id={ADD} onClick={() => open(NEW)}>
-            Add attribute
-          </AddButton>
-        ))}
+      {editable && (
+        <AddButton id={ADD} aria-haspopup="dialog" onClick={() => open(NEW)}>
+          Add attribute
+        </AddButton>
+      )}
+      {editable && (
+        <AttributeDialog
+          openId={openId}
+          close={() => setOpenId(null)}
+          active={active}
+          order={order}
+          owner={owner}
+          objects={objects}
+          uses={uses}
+        />
+      )}
       {archived.length > 0 && (
         <Collapsible className="flex flex-col gap-2 text-muted-foreground">
           <DisclosureTrigger>Archived ({archived.length})</DisclosureTrigger>
@@ -324,6 +325,71 @@ export function AttributeList({
         </Collapsible>
       )}
     </div>
+  );
+}
+
+/**
+ * Adding and editing open one dialog over the list, which never moves (wave 7, CT-3), as Attio's
+ * Create attribute does; the row or Add attribute takes focus back as it closes.
+ */
+function AttributeDialog({
+  openId,
+  close,
+  active,
+  order,
+  owner,
+  objects,
+  uses,
+}: {
+  openId: string | null;
+  close: () => void;
+  active: Attribute[];
+  order: string[];
+  owner: AttributeOwner;
+  objects: DataObject[];
+  uses: Map<string, AttributeUses>;
+}) {
+  // The row last opened, or the one an edit leaves focus on, which takes focus as it closes; a
+  // row just made takes it once the list shows it.
+  const lastOpen = useRef<string>(NEW);
+  // The attribute the form edits stays mounted while the dialog is closed, so Escape or a press
+  // outside keeps what was typed and the closing dialog keeps its body (review S4); a save starts
+  // the next round afresh, as Cancel resets the form.
+  const shown = useRef<string>(NEW);
+  const [round, setRound] = useState(0);
+  const focusOn = useFocusOn();
+  if (openId !== null) {
+    lastOpen.current = openId;
+    shown.current = openId;
+  }
+  const editing = shown.current === NEW ? undefined : active.find((a) => a.id === shown.current);
+  return (
+    <FormDialog
+      open={openId !== null}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      title={editing ? `Edit ${editing.name}` : "New attribute"}
+      size="lg"
+      finalFocus={() =>
+        document.getElementById(lastOpen.current === NEW ? ADD : cardId(lastOpen.current))
+      }
+    >
+      <AttributeForm
+        key={`${shown.current} ${round}`}
+        attribute={editing}
+        owner={owner}
+        objects={objects}
+        onDone={(focus) => {
+          lastOpen.current = focus;
+          setRound((n) => n + 1);
+          close();
+          focusOn(focus === NEW ? ADD : cardId(focus));
+        }}
+        after={editing ? order[order.indexOf(editing.id) + 1] : undefined}
+        archiveRefusal={editing ? uses.get(editing.id)?.archive_refusal : undefined}
+      />
+    </FormDialog>
   );
 }
 
@@ -427,28 +493,58 @@ function AttributeForm({
   attribute: a,
   owner,
   objects,
-  stack,
+  onDone,
   after,
   archiveRefusal,
 }: {
-  attribute?: Attribute;
+  attribute?: Attribute | undefined;
   owner: AttributeOwner;
   objects: DataObject[];
-  stack: CardStack;
+  /** Closes the dialog, focus going to the row or control named. */
+  onDone: (focus: string) => void;
   /** The row after it, which takes focus once it is archived. */
   after?: string | undefined;
   /** Why it cannot be archived while something uses it, as the server would refuse it (OR-10). */
   archiveRefusal?: string | undefined;
 }) {
   const id = a?.id ?? NEW;
-  const [draft, setDraft] = useState(() => draftOf(a));
   const [archiving, setArchiving] = useState(false);
   const create = useWrite("create-attribute", { invalidates });
   const save = useWrite("update-attribute", { invalidates });
   const archive = useWrite("archive-attribute", { invalidates });
   const write = a ? save : create;
-  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
-  const options = optionsOf(draft.config);
+  const round = useRoundKey();
+  const form = useForm({
+    defaultValues: draftOf(a),
+    onSubmit: async ({ value: draft }) => {
+      const { name, type, is_required, is_unique, config } = draft;
+      // Nothing changed: there is nothing to send.
+      if (a && JSON.stringify(draft) === JSON.stringify(draftOf(a))) return onDone(a.id);
+      const row = await round.send((key) =>
+        a
+          ? save.mutateAsync({ attribute_id: a.id, name, is_required, is_unique, config }, key)
+          : create.mutateAsync(
+              {
+                ...owner,
+                name,
+                type,
+                is_required,
+                is_unique,
+                config,
+                slug: underscoreSlug(name, "attribute"),
+                is_multi_value: !counted.has(type) && draft.is_multi_value,
+              },
+              key,
+            ),
+      );
+      form.reset();
+      onDone(row.id);
+    },
+  });
+  const set = (patch: Partial<Draft>) => {
+    for (const [key, value] of Object.entries(patch))
+      form.setFieldValue(key as keyof Draft, value as never);
+  };
   const optionsId = fieldId(id, "options");
   const { problems, unshown } = useProblems(write.error, [
     ["name", nameFieldId(id)],
@@ -456,7 +552,7 @@ function AttributeForm({
     ["type", fieldId(id, "type")],
     ["is_multi_value", fieldId(id, "is_multi_value")],
     ["config.options", `${optionsId}-add`],
-    ...options.map((o, i): [string, string] => [
+    ...optionsOf(form.state.values.config).map((o, i): [string, string] => [
       `config.options.${i}.label`,
       `${optionsId}-${o.id}`,
     ]),
@@ -464,143 +560,96 @@ function AttributeForm({
     ["config.max", fieldId(id, "max")],
     ["config.object_id", fieldId(id, "object")],
   ]);
-  const close = () => {
-    stack.close(id);
-    if (!a) stack.focusOn(ADD);
-  };
-  const settle = (focus: string) => {
-    stack.close(id);
-    stack.focusOn(focus);
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const { name, type, is_required, is_unique, config } = draft;
-    const done = { onSuccess: (row: Attribute) => settle(cardId(row.id)) };
-    if (a) save.mutate({ attribute_id: a.id, name, is_required, is_unique, config }, done);
-    else
-      create.mutate(
-        {
-          ...owner,
-          name,
-          type,
-          is_required,
-          is_unique,
-          config,
-          slug: underscoreSlug(name, "attribute"),
-          is_multi_value: !counted.has(type) && draft.is_multi_value,
-        },
-        done,
-      );
-  };
-  const confirmArchive = a && archiving && (
-    <InlineConfirm
-      text={operations["archive-attribute"].confirmation}
-      action="Archive attribute"
-      pending={archive.isPending}
-      error={archive.error}
-      onConfirm={() =>
-        archive.mutate(
-          { attribute_id: a.id },
-          { onSuccess: () => settle(after ? cardId(after) : ADD) },
+  return (
+    <DialogForm
+      form={form}
+      label={a ? `Edit ${a.name}` : "New attribute"}
+      act={a ? "Save" : "Add attribute"}
+      pending={write.isPending}
+      error={unshown}
+      secondary={
+        a && (
+          <ArchiveButton
+            id={id}
+            archiveRefusal={archiveRefusal}
+            onClick={() => setArchiving(true)}
+          />
         )
       }
-      onCancel={() => {
-        archive.reset();
-        setArchiving(false);
-        stack.focusOn(fieldId(id, "archive"));
-      }}
-    />
-  );
-  return (
-    <form
-      noValidate
-      onSubmit={submit}
-      aria-label={a ? `Edit ${a.name}` : "New attribute"}
-      className="flex flex-col"
     >
-      <OpenCard
-        id={id}
-        stack={{ ...stack, close }}
-        label={a?.name ?? "New attribute"}
-        name={draft.name}
-        onName={(name) => set({ name })}
-        nameProblem={problems.name ?? problems.slug}
-        nameDescription={a && <Words words={madeOf(a, objects)} />}
-        notes={<FormNotes id={id} unshown={unshown} archiveRefusal={archiveRefusal} />}
-        actions={
-          confirmArchive || (
-            <>
-              <CommandButton
-                type="submit"
-                size="sm"
-                touch
-                pending={write.isPending}
-                disabled={!!a && JSON.stringify(draft) === JSON.stringify(draftOf(a))}
-              >
-                {a ? "Save" : "Add attribute"}
-              </CommandButton>
-              <Button variant="ghost" size="sm" touch onClick={close}>
-                Cancel
-              </Button>
-              {a && (
-                <ArchiveButton
-                  id={id}
-                  archiveRefusal={archiveRefusal}
-                  onClick={() => setArchiving(true)}
-                />
-              )}
-            </>
-          )
-        }
-      >
-        <TypeFields
-          id={id}
-          attribute={a}
-          draft={draft}
-          set={set}
-          problems={problems}
-          objects={objects}
-        />
-        <div className="flex flex-col gap-3 md:col-span-2 md:flex-row md:gap-6">
-          {(a || counted.has(draft.type)
-            ? (["is_required", "is_unique"] as const)
-            : (["is_required", "is_unique", "is_multi_value"] as const)
-          ).map((key) => (
-            <Check
-              key={key}
-              id={fieldId(id, key)}
-              label={flags[key]}
-              checked={draft[key]}
-              onChange={(on) => set({ [key]: on })}
+      <form.Subscribe selector={(state) => state.values}>
+        {(draft) => (
+          <div className="grid gap-4 md:grid-cols-2">
+            <TextField
+              id={nameFieldId(id)}
+              label="Name"
+              value={draft.name}
+              onChange={(event) => set({ name: event.target.value })}
+              problem={problems.name ?? problems.slug}
+              description={a && <Words words={madeOf(a, objects)} />}
+              aria-required
             />
-          ))}
-        </div>
-        <ApiKey attribute={a} name={draft.name} />
-      </OpenCard>
-    </form>
-  );
-}
-
-/** What an open row says under its fields: a problem no field shows, and why it cannot be archived. */
-function FormNotes({
-  id,
-  unshown,
-  archiveRefusal,
-}: {
-  id: string;
-  unshown: Error | null;
-  archiveRefusal: string | undefined;
-}) {
-  if (!unshown && !archiveRefusal) return null;
-  return (
-    <>
-      {unshown && <ErrorMessage error={unshown} />}
-      {archiveRefusal && (
-        <p id={fieldId(id, "in-use")} className="text-pretty">
-          {archiveRefusal}
-        </p>
+            <TypeFields
+              id={id}
+              attribute={a}
+              draft={draft}
+              set={set}
+              problems={problems}
+              objects={objects}
+            />
+            <div className="flex flex-col gap-3 md:col-span-2 md:flex-row md:gap-6">
+              {(a || counted.has(draft.type)
+                ? (["is_required", "is_unique"] as const)
+                : (["is_required", "is_unique", "is_multi_value"] as const)
+              ).map((key) => (
+                <Check
+                  key={key}
+                  id={fieldId(id, key)}
+                  label={flags[key]}
+                  checked={draft[key]}
+                  onChange={(on) => set({ [key]: on })}
+                />
+              ))}
+            </div>
+            <ApiKey attribute={a} name={draft.name} />
+            {archiveRefusal && (
+              <p
+                id={fieldId(id, "in-use")}
+                className="text-pretty text-muted-foreground md:col-span-2"
+              >
+                {archiveRefusal}
+              </p>
+            )}
+          </div>
+        )}
+      </form.Subscribe>
+      {a && (
+        <ConfirmDialog
+          open={archiving}
+          title={`Archive ${a.name}?`}
+          text={operations["archive-attribute"].confirmation ?? ""}
+          action="Archive attribute"
+          pending={archive.isPending}
+          error={archive.error}
+          finalFocus={() => document.getElementById(fieldId(id, "archive"))}
+          onConfirm={() =>
+            archive.mutate(
+              { attribute_id: a.id },
+              {
+                onSuccess: () => {
+                  setArchiving(false);
+                  onDone(after ?? NEW);
+                },
+              },
+            )
+          }
+          onCancel={() => {
+            archive.reset();
+            setArchiving(false);
+          }}
+        />
       )}
-    </>
+    </DialogForm>
   );
 }
 
@@ -615,7 +664,7 @@ function ArchiveButton({
   onClick: () => void;
 }) {
   return (
-    <div className="max-md:basis-full md:ml-auto">
+    <div className="mr-auto">
       <Button
         id={fieldId(id, "archive")}
         variant="ghost"

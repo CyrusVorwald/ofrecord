@@ -306,6 +306,8 @@ export const inboxNoticeKinds = [
   "commented",
   "decided",
   "job_failed",
+  /** An export the reader asked for is ready to download (wave 7, RL-1). */
+  "export_ready",
   "checks_ceiling_raised",
   "view_matched",
   "no_one_able",

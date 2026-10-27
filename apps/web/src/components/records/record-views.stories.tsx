@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import { attributeList, views } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
 import {
   listQueries,
+  mockApi,
   objectRow,
   openFieldEditor,
   PROJECT_ID,
@@ -111,7 +113,10 @@ export const SavedViews: Story = {
   },
 };
 
-/** A filter by an Attribute, then Save as new view, named in place. */
+/**
+ * A filter by an Attribute, then Save as new view, named beside its control, where Escape cancels
+ * with focus back on Save as new view.
+ */
 export const FilterAndSave: Story = {
   name: "Filter and save",
   globals: wide,
@@ -120,7 +125,75 @@ export const FilterAndSave: Story = {
     await userEvent.type(form.getByRole("spinbutton", { name: "Value" }), "500");
     await userEvent.click(form.getByRole("button", { name: "Apply" }));
     await expect(canvas.getByRole("button", { name: "Sentinel amount is 500" })).toBeVisible();
+    const saveAs = canvas.getByRole("button", { name: "Save as new view" });
+    await userEvent.click(saveAs);
+    const name = await within(document.body).findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(name).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(saveAs).toHaveFocus());
+  },
+};
+
+/** A saved View shown with a filter changed from its own. */
+const changedView = {
+  state: {
+    viewId: large.id,
+    filter: {
+      field: "attribute:01a14000-0000-7000-8000-00000000a001",
+      op: "more_than",
+      value: 5000,
+    },
+  },
+} as const;
+let updated: Record<string, unknown> | undefined;
+/**
+ * A saved View whose filter the reader changed offers Save changes beside Save as new view, for
+ * whoever may change it; it sends the View's definition with the filter as shown (review B1).
+ */
+export const SaveChanges: Story = {
+  name: "Save changes to a view",
+  globals: wide,
+  args: changedView,
+  beforeEach: () => {
+    updated = undefined;
+    return mockApi([
+      [
+        /PATCH .*\/views\/[^/]+$/,
+        (_, body) => {
+          updated = body as Record<string, unknown>;
+          return json(200, { ...large, definition: (body as { definition: unknown }).definition });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("button", { name: "Save as new view" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(updated).toMatchObject({
+        definition: {
+          filter: {
+            field: "attribute:01a14000-0000-7000-8000-00000000a001",
+            op: "more_than",
+            value: 5000,
+          },
+        },
+      }),
+    );
+  },
+};
+
+/** An empty name is said at the field, which keeps focus; nothing is sent. */
+export const Unnamed: Story = {
+  name: "Save as new view without a name",
+  globals: wide,
+  args: changedView,
+  play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
-    await expect(canvas.getByRole("textbox", { name: "Name of the view" })).toHaveFocus();
+    const name = await within(document.body).findByRole("textbox", { name: "Name" });
+    await userEvent.click(within(document.body).getByRole("button", { name: "Save view" }));
+    await waitFor(() => expect(name).toHaveFocus());
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toHaveAccessibleDescription("Name the view to save it.");
   },
 };

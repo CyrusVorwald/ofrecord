@@ -2054,6 +2054,9 @@ describe("how the engine writes", () => {
       inboxReason("job_failed", { what: "track the deadline for Budget review" }),
       inboxReason("checks_ceiling_raised", { ceiling: "decide" }),
       inboxReason("view_matched", { what: name.other }),
+      inboxReason("export_ready", { what: `${name.other} (12,340 cases)` }),
+      inboxReason("export_ready", { what: `everything ${name.other} holds` }),
+      inboxReason("export_ready", { what: `the audit log of ${name.other}` }),
     ];
     expect(reasons).toEqual([
       `${name.requirement} was assigned to you.`,
@@ -2074,6 +2077,9 @@ describe("how the engine writes", () => {
       "OfRecord could not track the deadline for Budget review.",
       "Checks are now allowed up to decide.",
       `Now matches ${name.other}.`,
+      `Your export of ${name.other} (12,340 cases) is ready.`,
+      `Your export of everything ${name.other} holds is ready.`,
+      `Your export of the audit log of ${name.other} is ready.`,
     ]);
     // A quote that ends its own way, cut short or asking, keeps its ending.
     expectWritten(

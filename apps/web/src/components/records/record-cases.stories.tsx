@@ -111,14 +111,21 @@ const severalProjects = () =>
     [listed(grants, 1), listed(purchasing(), 1)],
   );
 
-/** A reader who may generate a package in one of the projects asks for one of its cases there. */
+/**
+ * A reader who may generate a package in one of the projects asks for one of its cases there, from
+ * that project's menu (wave 7, RL-12): nothing is inserted above the list.
+ */
 export const AuditPackage: Story = {
   name: "Audit package for these cases",
   parameters: { queries: [...severalProjects(), [keys.session(), generator()]] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    const menus = canvas.getAllByRole("button", { name: /^Actions for the cases in / });
+    await expect(menus).toHaveLength(1);
+    await userEvent.click(menus[0] as HTMLElement);
+    const menu = await within(document.body).findByRole("menu");
     await expect(
-      canvas.getAllByRole("button", { name: "Audit package for these cases" }),
-    ).toHaveLength(1);
+      within(menu).getByRole("menuitem", { name: "Audit package for these cases" }),
+    ).toBeInTheDocument();
   },
 };
 

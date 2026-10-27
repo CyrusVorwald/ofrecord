@@ -8,6 +8,28 @@ import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 
 /**
+ * The values in force of `attributes` the cases hold, their Record's or their own, at the list's
+ * instant, in order: what a column shows, and what a list's export writes (wave 7, RL-1).
+ */
+export function heldValues(
+  ctx: OperationContext,
+  cases: readonly { id: string }[],
+  attributes: readonly { id: string }[],
+  asOf: Date | null,
+) {
+  const time = { at: asOf ?? ctx.now, asOf: asOf !== null };
+  return rows<{ case_id: string; attribute_id: string; value: unknown }>(
+    ctx.tx,
+    sql`SELECT c.id AS case_id, v.attribute_id::text AS attribute_id, v.value
+          FROM cases c JOIN attribute_values v
+            ON (v.record_id = c.record_id OR v.case_id = c.id) AND ${inForce(time)}
+         WHERE c.id = ANY(${uuidArray(cases.map((c) => c.id))})
+           AND v.attribute_id = ANY(${uuidArray(attributes.map((a) => a.id))})
+         ORDER BY c.id, v.attribute_id, v.ordinal`,
+  );
+}
+
+/**
  * The values a case list's Attribute columns show (design 4.2), each as a person reads it, at the
  * list's instant: by Case id, then by `attribute:<id>`. A Case with no value has no entry.
  */
@@ -23,16 +45,7 @@ export async function columnValues(
   );
   const out = new Map<string, Record<string, string>>();
   if (cases.length === 0 || shown.length === 0) return out;
-  const time = { at: asOf ?? ctx.now, asOf: asOf !== null };
-  const held = await rows<{ case_id: string; attribute_id: string; value: unknown }>(
-    ctx.tx,
-    sql`SELECT c.id AS case_id, v.attribute_id::text AS attribute_id, v.value
-          FROM cases c JOIN attribute_values v
-            ON (v.record_id = c.record_id OR v.case_id = c.id) AND ${inForce(time)}
-         WHERE c.id = ANY(${uuidArray(cases.map((c) => c.id))})
-           AND v.attribute_id = ANY(${uuidArray(shown.map((a) => a.id))})
-         ORDER BY c.id, v.attribute_id, v.ordinal`,
-  );
+  const held = await heldValues(ctx, cases, shown, asOf);
   const typeOf = new Map(shown.map((a) => [a.id, a]));
   const grouped = new Map<string, unknown[]>();
   for (const h of held) {

@@ -41,6 +41,9 @@ const emitsNothing: Record<string, string> = {
     "As allow-oauth-client: the list is not replicated, and revoking ends the tokens on the next request.",
   "operation:export-members":
     "An export changes no row a client holds; its answer carries the file, and the audit log records it (wave 7, SA-2).",
+  "operation:export-cases":
+    "An export changes no row a client holds; its answer carries the file, and the audit log records it (wave 7, RL-1).",
+  "operation:export-records": "As export-cases.",
   "operation:export-audit-log":
     "An export is read through list-exports and get-export alone, which the exports page reads again while one is built; no client store holds it, and the audit log records it (wave 7, SA-3).",
   "operation:export-organization": "As export-audit-log (wave 7, SET-X6).",
@@ -262,7 +265,14 @@ describe("contracts", () => {
       const declared = contracts.find((c) => c.name === op.name);
       if (!declared) throw new Error(`${op.name} has no contract`);
       // The entry is the contract as declared, the same schemas included, plus what the service adds.
-      const { handler: _h, scope: _s, prepare: _p, retryWhenBusy: _r, ...definition } = op;
+      const {
+        handler: _h,
+        scope: _s,
+        prepare: _p,
+        retryWhenBusy: _r,
+        storedAnswer: _a,
+        ...definition
+      } = op;
       expect(Object.keys(definition).sort(), op.name).toEqual(Object.keys(declared).sort());
       for (const [key, value] of Object.entries(declared)) {
         expect((definition as Record<string, unknown>)[key], `${op.name} ${key}`).toBe(value);

@@ -12,16 +12,23 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { assembleExport, EXPORT_DEADLINE_MS, exportDeadline } from "./assemble.ts";
+import {
+  assembleExport,
+  EXPORT_DEADLINE_MS,
+  exportDeadline,
+  isListExport,
+  readsList,
+} from "./assemble.ts";
+import type { ReadScope } from "./list-files.ts";
 
 /** An export's columns, as `ExportRow` answers them. */
-const columns = sql`id, kind, filters, status, failure_reason, as_of, counts, left_out, size_bytes::float8 AS size_bytes, sha256, ready_at, expires_at, created_by_actor_id AS requested_by_actor_id, created_at`;
+export const exportColumns = sql`id, kind, filters, status, failure_reason, as_of, counts, left_out, size_bytes::float8 AS size_bytes, sha256, ready_at, expires_at, created_by_actor_id AS requested_by_actor_id, created_at, filename`;
 
 /** An export as read: its instants as the database answers them, answered as their ISO text. */
 type Stored = z.input<typeof contracts.ExportRow>;
 
 const exportRow = (ctx: OperationContext, id: string) =>
-  one<Stored>(ctx.tx, sql`SELECT ${columns} FROM exports WHERE id = ${id}`);
+  one<Stored>(ctx.tx, sql`SELECT ${exportColumns} FROM exports WHERE id = ${id}`);
 
 /** What a project's packages need of the requester: every case read, and packages generated. */
 const PACKAGE_NEEDS = ["project.read", readAllCases, "project.audit_package.generate"] as const;
@@ -105,16 +112,40 @@ const listExports = implement(contracts.listExports, {
       ctx.tx,
       input,
       { name: `${contracts.listExports.name}:desc`, direction: "desc", keys: [idKey(sql`id`)] },
-      (p) => sql`SELECT ${columns} FROM exports WHERE ${p.after} ${p.tail}`,
+      (p) => sql`SELECT ${exportColumns} FROM exports WHERE ${p.after} ${p.tail}`,
     ),
 });
+
+/**
+ * Whether the caller may read an export: an auditor, any; a list export's requester, their own
+ * while they still read what it holds (wave 7, RL-1; second review S1). Anyone else finds no
+ * such export.
+ */
+async function readable(ctx: OperationContext, id: string) {
+  const row = await one<Stored & { created_by_actor_id: string; read_scope: ReadScope | null }>(
+    ctx.tx,
+    sql`SELECT ${exportColumns}, created_by_actor_id, read_scope FROM exports WHERE id = ${id}`,
+  );
+  if (!row) return null;
+  const { read_scope: _s, ...answered } = row;
+  if (ctx.permissions.organization.has("org.audit.read")) return answered;
+  if (row.created_by_actor_id !== ctx.actor.id || !isListExport(row.kind)) return null;
+  // Their own: told why it is no longer theirs, which says nothing they did not ask for.
+  if (!readsList(ctx.permissions, row)) throw notFound(NO_LONGER_READ);
+  return answered;
+}
+
+/** What a requester who no longer reads what their list export holds is told. */
+const NO_LONGER_READ =
+  "You no longer read everything this export holds, so it is no longer yours to download.";
 
 const getExport = implement(contracts.getExport, {
   scope: "organization",
   async handler(ctx, input) {
-    const row = await exportRow(ctx, input.export_id);
+    const row = await readable(ctx, input.export_id);
     if (!row) throw notFound("That export was not found.");
-    return row;
+    const { created_by_actor_id: _by, ...exported } = row;
+    return exported;
   },
 });
 
@@ -125,13 +156,27 @@ const getExport = implement(contracts.getExport, {
 const downloadExport = implement(contracts.downloadExport, {
   scope: "organization",
   async handler(ctx, input) {
-    const row = await one<{ status: string; file_id: string | null; created_by_actor_id: string }>(
+    const row = await one<{
+      status: string;
+      kind: string;
+      filters: Record<string, unknown>;
+      read_scope: ReadScope | null;
+      file_id: string | null;
+      created_by_actor_id: string;
+    }>(
       ctx.tx,
-      sql`SELECT status, file_id, created_by_actor_id FROM exports WHERE id = ${input.export_id}`,
+      sql`SELECT status, kind, filters, read_scope, file_id, created_by_actor_id FROM exports WHERE id = ${input.export_id}`,
     );
     if (!row) throw notFound("That export was not found.");
     if (row.created_by_actor_id !== ctx.actor.id)
       throw notFound("Only the person who asked for an export downloads it.");
+    // Their access is read again now: a list's while they read what its file holds, any other's
+    // while they read the audit log (wave 7, RL-1; second review S1).
+    const still = isListExport(row.kind)
+      ? readsList(ctx.permissions, row)
+      : ctx.permissions.organization.has("org.audit.read");
+    if (!still)
+      throw notFound(isListExport(row.kind) ? NO_LONGER_READ : "That export was not found.");
     if (row.status !== "ready" || !row.file_id)
       throw refused({
         code: "export-not-ready",

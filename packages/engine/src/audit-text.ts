@@ -196,6 +196,12 @@ const sentences: Record<string, Sentence> = {
   "member.joined": (d) =>
     `Joined by their address at ${str(d.email_domain) ?? "an approved domain"}.`,
   "members.exported": (d) => `Exported ${count(num(d.count) ?? 0, "member")} as CSV.`,
+  "cases.exported": (d, n) =>
+    `Exported ${count(num(d.count) ?? 0, "case")}${n.project ? ` of ${n.project}` : ""} as CSV.`,
+  "records.exported": (d) => {
+    const one = str(d.object_name)?.toLowerCase() ?? "record";
+    return `Exported ${count(num(d.count) ?? 0, one, str(d.object_plural)?.toLowerCase() ?? `${one}s`)} as CSV.`;
+  },
   "profile.renamed": (d) =>
     d.source === "identity_provider"
       ? `Took their name from their sign-in: ${str(d.from) ?? "another"} to ${str(d.to) ?? "a new one"}.`

@@ -161,6 +161,33 @@ describe.skipIf(!hasDatabase())("organization export", () => {
       .mailTo("admin")
       .then((all) => all.filter((m) => m.subject.endsWith("is ready")));
     expect(mail?.text).toContain("return_to=%2Fsettings%2Fexports");
+    // In the Inbox in its own words, with its kind (second review S3).
+    const inbox = await h.run<{
+      items: { main: { reason: string; export: { id: string; kind: string } | null } }[];
+    }>("list-inbox", "admin", { kinds: ["export_ready"] });
+    const row = inbox.items.find((r) => r.main.export?.id === asked.id);
+    expect(row?.main).toMatchObject({
+      reason: `Your export of everything Org ${h.slug} holds is ready.`,
+      export: { id: asked.id, kind: "organization" },
+    });
+  });
+
+  it("keeps an organization export's notice stored before the Inbox said what was exported out of it", async () => {
+    const id = uuidv7();
+    await h.sql("system", (tx) =>
+      tx.execute(
+        sql`INSERT INTO notifications (id, organization_id, actor_id, kind, key, detail, created_by_actor_id)
+            VALUES (${uuidv7()}, ${h.organization.organizationId}, ${h.people.admin.id}, 'export_ready',
+                    ${`export_ready:${id}`}, ${JSON.stringify({ export_id: id, what: "organization", until: "2026-11-01T00:00:00Z" })}::jsonb,
+                    ${h.people.admin.id})`,
+      ),
+    );
+    const inbox = await h.run<{ items: { main: { export: { id: string } | null } }[] }>(
+      "list-inbox",
+      "admin",
+      { kinds: ["export_ready"] },
+    );
+    expect(inbox.items.some((r) => r.main.export?.id === id)).toBe(false);
   });
 
   it("leaves out a project its requester may not read whole, and the records with it", async () => {

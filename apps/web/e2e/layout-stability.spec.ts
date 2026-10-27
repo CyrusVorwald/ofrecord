@@ -22,7 +22,7 @@ interface PageAction {
   at: string | ((page: Page) => Promise<void>);
   /** The control, found by its role and name. */
   control: (page: Page) => Locator;
-  layer: "dialog" | "alertdialog";
+  layer: "dialog" | "alertdialog" | "menu";
 }
 
 /**
@@ -121,6 +121,36 @@ const actions: PageAction[] = [
     at: "/settings/webhooks",
     control: button("Add webhook"),
     layer: "dialog",
+  },
+  // records-lists (inline-reveal phase 3): each turned on as it became a layer.
+  {
+    name: "Parties, Add attribute",
+    at: "/projects/purchasing/objects/party/attributes",
+    control: button("Add attribute"),
+    layer: "dialog",
+  },
+  {
+    name: "A party, Invite",
+    at: async (page) => {
+      await page.goto("/projects/purchasing/objects/party");
+      // A table from 768 px, a list of rows on a phone: the demo's first party either way.
+      await page
+        .getByRole("link", { name: /^Brindle Creek Food Pantry/ })
+        .first()
+        .click();
+      await expect(page.getByRole("region", { name: /^People/ })).toBeVisible();
+    },
+    control: (page) =>
+      page
+        .locator("#people")
+        .getByRole("button", { name: "Invite", exact: true, includeHidden: true }),
+    layer: "dialog",
+  },
+  {
+    name: "Cases, the list's menu",
+    at: "/projects/purchasing/cases",
+    control: button("Case list actions"),
+    layer: "menu",
   },
 ];
 

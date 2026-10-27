@@ -69,6 +69,7 @@ import { participantView } from "./email/participant.ts";
 import { type EmailSubmitInput, emailSubmit } from "./email/submit.ts";
 import { emailRejectedLink, emailUsedLink } from "./email/used-link.ts";
 import { definesOn, eventsAfter, newestEventSequence, resumable } from "./events.ts";
+import { listExportOperations } from "./exports/lists.ts";
 import { exportOperations } from "./exports/operations.ts";
 import { formOperations } from "./forms/index.ts";
 import { importOperations } from "./imports/operations.ts";
@@ -212,6 +213,7 @@ export const operations = [
   ...auditOperations,
   ...auditPackageOperations,
   ...openOperations,
+  ...listExportOperations,
   ...exportOperations,
   ...checkOperations,
   ...syncOperations,

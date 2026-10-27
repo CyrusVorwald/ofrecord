@@ -4,7 +4,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import type { InboxNotice, InboxRow } from "@/lib/inbox";
 import { StandingsContext } from "@/lib/inbox-standings";
 import { keys } from "@/lib/keys";
-import { commentList } from "@/lib/tables";
+import { commentList, exportRow } from "@/lib/tables";
 import { workCount } from "@/lib/work-count";
 import { json } from "@/testing/fixtures";
 import {
@@ -35,6 +35,7 @@ const notice = (fields: Partial<InboxNotice> = {}): InboxNotice => ({
   requirement: null,
   assignment_id: null,
   outcome: null,
+  export: null,
   ...fields,
 });
 
@@ -458,4 +459,108 @@ export const RemindersFolded: Story = {
     for (const name of ["Snooze", "Done"])
       await expect(pane.getByRole("button", { name })).toBeVisible();
   },
+};
+
+const EXPORT_ID = "0190a000-0000-7000-8000-0000000e0001";
+const exportReady = row({
+  id: `notice:${EXPORT_ID}`,
+  case: null,
+  main: notice({
+    kind: "export_ready",
+    actor: null,
+    reason: "Your export of Overdue (12,340 cases) is ready.",
+    export: { id: EXPORT_ID, kind: "case_list" },
+  }),
+  moved_to_inbox_at: "2026-10-27T12:05:00.000Z",
+});
+const readyExport = {
+  id: EXPORT_ID,
+  kind: "case_list",
+  filters: {},
+  status: "ready",
+  failure_reason: null,
+  as_of: "2026-10-27T12:00:00.000Z",
+  counts: { cases: 12340 },
+  left_out: [],
+  size_bytes: 1024,
+  sha256: "a".repeat(64),
+  ready_at: "2026-10-27T12:05:00.000Z",
+  expires_at: "2026-11-03T12:05:00.000Z",
+  requested_by_actor_id: "0190a000-0000-7000-8000-000000000001",
+  created_at: "2026-10-27T12:00:00.000Z",
+  filename: "purchasing-overdue-2026-10-27.csv",
+};
+
+/**
+ * A list's export ready (wave 7, RL-1): its row says so and downloads from the row itself, beside
+ * the row's own link, with nothing nested in it; the link is asked for at the press.
+ */
+let downloads: string[] = [];
+export const ExportReady: Story = {
+  name: "Export ready",
+  beforeEach: () => {
+    downloads = [];
+    return mockApi([
+      [
+        /POST .*\/exports\/[^/]+\/download$/,
+        (request) => {
+          downloads.push(new URL(request.url).pathname.split("/").at(-2) ?? "");
+          return json(200, {
+            download_url: "/sentinel.csv",
+            download_url_expires_at: "2026-11-03T12:05:00.000Z",
+          });
+        },
+      ],
+    ]);
+  },
+  args: { rows: [exportReady] },
+  parameters: {
+    queries: [
+      projectsQuery(),
+      ...caseQueries(),
+      [keys.inboxCount(), 1],
+      [exportRow(EXPORT_ID).queryKey, readyExport],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const [link] = links(canvas) as HTMLElement[];
+    await expect(link).toHaveTextContent("Your export of Overdue (12,340 cases) is ready.");
+    await expect(within(link as HTMLElement).queryAllByRole("button")).toHaveLength(0);
+    const download = canvas.getByRole("button", {
+      name: "Download purchasing-overdue-2026-10-27.csv",
+    });
+    await expect(download).toBeVisible();
+    // Nothing lies over it: the point at its centre is the button itself.
+    const box = download.getBoundingClientRect();
+    await expect(
+      download.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)),
+    ).toBe(true);
+    await userEvent.click(download);
+    await waitFor(() => expect(downloads).toEqual([EXPORT_ID]));
+  },
+};
+
+/** Past its 7 days the row says the file was removed, with no Download. */
+export const ExportExpired: Story = {
+  name: "Export expired",
+  args: { rows: [exportReady] },
+  parameters: {
+    queries: [
+      projectsQuery(),
+      ...caseQueries(),
+      [keys.inboxCount(), 1],
+      [exportRow(EXPORT_ID).queryKey, { ...readyExport, status: "expired" }],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole("button", { name: /^Download/ })).toBeNull();
+    await expect(canvas.getByText(/This export expired/)).toBeVisible();
+  },
+};
+
+/** At 390 px the row's Download is still above its link, at touch size. */
+export const ExportReadyPhone: Story = {
+  ...ExportReady,
+  name: "Export ready, phone",
+  globals: { viewport: { value: "phone" } },
 };

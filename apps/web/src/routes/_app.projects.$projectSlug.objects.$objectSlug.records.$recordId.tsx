@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-page";
 import { RecordPage } from "@/components/records/record-page";
 import { projectPageStates } from "@/components/shell/page-header";
-import { asOfSearch, recordOptions, useProject } from "@/lib/tables";
+import { asOfSearch, recordCases, recordOptions, useProject } from "@/lib/tables";
 
 /** As of an instant, and `invite`, which opens a Party's invite form (2). */
 const recordSearch = (
@@ -18,10 +18,22 @@ export const Route = createFileRoute(
 )({
   validateSearch: recordSearch,
   loaderDeps: ({ search }) => ({ asOf: search.as_of }),
-  loader: async ({ context: { queryClient, project }, params, deps }) => {
+  loader: async ({ context: { queryClient, project }, params, deps, preload }) => {
     const object = await loadObject(queryClient, project.id, params.objectSlug);
+    // The record and its cases read together, so the cases, which sit above People on a phone,
+    // never push the page down once it shows (review N9, ST-3). A row hovered preloads the
+    // record alone; its cases are read once it is opened (second review N7).
+    const cases = preload
+      ? undefined
+      : queryClient
+          .ensureInfiniteQueryData(
+            recordCases.infiniteListOptions({ record_id: params.recordId, limit: 50 }),
+          )
+          // Its own failure shows in its section, as it did; the page is the record's.
+          .catch(() => undefined);
     const found = await queryClient.ensureQueryData(recordOptions(params.recordId, deps.asOf));
     if (found.items[0]?.object_id !== object.id) throw notFound();
+    await cases;
   },
   ...projectPageStates(useObjectCrumbs, "This record does not exist"),
   component: function Page() {

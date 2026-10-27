@@ -18,6 +18,7 @@ import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppDraftsDraftIdRouteImport } from './routes/_app.drafts.$draftId'
+import { Route as AppExportsExportIdRouteImport } from './routes/_app.exports.$exportId'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppSettingsAccountsRouteImport } from './routes/_app.settings.accounts'
@@ -114,6 +115,11 @@ const AppWorkRoute = AppWorkRouteImport.update({
 const AppDraftsDraftIdRoute = AppDraftsDraftIdRouteImport.update({
   id: '/drafts/$draftId',
   path: '/drafts/$draftId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppExportsExportIdRoute = AppExportsExportIdRouteImport.update({
+  id: '/exports/$exportId',
+  path: '/exports/$exportId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
@@ -425,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRouteWithChildren
   '/work': typeof AppWorkRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
+  '/exports/$exportId': typeof AppExportsExportIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/accounts': typeof AppSettingsAccountsRoute
   '/settings/audit-log': typeof AppSettingsAuditLogRoute
@@ -487,6 +494,7 @@ export interface FileRoutesByTo {
   '/work': typeof AppWorkRoute
   '/': typeof AppIndexRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
+  '/exports/$exportId': typeof AppExportsExportIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/accounts': typeof AppSettingsAccountsRoute
   '/settings/audit-log': typeof AppSettingsAuditLogRoute
@@ -552,6 +560,7 @@ export interface FileRoutesById {
   '/_app/work': typeof AppWorkRoute
   '/_app/': typeof AppIndexRoute
   '/_app/drafts/$draftId': typeof AppDraftsDraftIdRoute
+  '/_app/exports/$exportId': typeof AppExportsExportIdRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/_app/settings/accounts': typeof AppSettingsAccountsRoute
   '/_app/settings/audit-log': typeof AppSettingsAuditLogRoute
@@ -617,6 +626,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/work'
     | '/drafts/$draftId'
+    | '/exports/$exportId'
     | '/projects/$projectSlug'
     | '/settings/accounts'
     | '/settings/audit-log'
@@ -679,6 +689,7 @@ export interface FileRouteTypes {
     | '/work'
     | '/'
     | '/drafts/$draftId'
+    | '/exports/$exportId'
     | '/projects/$projectSlug'
     | '/settings/accounts'
     | '/settings/audit-log'
@@ -743,6 +754,7 @@ export interface FileRouteTypes {
     | '/_app/work'
     | '/_app/'
     | '/_app/drafts/$draftId'
+    | '/_app/exports/$exportId'
     | '/_app/projects/$projectSlug'
     | '/_app/settings/accounts'
     | '/_app/settings/audit-log'
@@ -866,6 +878,13 @@ declare module '@tanstack/react-router' {
       path: '/drafts/$draftId'
       fullPath: '/drafts/$draftId'
       preLoaderRoute: typeof AppDraftsDraftIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/exports/$exportId': {
+      id: '/_app/exports/$exportId'
+      path: '/exports/$exportId'
+      fullPath: '/exports/$exportId'
+      preLoaderRoute: typeof AppExportsExportIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/projects/$projectSlug': {
@@ -1402,6 +1421,7 @@ interface AppRouteChildren {
   AppWorkRoute: typeof AppWorkRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDraftsDraftIdRoute: typeof AppDraftsDraftIdRoute
+  AppExportsExportIdRoute: typeof AppExportsExportIdRoute
   AppProjectsProjectSlugRoute: typeof AppProjectsProjectSlugRouteWithChildren
 }
 
@@ -1413,6 +1433,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppWorkRoute: AppWorkRoute,
   AppIndexRoute: AppIndexRoute,
   AppDraftsDraftIdRoute: AppDraftsDraftIdRoute,
+  AppExportsExportIdRoute: AppExportsExportIdRoute,
   AppProjectsProjectSlugRoute: AppProjectsProjectSlugRouteWithChildren,
 }
 

@@ -1,6 +1,7 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { useId, useState } from "react";
+import { AnchoredForm } from "@/components/anchored-form";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt } from "@/components/fields";
@@ -156,10 +157,6 @@ function ValueRow({
   const chosen = (form: HTMLFormElement) => ({
     value: formValues([field], new FormData(form))[field.slug] ?? null,
   });
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    send(chosen(event.currentTarget));
-  };
   const options = (attribute.config as { options?: { id: string; label: string }[] }).options ?? [];
   const lacksOption =
     mayAddOption && value.problem && ["select", "multi_select"].includes(attribute.type);
@@ -214,46 +211,55 @@ function ValueRow({
               Clear choice
             </CommandButton>
           ) : (
-            !choosing && (
-              <Button size="sm" variant="outline" touch onClick={() => setChoosing(true)}>
-                Choose
-              </Button>
-            )
+            // What it imports as is chosen beside Choose, never in a form opened under the row
+            // (wave 7, CT-2): one value, then Import as this.
+            <AnchoredForm
+              open={choosing}
+              onOpenChange={setChoosing}
+              trigger={
+                <Button size="sm" variant="outline" touch>
+                  Choose
+                </Button>
+              }
+              title={`What ${value.raw} imports as`}
+              act="Import as this"
+              pending={review.isPending}
+              error={problemAt(review.error, "value") ? null : review.error}
+              form={{
+                handleSubmit: () => {
+                  const form = document.getElementById(`${id}-value`)?.closest("form");
+                  if (form) send(chosen(form));
+                },
+              }}
+            >
+              <div
+                // After a refused choice, each change is checked again as it is made.
+                onChange={(event) => {
+                  const form = event.currentTarget.closest("form");
+                  if (review.error && form) send(chosen(form));
+                }}
+                className="flex flex-col gap-3"
+              >
+                <ValueControl
+                  field={field}
+                  id={`${id}-value`}
+                  problem={problemAt(review.error, "value")}
+                />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  touch
+                  className="self-start"
+                  onClick={() => send({ skip: true })}
+                >
+                  Don't import
+                </Button>
+              </div>
+            </AnchoredForm>
           )}
         </span>
       </div>
-      {choosing && (
-        <form
-          noValidate
-          aria-label={`What ${value.raw} imports as`}
-          onSubmit={submit}
-          // After a refused choice, each change is checked again as it is made.
-          onChange={(event) => {
-            if (review.error) send(chosen(event.currentTarget));
-          }}
-          className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3"
-        >
-          <ValueControl
-            field={field}
-            id={`${id}-value`}
-            problem={problemAt(review.error, "value")}
-          />
-          <div className="flex flex-wrap gap-2">
-            <CommandButton type="submit" size="sm" touch pending={review.isPending}>
-              Import as this
-            </CommandButton>
-            <Button size="sm" variant="ghost" touch onClick={() => send({ skip: true })}>
-              Don't import
-            </Button>
-            <Button size="sm" variant="ghost" touch onClick={() => setChoosing(false)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
-      {(review.error && !problemAt(review.error, "value")) || addOption.error ? (
-        <ErrorMessage error={(review.error ?? addOption.error) as Error} />
-      ) : null}
+      {addOption.error && <ErrorMessage error={addOption.error} />}
     </li>
   );
 }

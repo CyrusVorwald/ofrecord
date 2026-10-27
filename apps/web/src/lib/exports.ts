@@ -11,15 +11,44 @@ export function sizeText(bytes: number): string {
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 }
 
+/** Each kind of export as a row about one is titled: the Inbox's (second review S3). */
+export const exportKindNames: Record<ExportRow["kind"], string> = {
+  organization: "Organization export",
+  audit_log: "Audit log export",
+  case_list: "Case list export",
+  record_list: "Records export",
+};
+
+/** A list export's noun as it kept it: "case", or the object's, as "party" and "parties". */
+const nounOf = (e: Pick<ExportRow, "kind" | "filters">) => {
+  const noun = e.filters.noun as { one?: unknown; many?: unknown } | undefined;
+  return typeof noun?.one === "string" && typeof noun.many === "string"
+    ? { one: noun.one, many: noun.many }
+    : e.kind === "case_list"
+      ? { one: "case", many: "cases" }
+      : { one: "record", many: "records" };
+};
+
+/** A list's export by its list: "Case list: Overdue", "Parties: Active vendors" (second review S2). */
+function listTitle(e: Pick<ExportRow, "kind" | "filters">) {
+  const f = e.filters;
+  const list = typeof f.list_name === "string" ? f.list_name : null;
+  if (e.kind === "case_list") return list && list !== "Cases" ? `Case list: ${list}` : "Case list";
+  const plural = typeof f.object_plural === "string" ? f.object_plural : "Records";
+  return list && list !== plural ? `${plural}: ${list}` : plural;
+}
+
 /**
- * What an export holds, as its row names it: an audit log by its filters in words, the kind by its
- * name, the person by theirs, and the window by its first day, so two exports read apart.
+ * What an export holds, as its row names it: a list by its name, an audit log by its filters in
+ * words, the kind by its name, the person by theirs, and the window by its first day, so two
+ * exports read apart.
  */
 export function exportTitle(
   e: Pick<ExportRow, "kind" | "filters">,
   nameOf: (id: string) => string | null = () => null,
 ): string {
   if (e.kind === "organization") return "Everything the organization holds";
+  if (e.kind === "case_list" || e.kind === "record_list") return listTitle(e);
   const f = e.filters;
   const parts = [
     typeof f.kind === "string" ? (auditKindNames[f.kind] ?? f.kind) : null,
@@ -49,9 +78,27 @@ export function exportStanding(e: ExportRow): string {
 const many = (n: number, one: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 
-/** How many of what an export holds, in words: "2 cases in 1 audit package, 4 members". */
-export function exportCounts(e: ExportRow): string | undefined {
+/** A list's export as its toast and page say it: "Overdue, 12,340 cases" (second review N8). */
+export function exportSaid(e: Pick<ExportRow, "kind" | "filters" | "counts">): string {
+  const list = typeof e.filters.list_name === "string" ? e.filters.list_name : "Your list";
+  const counts = exportCounts(e);
+  return counts ? `${list}, ${counts}` : list;
+}
+
+/**
+ * How many of what an export holds, in words: "2 cases in 1 audit package, 4 members"; a list's
+ * rows in its own noun, "12,340 cases" or "8,000 parties".
+ */
+export function exportCounts(
+  e: Pick<ExportRow, "kind" | "filters" | "counts">,
+): string | undefined {
   const c = e.counts;
+  if (e.kind === "case_list" || e.kind === "record_list") {
+    const n = c.cases ?? c.records;
+    if (n === undefined) return undefined;
+    const noun = nounOf(e);
+    return `${n.toLocaleString("en-US")} ${n === 1 ? noun.one : noun.many}`;
+  }
   if (e.kind === "audit_log") return c.events === undefined ? undefined : many(c.events, "event");
   if (c.cases === undefined) return undefined;
   return `${many(c.cases, "case")} in ${many(c.packages ?? 0, "audit package")}, ${many(c.members ?? 0, "member")}, ${many(c.audit_events ?? 0, "audit event")}`;

@@ -742,78 +742,89 @@ export const recordListScope = (
  */
 const listRecords = implement(contracts.listRecords, {
   scope: "handler",
-  async handler(ctx, input) {
-    const asOf = input.as_of ?? null;
-    const place = { objectId: input.object_id };
-    const query = input.filter
-      ? (
-          await queryWhere(ctx, {
-            subject: "records",
-            place,
-            filters: [{ filter: input.filter, path: ["filter"] }],
-            asOf,
-          })
-        ).where
-      : sql`true`;
-    const { q } = input;
-    const searched = q === undefined ? sql`true` : sql`t.title ILIKE ${containing(q)}`;
-    const where = sql`${recordListScope(ctx, input)} AND ${query} AND ${searched}`;
-    // The display name, read per Record only where a search or the name's order needs it.
-    const named =
-      q !== undefined ||
-      (input.sort === "attribute" &&
-        !!input.sort_attribute &&
-        (await namesRecords(ctx, input.object_id, input.sort_attribute)));
-    const title = sql`CROSS JOIN LATERAL (SELECT ${named ? displayNameOf(sql`records.id`, asOf) : sql`NULL::text`} AS title) t`;
-    if (named) await ctx.tx.execute(sql`SET LOCAL jit = off`);
-    const order = await recordOrder(ctx, input, place, asOf);
-    const keys = [
-      ...(q === undefined ? [] : [rankKey(matchRank(sql`t.title`, q))]),
-      ...order,
-      // Ties fall back to the order the records were made (N2), whichever way the list runs.
-      idKey(sql`records.id`, order.length ? "asc" : input.direction),
-    ];
-    const name = [
-      contracts.listRecords.name,
-      q === undefined ? "" : "q",
-      input.sort,
-      input.sort_attribute ?? "",
-      input.direction,
-    ].join(":");
-    const found = await pagedRowsBy<RecordColumns>(
-      ctx.tx,
-      input,
-      { name, direction: input.direction, keys },
-      (p) =>
-        sql`SELECT ${recordColumns}${p.keys} FROM records ${title}
-             WHERE ${where} AND ${p.after} ${p.tail}`,
-    );
-    const total =
-      input.cursor === undefined
-        ? ((
-            await one<{ total: number }>(
-              ctx.tx,
-              sql`SELECT count(*)::int AS total FROM records ${title} WHERE ${where}`,
-            )
-          )?.total ?? 0)
-        : null;
-    const items = await withValues(ctx, found.items, asOf);
-    return {
-      ...found,
-      total,
-      items,
-      links: await referenceLinks(ctx, items),
-      ...(input.cases
-        ? {
-            cases: await casesShown(
-              ctx,
-              items.map((r) => r.id),
-            ),
-          }
-        : {}),
-    };
-  },
+  handler: (ctx, input) => readRecordList(ctx, input),
 });
+
+/**
+ * An object's records as `list-records` answers them, and, for a list's export of a selection
+ * (wave 7, RL-1), only the records `only` names among those it would answer.
+ */
+export async function readRecordList(
+  ctx: OperationContext,
+  input: z.output<typeof contracts.listRecords.input>,
+  only?: readonly string[],
+): Promise<z.input<typeof contracts.listRecords.output>> {
+  const asOf = input.as_of ?? null;
+  const place = { objectId: input.object_id };
+  const query = input.filter
+    ? (
+        await queryWhere(ctx, {
+          subject: "records",
+          place,
+          filters: [{ filter: input.filter, path: ["filter"] }],
+          asOf,
+        })
+      ).where
+    : sql`true`;
+  const { q } = input;
+  const searched = q === undefined ? sql`true` : sql`t.title ILIKE ${containing(q)}`;
+  const chosen = only ? sql`records.id = ANY(${uuidArray([...only])})` : sql`true`;
+  const where = sql`${recordListScope(ctx, input)} AND ${query} AND ${searched} AND ${chosen}`;
+  // The display name, read per Record only where a search or the name's order needs it.
+  const named =
+    q !== undefined ||
+    (input.sort === "attribute" &&
+      !!input.sort_attribute &&
+      (await namesRecords(ctx, input.object_id, input.sort_attribute)));
+  const title = sql`CROSS JOIN LATERAL (SELECT ${named ? displayNameOf(sql`records.id`, asOf) : sql`NULL::text`} AS title) t`;
+  if (named) await ctx.tx.execute(sql`SET LOCAL jit = off`);
+  const order = await recordOrder(ctx, input, place, asOf);
+  const keys = [
+    ...(q === undefined ? [] : [rankKey(matchRank(sql`t.title`, q))]),
+    ...order,
+    // Ties fall back to the order the records were made (N2), whichever way the list runs.
+    idKey(sql`records.id`, order.length ? "asc" : input.direction),
+  ];
+  const name = [
+    contracts.listRecords.name,
+    q === undefined ? "" : "q",
+    input.sort,
+    input.sort_attribute ?? "",
+    input.direction,
+  ].join(":");
+  const found = await pagedRowsBy<RecordColumns>(
+    ctx.tx,
+    input,
+    { name, direction: input.direction, keys },
+    (p) =>
+      sql`SELECT ${recordColumns}${p.keys} FROM records ${title}
+           WHERE ${where} AND ${p.after} ${p.tail}`,
+  );
+  const total =
+    input.cursor === undefined
+      ? ((
+          await one<{ total: number }>(
+            ctx.tx,
+            sql`SELECT count(*)::int AS total FROM records ${title} WHERE ${where}`,
+          )
+        )?.total ?? 0)
+      : null;
+  const items = await withValues(ctx, found.items, asOf);
+  return {
+    ...found,
+    total,
+    items,
+    links: await referenceLinks(ctx, items),
+    ...(input.cases
+      ? {
+          cases: await casesShown(
+            ctx,
+            items.map((r) => r.id),
+          ),
+        }
+      : {}),
+  };
+}
 
 /**
  * Whether Attribute `key` (`attribute:<id>`) names the Object's Records: the one chosen, else the

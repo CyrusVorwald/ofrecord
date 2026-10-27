@@ -1456,6 +1456,22 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
   },
+  "export-cases": {
+    method: "POST",
+    path: "/projects/{project_id}/case-export",
+    pathFields: ["project_id"],
+    permissions: ["project.read"],
+    confirmation: "Export the cases as CSV.",
+    sensitive: ["outside"],
+  },
+  "export-records": {
+    method: "POST",
+    path: "/record-export",
+    pathFields: [],
+    permissions: ["project.read"],
+    confirmation: "Export the records as CSV.",
+    sensitive: ["outside"],
+  },
   "export-organization": {
     method: "POST",
     path: "/exports/organization",
@@ -1475,13 +1491,13 @@ export const operations = {
     method: "GET",
     path: "/exports/{export_id}",
     pathFields: ["export_id"],
-    permissions: ["org.audit.read"],
+    permissions: [],
   },
   "download-export": {
     method: "POST",
     path: "/exports/{export_id}/download",
     pathFields: ["export_id"],
-    permissions: ["org.audit.read"],
+    permissions: [],
   },
   "run-checks": {
     method: "POST",

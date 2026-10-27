@@ -5,7 +5,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { focusDecision } from "@/components/case/decision-panel";
 import { requirementSearch } from "@/components/case/requirement-detail";
 import { GroupHeading, groupRuns, ListGroup } from "@/components/list-rows";
@@ -200,6 +200,8 @@ export function CaseList({
   places,
   columnNames = {},
   more,
+  onPicked,
+  onExport,
 }: {
   rows: CaseListItem[];
   list: string;
@@ -210,6 +212,10 @@ export function CaseList({
   /** An Attribute column's name by `attribute:<id>`. */
   columnNames?: Record<string, string>;
   more?: Pages | undefined;
+  /** Told the cases picked as the pick changes, which the list's menu exports (wave 7, RL-1). */
+  onPicked?: (caseIds: readonly string[]) => void;
+  /** Exports the cases picked, from the selection bar (second review N9). */
+  onExport?: ((caseIds: readonly string[]) => Promise<unknown>) | undefined;
 }) {
   const group = display.group;
   const keyOf = groupOf(group, places.groupKeys);
@@ -235,6 +241,10 @@ export function CaseList({
   // A Case is picked when any of its places is.
   const pickedCases = new Set(shown.filter((p) => placesPicked.ids.has(p.id)).map((p) => p.row.id));
   const picked: RowSelection = { ...placesPicked, ids: pickedCases };
+  const pickedKey = [...pickedCases].sort().join();
+  useEffect(() => {
+    onPicked?.(pickedKey ? pickedKey.split(",") : []);
+  }, [pickedKey, onPicked]);
   const uniqueRows = [...new Map(shown.map((p) => [p.row.id, p.row])).values()];
   const showProcess =
     display.columns.includes("process") &&
@@ -331,7 +341,13 @@ export function CaseList({
         );
       })}
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
-      <CaseSelection rows={uniqueRows} selection={picked} hrefOf={hrefOf} acts={acts} />
+      <CaseSelection
+        rows={uniqueRows}
+        selection={picked}
+        hrefOf={hrefOf}
+        acts={acts}
+        onExport={onExport}
+      />
       {acts.dialog}
     </>
   );

@@ -1,0 +1,25 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { Output } from "./api";
+import { countOf } from "./imports";
+import { watchExport } from "./package-toast";
+import { saveText } from "./save-file";
+import { say } from "./toasts";
+
+/** What a list's export answers: the file at once, or the export the background builds. */
+type Answer = Output<"export-cases"> | Output<"export-records">;
+
+/**
+ * A list's Export CSV once the server answers (wave 7, RL-1; export-standard.md), which recorded
+ * it: a short list's file saved and its count said, "Exported 34 cases"; a longer list's export
+ * followed in a toast to its Download, "Exporting 12,340 cases…". An outside effect, so nothing
+ * shows before the answer and nothing undoes it (FB-2); a refusal is the caller's to show.
+ */
+export const deliverExport =
+  (queryClient: QueryClient, names: { one: string; many: string }) => (answer: Answer) => {
+    if (answer.delivery === "file") {
+      saveText(answer.filename, answer.csv);
+      say(`Exported ${countOf(answer.count, names)}`);
+      return;
+    }
+    watchExport(queryClient, answer.export.id, `Exporting ${countOf(answer.count, names)}…`);
+  };

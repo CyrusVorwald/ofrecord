@@ -519,6 +519,7 @@ export type InboxReasonKind =
   | "commented"
   | "decided"
   | "job_failed"
+  | "export_ready"
   | "checks_ceiling_raised"
   | "view_matched"
   | "no_one_able"
@@ -573,6 +574,8 @@ export function inboxReason(
     decided: () =>
       `${by} chose ${input.outcome ?? "an outcome"} on ${input.requirement ?? "a requirement"}`,
     job_failed: () => jobFailure.couldNot(input.what ?? "finish a job"),
+    // `what` names what was exported: a list's name and how many it holds, or the organization.
+    export_ready: () => `Your export of ${input.what ?? "a list"} is ready`,
     checks_ceiling_raised: () =>
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
     // A case that newly matches a View the reader subscribes to (wave 6), as Linear's

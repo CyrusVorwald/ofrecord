@@ -28,6 +28,7 @@ import {
   membersShown,
   standingOf,
 } from "@/lib/members";
+import { saveText } from "@/lib/save-file";
 import { mayGrant, mayRun, useSession } from "@/lib/session";
 import {
   grantList,
@@ -297,11 +298,7 @@ function ExportButton({ search }: { search: MembersSearch }) {
               ...(search.status ? { status: search.status } : {}),
             })
             .then((made) => {
-              const link = document.createElement("a");
-              link.href = URL.createObjectURL(new Blob([made.csv], { type: "text/csv" }));
-              link.download = made.filename;
-              link.click();
-              URL.revokeObjectURL(link.href);
+              saveText(made.filename, made.csv);
               say(`Exported ${made.count} ${made.count === 1 ? "member" : "members"}`);
             })
             .catch(() => {})

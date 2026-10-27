@@ -37,8 +37,6 @@ const meta = {
       differs: false,
       onReset: fn(),
       fields: [],
-      asOf: undefined,
-      onAsOf: fn(),
     },
     fields: [],
   },
@@ -293,8 +291,6 @@ export const Display: Story = {
       onSetDefault: fn(),
       defaultFor: { whom: "everyone who opens Sentinel open in Purchasing", shared: true },
       fields: [],
-      asOf: undefined,
-      onAsOf: fn(),
     },
   },
   play: async ({ canvas, args, userEvent }) => {

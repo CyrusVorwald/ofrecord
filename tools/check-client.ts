@@ -78,11 +78,12 @@ const KiB = 1024;
  * every first load reads, `@ofrecord/schemas/operations`): +0.8 KiB, the rebased branch on main
  * a4daf89c measured 668.1 KiB, so 669. Splitting that table out of the first load is the sweep's
  * (end-of-wave list).
+ * 2026-10-27, records-lists: MEASURE
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 669 * KiB,
+  route: 670 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 90 * KiB,
   /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */

@@ -23,6 +23,7 @@ import {
   withListCases,
 } from "@/lib/insights";
 import type { ListField } from "@/lib/query-fields";
+import { saveText } from "@/lib/save-file";
 import { useSession } from "@/lib/session";
 import { useProject } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -270,15 +271,8 @@ function useMenu({
   return actions;
 }
 
-/** Hands the reader a file, as the browser saves one. */
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob(["﻿", text], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+/** Hands the reader the table as a file, with the byte order mark spreadsheets read UTF-8 by. */
+const download = (name: string, text: string) => saveText(name, `\uFEFF${text}`);
 
 /** ⌘⇧I, Linear's key for its Insights tab (Alt⇧I where there is no Command key). */
 const INSIGHTS_KEY = bind("i", { mod: true, shift: true });

@@ -28,6 +28,7 @@ const exported = (n: number, over: Partial<ExportRow> = {}): ExportRow => ({
   ready_at: "2026-10-21T12:03:00.000Z",
   expires_at: "2026-10-28T12:03:00.000Z",
   requested_by_actor_id: people.ada.id,
+  filename: null,
   created_at: "2026-10-21T12:00:00.000Z",
   ...over,
 });
@@ -65,6 +66,7 @@ const meta = {
           }),
           exported(2, {
             requested_by_actor_id: people.rowan.id,
+            filename: null,
             left_out: [
               {
                 what: "The cases of Finance office",
@@ -161,5 +163,49 @@ export const Download: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Download" }));
     await waitFor(() => expect(downloads).toBe(1));
+  },
+};
+
+/**
+ * A list's export reads as its list and its rows in its own noun, never as an audit log (second
+ * review S2): an administrator sees what left the organization by name.
+ */
+export const AListsExport: Story = {
+  name: "A list's export",
+  parameters: {
+    queries: [
+      [
+        exportList.queryKey,
+        page([
+          exported(6, {
+            kind: "record_list",
+            filters: {
+              list_name: "Active vendors",
+              object_plural: "Parties",
+              noun: { one: "party", many: "parties" },
+            },
+            counts: { records: 8_000 },
+            filename: "purchasing-active-vendors-2026-10-21.csv",
+          }),
+          exported(5, {
+            kind: "case_list",
+            requested_by_actor_id: people.rowan.id,
+            filters: { list_name: "Overdue", noun: { one: "case", many: "cases" } },
+            counts: { cases: 12_340 },
+            filename: "purchasing-overdue-2026-10-21.csv",
+          }),
+        ]),
+      ],
+      directoryQuery,
+      [keys.session(), auditor()],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Exports" }));
+    await expect(list.getByText("Case list: Overdue")).toBeVisible();
+    await expect(list.getByText(/12,340 cases/)).toBeVisible();
+    await expect(list.getByText("Parties: Active vendors")).toBeVisible();
+    await expect(list.getByText(/8,000 parties/)).toBeVisible();
+    await expect(list.queryByText(/Audit log/)).toBeNull();
   },
 };

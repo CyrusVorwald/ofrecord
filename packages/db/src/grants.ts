@@ -694,6 +694,8 @@ export const tableGrants = {
       "size_bytes",
       "ready_at",
       "expires_at",
+      "filename",
+      "read_scope",
     ],
     delete: false,
     freeze: [],

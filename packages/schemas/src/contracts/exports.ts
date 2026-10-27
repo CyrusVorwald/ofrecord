@@ -1,10 +1,24 @@
 import { z } from "zod";
+import { attributeKey } from "../case-query.ts";
 import { rowId } from "../inputs.ts";
+import {
+  LIST_EXPORT_MAX_PICKED,
+  LIST_EXPORT_MAX_ROWS,
+  LIST_EXPORT_SYNC_ROWS,
+  LIST_EXPORTS_PER_MINUTE,
+} from "../limits.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { listCases } from "./cases.ts";
+import { listRecords } from "./data.ts";
 
-/** What an export holds: the whole organization, or the audit log as filtered (wave 7). */
-export const exportKinds = ["organization", "audit_log"] as const;
+/**
+ * What an export holds: the whole organization, the audit log as filtered, or a case list or a
+ * records list too long to answer at once (wave 7, RL-1), built in the background as its requester.
+ */
+export const exportKinds = ["organization", "audit_log", "case_list", "record_list"] as const;
+/** The kinds a person exports from a list they read, which they read and download themselves. */
+export const listExportKinds = ["case_list", "record_list"] as const;
 export type ExportKind = (typeof exportKinds)[number];
 
 /**
@@ -47,6 +61,8 @@ export const ExportRow = z
     expires_at: z.string().nullable(),
     requested_by_actor_id: z.string(),
     created_at: z.string(),
+    /** The file's name once built: a list export's is its project, its list, and the day. */
+    filename: z.string().nullable(),
   })
   .meta({ id: "ExportRow" });
 
@@ -106,9 +122,11 @@ export const getExport = contract({
   path: "/exports/{export_id}",
   input: z.strictObject({ export_id: rowId }),
   output: ExportRow,
-  permissions: ["org.audit.read"],
+  // An auditor reads any; a list export's requester reads their own while they read where it was
+  // made (wave 7, RL-1), which the handler checks.
+  permissions: [],
   description:
-    "One export: who asked for it and when, how it stands, and its file's size and SHA-256.",
+    "One export: who asked for it and when, how it stands, and its file's size and SHA-256. Read by whoever holds org.audit.read, and a case list's or a records list's export also by the person who asked for it while they still read where it was made; anyone else finds no such export.",
 });
 
 /**
@@ -132,14 +150,122 @@ export const downloadExport = contract({
       download_url_expires_at: z.string(),
     })
     .meta({ id: "ExportDownload" }),
-  permissions: ["org.audit.read"],
+  // The requester alone, an auditor for the organization's and the audit log's, and anyone for
+  // their own list export while they still read where it was made (wave 7, RL-1).
+  permissions: [],
   errors: ["export-not-ready"],
   archived: "allowed",
   description:
-    "A link to an export's file, valid five minutes, for the person who asked for it while it is ready. Each download is recorded in the audit log.",
+    "A link to an export's file, valid five minutes, for the person who asked for it while it is ready: for an organization or audit log export while they hold org.audit.read, for a list export while they still read every project whose rows its file holds, and for a case list read whole, every case of it. Each download is recorded in the audit log.",
+});
+
+export {
+  LIST_EXPORT_MAX_PICKED,
+  LIST_EXPORT_MAX_ROWS,
+  LIST_EXPORT_SYNC_ROWS,
+  LIST_EXPORTS_PER_MINUTE,
+} from "../limits.ts";
+
+/** What a selection too large to send is told, in the noun of what it selects. */
+const picked = (noun: string) =>
+  z
+    .array(rowId)
+    .min(1)
+    .max(LIST_EXPORT_MAX_PICKED, {
+      error: `Pick at most ${LIST_EXPORT_MAX_PICKED.toLocaleString("en-US")} ${noun} to export, or export the whole list.`,
+    })
+    .optional();
+
+/**
+ * A list's export as answered: the file at once, when the list is short, or the export the
+ * background builds, which its requester downloads once it is ready.
+ */
+const ListExport = z
+  .discriminatedUnion("delivery", [
+    z.object({
+      delivery: z.literal("file"),
+      /** The file's name: the project's slug, the View's or the list's name, and the UTC day. */
+      filename: z.string(),
+      /** The header row, then one row per case or record, in the list's order, UTF-8 with a BOM. */
+      csv: z.string(),
+      count: z.int(),
+    }),
+    z.object({ delivery: z.literal("background"), export: ExportRow, count: z.int() }),
+  ])
+  .meta({ id: "ListExport" });
+
+/** The list's own input, less its paging: an export reads the whole list the reader sees. */
+const unpaged = { cursor: true, limit: true } as const;
+
+/** The View's name, which names the file; the list's own name when none. */
+const listName = z.string().trim().min(1).max(200).optional();
+
+/** What both list exports share: their answer, who may, and what refuses them. */
+const listExport = {
+  output: ListExport,
+  permissions: ["project.read"],
+  errors: ["export-too-large", "export-in-progress"],
+  archived: "allowed",
+} as const;
+
+/** How the two list exports answer, said once in each description. */
+const delivered = `Up to ${LIST_EXPORT_SYNC_ROWS.toLocaleString("en-US")} rows it answers the file at once (delivery file); a longer list or selection, up to ${LIST_EXPORT_MAX_ROWS.toLocaleString("en-US")}, becomes an export built in the background as the caller, as the list stands when it is built, whose export.ready audit event names that instant and the file's count (delivery background), which get-export and download-export serve them while they still read every project whose rows it holds, one at a time per person (export-in-progress); one not built within two hours is failed and they are told. Past ${LIST_EXPORT_MAX_ROWS.toLocaleString("en-US")} it is refused before anything is recorded (export-too-large), never cut short. Recorded in the audit log with the count, the filters, the columns, and how it was delivered. At most ${LIST_EXPORTS_PER_MINUTE} a minute per person; more answer 503.`;
+
+/**
+ * The case list as CSV (wave 7, RL-1), as Attio's "Export view as CSV" and Linear's Export CSV: the
+ * cases `list-cases` answers for the same filters, search, instant, and order, read under the
+ * caller's own access, one row each, or only the cases selected. Short lists are
+ * answered at once, longer ones built in the background; recorded in the audit log, never undone.
+ */
+export const exportCases = contract({
+  name: "export-cases",
+  group: "cases",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  // The cases' titles, parties, and values leave OfRecord in the file.
+  sensitive: ["outside"],
+  path: "/projects/{project_id}/case-export",
+  input: listCases.input.omit(unpaged).extend({
+    list_name: listName,
+    /** The cases selected, when the reader exports a selection, as Linear's export takes it. */
+    case_ids: picked("cases"),
+  }),
+  ...listExport,
+  confirmation: "Export the cases as CSV.",
+  description: `The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open requirements with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day. Only cases and values the caller can read. ${delivered}`,
+});
+
+/**
+ * An object's records list as CSV (wave 7, RL-1): the records `list-records` answers for the same
+ * filter, search, instant, and order, or only those selected, read under the caller's own access,
+ * each with its name and the Attribute columns asked for.
+ */
+export const exportRecords = contract({
+  name: "export-records",
+  group: "data",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  sensitive: ["outside"],
+  path: "/record-export",
+  input: listRecords.input.omit({ ...unpaged, cases: true }).extend({
+    /** The Attributes shown as columns, by key, in the table's order. */
+    columns: z.array(attributeKey).max(100).optional(),
+    list_name: listName,
+    /** The records selected, when the reader exports a selection. */
+    record_ids: picked("records"),
+  }),
+  ...listExport,
+  confirmation: "Export the records as CSV.",
+  description: `The records list-records answers for the same filter, search, instant, and order, or only those of record_ids among them, as CSV: each record's name, then the Attribute columns asked for, a number as its numeral and a date as its day, then when it was made. Only records and values the caller can read; columns only of the object listed. ${delivered}`,
 });
 
 export const exportContracts = [
+  exportCases,
+  exportRecords,
   exportOrganization,
   listExports,
   getExport,

@@ -5,7 +5,9 @@ import {
   EXPORT_DAYS,
   EXPORT_LIMIT_TEXT,
   type ExportKind,
+  listExportKinds,
 } from "@ofrecord/schemas/contracts/exports";
+import { listCases, listRecords } from "@ofrecord/schemas/contracts/index";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -16,7 +18,7 @@ import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { createNotice } from "../notifications/index.ts";
 import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
-import { type EffectivePermissions, effectivePermissions } from "../permissions.ts";
+import { type EffectivePermissions, effectivePermissions, readAllCases } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
@@ -30,6 +32,7 @@ import {
   TooLarge,
 } from "./contents.ts";
 import { exportLimits } from "./limits.ts";
+import { caseListCsv, type ReadScope, recordListCsv, written } from "./list-files.ts";
 import { ASSEMBLE_EXPORT_JOB, assembleKey } from "./names.ts";
 
 /** The manifest's version of what an export holds and how it is laid out. */
@@ -43,7 +46,45 @@ const tooLarge = `The export is larger than ${EXPORT_LIMIT_TEXT}. Export again w
 const NEEDS: Record<ExportKind, readonly string[]> = {
   organization: ["org.manage", "org.audit.read"],
   audit_log: ["org.audit.read"],
+  // A list's export needs only that its requester still reads where it was made (`readsList`).
+  case_list: [],
+  record_list: [],
 };
+
+/** Whether an export is of a list a person read (wave 7, RL-1), which they read and download. */
+export const isListExport = (kind: string) => (listExportKinds as readonly string[]).includes(kind);
+
+/** What a list export keeps to build its file again as its requester. */
+interface ListFilters {
+  list_name: string;
+  input: Record<string, unknown>;
+  columns?: string[];
+  only?: string[];
+}
+
+/**
+ * Whether the requester still reads what a list export holds (second review S1): once built, every
+ * project whose rows its file holds, and for a case list read whole, every case of it, not only
+ * their own; before, the project its list names. An organization's object's records with no
+ * project are read by every member, so they need nothing.
+ */
+export function readsList(
+  permissions: EffectivePermissions,
+  row: { filters: Record<string, unknown>; read_scope: ReadScope | null },
+) {
+  const projectId = (row.filters as unknown as ListFilters).input?.project_id;
+  const scope = row.read_scope ?? {
+    project_ids: typeof projectId === "string" ? [projectId] : [],
+  };
+  const whole = scope.all_cases === true;
+  return scope.project_ids.every((id) => {
+    const held = permissions.project(id);
+    return held.has("project.read") && (!whole || held.has(readAllCases));
+  });
+}
+
+/** How many rows each page of a list export reads in the background, all in one snapshot. */
+const LIST_PAGE = 500;
 
 interface Row {
   id: string;
@@ -54,6 +95,7 @@ interface Row {
   left_out: LeftOut[];
   counts: Record<string, number>;
   created_by_actor_id: string;
+  read_scope: ReadScope | null;
 }
 
 interface Package {
@@ -122,11 +164,14 @@ const packagePath = (p: Package) =>
 async function begin(ctx: OperationContext, id: string) {
   const row = await one<Row>(
     ctx.tx,
-    sql`SELECT id, kind, filters, as_of, status, left_out, counts, created_by_actor_id FROM exports WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, kind, filters, as_of, status, left_out, counts, created_by_actor_id, read_scope FROM exports WHERE id = ${id} FOR UPDATE`,
   );
   if (!row || (row.status !== "queued" && row.status !== "building")) return null;
   const permissions = await effectivePermissions(ctx.tx, row.created_by_actor_id);
-  if (!NEEDS[row.kind].every((p) => permissions.organization.has(p))) {
+  const allowed = isListExport(row.kind)
+    ? readsList(permissions, row)
+    : NEEDS[row.kind].every((p) => permissions.organization.has(p));
+  if (!allowed) {
     await markFailed(ctx, id, EXPORT_REVOKED_REASON);
     return null;
   }
@@ -399,6 +444,7 @@ function archiveSink(limit: number) {
 async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: string) {
   const read = await worker.transaction((ctx) => begin(ctx, id));
   if (!read) return;
+  if (isListExport(read.row.kind)) return buildList(worker, read);
   const { row } = read;
   const reserved = await reserveStored(worker.transaction, {
     projectId: null,
@@ -437,51 +483,177 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
     return;
   }
   const stored = sink.stored();
-  await worker.transaction(async (ctx) => {
-    const again = await one<{ status: string }>(
-      ctx.tx,
-      sql`SELECT status FROM exports WHERE id = ${id} FOR UPDATE`,
-    );
-    // Another run finished it meanwhile; the sweep removes these bytes.
-    if (again?.status !== "queued" && again?.status !== "building") return;
-    const stamp = row.as_of.toISOString().slice(0, 10);
-    const file = await storeReserved(ctx, reserved, stored, {
+  const stamp = row.as_of.toISOString().slice(0, 10);
+  await worker.transaction((ctx) =>
+    readied(ctx, row, reserved, stored, filled, {
       originalName: `${read.organization.slug}-${row.kind === "organization" ? "export" : "audit-log"}-${stamp}.zip`,
-    });
-    const expiresAt = new Date(ctx.now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000);
-    await ctx.tx.execute(
-      sql`UPDATE exports SET status = 'ready', file_id = ${file.id}, sha256 = ${file.sha256},
-            size_bytes = ${stored.size}, counts = ${jsonb(filled.counts)},
-            left_out = ${jsonb(filled.leftOut)}, ready_at = ${ctx.now}, expires_at = ${expiresAt}
-           WHERE id = ${id}`,
-    );
-    await audit(ctx.tx, scopeOf(ctx), {
-      kind: "export.ready",
-      // The System built it; whoever asked is the person it was built for.
-      actorId: null,
-      affected: { actorId: row.created_by_actor_id },
-      channel: "system",
-      subjectKind: "export",
-      subjectId: id,
-      detail: {
-        export_id: id,
-        kind: row.kind,
-        file_id: file.id,
-        file_sha256: file.sha256,
-        size_bytes: stored.size,
-        counts: filled.counts,
+      // What its Inbox row and notice say was exported (second review S3).
+      said:
+        row.kind === "organization"
+          ? `everything ${read.organization.name} holds`
+          : `the audit log of ${read.organization.name}`,
+    }),
+  );
+}
+
+/**
+ * The last part, as the System, once the file is stored: the export ready until it expires, its
+ * file named, recorded, its requester told by notice, in their Inbox and by email, and its expiry
+ * queued. Another run that finished it meanwhile leaves these bytes to the sweep.
+ */
+async function readied(
+  ctx: OperationContext,
+  row: Row,
+  reserved: Awaited<ReturnType<typeof reserveStored>>,
+  stored: { sha256: string; size: number },
+  filled: Pick<Filled, "counts" | "leftOut">,
+  meta: { originalName: string; said: string; scope?: ReadScope; readAt?: Date },
+) {
+  const id = row.id;
+  const again = await one<{ status: string }>(
+    ctx.tx,
+    sql`SELECT status FROM exports WHERE id = ${id} FOR UPDATE`,
+  );
+  if (again?.status !== "queued" && again?.status !== "building") return;
+  const file = await storeReserved(ctx, reserved, stored, { originalName: meta.originalName });
+  const expiresAt = new Date(ctx.now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000);
+  await ctx.tx.execute(
+    sql`UPDATE exports SET status = 'ready', file_id = ${file.id}, sha256 = ${file.sha256},
+          size_bytes = ${stored.size}, counts = ${jsonb(filled.counts)}, filename = ${meta.originalName},
+          left_out = ${jsonb(filled.leftOut)}, ready_at = ${ctx.now}, expires_at = ${expiresAt},
+          read_scope = ${meta.scope ? jsonb(meta.scope) : null}
+         WHERE id = ${id}`,
+  );
+  await audit(ctx.tx, scopeOf(ctx), {
+    kind: "export.ready",
+    // The System built it; whoever asked is the person it was built for.
+    actorId: null,
+    affected: { actorId: row.created_by_actor_id },
+    channel: "system",
+    subjectKind: "export",
+    subjectId: id,
+    detail: {
+      export_id: id,
+      kind: row.kind,
+      file_id: file.id,
+      file_sha256: file.sha256,
+      size_bytes: stored.size,
+      counts: filled.counts,
+      // When a list's rows were read, which its request precedes (second review N3).
+      ...(meta.readAt ? { read_at: meta.readAt.toISOString() } : {}),
+    },
+  });
+  await createNotice(ctx.tx, scopeOf(ctx), {
+    kind: "export_ready",
+    key: `export_ready:${id}`,
+    actorId: row.created_by_actor_id,
+    projectId: null,
+    caseId: null,
+    assignmentId: null,
+    detail: {
+      export_id: id,
+      what: row.kind,
+      until: expiresAt.toISOString(),
+      said: meta.said,
+    },
+  });
+  await expireExport.enqueue(ctx.tx, scopeOf(ctx), { export_id: id }, { runAt: expiresAt });
+}
+
+/**
+ * A list's export (wave 7, RL-1): its CSV built as its requester, every page in one read-only
+ * snapshot, so the file is one state of the list, the same columns and cells as the file answered
+ * at once; written to storage a page at a time as it is read (second review B1), so no more than a
+ * page and its lines is held, hashed as it goes, and refused once past the export's size; stored
+ * as a .csv under the name it was asked with, with what reading it took (second review S1).
+ */
+async function buildList(
+  worker: Pick<WorkerView, "transaction" | "actingAs">,
+  read: NonNullable<Awaited<ReturnType<typeof begin>>>,
+) {
+  const { row } = read;
+  const f = row.filters as unknown as ListFilters;
+  const requester = {
+    id: row.created_by_actor_id,
+    kind: "member" as const,
+    displayName: read.requester,
+  };
+  const reserved = await reserveStored(worker.transaction, {
+    projectId: null,
+    contentType: "text/csv",
+    sizeBytes: 0,
+  });
+  const sink = archiveSink(exportLimits.bytes);
+  const upload = read.storage.put(reserved.key, sink.readable, reserved.contentType).then(
+    () => null,
+    (error: unknown) => error ?? new Error("The export could not be stored."),
+  );
+  const file = written();
+  const encoder = new TextEncoder();
+  let readAt: Date | undefined;
+  try {
+    await worker.actingAs(
+      requester,
+      async (ctx) => {
+        readAt = ctx.now;
+        const chunks =
+          row.kind === "case_list"
+            ? caseListCsv(
+                ctx,
+                listCases.input.parse(f.input),
+                { only: f.only, size: LIST_PAGE },
+                file,
+              )
+            : recordListCsv(
+                ctx,
+                listRecords.input.parse(f.input),
+                { columns: f.columns, only: f.only, size: LIST_PAGE },
+                file,
+              );
+        for await (const chunk of chunks) await sink.write(encoder.encode(chunk));
       },
-    });
-    await createNotice(ctx.tx, scopeOf(ctx), {
-      kind: "export_ready",
-      key: `export_ready:${id}`,
-      actorId: row.created_by_actor_id,
-      projectId: null,
-      caseId: null,
-      assignmentId: null,
-      detail: { export_id: id, what: row.kind, until: expiresAt.toISOString() },
-    });
-    await expireExport.enqueue(ctx.tx, scopeOf(ctx), { export_id: id }, { runAt: expiresAt });
+      { snapshot: true },
+    );
+    await sink.close();
+    const failed = await upload;
+    if (failed) throw failed;
+  } catch (error) {
+    await sink.abort(error);
+    // The upload ended unfinished; whatever storage kept of it stays unconfirmed, for the sweep.
+    await upload;
+    if (!(error instanceof TooLarge)) throw error;
+    await worker.transaction((ctx) =>
+      markFailed(
+        ctx,
+        row.id,
+        `The list's file is larger than ${EXPORT_LIMIT_TEXT}. Narrow the filter or the search.`,
+      ),
+    );
+    return;
+  }
+  const noun = (f as { noun?: { one: string; many: string } }).noun ?? {
+    one: row.kind === "case_list" ? "case" : "record",
+    many: row.kind === "case_list" ? "cases" : "records",
+  };
+  const many = `${file.count.toLocaleString("en-US")} ${file.count === 1 ? noun.one : noun.many}`;
+  await worker.transaction(async (ctx) => {
+    const named = await one<{ filename: string | null }>(
+      ctx.tx,
+      sql`SELECT filename FROM exports WHERE id = ${row.id}`,
+    );
+    await readied(
+      ctx,
+      row,
+      reserved,
+      sink.stored(),
+      { counts: { [row.kind === "case_list" ? "cases" : "records"]: file.count }, leftOut: [] },
+      {
+        originalName: named?.filename ?? `${f.list_name}.csv`,
+        said: `${f.list_name} (${many})`,
+        scope: file.scope,
+        ...(readAt ? { readAt } : {}),
+      },
+    );
   });
 }
 
@@ -507,7 +679,12 @@ export const assembleExport = defineJobKind({
       sql`SELECT kind, created_by_actor_id FROM exports WHERE id = ${job.payload.export_id}`,
     );
     if (!row) return null;
-    const what = row.kind === "organization" ? "the organization" : "the audit log";
+    const what =
+      row.kind === "organization"
+        ? "the organization"
+        : row.kind === "audit_log"
+          ? "the audit log"
+          : "a list";
     return {
       title: jobFailure.name("Export", what),
       what: `build the export of ${what} you asked for`,
@@ -572,11 +749,18 @@ const expireExport = defineJobKind({
 
 /** How long an organization export may wait for its packages before it is failed. */
 export const EXPORT_DEADLINE_MS = 24 * 60 * 60 * 1000;
+/**
+ * How long a list's export may take (second review N5): a list at the ceiling is built in minutes,
+ * so two hours is a worker that never reached it.
+ */
+export const LIST_EXPORT_DEADLINE_MS = 2 * 60 * 60 * 1000;
 const STALLED_REASON = "Its audit packages were not all ready within a day. Ask for a new one.";
+const LIST_STALLED_REASON = "It was not built within two hours. Export the list again.";
 
 /**
- * An organization export still waiting a day after it was asked for is failed and its requester
- * told (wave 7), so a stalled worker never holds the one export at a time open for ever.
+ * An export still being built at its deadline, a day for an organization's and two hours for a
+ * list's, is failed and its requester told (wave 7), so a stalled worker never holds the one
+ * export at a time open for ever.
  */
 export const exportDeadline = defineJobKind({
   name: "export-deadline",
@@ -588,10 +772,19 @@ export const exportDeadline = defineJobKind({
   failure: (ctx, job) =>
     toldRequester(ctx, job.payload.export_id, {
       title: jobFailure.name("Export deadline"),
-      what: "end an export whose audit packages were not ready within a day",
+      what: "end an export that was not built in time",
     }),
   async handler(ctx, job) {
-    await markFailed(ctx, job.payload.export_id, STALLED_REASON);
+    const row = await one<{ kind: ExportKind }>(
+      ctx.tx,
+      sql`SELECT kind FROM exports WHERE id = ${job.payload.export_id}`,
+    );
+    if (!row) return;
+    await markFailed(
+      ctx,
+      job.payload.export_id,
+      isListExport(row.kind) ? LIST_STALLED_REASON : STALLED_REASON,
+    );
   },
 });
 

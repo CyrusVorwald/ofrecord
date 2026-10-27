@@ -8,8 +8,8 @@ import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
-import { apiFetch, type Output } from "@/lib/api";
-import { type LinkRead, useDownload } from "@/lib/files";
+import type { Output } from "@/lib/api";
+import { packageLink, useDownload } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
 import { useOnline } from "@/lib/online";
@@ -127,25 +127,15 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
   );
 }
 
-export const announcement = (row: AuditPackageRow) =>
+const announcement = (row: AuditPackageRow) =>
   row.status === "queued"
     ? "Generating the audit package."
     : row.status === "ready"
       ? "The audit package is ready to download."
       : row.failure_reason;
 
-/** A ready package's signed link, read at each press. */
-const packageLink =
-  (row: AuditPackageRow): LinkRead =>
-  (signal) =>
-    apiFetch(
-      "get-audit-package",
-      { project_id: row.project_id, audit_package_id: row.id },
-      signal ? { signal } : {},
-    );
-
 /** One package: generating, ready with its download and hash, or failed with the server's reason. */
-export function PackageRow({
+function PackageRow({
   row,
   queuedNote = "You can leave this page. The package will be here when it is ready.",
 }: {

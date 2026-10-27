@@ -16,6 +16,17 @@ import { jsonb } from "../sql.ts";
 const KEY_TTL_MS = 24 * 60 * 60 * 1000;
 const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 
+/**
+ * What a request whose answer is never kept stores (`storedAnswer`): its key, its request's hash,
+ * and that it ran, so a replay with the same key runs it again rather than answering a copy, and a
+ * different body under the key is still refused.
+ */
+export const RUN_AGAIN = { idempotency: "run-again" } as const;
+const runsAgain = (response: unknown) =>
+  typeof response === "object" &&
+  response !== null &&
+  (response as Record<string, unknown>).idempotency === RUN_AGAIN.idempotency;
+
 /** A stored answer: a success carries the sync id its meta answered (ADR 0011), a refusal none. */
 type Stored = { status: number; body: unknown; syncId?: number | null };
 
@@ -42,7 +53,7 @@ export async function claimKey(
   db: Db,
   session: BoundSession,
   input: { key: string; operation: string; hash: string; now: Date },
-): Promise<Stored | string> {
+): Promise<Stored | string | typeof RUN_AGAIN> {
   return withSession(db, session, async (tx) => {
     const insert = () =>
       rows<{ id: string }>(
@@ -66,12 +77,8 @@ export async function claimKey(
         "This idempotency key was already used with a different request.",
       );
     }
-    if (existing.state === "completed")
-      return {
-        status: existing.status as number,
-        body: existing.response,
-        syncId: existing.sync_id === null ? null : Number(existing.sync_id),
-      };
+    // An answer never kept: the request runs again under the same key.
+    if (existing.state === "completed") return answered(existing);
     const age = input.now.getTime() - existing.started_at.getTime();
     if (age < IN_FLIGHT_TAKEOVER_MS) throw inFlight();
     // Abandoned by an interrupted request, whose effect never committed: this retry takes it over.
@@ -82,6 +89,19 @@ export async function claimKey(
     if (!retaken) throw inFlight();
     return retaken.id;
   });
+}
+
+/**
+ * A completed key's stored answer; an answer never kept is `RUN_AGAIN`, so the request runs again,
+ * its key spent, storing nothing more.
+ */
+function answered(existing: Row): Stored | typeof RUN_AGAIN {
+  if (runsAgain(existing.response)) return RUN_AGAIN;
+  return {
+    status: existing.status as number,
+    body: existing.response,
+    syncId: existing.sync_id === null ? null : Number(existing.sync_id),
+  };
 }
 
 /** Stores the answer under the claim. False when the claim is gone: a retry took it over. */

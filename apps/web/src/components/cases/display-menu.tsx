@@ -1,7 +1,6 @@
 import { caseColumns, finishedWindows } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
-import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import { Toggle } from "@ofrecord/ui/components/toggle";
@@ -35,8 +34,6 @@ export interface DisplayProps {
    */
   defaultFor?: { whom: string; shared: boolean } | undefined;
   fields: ListField[];
-  asOf: string | undefined;
-  onAsOf: (asOf: string | undefined) => void;
 }
 
 const groupNames: Record<string, string> = {
@@ -99,13 +96,6 @@ const orderChange = (value: string): Partial<ListDisplay> => {
     sort_attribute: attribute ? sort : undefined,
     direction: direction as ListDisplay["direction"],
   };
-};
-
-/** The instant a list is read at, as a date and time field holds it in the reader's zone. */
-const localOf = (iso: string | undefined) => {
-  if (!iso) return "";
-  const at = new Date(iso);
-  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
 export function Row({ label, id, children }: { label: string; id: string; children: ReactNode }) {
@@ -225,26 +215,6 @@ export function DisplayPanel(props: DisplayProps) {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-      </Row>
-      <Row label="As of" id={`${id}-as-of`}>
-        <div className="flex items-center gap-1">
-          <Input
-            id={`${id}-as-of`}
-            type="datetime-local"
-            value={localOf(props.asOf)}
-            onChange={(event) =>
-              props.onAsOf(
-                event.target.value ? new Date(event.target.value).toISOString() : undefined,
-              )
-            }
-            className="h-11 w-48 md:h-7"
-          />
-          {props.asOf && (
-            <Button variant="ghost" size="sm" onClick={() => props.onAsOf(undefined)} touch>
-              Now
-            </Button>
-          )}
-        </div>
       </Row>
       <hr className="-mx-4 border-border" />
       <ColumnToggles

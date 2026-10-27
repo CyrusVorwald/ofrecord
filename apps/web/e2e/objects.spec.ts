@@ -59,7 +59,8 @@ test("an administrator creates an object, then adds a choice with two options, r
     expect(await axe(page)).toEqual([]);
 
     await row("Priority").click();
-    const open = page.getByRole("group", { name: "Priority" });
+    // A row opens a dialog over the list (wave 7, CT-3).
+    const open = page.getByRole("dialog", { name: "Edit Priority" });
     const options = open.getByRole("group", { name: "Options" });
     await expect(options.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
     await options.getByRole("textbox", { name: "Option 2" }).fill("Urgent");
@@ -88,10 +89,7 @@ test("an administrator creates an object, then adds a choice with two options, r
 
     await row("Priority").click();
     await page.getByRole("button", { name: "Archive", exact: true }).click();
-    await page
-      .getByRole("group", { name: "Archive attribute" })
-      .getByRole("button", { name: "Archive attribute" })
-      .click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Archive attribute" }).click();
     await expect(row("Priority")).toHaveCount(0);
     await expect(page.getByText("Archived (1)")).toBeVisible();
   } finally {

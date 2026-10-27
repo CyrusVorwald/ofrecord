@@ -60,11 +60,17 @@ export function AnchoredForm({
   initialFocus,
   wide = false,
   tall = false,
+  anchor,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The control it opens from: a button, which the layer's trigger renders as. */
-  trigger: ReactElement;
+  trigger?: ReactElement;
+  /**
+   * Without `trigger`, the control it opens beside, which a menu's item asked for it from: the
+   * menu's own button, which takes focus back as it closes (wave 7, the list menu's As of).
+   */
+  anchor?: RefObject<HTMLElement | null>;
   title: string;
   description?: ReactNode;
   form: Submittable;
@@ -140,6 +146,7 @@ export function AnchoredForm({
       open={open}
       onOpenChange={change}
       trigger={trigger}
+      anchor={anchor}
       title={title}
       description={description}
       pending={pending}

@@ -59,3 +59,19 @@ export function fileName(raw: string): string {
  * at most doubles, so it always fits the API's body, and the import names its own limit.
  */
 export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * How many rows a list's CSV is answered at once with (wave 7, RL-1; export-standard.md): Linear's
+ * at-once ceiling. A longer list is built in the background as an export, and one longer than
+ * `LIST_EXPORT_MAX_ROWS` is refused, never cut short.
+ */
+export const LIST_EXPORT_SYNC_ROWS = 2000;
+/** The most rows a list's CSV holds, in the background; ten times ServiceNow's default. */
+export const LIST_EXPORT_MAX_ROWS = 100_000;
+/** How many list exports one person may ask for in a minute. */
+export const LIST_EXPORTS_PER_MINUTE = 10;
+/**
+ * The most rows a selection names (second review N9): what a request carries well inside its
+ * size limit; a selection past `LIST_EXPORT_SYNC_ROWS` is built in the background as a list is.
+ */
+export const LIST_EXPORT_MAX_PICKED = 50_000;

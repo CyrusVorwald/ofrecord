@@ -46,6 +46,8 @@ export const auditKindNames: Record<string, string> = {
   "organization.exported": "Organization exported",
   "export.downloaded": "Exports downloaded",
   "members.exported": "Members exported",
+  "cases.exported": "Cases exported",
+  "records.exported": "Records exported",
   "profile.renamed": "Names changed",
   "sessions.ended": "Other sessions ended",
 };

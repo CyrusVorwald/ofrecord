@@ -4,10 +4,12 @@ import { OFFLINE_REASON } from "@/components/command-button";
 import { decideOn, SelectedRows } from "@/components/selection/selected-rows";
 import { type BarAction, barAction } from "@/components/selection/selection-bar";
 import type { RowSelection } from "@/hooks/use-list-navigation";
+import { ApiError } from "@/lib/api";
 import { availability, type Sorted, sortRows } from "@/lib/bulk";
 import type { BulkRow } from "@/lib/bulk-decide";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
+import { say } from "@/lib/toasts";
 import {
   remindable,
   remindItem,
@@ -17,6 +19,7 @@ import {
   toUnfollow,
   type useCaseActs,
 } from "./case-acts";
+import { pickedExportDetail } from "./case-list-menu";
 
 /**
  * A case as the bulk decide panel shows it: its one requirement waiting on the reader, or none
@@ -52,11 +55,14 @@ export function CaseSelection({
   selection,
   hrefOf,
   acts,
+  onExport,
 }: {
   rows: CaseListItem[];
   selection: RowSelection;
   hrefOf: (row: CaseListItem) => string;
   acts: ReturnType<typeof useCaseActs>;
+  /** Exports the cases picked as CSV, where the list offers its export (second review N9). */
+  onExport?: ((caseIds: readonly string[]) => Promise<unknown>) | undefined;
 }) {
   const session = useSession();
   const online = useOnline();
@@ -90,6 +96,32 @@ export function CaseSelection({
   const unfollow = toUnfollow(picked);
   const read = toRead(picked);
   const remind = toRemind(picked, session);
+  // In the bar, where attention is after picking, as Linear's bar offers its plural acts.
+  const shown: BarAction[] = onExport
+    ? [
+        barAction({
+          id: "bulk-export",
+          label: "Export CSV",
+          keywords: ["csv", "spreadsheet", "download", "export"],
+          kind: "soft",
+          detail: pickedExportDetail(n) ?? `Export ${cases} as CSV`,
+          ...(busy
+            ? { enabled: false, disabledReason: "Sending" }
+            : online
+              ? {}
+              : { enabled: false, disabledReason: OFFLINE_REASON }),
+          // A refusal, a list too long or one export already being built, is said in a toast.
+          run: running(() =>
+            onExport(picked.map((row) => row.id)).then(
+              () => undefined,
+              (error: unknown) => {
+                say(error instanceof ApiError ? error.message : "The export could not be made.");
+              },
+            ),
+          ),
+        }),
+      ]
+    : [];
   const more: BarAction[] = [
     barAction({
       id: "bulk-follow",
@@ -131,7 +163,7 @@ export function CaseSelection({
       selection={selection}
       count={n}
       noun={["case", "cases"]}
-      actions={[]}
+      actions={shown}
       more={more}
       links={() => picked.map(hrefOf)}
       decide={decideOn(decide, picked, bulkRowOf)}
