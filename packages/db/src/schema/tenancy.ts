@@ -362,6 +362,11 @@ export const members = pgTable(
      */
     timeZone: text("time_zone"),
     /**
+     * Whether the Member chose `time_zone` on Profile, which every time shown then follows;
+     * false, it is the zone their browser reported, and times follow the device (wave 7, review S6).
+     */
+    timeZoneChosen: boolean("time_zone_chosen").notNull().default(false),
+    /**
      * Where the Member lands on opening OfRecord (wave 7): `inbox`, `work`, a Project's cases
      * (`project`), or a saved case View (`view`), the last two naming their target; null, the
      * Organization's default.

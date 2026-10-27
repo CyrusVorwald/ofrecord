@@ -531,6 +531,11 @@ export const notificationDropReasons = [
   "access_code_unset",
   /** A notice told in the Inbox alone, never by email: a reminder a Member set themselves (wave 7, IW-7). */
   "inbox_only",
+  /**
+   * Withdrawn before it was sent, by the Undo of what it told of: "Rowan Reviewer is back" when
+   * Rowan's I'm back is undone within its window (wave 7, daily-work review B1). Not listed.
+   */
+  "withdrawn",
 ] as const;
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;

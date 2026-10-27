@@ -64,7 +64,8 @@ export function delegationSentence(
  * monitoring."; not yet started, "… away from 2 November 2026 until 6 November 2026. …"; ended
  * early, "Rowan Reviewer is back. Their decisions return to them."; called off before it began,
  * "Rowan Reviewer will not be away from 2 November 2026 after all. Their decisions stay with
- * them." Its days as they were named, in its time zone.
+ * them."; ended by a manager, "Avery Admin ended Rowan Reviewer's delegation to you. …" (review
+ * N2). Its days as they were named, in its time zone.
  */
 export function delegationNotice(
   d: Pick<Delegation, "kinds" | "startsAt" | "endsAt" | "timeZone">,
@@ -73,9 +74,21 @@ export function delegationNotice(
     projects,
     now,
     ended,
-  }: { from: string; projects: string[]; now: Date; ended?: "back" | "called_off" | undefined },
+    endedBy,
+  }: {
+    from: string;
+    projects: string[];
+    now: Date;
+    ended?: "back" | "called_off" | undefined;
+    /** Who ended it, where that is not the delegator: a manager of the project's assignments. */
+    endedBy?: string | undefined;
+  },
 ): string {
   const day = (instant: Date) => formatDate(d.timeZone ? localDay(instant, d.timeZone) : instant);
+  if (ended && endedBy)
+    return ended === "back"
+      ? `${endedBy} ended ${from}'s delegation to you. Their decisions return to them.`
+      : `${endedBy} called off ${from}'s delegation to you from ${day(d.startsAt)}.`;
   if (ended === "back") return `${from} is back. Their decisions return to them.`;
   if (ended === "called_off")
     return `${from} will not be away from ${day(d.startsAt)} after all. Their decisions stay with them.`;

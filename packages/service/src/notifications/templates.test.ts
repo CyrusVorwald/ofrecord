@@ -425,6 +425,7 @@ const htmlShapes = new Set([
   "checks_ceiling_raised",
   "export_ready",
   "delegated",
+  "delegation_ended",
   "mentioned",
   "decided",
   "meeting_invited",

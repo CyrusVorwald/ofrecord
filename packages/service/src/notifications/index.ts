@@ -921,6 +921,59 @@ export const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
     ? { drop: "not_eligible" as const }
     : undefined;
 
+/** How long the news that a delegation ended waits, the Undo window of I'm back and End and more. */
+export const DELEGATION_ENDED_HOLD_MS = 30_000;
+
+/**
+ * Withdraws the news, not yet sent, that `from`'s delegation to `to` ended, as an Undo that
+ * delegates again within its window does (wave 7, daily-work review B1): the delegate is never told
+ * of an end that did not stand, in their Inbox or by email. Answers the delegations whose end was
+ * withdrawn, so an Undo's own delegation, the same again, tells them nothing either.
+ */
+export async function withdrawDelegationEnded(
+  tx: Tx,
+  scope: Scope,
+  pair: { from: string; to: string },
+): Promise<string[]> {
+  const withdrawn = await asSystem(tx, scope, (inner) =>
+    rows<{ delegation_id: string }>(
+      inner,
+      sql`UPDATE notifications SET dropped_at = ${scope.now}, drop_reason = 'withdrawn'
+           WHERE kind = 'delegation_ended' AND actor_id = ${pair.to}
+             AND detail->>'by_actor_id' = ${pair.from}
+             AND sent_at IS NULL AND dropped_at IS NULL AND send_after > ${scope.now}
+         RETURNING detail->>'delegation_id' AS delegation_id`,
+    ),
+  );
+  return withdrawn.map((w) => w.delegation_id);
+}
+
+/**
+ * A delegation's news no longer applies once what it told of changed (wave 7, review B1): that
+ * someone is away, once their delegation was revoked or ran out; that they are back, once they
+ * delegated to the same person again.
+ */
+const delegationDrop = async (ctx: OperationContext, notice: NoticeRow) => {
+  if (notice.kind !== "delegated" && notice.kind !== "delegation_ended") return undefined;
+  const id = String(notice.detail.delegation_id ?? "");
+  if (notice.kind === "delegated") {
+    const d = await one<{ revoked_at: Date | null; ends_at: Date }>(
+      ctx.tx,
+      sql`SELECT revoked_at, ends_at FROM delegations WHERE id = ${id}`,
+    );
+    return !d || d.revoked_at || d.ends_at <= ctx.now ? { drop: "closed" as const } : undefined;
+  }
+  const again = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT d.id FROM delegations d, delegations was
+         WHERE was.id = ${id} AND d.from_actor_id = was.from_actor_id AND d.to_actor_id = was.to_actor_id
+           AND d.created_at > COALESCE(was.revoked_at, was.created_at)
+           AND d.revoked_at IS NULL AND d.ends_at > ${ctx.now}
+         LIMIT 1`,
+  );
+  return again ? { drop: "closed" as const } : undefined;
+};
+
 /**
  * A meeting's invitation no longer applies once the meeting is archived or the recipient no longer
  * attends it, and is not sent to one who can no longer read its Case.
@@ -1626,7 +1679,8 @@ async function stillApplies(ctx: OperationContext, notice: NoticeRow) {
   const commented =
     (await caseNoticeContent(ctx, notice)) ??
     (await managerDrop(ctx, notice)) ??
-    (await meetingDrop(ctx, notice));
+    (await meetingDrop(ctx, notice)) ??
+    (await delegationDrop(ctx, notice));
   if (commented && "drop" in commented) return { drop: commented.drop };
   const [recipient] = await recipientsIn(
     ctx.tx,
