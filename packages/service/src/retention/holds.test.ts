@@ -4,10 +4,10 @@ import type { ContextCandidate } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readZipEntry } from "../audit-package/zip.ts";
 import { recordContext } from "../context/store.ts";
 import { sha256Hex } from "../hash.ts";
 import { rows, withSession } from "../session/index.ts";
+import { packageFiles } from "../testing/audit-scenario.ts";
 import {
   asOwner,
   createHarness,
@@ -108,21 +108,13 @@ describe.skipIf(!hasDatabase())("legal holds and disposal", () => {
         meeting_id: m.id,
       })
       .then((r) => r.items.length);
-  /** Reads an export's ZIP back through its signed link, which the in-memory storage serves. */
+  /** Reads an export's ZIP back from storage. */
   async function zipOf(e: Exported) {
-    const [file] = await h.sql("admin", (tx) =>
-      rows<{ storage_key: string }>(
-        tx,
-        sql`SELECT storage_key FROM files WHERE id = ${e.export.file_id}`,
-      ),
-    );
-    const stream = await h.ports.storage.read(file?.storage_key as string);
-    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    const manifest = readZipEntry(bytes, "manifest.json");
-    const read = JSON.parse(new TextDecoder().decode(manifest ?? new Uint8Array())) as {
+    const files = await packageFiles(h, e.export.file_id);
+    const read = JSON.parse(new TextDecoder().decode(files.get("manifest.json"))) as {
       items: { kind: string; id: string; sha256: string }[];
     };
-    return { ...read, entry: (path: string) => readZipEntry(bytes, path) };
+    return { ...read, entry: (path: string) => files.get(path) };
   }
 
   const newCase = async () => (await h.submittedPurchase()).id;

@@ -1,14 +1,12 @@
 import { htmlText, pdfTextOf } from "@ofrecord/ports/testing";
 import { AuditBundle } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rows } from "../session/index.ts";
 import {
   type AuditScenario,
   auditScenario,
   expectCriterionTwo,
+  packageOf,
   parseCsv,
-  readZip,
   SECTION_TITLES,
   uuidsIn,
 } from "../testing/audit-scenario.ts";
@@ -30,25 +28,10 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
   beforeAll(async () => {
     h = await createHarness();
     s = await auditScenario(h);
-    const asked = await h.run<{ id: string }>("generate-audit-package", "admin", {
+    ({ files } = await packageOf(h, "generate-audit-package", "admin", {
       project_id: s.projectId,
       case_id: s.caseId,
-    });
-    await h.drain();
-    const ready = await h.run<{ status: string; file_id: string }>("get-audit-package", "admin", {
-      project_id: s.projectId,
-      audit_package_id: asked.id,
-    });
-    expect(ready.status).toBe("ready");
-    const [file] = await h.sql("admin", (tx) =>
-      rows<{ storage_key: string }>(
-        tx,
-        sql`SELECT storage_key FROM files WHERE id = ${ready.file_id}`,
-      ),
-    );
-    const zip = h.ports.storage.objects.get(file?.storage_key ?? "")?.bytes;
-    if (!zip) throw new Error("The package is not in storage.");
-    files = new Map(readZip(zip).map((e) => [e.path, e.data]));
+    }));
     bundle = AuditBundle.parse(JSON.parse(text("package.json")));
     pdfText = (await pdfTextOf(files.get("package.pdf") as Uint8Array))
       .join("\n")
