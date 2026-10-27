@@ -87,6 +87,35 @@ interface EditProcessProps {
   replace?: boolean | undefined;
 }
 
+/**
+ * What the palette adds: a step with no stage and one to each stage by name (N5), a stage once a
+ * milestone exists, a milestone, and the way to the report.
+ */
+function paletteAdds(
+  definition: ProcessDefinition,
+  add: (stageId: string | null) => void,
+  addOne: (section: Part) => void,
+) {
+  return [
+    { id: "add-requirement", label: "Add step", run: () => add(null) },
+    // A step to each stage from the palette, as its button there adds one (N5).
+    ...(definition.stages ?? []).map((st) => ({
+      id: `add-requirement-${st.id}`,
+      label: `Add step to ${st.name || unnamed.stages}`,
+      run: () => add(st.id),
+    })),
+    ...(definition.milestones.length > 0
+      ? [{ id: "add-stage", label: "Add stage", run: () => addOne("stages") }]
+      : []),
+    { id: "add-milestone", label: "Add milestone", run: () => addOne("milestones") },
+    {
+      id: "report",
+      label: "Verification report",
+      run: () => focusShown(document.getElementById("report-heading")),
+    },
+  ];
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function ProcessEditor({ project, slug, restore }: EditProcessProps) {
   const navigate = useNavigate();
@@ -272,24 +301,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
           )}
         </div>
       }
-      adds={[
-        { id: "add-requirement", label: "Add step", run: () => add(null) },
-        // A step to each stage from the palette, as its button there adds one (N5).
-        ...(definition.stages ?? []).map((st) => ({
-          id: `add-requirement-${st.id}`,
-          label: `Add step to ${st.name || unnamed.stages}`,
-          run: () => add(st.id),
-        })),
-        ...(definition.milestones.length > 0
-          ? [{ id: "add-stage", label: "Add stage", run: () => addOne("stages") }]
-          : []),
-        { id: "add-milestone", label: "Add milestone", run: () => addOne("milestones") },
-        {
-          id: "report",
-          label: "Verification report",
-          run: () => focusShown(document.getElementById("report-heading")),
-        },
-      ]}
+      adds={paletteAdds(definition, add, addOne)}
       cards={[
         { id: INTAKE_CARD, label: "Intake", open: () => open(INTAKE_CARD) },
         ...(["requirements", "stages", "milestones"] as const).flatMap((section) =>

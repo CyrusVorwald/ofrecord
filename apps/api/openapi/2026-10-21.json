@@ -8255,6 +8255,10 @@
             "pattern": "\\S",
             "type": "string"
           },
+          "multiline": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "options": {
             "items": {
               "additionalProperties": false,
@@ -8323,6 +8327,10 @@
           "label": {
             "pattern": "\\S",
             "type": "string"
+          },
+          "multiline": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
           },
           "options": {
             "items": {
@@ -23691,7 +23699,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 p2-emailed rebased on main: outside, short_name, aside, update-document-type",
+      "reason": "p2-emailed's outside participants, forms-instant's dry_run and p2-authoring part 2's multiline on a text form field (authoring A22), rebased onto main",
       "date": "2026-10-27"
     }
   },
