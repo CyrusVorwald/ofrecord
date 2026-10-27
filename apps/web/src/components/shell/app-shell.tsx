@@ -133,6 +133,9 @@ export function AppShell({
   // and changed by the reader alone: opening a document leaves it as it is (ST-6, as Linear's).
   const [open, setOpen] = useState(() => recall(session, "folded") !== true);
   const { inSettings, back } = useSettingsPlace();
+  // The away dialog, held here, outside the phone's sheet the user menu sits in (D-10, D-16); its
+  // code loads once it is first asked for, then stays, so it closes as any dialog does.
+  const [away, setAway] = useState<boolean>();
   return (
     <SidebarProvider
       className="md:h-svh"
@@ -178,7 +181,11 @@ export function AppShell({
             />
           )}
           <SidebarFooter className="flex-row items-center gap-1">
-            <UserMenu session={session} offline={notConnected(connection)} />
+            <UserMenu
+              session={session}
+              offline={notConnected(connection)}
+              onAway={() => setAway(true)}
+            />
             <KeyTip label="Keyboard shortcuts" bound={HELP_KEY}>
               <Button
                 variant="ghost"
@@ -206,6 +213,15 @@ export function AppShell({
         </SidebarInset>
         {/* Which page a navigation arrived at, said once (`announceArrival`), as Linear's announcer. */}
         <p id={ROUTE_ANNOUNCER} aria-live="polite" aria-atomic="true" className="sr-only" />
+        {away !== undefined && (
+          <Suspense fallback={null}>
+            <AwayDialog
+              open={away}
+              onOpenChange={setAway}
+              finalFocus={() => document.getElementById(USER_MENU)}
+            />
+          </Suspense>
+        )}
         <Toaster />
       </CommandPalette>
     </SidebarProvider>
@@ -704,24 +720,20 @@ function CloseSheetOnNavigation() {
 }
 
 /** Who is signed in, and signing out, which needs a connection: offline it would clear the drafts and fail. */
-function UserMenu({ session, offline }: { session: Session; offline: boolean }) {
+function UserMenu({
+  session,
+  offline,
+  onAway,
+}: {
+  session: Session;
+  offline: boolean;
+  onAway: () => void;
+}) {
   // Away, the trigger says so where the email was, as Slack's avatar shows a status (wave 7, SA-6).
   const away = useAway(session);
-  const [awayOpen, setAwayOpen] = useState(false);
-  // Loaded once first asked for, then kept, so it closes as any dialog does.
-  const [asked, setAsked] = useState(false);
   const { setOpenMobile } = useSidebar();
   return (
     <>
-      {asked && (
-        <Suspense fallback={null}>
-          <AwayDialog
-            open={awayOpen}
-            onOpenChange={setAwayOpen}
-            finalFocus={() => document.getElementById(USER_MENU)}
-          />
-        </Suspense>
-      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           id={USER_MENU}
@@ -748,8 +760,7 @@ function UserMenu({ session, offline }: { session: Session; offline: boolean }) 
             onAway={() => {
               // On a phone the sidebar's sheet steps aside for the dialog (D-10).
               setOpenMobile(false);
-              setAsked(true);
-              setAwayOpen(true);
+              onAway();
             }}
           />
           <DropdownMenuItem
