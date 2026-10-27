@@ -24,6 +24,7 @@ import type {
   ChecklistLine,
   CheckRunView,
   CommentRow,
+  EvidenceCheck,
   EvidenceKind,
   HeldCheck,
   Requirement,
@@ -58,7 +59,7 @@ import {
 } from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
 import { type ParticipantReturn, returnedTo } from "../checks/asks-standing.ts";
-import { caseChecks, withChecks } from "../checks/case-checks.ts";
+import { type CaseChecks, caseChecks, withChecks } from "../checks/case-checks.ts";
 import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
@@ -635,7 +636,7 @@ export async function landingFor(
           zone: loaded.state.calendar?.timeZone,
         }),
         ...(blocked ? { blocked } : {}),
-        ...concernsOf(checks),
+        ...concernsOf(checks, shown),
       },
       evidence: evidence.map((e) =>
         landingEvidence(e, requirementNames, loaded.row.intake_form_response_id),
@@ -1003,15 +1004,23 @@ async function namedAsks(
 }
 
 /**
- * What each Check that found a concern found, its newest run's, so the page's concern line says
- * what to look at (wave 7, outside O23), in the engine's reviewer sentences: the concern, then what
- * it found. A hidden result is left out.
+ * What each Check found where the page's conditions show it found a concern: each result on a
+ * current item and on a Requirement, as `withChecks` counts them (wave 7, outside O23; service
+ * C-5), so the page's concern line says what to look at, in the engine's reviewer sentences: the
+ * concern, then what it found. A hidden result is left out.
  */
-function concernsOf(checks: Awaited<ReturnType<typeof caseChecks>>): { concerns?: string[] } {
-  const newest = new Map<string, (typeof checks.runs)[number]>();
-  for (const run of checks.runs) if (!run.hidden) newest.set(run.check_id, run);
-  const concerns = [...newest.values()]
-    .filter((run) => run.result === "concern")
+export function concernsOf(
+  checks: Pick<CaseChecks, "runs" | "requirements">,
+  evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
+): { concerns?: string[] } {
+  const shown = new Set(
+    [
+      ...evidence.filter((item) => item.superseded_by_evidence_id === null),
+      ...Object.values(checks.requirements).map((own) => ({ checks: own })),
+    ].flatMap((item) => item.checks.map((run) => run.check_run_id)),
+  );
+  const concerns = checks.runs
+    .filter((run) => shown.has(run.id) && !run.hidden && run.result === "concern")
     .map((run) => reviewerSentences(storedRun(run)).join(" "));
   return concerns.length ? { concerns } : {};
 }

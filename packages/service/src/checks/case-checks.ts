@@ -23,7 +23,11 @@ export interface CaseChecks {
     form_response_id: string | null;
   }) => EvidenceCheck[];
   requirements: Record<string, EvidenceCheck[]>;
-  /** Every run read, oldest first, each with whether its result is hidden. */
+  /**
+   * The runs read, oldest first, each with whether its result is hidden: the newest of each Check
+   * on each file, on the intake Form's response, and on each Requirement with no file, and each
+   * Requirement's newest `decide` run of each Check, which its decide note reads (service C-5).
+   */
   runs: Row[];
   /**
    * The names of the Checks still running on a file of the case, now: those of each file whose
@@ -49,6 +53,11 @@ async function stillRunning(
   return [...new Set(pending.flatMap((p) => checksOfType(definition, p.type).map((c) => c.name)))];
 }
 
+/** The Versions a run over an upload became once its upload was bound, as text. */
+const bound = sql`COALESCE((SELECT array_agg(e.document_version_id::text) FROM evidence e
+  WHERE e.case_id = r.case_id AND e.upload_id IS NOT NULL
+    AND e.upload_id::text IN (SELECT jsonb_array_elements_text(i->'ref'->'file_ids') FROM jsonb_array_elements(r.inputs) i)), '{}')`;
+
 /**
  * The Case's results by `asOf`, read only when `definition` carries a Check, a Return's asks aside
  * (asks-standing.ts): beside a document the newest run of each Check that read its Version, beside
@@ -68,20 +77,35 @@ export async function caseChecks(
     return { of: () => [], requirements: {}, runs: [], running: [] };
   const running = asOf ? [] : await stillRunning(ctx, row.id, definition);
   const found = await rows<
-    Row & { intake_form_response_id: string | null; bound_version_ids: string[] | null }
+    Row & { intake_form_response_id: string | null; bound_version_ids: string[] }
   >(
     ctx.tx,
     // A run over an upload before it bound (`ref.file_ids`) is the Version's it became (review B2).
-    sql`SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden,
-               (SELECT array_agg(e.document_version_id) FROM evidence e
-                 WHERE e.case_id = r.case_id AND e.upload_id IS NOT NULL
-                   AND e.upload_id::text IN (SELECT jsonb_array_elements_text(i->'ref'->'file_ids') FROM jsonb_array_elements(r.inputs) i)) AS bound_version_ids
+    // Only the newest run of each Check in each place it shows is read, and each Requirement's
+    // newest `decide` run, so the hidden and override reads run on those alone (service C-5).
+    sql`WITH bound AS (
+          SELECT r.id, r.check_id, r.attached_to, r.setting_in_force, cr.requirement_id,
+                 ARRAY(SELECT jsonb_array_elements_text(i->'ref'->'document_version_ids') FROM jsonb_array_elements(r.inputs) i)
+                 || ${bound} AS files
+            FROM check_runs r LEFT JOIN case_requirements cr ON cr.id = r.case_requirement_id
+           WHERE r.case_id = ${row.id} AND r.attached_to <> 'return_ask' AND ${recordedBy(asOf)}
+        ), placed AS (
+          SELECT id, check_id, 'version:' || f AS place FROM bound, unnest(files) f
+          UNION ALL SELECT id, check_id, 'form' FROM bound WHERE attached_to = 'form'
+          UNION ALL SELECT id, check_id, 'requirement:' || requirement_id FROM bound
+                     WHERE requirement_id IS NOT NULL AND cardinality(files) = 0
+          UNION ALL SELECT id, check_id, 'decide:' || requirement_id FROM bound
+                     WHERE requirement_id IS NOT NULL AND attached_to = 'requirement' AND setting_in_force = 'decide'
+        ), newest AS (
+          SELECT DISTINCT ON (place, check_id) id FROM placed ORDER BY place, check_id, id DESC
+        )
+        SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden, ${bound} AS bound_version_ids
           FROM ${runsFrom(asOf ?? undefined)} JOIN cases c ON c.id = r.case_id
-         WHERE r.case_id = ${row.id} AND r.attached_to <> 'return_ask' AND ${recordedBy(asOf)} ORDER BY r.id`,
+         WHERE r.id IN (SELECT id FROM newest) ORDER BY r.id`,
   );
   const files = (run: (typeof found)[number]) => [
     ...run.inputs.flatMap((i) => i.ref.document_version_ids ?? []),
-    ...(run.bound_version_ids ?? []),
+    ...run.bound_version_ids,
   ];
   const forms = found.filter((run) => run.attached_to === "form");
   const fileless = Map.groupBy(

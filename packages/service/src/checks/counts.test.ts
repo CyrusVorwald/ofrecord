@@ -3,7 +3,7 @@ import type { AssignmentListItem, WorkSignals } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { bindQuote, purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
+import { addFile, bindQuote, purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 
 /**
@@ -65,6 +65,24 @@ describe.skipIf(!hasDatabase())("what the checks found, on My work's rows", () =
     await bindQuote(h, c.id, "An unsigned quote.");
     await h.drain();
     expect((await rowOf(c.id))?.checks).toMatchObject({ concerns: 1, unsettled: 0, clear: 1 });
+  });
+
+  it("says on the emailed page each concern on a current file, though the same Check found another file clear later (service C-5)", async () => {
+    const c = (await h.startPurchase({ amount: "100", vendor: "Two quotes" })).case;
+    model(0.1);
+    await bindQuote(h, c.id, "An unsigned quote.");
+    await h.drain();
+    model(0.9);
+    await bindQuote(h, c.id, "A signed quote.");
+    await addFile(h, c.id, { text: "Why.", typeSlug: "justification", name: "Justification" });
+    await h.drain();
+    await h.decide("requester", c.id, "documents", "Submit");
+    await h.drain();
+    const { link, secret } = await h.linkFor("reviewer", "Budget review is waiting on you.");
+    expect(link.caseId).toBe(c.id);
+    const { concerns } = (await h.service.emailLanding(link, secret)).requirement;
+    expect(concerns).toHaveLength(1);
+    expect(concerns?.[0]).toContain("Quote signed");
   });
 
   it("is a model that could not answer, not a concern", async () => {
