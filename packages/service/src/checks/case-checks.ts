@@ -54,7 +54,7 @@ async function stillRunning(
 }
 
 /** The Versions a run over an upload became once its upload was bound, as text. */
-const bound = sql`COALESCE((SELECT array_agg(e.document_version_id::text) FROM evidence e
+const boundVersions = sql`COALESCE((SELECT array_agg(e.document_version_id::text) FROM evidence e
   WHERE e.case_id = r.case_id AND e.upload_id IS NOT NULL
     AND e.upload_id::text IN (SELECT jsonb_array_elements_text(i->'ref'->'file_ids') FROM jsonb_array_elements(r.inputs) i)), '{}')`;
 
@@ -86,7 +86,7 @@ export async function caseChecks(
     sql`WITH bound AS (
           SELECT r.id, r.check_id, r.attached_to, r.setting_in_force, cr.requirement_id,
                  ARRAY(SELECT jsonb_array_elements_text(i->'ref'->'document_version_ids') FROM jsonb_array_elements(r.inputs) i)
-                 || ${bound} AS files
+                 || ${boundVersions} AS files
             FROM check_runs r LEFT JOIN case_requirements cr ON cr.id = r.case_requirement_id
            WHERE r.case_id = ${row.id} AND r.attached_to <> 'return_ask' AND ${recordedBy(asOf)}
         ), placed AS (
@@ -99,7 +99,7 @@ export async function caseChecks(
         ), newest AS (
           SELECT DISTINCT ON (place, check_id) id FROM placed ORDER BY place, check_id, id DESC
         )
-        SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden, ${bound} AS bound_version_ids
+        SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden, ${boundVersions} AS bound_version_ids
           FROM ${runsFrom(asOf ?? undefined)} JOIN cases c ON c.id = r.case_id
          WHERE r.id IN (SELECT id FROM newest) ORDER BY r.id`,
   );
@@ -164,6 +164,11 @@ export const checkAdvice = (items: { checks: unknown[] }[], checks: CaseChecks) 
     ? CHECK_ADVICE
     : null;
 
+/** The Check results shown on a Case's evidence: each current item's, never a superseded one's. */
+export const onCurrentEvidence = (
+  evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
+) => evidence.filter((item) => item.superseded_by_evidence_id === null).flatMap((i) => i.checks);
+
 /**
  * The evaluation with each requirement still to be worked given its Checks' line among the
  * conditions of its decision (`checklist`): the newest shown result of each Check on the case's
@@ -177,9 +182,7 @@ export function withChecks(
   checks: Pick<CaseChecks, "requirements" | "running">,
 ): Evaluation {
   const own = checks.requirements;
-  const onEvidence = evidence
-    .filter((item) => item.superseded_by_evidence_id === null)
-    .flatMap((item) => item.checks);
+  const onEvidence = onCurrentEvidence(evidence);
   const running: ShownResult[] = checks.running.map((name) => ({ name, result: "running" }));
   const resultsOf = (runs: EvidenceCheck[]): ShownResult[] => [
     ...runs.flatMap((run) =>

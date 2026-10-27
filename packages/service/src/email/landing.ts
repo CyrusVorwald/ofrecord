@@ -59,7 +59,12 @@ import {
 } from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
 import { type ParticipantReturn, returnedTo } from "../checks/asks-standing.ts";
-import { type CaseChecks, caseChecks, withChecks } from "../checks/case-checks.ts";
+import {
+  type CaseChecks,
+  caseChecks,
+  onCurrentEvidence,
+  withChecks,
+} from "../checks/case-checks.ts";
 import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
@@ -1014,10 +1019,9 @@ function concernsOf(
   evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
 ): { concerns?: string[] } {
   const shown = new Set(
-    [
-      ...evidence.filter((item) => item.superseded_by_evidence_id === null),
-      ...Object.values(checks.requirements).map((own) => ({ checks: own })),
-    ].flatMap((item) => item.checks.map((run) => run.check_run_id)),
+    [...onCurrentEvidence(evidence), ...Object.values(checks.requirements).flat()].map(
+      (run) => run.check_run_id,
+    ),
   );
   const concerns = checks.runs
     .filter((run) => shown.has(run.id) && !run.hidden && run.result === "concern")
