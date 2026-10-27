@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
-import { expect, onlyInboxOn, test } from "./support/fixtures.ts";
+import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
-import { chooseInboxRow, noticeRow } from "./support/work.ts";
+import { chooseInboxRow, inboxRow, noticeRow } from "./support/work.ts";
 
 // Wave 7, daily walkthrough slice B (D-3, D-4): one When chooser for Snooze and Remind me, its
 // typed line at the top, as Linear's H and ⇧H open one command menu.
@@ -102,4 +102,36 @@ test("on a phone, the bar's Snooze opens the list as a sheet, and a preset snooz
   await expect(
     toast(page, new RegExp(`^Snoozed Case ${atApproval.caseNumber} until`)),
   ).toBeVisible();
+});
+
+test("opened above a row near the window's foot, the chooser keeps its field still while typing narrows the list (review S8)", async ({
+  page,
+  atApproval,
+}) => {
+  test.skip(phone(page), "A phone opens it as a sheet from the foot of the screen.");
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto("/work");
+  const row = inboxRow(page, atApproval.caseNumber);
+  await expect(row).toBeVisible();
+  // Down to the window's foot, so the layer has no room below and opens above its row.
+  await row.evaluate((el) => {
+    const list = el.closest("ul") as HTMLElement;
+    const room = window.innerHeight - el.getBoundingClientRect().bottom - 8;
+    list.style.marginTop = `${room}px`;
+  });
+  await row.focus();
+  await page.keyboard.press("Shift+H");
+  const field = page.getByRole("combobox", { name: "Remind me at…" });
+  await expect(field).toBeFocused();
+  const [fieldBox, rowBox] = await Promise.all([field.boundingBox(), row.boundingBox()]);
+  expect((fieldBox?.y ?? 0) + (fieldBox?.height ?? 0)).toBeLessThan(rowBox?.y ?? 0);
+  // Each letter narrows the list; the field under the caret never moves.
+  const at = await field.boundingBox();
+  await field.pressSequentially("tomo");
+  await expect(page.getByRole("option", { name: /^Tomorrow/ }).first()).toBeVisible();
+  expect(await field.boundingBox()).toEqual(at);
+  await page.keyboard.press("Escape");
+  // Escape keeps what was typed for the next open (CT-2, review N7).
+  await page.keyboard.press("Shift+H");
+  await expect(page.getByRole("combobox", { name: "Remind me at…" })).toHaveValue("tomo");
 });
