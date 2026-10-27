@@ -88,7 +88,15 @@ test("a reviewer vetoes from the emailed page with JavaScript off, giving the re
 
     await test.step("a veto with no reason is refused at the field, then recorded with one", async () => {
       await decided(422);
-      await expect(form.getByText("Veto on Legal review needs a reason.")).toBeVisible();
+      await expect(form.locator("#reason-error")).toHaveText(
+        "Veto on Legal review needs a reason.",
+      );
+      // The form opens on GOV.UK's summary, its problem a link to the field (owner, 24 October).
+      await expect(
+        form
+          .locator("#problems")
+          .getByRole("link", { name: "Veto on Legal review needs a reason." }),
+      ).toHaveAttribute("href", "#reason");
       await form.getByLabel("Reason").fill(`The indemnity is missing ${run}.`);
       // Recorded, the post sends the browser on to the page after it.
       await decided(303);
