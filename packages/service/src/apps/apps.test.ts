@@ -123,6 +123,21 @@ describe("what an App may hold, read from its manifest", () => {
     ).toBe(
       "Expense sync needs the feature inbound_mail. This deployment serves API versions up to 2026-10-21.",
     );
+    // A version older than any served is not met by a later one (quality H-11), and three needs
+    // take the serial comma, as every other list the product writes does.
+    expect(
+      thrown(() =>
+        checkRequirements(
+          manifest({
+            api_version: "2026-01-01",
+            requires: { operations: ["list-assignmentz", "get-assignmentz"] },
+          }),
+          {},
+        ),
+      ),
+    ).toBe(
+      "Expense sync needs `list-assignmentz`, `get-assignmentz`, and API version 2026-01-01, which this deployment does not serve. This deployment serves API versions up to 2026-10-21.",
+    );
   });
 
   it("sends only to a public https address in SaaS, only to listed hosts in a boundary", () => {

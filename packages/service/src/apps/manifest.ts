@@ -1,3 +1,4 @@
+import { byCodeUnit, joinNames } from "@ofrecord/engine";
 import {
   type AppManifest,
   apiVersions,
@@ -241,15 +242,19 @@ export function checkRequirements(manifest: AppManifest, features: Record<string
       .filter((name) => features[name] !== true)
       .map((name) => `the feature ${name}`),
   ];
+  // A version past the newest served needs a later deployment; any other unserved one, older or
+  // between two served, no deployment of this line meets (quality H-11).
   const version = served.includes(manifest.api_version as (typeof served)[number])
     ? []
-    : [`API version ${manifest.api_version} or later`];
+    : [
+        byCodeUnit(manifest.api_version, newest) > 0
+          ? `API version ${manifest.api_version} or later`
+          : `API version ${manifest.api_version}, which this deployment does not serve`,
+      ];
   const needs = [...missing, ...version];
   if (!needs.length) return;
-  const list =
-    needs.length === 1 ? needs[0] : `${needs.slice(0, -1).join(", ")} and ${needs.at(-1)}`;
   throw invalid(
-    `${manifest.name} needs ${list}. This deployment serves API versions up to ${newest}.`,
+    `${manifest.name} needs ${joinNames(needs)}. This deployment serves API versions up to ${newest}.`,
   );
 }
 

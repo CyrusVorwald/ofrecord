@@ -1,6 +1,6 @@
 import { createPublicKey, type JsonWebKeyInput } from "node:crypto";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical } from "@ofrecord/engine";
+import { canonical, count, joinNames } from "@ofrecord/engine";
 import type { AppManifest, InstallationRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/apps";
 import { type SQL, sql } from "drizzle-orm";
@@ -81,8 +81,6 @@ const scopeRow = (s: ResolvedScope, ticked: readonly string[]) => ({
   granted: !s.sensitive || s.operations.some((name) => ticked.includes(name)),
 });
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * Uninstall's confirmation, from what it stops: "Uninstall Expense sync. Its tokens stop at once,
  * its 2 webhooks are removed, 3 open cases waiting on it are told why, and 1 waiting system hears
@@ -92,27 +90,26 @@ function uninstallSentence(name: string, counts: Counts): string {
   const parts = [
     "its tokens stop at once",
     ...(counts.webhooks
-      ? [`its ${plural(counts.webhooks, "webhook is", "webhooks are")} removed`]
+      ? [`its ${count(counts.webhooks, "webhook is", "webhooks are")} removed`]
       : []),
     ...(counts.open_cases
       ? [
-          `${plural(counts.open_cases, "open case", "open cases")} waiting on it ${counts.open_cases === 1 ? "stops" : "stop"} waiting, the case saying why`,
+          `${count(counts.open_cases, "open case", "open cases")} waiting on it ${counts.open_cases === 1 ? "stops" : "stop"} waiting, the case saying why`,
         ]
       : []),
     ...(counts.filed_cases
       ? [
-          `the ${plural(counts.filed_cases, "open case", "open cases")} it filed ${counts.filed_cases === 1 ? "goes" : "go"} on without it`,
+          `the ${count(counts.filed_cases, "open case", "open cases")} it filed ${counts.filed_cases === 1 ? "goes" : "go"} on without it`,
         ]
       : []),
     ...(counts.callbacks
       ? [
-          `${plural(counts.callbacks, "waiting system hears", "waiting systems hear")} that the wait was cancelled`,
+          `${count(counts.callbacks, "waiting system hears", "waiting systems hear")} that the wait was cancelled`,
         ]
       : []),
   ];
-  const list =
-    parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}`;
-  return `Uninstall ${name}. ${(list as string).charAt(0).toUpperCase()}${(list as string).slice(1)}.`;
+  const list = joinNames(parts);
+  return `Uninstall ${name}. ${list.charAt(0).toUpperCase()}${list.slice(1)}.`;
 }
 
 type Counts = { open_cases: number; filed_cases: number; webhooks: number; callbacks: number };
