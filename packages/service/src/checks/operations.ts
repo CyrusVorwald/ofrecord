@@ -7,7 +7,7 @@ import {
   requesterSummary,
   unavailableSentence,
 } from "@ofrecord/engine";
-import { type PortError, ProviderRefusal } from "@ofrecord/ports";
+import { isFinal, type PortError, ProviderRefusal } from "@ofrecord/ports";
 import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
@@ -24,13 +24,21 @@ import {
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { getCheckAccuracy, provingChecks } from "./accuracy.ts";
 import { candidates, planSuggestions, refuseUnasked, reopenedBy } from "./asks.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
 import { planIntakeFiles, planRuns } from "./inputs.ts";
 import { DOCUMENT_TYPE_CHECK, fileAnswers } from "./intake-answers.ts";
-import { type Asking, ask, type NewRun, settingInForce } from "./run.ts";
+import {
+  ASK_AGAIN,
+  type Asking,
+  ask,
+  askAgain,
+  lacksAnswer,
+  type NewRun,
+  settingInForce,
+} from "./run.ts";
 import { sampleRate } from "./sample.ts";
 import type { Planned } from "./sources.ts";
 import {
@@ -60,9 +68,11 @@ const CONCURRENT_ASKS = 8;
 /**
  * The newest run that counts for each planned Check, in order, in one query (quality C-6): of the
  * same Check version, inputs, and setting in force, for the same Case, or by the same Actor on no
- * Case (with `caseOnly`, that only for no Case). Given the adapter's `description`, the newest the caller may answer instead of asking
- * again: one that answered, by that adapter and model version, or one the test in code decided,
- * which no model answered.
+ * Case (with `caseOnly`, that only for no Case). Given the adapter's `description`, the newest the
+ * caller may answer instead of asking again (service C-1): one the test in code decided; one by that
+ * adapter and model version that answered, or could not run for a reason asking again cannot change;
+ * one that called no model over inputs with nothing to send; and, while the adapter still lacks the
+ * Check's answer, one stored for that.
  */
 export async function newestRuns(
   tx: Tx,
@@ -89,14 +99,18 @@ export async function newestRuns(
     setting: settingInForce(p, ceiling),
     case_id: p.caseId,
     decided: p.decided !== undefined,
+    lacks: !!description && !p.unavailable && lacksAnswer(p, { description }),
   }));
   const answered = description
-    ? sql`AND (k.decided OR (r.adapter = ${description.adapter} AND r.model_version = ${description.model.version} AND r.result IN ('clear', 'concern', 'unsure')))`
+    ? sql`AND (k.decided OR (r.adapter = ${description.adapter} AND CASE WHEN k.lacks
+            THEN r.unavailable_reason = 'unsupported' AND r.model_version IS NULL
+            ELSE (r.model_version = ${description.model.version} OR r.unavailable_reason = ANY(${textArray(["input_missing", "no_text"])}))
+             AND (r.unavailable_reason IS NULL OR r.unavailable_reason <> ALL(${textArray(ASK_AGAIN)})) END))`
     : sql``;
   const found = await rows<{ i: number; id: string | null }>(
     tx,
     sql`SELECT k.i, r.id
-          FROM jsonb_to_recordset(${jsonb(keys)}) AS k(i int, project_id uuid, check_id text, process_version_id uuid, input_hash text, setting text, case_id uuid, decided boolean)
+          FROM jsonb_to_recordset(${jsonb(keys)}) AS k(i int, project_id uuid, check_id text, process_version_id uuid, input_hash text, setting text, case_id uuid, decided boolean, lacks boolean)
           LEFT JOIN LATERAL (
             SELECT r.id FROM check_runs r
              WHERE r.project_id = k.project_id AND r.check_id = k.check_id
@@ -255,10 +269,12 @@ async function written(ctx: OperationContext, asked: Asked[]): Promise<CheckRunV
 /** Opens a transaction: the caller's, or the worker's. */
 type Transact = <T>(fn: (ctx: OperationContext) => Promise<T>) => Promise<T>;
 
-/** A run the model did not answer, which a job asks again. */
+/**
+ * A run the model did not answer, which a job asks again: never one whose refusal trying again
+ * cannot change, which is written as it is (service C-1).
+ */
 const unanswered = (a: Asked) =>
-  "run" in a &&
-  (a.run.unavailable_reason === "timeout" || a.run.unavailable_reason === "model_error");
+  "run" in a && askAgain(a.run.unavailable_reason) && !isFinal(a.refusal);
 
 /** The refusal of an unanswered run that named the longest wait, if any named one. */
 const longestWait = (asked: Asked[]) =>
