@@ -91,4 +91,33 @@ describe.skipIf(!hasDatabase())("a returned document ask on the participant's pa
       "satisfied",
     );
   });
+
+  it("keeps the asked type missing and chosen when a file of it is bound toward another Requirement", async () => {
+    // Quality J-1, a regression case: the page once ticked the ask for any newer file of its type
+    // on the Case, so a report toward Quarter 1 answered Quarter 2's Return and the page said ready.
+    const caseId = (await f.start(f.ferncliff)).id;
+    await submitReports(h, (await f.linkTo("dana@ferncliff.example")).link);
+    await h.decide("reviewer", caseId, REVIEW, "Return", {
+      rationale: "The performance report covers July only.",
+      asks: [{ about: { document: "performance-report" }, origin: "named" }],
+    });
+    const { link } = await f.linkTo("dana@ferncliff.example");
+    const other = await h.seedDocument({
+      name: "Quarter 1 performance report",
+      typeSlug: "performance-report",
+      projectId: f.projectId,
+      by: "admin",
+    });
+    await h.run("add-evidence", "admin", {
+      project_id: f.projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: other.versionIds[0],
+      requirement_id: "q1-reports",
+    });
+    const view = await h.service.participantView(link);
+    expect(view.needed.find((t) => t.slug === "performance-report")?.missing).toBe(true);
+    expect(view.upload.chosen).toBe("performance-report");
+    expect(view.ready).toBeUndefined();
+  });
 });
