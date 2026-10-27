@@ -1283,8 +1283,6 @@ describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
     };
   };
 
-  let streamed: { id: string; fileId: string; size: number };
-
   it("streams each cited file into storage as it is read, never holding one whole", async () => {
     // Fails on main, which read every cited file whole and built the ZIP before storing it.
     const { caseId, keys, made } = await largeCase("Streamed", 3 * 1024 * 1024);
@@ -1323,11 +1321,20 @@ describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
     const methods = new Map(zipEntries(zip).map((e) => [e.path, e.method]));
     expect(cited.map(([path]) => methods.get(path)).sort()).toEqual([0, 8]);
     expect(packaged.row.file?.sha256).toBe(sha256Hex(zip));
-    streamed = { id: packaged.row.id, fileId: packaged.row.file_id ?? "", size: zip.byteLength };
   });
 
   it("renews a package's archive timestamp reading its stored ZIP only up to the PDF", async () => {
     // Fails on main, which read the whole ZIP to find the PDF in its central directory.
+    const { caseId } = await largeCase("Renewed", 3 * 1024 * 1024);
+    const { row } = await packageOf<PackageRow>(h, "generate-audit-package", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+    });
+    const streamed = {
+      id: row.id,
+      fileId: row.file_id ?? "",
+      size: (await storedPackage(h, row.file_id)).byteLength,
+    };
     const [file] = await h.sql("system", (tx) =>
       rows<{ storage_key: string }>(
         tx,
