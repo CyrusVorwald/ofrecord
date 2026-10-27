@@ -19,7 +19,7 @@ export interface MeetingPlatformPort {
    * Whether the person the platform knows as `userId` (an Entra object id for Teams) organized the
    * meeting or was invited to it, as the platform itself answers, which a meeting made in the
    * Teams or Outlook client needs since its attendees are not listed (service E-1). False for
-   * anyone else, never a refusal.
+   * anyone else; a platform failure, such as a policy block or a rate limit, is thrown.
    */
   invited(ref: PlatformMeetingRef, userId: string): Promise<boolean>;
   /** The meeting's transcripts, oldest first; none until the platform has made one. */
