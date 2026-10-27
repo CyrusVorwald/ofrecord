@@ -114,6 +114,13 @@ export function delegationFields(
  * "Ended your delegation to Lee Park", with Undo that delegates the rest of their time again:
  * only those the revoke ended, never one someone else had ended before (wave 7, SA-6).
  */
+/**
+ * How long Undo of an end is offered at most, paused or not: inside the 30 seconds the server
+ * holds the delegate's news of it (`DELEGATION_ENDED_HOLD_MS`), so Undo never outlives the hold and
+ * the delegate is never told both (review R2-S2).
+ */
+export const DELEGATION_UNDO_MS = 25_000;
+
 export function undoDelegation(shown: ShownDelegation, title: string): Undo {
   const ended = endedByRevoke(shown);
   const [d] = ended;
@@ -129,6 +136,7 @@ export function undoDelegation(shown: ShownDelegation, title: string): Undo {
   };
   return {
     title,
+    deadline: DELEGATION_UNDO_MS,
     revert: (send) =>
       ended.length > 1
         ? send("delegate-across-projects", {

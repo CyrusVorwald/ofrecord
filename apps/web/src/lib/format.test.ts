@@ -13,6 +13,8 @@ import {
   formatTime,
   groupAmount,
   holdReaderTime,
+  inputOfInstant,
+  instantOfInput,
   readerZone,
   startingCurrency,
   utcDay,
@@ -186,5 +188,23 @@ describe("how the reader reads times (daily walkthrough D-14)", () => {
     holdReaderTime(null, "24h");
     if (pinned) document.documentElement.dataset.timeZone = pinned;
     else delete document.documentElement.dataset.timeZone;
+  });
+});
+
+describe("a date and time field, in the zone times are shown in (review R2-S5)", () => {
+  it("shows and reads its wall time in the pinned zone, not the device's", () => {
+    const was = process.env.TZ;
+    process.env.TZ = "Europe/London";
+    document.documentElement.dataset.timeZone = "America/New_York";
+    try {
+      // 14:30 in London is 09:30 in New York on 16 October.
+      expect(inputOfInstant("2026-10-16T13:30:00.000Z")).toBe("2026-10-16T09:30");
+      expect(instantOfInput("2026-10-16T09:30")?.toISOString()).toBe("2026-10-16T13:30:00.000Z");
+      expect(instantOfInput("not a time")).toBeUndefined();
+    } finally {
+      document.documentElement.dataset.timeZone = "UTC";
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
   });
 });

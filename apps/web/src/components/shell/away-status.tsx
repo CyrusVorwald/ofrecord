@@ -6,7 +6,7 @@ import {
   DropdownMenuSeparator,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
-import { awayOf, delegationReads } from "@/lib/delegations";
+import { awayOf, DELEGATION_UNDO_MS, delegationReads } from "@/lib/delegations";
 import { mayDelegate, type Session } from "@/lib/session";
 import { delegationList, useActorNamesLater } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -107,7 +107,7 @@ export function AwayItems({
     const title = refusal
       ? `${ended.length} of ${holding.length} delegations ended. ${refusal}`
       : "You are back. Your delegations ended.";
-    say(title, ended.length ? { undo: () => redelegate(ended) } : {});
+    say(title, ended.length ? { undo: () => redelegate(ended), deadline: DELEGATION_UNDO_MS } : {});
   };
   return (
     <>

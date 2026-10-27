@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { newestEventSequence } from "../events.ts";
+import { createNotice, noticeKey } from "../notifications/index.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
@@ -354,6 +355,49 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     const row = await rowFor("reviewer", c.id);
     expect(row?.unread).toBe(false);
     expect([row?.main.kind, ...(row?.others ?? []).map((n) => n.kind)]).toContain("mentioned");
+  });
+
+  it("says what a decision did to the decider's row: read while someone's question waits, Done once nothing does (review R2-S4)", async () => {
+    const c = await h.submittedPurchase({ vendor: "Said back" });
+    await comment("requester", c.id, `${at("reviewer")} is the quote fine?`);
+    type Decided = { inbox?: "done" | "read" };
+    const first = await h.decide<Decided>("reviewer", c.id, "budget", "Approve");
+    expect(first.inbox).toBe("read");
+    // Read now, the question no longer holds the row: the last ask's decision makes it Done.
+    const second = await h.decide<Decided>("reviewer", c.id, "legal", "Approve");
+    expect(second.inbox).toBe("done");
+  });
+
+  it("dates a question written while a decision marked the row Done after it, so the row comes back (review R2-S3)", async () => {
+    const c = await h.submittedPurchase({ vendor: "Late word" });
+    const plain = await comment("requester", c.id, "The quote is attached.");
+    h.clock.advance(1_000);
+    await h.decide("reviewer", c.id, "budget", "Approve");
+    // A mention's transaction begins before the last decision and commits after it.
+    const begun = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    const late = h.inContext("requester", async (ctx) => {
+      begun.resolve();
+      await go.promise;
+      await createNotice(ctx.tx, scopeOf(ctx), {
+        kind: "mentioned",
+        key: noticeKey.of("mentioned", plain.id, h.people.reviewer.id),
+        actorId: h.people.reviewer.id,
+        projectId: h.organization.projectId,
+        caseId: c.id,
+        assignmentId: null,
+        detail: { comment_id: plain.id, by_actor_id: h.people.requester.id },
+      });
+    });
+    await begun.promise;
+    h.clock.advance(1_000);
+    await h.decide("reviewer", c.id, "legal", "Approve");
+    expect(await rowFor("reviewer", c.id)).toBeUndefined();
+    go.resolve();
+    await late;
+    const back = await rowFor("reviewer", c.id);
+    expect(back?.unread).toBe(true);
+    expect(back?.main.kind).toBe("mentioned");
   });
 
   it("follows and unfollows a case, which the case's read says", async () => {

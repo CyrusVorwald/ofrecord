@@ -28,7 +28,7 @@ type ListInput = z.output<(typeof contracts.listInbox)["input"]>;
  * The filters `list-inbox` takes, over table `g` and the case `c` of a group; the reminders' group,
  * of no case, is about a process when a notice in it is about one of its cases (review S2).
  */
-function listWhere(me: string, input: ListInput): SQL {
+function listWhere(me: string, now: Date, input: ListInput): SQL {
   const snoozed = { exclude: sql`NOT g.snoozed`, only: sql`g.snoozed`, include: sql`true` }[
     input.snoozed
   ];
@@ -41,7 +41,7 @@ function listWhere(me: string, input: ListInput): SQL {
       input.from_actor_id ? sql`${input.from_actor_id}::uuid = ANY(g.bys)` : sql`true`,
       input.process_id
         ? sql`(c.process_id = ${input.process_id} OR (g.group_key LIKE 'reminders:%' AND EXISTS (
-            SELECT 1 FROM ${mine(me)} m JOIN cases rc ON rc.id = m.case_id
+            SELECT 1 FROM ${mine(me, now)} m JOIN cases rc ON rc.id = m.case_id
              WHERE m.group_key = g.group_key AND rc.process_id = ${input.process_id}
                AND m.created_at > COALESCE(g.done_through, '-infinity'))))`
         : sql`true`,
@@ -74,7 +74,7 @@ const listInbox = implement(contracts.listInbox, {
       listSort(input),
       (p) =>
         sql`SELECT g.*${p.keys} FROM ${inboxGroups(ctx.actor.id, ctx.now)} g LEFT JOIN cases c ON c.id = g.case_id
-             WHERE ${listWhere(ctx.actor.id, input)} AND ${p.after} ${p.tail}`,
+             WHERE ${listWhere(ctx.actor.id, ctx.now, input)} AND ${p.after} ${p.tail}`,
     );
     const total =
       input.cursor === undefined
@@ -82,7 +82,7 @@ const listInbox = implement(contracts.listInbox, {
             await exactlyOne<{ total: number }>(
               ctx.tx,
               sql`SELECT count(*)::int AS total FROM ${inboxGroups(ctx.actor.id, ctx.now)} g LEFT JOIN cases c ON c.id = g.case_id
-                   WHERE ${listWhere(ctx.actor.id, input)}`,
+                   WHERE ${listWhere(ctx.actor.id, ctx.now, input)}`,
               "inbox total",
             )
           ).total
@@ -212,7 +212,7 @@ export const resurfaceInbox = defineJobKind({
       ctx.tx,
       sql`UPDATE inbox_states s SET unsnoozed_at = snoozed_until, snoozed_until = NULL, snoozed_at = NULL
            WHERE actor_id = ${me} AND group_key = ${key} AND snoozed_until = ${until}::timestamptz
-             AND NOT EXISTS (SELECT 1 FROM ${mine(me)} m WHERE m.group_key = ${key} AND m.created_at > s.snoozed_at)
+             AND NOT EXISTS (SELECT 1 FROM ${mine(me, ctx.now)} m WHERE m.group_key = ${key} AND m.created_at > s.snoozed_at)
            RETURNING group_key`,
     );
     if (ended.length === 0) return;

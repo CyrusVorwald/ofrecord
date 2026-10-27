@@ -65,7 +65,7 @@ async function pageContext(ctx: OperationContext, groups: GroupRow[]) {
   const notices = await rows<NoticeRow>(
     ctx.tx,
     sql`SELECT * FROM (SELECT m.*, row_number() OVER (PARTITION BY m.group_key ORDER BY m.created_at DESC, m.id) AS nth
-                         FROM ${mine(me)} m WHERE m.group_key = ANY(${textArray(keys)})) m
+                         FROM ${mine(me, ctx.now)} m WHERE m.group_key = ANY(${textArray(keys)})) m
          WHERE m.group_key NOT LIKE 'reminders:%' OR m.nth <= ${REMINDERS_READ}
          ORDER BY m.created_at DESC, m.id`,
   );
@@ -356,7 +356,7 @@ export async function noticeStandings(
   if (ids.length === 0) return {};
   const notices = await rows<NoticeRow>(
     ctx.tx,
-    sql`SELECT * FROM ${mine(ctx.actor.id)} m WHERE m.id = ANY(${uuidArray([...ids])})`,
+    sql`SELECT * FROM ${mine(ctx.actor.id, ctx.now)} m WHERE m.id = ANY(${uuidArray([...ids])})`,
   );
   const assigned = await rows<{ id: string; requirement_id: string }>(
     ctx.tx,
@@ -405,11 +405,11 @@ export async function inboxReminders(ctx: OperationContext) {
   // newest 50, in the query, so a person's whole history is never read (review S3).
   const kept = await rows<NoticeRow>(
     ctx.tx,
-    sql`WITH g AS (SELECT s.done_through, EXISTS (SELECT 1 FROM ${mine(me)} m WHERE m.group_key = ${key}
+    sql`WITH g AS (SELECT s.done_through, EXISTS (SELECT 1 FROM ${mine(me, ctx.now)} m WHERE m.group_key = ${key}
                      AND m.created_at > COALESCE(s.done_through, '-infinity')) AS open
                      FROM (SELECT (SELECT done_through FROM inbox_states WHERE actor_id = ${me} AND group_key = ${key}) AS done_through) s)
         SELECT * FROM (
-          SELECT DISTINCT ON (m.assignment_id) m.* FROM ${mine(me)} m, g
+          SELECT DISTINCT ON (m.assignment_id) m.* FROM ${mine(me, ctx.now)} m, g
            WHERE m.group_key = ${key} AND m.assignment_id IS NOT NULL
              AND (NOT g.open OR m.created_at > COALESCE(g.done_through, '-infinity'))
            ORDER BY m.assignment_id, m.created_at DESC, m.id) newest

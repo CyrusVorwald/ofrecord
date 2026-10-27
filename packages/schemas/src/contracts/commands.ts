@@ -26,6 +26,11 @@ export const CommandResult = CaseDetail.extend({
    * its toast, "Sent to Rowan Reviewer for Budget review."; null when it waits on no one else.
    */
   sent: since(z.string().nullable().optional(), "2026-10-21"),
+  /**
+   * For a decision (wave 7, daily review R2-S4): what it did to the decider's own Inbox row of the
+   * case, `done` when nothing on it still waits on them, else `read`; absent for anything else.
+   */
+  inbox: since(z.enum(["done", "read"]).optional(), "2026-10-21"),
 }).meta({ id: "CommandResult" });
 
 /** A `dry_run`: the difference and the confirmation text; nothing written. */

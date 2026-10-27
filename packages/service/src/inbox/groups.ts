@@ -35,9 +35,17 @@ export const groupKeyOfNotice = (n: {
   return n.case_id ? `case:${n.case_id}` : `notice:${n.id}`;
 };
 
+/**
+ * The kinds held for an Undo window (wave 7, review B1 and R2-S1): listed only once the window
+ * has passed, at that instant, so a news Undo withdraws is never shown; withdrawn, or dropped at
+ * send as no longer standing (`closed`), never.
+ */
+export const heldForUndo = ["delegation_ended"] as const;
+
 /** The caller's notices the inbox lists, as a table: each with who caused it and its group. */
-export const mine = (me: string): SQL =>
-  sql`(SELECT n.id, n.kind, n.case_id, n.project_id, n.assignment_id, n.detail, n.created_at,
+export const mine = (me: string, now: Date): SQL =>
+  sql`(SELECT n.id, n.kind, n.case_id, n.project_id, n.assignment_id, n.detail,
+              CASE WHEN n.kind = ANY(${textArray([...heldForUndo])}) THEN n.send_after ELSE n.created_at END AS created_at,
               COALESCE((n.detail->>'by_actor_id')::uuid, n.created_by_actor_id) AS by_actor_id,
               ${groupKeyOf} AS group_key
          FROM notifications n
@@ -45,7 +53,12 @@ export const mine = (me: string): SQL =>
           -- An export's notice joined the inbox saying what was exported (second review S3); one
           -- stored before, of an organization's or an audit log's export, stays out of it.
           AND (n.kind <> 'export_ready' OR n.detail ? 'said')
-          AND n.drop_reason IS DISTINCT FROM 'withdrawn')`;
+          AND n.drop_reason IS DISTINCT FROM 'withdrawn'
+          AND (n.kind <> ALL(${textArray([...heldForUndo])})
+               OR (n.send_after <= ${now} AND n.drop_reason IS DISTINCT FROM 'closed')))`;
+
+/** What someone said to the reader, which deciding does not answer (wave 7, review B2). */
+export const addressedKinds = ["mentioned", "replied", "returned"] as const;
 
 /**
  * One row per group of the caller's notices, as table `g`, with their state of it: `done` when
@@ -64,9 +77,10 @@ export const inboxGroups = (me: string, now: Date): SQL =>
                   max(m.created_at) AS newest,
                   bool_and(m.created_at <= COALESCE(t.done_through, '-infinity')) AS done,
                   COALESCE(bool_or(m.created_at > COALESCE(t.done_through, '-infinity') AND m.created_at > COALESCE(t.read_through, '-infinity')), false) AS unread,
+                  COALESCE(bool_or(m.kind = ANY(${textArray([...addressedKinds])}) AND m.created_at > COALESCE(t.done_through, '-infinity') AND m.created_at > COALESCE(t.read_through, '-infinity')), false) AS addressed_unread,
                   array_agg(DISTINCT m.kind) FILTER (WHERE m.created_at > COALESCE(t.done_through, '-infinity')) AS kinds,
                   array_agg(DISTINCT m.by_actor_id) FILTER (WHERE m.created_at > COALESCE(t.done_through, '-infinity')) AS bys
-             FROM ${mine(me)} m
+             FROM ${mine(me, now)} m
              LEFT JOIN inbox_states t ON t.actor_id = ${me} AND t.group_key = m.group_key
             GROUP BY m.group_key) g
          LEFT JOIN inbox_states s ON s.actor_id = ${me} AND s.group_key = g.group_key)`;
@@ -79,6 +93,8 @@ export interface GroupRow {
   newest: Date;
   done: boolean;
   unread: boolean;
+  /** An unread mention, reply, or Return, read in the same statement as `newest` (review R2-S3). */
+  addressed_unread: boolean;
   snoozed: boolean;
   moved: Date;
   snoozed_until: Date | null;

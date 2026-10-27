@@ -315,6 +315,8 @@ export interface Undo {
   revert?: ((send: Send) => unknown) | undefined;
   /** The row the change was made to, whose toast closes, Undo and all, once it is deleted elsewhere. */
   subject?: { model: SoftModel; id: string } | undefined;
+  /** For a write whose effect the server holds: the toast's hard limit (`say`'s `deadline`). */
+  deadline?: number | undefined;
 }
 
 /** Calls `gone` once the store no longer holds `subject`'s row, or holds it emptied by the delta. */
@@ -370,10 +372,11 @@ export function useUndoableWrite<N extends OperationName>(
     onSuccess: (output, input, context) => {
       const toast = undo?.(input, output, context);
       if (!toast) return;
-      const { revert, subject } = toast;
+      const { revert, subject, deadline } = toast;
       say(toast.title, {
         ...(revert ? { undo: runUndo(() => revert(send)) } : {}),
         ...(subject ? { until: watchSubject(queryClient, subject) } : {}),
+        ...(deadline !== undefined ? { deadline } : {}),
       });
     },
   });

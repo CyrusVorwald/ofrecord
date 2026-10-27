@@ -21,6 +21,7 @@ import {
   TextareaField,
   TextField,
 } from "@/components/fields";
+import { instantOfInput } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { durations, emailsIn, localInput, startsOf } from "@/lib/meeting-times";
 import { useSession } from "@/lib/session";
@@ -78,7 +79,8 @@ function ScheduleForm({ at, invite, onDone }: { at: OnCase; invite: boolean; onD
       others: "",
     },
     onSubmit: async ({ value }) => {
-      const startsAt = new Date(value.starts);
+      // Read in the zone times are shown in, as the field shows it (review R2-S5).
+      const startsAt = instantOfInput(value.starts) ?? new Date(Number.NaN);
       const meeting = await create.mutateAsync({
         ...at,
         title: value.title,

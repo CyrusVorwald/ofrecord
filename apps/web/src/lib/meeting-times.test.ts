@@ -14,8 +14,9 @@ describe("meeting times", () => {
     );
   });
 
-  it("writes a local instant as a datetime-local input holds it", () => {
-    expect(localInput(new Date(2026, 9, 6, 9, 5))).toBe("2026-10-06T09:05");
+  it("writes an instant as a datetime-local input holds it, in the zone times are shown in", () => {
+    // Tests pin UTC (setup.ts), as a reader who chose it would read it (review R2-S5).
+    expect(localInput(new Date("2026-10-06T09:05:00.000Z"))).toBe("2026-10-06T09:05");
   });
 
   it("reads addresses from free text, each once", () => {

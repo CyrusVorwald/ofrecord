@@ -39,12 +39,19 @@ export function say(
     until?: (gone: () => void) => () => void;
     /** A way to the change's subject, where it left the view: "View case" (wave 7). */
     action?: { label: string; run: () => void };
+    /**
+     * For a write whose effect the server holds for a window, ms within which the toast and its
+     * Undo close however long a pause (a pointer on it, the window in the background) has held
+     * its timer, so Undo never outlives the hold (review R2-S2).
+     */
+    deadline?: number;
   } = {},
 ) {
-  const { undo, onClose, until, action } = options;
+  const { undo, onClose, until, action, deadline } = options;
   let undone = false;
+  let expired = false;
   const press = async () => {
-    if (undone) return;
+    if (undone || expired) return;
     undone = true;
     toast.close(id);
     if ((await undo?.()) !== false) toast.add({ title: `Undone: ${title}`, timeout: UNDO_MS });
@@ -76,6 +83,20 @@ export function say(
       undone = true;
       toast.close(id);
     });
+  if (deadline !== undefined) {
+    // Past it, Undo is gone whatever the toast still shows: Z and a late press do nothing.
+    const cut = setTimeout(() => {
+      expired = true;
+      undoable = undoable.filter((entry) => entry.id !== id);
+      changed();
+      toast.close(id);
+    }, deadline);
+    const was = stop;
+    stop = () => {
+      clearTimeout(cut);
+      was();
+    };
+  }
   return id;
 }
 

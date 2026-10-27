@@ -522,6 +522,8 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
       project_id: first,
       delegation_id: made[0]?.id,
     });
+    // Listed once Undo's window has passed (review R2-S1).
+    h.clock.advance(31_000);
     expect((await told("delegation_ended")).map((r) => r.main.reason)).toContain(
       `${h.people.approver.displayName} is back. Their decisions return to them.`,
     );
@@ -530,6 +532,7 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
   it("tells the delegate a delegation not yet begun is called off", async () => {
     const made = (await across([first])).items;
     await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made[0]?.id });
+    h.clock.advance(31_000);
     const ended = (
       await h.run<{ items: { main: { reason: string } }[] }>("list-inbox", "reviewer", {
         kinds: ["delegation_ended"],
@@ -561,11 +564,33 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made[0]?.id });
     const [held] = (await news("delegation_ended")).filter((n) => !endedBefore.has(n.id));
     expect(held?.send_after.getTime()).toBe(h.clock.now().getTime() + 30_000);
+    // Through the window the delegate's Inbox says nothing of it, and no event announced it
+    // (review R2-S1).
+    const inboxIds = async () =>
+      (
+        await h.run<{ items: { main: { id: string } }[] }>("list-inbox", "reviewer", {
+          kinds: ["delegation_ended"],
+        })
+      ).items.map((r) => r.main.id);
+    const announced = async () =>
+      (
+        await h.sql("system", (tx) =>
+          rows<{ n: number }>(
+            tx,
+            sql`SELECT count(*)::int AS n FROM events WHERE type = 'notification.created' AND subject_id = ${held?.id}`,
+          ),
+        )
+      )[0]?.n;
+    expect(await inboxIds()).not.toContain(held?.id);
+    expect(await announced()).toBe(0);
     await h.drain();
     expect((await news("delegation_ended")).find((n) => n.id === held?.id)?.sent_at).toBeNull();
     h.clock.advance(31_000);
     await h.drain();
     expect((await news("delegation_ended")).find((n) => n.id === held?.id)?.sent_at).not.toBeNull();
+    // Past it, the send announced it, and the Inbox lists it.
+    expect(await announced()).toBe(1);
+    expect(await inboxIds()).toContain(held?.id);
 
     // Ended, then undone within the window: the news is withdrawn, from the Inbox too, and the
     // Undo's delegation tells nothing new.
@@ -594,9 +619,36 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     ).toBeNull();
   });
 
+  it("withdraws the news on an Undo past the window while it is still unsent, so neither email goes (review R2-S2)", async () => {
+    type Sent = { id: string; sent_at: Date | null; drop_reason: string | null };
+    const news = (kind: string) =>
+      h.sql("reviewer", (tx) =>
+        rows<Sent>(
+          tx,
+          sql`SELECT id, sent_at, drop_reason FROM notifications
+               WHERE kind = ${kind} AND actor_id = ${h.people.reviewer.id} ORDER BY created_at`,
+        ),
+      );
+    const until = { starts_at: undefined, ends_at: inDays(4) };
+    const made = (await across([first], until)).items;
+    await h.drain();
+    const quiet = new Set((await news("delegated")).map((n) => n.id));
+    const endedBefore = new Set((await news("delegation_ended")).map((n) => n.id));
+    await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made[0]?.id });
+    // The window passes with the send not yet run, as a slow worker or another server's clock has
+    // it, and the Undo comes then.
+    h.clock.advance(31_000);
+    await across([first], until);
+    await h.drain();
+    const [ended] = (await news("delegation_ended")).filter((n) => !endedBefore.has(n.id));
+    expect(ended).toMatchObject({ sent_at: null, drop_reason: "withdrawn" });
+    expect((await news("delegated")).filter((n) => !quiet.has(n.id))).toEqual([]);
+  });
+
   it("says who ended a delegation, where it was not the delegator (review N2)", async () => {
     const made = (await across([first], { starts_at: undefined, ends_at: inDays(4) })).items;
     await h.run("revoke-delegation", "admin", { project_id: first, delegation_id: made[0]?.id });
+    h.clock.advance(31_000);
     const ended = (
       await h.run<{ items: { main: { reason: string } }[] }>("list-inbox", "reviewer", {
         kinds: ["delegation_ended"],

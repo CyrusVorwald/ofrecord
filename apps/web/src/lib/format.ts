@@ -93,6 +93,23 @@ export function wallOf(instant: Date, timeZone: string | null): Date {
   );
 }
 
+/**
+ * An instant as a `datetime-local` field holds it, "2026-10-16T14:30", on the wall clock of the zone
+ * every time is shown in, so the field and the time shown beside it agree (review R2-S5).
+ */
+export function inputOfInstant(instant: Date | string): string {
+  const d = wallOf(new Date(instant), pinnedZone());
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** The instant a `datetime-local` field's "2026-10-16T14:30" names in that zone; none when unread. */
+export function instantOfInput(text: string): Date | undefined {
+  const found = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(text);
+  if (!found) return undefined;
+  const [y, mo, d, h, mi] = found.slice(1).map(Number) as [number, number, number, number, number];
+  return instantOfWall(new Date(y, mo - 1, d, h, mi), pinnedZone());
+}
+
 /** The instant whose wall clock in `timeZone` (null, the device's) reads what `wall`'s local fields read. */
 export function instantOfWall(wall: Date, timeZone: string | null): Date {
   if (timeZone === null) return new Date(wall);

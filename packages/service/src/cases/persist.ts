@@ -55,6 +55,8 @@ export interface PersistInput {
   now: Date;
   /** Rows the command writes beside the engine's once its entry exists, such as `set-fact`'s value. */
   afterPersist?(ctx: OperationContext, historyId: string): Promise<void>;
+  /** Hears what a decision did to the decider's Inbox row of the case (review R2-S4). */
+  onInbox?(outcome: "done" | "read"): void;
   /** What a submit rested on (A): its `require` Check runs and the reasons it carried past them. */
   checks?: Held | undefined;
   /** The asks a Return carries (A). */
@@ -185,16 +187,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
     after: result.after,
     opened: done.opened,
   });
-  if (result.decision) await noticeDecision(w, result, input.ctx.actor.kind);
-  // A participant's receipt for what they sent, and their result once it is accepted (wave 7, O21).
-  if (result.decision)
-    await noticeParticipantResults(w.tx, w.scope, {
-      projectId: w.projectId,
-      caseId: w.caseId,
-      decision: result.decision,
-      state: result.state,
-      after: result.after,
-    });
+  if (result.decision) await afterDecision(w, input, result, result.decision);
   await enqueueAll(w.tx, w.scope, [
     ...decideAfter(w, result, deciding),
     ...openings(w, result.timers),
@@ -205,6 +198,27 @@ export async function persistResult(input: PersistInput): Promise<string> {
   await input.afterPersist?.({ ...ctx, now: input.now }, input.historyId);
   ctx.emit(await caseEvents(w, input, result, done, reconcile));
   return xid;
+}
+
+/**
+ * A Decision's notices: its followers', the decider's own Inbox row, whose outcome `onInbox` hears,
+ * and a participant's receipt for what they sent and their result once it is accepted (wave 7, O21).
+ */
+async function afterDecision(
+  w: Writer,
+  input: PersistInput,
+  result: Result,
+  decision: NonNullable<Result["decision"]>,
+): Promise<void> {
+  const inbox = await noticeDecision(w, result, input.ctx.actor.kind);
+  if (inbox) input.onInbox?.(inbox);
+  await noticeParticipantResults(w.tx, w.scope, {
+    projectId: w.projectId,
+    caseId: w.caseId,
+    decision,
+    state: result.state,
+    after: result.after,
+  });
 }
 
 /** The Requirement a Decision is about, as it stood before it or, newly added, after. */
@@ -218,14 +232,19 @@ const decidedRequirement = (out: Result, requirementId: string) =>
  * An External Participant has no inbox, and acts under the System's session, which may write no
  * row of theirs (2).
  */
-async function noticeDecision(w: Writer, out: Result, kind: ActorKind): Promise<void> {
+async function noticeDecision(
+  w: Writer,
+  out: Result,
+  kind: ActorKind,
+): Promise<"done" | "read" | undefined> {
   const d = out.decision as NonNullable<Result["decision"]>;
+  let inbox: "done" | "read" | undefined;
   if (kind !== "external_participant") {
     // Whether anything on the case still waits on the decider once this decision is made: another
     // requirement theirs, or one of a pool they are in (review B2).
     const me = w.scope.actorId;
     const stillAsked = out.after.requirements.some((r) => r.waitingOn.includes(me));
-    await doneCaseGroup(w.tx, w.scope, w.caseId, stillAsked);
+    inbox = await doneCaseGroup(w.tx, w.scope, w.caseId, stillAsked);
   }
   await noticeDecided(w.tx, w.scope, {
     projectId: w.projectId,
@@ -236,6 +255,7 @@ async function noticeDecision(w: Writer, out: Result, kind: ActorKind): Promise<
     requirementName: decidedRequirement(out, d.requirementId)?.name ?? d.requirementId,
     outcome: d.outcome,
   });
+  return inbox;
 }
 
 /**
