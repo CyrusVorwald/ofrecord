@@ -113,6 +113,43 @@ describe("the floor every App call meets, read from the contracts", () => {
     expect(groupOf("assignments")).not.toContain("delegate");
     expect(groupOf("meetings")).not.toContain("get-personal-notes");
   });
+
+  it("tags access on every write that changes who may do what, so a new one is refused by default", () => {
+    // The groups whose writes change grants, rules, identities, sign-in, or Installations; each
+    // write there is tagged access or is named here with why it is not.
+    const notAccess: Record<string, string> = {
+      "update-my-preferences": "a person's own display settings",
+      "mark-work-seen": "a person's own read marks",
+      "update-my-profile": "a Member's own name; an App's call changes nothing",
+      "disconnect-chat-identity": "the caller's own chat account, which an App has none of",
+      "create-project": "makes a place; grants nothing",
+      "update-project": "renames a place",
+      "archive-project": "ends a place",
+      "restore-project": "restores a place",
+      "export-members": "reads members out; tagged outside",
+      "recompute-deadlines": "recounts deadlines",
+      "create-webhook": "an App's own webhook",
+      "update-webhook": "an App's own webhook",
+      "delete-webhook": "an App's own webhook",
+      "rotate-webhook-secret": "an App's own webhook",
+      "redeliver-webhook": "an App's own webhook",
+      "ping-webhook": "an App's own webhook",
+      "cancel-case-callback": "an App's own callback",
+    };
+    const accessGroups = ["organization", "permissions", "chat", "apps"];
+    const writes = every.filter(
+      (c) =>
+        c.kind !== "read" &&
+        (accessGroups.includes(c.group) || /delegat|role|member|grant/.test(c.name)),
+    );
+    for (const c of writes)
+      expect([c.name, c.sensitive?.includes("access") === true || c.name in notAccess]).toEqual([
+        c.name,
+        true,
+      ]);
+    for (const name of Object.keys(notAccess))
+      expect(every.some((c) => c.name === name)).toBe(true);
+  });
 });
 
 describe("what needs a permission across the organization", () => {
