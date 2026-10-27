@@ -36,6 +36,21 @@ describe("the main notice of an inbox row", () => {
     expect(ids(mainFirst(stale, now))).toEqual(["d", "m"]);
   });
 
+  it("is a mention before a newer reply, which may only answer it (daily walkthrough D-6)", () => {
+    const list = [
+      notice("m", "mentioned", 2),
+      notice("r", "replied", 1),
+      notice("c", "commented", 0),
+    ];
+    expect(ids(mainFirst(list, now))).toEqual(["m", "c", "r"]);
+    // A read mention does not lead an unread reply.
+    const read = [notice("m", "mentioned", 2, false), notice("r", "replied", 1)];
+    expect(ids(mainFirst(read, now))[0]).toBe("r");
+    // Past 72 hours the mention no longer leads; a recent reply does.
+    const old = [notice("m", "mentioned", 80), notice("r", "replied", 1)];
+    expect(ids(mainFirst(old, now))[0]).toBe("r");
+  });
+
   it("is none for no notices", () => {
     expect(mainFirst([], now)).toEqual([]);
   });

@@ -50,16 +50,20 @@ export function offeredCaseActs(
 export function CaseActions({
   detail,
   onRemind,
+  follow,
 }: {
   detail: CaseDetail;
   /** Opens "Remind me at" (wave 7, IW-7), the reader's own, offered on every case they read. */
   onRemind?: () => void;
+  /** Follow or Unfollow the case, the reader's own (wave 7, daily walkthrough D-7). */
+  follow?: { label: string; toggle: (say: boolean) => void } | undefined;
 }) {
   const navigate = useNavigate();
   const audit = mayRun(useSession(), "generate-audit-package", detail.case.project_id);
   const acts = useActActions(offeredCaseActs(detail, useNewerVersion(detail)));
   const actions = [
     ...acts.filter((a) => !a.destructive),
+    ...(follow ? [{ label: follow.label, run: () => follow.toggle(true) }] : []),
     ...(onRemind ? [{ label: "Remind me…", opens: true, run: onRemind }] : []),
     ...(audit
       ? [

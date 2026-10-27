@@ -45,6 +45,7 @@ import { ContextList } from "./context-list";
 import { claimTurns, DecideControl, leadKey, nextTurn, turnsTo } from "./decide-control";
 import { DecisionContext } from "./decision-context";
 import { EvidenceList } from "./evidence-list";
+import { FollowButton, type useFollow } from "./follow-button";
 import { HistoryList } from "./history-list";
 import { offeredActs } from "./requirement-actions";
 import { openRequirement, RequirementDetail } from "./requirement-detail";
@@ -285,7 +286,14 @@ function useCommentCount(caseId: string): number | undefined {
  * reason being typed, an open document, and its engine survive a resize and each other; the
  * stylesheet decides what shows.
  */
-export function CaseView({ detail }: { detail: CaseDetail }) {
+export function CaseView({
+  detail,
+  follow,
+}: {
+  detail: CaseDetail;
+  /** Follow and Unfollow, which the case page offers in the Comments heading too (D-7). */
+  follow?: ReturnType<typeof useFollow> | undefined;
+}) {
   const search: CaseSearch = useSearch({ strict: false });
   const navigate = useNavigate();
   useCasePalette(detail, search, navigate);
@@ -346,6 +354,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
               tab={tab}
               adding={search.act === "add"}
               comments={comments}
+              follow={follow}
               onAnnounce={setAnnouncement}
             />
           </div>
@@ -748,6 +757,7 @@ function CaseTabs({
   tab,
   adding,
   comments,
+  follow,
   onAnnounce,
 }: {
   detail: CaseDetail;
@@ -755,6 +765,7 @@ function CaseTabs({
   /** The form that adds a requirement is open under the list. */
   adding: boolean;
   comments: number | undefined;
+  follow: ReturnType<typeof useFollow> | undefined;
   onAnnounce: (lines: string[]) => void;
 }) {
   const navigate = useNavigate();
@@ -789,7 +800,7 @@ function CaseTabs({
           <RequirementList detail={detail} />
           {adding && <AddRequirement key={detail.case.id} detail={detail} onDone={onAnnounce} />}
         </div>
-        <CaseComments detail={detail} count={comments} />
+        <CaseComments detail={detail} count={comments} follow={follow} />
       </TabsContent>
       <TabsContent value="evidence" className={panel}>
         <h2 className="sr-only">Evidence</h2>
@@ -846,7 +857,15 @@ const fullHistory = ({ act: _act, ...prev }: CaseSearch): CaseSearch => ({
  * foot, and the way to the full history, where they stand among the entries. A reader who may not
  * comment on a case with none sees nothing here.
  */
-function CaseComments({ detail, count }: { detail: CaseDetail; count: number | undefined }) {
+function CaseComments({
+  detail,
+  count,
+  follow,
+}: {
+  detail: CaseDetail;
+  count: number | undefined;
+  follow: ReturnType<typeof useFollow> | undefined;
+}) {
   const mayComment = useMayComment(detail.case.project_id);
   if (!mayComment && !count) return null;
   return (
@@ -860,13 +879,17 @@ function CaseComments({ detail, count }: { detail: CaseDetail; count: number | u
       level={3}
       className="mt-6 flex flex-col gap-2"
       actions={
-        <Link
-          to="."
-          search={fullHistory}
-          className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
-        >
-          Show the full history
-        </Link>
+        <span className="flex items-center gap-3">
+          {/* As Linear's Activity heading offers Unsubscribe beside its subscribers. */}
+          {follow && <FollowButton follow={follow} text className="h-auto py-0 text-xs" />}
+          <Link
+            to="."
+            search={fullHistory}
+            className="rounded-xs text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+          >
+            Show the full history
+          </Link>
+        </span>
       }
     >
       <Comments

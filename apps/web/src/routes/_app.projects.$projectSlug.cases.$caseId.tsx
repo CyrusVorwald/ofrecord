@@ -6,13 +6,14 @@ import { CaseActions } from "@/components/case/case-actions";
 import { CaseNotFound } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
 import { DecideControl } from "@/components/case/decide-control";
+import { FollowButton, useFollow } from "@/components/case/follow-button";
 import { RemindMe } from "@/components/case/remind-me";
 import { closedSearch, closeRequirement } from "@/components/case/requirement-detail";
 import { RouteLoadError } from "@/components/error-message";
 import { InboxBar } from "@/components/inbox/inbox-bar";
 import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
-import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
+import { type Action, bind, ESCAPE_RANK, inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { stepsToList } from "@/lib/back";
 import { caseOptions, useCaseDetail, validateCaseSearch } from "@/lib/case";
@@ -66,6 +67,9 @@ function CasePage() {
   // Held by the page, so the assistant stays open as the reader moves within the case.
   const assistant = useAssistantOpen(true, caseId);
   const [reminding, setReminding] = useState(false);
+  // Follow, from the header, the Comments heading, the case's menu, the palette and ⇧S (D-7).
+  const follow = useFollow(detail);
+  useActions(inGroup(`Case ${detail.case.number}`, [follow.action]));
   return (
     <Page
       number={detail.case.number}
@@ -78,9 +82,11 @@ function CasePage() {
             open={reminding}
             onOpenChange={setReminding}
           />
+          {/* On a phone the Comments heading and the case's menu offer it, keeping the header short. */}
+          <FollowButton follow={follow} className="max-md:hidden" />
           <AskButton open={assistant.open} onClick={() => assistant.setOpen(!assistant.open)} />
           <DecideControl detail={detail} />
-          <CaseActions detail={detail} onRemind={() => setReminding(true)} />
+          <CaseActions detail={detail} onRemind={() => setReminding(true)} follow={follow} />
         </>
       }
     >
@@ -91,7 +97,7 @@ function CasePage() {
         open={assistant.open && assistant.available}
         onOpenChange={assistant.setOpen}
       >
-        <CaseView detail={detail} />
+        <CaseView detail={detail} follow={follow} />
       </WithAssistant>
     </Page>
   );
