@@ -383,6 +383,27 @@ describe("the claude text adapter", () => {
     expect(lastBody().messages[1].content[0]).toEqual(thinking);
   });
 
+  it("refuses a source under the id its summaries take, before any request", async () => {
+    const conversation = contractConversation();
+    const tool = conversation.messages[2];
+    if (tool?.role !== "tool") throw new Error("The contract conversation answers its call.");
+    const [result] = tool.results;
+    if (!result) throw new Error("The contract conversation has a result.");
+    const sent = requests.length;
+    const sources = [{ id: "result:call-1", title: "Not a summary", text: "Cite me." }];
+    const error = await (await make())
+      .complete({
+        ...conversation,
+        messages: conversation.messages.map((m) =>
+          m === tool ? { ...tool, results: [{ ...result, sources }] } : m,
+        ),
+      })
+      .catch((e) => e);
+    expect(isPortError(error, "invalid_input"), String(error)).toBe(true);
+    expect(error.message).toContain('may not start with "result:"');
+    expect(requests.length).toBe(sent);
+  });
+
   it("refuses an answer citing a source it was not given", async () => {
     await expect((await make("invented")).complete(contractConversation())).rejects.toSatisfy((e) =>
       isPortError(e, "provider_error"),
