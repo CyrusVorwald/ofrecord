@@ -6,6 +6,7 @@ import {
   historyLabels,
   historySentence,
   historyStateSentence,
+  humanizeKey,
   isWorkable,
   overrideSentence,
   refusals,
@@ -77,9 +78,6 @@ const when = (iso: string | null): string => (iso ? formatDateTime(new Date(iso)
 const instant = (iso: string | null): string => (iso ? formatInstant(new Date(iso)) : "");
 const day = (iso: string | null): string =>
   iso ? formatDate(new Date(`${iso.slice(0, 10)}T00:00:00Z`)) : "";
-const capital = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s);
-/** A stored word as the document prints it: "no_longer_needed" as "No longer needed". */
-const words = (s: string): string => capital(s.replaceAll("_", " "));
 
 /** Whether the package holds a cited Version's bytes, and where, or why not. */
 function fileIncluded(d: NonNullable<AuditEvidence["document"]>): string {
@@ -495,17 +493,17 @@ function decisionBlock(view: CaseView, d: AuditDecision): string {
   return `<div class="block">
 <h3>${e(d.requirement_name_snapshot)}: ${e(d.outcome)}</h3>
 ${pairs([
-  ["Effect", e(words(d.effect))],
+  ["Effect", e(humanizeKey(d.effect))],
   [
     "Decided by",
     e(
-      `${d.actor_display_name_snapshot} (${(index.actorKind(d.actor_id) ?? "actor").replaceAll("_", " ")})`,
+      `${d.actor_display_name_snapshot} (${humanizeKey(index.actorKind(d.actor_id) ?? "actor").toLowerCase()})`,
     ),
   ],
   [
     "Authority",
     e(
-      `${words(d.authority)}${d.on_behalf_of_actor_id ? `, on behalf of ${actorName(d.on_behalf_of_actor_id)}` : ""}`,
+      `${humanizeKey(d.authority)}${d.on_behalf_of_actor_id ? `, on behalf of ${actorName(d.on_behalf_of_actor_id)}` : ""}`,
     ),
   ],
   ["Channel", e(channel(d.channel))],
@@ -586,7 +584,7 @@ function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: Audit
   const common: [string, string][] = [
     ["Requirement", e(x.requirement_name ?? "")],
     ["Role", e(x.role ?? "None")],
-    ["Kind", e(words(x.kind))],
+    ["Kind", e(humanizeKey(x.kind))],
     ["Supersedes", e(superseded ? evidenceLabel(c, superseded) : "Nothing")],
     ["Added by", e(actorName(x.created_by_actor_id))],
     ["Channel", e(channel(x.channel))],
@@ -674,7 +672,7 @@ function meetingsBlock({ actorName }: CaseView, meetings: AuditMeeting[]): strin
           ["Source", e(sourceWords[m.source])],
         ])}${table(
           ["Attendee", "Kind", "How notified"],
-          m.attendees.map((a) => row([e(a.name), e(words(a.kind)), e(notifiedOf(m, a.id))])),
+          m.attendees.map((a) => row([e(a.name), e(humanizeKey(a.kind)), e(notifiedOf(m, a.id))])),
         )}${
           m.consent_events.length
             ? table(
@@ -780,7 +778,7 @@ ${table(
     row([
       e(a.display_name),
       e(a.display_name_snapshots.join(", ") || "Same"),
-      e(a.party ? `${words(a.kind)} for ${a.party.name}` : words(a.kind)),
+      e(a.party ? `${humanizeKey(a.kind)} for ${a.party.name}` : humanizeKey(a.kind)),
       e(a.organization.name),
       e(a.roles_as_of.join(", ") || "None"),
     ]),
@@ -821,7 +819,7 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
       ? `Waived by ${actorName(r.waivedBy.actorId)}: ${r.waivedBy.reason}`
       : "";
     const changed = r.changedBy
-      ? `${words(r.changedBy.kind)} by ${actorName(r.changedBy.actorId)}${r.changedBy.reason ? `: ${r.changedBy.reason}` : ""}`
+      ? `${humanizeKey(r.changedBy.kind)} by ${actorName(r.changedBy.actorId)}${r.changedBy.reason ? `: ${r.changedBy.reason}` : ""}`
       : "";
     const overrides = c.history
       .filter((h) => h.command === "override_veto" && h.requirement_id === r.id)
@@ -829,9 +827,9 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
     const change = [changed, ...overrides].filter(Boolean).join(". ");
     return row([
       e(r.name),
-      e(words(r.origin)),
-      e(words(r.enforcement)),
-      e(words(r.status)),
+      e(humanizeKey(r.origin)),
+      e(humanizeKey(r.enforcement)),
+      e(humanizeKey(r.status)),
       e([by.join("; "), waived].filter(Boolean).join(". ") || "Nothing yet"),
       e(change || "None"),
     ]);
@@ -842,7 +840,11 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
       `<h3>${e(index.versionName(v.id) ?? "")}</h3>${table(
         ["Requirement", "Kind", "Enforcement"],
         v.definition.requirements.map((r) =>
-          row([e(r.name), e(words(r.kind)), e(words(r.enforcement ?? defaultEnforcement))]),
+          row([
+            e(r.name),
+            e(humanizeKey(r.kind)),
+            e(humanizeKey(r.enforcement ?? defaultEnforcement)),
+          ]),
         ),
       )}<p class="muted">Verification report</p>${
         v.verification_report.findings.length
@@ -1023,13 +1025,13 @@ ${steps.map((step) => `<li>${step}</li>`).join("\n")}
 const integritySection = ({ c, meta }: CaseView): string => integrityHtml(meta, [c]);
 
 /** Where a first open happened, as the certificate says it. */
-const openedOn: Record<string, string> = {
+const openedOn: Record<AuditOpen["channel"], string> = {
   web: "web app",
   email: "emailed page",
   teams: "web app, from Teams",
   slack: "web app, from Slack",
 };
-const openedText = (o: AuditOpen) => `${instant(o.opened_at)}, ${openedOn[o.channel] ?? o.channel}`;
+const openedText = (o: AuditOpen) => `${instant(o.opened_at)}, ${openedOn[o.channel]}`;
 
 /** When they were asked, and when and how the notice went out: "Notified …, email" beside it. */
 function askedCell(l: CertificateLine): string {
@@ -1072,8 +1074,8 @@ function fileOpened({ c }: CaseView, o: AuditOpen): string {
 function certificatePerson(view: CaseView, p: CertificatePerson): string {
   const actor = view.bundle.actors.find((a) => a.id === p.actorId);
   const kind = actor?.party
-    ? `${words(actor.kind)} for ${actor.party.name}`
-    : words(actor?.kind ?? "");
+    ? `${humanizeKey(actor.kind)} for ${actor.party.name}`
+    : humanizeKey(actor?.kind ?? "");
   return `<div class="block">
 <h3>${e(actor?.display_name ?? "Someone")}</h3>
 ${pairs([
@@ -1151,7 +1153,7 @@ function answerText({ answers, check_snapshot: check, compared }: Run): string {
   const shape = check.answer;
   return shape.type === "choice"
     ? (shape.choices.find((x) => x.id === top)?.label ?? top)
-    : words(top);
+    : humanizeKey(top);
 }
 
 /** A comparison made in code: what was found as parsed, the operator, and what it was compared with. */
