@@ -169,10 +169,7 @@ export function accountNeeded(
   const app = appOf(port.source);
   // The app reads it, but only once it finds the person in the chat or team by their own account.
   if (port.checksMember && access && "tenantId" in access && !access.member)
-    return refused({
-      code: "context-account-needed",
-      message: `Connect your ${providerWords(port.checksMember.provider)} account in Settings, Connected accounts, so OfRecord can check you are in that ${app} chat or team.`,
-    });
+    return checkAccountNeeded(port.checksMember.provider, true, `are in that ${app} chat or team`);
   const account = providerWords(port.signIn?.provider ?? "");
   if (isPortError(error, "access_revoked"))
     return refused({
@@ -189,3 +186,24 @@ export function accountNeeded(
 
 const providerWords = (provider: string) =>
   contextProviderWords[provider as keyof typeof contextProviderWords] ?? provider;
+
+/** Whether a person may connect an account at this provider here, for search or a source. */
+export const connectable = (ports: ServiceDeps["ports"], provider: string) =>
+  [...Object.values(ports.contextSearch ?? {}), ...Object.values(ports.contextSources ?? {})].some(
+    (p) => p.signIn?.provider === provider,
+  );
+
+/**
+ * The refusal for a check OfRecord makes by the caller's own account at a provider, such as being
+ * in a Teams chat or invited to a meeting: connect it, or, where none can be connected here, ask
+ * an administrator.
+ */
+export function checkAccountNeeded(provider: string, available: boolean, check: string) {
+  const account = providerWords(provider);
+  return refused({
+    code: "context-account-needed",
+    message: available
+      ? `Connect your ${account} account in Settings, Connected accounts, so OfRecord can check you ${check}.`
+      : `OfRecord is not set up to connect a ${account} account here, so it cannot check you ${check}. Ask an administrator.`,
+  });
+}
