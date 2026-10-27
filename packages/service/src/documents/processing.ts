@@ -158,9 +158,9 @@ export const documentProcessing = defineJobKind({
     }));
     if (stored.file?.status !== "processed") return;
     const { storage_key, content_type } = stored.file;
-    const read = await readStoredFile(stored.ports, storage_key, content_type);
-    if (!read.extracted) return;
-    const extracted = read.extracted;
+    // Read without `retryLater`, a failure worth trying again throws, so the job runs again; a
+    // missing or empty file is a refusal, so the Version fails at once rather than after every try.
+    const { extracted } = await readStoredFile(stored.ports, storage_key, content_type);
     await worker.transaction((ctx) => processDocumentVersion(ctx, id, extracted));
   },
   async onFailed(ctx, job) {

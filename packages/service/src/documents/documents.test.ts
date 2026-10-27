@@ -673,6 +673,37 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
+  it("fails a Version whose stored bytes are gone at the job's first attempt, not its last", async () => {
+    const documentId = await newDocument("Vanished quote");
+    h.ports.documentProcessing.failing = true;
+    let version: { id: string };
+    try {
+      version = await upload(documentId, new TextEncoder().encode("Gone soon."), "text/plain");
+    } finally {
+      h.ports.documentProcessing.failing = false;
+    }
+    expect((await versionRow(version.id))?.status).toBe("processed");
+    const [file] = await h.sql("admin", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT f.storage_key FROM files f JOIN document_versions v ON v.file_id = f.id
+             WHERE v.id = ${version.id}`,
+      ),
+    );
+    h.ports.storage.objects.delete(file?.storage_key ?? "");
+    await h.drain();
+    expect((await versionRow(version.id))?.status).toBe("failed");
+    const attempts = await h.sql("admin", (tx) =>
+      rows<{ attempts: number }>(
+        tx,
+        sql`SELECT (a.detail->>'attempts')::int AS attempts FROM audit_events a
+             JOIN jobs j ON j.id = a.subject_id
+             WHERE a.kind = 'job_failed' AND j.payload->>'document_version_id' = ${version.id}`,
+      ),
+    );
+    expect(attempts).toEqual([{ attempts: 1 }]);
+  });
+
   it("fails a Version whose processing runs out of attempts, and tells its uploader", async () => {
     const documentId = await newDocument("Unreadable quote");
     h.ports.documentProcessing.failing = true;
