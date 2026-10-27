@@ -962,6 +962,42 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     expect(left).toEqual([{ current_version_id: null, versions: 0 }]);
   });
 
+  it("asks the source for nothing when the caller may not add a version to the document", async () => {
+    h.ports.source.files.unasked = {
+      name: "unasked.txt",
+      bytes: new TextEncoder().encode("Never fetched."),
+      contentType: "text/plain",
+    };
+    const items = await h.run<{ items: { id: string; version?: string }[] }>(
+      "list-source-items",
+      "requester",
+      { provider: "memory" },
+    );
+    const version = items.items.find((i) => i.id === "unasked")?.version;
+    const archived = await newDocument("Archived before its import");
+    await h.run("archive-document", "requester", { document_id: archived });
+    const source = h.ports.source;
+    const original = source.fetch;
+    let fetched = 0;
+    source.fetch = (input) => {
+      fetched += 1;
+      return original.call(source, input);
+    };
+    try {
+      const asked = { provider: "memory", item_id: "unasked", version };
+      await expect(
+        h.run("import-source-item", "requester", { ...asked, document_id: uuidv7() }),
+      ).rejects.toSatisfy(isNotFound);
+      await expect(
+        h.run("import-source-item", "requester", { ...asked, document_id: archived }),
+      ).rejects.toSatisfy(refusedWith("document-archived"));
+      expect(fetched).toBe(0);
+    } finally {
+      source.fetch = original;
+      delete h.ports.source.files.unasked;
+    }
+  });
+
   it("refuses a new version of a document archived after its bytes were read, and adds none", async () => {
     const versionsOf = (documentId: string) =>
       h.sql("admin", (tx) =>

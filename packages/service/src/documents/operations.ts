@@ -469,8 +469,9 @@ const listSourceItems = implement(contracts.listSourceItems, {
 /**
  * The item is fetched, stored, and read back in `prepare`, so no network call or read holds the
  * transaction; the transaction locks the Document, checks it again, and records the File and the
- * Version. Before its bytes are stored, the item is reserved as an upload in a short transaction
- * that also checks the Document, as a mail's attachments are (docs/documents.md, Processing): the
+ * Version. The Document is checked before the item is fetched; once its type is known, and before
+ * its bytes are stored, the item is reserved as an upload in a short transaction that checks the
+ * Document again, as a mail's attachments are (docs/documents.md, Processing): the
  * Version's transaction confirms it, and bytes no commit keeps are removed with the abandoned
  * uploads whatever ends the request, a refusal, a crash, or a rehearsal's rollback. The local
  * source reads a file whole rather than streaming it, and refuses one over the upload maximum, so
@@ -480,12 +481,16 @@ const importSourceItem = implement(contracts.importSourceItem, {
   scope: "handler",
   async prepare(deps, caller, input) {
     const source = sourceNamed(deps, input.provider);
+    const name = contracts.importSourceItem.name;
+    // The Document is checked as the caller before the app is asked, so a caller who could not
+    // add a Version causes no fetch (the operation checks its own scope, so the registry does not).
+    await runAs(deps, caller, name, (ctx) => documentForVersion(ctx, input.document_id));
     const fetched = await source
       .fetch({ account: caller.actor.id, itemId: input.item_id, version: input.version })
       .catch((error: unknown) => {
         throw translateSource(error);
       });
-    const reserved = await runAs(deps, caller, contracts.importSourceItem.name, async (ctx) => {
+    const reserved = await runAs(deps, caller, name, async (ctx) => {
       const document = await documentForVersion(ctx, input.document_id);
       return reservePendingUpload(ctx, {
         documentId: document.id,
