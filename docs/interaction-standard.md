@@ -894,7 +894,7 @@ Each follows the same shape. Leaders beyond Linear are cited where Linear has no
 
 ### Dark mode
 
-**DK-1. Both themes are first class.** Every story is checked by axe and the contrast test in both (`packages/ui`, CLAUDE.md, Tests). Nothing uses a colour outside the tokens. A document's pages stay as the document draws them, on a neutral frame. Shadows that do not read in dark are replaced by the border token. The emailed pages follow `prefers-color-scheme` with no script (`CA:409`).
+**DK-1. Both themes are first class, and the reader chooses: System, Light, or Dark** (owner, 24 October), in Preferences, saved on the server and kept in the browser so the first paint is already in it, with no flash; more contrast follows the system with any of them. Every story is checked by axe and the contrast test in both (`packages/ui`, CLAUDE.md, Tests). Nothing uses a colour outside the tokens. A document's pages stay as the document draws them, on a neutral frame. Shadows that do not read in dark are replaced by the border token. The emailed pages follow `prefers-color-scheme` with no script (`CA:409`).
 - *Check:* story in both themes. *Enforced by:* test.
 
 ### Zoom
