@@ -339,6 +339,15 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     expect((await notify("ended")).status).toBe(202);
     platform.subscriptions.delete(id);
     await h.drain();
+    // The removed one is ended at once, so the meeting holds one live subscription (service E-3).
+    const live = await h.sql("system", (tx) =>
+      rows<{ subscription_id: string }>(
+        tx,
+        sql`SELECT subscription_id FROM platform_subscriptions WHERE meeting_id = ${m.id} AND ended_at IS NULL`,
+      ),
+    );
+    expect(live.map((s) => s.subscription_id)).not.toContain(id);
+    expect(live).toHaveLength(1);
     const now = [...platform.subscriptions.values()].filter(
       (s) => s.meetingId === `meeting:${TENANT}:${thread}`,
     );
@@ -370,6 +379,28 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     );
     expect(pending).toHaveLength(1);
     expect(pending[0]?.run_at.getTime()).toBeLessThanOrEqual(h.clock.now().getTime());
+  });
+
+  it("queues one ask of Teams for a run of notices that a transcript is made (service E-3)", async () => {
+    const thread = "19:meeting_T25lUmVuZXdhbA@thread.v2";
+    const notify = () =>
+      h.service.meetingPlatforms.teamsNotification(
+        h.organization.organizationId,
+        memoryPlatformPost(platform.notification(thread, "transcript_ready")),
+      );
+    for (let n = 0; n < 3; n++) {
+      expect((await notify()).status).toBe(202);
+      h.clock.advance(1_000);
+    }
+    const pending = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT j.id FROM jobs j JOIN meetings m ON m.id::text = j.payload->>'meeting_id'
+             WHERE m.platform_meeting->>'online_meeting_id' = ${`meeting:${TENANT}:${thread}`}
+               AND j.kind = 'teams-transcript' AND j.completed_at IS NULL AND j.run_at <= ${h.clock.now()}`,
+      ),
+    );
+    expect(pending).toHaveLength(1);
   });
 
   it("uploads a WebVTT transcript as a meeting's, by an attendee, once, each speaker not confirmed", async () => {
