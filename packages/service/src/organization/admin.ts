@@ -1,9 +1,10 @@
-import { refusals } from "@ofrecord/engine";
+import { refusals, removeConfirmation } from "@ofrecord/engine";
 import type { Issue, MemberRow, ProjectRow, RoleGrantRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type AuditEntry, type AuditKind, audit } from "../audit/log.ts";
+import { waitingOn } from "../cases/eligibility.ts";
 import { revokeIdentitiesOf } from "../chat/identities.ts";
 import { endConnectionsOf } from "../connections/grants.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
@@ -11,6 +12,7 @@ import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idPage } from "../pagination.ts";
 import { refuseInvited } from "../participants.ts";
 import { asActor, asSystem, holdersOf } from "../permissions.ts";
+import { enableTemplateIn } from "../processes/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -217,9 +219,16 @@ async function setArchived(ctx: OperationContext, projectId: string, archived: b
 const createProject = implement(contracts.createProject, {
   scope: "organization",
   async handler(ctx, input) {
+    // Starting from a template enables it in the same transaction, which takes what enabling does.
+    const definitions = ["org.definitions.manage", "project.definitions.manage"];
+    if (input.template && !definitions.every((p) => ctx.permissions.organization.has(p)))
+      throw invalidFields([
+        { path: ["template"], message: "Starting from a template takes managing definitions." },
+      ]);
     const id = await insertProject(ctx.tx, scopeOf(ctx), input);
     const project = await rowOf(ctx.tx, "projects", id);
     await record(ctx, "project.created", "project", id, { name: project.name, slug: project.slug });
+    if (input.template) await enableTemplateIn(ctx, id, input.template);
     return project;
   },
 });
@@ -264,73 +273,164 @@ const restoreProject = implement(contracts.restoreProject, {
   handler: (ctx, input) => setArchived(ctx, input.project_id, false),
 });
 
+/** What an address is now, read before it is invited: none, or a Member and their standing. */
+type Existing = { id: string; status: string; display_name: string } | undefined;
+
+const existingMember = (ctx: OperationContext, email: string) =>
+  one<{ id: string; status: string; display_name: string }>(
+    ctx.tx,
+    sql`SELECT m.id, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
+         WHERE lower(m.email) = ${email.toLowerCase()}`,
+  );
+
+/**
+ * Why an address may not be invited, in the sentence the person reads, or nothing: an outside
+ * participant's address, an active member's, or a removed member's for a caller who may not bring
+ * them back. Read under the locks `lockInvitations` takes.
+ */
+async function invitationProblem(
+  ctx: OperationContext,
+  email: string,
+  existing: Existing,
+): Promise<string | undefined> {
+  try {
+    // An address invited for a Party cannot be a Member's too (2).
+    await refuseInvited(ctx.tx, email.toLowerCase());
+  } catch (error) {
+    if (error instanceof ServiceError) return error.message;
+    throw error;
+  }
+  if (existing?.status === "active")
+    return `${existing.display_name} is already a member. Grant them a role instead.`;
+  if (existing?.status === "removed" && !ctx.permissions.organization.has(MANAGE_MEMBERS))
+    return "Bringing back a removed member takes managing members.";
+  return undefined;
+}
+
+/** The locks every invitation takes, so two never both find an address free. */
+async function lockInvitations(ctx: OperationContext) {
+  await lockAdministrators(ctx);
+  await lockTx(ctx.tx, "participants", ctx.session.organizationId);
+}
+
+/**
+ * Invites one address already checked by `invitationProblem`: a new Member, or one still invited or
+ * removed invited again with the grants added; recorded `member.invited` with its notice. Answers
+ * the Member as the caller reads them and what it did.
+ */
+async function inviteOne(
+  ctx: OperationContext,
+  input: { email: string; display_name?: string | undefined; grants: unknown[] },
+  grants: { roleId: string; projectId: string | null }[],
+  existing: Existing,
+): Promise<{
+  member: z.input<typeof MemberRow>;
+  outcome: (typeof contracts.inviteOutcomes)[number];
+}> {
+  const scope = scopeOf(ctx);
+  let memberId: string;
+  if (existing) {
+    const claims = placeholder(input.email);
+    // A Member still invited is invited again, with the grants asked for added to theirs.
+    await ctx.tx.execute(
+      sql`UPDATE members SET status = 'invited', idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
+           WHERE id = ${existing.id} AND status IN ('removed', 'invited')`,
+    );
+    await addGrants(ctx.tx, scope, existing.id, grants);
+    memberId = existing.id;
+  } else {
+    const created = await insertMember(ctx.tx, {
+      email: input.email,
+      displayName: input.display_name ?? nameFromEmail(input.email),
+      grants,
+      now: ctx.now,
+      organizationId: scope.organizationId,
+      by: ctx.actor.id,
+    });
+    memberId = created.memberId;
+  }
+  // Recorded first, so the row answered says when they were last invited.
+  const { email } = await exactlyOne<{ email: string }>(
+    ctx.tx,
+    sql`SELECT email FROM members WHERE id = ${memberId}`,
+    "member",
+  );
+  const invitation = await record(
+    ctx,
+    "member.invited",
+    "member",
+    memberId,
+    { email, returning: existing?.status === "removed", grants: input.grants },
+    { memberId },
+  );
+  const member = await memberRow(ctx, memberId);
+  await createNotice(ctx.tx, scope, {
+    kind: "invited",
+    key: noticeKey.invited(invitation),
+    actorId: member.actor_id,
+    projectId: null,
+    caseId: null,
+    assignmentId: null,
+    detail: { by_actor_id: ctx.actor.id },
+  });
+  const outcome = !existing
+    ? "invited"
+    : existing.status === "removed"
+      ? "returned"
+      : "invited_again";
+  return { member, outcome };
+}
+
 const inviteMember = implement(contracts.inviteMember, {
   scope: "handler",
   async handler(ctx, input) {
     const grants = await checkedGrants(ctx, input.grants, (i) => ["grants", i, "project_id"]);
-    const scope = scopeOf(ctx);
-    await lockAdministrators(ctx);
-    // An address invited for a Party cannot be a Member's too (2).
-    await lockTx(ctx.tx, "participants", ctx.session.organizationId);
+    await lockInvitations(ctx);
     await refuseInvited(ctx.tx, input.email.toLowerCase());
-    const existing = await one<{ id: string; status: string; display_name: string }>(
-      ctx.tx,
-      sql`SELECT m.id, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
-           WHERE lower(m.email) = ${input.email.toLowerCase()}`,
-    );
-    let memberId: string;
-    if (existing) {
-      if (existing.status === "removed" && !ctx.permissions.organization.has(MANAGE_MEMBERS))
-        throw notPermitted();
-      const claims = placeholder(input.email);
-      // A Member still invited is invited again, with the grants asked for added to theirs.
-      const invited = await one(
-        ctx.tx,
-        sql`UPDATE members SET status = 'invited', idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
-             WHERE id = ${existing.id} AND status IN ('removed', 'invited') RETURNING id`,
-      );
-      if (!invited) {
-        const message = `${existing.display_name} is already a member. Grant them a role instead.`;
-        throw new ServiceError("conflict", message);
-      }
-      await addGrants(ctx.tx, scope, existing.id, grants);
-      memberId = existing.id;
-    } else {
-      const created = await insertMember(ctx.tx, {
-        email: input.email,
-        displayName: input.display_name ?? nameFromEmail(input.email),
-        grants,
-        now: ctx.now,
-        organizationId: scope.organizationId,
-        by: ctx.actor.id,
-      });
-      memberId = created.memberId;
+    const existing = await existingMember(ctx, input.email);
+    if (existing?.status === "removed" && !ctx.permissions.organization.has(MANAGE_MEMBERS))
+      throw notPermitted();
+    if (existing?.status === "active") {
+      const message = `${existing.display_name} is already a member. Grant them a role instead.`;
+      throw new ServiceError("conflict", message);
     }
-    // Recorded first, so the row answered says when they were last invited.
-    const { email } = await exactlyOne<{ email: string }>(
-      ctx.tx,
-      sql`SELECT email FROM members WHERE id = ${memberId}`,
-      "member",
-    );
-    const invitation = await record(
-      ctx,
-      "member.invited",
-      "member",
-      memberId,
-      { email, returning: existing?.status === "removed", grants: input.grants },
-      { memberId },
-    );
-    const member = await memberRow(ctx, memberId);
-    await createNotice(ctx.tx, scope, {
-      kind: "invited",
-      key: noticeKey.invited(invitation),
-      actorId: member.actor_id,
-      projectId: null,
-      caseId: null,
-      assignmentId: null,
-      detail: { by_actor_id: ctx.actor.id },
+    return (await inviteOne(ctx, input, grants, existing)).member;
+  },
+});
+
+/**
+ * Invites several addresses with the same grants as one act (wave 7, admin walkthrough 2.3): every
+ * address is checked before anything is written and every problem answered at once, at its
+ * `emails.<i>`, so each is invited or none is.
+ */
+const inviteMembers = implement(contracts.inviteMembers, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const grants = await checkedGrants(ctx, input.grants, (i) => ["grants", i, "project_id"]);
+    const firsts = new Map<string, number>();
+    input.emails.forEach((e, i) => {
+      if (!firsts.has(e.toLowerCase())) firsts.set(e.toLowerCase(), i);
     });
-    return member;
+    const issues: Issue[] = [];
+    if (input.display_name !== undefined && firsts.size > 1)
+      issues.push({ path: ["display_name"], message: "A name is for one address." });
+    await lockInvitations(ctx);
+    const checked: { email: string; existing: Existing }[] = [];
+    for (const [, i] of firsts) {
+      const email = input.emails[i] as string;
+      const existing = await existingMember(ctx, email);
+      const problem = await invitationProblem(ctx, email, existing);
+      if (problem) issues.push({ path: ["emails", i], message: problem });
+      checked.push({ email, existing });
+    }
+    if (issues.length) throw invalidFields(issues);
+    const items = [];
+    for (const { email, existing } of checked) {
+      const one = { email, display_name: input.display_name, grants: input.grants };
+      const { member, outcome } = await inviteOne(ctx, one, grants, existing);
+      items.push({ email: member.email, outcome, member });
+    }
+    return { items };
   },
 });
 
@@ -486,12 +586,146 @@ const revokeRole = implement(contracts.revokeRole, {
   },
 });
 
+/**
+ * Changes a grant to another Role in the same place as one act (wave 7, admin walkthrough 3.1): the
+ * old grant's `revoked_at` and the new one's `created_at` are the same instant, one `role.changed`
+ * entry records it, and the re-routing waits out the Undo window as a revoke's does, so changing it
+ * back inside the window re-routes nothing.
+ */
+const changeRole = implement(contracts.changeRole, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const grant = await one<{
+      member_id: string;
+      role_id: string;
+      project_id: string | null;
+      permissions: string[];
+      member_status: string;
+      revoked_at: string | null;
+    }>(
+      ctx.tx,
+      sql`SELECT g.member_id, g.role_id, g.project_id, r.permissions, m.status AS member_status, g.revoked_at
+            FROM role_grants g JOIN roles r ON r.id = g.role_id JOIN members m ON m.id = g.member_id
+           WHERE g.id = ${input.role_grant_id} AND g.organization_id = ${ctx.session.organizationId}`,
+    );
+    if (!grant) throw notFound("That role grant was not found.");
+    requireAdministration(ctx, [{ projectId: grant.project_id }]);
+    if (grant.revoked_at !== null)
+      throw invalidFields([
+        { path: ["role_grant_id"], message: "That role was revoked meanwhile. Grant one instead." },
+      ]);
+    if (grant.member_status === "removed")
+      throw invalidFields([
+        { path: ["role_grant_id"], message: "That member was removed. Invite them again." },
+      ]);
+    if (grant.role_id === input.role_id) return rowOf(ctx.tx, "role_grants", input.role_grant_id);
+    const [to] = await checkedGrants(
+      ctx,
+      [{ role_id: input.role_id, project_id: grant.project_id }],
+      () => ["role_id"],
+    );
+    await lockAdministrators(ctx);
+    const revoked = await one(
+      ctx.tx,
+      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
+           WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
+    );
+    if (!revoked) throw new ServiceError("conflict", "That role grant changed. Try again.");
+    // Re-routed once the Undo could no longer come, for the grant and the revoke alike.
+    const hold = { runAt: new Date(ctx.now.getTime() + REVOKE_HOLD_MS) };
+    const [made] = (await addGrants(
+      ctx.tx,
+      scopeOf(ctx),
+      grant.member_id,
+      [to as { roleId: string; projectId: string | null }],
+      hold,
+    )) as [{ id: string; added: boolean }];
+    if (grant.project_id === null && grant.permissions.includes(MANAGE_MEMBERS))
+      await requireAnAdministrator(ctx.tx);
+    if (grant.member_status === "active")
+      await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: grant.project_id }], hold);
+    await record(
+      ctx,
+      "role.changed",
+      "role_grant",
+      made.id,
+      {
+        member_id: grant.member_id,
+        project_id: grant.project_id,
+        from_role_id: grant.role_id,
+        role_id: input.role_id,
+        from_grant_id: input.role_grant_id,
+        ...(input.reason ? { reason: input.reason } : {}),
+      },
+      { memberId: grant.member_id },
+    );
+    return rowOf(ctx.tx, "role_grants", made.id);
+  },
+});
+
+/**
+ * What removing each member would change, read as the System as the re-routing reads every case:
+ * the open cases with an open assignment that waits on them, and those where some requirement
+ * waiting on them would then wait on no one else (no other open assignment of it names someone
+ * else, or pools someone else it does not bar).
+ */
+const removalCounts = (tx: Tx, actorId: string) => {
+  const actor = sql`${actorId}::uuid`;
+  const someoneElse = sql`(o.assignee_actor_id IS NOT NULL AND o.assignee_actor_id <> ${actor})
+    OR EXISTS (SELECT 1 FROM members m2 JOIN actors x ON x.id = m2.actor_id
+                WHERE m2.actor_id <> ${actor} AND x.disabled_at IS NULL AND ${waitingOn(sql`m2.actor_id`, sql.raw("o"))})`;
+  return exactlyOne<{ open_cases: number; unasked_cases: number }>(
+    tx,
+    sql`SELECT count(*)::int AS open_cases, count(*) FILTER (WHERE unasked)::int AS unasked_cases
+        FROM (SELECT a.case_id, bool_or(NOT EXISTS (
+                SELECT 1 FROM assignments o
+                 WHERE o.case_requirement_id = a.case_requirement_id AND o.status = 'open'
+                   AND (${someoneElse}))) AS unasked
+              FROM assignments a JOIN cases c ON c.id = a.case_id AND c.final_state IS NULL
+             WHERE a.status = 'open' AND ${waitingOn(actor)}
+             GROUP BY a.case_id) asked`,
+    "count",
+  );
+};
+
+/**
+ * One member as `list-members` answers them, and to who manages members, while they are not
+ * removed, what removing them would change and the engine's sentence for it (wave 7, admin
+ * walkthrough 3.5), as a participant's `disabling` is answered.
+ */
+const getMember = implement(contracts.getMember, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const found = await one(ctx.tx, sql`SELECT 1 FROM members WHERE id = ${input.member_id}`);
+    if (!found) throw notFound("That member was not found.");
+    const member = await memberRow(ctx, input.member_id);
+    if (member.status === "removed" || !ctx.permissions.organization.has(MANAGE_MEMBERS))
+      return { member, removing: null };
+    const counts = await asSystem(ctx.tx, ctx.session, async (tx) => ({
+      ...(await removalCounts(tx, member.actor_id)),
+      ...(await exactlyOne<{ webhooks: number; chat_accounts: number }>(
+        tx,
+        sql`SELECT (SELECT count(*)::int FROM webhooks w WHERE w.owner_actor_id = ${member.actor_id} AND w.status = 'active' AND w.deleted_at IS NULL) AS webhooks,
+                   (SELECT count(*)::int FROM chat_identities i WHERE i.actor_id = ${member.actor_id} AND i.revoked_at IS NULL) AS chat_accounts`,
+        "count",
+      )),
+    }));
+    return {
+      member,
+      removing: { ...counts, confirmation: removeConfirmation(member.display_name, counts) },
+    };
+  },
+});
+
 export const adminOperations = [
   createProject,
   updateProject,
   archiveProject,
   restoreProject,
   inviteMember,
+  inviteMembers,
+  getMember,
+  changeRole,
   removeMember,
   listRoleGrants,
   grantRole,

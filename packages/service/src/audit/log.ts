@@ -47,6 +47,7 @@ export const auditKinds = [
   "external_participant.address_corrected",
   "role.granted",
   "role.revoked",
+  "role.changed",
   "delegation.created",
   "delegation.revoked",
   "project.created",

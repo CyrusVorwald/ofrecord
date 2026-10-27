@@ -64,6 +64,7 @@ export {
   addedByOrganization,
   disableConfirmation,
   participantLabel,
+  removeConfirmation,
 } from "./evaluate/names.ts";
 export { dueAtOf, endOf } from "./evaluate/requirements.ts";
 export { formChanges } from "./form-changes.ts";

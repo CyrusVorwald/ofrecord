@@ -15,6 +15,18 @@ describe("the audit log in sentences (SA-3)", () => {
     expect(auditText("role.revoked", {}, { affected: "Rowan Reviewer", role: "Admin" })).toBe(
       "Revoked Admin across the organization from Rowan Reviewer.",
     );
+    expect(
+      auditText(
+        "role.changed",
+        {},
+        {
+          affected: "Riley Requester",
+          fromRole: "Requester",
+          role: "Approver",
+          project: "Purchasing",
+        },
+      ),
+    ).toBe("Changed Riley Requester's role in Purchasing from Requester to Approver.");
     expect(auditText("member.invited", { returning: true }, { affected: "Pat Lee" })).toBe(
       "Invited back Pat Lee.",
     );
