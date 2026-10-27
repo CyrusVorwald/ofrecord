@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, phone } from "./support/page.ts";
 import { countPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 
@@ -79,7 +79,9 @@ test("Ask, a typed question and Enter: 2 presses and the typing, with focus in t
     const box = panel.getByRole("textbox", { name: "Ask the assistant" });
     await expect(box).toBeFocused();
     await box.pressSequentially("What is missing?");
-    await page.keyboard.press("Enter");
+    // On a touch screen Enter adds a line and Ask sends, as Slack's phone app (review S9).
+    if (phone(page)) await panel.getByRole("button", { name: "Ask", exact: true }).click();
+    else await page.keyboard.press("Enter");
     await expect(panel.getByRole("article", { name: "Answer from the assistant" })).toBeVisible();
     await expect(panel).not.toContainText("actor:");
   });

@@ -182,7 +182,18 @@ export function useInboxWrites({
     },
   });
 
-  const undoDone = useWrite("undo-inbox-done", reads);
+  // Undo of a Done the server made (a decision's): the row shows again at once, as Done's own
+  // Undo puts it back.
+  const undoDone = useWrite("undo-inbox-done", {
+    ...reads,
+    store: {
+      model: "inbox",
+      edit: each(
+        (input: Input<"undo-inbox-done">) => input.groups.map((g) => g.group_key),
+        () => (row) => ({ ...row, done: false }),
+      ),
+    },
+  });
 
   const keysOf = (rows: InboxRow[]) => rows.map((row) => row.id);
   return {
