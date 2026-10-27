@@ -724,7 +724,9 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const first = await uploadForTheJob(documentId, "Draft one.");
     const second = await uploadForTheJob(documentId, "Draft two.");
     // The newer Version is processed first, outside the worker.
-    await runAs(h.deps, h.caller("admin"), "test", (ctx) => processDocumentVersion(ctx, second.id));
+    await runAs(h.deps, h.caller("admin"), "test", (ctx) =>
+      processDocumentVersion(ctx, second.id, { text: "Draft two." }),
+    );
     expect((await versionRow(second.id))?.status).toBe("ready");
     await h.drain();
     expect((await versionRow(first.id))?.status).toBe("ready");
@@ -828,7 +830,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     });
     await isBound.promise;
     const processing = runAs(h.deps, h.caller("admin"), "test-process", (ctx) =>
-      processDocumentVersion(ctx, second.id),
+      processDocumentVersion(ctx, second.id, { text: "Raced two." }),
     );
     // Processing waits on the Document lock the binding holds. The single stale event below proves
     // it: without that lock, processing looks for stale Evidence before the binding commits and
@@ -980,13 +982,13 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     const held = Promise.withResolvers<void>();
     const holding = Promise.withResolvers<void>();
     const newest = runAs(h.deps, h.caller("admin"), "test", async (ctx) => {
-      await processDocumentVersion(ctx, fourth.id);
+      await processDocumentVersion(ctx, fourth.id, { text: "Draft 4." });
       holding.resolve();
       await held.promise;
     });
     await holding.promise;
     const older = runAs(h.deps, h.caller("admin"), "test", (ctx) =>
-      processDocumentVersion(ctx, first.id),
+      processDocumentVersion(ctx, first.id, { text: "Draft 1." }),
     );
     await untilWaiting(h, sql`wait_event_type = 'Lock'`);
     held.resolve();
