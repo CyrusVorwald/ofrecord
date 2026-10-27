@@ -48,9 +48,17 @@ const description: CompletionDescription = {
 
 const failed = (what: string) => new PortError("provider_error", `The Claude API ${what}.`);
 
-/** The source id a tool result's own summary goes under; no source the service gives has it. */
+/** The source id a tool result's own summary goes under; a source given with it is refused. */
 const SUMMARY_SOURCE = "result:";
 const isSummary = (id: string) => id.startsWith(SUMMARY_SOURCE);
+
+/** A source under the reserved id would have its citations dropped as the summary's are. */
+const reservedProblems = (input: CompletionInput): string[] =>
+  input.messages.some(
+    (m) => m.role === "tool" && m.results.some((r) => r.sources.some((s) => isSummary(s.id))),
+  )
+    ? [`A source id may not start with "${SUMMARY_SOURCE}", which a tool result's summary takes.`]
+    : [];
 
 /** A search result's one text block, which the API requires to be non-empty. */
 const block = (text: string): Anthropic.TextBlockParam[] => [
@@ -210,7 +218,10 @@ export async function claudeText(options: ClaudeOptions): Promise<TextCompletion
   return {
     describe: () => description,
     async complete(input, options = {}) {
-      refuseInput(completionInputProblems(input, MAX_INPUT_CHARACTERS));
+      refuseInput([
+        ...completionInputProblems(input, MAX_INPUT_CHARACTERS),
+        ...reservedProblems(input),
+      ]);
       const started = performance.now();
       // The round ends at its time limit or when the caller stops following it.
       const deadline = deadlineOf(input.timeoutMs, options.signal);
