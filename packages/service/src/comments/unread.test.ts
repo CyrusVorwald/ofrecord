@@ -166,6 +166,20 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
       read_through: new Date(h.clock.now().getTime() + 60_000).toISOString(),
     });
     expect(await readThrough("requester", caseId)).toBe(again.read_through);
+    // A second Mark as read answers the marker it found, and its Undo puts the marker back there.
+    h.clock.advance(1000);
+    const second = await h.run<{ read_through: string; was_read_through: string | null }>(
+      "mark-case-read",
+      "requester",
+      { project_id: project_id(), case_id: caseId, read_through: h.clock.now().toISOString() },
+    );
+    expect(second.was_read_through).toBe(again.read_through);
+    const back = await h.run<{ read_through: string | null }>("mark-case-unread", "requester", {
+      project_id: project_id(),
+      case_id: caseId,
+      read_through: second.was_read_through,
+    });
+    expect(back.read_through).toBe(again.read_through);
     // Another project's case is not found.
     await expect(
       h.run("mark-case-unread", "requester", {
