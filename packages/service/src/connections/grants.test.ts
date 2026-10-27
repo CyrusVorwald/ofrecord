@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { isPortError } from "@ofrecord/ports";
+import { describe, expect, it } from "vitest";
+import { memoryKms } from "../testing/ports.ts";
 import { refreshTokenOf, sealToken } from "./grants.ts";
 
 /**
@@ -7,18 +8,12 @@ import { refreshTokenOf, sealToken } from "./grants.ts";
  * provider, and purpose (static review N-seal): a sealed token copied to another row, or another
  * Organization's, does not open.
  */
-describe.skipIf(!hasDatabase())("a sealed grant", () => {
-  let h: Harness;
-  beforeAll(async () => {
-    h = await createHarness();
-  });
-  afterAll(() => h?.close());
-
+describe("a sealed grant", () => {
   it("opens only for the row and organization it was sealed for", async () => {
-    const kms = h.deps.ports.kms;
+    const kms = memoryKms();
     const row = {
       id: "0192aaaa-0000-7000-8000-000000000001",
-      organization_id: h.organization.organizationId,
+      organization_id: "0192aaaa-0000-7000-8000-0000000000aa",
       provider: "microsoft",
     };
     const token_sealed = await sealToken(kms, "context", "actor-1", row, "refresh-1");
@@ -31,6 +26,6 @@ describe.skipIf(!hasDatabase())("a sealed grant", () => {
     ])
       await expect(
         refreshTokenOf(kms, "context", "actor-1", { ...other, token_sealed }),
-      ).rejects.toThrow();
+      ).rejects.toSatisfy((e: unknown) => isPortError(e, "invalid_ciphertext"));
   });
 });

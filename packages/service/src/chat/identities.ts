@@ -17,6 +17,7 @@ import { sameBytes, sha256Base64Url } from "../hash.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
+import { seal, unsealFresh } from "../sealed.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { closeCardsAsSystem, closeCardsOf } from "./queue.ts";
 import { liveWorkspace } from "./workspaces.ts";
@@ -94,11 +95,7 @@ export async function sealConnect(
     ...(input.provenFor ? { proven_for: input.provenFor } : {}),
     ...(input.codeHash ? { code_hash: input.codeHash } : {}),
   };
-  const sealed = await kms.encrypt({
-    plaintext: new TextEncoder().encode(JSON.stringify(token)),
-    context: PURPOSE,
-  });
-  return Buffer.from(sealed).toString("base64url");
+  return seal(kms, token, PURPOSE);
 }
 
 /** The token a Connect button carried, or why it does not work: not one OfRecord sealed, or expired. */
@@ -111,18 +108,11 @@ export async function unsealConnect(
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "expired"; platform: ChatPlatform }
 > {
-  try {
-    const plain = await kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-      context: PURPOSE,
-    });
-    const token = ConnectToken.parse(JSON.parse(new TextDecoder().decode(plain)));
-    return token.expires_at > now.getTime()
-      ? { ok: true, token }
-      : { ok: false, reason: "expired", platform: token.platform };
-  } catch {
-    return { ok: false, reason: "invalid" };
-  }
+  const opened = await unsealFresh(kms, ConnectToken, sealed, PURPOSE, now);
+  if (opened.ok) return { ok: true, token: opened.value };
+  return opened.reason === "expired"
+    ? { ok: false, reason: "expired", platform: opened.value.platform }
+    : { ok: false, reason: "invalid" };
 }
 
 /** A six-digit code for the account to give back, and its hash, which alone is sealed. */

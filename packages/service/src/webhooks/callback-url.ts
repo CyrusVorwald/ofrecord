@@ -1,4 +1,6 @@
 import type { KmsPort } from "@ofrecord/ports";
+import { z } from "zod";
+import { seal, unseal } from "../sealed.ts";
 
 /**
  * A callback's address (ADR 0014, section 3; static review B8): a waiting system's URL often
@@ -11,21 +13,11 @@ const contextOf = (callbackId: string) => ({
   case_callback_id: callbackId,
 });
 
-export async function sealCallbackUrl(kms: KmsPort, callbackId: string, url: string) {
-  const sealed = await kms.encrypt({
-    plaintext: new TextEncoder().encode(url),
-    context: contextOf(callbackId),
-  });
-  return Buffer.from(sealed).toString("base64url");
-}
+export const sealCallbackUrl = (kms: KmsPort, callbackId: string, url: string) =>
+  seal(kms, url, contextOf(callbackId));
 
-export async function openCallbackUrl(kms: KmsPort, callbackId: string, sealed: string) {
-  const plain = await kms.decrypt({
-    ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-    context: contextOf(callbackId),
-  });
-  return new TextDecoder().decode(plain);
-}
+export const openCallbackUrl = (kms: KmsPort, callbackId: string, sealed: string) =>
+  unseal(kms, z.string(), sealed, contextOf(callbackId));
 
 /** The address as anyone reads it: no query, no fragment. */
 export const shownUrl = (url: string): string => {

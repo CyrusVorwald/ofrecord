@@ -1,6 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { KmsPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { seal, unseal } from "../sealed.ts";
 import { rows, type Tx } from "../session/index.ts";
 
 /**
@@ -61,14 +63,11 @@ export async function storeSecret(
   secret: string,
   meta: { id: string; actorId: string; now: Date },
 ): Promise<void> {
-  const sealed = await kms.encrypt({
-    plaintext: new TextEncoder().encode(secret),
-    context: contextOf(owner),
-  });
+  const sealed = await seal(kms, secret, contextOf(owner));
   await tx.execute(
     sql`INSERT INTO signing_secrets (id, organization_id, webhook_id, installation_id, ciphertext, hint, created_at, created_by_actor_id)
         VALUES (${meta.id}, ${owner.organizationId}, ${owner.webhookId ?? null}, ${owner.installationId ?? null},
-          ${Buffer.from(sealed).toString("base64")}, ${secretHint(secret)}, ${meta.now}, ${meta.actorId})`,
+          ${sealed}, ${secretHint(secret)}, ${meta.now}, ${meta.actorId})`,
   );
 }
 
@@ -114,14 +113,5 @@ export async function secretsInForce(
          WHERE ${column} = ${owner.webhookId ?? owner.installationId} AND (expires_at IS NULL OR expires_at > ${now})
          ORDER BY id DESC`,
   );
-  return Promise.all(
-    found.map(async (f) =>
-      new TextDecoder().decode(
-        await kms.decrypt({
-          ciphertext: Buffer.from(f.ciphertext, "base64"),
-          context: contextOf(owner),
-        }),
-      ),
-    ),
-  );
+  return Promise.all(found.map((f) => unseal(kms, z.string(), f.ciphertext, contextOf(owner))));
 }
