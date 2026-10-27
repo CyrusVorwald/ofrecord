@@ -228,7 +228,7 @@ export const formatHours = (...hours: (number | null)[]): string =>
     : new Intl.ListFormat("en").format(hours.map((h) => `${Math.round((h ?? 0) * 10) / 10} h`));
 
 /** A number of two digits, as a time's parts are written. */
-export const two = (n: number) => String(n).padStart(2, "0");
+const two = (n: number) => String(n).padStart(2, "0");
 
 /** The zone's short name at an instant, "EDT", "BST", "UTC", or "GMT-3" where it has none. */
 const zoneName = (instant: string, timeZone: string): string =>
