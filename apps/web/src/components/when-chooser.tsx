@@ -23,6 +23,7 @@ import {
   lazy,
   type ReactElement,
   Suspense,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -36,9 +37,8 @@ import { latestWhen, parseWhen } from "@/lib/when";
 
 // The calendar (react-day-picker) loads only once Pick a date… is chosen, so no page's first load
 // carries it (review N13).
-const Calendar = lazy(() =>
-  import("@ofrecord/ui/components/calendar").then((m) => ({ default: m.Calendar })),
-);
+const loadCalendar = () => import("@ofrecord/ui/components/calendar");
+const Calendar = lazy(() => loadCalendar().then((m) => ({ default: m.Calendar })));
 
 // One way to choose when (wave 7, daily walkthrough D-3 and D-4): Snooze, Remind me and Away all
 // ask it, as Linear's H and ⇧H open one command menu whose typed line sits at the top. Typing filters the presets and puts what the text
@@ -176,6 +176,16 @@ export function WhenList({
     if (page === "list" && opened === undefined && list.current)
       setOpened(list.current.offsetHeight);
   });
+  // Fetched as the chooser opens, so Pick a date… shows its calendar at once.
+  useEffect(() => {
+    void loadCalendar();
+  }, []);
+  const datePage = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Focus stays in the layer while the calendar arrives, so Escape still climbs (NV-2).
+    if (page === "date" && !datePage.current?.contains(document.activeElement))
+      datePage.current?.focus();
+  }, [page]);
   const [day, setDay] = useState<Date>();
   const now = new Date();
   const rows = whenRows({
@@ -223,7 +233,13 @@ export function WhenList({
   };
   if (page === "date")
     return (
-      <section aria-label="Pick a date" className="flex flex-col" onKeyDown={onDateKey}>
+      <section
+        ref={datePage}
+        tabIndex={-1}
+        aria-label="Pick a date"
+        className="flex flex-col outline-none"
+        onKeyDown={onDateKey}
+      >
         <div className="flex items-center gap-1 border-b px-1 py-1">
           <Button variant="ghost" size="sm" touch onClick={back}>
             <ChevronLeftIcon aria-hidden />

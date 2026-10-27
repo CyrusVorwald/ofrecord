@@ -135,9 +135,10 @@ export const Typed: Story = {
     const first = await screen.findByRole("option", { name: /^Tomorrow at 09:00/ });
     await expect(first).toHaveAttribute("data-highlighted");
     await userEvent.keyboard("{Enter}");
+    // In the zone the page shows times in, UTC for a story (review S6).
     const until = new Date();
-    until.setDate(until.getDate() + 1);
-    until.setHours(9, 0, 0, 0);
+    until.setUTCDate(until.getUTCDate() + 1);
+    until.setUTCHours(9, 0, 0, 0);
     await expect(args.onChoose).toHaveBeenCalledWith(until);
     await closed();
   },
@@ -193,18 +194,24 @@ export const PickADate: Story = {
       expect(screen.getByRole("combobox", { name: "Snooze until…" })).toHaveFocus(),
     );
     await userEvent.click(screen.getByRole("option", { name: "Pick a date…" }));
-    const day = new Date();
-    day.setDate(day.getDate() + 1);
+    // Tomorrow on the wall clock of the zone the page shows times in, UTC for a story (S6): the
+    // calendar's days are that zone's, held as local dates.
+    const now = new Date();
+    const day = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
     if (day.getDate() === 1)
       await userEvent.click(
         within(screen.getByRole("region")).getByRole("button", { name: /next/i }),
       );
+    await waitFor(() =>
+      expect(document.querySelector(`[data-day="${day.toLocaleDateString()}"]`)).not.toBeNull(),
+    );
     await userEvent.click(
       document.querySelector(`[data-day="${day.toLocaleDateString()}"]`) as HTMLElement,
     );
     await userEvent.click(await screen.findByRole("button", { name: "14:00" }));
-    day.setHours(14, 0, 0, 0);
-    await expect(args.onChoose).toHaveBeenCalledWith(day);
+    await expect(args.onChoose).toHaveBeenCalledWith(
+      new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), 14)),
+    );
     await closed();
     await waitFor(() => expect(control).toHaveFocus());
   },
