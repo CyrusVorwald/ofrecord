@@ -1,4 +1,4 @@
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey, randomBytes, verify } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { formatInstant } from "@ofrecord/engine";
@@ -51,14 +51,18 @@ import {
   type Person,
 } from "../testing/harness.ts";
 import { memoryKms } from "../testing/ports.ts";
+import { zipEntries } from "../testing/zip-entries.ts";
 import { buildBundle } from "./bundle.ts";
 import {
   AUDIT_PACKAGE_FAILED_REASON,
   AUDIT_PACKAGE_JOB,
   AUDIT_PACKAGE_REVOKED_REASON,
+  AUDIT_PACKAGE_TOO_LARGE_REASON,
   assembleSealed,
+  packageLimits,
 } from "./job.ts";
 import { packageSealer } from "./seal.ts";
+import { MAX_ZIP_BYTES } from "./zip.ts";
 
 type PackageRow = z.infer<typeof getAuditPackage.output>;
 
@@ -223,7 +227,6 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     // Each cited Version's bytes are in the package once, under files/, named by their SHA-256
     // (ADR 0017, Evidence bytes first), and each Document says where.
     expect(manifest.inputs.include_file_content).toBe(true);
-    expect(manifest.files_left_out).toEqual([]);
     const documents = bundle.cases.flatMap((c) => c.evidence.flatMap((x) => x.document ?? []));
     expect(documents.length).toBeGreaterThan(0);
     for (const d of documents) {
@@ -1162,5 +1165,256 @@ describe.skipIf(!hasDatabase())("audit packages of a case with check runs", () =
     const html = h.ports.staticPdf.lastHtml ?? "";
     // The headings and the stored-results notice are html.test.ts's to pin.
     expect(html).toContain("Named by the reviewer");
+  });
+});
+
+/**
+ * Quality B-3: a package's cited files go from storage into its stored ZIP a chunk at a time, so
+ * no file is held whole and no size of file is left out; past the 4 GiB a ZIP without ZIP64 holds
+ * the package fails at once; and a renewal reads the stored ZIP only up to its PDF.
+ */
+describe.skipIf(!hasDatabase())("an audit package streamed to storage", () => {
+  let h: Harness;
+  let projectId: string;
+  const MINUTE = 60_000;
+  const CHUNK = 64 * 1024;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    projectId = (await h.installPurchaseRequest()).projectId;
+    await h.drain();
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  /** Makes a cited File these bytes, as an upload of them would: its row and its stored bytes. */
+  const stage = async (fileId: string, bytes: Uint8Array) => {
+    const [file] = await h.sql("system", (tx) =>
+      rows<{ storage_key: string }>(tx, sql`SELECT storage_key FROM files WHERE id = ${fileId}`),
+    );
+    const key = file?.storage_key ?? "";
+    await asOwner(
+      h,
+      ["files"],
+      sql.raw(`ALTER TABLE files DISABLE TRIGGER USER;
+        UPDATE files SET sha256 = '${sha256Hex(bytes)}', size_bytes = ${bytes.byteLength},
+               content_type = 'application/octet-stream' WHERE id = '${fileId}';
+        ALTER TABLE files ENABLE TRIGGER USER`),
+    );
+    await h.ports.storage.put(key, bytes, "application/octet-stream");
+    return key;
+  };
+
+  /**
+   * A Case at approval whose two cited files are each about `size` bytes: random bytes, which are
+   * stored, and their hex, which deflates.
+   */
+  const largeCase = async (vendor: string, size: number) => {
+    const started = await h.purchaseToApproval({ vendor });
+    const bundle = await h.sql("admin", (tx) =>
+      buildBundle(tx, { caseId: started.case.id, projectId, asOf: h.clock.now() }),
+    );
+    const ids = [
+      ...new Set(bundle.cases[0]?.evidence.flatMap((x) => x.document?.file.id ?? [])),
+    ].slice(0, 2);
+    expect(ids).toHaveLength(2);
+    const made = [
+      new Uint8Array(randomBytes(size)),
+      new Uint8Array(Buffer.from(randomBytes(size / 2).toString("hex"))),
+    ];
+    const keys = [];
+    for (const [i, id] of ids.entries()) keys.push(await stage(id, made[i] as Uint8Array));
+    h.clock.advance(MINUTE);
+    return { caseId: started.case.id, keys, made };
+  };
+
+  /** Storage reads served a chunk at a time as they are pulled, each pull told to `onPull`. */
+  const chunkedReads = (onPull: (key: string, at: number) => void) => {
+    const storage = h.ports.storage;
+    const read = storage.read.bind(storage);
+    storage.read = async (key: string) => {
+      const bytes = storage.objects.get(key)?.bytes;
+      if (!bytes) return read(key);
+      let at = 0;
+      return new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (at >= bytes.byteLength) return controller.close();
+            const chunk = bytes.slice(at, at + CHUNK);
+            at += chunk.byteLength;
+            onPull(key, at);
+            controller.enqueue(chunk);
+          },
+        },
+        { highWaterMark: 0 },
+      );
+    };
+    return () => {
+      storage.read = read;
+    };
+  };
+
+  /** Counts the bytes a streamed put has handed to storage so far. */
+  const countedPuts = () => {
+    const storage = h.ports.storage;
+    const put = storage.put.bind(storage);
+    const counted = { delivered: 0 };
+    storage.put = async (key, body, contentType) =>
+      put(
+        key,
+        body instanceof Uint8Array
+          ? body
+          : body.pipeThrough(
+              new TransformStream<Uint8Array, Uint8Array>({
+                transform(chunk, controller) {
+                  counted.delivered += chunk.byteLength;
+                  controller.enqueue(chunk);
+                },
+              }),
+            ),
+        contentType,
+      );
+    return {
+      counted,
+      restore: () => {
+        storage.put = put;
+      },
+    };
+  };
+
+  let streamed: { id: string; fileId: string; size: number };
+
+  it("streams each cited file into storage as it is read, never holding one whole", async () => {
+    // Fails on main, which read every cited file whole and built the ZIP before storing it.
+    const { caseId, keys, made } = await largeCase("Streamed", 3 * 1024 * 1024);
+    const puts = countedPuts();
+    // For each read of a cited file, what had reached storage at its first and its last chunk.
+    const reads = new Map<string, { first: number; last: number }[]>();
+    const restore = chunkedReads((key, at) => {
+      if (!keys.includes(key)) return;
+      const list = reads.get(key) ?? [];
+      if (at <= CHUNK) list.push({ first: puts.counted.delivered, last: puts.counted.delivered });
+      const current = list.at(-1);
+      if (current) current.last = puts.counted.delivered;
+      reads.set(key, list);
+    });
+    let packaged: Awaited<ReturnType<typeof packageOf<PackageRow>>>;
+    try {
+      packaged = await packageOf<PackageRow>(h, "generate-audit-package", "admin", {
+        project_id: projectId,
+        case_id: caseId,
+      });
+    } finally {
+      restore();
+      puts.restore();
+    }
+    for (const [i, key] of keys.entries()) {
+      // The read that goes into the ZIP: while it ran, most of the file reached storage.
+      const into = reads.get(key)?.at(-1);
+      expect(into && into.last - into.first).toBeGreaterThan((made[i]?.byteLength ?? 0) / 3);
+    }
+    const cited = [...packaged.files.entries()].filter(([path]) => path.startsWith("files/"));
+    expect(cited.map(([, data]) => sha256Hex(data)).sort()).toEqual(
+      made.map((m) => sha256Hex(m)).sort(),
+    );
+    const zip = await storedPackage(h, packaged.row.file_id);
+    // The random bytes are stored, their hex deflated, by the trial of their first 64 KiB.
+    const methods = new Map(zipEntries(zip).map((e) => [e.path, e.method]));
+    expect(cited.map(([path]) => methods.get(path)).sort()).toEqual([0, 8]);
+    expect(packaged.row.file?.sha256).toBe(sha256Hex(zip));
+    streamed = { id: packaged.row.id, fileId: packaged.row.file_id ?? "", size: zip.byteLength };
+  });
+
+  it("renews a package's archive timestamp reading its stored ZIP only up to the PDF", async () => {
+    // Fails on main, which read the whole ZIP to find the PDF in its central directory.
+    const [file] = await h.sql("system", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT storage_key FROM files WHERE id = ${streamed.fileId}`,
+      ),
+    );
+    await asOwner(
+      h,
+      ["audit_package_renewals"],
+      sql`UPDATE audit_package_renewals SET valid_until = now() + interval '30 days' WHERE audit_package_id = ${streamed.id}`,
+    );
+    expect((await h.worker.maintenance())?.renewals).toBe(1);
+    let pulled = 0;
+    const restore = chunkedReads((key, at) => {
+      if (key === file?.storage_key) pulled = Math.max(pulled, at);
+    });
+    try {
+      await h.drain();
+    } finally {
+      restore();
+    }
+    const renewed = await h.sql("system", (tx) =>
+      rows<{ sequence: number }>(
+        tx,
+        sql`SELECT sequence FROM audit_package_renewals WHERE audit_package_id = ${streamed.id} ORDER BY sequence`,
+      ),
+    );
+    expect(renewed.map((r) => r.sequence)).toEqual([0, 1]);
+    expect(pulled).toBeGreaterThan(0);
+    expect(pulled).toBeLessThan(streamed.size / 4);
+  });
+
+  it("fails a package past the 4 GiB a ZIP holds at once, saying what to ask for, and keeps none of it", async () => {
+    // A small limit stands in for 4 GiB.
+    const { caseId } = await largeCase("Too large", 64 * 1024);
+    const files = () =>
+      h.sql("system", (tx) => rows<{ n: number }>(tx, sql`SELECT count(*)::int AS n FROM files`));
+    const before = (await files())[0]?.n;
+    packageLimits.bytes = 100_000;
+    let asked: PackageRow;
+    try {
+      asked = await h.run<PackageRow>("generate-audit-package", "admin", {
+        project_id: projectId,
+        case_id: caseId,
+      });
+      await h.drain();
+    } finally {
+      packageLimits.bytes = MAX_ZIP_BYTES - 1;
+    }
+    const row = await h.run<PackageRow>("get-audit-package", "admin", {
+      project_id: projectId,
+      audit_package_id: asked.id,
+    });
+    expect(row).toMatchObject({ status: "failed", failure_reason: AUDIT_PACKAGE_TOO_LARGE_REASON });
+    const [job] = await h.sql("system", (tx) =>
+      rows<{ attempts: number }>(
+        tx,
+        sql`SELECT attempts FROM jobs WHERE key = ${`audit-package:${asked.id}`}`,
+      ),
+    );
+    expect(job?.attempts).toBe(1);
+    expect((await files())[0]?.n).toBe(before);
+  });
+
+  it("fails a package whose cited file's bytes are not its row's, and stores none of it", async () => {
+    // Covering: main refused these too, reading each file whole first.
+    const { caseId, keys } = await largeCase("Changed", 256 * 1024);
+    await h.ports.storage.put(
+      keys[0] ?? "",
+      new Uint8Array(randomBytes(256 * 1024)),
+      "application/octet-stream",
+    );
+    const files = () =>
+      h.sql("system", (tx) => rows<{ n: number }>(tx, sql`SELECT count(*)::int AS n FROM files`));
+    const before = (await files())[0]?.n;
+    const asked = await h.run<PackageRow>("generate-audit-package", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+    });
+    await h.drain();
+    const [job] = await h.sql("system", (tx) =>
+      rows<{ last_error: string | null }>(
+        tx,
+        sql`SELECT last_error FROM jobs WHERE key = ${`audit-package:${asked.id}`}`,
+      ),
+    );
+    expect(job?.last_error).toMatch(/do not match its SHA-256/);
+    expect((await files())[0]?.n).toBe(before);
   });
 });

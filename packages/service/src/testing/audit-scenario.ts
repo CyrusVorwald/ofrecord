@@ -4,6 +4,7 @@ import type { AuditBundle } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { evidenceLabel } from "../audit-package/html.ts";
+import { writePackageZip } from "../audit-package/job.ts";
 import { jobKinds } from "../jobs/kinds/index.ts";
 import { SEND_NOTIFICATION_JOB } from "../notifications/index.ts";
 import { rows } from "../session/index.ts";
@@ -204,8 +205,10 @@ interface ReadEntry {
 }
 
 /**
- * A strict reader for what `writeZip` produces: the end record at the very end (no comment), every
- * central directory record matched against its local header, no extra fields, sizes and CRC checked.
+ * A strict reader for what `writeZip` and `zipWriter` produce: the end record at the very end (no
+ * comment), every central directory record matched against its local header, no extra fields,
+ * sizes and CRC checked, and a streamed entry's (bit 3) in the data descriptor after its data,
+ * its local header holding zeros, as yazl writes it.
  */
 export function readZip(zip: Uint8Array): ReadEntry[] {
   const buf = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
@@ -255,15 +258,23 @@ export function readZip(zip: Uint8Array): ReadEntry[] {
     expect(buf.readUInt16LE(local + 8)).toBe(central.method);
     expect(buf.readUInt16LE(local + 10)).toBe(central.time);
     expect(buf.readUInt16LE(local + 12)).toBe(central.date);
-    expect(buf.readUInt32LE(local + 14)).toBe(central.crc);
-    expect(buf.readUInt32LE(local + 18)).toBe(central.compressedSize);
-    expect(buf.readUInt32LE(local + 22)).toBe(central.size);
+    const described = (central.flags & 0x08) !== 0;
+    expect(buf.readUInt32LE(local + 14)).toBe(described ? 0 : central.crc);
+    expect(buf.readUInt32LE(local + 18)).toBe(described ? 0 : central.compressedSize);
+    expect(buf.readUInt32LE(local + 22)).toBe(described ? 0 : central.size);
     expect(buf.readUInt16LE(local + 26)).toBe(nameLength);
     expect(buf.readUInt16LE(local + 28)).toBe(0);
     expect(buf.subarray(local + 30, local + 30 + nameLength)).toEqual(central.name);
     const start = local + 30 + nameLength;
     const raw = buf.subarray(start, start + central.compressedSize);
     expectedLocal = start + central.compressedSize;
+    if (described) {
+      expect(buf.readUInt32LE(expectedLocal)).toBe(0x08074b50);
+      expect(buf.readUInt32LE(expectedLocal + 4)).toBe(central.crc);
+      expect(buf.readUInt32LE(expectedLocal + 8)).toBe(central.compressedSize);
+      expect(buf.readUInt32LE(expectedLocal + 12)).toBe(central.size);
+      expectedLocal += 16;
+    }
 
     expect([0, 8]).toContain(central.method);
     const data = central.method === 8 ? inflateRawSync(raw) : raw;
@@ -285,6 +296,16 @@ export function readZip(zip: Uint8Array): ReadEntry[] {
   }
   expect(expectedLocal).toBe(directoryStart);
   return entries;
+}
+
+/** A package's ZIP in memory, as the job writes it to storage: one with no cited files. */
+export async function packageZip(
+  assembled: Parameters<typeof writePackageZip>[1],
+  modifiedAt: Date,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  await writePackageZip(async (chunk) => void chunks.push(chunk), assembled, modifiedAt);
+  return Buffer.concat(chunks);
 }
 
 /** A stored File's bytes, such as a package's ZIP or a renewed PDF. */

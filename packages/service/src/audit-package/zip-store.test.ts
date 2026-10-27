@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import * as zlib from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readZipEntry, writeZip } from "./zip.ts";
+import { readZipEntry } from "../testing/zip-entries.ts";
+import { writeZip } from "./zip.ts";
 
 vi.mock("node:zlib", async (original) => {
   const actual = await original<typeof import("node:zlib")>();
