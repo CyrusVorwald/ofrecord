@@ -477,6 +477,21 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     ]);
   });
 
+  it("shows a reason that only happens to occur in a sentence of what happens next", async () => {
+    // Quality service J-5: the page asked whether the text of what happens next contained the
+    // reason, so a reason that is a word of the engine's own sentences was left out.
+    await t.harness.submittedPurchase({ vendor: "Waiting Word Vendor" });
+    await t.harness.drain();
+    const review = t.harness.linkIn(
+      await messageTo(t, (m) => m.text.includes("Waiting Word Vendor"), "reviewer"),
+    );
+    const page = await (await t.app.request(`/email/${review}`)).text();
+    const done = await (await press(page, "Approve", "Waiting")).text();
+    expect(done).toContain(">Waiting on you.");
+    expect(done).toContain(">Reason</dt>");
+    expect(done).toContain(">Waiting</dd>");
+  });
+
   it("names on each used link the Decision recorded through it, not an earlier one", async () => {
     const other = await t.harness.purchaseToApproval({ vendor: "Twice Decided Vendor" });
     await t.harness.drain();

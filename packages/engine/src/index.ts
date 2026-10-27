@@ -14,6 +14,7 @@ import {
   staleSentence,
   supersededSentence,
 } from "./evaluate/evidence.ts";
+import { type ExplanationParts, explanationParts } from "./evaluate/explain.ts";
 import { analyze, ordered, requirementOrder, requirementSpecOf } from "./evaluate/requirements.ts";
 import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
@@ -50,7 +51,9 @@ export {
   decisionSentence,
   dueShort,
   dueText,
+  type ExplanationParts,
   explanationWithDue,
+  joinExplanation,
   type NoOneAbleCause,
   noOneAbleCause,
   pendingOf,
@@ -124,6 +127,22 @@ export { tryOut } from "./try-out.ts";
 export { memberKey, startsWith, verify } from "./verify.ts";
 export { PROVEN_AT, raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };
+
+/**
+ * Each Requirement's explanation in its parts, by id, as `evaluate` joins them for `reader`, for a
+ * page that shows a part on its own (quality service J-5). Kept off the evaluation, which every API
+ * output carries.
+ */
+export function explanationsOf(
+  state: CaseState,
+  now: Date,
+  reader?: string,
+): Map<string, ExplanationParts> {
+  const analysis = analyze(state, now);
+  return new Map(
+    [...analysis.requirements].map(([id, a]) => [id, explanationParts(a, analysis, state, reader)]),
+  );
+}
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */
 export function assignments(state: CaseState, now: Date): Assignment[] {
