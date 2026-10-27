@@ -286,6 +286,37 @@ const typeTo = async (
   text: string,
 ) => userEvent.type(form.getByRole("textbox", { name: "Email addresses" }), text);
 
+const sam = member(5, "Sam Lee", "sam@example.com", "invited");
+const lee = member(6, "Lee Park", "lee@example.com", "invited");
+/** Invites Sam Lee as Approver in Purchasing from the dialog: the form, once Send is pressed. */
+const inviteSam = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">) => {
+  const form = await openInvite({ canvas, userEvent });
+  await typeTo(form, userEvent, "sam@example.com");
+  await userEvent.click(form.getByRole("radio", { name: /^Approver/ }));
+  await userEvent.click(form.getByRole("radio", { name: "Purchasing" }));
+  await userEvent.click(form.getByRole("button", { name: "Send invite" }));
+  return form;
+};
+/** The server's answer that inviting Sam Lee did so, the request kept. */
+const samInvited: Route = [
+  BATCH,
+  (request, body) => {
+    sent(request, body);
+    return json(201, { items: [{ email: sam.email, outcome: "invited", member: sam }] });
+  },
+];
+/** The server's refusal of a change that leaves no one to manage members, at `path`. */
+const lastAdministrator = (path: RegExp): Route => [
+  path,
+  () =>
+    json(
+      422,
+      failure("refused", "Sentinel this would leave no active member who can manage members.", {
+        refusal: { code: "last-administrator", message: "Sentinel refusal." },
+      }),
+    ),
+];
+
 /**
  * Send with nothing chosen: every problem shows at once, each at its field, in the contract's
  * words, and nothing is invited (interaction standard IN-5); no role and no project was chosen for
@@ -353,9 +384,6 @@ export const InviteChips: Story = {
   },
 };
 
-const sam = member(5, "Sam Lee", "sam@example.com", "invited");
-const lee = member(6, "Lee Park", "lee@example.com", "invited");
-
 /**
  * A batch is one act: one address the server refuses is said on its chip in its own sentence,
  * the dialog stays, and no one is invited (admin walkthrough 2.2, 2.3).
@@ -406,25 +434,10 @@ export const InviteOneRefused: Story = {
 
 /** Invited without a name: none is sent, the dialog closes, a toast says who as what, and focus goes to the new row. */
 export const Invited: Story = {
-  beforeEach: api(
-    [
-      [
-        BATCH,
-        (request, body) => {
-          sent(request, body);
-          return json(201, { items: [{ email: sam.email, outcome: "invited", member: sam }] });
-        },
-      ],
-    ],
-    { members: [...everyone, sam] },
-  ),
+  beforeEach: api([samInvited], { members: [...everyone, sam] }),
   play: async ({ canvas, userEvent }) => {
     invited = [];
-    const form = await openInvite({ canvas, userEvent });
-    await typeTo(form, userEvent, "sam@example.com");
-    await userEvent.click(form.getByRole("radio", { name: /^Approver/ }));
-    await userEvent.click(form.getByRole("radio", { name: "Purchasing" }));
-    await userEvent.click(form.getByRole("button", { name: "Send invite" }));
+    await inviteSam({ canvas, userEvent });
     await expect(await body.findByText("Invited Sam Lee as Approver in Purchasing")).toBeVisible();
     await waitFor(() => expect(lineOf(sam.id)).toHaveFocus(), { timeout: 4000 });
     await expect(committed()[0]?.body).toEqual({
@@ -469,15 +482,7 @@ export const InvitedSeveral: Story = {
  * grant is sent across the organization.
  */
 export const AdminHidesWhere: Story = {
-  beforeEach: api([
-    [
-      BATCH,
-      (request, body) => {
-        sent(request, body);
-        return json(201, { items: [{ email: sam.email, outcome: "invited", member: sam }] });
-      },
-    ],
-  ]),
+  beforeEach: api([samInvited]),
   play: async ({ canvas, userEvent }) => {
     invited = [];
     const form = await openInvite({ canvas, userEvent });
@@ -501,11 +506,7 @@ export const InviteNotPermitted: Story = {
     [BATCH, () => json(403, failure("not_permitted", "Sentinel you may not invite here."))],
   ]),
   play: async ({ canvas, userEvent }) => {
-    const form = await openInvite({ canvas, userEvent });
-    await typeTo(form, userEvent, "sam@example.com");
-    await userEvent.click(form.getByRole("radio", { name: /^Approver/ }));
-    await userEvent.click(form.getByRole("radio", { name: "Purchasing" }));
-    await userEvent.click(form.getByRole("button", { name: "Send invite" }));
+    const form = await inviteSam({ canvas, userEvent });
     await expect(await form.findByRole("alert")).toHaveTextContent(
       "Sentinel you may not invite here.",
     );
@@ -586,18 +587,7 @@ export const ChangeRole: Story = {
 
 /** A change the server refuses says why in the popover, which stays open, and nothing changes. */
 export const ChangeRefused: Story = {
-  beforeEach: api([
-    [
-      /POST \/api\/v1\/role-grants\/[^/]+\/change$/,
-      () =>
-        json(
-          422,
-          failure("refused", "Sentinel this would leave no active member who can manage members.", {
-            refusal: { code: "last-administrator", message: "Sentinel refusal." },
-          }),
-        ),
-    ],
-  ]),
+  beforeEach: api([lastAdministrator(/POST \/api\/v1\/role-grants\/[^/]+\/change$/)]),
   play: async ({ userEvent }) => {
     const menu = await openChip(userEvent, ada.id, "Admin across the organization");
     await userEvent.click(menu.getByRole("menuitemradio", { name: /^Requester/ }));
@@ -658,16 +648,7 @@ export const RemoveRoleWithUndo: Story = {
  */
 export const OwnAdministration: Story = {
   beforeEach: api([
-    [
-      new RegExp(`POST /api/v1/role-grants/${ADMIN_GRANT}/revoke$`),
-      () =>
-        json(
-          422,
-          failure("refused", "Sentinel this would leave no active member who can manage members.", {
-            refusal: { code: "last-administrator", message: "Sentinel refusal." },
-          }),
-        ),
-    ],
+    lastAdministrator(new RegExp(`POST /api/v1/role-grants/${ADMIN_GRANT}/revoke$`)),
   ]),
   play: async ({ userEvent }) => {
     const menu = await openChip(userEvent, ada.id, "Admin across the organization");
