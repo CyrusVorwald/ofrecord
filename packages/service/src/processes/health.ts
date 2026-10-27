@@ -30,7 +30,7 @@ import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { asksFor, processVersions, scanProcess } from "./history-scan.ts";
 import { draftFates } from "./measures.ts";
-import { resolveReferences } from "./references.ts";
+import { resolveDocumentReferences } from "./references.ts";
 
 /** Whose Decisions the measures judge. */
 const JUDGED = "Decisions by people on review and approval requirements.";
@@ -304,10 +304,10 @@ const CASES_PER_SCAN = 60;
 /** What labels each ask: a Check by its name, a document by its type, a field by its label. */
 async function askLabels(
   tx: Tx,
-  at: { projectId: string; objectId: string; processId: string },
+  at: { projectId: string },
   oldestFirst: ScanVersion[],
 ): Promise<LabelOf> {
-  const references = await resolveReferences(tx, at);
+  const references = await resolveDocumentReferences(tx, at);
   const intake = oldestFirst.at(-1)?.definition.intake;
   const checks = new Map(
     oldestFirst.flatMap((v) => definitionChecks(v.definition).map((c) => [c.id, c.name])),
@@ -382,9 +382,9 @@ export async function processHealth(
   input: z.output<typeof contracts.getProcessHealth.input>,
   casesPerScan = CASES_PER_SCAN,
 ): Promise<Output> {
-  const process = await one<{ name: string; object_id: string }>(
+  const process = await one<{ name: string }>(
     ctx.tx,
-    sql`SELECT name, object_id FROM processes WHERE id = ${input.process_id} AND project_id = ${input.project_id}`,
+    sql`SELECT name FROM processes WHERE id = ${input.process_id} AND project_id = ${input.project_id}`,
   );
   if (!process) throw notFound("That process was not found.");
   const asOf = input.as_of ?? ctx.now;
@@ -392,11 +392,7 @@ export async function processHealth(
   if (since >= asOf) throw invalid("Choose a since before as of.");
   const versions = await processVersions(ctx.tx, input.process_id);
   const oldestFirst = [...versions.values()];
-  const labelOf = await askLabels(
-    ctx.tx,
-    { projectId: input.project_id, objectId: process.object_id, processId: input.process_id },
-    oldestFirst,
-  );
+  const labelOf = await askLabels(ctx.tx, { projectId: input.project_id }, oldestFirst);
   const windows = windowsOf(since, asOf);
   const at = { asOf, versions, labelOf, kindOf: kindsOf(versions) };
   const { totals, byVersion, before, after } = await tallies(
