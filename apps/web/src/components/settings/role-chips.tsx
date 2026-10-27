@@ -5,6 +5,7 @@ import { CheckIcon, ChevronLeftIcon, PlusIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { AnchoredLayer } from "@/components/anchored-form";
 import { OFFLINE_REASON } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -27,7 +28,7 @@ const UNDO_GRANT = "Undo of the grant a moment before.";
 export const addRoleId = (memberId: string) => `add-role-${memberId}`;
 
 /** A grant's chip, by id, which focus returns to once its popover closes or its role changed. */
-const chipId = (grantId: string) => `role-chip-${grantId}`;
+export const chipId = (grantId: string) => `role-chip-${grantId}`;
 
 /** A grant as a chip says it: "Approver · Purchasing", "Admin · Organization". */
 const chipLabel = (role: string, project: string | undefined) =>
@@ -41,7 +42,7 @@ export const grantLine = (role: string, project: string | undefined) =>
  * Whether the reader changes grants in a place: who manages members across the organization
  * anywhere, a project's administrator in their project, as the server checks it.
  */
-const administers = (session: Session, projectId: string | null) =>
+export const administersPlace = (session: Session, projectId: string | null) =>
   session.permissions.organization.includes("org.members.manage") ||
   (projectId !== null &&
     (session.permissions.organization.includes("project.manage") ||
@@ -89,11 +90,13 @@ function moveThrough(event: KeyboardEvent<HTMLElement>) {
 
 /**
  * A member's roles as chips, each opening a popover anchored to it with its place's roles, each
- * with its meaning, the current one checked: picking another changes it in one press, one act
- * (`change-role`), waiting for the server as a change of who may act does (interaction standard
- * FB-2), then says so in a toast whose Undo changes it back; the popover's last item removes the
- * role. "Add role" opens the same picker with the place first, never chosen for the reader (admin
- * walkthrough 3.1 to 3.4; GitHub's Change role, Notion's role dropdown).
+ * with its meaning, the current one checked and those the member already holds there marked:
+ * picking another changes it in one press, one act (`change-role`), waiting for the server as a
+ * change of who may act does (interaction standard FB-2), then says so in a toast whose Undo puts
+ * the old role back, never taking a grant the change did not make (review B1); changing the
+ * reader's own administration away asks first and has no Undo (review B2). The popover's last item
+ * removes the role. "Add role" opens the same picker with the place first, never chosen for the
+ * reader (admin walkthrough 3.1 to 3.4; GitHub's Change role, Notion's role dropdown).
  */
 export function RoleChips({
   member,
@@ -120,15 +123,13 @@ export function RoleChips({
     return [{ grant, role, project }];
   });
   const removed = member.status === "removed";
-  const places = [
-    ...projects.filter((p) => !p.archived_at && administers(session, p.id)),
-  ] as Project[];
-  const addsAnywhere = !removed && (places.length > 0 || administers(session, null));
+  const places = projects.filter((p) => !p.archived_at && administersPlace(session, p.id));
+  const addsAnywhere = !removed && (places.length > 0 || administersPlace(session, null));
   return (
     <ul aria-label="Roles" className="flex min-w-0 flex-wrap items-center gap-1">
       {shown.map(({ grant, role, project }) => (
         <li key={grant.id} className="min-w-0">
-          {removed || !administers(session, grant.project_id) ? (
+          {removed || !administersPlace(session, grant.project_id) ? (
             <span className="inline-flex max-w-full truncate rounded-md border px-2 py-0.5 text-xs">
               {chipLabel(role.name, project?.name)}
             </span>
@@ -140,6 +141,7 @@ export function RoleChips({
               role={role}
               project={project}
               roles={roles}
+              held={heldIn(grants, grant.project_id)}
               focusRow={focusRow}
             />
           )}
@@ -150,15 +152,20 @@ export function RoleChips({
         <li>
           <AddRole
             member={member}
+            grants={grants}
             roles={roles}
             places={places}
-            anywhere={administers(session, null)}
+            anywhere={administersPlace(session, null)}
           />
         </li>
       )}
     </ul>
   );
 }
+
+/** The roles a member holds in a place, by id. */
+const heldIn = (grants: Grant[], projectId: string | null) =>
+  grants.filter((g) => g.project_id === projectId && g.revoked_at === null).map((g) => g.role_id);
 
 /** The chip's look: quiet at rest, its border marking it a control. */
 const chip =
@@ -172,6 +179,7 @@ function RoleChip({
   role,
   project,
   roles,
+  held,
   focusRow,
 }: {
   member: Member;
@@ -180,29 +188,47 @@ function RoleChip({
   role: Role;
   project: Project | undefined;
   roles: Role[];
+  /** The roles the member holds in this place, this one among them. */
+  held: string[];
   focusRow: () => HTMLElement | null;
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // A change that would take the reader's own administration away, asked first (review B2).
+  const [demoting, setDemoting] = useState<Role>();
   const offline = useOfflineReason();
   const invalidates = keys.administration();
   const line = grantLine(role.name, project?.name);
+  const nameOf = (roleId: string) => roles.find((r) => r.id === roleId)?.name ?? "another role";
   const change = useUndoableWrite("change-role", {
     invalidates,
-    undo: (_input, output) => {
-      const to = roles.find((r) => r.id === output.role_id)?.name ?? "another role";
-      return {
-        title: `${member.display_name} is now ${grantLine(to, project?.name)}`,
-        revert: async (send) => {
-          const back = await send("change-role", {
-            role_grant_id: output.id,
-            role_id: grant.role_id,
-            reason: UNDO_CHANGE,
-          });
-          focusSoon(chipId(back.id), focusRow);
-        },
-      };
-    },
+    undo: (_input, output) => ({
+      title: `${member.display_name} is now ${grantLine(nameOf(output.role_id), project?.name)}`,
+      // The change made the grant: changed back. It made none, the member already holding the
+      // role: the old role granted again, so the grant they held stays (review B1).
+      revert: async (send) => {
+        const back = output.added
+          ? await send("change-role", {
+              role_grant_id: output.id,
+              role_id: grant.role_id,
+              reason: UNDO_CHANGE,
+            })
+          : await send("grant-role", {
+              member_id: member.id,
+              role_id: grant.role_id,
+              project_id: grant.project_id,
+              reason: UNDO_CHANGE,
+            });
+        focusSoon(chipId(back.id), focusRow);
+      },
+    }),
+  });
+  const changeOwn = useWrite("change-role", {
+    invalidates,
+    onSuccess: (output) =>
+      say(
+        `You are now ${grantLine(nameOf(output.role_id), project?.name)}. Someone who manages members can change it back.`,
+      ),
   });
   // The reader's own administration comes back only from someone else, so its revoke has no Undo.
   const own = you && administersWith(role);
@@ -238,6 +264,12 @@ function RoleChip({
   const pick = (roleId: string) => {
     if (pending || offline) return;
     if (roleId === grant.role_id) return close(false);
+    const to = roles.find((r) => r.id === roleId);
+    if (own && to && !administersWith(to)) {
+      setOpen(false);
+      setDemoting(to);
+      return;
+    }
     setPicked(roleId);
     change.mutateAsync({ role_grant_id: grant.id, role_id: roleId }).then(
       (made) => {
@@ -292,6 +324,7 @@ function RoleChip({
           of={grant.id}
           roles={rolesIn(roles, grant.project_id)}
           current={grant.role_id}
+          held={held}
           project={project}
           pending={pending ? picked : undefined}
           disabled={offline !== undefined}
@@ -330,6 +363,28 @@ function RoleChip({
           }}
         />
       )}
+      {own && (
+        <ConfirmDialog
+          open={demoting !== undefined}
+          title={`Change your own role to ${demoting?.name ?? "another"}?`}
+          text={`You will no longer be ${line}, and you cannot change it back yourself. Someone who manages members can.`}
+          action="Change role"
+          pending={changeOwn.isPending}
+          error={changeOwn.error}
+          finalFocus={focusRow}
+          onConfirm={() =>
+            demoting &&
+            changeOwn.mutateAsync({ role_grant_id: grant.id, role_id: demoting.id }).then(
+              () => setDemoting(undefined),
+              () => {},
+            )
+          }
+          onCancel={() => {
+            changeOwn.reset();
+            setDemoting(undefined);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -339,12 +394,14 @@ const item =
 
 /**
  * A place's roles as a picker that applies on choice (CT-1): each with its one-line meaning, the
- * current one checked, the one being sent saying "Saving…" while the others wait.
+ * current one checked, those the member already holds there said and not offered (review B1),
+ * the one being sent saying "Saving…" while the others wait.
  */
 function RoleChoices({
   of,
   roles,
   current,
+  held = [],
   project,
   pending,
   disabled,
@@ -355,6 +412,8 @@ function RoleChoices({
   of?: string | undefined;
   roles: Role[];
   current?: string | undefined;
+  /** The roles the member holds here already. */
+  held?: string[];
   project: Project | undefined;
   /** The role being sent, while it is. */
   pending: string | undefined;
@@ -373,20 +432,23 @@ function RoleChoices({
     >
       {roles.map((role) => {
         const checked = role.id === current;
+        const already = !checked && held.includes(role.id);
         return (
           <button
             key={role.id}
             type="button"
             role="menuitemradio"
             aria-checked={checked}
-            aria-disabled={pending !== undefined || disabled || undefined}
-            onClick={() => onPick(role.id)}
+            aria-disabled={pending !== undefined || disabled || already || undefined}
+            onClick={() => !already && onPick(role.id)}
             className={item}
           >
             <span className="flex w-full items-center gap-2 font-medium">
               <span className="flex-1">{role.name}</span>
               {pending === role.id ? (
                 <span className="text-xs font-normal text-muted-foreground">Saving…</span>
+              ) : already ? (
+                <span className="text-xs font-normal text-muted-foreground">Already held</span>
               ) : (
                 checked && <CheckIcon aria-hidden className="size-4" />
               )}
@@ -402,22 +464,27 @@ function RoleChoices({
 
 /**
  * "Add role": the place first, as the reader chooses it, never one chosen for them (admin
- * walkthrough 2.4), then its roles; picking one grants it, said in a toast whose Undo revokes it.
+ * walkthrough 2.4), unless there is only the one; then its roles, those held there not offered;
+ * picking one grants it, said in a toast whose Undo revokes it.
  */
 function AddRole({
   member,
+  grants,
   roles,
   places,
   anywhere,
 }: {
   member: Member;
+  grants: Grant[];
   roles: Role[];
   places: Project[];
   anywhere: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // With one place and no other, there is nothing to choose (review N4).
+  const only = places.length === 1 && !anywhere ? (places[0]?.id ?? null) : undefined;
   // The place chosen: a project's id, null for across the organization, undefined before.
-  const [place, setPlace] = useState<string | null>();
+  const [place, setPlace] = useState<string | null | undefined>(only);
   const [picked, setPicked] = useState<string>();
   const offline = useOfflineReason();
   const invalidates = keys.administration();
@@ -426,18 +493,21 @@ function AddRole({
     invalidates,
     undo: (input, output) => {
       const name = roles.find((r) => r.id === input.role_id)?.name ?? "a role";
-      const where = places.find((p) => p.id === input.project_id)?.name;
-      return {
-        title: `Granted ${grantLine(name, where)} to ${member.display_name}`,
-        revert: (send) => send("revoke-role", { role_grant_id: output.id, reason: UNDO_GRANT }),
-      };
+      const line = grantLine(name, places.find((p) => p.id === input.project_id)?.name);
+      // A grant this press did not make is not this press's to take back (review B1).
+      return output.added
+        ? {
+            title: `Granted ${line} to ${member.display_name}`,
+            revert: (send) => send("revoke-role", { role_grant_id: output.id, reason: UNDO_GRANT }),
+          }
+        : { title: `${member.display_name} already holds ${line}` };
     },
   });
   const close = (next: boolean) => {
     if (!next && grant.isPending) return;
     setOpen(next);
     if (!next) {
-      setPlace(undefined);
+      setPlace(only);
       grant.reset();
     }
   };
@@ -508,18 +578,21 @@ function AddRole({
         </div>
       ) : (
         <>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="self-start"
-            disabled={grant.isPending}
-            onClick={() => setPlace(undefined)}
-          >
-            <ChevronLeftIcon aria-hidden />
-            Another place
-          </Button>
+          {only === undefined && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="self-start"
+              disabled={grant.isPending}
+              onClick={() => setPlace(undefined)}
+            >
+              <ChevronLeftIcon aria-hidden />
+              Another place
+            </Button>
+          )}
           <RoleChoices
             roles={rolesIn(roles, place)}
+            held={heldIn(grants, place)}
             project={project}
             pending={grant.isPending ? picked : undefined}
             disabled={offline !== undefined}

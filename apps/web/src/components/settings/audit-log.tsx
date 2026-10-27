@@ -308,15 +308,18 @@ function useExportCsv(filter: ReturnType<typeof auditFilter>) {
     // the link is one the app may open; the link is the download's own write, recorded.
     save.mutate(() => download.mutateAsync({ export_id: ready.id }));
   }, [ready, save.mutate, download.mutateAsync]);
-  const start = () =>
-    write
+  const start = () => {
+    // One export at a time: a second press, or the key, while one is out or awaited does nothing.
+    if (write.isPending || waiting !== undefined) return;
+    return write
       .mutateAsync(filter)
       .then(({ count, export_id }) => {
         setWaiting(export_id);
         say(
-          `Building your CSV of ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}. It downloads here when ready, and you are emailed a link.`,
+          `Building the audit log export of ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}, a ZIP with the CSV. It downloads here when ready, and you are emailed a link.`,
         );
       })
       .catch(() => {});
+  };
   return { start, pending: write.isPending, error: write.error ?? download.error ?? save.error };
 }

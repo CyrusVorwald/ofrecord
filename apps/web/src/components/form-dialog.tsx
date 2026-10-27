@@ -57,7 +57,7 @@ const LAYER = "ofrecordLayer";
  * the same address, Back pops it and closes the dialog, and closing it any other way takes the
  * entry back off.
  */
-function useBackCloses(open: boolean, close: () => void) {
+export function useBackCloses(open: boolean, close: () => void) {
   const id = useId();
   const closeRef = useRef(close);
   closeRef.current = close;

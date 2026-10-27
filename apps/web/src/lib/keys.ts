@@ -82,6 +82,8 @@ export const keys = {
     keys.lists("role-grants"),
     keys.session(),
     keys.lists("projects"),
+    // A member's page reads what was done to them, which an administration change adds to.
+    ["member-history"],
   ],
   /** What removing a member would change (`get-member`), read afresh as each removal is asked. */
   memberRemoval: (memberId: string) => ["member-removal", memberId] as const,

@@ -31,7 +31,7 @@ test("Enter on a member opens its menu and never revokes", async ({ page, signed
 
   await lines.nth(1).focus();
   await page.keyboard.press("Shift+F10");
-  await expect(page.getByRole("menuitem", { name: "Add a role" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Add a role…" })).toBeVisible();
   await page.keyboard.press("Escape");
 });
 

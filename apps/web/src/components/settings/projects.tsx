@@ -1,15 +1,17 @@
+import { operations } from "@ofrecord/schemas/operations";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
-import { useForm } from "@tanstack/react-form";
+import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { NotHere } from "@/components/empty-states";
-import { FieldProblem } from "@/components/field-problem";
-import { TextField, useProblems } from "@/components/fields";
+import { ErrorMessage } from "@/components/error-message";
+import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
@@ -18,7 +20,8 @@ import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesProject, mayRun, type Session, useSession } from "@/lib/session";
-import { type Project, projectCounts, projectList, templateList } from "@/lib/tables";
+import { type Project, projectCounts, projectList, roleList, templateList } from "@/lib/tables";
+import { say } from "@/lib/toasts";
 import { useRoundKey, useWrite } from "@/lib/writes";
 import { LinkRowMenu } from "./link-row";
 import { PROJECT_HEADING } from "./project";
@@ -126,43 +129,60 @@ const startsFromTemplates = (session: Session) =>
 /**
  * New project (admin walkthrough 5.1, 5.2, 5.5): its name, its address filled from it under More,
  * and, for who may enable templates, what it starts from, each template with what it is for and
- * Blank last, so the process is there as the project is (`create-project`'s `template`). Made from
- * a template, its cases page opens; Blank, its settings, if the reader configures it. The server
- * alone checks what was typed.
+ * Blank last. A template is installed the one way one is (review S4): `create-project`, then
+ * `enable-template`, with what enabling asks, Who reviews, the fallback a template's reviews ask
+ * for, and its irreversible sentence. Made from a template, its cases page opens; Blank, its
+ * settings, if the reader configures it; a template refused leaves the project made and opens its
+ * settings with why. The server alone checks what was typed.
  */
 function CreateProject({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const navigate = useNavigate();
   const create = useWrite("create-project", { invalidates: [keys.lists("projects")] });
+  const enable = useWrite("enable-template", {
+    invalidates: [keys.lists("processes"), keys.lists("templates"), keys.lists("roles")],
+  });
   const round = useRoundKey();
   const offersTemplates = startsFromTemplates(session);
+  // Read before the dialog opens (the Projects route), so the list never lands under the pointer.
   const templates = useQuery({ ...templateList(), enabled: offersTemplates }).data?.items ?? [];
+  const known = useQuery({ ...roleList, enabled: offersTemplates }).data?.items.map((r) => r.name);
   const [more, setMore] = useState(false);
   const form = useForm({
-    // An empty slug follows the name; Blank starts from nothing.
-    defaultValues: { name: "", slug: "", template: "" },
+    // An empty slug follows the name; Blank starts from nothing; no fallback is chosen for them.
+    defaultValues: { name: "", slug: "", template: "", fallback: "" },
     onSubmit: ({ value }) =>
       round
         .send((key) =>
-          create.mutateAsync(
-            {
-              name: value.name,
-              slug: shownSlug(value) || undefined,
-              ...(value.template ? { template: value.template } : {}),
-            },
-            key,
-          ),
+          create.mutateAsync({ name: value.name, slug: shownSlug(value) || undefined }, key),
         )
         .then(async (project) => {
           form.reset();
           // Leaving Settings closes the dialog with the page, so it is not closed first: closing
           // writes the address, which would take the person back here.
           if (value.template) {
-            await navigate({
-              to: "/projects/$projectSlug/cases",
-              params: { projectSlug: project.slug },
-            });
-            return;
+            const enabled = await enable
+              .mutateAsync({
+                project_id: project.id,
+                template: value.template,
+                ...(value.fallback ? { fallback_role: value.fallback } : {}),
+              })
+              .then(
+                () => true,
+                (error: unknown) => {
+                  say(
+                    `${project.name} is made, and its template is not enabled: ${error instanceof Error ? error.message : "it was refused."}`,
+                  );
+                  return false;
+                },
+              );
+            if (enabled) {
+              await navigate({
+                to: "/projects/$projectSlug/cases",
+                params: { projectSlug: project.slug },
+              });
+              return;
+            }
           }
           if (!managesProject(session, project.id)) return onClose();
           await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
@@ -172,13 +192,15 @@ function CreateProject({ onClose }: { onClose: () => void }) {
   const { problems, unshown } = useProblems(create.error, [
     ["name", "new-project-name"],
     ["slug", "new-project-slug"],
-    ["template", "new-project-template"],
   ]);
   // A problem with the address opens it, and it stays open while it is fixed.
   const slugProblem = !!problems.slug;
   useEffect(() => {
     if (slugProblem) setMore(true);
   }, [slugProblem]);
+  const chosen = useStore(form.store, (state) =>
+    templates.find((t) => t.slug === state.values.template),
+  );
   return (
     <DialogForm
       form={form}
@@ -232,10 +254,40 @@ function CreateProject({ onClose }: { onClose: () => void }) {
                   </span>
                 </label>
               ))}
-              <FieldProblem id="new-project-template" problem={problems.template} />
             </fieldset>
           )}
         </form.Field>
+      )}
+      {chosen && (
+        <div className="flex flex-col gap-2 text-sm">
+          {chosen.who_reviews && (
+            <p>
+              <span className="font-medium">Who reviews?</span> {chosen.who_reviews}
+            </p>
+          )}
+          {chosen.asks_fallback && (
+            <form.Field name="fallback">
+              {(field) => (
+                <Select
+                  id="new-project-fallback"
+                  label="If no one else may decide"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  description="Asked when separation of duties leaves no one else to review or approve, as when the person who started a case is its only reviewer."
+                >
+                  <NativeSelectOption value="">Wait for someone</NativeSelectOption>
+                  {selectOptions(
+                    [...new Set([...chosen.installs.roles, ...(known ?? [])])].map((r) => [r, r]),
+                  )}
+                </Select>
+              )}
+            </form.Field>
+          )}
+          <p className="text-muted-foreground">
+            {operations["enable-template"].confirmation.replace("{template}", chosen.name)}
+          </p>
+          {enable.error && <ErrorMessage error={enable.error} />}
+        </div>
       )}
       {/* The address is filled in from the name, so it waits under More, as a new definition's does; a problem with it opens it. */}
       <Collapsible

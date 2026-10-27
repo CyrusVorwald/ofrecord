@@ -138,7 +138,7 @@ test("an administrator invites a member, grants and revokes a role, and removes 
       await page.getByRole("menuitem", { name: item }).click();
     };
     // Add a role: the place, then the role, each a press, said in a toast (admin walkthrough 3.2).
-    await choose("Add a role");
+    await choose("Add a role…");
     await page
       .getByRole("menu", { name: "Where" })
       .getByRole("menuitem", { name: "Purchasing" })

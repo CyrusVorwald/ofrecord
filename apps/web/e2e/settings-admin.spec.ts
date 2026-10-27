@@ -34,7 +34,7 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(
     page.getByText(
-      /^Building your CSV of \d+ events?\. It downloads here when ready, and you are emailed a link\.$/,
+      /^Building the audit log export of \d+ events?, a ZIP with the CSV\. It downloads here when ready, and you are emailed a link\.$/,
     ),
   ).toBeVisible();
   expect((await downloaded).suggestedFilename()).toMatch(/audit-log-.*\.zip$/);

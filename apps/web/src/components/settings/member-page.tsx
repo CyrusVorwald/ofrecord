@@ -14,7 +14,7 @@ import { keys } from "@/lib/keys";
 import { lastSeenText, memberStatusNames, standingOf } from "@/lib/members";
 import { mayRun, useSession } from "@/lib/session";
 import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
-import { RemoveMember } from "./members";
+import { REMOVED_HEADING, RemoveMember } from "./members";
 import { RoleChips } from "./role-chips";
 import { SettingsLayout } from "./settings-layout";
 
@@ -104,7 +104,10 @@ function MemberSettings({ member }: { member: MemberRow }) {
         onClose={() => setRemoving(false)}
         onRemoved={() => {
           setRemoving(false);
-          void navigate({ to: "/settings/members" });
+          // Back on Members, focus on the group the member went to, as a removal there does.
+          void navigate({ to: "/settings/members" }).then(() =>
+            requestAnimationFrame(() => document.getElementById(REMOVED_HEADING)?.focus()),
+          );
         }}
       />
     </SettingsLayout>
