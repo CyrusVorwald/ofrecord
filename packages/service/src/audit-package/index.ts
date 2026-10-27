@@ -67,12 +67,14 @@ async function requestPackage(
         RETURNING ${columns}`,
     "audit package",
   );
-  for (const [position, c] of (several ? cases : []).entries()) {
+  // One statement for up to 100 Cases, each at its place in the package's order (quality B-11).
+  if (several)
     await ctx.tx.execute(
       sql`INSERT INTO audit_package_cases (id, organization_id, project_id, audit_package_id, case_id, position, created_by_actor_id)
-          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.project_id}, ${id}, ${c.id}, ${position}, ${ctx.actor.id})`,
+          SELECT c.id_made, ${ctx.session.organizationId}, ${input.project_id}, ${id}, c.case_id, c.k - 1, ${ctx.actor.id}
+            FROM unnest(${uuidArray(cases.map(() => uuidv7()))}, ${uuidArray(cases.map((c) => c.id))})
+                 WITH ORDINALITY AS c(id_made, case_id, k)`,
     );
-  }
   return row;
 }
 
