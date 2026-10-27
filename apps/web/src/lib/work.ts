@@ -155,22 +155,6 @@ export function validateWorkSearch(search: Record<string, unknown>): WorkSearch 
 }
 
 /** Which of My work's deadline groups `row` falls in. */
-/**
- * The reader's own rows first, then each delegator's together, in the order given, so asks made
- * theirs by a delegation sit under their own heading (wave 7, daily walkthrough D-5).
- */
-export function forOthersLast<T extends Pick<AssignmentListItem, "on_behalf_of">>(
-  rows: readonly T[],
-): T[] {
-  const own = rows.filter((row) => !row.on_behalf_of);
-  const others = rows.filter((row) => row.on_behalf_of);
-  const whose = [...new Set(others.map((row) => row.on_behalf_of))];
-  return [...own, ...whose.flatMap((id) => others.filter((row) => row.on_behalf_of === id))];
-}
-
-/** The heading key of a delegator's rows, `for:<actor id>`. */
-export const forKey = (actorId: string) => `for:${actorId}`;
-
 export const deadlineOf = (row: Pick<AssignmentListItem, "overdue" | "due_soon">): Deadline => {
   if (row.overdue) return "overdue";
   return row.due_soon ? "due_soon" : "later";

@@ -80,13 +80,23 @@ export function formatDate(date: Date, timeZone?: string): string {
 
 const two = (n: number): string => String(n).padStart(2, "0");
 
+/** A time of day in a reader's format: "14:05", or "2:05 pm" on a 12-hour clock (wave 7, S11). */
+export function clockText(h: number, m: number, format: "24h" | "12h" = "24h"): string {
+  if (format === "24h") return `${two(h)}:${two(m)}`;
+  return `${h % 12 || 12}:${two(m)} ${h < 12 ? "am" : "pm"}`;
+}
+
 /**
- * "3 May 2026, 14:05 UTC": the date, then the 24-hour time, seconds dropped, in UTC or in
- * `timeZone` with its short name, "3 May 2026, 10:05 EDT".
+ * "3 May 2026, 14:05 UTC": the date, then the time, seconds dropped, in UTC or in `timeZone` with
+ * its short name, "3 May 2026, 10:05 EDT"; on the reader's clock when `format` is given, "2:05 pm".
  */
-export function formatDateTime(date: Date, timeZone?: string): string {
+export function formatDateTime(
+  date: Date,
+  timeZone?: string,
+  format: "24h" | "12h" = "24h",
+): string {
   const d = inZone(date, timeZone);
-  return `${formatDate(date, timeZone)}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} ${zoneName(date, timeZone)}`;
+  return `${formatDate(date, timeZone)}, ${clockText(d.getUTCHours(), d.getUTCMinutes(), format)} ${zoneName(date, timeZone)}`;
 }
 
 /** A zone's short name at an instant, "EDT", or "UTC" with none, as the United States writes it. */

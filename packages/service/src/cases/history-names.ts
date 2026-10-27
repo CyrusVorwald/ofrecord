@@ -19,7 +19,7 @@ import { z } from "zod";
 import { actorNames } from "../members.ts";
 import { valueTexter } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
-import { rows, type Tx } from "../session/index.ts";
+import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { evidenceItemSelect } from "./evidence-items.ts";
@@ -100,6 +100,8 @@ export async function withHistorySentences<T extends SentenceRow>(
   if (entries.length === 0) return [];
   const at = await catalogs(ctx.tx, caseId, entries, options.known);
   const names = await sentenceNames(ctx, caseId, entries, options.asOf ?? null, options.known);
+  // A moved deadline's time on the reader's own clock (wave 7, review S11).
+  const timeFormat = reader ? await readerTimeFormat(ctx.tx, reader) : undefined;
   return entries.map((entry) => {
     const { definition, catalog } = at(entry);
     const fields = catalog.historyNames(entry);
@@ -107,6 +109,7 @@ export async function withHistorySentences<T extends SentenceRow>(
       { ...entry, ...fields, detail: HistoryDetail.parse(entry.detail) },
       {
         ...names,
+        ...(timeFormat ? { timeFormat } : {}),
         requirements: catalog.names(),
         milestones: Object.fromEntries((definition?.milestones ?? []).map((m) => [m.id, m.name])),
       },
@@ -114,6 +117,15 @@ export async function withHistorySentences<T extends SentenceRow>(
     );
     return { ...entry, ...fields, sentence };
   });
+}
+
+/** How `actorId` reads times, "24h" or "12h"; none for an Actor who is not a Member. */
+export async function readerTimeFormat(tx: Tx, actorId: string): Promise<"24h" | "12h" | undefined> {
+  const found = await one<{ time_format: "24h" | "12h" }>(
+    tx,
+    sql`SELECT time_format FROM members WHERE actor_id = ${actorId}`,
+  );
+  return found?.time_format;
 }
 
 /**

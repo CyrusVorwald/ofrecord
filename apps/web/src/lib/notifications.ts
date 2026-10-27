@@ -7,7 +7,7 @@ import {
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { apiFetch } from "./api";
-import { two } from "./format";
+import { clockWords } from "./format";
 import { keys } from "./keys";
 import type { Session } from "./session";
 
@@ -92,9 +92,9 @@ export const atOnceLabels: Record<AtOnceNoticeKind, string> = {
 export const AT_ONCE_REASON =
   "These ask you to act, and their email carries what you need to act on it, so they always come at once.";
 
-/** When the summary comes: "Each morning at 08:00, Europe/London." */
+/** When the summary comes: "Each morning at 08:00, Europe/London.", in the reader's format (S11). */
 export const summaryLine = (zone: string | null, hour: number): string =>
-  `Each morning at ${two(hour)}:00, ${zone ?? "UTC"}.`;
+  `Each morning at ${clockWords(hour, 0)}, ${zone ?? "UTC"}.`;
 
 /** The IANA time zone this browser reports, or undefined where it reports none. */
 export function browserTimeZone(): string | undefined {

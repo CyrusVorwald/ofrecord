@@ -9,7 +9,6 @@ import {
   dueShort,
   evaluate,
   formatDateTime,
-  formatInstant,
   inboxReason,
   type ParticipantAsk,
 } from "@ofrecord/engine";
@@ -1076,13 +1075,20 @@ async function meetingInvitationContent(
     sql`SELECT title, starts_at FROM meetings WHERE id = ${meetingId}`,
   );
   const { heading, path } = await casePage(ctx, notice.case_id as string, notice.actor_id);
+  // On the invitee's clock: their zone and time format (wave 7, review S11).
+  const clock = await one<{ time_zone: string | null; time_format: "24h" | "12h" }>(
+    ctx.tx,
+    sql`SELECT time_zone, time_format FROM members WHERE actor_id = ${recipient.actor_id}`,
+  );
   return {
     kind: "meeting_invited",
     ...addressed,
     case: heading,
     byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
     title: meeting?.title ?? "",
-    when: meeting ? formatInstant(meeting.starts_at) : "",
+    when: meeting
+      ? formatDateTime(meeting.starts_at, clock?.time_zone ?? undefined, clock?.time_format)
+      : "",
     notice: String(notice.detail.notice_text ?? ""),
     link: { url: signInLink(ctx.publicUrl, recipient, `${path}/meetings/${meetingId}`) },
   };

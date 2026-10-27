@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
 import { metaOptions } from "./assistant";
+import { formatWeekdayTime } from "./format";
 import { keys } from "./keys";
 
 /**
@@ -96,16 +97,11 @@ export function speakerWords(s: Segment): string | null {
   return s.speaker_source === "platform" ? "not confirmed" : null;
 }
 
-/** A meeting's day and time where the reader is: "Thu 16 Oct, 14:00 BST". */
-const when = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZoneName: "short",
-});
-export const meetingWhen = (instant: string): string => when.format(new Date(instant));
+/**
+ * A meeting's day and time in the reader's zone and time format: "Thu 16 Oct, 14:00 BST" (review
+ * S11).
+ */
+export const meetingWhen = (instant: string): string => formatWeekdayTime(instant);
 
 /** Minutes and seconds into the meeting, as a transcript shows them: "4:05", "1:02:09". */
 export function offsetWords(ms: number): string {

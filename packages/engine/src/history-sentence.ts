@@ -68,6 +68,8 @@ export interface HistoryNames {
   processVersions: Record<string, string>;
   /** The case calendar's zone, which a moved deadline's time is named in; UTC when absent. */
   timeZone?: string;
+  /** The reader's time format, which a moved deadline's time is written in; 24-hour when absent. */
+  timeFormat?: "24h" | "12h";
 }
 
 /**
@@ -328,10 +330,14 @@ const were = (names: string[]): string => (names.length === 1 ? "was" : "were");
 type DeadlineDetail = { due_at: string | null; due_on?: string | undefined };
 
 /** A recorded deadline: a fact deadline's own day, else the instant it falls due, which may move within a day. */
-const deadlineText = (d: DeadlineDetail, timeZone?: string): string =>
+const deadlineText = (
+  d: DeadlineDetail,
+  timeZone?: string,
+  format?: HistoryNames["timeFormat"],
+): string =>
   d.due_on
     ? formatDate(parseDay(d.due_on) as Date)
-    : formatDateTime(new Date(d.due_at as string), timeZone);
+    : formatDateTime(new Date(d.due_at as string), timeZone, format);
 
 /**
  * Each deadline the command moved (docs/process-definition.md, Deadlines): "Budget review is now
@@ -343,10 +349,10 @@ function deadlineClauses(entry: HistorySentenceEntry, names: HistoryNames): stri
     if (!d.was) return [];
     const req = capitalize(requirement(names, d.requirement_id));
     if (d.due_at === null) return [`${req} no longer has a deadline.`];
-    const now = deadlineText(d, names.timeZone);
+    const now = deadlineText(d, names.timeZone, names.timeFormat);
     // A day kept in another zone moved its instant, not the day a person reads.
-    if (d.was.due_at !== null && deadlineText(d.was, names.timeZone) === now) return [];
-    const not = d.was.due_at === null ? "" : `, not ${deadlineText(d.was, names.timeZone)}`;
+    if (d.was.due_at !== null && deadlineText(d.was, names.timeZone, names.timeFormat) === now) return [];
+    const not = d.was.due_at === null ? "" : `, not ${deadlineText(d.was, names.timeZone, names.timeFormat)}`;
     return [`${req} is now due on ${now}${not}.`];
   });
 }

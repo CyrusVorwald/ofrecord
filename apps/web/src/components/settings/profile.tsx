@@ -10,6 +10,7 @@ import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { browserTimeZone, notificationPreferencesOptions } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
+import { clockWords } from "@/lib/format";
 import { say } from "@/lib/toasts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { NameSetting } from "./name-setting";
@@ -18,7 +19,6 @@ import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Preferences = Output<"get-notification-preferences">;
 
-const two = (n: number) => String(n).padStart(2, "0");
 
 /**
  * Your profile (wave 7, SA-13), as Linear's Profile and Slack's Account pages: your name, which
@@ -149,7 +149,7 @@ function TimeZone({
         {preferences.time_zone_chosen
           ? "Times show in the zone you chose, on every device"
           : "Times follow the zone of the device you are on"}
-        , and your daily summary comes at {two(preferences.summary_hour)}:00 in this one.
+        , and your daily summary comes at {clockWords(preferences.summary_hour, 0)} in this one.
         {zone === null && " Your browser has not reported your time zone yet."}
       </p>
       <div className="flex flex-col gap-3 md:flex-row md:items-end">

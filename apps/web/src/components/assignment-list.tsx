@@ -49,8 +49,6 @@ import {
   checkGroupOf,
   type Deadline,
   deadlineOf,
-  forKey,
-  forOthersLast,
   selectionOf,
   sinceLastLook,
   type WorkGrouping,
@@ -122,7 +120,7 @@ export interface Selection {
  * with T releases it, as its menu does; once applied, whom the case waits on is announced.
  */
 export function AssignmentList({
-  rows,
+  rows: shown,
   more,
   grouped = true,
   grouping = "deadline",
@@ -144,9 +142,6 @@ export function AssignmentList({
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
   const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
-  // What a delegation made the reader's comes last, under whose it is (wave 7, D-5).
-  const shown = useMemo(() => (grouped ? forOthersLast(rows) : rows), [rows, grouped]);
-  const forWhom = useForWhom();
   const [announcement, setAnnouncement] = useState("");
   // The row whose case "Remind me" is choosing a time for (wave 7, IW-7).
   const [reminding, setReminding] = useState<AssignmentListItem>();
@@ -249,13 +244,11 @@ export function AssignmentList({
     shown.some((row) => whoseOf(row) === "shared") && shown.some((row) => whoseOf(row) === "named");
   const signals = useSignals();
   const groups = grouped
-    ? groupRuns(shown, (row) => {
-        if (row.on_behalf_of) return forKey(row.on_behalf_of);
-        return byChecks ? checkGroupOf(signals[signalKey(row)]?.checks) : deadlineOf(row);
-      })
+    ? groupRuns(shown, (row) =>
+        byChecks ? checkGroupOf(signals[signalKey(row)]?.checks) : deadlineOf(row),
+      )
     : [{ key: "all", rows: shown }].filter((group) => group.rows.length > 0);
   const nameOf = (key: string) =>
-    forWhom(key) ??
     (byChecks ? checkGroupNames[key as CheckGroup] : deadlineNames[key as Deadline]) ??
     "Waiting on you";
 
@@ -267,7 +260,7 @@ export function AssignmentList({
             <ListGroup
               key={group.key}
               name={nameOf(group.key)}
-              titled={groups.length > 1 || byChecks || group.key.startsWith("for:")}
+              titled={groups.length > 1 || byChecks}
               layout="inset"
             >
               {group.rows.map((row, i) => (
@@ -287,8 +280,6 @@ export function AssignmentList({
                   )}
                   concerns={signals[signalKey(row)]?.checks.concerns ?? 0}
                   pools={pools}
-                  // Under its delegator's heading, the row need not say whose it is.
-                  headed={grouped}
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(workRowId(row.id));
@@ -327,17 +318,17 @@ export function AssignmentList({
 }
 
 /**
- * A delegator's heading over the asks their delegation made the reader's: "For Rowan Reviewer,
- * until 29 Oct" (wave 7, daily walkthrough D-5), the day from the delegation in force.
+ * Whose an ask a delegation made the reader's is, as its row's second line says it: "For Rowan
+ * Reviewer, until 29 Oct" (wave 7, daily walkthrough D-5), the day from the delegation in force.
+ * A line on the row, not a heading of its own, so the server's order stands: an overdue ask of a
+ * delegator's ranks with the reader's own, and Show more only appends (review S10).
  */
 function useForWhom() {
   const me = useSession().actor.id;
   const nameOf = useActorNames();
   const delegations = useQuery(delegationList).data?.items ?? [];
-  return (key: string) => {
-    if (!key.startsWith("for:")) return undefined;
-    const from = key.slice(4);
-    const who = nameOf(from) ?? "someone";
+  return (from: string) => {
+    const who = nameOf(from) ?? "Unknown";
     const away = awayOf(
       delegations.filter((d) => d.to_actor_id === me),
       from,
@@ -398,11 +389,8 @@ function AssignmentRow({
   concerns = 0,
   pools = false,
   also = false,
-  headed = false,
   onClaimed,
 }: {
-  /** Under a heading that names whose it is, a delegator's row says it no more (D-5). */
-  headed?: boolean;
   /** Another requirement of the case of the row above it, which its second line says. */
   also?: boolean;
   /** Draw the pool's mark on a shared row, as the list mixes them with the reader's own. */
@@ -421,7 +409,6 @@ function AssignmentRow({
   project: ProjectKey | undefined;
   onClaimed: (result: CaseDetail) => void;
 }) {
-  const nameOf = useActorNames();
   const owner = rowOwner(row, useSession().actor.id);
   const claim = useClaim(
     { projectId: row.project_id, caseId: row.case_id, requirementId: row.requirement_id },
@@ -434,8 +421,8 @@ function AssignmentRow({
     ? [claimAction(action, claim, "row", () => document.getElementById(workRowId(row.id)), online)]
     : [];
   const fact = row.facts[0];
-  const onBehalfOf =
-    row.on_behalf_of && !headed ? `For ${nameOf(row.on_behalf_of) ?? "Unknown"}` : undefined;
+  const forWhom = useForWhom();
+  const onBehalfOf = row.on_behalf_of ? forWhom(row.on_behalf_of) : undefined;
   return (
     <RowMenu
       label={caseLabel(row.case_number, project)}
@@ -463,14 +450,19 @@ function AssignmentRow({
             <span className="flex min-w-0 flex-1 items-baseline gap-2">
               <span className="min-w-0 truncate font-medium">{row.case_title}</span>
               {mark && <SinceMark mark={mark} />}
-              {onBehalfOf && (
-                <span className="max-w-1/2 shrink-0 truncate font-medium">{onBehalfOf}</span>
-              )}
             </span>
           </RowTitle>
           {/* Positioned, so the fact's words to a screen reader are clipped with the line. */}
           <RowReason className="relative">
             {concerns > 0 && <ConcernMark count={concerns} />}
+            {/* Whose it is leads the second line, so the title is never cut for it (D-5, S10). */}
+            {onBehalfOf && (
+              <>
+                <span className="font-medium text-foreground">{onBehalfOf}</span>
+                <span aria-hidden> · </span>
+                <span className="sr-only">: </span>
+              </>
+            )}
             {also && !left && "Also: "}
             {left ? "No longer waiting on you" : (row.ask ?? row.requirement_name)}
             {fact && (
