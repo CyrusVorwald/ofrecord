@@ -410,9 +410,10 @@ export const linkMeeting = contract({
     "teams-meeting-not-found",
     "teams-not-consented",
     "teams-blocked-by-policy",
+    "context-account-needed",
   ],
   description:
-    "Links a Microsoft Teams meeting to a case by its join link: the meeting's title, time, and who was invited come from Teams, the members among them its attendees, and its transcript is fetched from Teams once the meeting ends. Only a meeting in the organization's own Microsoft tenant may be linked. A link already on the case answers that meeting.",
+    "Links a Microsoft Teams meeting to a case by its join link: the meeting's title, time, and who was invited come from Teams, the members among them its attendees, and its transcript is fetched from Teams once the meeting ends. Only a meeting in the organization's own Microsoft tenant may be linked, and only by its organizer or someone invited, checked against the Microsoft account they connected. A link already on the case answers that meeting.",
 });
 
 export const uploadTranscript = contract({
