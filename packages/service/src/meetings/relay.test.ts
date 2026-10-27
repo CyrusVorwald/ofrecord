@@ -9,6 +9,7 @@ import {
   type CaptureSocket,
   CLOSE,
   HOLD_BACK_BYTES,
+  keyedSerial,
   type RelayMessage,
   writeFrame,
 } from "./relay.ts";
@@ -534,5 +535,32 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     await relay().flushAll();
     expect(await stored(id)).toEqual([]);
     await expect.poll(() => s.of("state").at(-1)?.capture_state).toBe("paused");
+  });
+});
+
+/** The relay's per-Meeting queue (service E-15). */
+describe("keyedSerial", () => {
+  it("runs each key's calls in order, after a failure too, and another key's apart", async () => {
+    const serial = keyedSerial();
+    const order: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    const first = serial.run("a", async () => {
+      await held;
+      order.push("a1");
+      throw new Error("first fails");
+    });
+    const second = serial.run("a", async () => {
+      order.push("a2");
+    });
+    await serial.run("b", async () => {
+      order.push("b1");
+    });
+    release();
+    await expect(first).rejects.toThrow("first fails");
+    await second;
+    expect(order).toEqual(["b1", "a1", "a2"]);
   });
 });
