@@ -81,8 +81,6 @@ export function AnchoredForm({
    */
   tall?: boolean;
 }) {
-  const phone = useIsMobile();
-  const stray = useStrayGuard(open);
   // While its act is out, nothing but the answer closes it.
   const change = (next: boolean) => {
     if (!next && pending) return;
@@ -130,9 +128,60 @@ export function AnchoredForm({
       {children}
     </LayerForm>
   );
+  return (
+    <AnchoredLayer
+      open={open}
+      onOpenChange={change}
+      trigger={trigger}
+      title={title}
+      description={description}
+      pending={pending}
+      side={side}
+      initialFocus={initialFocus}
+      wide={wide}
+      tall={tall}
+    >
+      {body}
+    </AnchoredLayer>
+  );
+}
+
+/**
+ * The layer an anchored act opens in, with no form of its own: a popover beside `trigger` from 768
+ * px, a bottom sheet below, titled, guarded against the lift of the press that opened it, held open
+ * while `pending` (interaction standard CT-2, CT-7). `AnchoredForm` is it around a form; a picker
+ * that applies on choice, as a role chip's, is it around its choices (CT-1).
+ */
+export function AnchoredLayer({
+  open,
+  onOpenChange,
+  trigger,
+  title,
+  description,
+  pending = false,
+  children,
+  side = "bottom",
+  initialFocus,
+  wide = false,
+  tall = false,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ReactElement;
+  title: string;
+  description?: ReactNode;
+  pending?: boolean;
+  children: ReactNode;
+  side?: "top" | "bottom";
+  initialFocus?: (() => HTMLElement | null) | undefined;
+  wide?: boolean;
+  tall?: boolean;
+}) {
+  const phone = useIsMobile();
+  const stray = useStrayGuard(open);
   if (phone)
     return (
-      <Dialog open={open} onOpenChange={change} disablePointerDismissal={pending}>
+      <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal={pending}>
         <DialogTrigger render={trigger} />
         <DialogContent
           {...stray}
@@ -144,12 +193,12 @@ export function AnchoredForm({
             <DialogTitle>{title}</DialogTitle>
             {description && <DialogDescription>{description}</DialogDescription>}
           </DialogHeader>
-          {body}
+          {children}
         </DialogContent>
       </Dialog>
     );
   return (
-    <Popover open={open} onOpenChange={change}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger render={trigger} />
       <PopoverContent
         align="start"
@@ -164,7 +213,7 @@ export function AnchoredForm({
       >
         <PopoverTitle>{title}</PopoverTitle>
         {description && <PopoverDescription>{description}</PopoverDescription>}
-        {body}
+        {children}
       </PopoverContent>
     </Popover>
   );

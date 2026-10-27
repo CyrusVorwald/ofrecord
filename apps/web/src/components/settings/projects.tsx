@@ -1,10 +1,14 @@
 import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
+import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { NotHere } from "@/components/empty-states";
+import { FieldProblem } from "@/components/field-problem";
 import { TextField, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
@@ -13,8 +17,8 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
-import { managesProject, mayRun, useSession } from "@/lib/session";
-import { type Project, projectCounts, projectList } from "@/lib/tables";
+import { managesProject, mayRun, type Session, useSession } from "@/lib/session";
+import { type Project, projectCounts, projectList, templateList } from "@/lib/tables";
 import { useRoundKey, useWrite } from "@/lib/writes";
 import { LinkRowMenu } from "./link-row";
 import { PROJECT_HEADING } from "./project";
@@ -113,25 +117,52 @@ export function ProjectsPage() {
 const shownSlug = ({ name, slug }: { name: string; slug: string }) =>
   slug || (name.trim() ? slugOf(name, "project") : "");
 
+/** Whether the reader may start a project from a template: what enabling one takes, across the organization. */
+const startsFromTemplates = (session: Session) =>
+  ["org.definitions.manage", "project.definitions.manage"].every((p) =>
+    session.permissions.organization.includes(p),
+  );
+
 /**
- * New project: its name and the slug that follows it until typed over. Once created, its page
- * opens if the reader configures it; the server alone checks what was typed.
+ * New project (admin walkthrough 5.1, 5.2, 5.5): its name, its address filled from it under More,
+ * and, for who may enable templates, what it starts from, each template with what it is for and
+ * Blank last, so the process is there as the project is (`create-project`'s `template`). Made from
+ * a template, its cases page opens; Blank, its settings, if the reader configures it. The server
+ * alone checks what was typed.
  */
 function CreateProject({ onClose }: { onClose: () => void }) {
   const session = useSession();
   const navigate = useNavigate();
   const create = useWrite("create-project", { invalidates: [keys.lists("projects")] });
   const round = useRoundKey();
+  const offersTemplates = startsFromTemplates(session);
+  const templates = useQuery({ ...templateList(), enabled: offersTemplates }).data?.items ?? [];
+  const [more, setMore] = useState(false);
   const form = useForm({
-    // An empty slug follows the name.
-    defaultValues: { name: "", slug: "" },
+    // An empty slug follows the name; Blank starts from nothing.
+    defaultValues: { name: "", slug: "", template: "" },
     onSubmit: ({ value }) =>
       round
         .send((key) =>
-          create.mutateAsync({ name: value.name, slug: shownSlug(value) || undefined }, key),
+          create.mutateAsync(
+            {
+              name: value.name,
+              slug: shownSlug(value) || undefined,
+              ...(value.template ? { template: value.template } : {}),
+            },
+            key,
+          ),
         )
         .then(async (project) => {
           form.reset();
+          if (value.template) {
+            onClose();
+            await navigate({
+              to: "/projects/$projectSlug/cases",
+              params: { projectSlug: project.slug },
+            });
+            return;
+          }
           if (!managesProject(session, project.id)) return onClose();
           await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
           focusShown(document.getElementById(PROJECT_HEADING));
@@ -140,7 +171,13 @@ function CreateProject({ onClose }: { onClose: () => void }) {
   const { problems, unshown } = useProblems(create.error, [
     ["name", "new-project-name"],
     ["slug", "new-project-slug"],
+    ["template", "new-project-template"],
   ]);
+  // A problem with the address opens it, and it stays open while it is fixed.
+  const slugProblem = !!problems.slug;
+  useEffect(() => {
+    if (slugProblem) setMore(true);
+  }, [slugProblem]);
   return (
     <DialogForm
       form={form}
@@ -161,22 +198,75 @@ function CreateProject({ onClose }: { onClose: () => void }) {
           />
         )}
       </form.Field>
-      <form.Subscribe selector={(state) => shownSlug(state.values)}>
-        {(shown) => (
-          <form.Field name="slug">
-            {(field) => (
-              <TextField
-                id="new-project-slug"
-                label="Slug"
-                value={shown}
-                onChange={(event) => field.handleChange(event.target.value)}
-                problem={problems.slug}
-                spellCheck={false}
-              />
+      {offersTemplates && templates.length > 0 && (
+        <form.Field name="template">
+          {(field) => (
+            <fieldset className="flex min-w-0 flex-col gap-1">
+              <legend className="mb-1 text-sm font-medium">Start from</legend>
+              {[
+                ...templates.map((t) => ({ value: t.slug, name: t.name, about: t.description })),
+                {
+                  value: "",
+                  name: "Blank",
+                  about: "No process yet. Add one or enable a template later.",
+                },
+              ].map((t, at) => (
+                <label
+                  key={t.value || "blank"}
+                  htmlFor={at === 0 ? "new-project-template" : `new-project-template-${at}`}
+                  className="flex cursor-pointer gap-2 rounded-md px-1 py-1.5 hover:bg-muted has-checked:bg-muted max-md:min-h-11"
+                >
+                  <input
+                    id={at === 0 ? "new-project-template" : `new-project-template-${at}`}
+                    type="radio"
+                    name="new-project-template"
+                    value={t.value}
+                    checked={field.state.value === t.value}
+                    onChange={() => field.handleChange(t.value)}
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
+                  />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-sm">{t.name}</span>
+                    <span className="text-xs text-muted-foreground">{t.about}</span>
+                  </span>
+                </label>
+              ))}
+              <FieldProblem id="new-project-template" problem={problems.template} />
+            </fieldset>
+          )}
+        </form.Field>
+      )}
+      {/* The address is filled in from the name, so it waits under More, as a new definition's does; a problem with it opens it. */}
+      <Collapsible
+        open={more || slugProblem}
+        onOpenChange={setMore}
+        className="flex flex-col gap-4"
+      >
+        <form.Subscribe selector={(state) => shownSlug(state.values)}>
+          {(shown) => (
+            <DisclosureTrigger>{shown ? `Address: ${shown}` : "Address"}</DisclosureTrigger>
+          )}
+        </form.Subscribe>
+        <CollapsibleContent keepMounted className="flex flex-col gap-4">
+          <form.Subscribe selector={(state) => shownSlug(state.values)}>
+            {(shown) => (
+              <form.Field name="slug">
+                {(field) => (
+                  <TextField
+                    id="new-project-slug"
+                    label="Address"
+                    description="The last part of its address, filled in from the name."
+                    value={shown}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    problem={problems.slug}
+                    spellCheck={false}
+                  />
+                )}
+              </form.Field>
             )}
-          </form.Field>
-        )}
-      </form.Subscribe>
+          </form.Subscribe>
+        </CollapsibleContent>
+      </Collapsible>
     </DialogForm>
   );
 }

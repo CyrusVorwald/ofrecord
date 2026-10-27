@@ -1,11 +1,11 @@
 import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
-import { useInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon } from "lucide-react";
-import { type ReactElement, useState } from "react";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Pending } from "@/components/error-message";
+import { useEffect, useState } from "react";
+import { CommandButton } from "@/components/command-button";
+import { ErrorMessage, Pending } from "@/components/error-message";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { SearchField } from "@/components/search-field";
@@ -26,14 +26,13 @@ import {
 import { formatAgo, formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
-import { auditEventList, memberList, useActorNames } from "@/lib/tables";
+import { auditEventList, exportList, memberList, useActorNames } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
 import { AuditViews } from "./audit-views";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
-  useAskedToOpen,
   useOfflineReason,
   useSectionAction,
 } from "./settings-layout";
@@ -60,8 +59,8 @@ const thisMinute = () => Math.floor(Date.now() / 60_000) * 60_000;
  * The organization's audit log (wave 7, SA-3; docs/client-architecture.md, Settings), as GitHub's,
  * Ramp's, and Klaviyo's read: newest first, each row when, who, what in a sentence, and how it
  * came, searchable by words and filtered by person, kind, time, and "Acted on their own item",
- * all in the address. Enter opens a row's every field. Export CSV asks first, since an export
- * leaves OfRecord and is never undone; the server builds it and emails the reader.
+ * all in the address. Enter opens a row's every field. Export CSV is one press: the server builds
+ * it, it downloads here when ready, and the reader is emailed a link.
  */
 export function AuditLogPage() {
   const session = useSession();
@@ -73,9 +72,10 @@ export function AuditLogPage() {
   const filter = auditFilter(search, new Date(minute));
   const query = useInfiniteQuery(auditEventList({ ...filter, direction: "desc", limit: 50 }));
   const events = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const offline = useOfflineReason();
   const mayExport = mayRun(session, "export-audit-log");
-  const [exporting, setExporting] = useAskedToOpen(mayExport);
-  useSectionAction("Audit log", mayExport, () => setExporting(true));
+  const exportCsv = useExportCsv(filter);
+  useSectionAction("Audit log", mayExport, () => void exportCsv.start());
   const [open, setOpen] = useState<string>();
   const toggle = (id: string) => setOpen((was) => (was === id ? undefined : id));
   const { itemProps } = useListNavigation(
@@ -124,17 +124,20 @@ export function AuditLogPage() {
       section="Audit log"
       actions={
         mayExport && (
-          <ExportConfirm
-            filter={filter}
-            open={exporting}
-            onOpenChange={setExporting}
-            trigger={
-              <Button variant="ghost" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>
-                <DownloadIcon aria-hidden />
-                <span className="max-md:sr-only">Export CSV</span>
-              </Button>
-            }
-          />
+          <>
+            <CommandButton
+              variant="ghost"
+              touch
+              pending={exportCsv.pending}
+              aria-describedby={offline}
+              aria-keyshortcuts={SECTION_ACTION_KEY.aria}
+              onClick={() => void exportCsv.start()}
+            >
+              <DownloadIcon aria-hidden />
+              <span className="max-md:sr-only">Export CSV</span>
+            </CommandButton>
+            {exportCsv.error && <ErrorMessage error={exportCsv.error} />}
+          </>
         )
       }
     >
@@ -168,7 +171,7 @@ export function AuditLogPage() {
         <FilterChips filters={filters} chosenOf={chosenOf} set={set} filterId={FILTER_ID} />
       </div>
       {!query.data ? (
-        <Pending error={query.error} what="the audit log" />
+        <Pending error={query.error} what="audit log" />
       ) : events.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {narrowed(search) ? "No events match. " : "Nothing is recorded yet."}
@@ -284,50 +287,41 @@ function EventRow({
 }
 
 /**
- * Export CSV, asked first in a dialog over the log: an export leaves OfRecord and is never undone.
- * The server says how many events it holds, records it, builds it, and emails a link.
+ * Export CSV in one press (admin walkthrough 9.3), as Customer.io's and Klaviyo's export: the
+ * export is recorded either way and the reader asked for it, so nothing asks again (interaction
+ * standard EF-1, FB-4). Its button says Sending until the server has it, as an outside effect's
+ * does (FB-2); the toast says it downloads here when ready, and it does while the page stays open,
+ * read from the exports list as the Exports page reads it; the email's link still comes.
  */
-function ExportConfirm({
-  filter,
-  open,
-  onOpenChange,
-  trigger,
-}: {
-  filter: ReturnType<typeof auditFilter>;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  trigger: ReactElement;
-}) {
-  const offline = useOfflineReason();
+function useExportCsv(filter: ReturnType<typeof auditFilter>) {
   const write = useWrite("export-audit-log", { invalidates: [keys.lists("exports")] });
-  return (
-    <ConfirmDialog
-      open={open}
-      trigger={trigger}
-      onOpen={() => onOpenChange(true)}
-      title="Export these events as CSV?"
-      text="The events these filters keep. It is built in the background, you are emailed a link, and the export is recorded."
-      action="Export"
-      destructive={false}
-      pending={write.isPending}
-      error={write.error}
-      describedBy={offline}
-      disabled={offline !== undefined}
-      onCancel={() => {
-        write.reset();
-        onOpenChange(false);
-      }}
-      onConfirm={() =>
-        write
-          .mutateAsync(filter)
-          .then(({ count }) => {
-            say(
-              `Exporting ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}. You are emailed when it is ready.`,
-            );
-            onOpenChange(false);
-          })
-          .catch(() => {})
-      }
-    />
-  );
+  const download = useWrite("download-export", { invalidates: [] });
+  const [waiting, setWaiting] = useState<string>();
+  const exports = useQuery({ ...exportList, enabled: waiting !== undefined });
+  const ready = exports.data?.items.find((e) => e.id === waiting && e.status === "ready");
+  useEffect(() => {
+    if (!ready) return;
+    setWaiting(undefined);
+    download.mutateAsync({ export_id: ready.id }).then(
+      ({ download_url }) => {
+        // A link pressed, as a download is, so the page stays where it is.
+        const link = document.createElement("a");
+        link.href = download_url;
+        link.download = "";
+        link.click();
+      },
+      () => {},
+    );
+  }, [ready, download.mutateAsync]);
+  const start = () =>
+    write
+      .mutateAsync(filter)
+      .then(({ count, export_id }) => {
+        setWaiting(export_id);
+        say(
+          `Building your CSV of ${count.toLocaleString("en-US")} ${count === 1 ? "event" : "events"}. It downloads here when ready, and you are emailed a link.`,
+        );
+      })
+      .catch(() => {});
+  return { start, pending: write.isPending, error: write.error ?? download.error };
 }

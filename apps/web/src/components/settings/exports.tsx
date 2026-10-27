@@ -54,7 +54,7 @@ export function ExportsPage() {
             open={asking}
             onOpenChange={setAsking}
             title="Export the organization"
-            description="Every project you read whole goes in as audit packages, with the members, roles, definitions, records, and audit log. It is built in the background, you are emailed a link, and the export is recorded."
+            description="Each project whose every case you can read goes in, with its cases' documents and history, plus members, roles, processes, records, and the audit log. It is built in the background, you are emailed a link, and the export is recorded."
             size="sm"
             trigger={
               <Button variant="outline" touch aria-keyshortcuts={SECTION_ACTION_KEY.aria}>

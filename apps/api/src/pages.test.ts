@@ -1681,16 +1681,20 @@ describe("an External Participant's page", () => {
 });
 
 describe("the sign-up form", () => {
-  it("asks for the name, an optional address with its help, and the person's name", async () => {
+  it("asks for the name, focused, an optional web address with its help, and the person's name, then offers another address under the button", async () => {
     const page = await text("/sign-up");
     inOrder(page, [
       "Organization name",
-      "Address (optional)",
-      "Used in your sign-in link.",
+      "Web address (optional)",
+      "Your sign-in link ends with it",
       "Your name",
+      "Create organization</button>",
+      "? <a",
+      "Use another address",
     ]);
     expect(page).toContain("<title>Create your organization</title>");
-    expect(page).not.toContain("autofocus");
+    expect(page).toMatch(/<input id="organization_name"[^>]* autofocus/);
+    expect(page.match(/autofocus/g)).toHaveLength(1);
     expect(page).not.toContain('role="alert"');
   });
 

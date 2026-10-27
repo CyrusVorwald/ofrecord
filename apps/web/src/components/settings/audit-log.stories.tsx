@@ -150,24 +150,71 @@ export const Opened: Story = {
   },
 };
 
-/** Export CSV asks first, sends the filters shown, and says how many events the server counted. */
+let downloaded = 0;
+/**
+ * Export CSV is one press (admin walkthrough 9.3): it sends the filters shown at once, says how
+ * many events the server counted and that it downloads here, and once the export is ready, while
+ * the page is open, it downloads.
+ */
 export const Export: Story = {
+  beforeEach: () => {
+    downloaded = 0;
+    mockApi([
+      [
+        /POST \/api\/v1\/audit-events\/export/,
+        (_r, body) => {
+          exported.push(body as Record<string, unknown>);
+          return json(202, { export_id: "0190a000-0000-7000-8000-00000000e001", count: 1204 });
+        },
+      ],
+      [
+        /GET \/api\/v1\/exports/,
+        () =>
+          json(
+            200,
+            page([
+              {
+                id: "0190a000-0000-7000-8000-00000000e001",
+                kind: "audit_log",
+                filters: {},
+                status: "ready",
+                failure_reason: null,
+                as_of: "2026-10-21T12:00:00.000Z",
+                counts: { audit_events: 1204 },
+                left_out: [],
+                size_bytes: 1024,
+                sha256: "9f2c4e1ab3d7".padEnd(64, "0"),
+                ready_at: "2026-10-21T12:03:00.000Z",
+                expires_at: "2026-10-28T12:03:00.000Z",
+                requested_by_actor_id: "0190a000-0000-7000-8000-0000000000aa",
+                created_at: "2026-10-21T12:00:00.000Z",
+              },
+            ]),
+          ),
+      ],
+      [
+        /POST \/api\/v1\/exports\/[^/]+\/download$/,
+        () => {
+          downloaded++;
+          return json(200, { download_url: "data:text/csv,When" });
+        },
+      ],
+      [/GET \/api\/v1\/audit-events/, () => json(200, page(events))],
+    ]);
+  },
   play: async ({ canvas, userEvent }) => {
     await canvas.findByRole("list", { name: "Audit events" });
     await userEvent.click(canvas.getByRole("button", { name: "Export CSV" }));
-    const asked = await within(document.body).findByRole("alertdialog", {
-      name: "Export these events as CSV?",
-    });
-    await expect(asked).toHaveAccessibleDescription(/^The events these filters keep\./);
-    await userEvent.click(within(asked).getByRole("button", { name: "Export" }));
+    await expect(within(document.body).queryByRole("alertdialog")).toBeNull();
     await waitFor(() => expect(exported).toEqual([{}]));
     await waitFor(() =>
       expect(
         within(document.body).getByText(
-          "Exporting 1,204 events. You are emailed when it is ready.",
+          "Building your CSV of 1,204 events. It downloads here when ready, and you are emailed a link.",
         ),
       ).toBeVisible(),
     );
+    await waitFor(() => expect(downloaded).toBe(1));
   },
 };
 

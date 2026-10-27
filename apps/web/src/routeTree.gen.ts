@@ -28,7 +28,6 @@ import { Route as AppSettingsDelegationsRouteImport } from './routes/_app.settin
 import { Route as AppSettingsExportsRouteImport } from './routes/_app.settings.exports'
 import { Route as AppSettingsHoldsRouteImport } from './routes/_app.settings.holds'
 import { Route as AppSettingsIntegrationsRouteImport } from './routes/_app.settings.integrations'
-import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.members'
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
 import { Route as AppSettingsPermissionsRouteImport } from './routes/_app.settings.permissions'
@@ -40,6 +39,8 @@ import { Route as AppProjectsProjectSlugDecisionsRouteImport } from './routes/_a
 import { Route as AppProjectsProjectSlugRequirementsRouteImport } from './routes/_app.projects.$projectSlug.requirements'
 import { Route as AppSettingsAppsIndexRouteImport } from './routes/_app.settings.apps.index'
 import { Route as AppSettingsAppsInstallationIdRouteImport } from './routes/_app.settings.apps.$installationId'
+import { Route as AppSettingsMembersIndexRouteImport } from './routes/_app.settings.members.index'
+import { Route as AppSettingsMembersMemberIdRouteImport } from './routes/_app.settings.members.$memberId'
 import { Route as AppSettingsProjectsIndexRouteImport } from './routes/_app.settings.projects.index'
 import { Route as AppSettingsProjectsSlugRouteImport } from './routes/_app.settings.projects.$slug'
 import { Route as AppSettingsWebhooksIndexRouteImport } from './routes/_app.settings.webhooks.index'
@@ -165,11 +166,6 @@ const AppSettingsIntegrationsRoute = AppSettingsIntegrationsRouteImport.update({
   path: '/integrations',
   getParentRoute: () => AppSettingsRoute,
 } as any)
-const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
-  id: '/members',
-  path: '/members',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
 const AppSettingsNotificationsRoute =
   AppSettingsNotificationsRouteImport.update({
     id: '/notifications',
@@ -227,6 +223,17 @@ const AppSettingsAppsInstallationIdRoute =
   AppSettingsAppsInstallationIdRouteImport.update({
     id: '/apps/$installationId',
     path: '/apps/$installationId',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
+const AppSettingsMembersIndexRoute = AppSettingsMembersIndexRouteImport.update({
+  id: '/members/',
+  path: '/members/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsMembersMemberIdRoute =
+  AppSettingsMembersMemberIdRouteImport.update({
+    id: '/members/$memberId',
+    path: '/members/$memberId',
     getParentRoute: () => AppSettingsRoute,
   } as any)
 const AppSettingsProjectsIndexRoute =
@@ -427,7 +434,6 @@ export interface FileRoutesByFullPath {
   '/settings/exports': typeof AppSettingsExportsRoute
   '/settings/holds': typeof AppSettingsHoldsRoute
   '/settings/integrations': typeof AppSettingsIntegrationsRoute
-  '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
@@ -439,9 +445,11 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
   '/settings/apps/$installationId': typeof AppSettingsAppsInstallationIdRoute
+  '/settings/members/$memberId': typeof AppSettingsMembersMemberIdRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/settings/webhooks/$webhookId': typeof AppSettingsWebhooksWebhookIdRoute
   '/settings/apps/': typeof AppSettingsAppsIndexRoute
+  '/settings/members/': typeof AppSettingsMembersIndexRoute
   '/settings/projects/': typeof AppSettingsProjectsIndexRoute
   '/settings/webhooks/': typeof AppSettingsWebhooksIndexRoute
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
@@ -488,7 +496,6 @@ export interface FileRoutesByTo {
   '/settings/exports': typeof AppSettingsExportsRoute
   '/settings/holds': typeof AppSettingsHoldsRoute
   '/settings/integrations': typeof AppSettingsIntegrationsRoute
-  '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/permissions': typeof AppSettingsPermissionsRoute
@@ -500,9 +507,11 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
   '/settings/apps/$installationId': typeof AppSettingsAppsInstallationIdRoute
+  '/settings/members/$memberId': typeof AppSettingsMembersMemberIdRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/settings/webhooks/$webhookId': typeof AppSettingsWebhooksWebhookIdRoute
   '/settings/apps': typeof AppSettingsAppsIndexRoute
+  '/settings/members': typeof AppSettingsMembersIndexRoute
   '/settings/projects': typeof AppSettingsProjectsIndexRoute
   '/settings/webhooks': typeof AppSettingsWebhooksIndexRoute
   '/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
@@ -552,7 +561,6 @@ export interface FileRoutesById {
   '/_app/settings/exports': typeof AppSettingsExportsRoute
   '/_app/settings/holds': typeof AppSettingsHoldsRoute
   '/_app/settings/integrations': typeof AppSettingsIntegrationsRoute
-  '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
@@ -564,9 +572,11 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug/decisions': typeof AppProjectsProjectSlugDecisionsRoute
   '/_app/projects/$projectSlug/requirements': typeof AppProjectsProjectSlugRequirementsRoute
   '/_app/settings/apps/$installationId': typeof AppSettingsAppsInstallationIdRoute
+  '/_app/settings/members/$memberId': typeof AppSettingsMembersMemberIdRoute
   '/_app/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/_app/settings/webhooks/$webhookId': typeof AppSettingsWebhooksWebhookIdRoute
   '/_app/settings/apps/': typeof AppSettingsAppsIndexRoute
+  '/_app/settings/members/': typeof AppSettingsMembersIndexRoute
   '/_app/settings/projects/': typeof AppSettingsProjectsIndexRoute
   '/_app/settings/webhooks/': typeof AppSettingsWebhooksIndexRoute
   '/_app/projects/$projectSlug/cases/$caseId': typeof AppProjectsProjectSlugCasesCaseIdRoute
@@ -616,7 +626,6 @@ export interface FileRouteTypes {
     | '/settings/exports'
     | '/settings/holds'
     | '/settings/integrations'
-    | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/permissions'
@@ -628,9 +637,11 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/decisions'
     | '/projects/$projectSlug/requirements'
     | '/settings/apps/$installationId'
+    | '/settings/members/$memberId'
     | '/settings/projects/$slug'
     | '/settings/webhooks/$webhookId'
     | '/settings/apps/'
+    | '/settings/members/'
     | '/settings/projects/'
     | '/settings/webhooks/'
     | '/projects/$projectSlug/cases/$caseId'
@@ -677,7 +688,6 @@ export interface FileRouteTypes {
     | '/settings/exports'
     | '/settings/holds'
     | '/settings/integrations'
-    | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/permissions'
@@ -689,9 +699,11 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/decisions'
     | '/projects/$projectSlug/requirements'
     | '/settings/apps/$installationId'
+    | '/settings/members/$memberId'
     | '/settings/projects/$slug'
     | '/settings/webhooks/$webhookId'
     | '/settings/apps'
+    | '/settings/members'
     | '/settings/projects'
     | '/settings/webhooks'
     | '/projects/$projectSlug/cases/$caseId'
@@ -740,7 +752,6 @@ export interface FileRouteTypes {
     | '/_app/settings/exports'
     | '/_app/settings/holds'
     | '/_app/settings/integrations'
-    | '/_app/settings/members'
     | '/_app/settings/notifications'
     | '/_app/settings/organization'
     | '/_app/settings/permissions'
@@ -752,9 +763,11 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug/decisions'
     | '/_app/projects/$projectSlug/requirements'
     | '/_app/settings/apps/$installationId'
+    | '/_app/settings/members/$memberId'
     | '/_app/settings/projects/$slug'
     | '/_app/settings/webhooks/$webhookId'
     | '/_app/settings/apps/'
+    | '/_app/settings/members/'
     | '/_app/settings/projects/'
     | '/_app/settings/webhooks/'
     | '/_app/projects/$projectSlug/cases/$caseId'
@@ -925,13 +938,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsIntegrationsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
-    '/_app/settings/members': {
-      id: '/_app/settings/members'
-      path: '/members'
-      fullPath: '/settings/members'
-      preLoaderRoute: typeof AppSettingsMembersRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
     '/_app/settings/notifications': {
       id: '/_app/settings/notifications'
       path: '/notifications'
@@ -1007,6 +1013,20 @@ declare module '@tanstack/react-router' {
       path: '/apps/$installationId'
       fullPath: '/settings/apps/$installationId'
       preLoaderRoute: typeof AppSettingsAppsInstallationIdRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/members/': {
+      id: '/_app/settings/members/'
+      path: '/members'
+      fullPath: '/settings/members/'
+      preLoaderRoute: typeof AppSettingsMembersIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/members/$memberId': {
+      id: '/_app/settings/members/$memberId'
+      path: '/members/$memberId'
+      fullPath: '/settings/members/$memberId'
+      preLoaderRoute: typeof AppSettingsMembersMemberIdRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/projects/': {
@@ -1231,7 +1251,6 @@ interface AppSettingsRouteChildren {
   AppSettingsExportsRoute: typeof AppSettingsExportsRoute
   AppSettingsHoldsRoute: typeof AppSettingsHoldsRoute
   AppSettingsIntegrationsRoute: typeof AppSettingsIntegrationsRoute
-  AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsPermissionsRoute: typeof AppSettingsPermissionsRoute
@@ -1241,9 +1260,11 @@ interface AppSettingsRouteChildren {
   AppSettingsSignInRoute: typeof AppSettingsSignInRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsAppsInstallationIdRoute: typeof AppSettingsAppsInstallationIdRoute
+  AppSettingsMembersMemberIdRoute: typeof AppSettingsMembersMemberIdRoute
   AppSettingsProjectsSlugRoute: typeof AppSettingsProjectsSlugRoute
   AppSettingsWebhooksWebhookIdRoute: typeof AppSettingsWebhooksWebhookIdRoute
   AppSettingsAppsIndexRoute: typeof AppSettingsAppsIndexRoute
+  AppSettingsMembersIndexRoute: typeof AppSettingsMembersIndexRoute
   AppSettingsProjectsIndexRoute: typeof AppSettingsProjectsIndexRoute
   AppSettingsWebhooksIndexRoute: typeof AppSettingsWebhooksIndexRoute
 }
@@ -1257,7 +1278,6 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsExportsRoute: AppSettingsExportsRoute,
   AppSettingsHoldsRoute: AppSettingsHoldsRoute,
   AppSettingsIntegrationsRoute: AppSettingsIntegrationsRoute,
-  AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsPermissionsRoute: AppSettingsPermissionsRoute,
@@ -1267,9 +1287,11 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsSignInRoute: AppSettingsSignInRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsAppsInstallationIdRoute: AppSettingsAppsInstallationIdRoute,
+  AppSettingsMembersMemberIdRoute: AppSettingsMembersMemberIdRoute,
   AppSettingsProjectsSlugRoute: AppSettingsProjectsSlugRoute,
   AppSettingsWebhooksWebhookIdRoute: AppSettingsWebhooksWebhookIdRoute,
   AppSettingsAppsIndexRoute: AppSettingsAppsIndexRoute,
+  AppSettingsMembersIndexRoute: AppSettingsMembersIndexRoute,
   AppSettingsProjectsIndexRoute: AppSettingsProjectsIndexRoute,
   AppSettingsWebhooksIndexRoute: AppSettingsWebhooksIndexRoute,
 }

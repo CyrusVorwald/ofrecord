@@ -1,0 +1,152 @@
+import { emailStateText } from "@ofrecord/schemas/email-addresses";
+import { Button } from "@ofrecord/ui/components/button";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { NotHere } from "@/components/empty-states";
+import { type Fact, Facts } from "@/components/facts";
+import { Section } from "@/components/section";
+import { PageHeading } from "@/components/shell/page-header";
+import { textLink } from "@/components/tab-link";
+import { apiFetch } from "@/lib/api";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { lastSeenText, memberStatusNames, standingOf } from "@/lib/members";
+import { mayRun, useSession } from "@/lib/session";
+import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
+import { RemoveMember } from "./members";
+import { RoleChips } from "./role-chips";
+import { SettingsLayout } from "./settings-layout";
+
+const HEADING = "member-heading";
+
+/**
+ * One member's page (admin walkthrough 3.7), opened from their row as Slack and Google Workspace
+ * open a person: who they are and where they stand, every role as the same chips the row has, what
+ * was done to them lately from the audit log, and Remove, which says first what it changes.
+ */
+export function MemberPage({ memberId }: { memberId: string }) {
+  const member = useSuspenseQuery({
+    ...memberList,
+    select: (page) => page.items.find((m) => m.id === memberId),
+  }).data;
+  if (!member)
+    return (
+      <SettingsLayout section="Members">
+        <NotHere title="This member was not found" level={2} />
+      </SettingsLayout>
+    );
+  return <MemberSettings member={member} />;
+}
+
+type MemberRow = Member;
+
+function MemberSettings({ member }: { member: MemberRow }) {
+  const session = useSession();
+  const navigate = useNavigate();
+  const roles = [...useSuspenseQuery(roleList).data.items].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const grants = useSuspenseQuery(grantList).data.items.filter((g) => g.member_id === member.id);
+  const projects = useSuspenseQuery(projectList).data.items;
+  const [removing, setRemoving] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const you = member.actor_id === session.actor.id;
+  const standing = standingOf(member);
+  const facts: Fact[] = [
+    ["Email", member.email],
+    ["Status", standing ?? memberStatusNames[member.status]],
+    ["Joined", member.joined_at ? formatDate(member.joined_at) : "Not yet"],
+    ...(session.permissions.organization.includes("org.members.manage")
+      ? ([["Last seen", lastSeenText(member)]] as Fact[])
+      : []),
+    ...(member.away_until ? ([["Away until", formatDate(member.away_until)]] as Fact[]) : []),
+  ];
+  return (
+    <SettingsLayout section="Members" page={member.display_name}>
+      <div className="flex flex-wrap items-center gap-2">
+        <PageHeading id={HEADING}>
+          {member.display_name}
+          {you && <span className="font-normal text-muted-foreground"> (you)</span>}
+        </PageHeading>
+        {mayRun(session, "remove-member") && member.status !== "removed" && (
+          <Button
+            ref={removeButton}
+            variant="ghost"
+            size="sm"
+            touch
+            className="ml-auto"
+            onClick={() => setRemoving(true)}
+          >
+            {member.status === "invited" ? "Cancel invitation" : "Remove"}
+          </Button>
+        )}
+      </div>
+      {member.email_state && (
+        <p className="text-sm text-destructive">{emailStateText[member.email_state]}</p>
+      )}
+      <Facts facts={facts} />
+      <Section title="Roles">
+        <RoleChips
+          member={member}
+          you={you}
+          grants={grants}
+          roles={roles}
+          projects={projects}
+          focusRow={() => document.getElementById(HEADING)}
+        />
+      </Section>
+      {mayRun(session, "list-audit-events") && <History member={member} />}
+      <RemoveMember
+        member={member}
+        open={removing}
+        finalFocus={removeButton}
+        onClose={() => setRemoving(false)}
+        onRemoved={() => {
+          setRemoving(false);
+          void navigate({ to: "/settings/members" });
+        }}
+      />
+    </SettingsLayout>
+  );
+}
+
+/** What was done to them lately, newest first, from the audit log, with the way to the rest. */
+function History({ member }: { member: MemberRow }) {
+  const events = useQuery({
+    queryKey: ["member-history", member.actor_id],
+    queryFn: ({ signal }) =>
+      apiFetch(
+        "list-audit-events",
+        { affected_actor_id: member.actor_id, direction: "desc", limit: 20 },
+        { signal },
+      ),
+  });
+  const items = events.data?.items ?? [];
+  return (
+    <Section title="History">
+      {events.isPending ? (
+        <p className="text-sm text-muted-foreground">Reading the audit log…</p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing recorded about them yet.</p>
+      ) : (
+        <ol aria-label="History" className="flex flex-col gap-1 text-sm">
+          {items.map((e) => (
+            <li key={e.id} className="flex flex-wrap gap-x-3">
+              <span className="w-40 shrink-0 text-muted-foreground tabular-nums">
+                {formatDateTime(e.occurred_at)}
+              </span>
+              <span className="min-w-0 flex-1">{e.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Link
+        to="/settings/audit-log"
+        search={{ q: member.display_name }}
+        className={`${textLink} self-start text-sm`}
+      >
+        Open in the audit log
+      </Link>
+    </Section>
+  );
+}

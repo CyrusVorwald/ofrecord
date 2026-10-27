@@ -1,4 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@ofrecord/ui/components/collapsible";
 import { useForm } from "@tanstack/react-form";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -540,13 +545,13 @@ function Deliveries({ webhookId }: { webhookId: string }) {
             const answer = last ? (last.status_code ?? "No answer") : "Not tried";
             const shown = open === d.id;
             return (
-              <li key={d.id} className="flex flex-col">
-                <button
-                  type="button"
-                  aria-expanded={shown}
-                  onClick={() => setOpen(shown ? null : d.id)}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9"
-                >
+              <Collapsible
+                key={d.id}
+                open={shown}
+                onOpenChange={(next) => setOpen(next ? d.id : null)}
+                render={<li className="flex flex-col" />}
+              >
+                <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9">
                   <Glyph status={d.status} />
                   <span className="w-24 shrink-0">{deliveryText(d)}</span>
                   <code className="min-w-0 flex-1 text-xs max-md:break-all md:truncate">
@@ -558,9 +563,11 @@ function Deliveries({ webhookId }: { webhookId: string }) {
                   <span className="w-16 shrink-0 text-right text-xs text-muted-foreground">
                     {formatAge(d.created_at)}
                   </span>
-                </button>
-                {shown && <DeliveryDetail webhookId={webhookId} delivery={d} />}
-              </li>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <DeliveryDetail webhookId={webhookId} delivery={d} />
+                </CollapsibleContent>
+              </Collapsible>
             );
           })}
         </ul>
