@@ -651,16 +651,26 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
   });
 
   describe("one write at a time per Installation (quality H-3)", () => {
-    /** Holds `write` on the Installation's row in a System transaction until `release` is called. */
-    const holding = (write: (id: string) => SQL, id: string) => {
+    /**
+     * Holds `write` on the Installation's row in a System transaction until `release` is called.
+     * Awaited, it answers once the write has its row lock, so the other side, started after it,
+     * always waits for the row: the order is fixed, not raced.
+     */
+    const holding = async (write: (id: string) => SQL, id: string) => {
       let release = () => {};
       const released = new Promise<void>((resolve) => {
         release = resolve;
       });
+      let taken = () => {};
+      const locked = new Promise<void>((resolve) => {
+        taken = resolve;
+      });
       const done = h.sql("system", async (tx) => {
         await tx.execute(write(id));
+        taken();
         await released;
       });
+      await Promise.race([locked, done]);
       return { release, done };
     };
     const lockWait = sql`wait_event_type = 'Lock' AND wait_event IN ('tuple', 'transactionid')`;
@@ -668,7 +678,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
     it("refuses a version submitted while the App is uninstalled, writing no grants for it", async () => {
       const installed = await install({ scopes: manifest().scopes.slice(0, 3) }, []);
       const slug = installed.channel.slice(4);
-      const held = holding(
+      const held = await holding(
         (id) =>
           sql`UPDATE installations SET uninstalled_at = now(), uninstalled_by_actor_id = ${h.people.admin.id} WHERE id = ${id}`,
         installed.id,
@@ -701,7 +711,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       });
       // The App's next version lands while the approval of the one before waits for the row.
       const next = manifest({ slug, name: "Version three" });
-      const held = holding(
+      const held = await holding(
         (id) =>
           sql`UPDATE installations SET pending_manifest = ${JSON.stringify(next)}::jsonb WHERE id = ${id}`,
         installed.id,
