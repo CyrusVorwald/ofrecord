@@ -161,7 +161,7 @@ export function InviteForm({
       pending={invite.isPending}
       error={unshown}
     >
-      <Field data-invalid={fieldProblem || refused.length ? true : undefined}>
+      <Field data-invalid={fieldProblem ? true : undefined}>
         <FieldLabel htmlFor={`${id}-email`}>Email addresses</FieldLabel>
         <div
           className={cn(
@@ -176,7 +176,7 @@ export function InviteForm({
                 <li
                   key={email}
                   className={cn(
-                    "inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-muted pl-2 text-xs",
+                    "inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-muted pl-2 text-xs text-foreground",
                     problem && "bg-destructive/10 text-destructive",
                   )}
                 >

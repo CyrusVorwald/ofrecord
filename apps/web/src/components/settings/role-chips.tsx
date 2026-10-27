@@ -162,7 +162,7 @@ export function RoleChips({
 
 /** The chip's look: quiet at rest, its border marking it a control. */
 const chip =
-  "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border px-2 text-xs font-normal max-md:h-8";
+  "inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border px-2 text-xs font-normal max-md:h-11 max-md:text-sm";
 
 /** One grant's chip and its popover. */
 function RoleChip({
@@ -271,6 +271,10 @@ function RoleChip({
         pending={pending}
         title={project ? `Role in ${project.name}` : "Role across the organization"}
         description={member.display_name}
+        // Focus on the role held, where the list is read from, as a select opens on its value.
+        initialFocus={() =>
+          document.querySelector<HTMLElement>(`[data-roles-of="${grant.id}"] [aria-checked="true"]`)
+        }
         trigger={
           <Button
             id={chipId(grant.id)}
@@ -285,6 +289,7 @@ function RoleChip({
         }
       >
         <RoleChoices
+          of={grant.id}
           roles={rolesIn(roles, grant.project_id)}
           current={grant.role_id}
           project={project}
@@ -337,6 +342,7 @@ const item =
  * current one checked, the one being sent saying "Saving…" while the others wait.
  */
 function RoleChoices({
+  of,
   roles,
   current,
   project,
@@ -345,6 +351,8 @@ function RoleChoices({
   onPick,
   after,
 }: {
+  /** The grant whose roles these are, which the popover finds the role held by. */
+  of?: string | undefined;
   roles: Role[];
   current?: string | undefined;
   project: Project | undefined;
@@ -357,6 +365,7 @@ function RoleChoices({
   return (
     <div
       role="menu"
+      data-roles-of={of}
       aria-label={project ? `Roles in ${project.name}` : "Roles across the organization"}
       tabIndex={-1}
       onKeyDown={moveThrough}
@@ -459,7 +468,12 @@ function AddRole({
           id={addRoleId(member.id)}
           variant="ghost"
           size="xs"
-          className={cn(chip, "border-dashed text-muted-foreground")}
+          // Quiet until the row is pointed at or the chip has focus, its space kept (ST-2); always
+          // shown on a phone, which has no hover.
+          className={cn(
+            chip,
+            "border-dashed text-muted-foreground md:opacity-0 md:group-hover/row:opacity-100 md:focus-visible:opacity-100 md:aria-expanded:opacity-100",
+          )}
           aria-label={`Add a role to ${member.display_name}`}
         >
           <PlusIcon aria-hidden className="size-3" />

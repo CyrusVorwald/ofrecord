@@ -266,7 +266,7 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     const second = await removing();
     expect(second?.open_cases).toBe(first?.open_cases);
     expect(second?.unasked_cases).toBe(0);
-    expect(second?.confirmation).toContain(`Remove ${h.people.approver.displayName}.`);
+    expect(second?.confirmation).toContain(`${h.people.approver.displayName} can no longer sign in`);
     await h.run("revoke-role", "admin", { role_grant_id: other.id });
     expect(at.case.id).toBeTruthy();
     // A project administrator reads the member, not the preview.

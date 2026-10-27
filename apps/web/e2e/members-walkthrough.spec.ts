@@ -207,7 +207,7 @@ test("removing an active member names the open cases waiting on them before it a
   await row.getByRole("button", { name: /^Actions for / }).click();
   await page.getByRole("menuitem", { name: "Remove" }).click();
   const asked = page.getByRole("alertdialog");
-  await expect(asked).toContainText(/They can no longer sign in, and .*(open case|no open case)/);
+  await expect(asked).toContainText(/can no longer sign in, and .*(open case|no open case)/);
   expect(await axe(page)).toEqual([]);
   // Nothing is removed: the shared reviewer stays.
   await asked.getByRole("button", { name: "Cancel" }).click();

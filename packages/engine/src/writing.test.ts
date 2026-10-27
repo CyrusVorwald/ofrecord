@@ -2592,9 +2592,9 @@ describe("how the engine writes", () => {
       "Disable Dana Reyes. Their links stop working, and 1 of the 3 open cases that ask them waits on no one until someone else is invited.",
       "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
       "Disable Dana Reyes. Their links stop working, and no open case asks them.",
-      "Remove Riley Requester. They can no longer sign in, and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role.",
-      "Remove Riley Requester. They can no longer sign in, and the open case waiting on them still waits on someone else. Their 2 webhooks stop. Their chat account stops deciding for them.",
-      "Remove Riley Requester. They can no longer sign in, and no open case waits on them. Their webhook stops. Their chat accounts stop deciding for them.",
+      "Riley Requester can no longer sign in, and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role.",
+      "Riley Requester can no longer sign in, and the open case waiting on them still waits on someone else. Their 2 webhooks stop. Their chat account stops deciding for them.",
+      "Riley Requester can no longer sign in, and no open case waits on them. Their webhook stops. Their chat accounts stop deciding for them.",
     ]);
     expectWritten(sentences, [
       ...sampleNames,

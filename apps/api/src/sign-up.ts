@@ -522,7 +522,7 @@ ${fields.map((f) =>
 )}
 <button type="submit" class="${ui.button}">Create organization</button>
 </form>
-<p class="text-sm text-pretty">Not ${view.email}? ${anotherAddress}</p>
+<p class="flex flex-wrap items-center gap-x-2 text-sm">Not ${view.email}? ${anotherAddress}</p>
 ${
   view.memberOf.length
     ? html`<div class="flex flex-col gap-1 text-sm"><p class="text-pretty text-muted-foreground">Or open one you are in.</p>
