@@ -99,13 +99,14 @@ export { type ExcludedAttendee, excludedSpeaker } from "./speaker-exclusion.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable, noOneCanAct } from "./status.ts";
 /**
- * The one date format, number grouping, list of names, and full stop after a typed reason the
+ * The one date format, number grouping, counted noun, list of names, and full stop after a typed reason the
  * product shows (the engine's sentences, the emailed notices, and the emailed page), the one
  * string order: by UTF-16 code unit, never by locale, and the one canonical JSON.
  */
 export {
   byCodeUnit,
   canonical,
+  count,
   type DueDay,
   factSourceSentence,
   formatDate,
