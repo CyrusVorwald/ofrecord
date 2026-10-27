@@ -220,3 +220,5 @@ export const decideChecks = defineJobKind({
     }
   },
 });
+
+export { verdict };
