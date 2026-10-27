@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -177,12 +178,37 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
   });
 
   it("refuses an order by an Attribute of several values or of another object", async () => {
-    await expect(
-      list({
-        sort: "attribute",
-        sort_attribute: `attribute:${attribute.amount?.replace(/.$/, "0")}`,
-      }),
-    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    const refusedAt = (message: string) => (e: unknown) =>
+      isServiceError(e, "invalid") &&
+      e.message === message &&
+      (e.details.issues as { path: string[] }[]).some((i) => i.path.join(".") === "sort_attribute");
+    const orderBy = (id: string | undefined) =>
+      list({ sort: "attribute", sort_attribute: `attribute:${id}` });
+    for (const [name, type, config] of [
+      ["Emails", "email", { is_multi_value: true }],
+      ["Topics", "multi_select", { config: { options: [{ id: "roads", label: "Roads" }] } }],
+    ] as const) {
+      const many = await h.run<{ id: string }>("create-attribute", "admin", {
+        object_id: objectId,
+        name,
+        slug: name.toLowerCase(),
+        type,
+        ...config,
+      });
+      await expect(orderBy(many.id)).rejects.toSatisfy(
+        refusedAt(`${name} holds several values, so the list cannot order by it.`),
+      );
+    }
+    // The Party Object's own name, and an id no Attribute has, are not this list's.
+    const partyAttributes = await h.run<{ items: { id: string; slug: string }[] }>(
+      "list-attribute-definitions",
+      "admin",
+      { object_id: h.organization.partyObjectId },
+    );
+    const partyName = partyAttributes.items.find((a) => a.slug === "name")?.id;
+    expect(partyName).toBeDefined();
+    for (const id of [partyName, randomUUID()])
+      await expect(orderBy(id)).rejects.toSatisfy(refusedAt("That attribute was not found."));
   });
 
   it("links a reference the reader can see to the record it names, beside the rows and in the history", async () => {
