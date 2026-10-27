@@ -698,7 +698,7 @@ export const InviteMany: Story = {
     await expect(asked.getByText("Each is emailed an invitation.")).toBeVisible();
     await expect(many).toBeUndefined();
     await userEvent.click(asked.getByRole("button", { name: "Invite 16 people" }));
-    await waitFor(() => expect((many?.emails as string[]).length).toBe(16));
+    await waitFor(() => expect((many?.emails as string[] | undefined)?.length).toBe(16));
   },
 };
 

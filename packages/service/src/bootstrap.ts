@@ -293,9 +293,8 @@ export async function signIn(
   const invited = invitation && (await memberByClaims(db, organization.id, invitation));
   if (invitation) {
     // Taken only while it is still the invitation, so two sign-ins that read it take it once.
-    const taken =
-      invited &&
-      (await withSession(
+    if (invited)
+      await withSession(
         db,
         { organizationId: organization.id, actorId: invited.actor_id },
         async (tx) => {
@@ -319,8 +318,9 @@ export async function signIn(
           );
           return true;
         },
-      ));
-    // Another sign-in of the same person may have taken it, before this one read it or after.
+      );
+    // Read again, with the name it may have taken; another sign-in of the same person may have
+    // taken it, before this one read it or after.
     member = await memberByClaims(db, organization.id, { issuer, subject });
   }
   if (!member || member.status === "removed")

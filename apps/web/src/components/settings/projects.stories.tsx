@@ -319,7 +319,11 @@ export const StartFrom: Story = {
           json(200, {
             items: [
               {
-                ...template("purchase-request", "Purchase request", "Sentinel buy what you need."),
+                ...(template(
+                  "purchase-request",
+                  "Purchase request",
+                  "Sentinel buy what you need.",
+                ) as object),
                 who_reviews: "Sentinel finance reviews.",
                 asks_fallback: true,
                 installs: {
