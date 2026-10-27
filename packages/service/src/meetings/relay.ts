@@ -136,25 +136,36 @@ export interface CaptureRelay extends CaptureControl {
   abandon(): void;
 }
 
+/**
+ * Calls run one after another for each key, whatever earlier ones answered: `run` starts `fn` once
+ * every earlier call for `key` has settled, and `size` counts the keys still queued (service E-15).
+ */
+export function keyedSerial() {
+  const queues = new Map<string, Promise<unknown>>();
+  return {
+    run<T>(key: string, fn: () => Promise<T>): Promise<T> {
+      const before = queues.get(key) ?? Promise.resolve();
+      const next = before.then(fn, fn);
+      queues.set(
+        key,
+        next.catch(() => undefined),
+      );
+      return next;
+    },
+    size: () => queues.size,
+  };
+}
+
 export function createCaptureRelay(deps: ServiceDeps, options: RelayOptions = {}): CaptureRelay {
   const tokens = new Map<string, CaptureGrant & { expiresAt: number }>();
   const streams = new Map<string, Stream>();
-  const queues = new Map<string, Promise<unknown>>();
   const log = options.log ?? ((m, e) => console.error(m, e ?? ""));
   const flushEveryMs = options.flushEveryMs ?? 60_000;
   const timer = setInterval(() => void flushAll(), flushEveryMs);
   timer.unref();
 
   /** Runs `fn` after every earlier call for the same Meeting, so two connects never race. */
-  const serial = <T>(meetingId: string, fn: () => Promise<T>): Promise<T> => {
-    const before = queues.get(meetingId) ?? Promise.resolve();
-    const next = before.then(fn, fn);
-    queues.set(
-      meetingId,
-      next.catch(() => undefined),
-    );
-    return next;
-  };
+  const serial = keyedSerial().run;
 
   async function flushAll() {
     await Promise.all([...streams.values()].map((s) => s.flush()));
