@@ -143,17 +143,23 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect((await settings("reviewer")).mentioned).toBe("daily");
     type Zone = { member: { time_zone: string | null; time_zone_chosen: boolean } };
     const zoneOf = async () => (await h.run<Zone>("whoami", "approver", {})).member;
-    // Reported by the browser, it is not a choice; set on Profile, it is (review S6).
+    // Named without saying, as above, it was chosen (review R2-N1); reported by the browser, it is
+    // not a choice; set on Profile, it is (review S6).
     expect(await zoneOf()).toEqual(
-      expect.objectContaining({ time_zone: "Europe/London", time_zone_chosen: false }),
+      expect.objectContaining({ time_zone: "Europe/London", time_zone_chosen: true }),
     );
+    await set("approver", { time_zone: "Europe/London", time_zone_chosen: false });
+    expect((await zoneOf()).time_zone_chosen).toBe(false);
     await set("approver", { time_zone: "Europe/London", time_zone_chosen: true });
     expect(await zoneOf()).toEqual(
       expect.objectContaining({ time_zone: "Europe/London", time_zone_chosen: true }),
     );
     expect((await settings("approver")).time_zone_chosen).toBe(true);
-    await set("approver", { time_zone: "Europe/London" });
+    await set("approver", { time_zone: "Europe/London", time_zone_chosen: false });
     expect((await zoneOf()).time_zone_chosen).toBe(false);
+    // A zone named without saying was chosen, as a caller of 2026-10-11 names one (review R2-N1).
+    await set("approver", { time_zone: "Europe/London" });
+    expect((await zoneOf()).time_zone_chosen).toBe(true);
     const { commentId } = await mention("approver", "AtOnce");
     h.clock.advance(5 * 60_000);
     await h.drain();

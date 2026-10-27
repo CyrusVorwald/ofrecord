@@ -1,3 +1,5 @@
+import { inputOfInstant } from "./format";
+
 /** The times and addresses the meeting forms take, worked out apart from the forms. */
 
 /** The next whole half hour from `now`, at least ten minutes off. */
@@ -6,11 +8,8 @@ export function startsOf(now: Date): Date {
   return new Date(Math.ceil((now.getTime() + 10 * 60_000) / half) * half);
 }
 
-/** A local instant as a `datetime-local` input holds it: "2026-10-16T14:30". */
-export function localInput(at: Date): string {
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
-}
+/** An instant as a `datetime-local` input holds it, in the zone times are shown in. */
+export const localInput = (at: Date): string => inputOfInstant(at);
 
 /** How long a meeting may be scheduled for, in minutes, and their words. */
 export const durations = [

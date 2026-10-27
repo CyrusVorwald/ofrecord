@@ -35,7 +35,8 @@ import { returnedTo } from "../checks/asks-standing.ts";
 import { commentNow } from "../comments/reads.ts";
 import { CANT_PREFIX, cantTarget } from "../email/cant-id.ts";
 import type { OutboundEvent } from "../events.ts";
-import { groupKeyOfNotice } from "../inbox/groups.ts";
+import { addressedKinds, groupKeyOfNotice, heldForUndo } from "../inbox/groups.ts";
+import { lockGroups } from "../inbox/state.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import {
   activeMembers,
@@ -50,7 +51,7 @@ import { writeEvents } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb, lockTx, uuidArray } from "../sql.ts";
+import { jsonb, lockTx, textArray, uuidArray } from "../sql.ts";
 import { headerText } from "../text.ts";
 import { deadlineRecipientsOf } from "./addressees.ts";
 import { addressSuppresses } from "./addresses.ts";
@@ -145,11 +146,13 @@ export async function createNotices(
 ): Promise<string[]> {
   if (inputs.length === 0) return [];
   const modeOf = await modesOf(tx, scope, inputs);
+  const datedAt = await addressedDates(tx, scope, inputs);
   const each = inputs.map((n) => {
     const mode = modeOf(n.actorId, n.kind);
     return {
       ...n,
       id: uuidv7(),
+      createdAt: datedAt(n),
       sendAfter: n.sendAfter ?? scope.now,
       held: !n.inboxOnly && mode === "daily",
       droppedAt: n.inboxOnly || mode === "off" ? scope.now : null,
@@ -172,8 +175,8 @@ export async function createNotices(
     }>(
       inner,
       sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, held, dropped_at, drop_reason, detail, created_at, created_by_actor_id)
-        SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", n.held, n."droppedAt", n."dropReason", coalesce(n.detail, '{}'), ${scope.now}, ${scope.actorId}::uuid
-          FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, held boolean, "droppedAt" timestamptz, "dropReason" text, detail jsonb)
+        SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", n.held, n."droppedAt", n."dropReason", coalesce(n.detail, '{}'), n."createdAt", ${scope.actorId}::uuid
+          FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, held boolean, "droppedAt" timestamptz, "dropReason" text, detail jsonb, "createdAt" timestamptz)
         ON CONFLICT (organization_id, key) DO NOTHING
         RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped, kind, actor_id, project_id, case_id, detail`,
     ),
@@ -188,11 +191,55 @@ export async function createNotices(
   );
   // Last: outside an operation it writes its events now, under the Organization's events lock,
   // which is held until commit and so must be the transaction's last statement (writeEvents).
-  await announce(tx, scope, inserted);
+  // A news held for an Undo window is announced by its send, once the window has passed and it
+  // still stands, never as it is written (review R2-S1).
+  await announce(
+    tx,
+    scope,
+    inserted.filter((n) => !held(n.kind) || n.send_after <= scope.now),
+  );
   return inserted.map((n) => n.id);
 }
 
+/**
+ * When each notice is dated: now, but a mention, reply, or Return on a case, which a decision does
+ * not answer, after the recipient's marks on the case's group as they stand once its lock is held,
+ * so one whose transaction began before a decision marked the group Done, and commits after it,
+ * reopens the group instead of hiding under the mark (review R2-S3). The groups are locked in one
+ * order, recipient then group, as `lockGroups` locks them.
+ */
+async function addressedDates(
+  tx: Tx,
+  scope: Scope,
+  inputs: readonly NoticeInput[],
+): Promise<(n: NoticeInput) => Date> {
+  const keyOf = (n: NoticeInput) =>
+    n.caseId && (addressedKinds as readonly string[]).includes(n.kind)
+      ? `${n.actorId} case:${n.caseId}`
+      : undefined;
+  const pairs = [...new Set(inputs.flatMap((n) => keyOf(n) ?? []))].sort();
+  if (pairs.length === 0) return () => scope.now;
+  for (const pair of pairs) {
+    const [actor, key] = pair.split(" ") as [string, string];
+    await lockGroups(tx, actor, [key]);
+  }
+  const marks = await asSystem(tx, scope, (inner) =>
+    rows<{ pair: string; mark: Date | null }>(
+      inner,
+      sql`SELECT actor_id::text || ' ' || group_key AS pair, GREATEST(read_through, done_through) AS mark
+            FROM inbox_states WHERE actor_id::text || ' ' || group_key = ANY(${textArray(pairs)})`,
+    ),
+  );
+  const after = new Map(marks.flatMap((m) => (m.mark ? [[m.pair, m.mark] as const] : [])));
+  return (n) => {
+    const key = keyOf(n);
+    const mark = key ? after.get(key) : undefined;
+    return mark && mark >= scope.now ? new Date(mark.getTime() + 1) : scope.now;
+  };
+}
+
 const listed: readonly string[] = inboxNoticeKinds;
+const held = (kind: string) => (heldForUndo as readonly string[]).includes(kind);
 
 /**
  * The event that tells a recipient's open inbox of each notice it lists (ADR 0012): written as the
@@ -935,15 +982,31 @@ export async function withdrawDelegationEnded(
   pair: { from: string; to: string },
 ): Promise<string[]> {
   const withdrawn = await asSystem(tx, scope, (inner) =>
-    rows<{ delegation_id: string }>(
+    rows<{ id: string; delegation_id: string }>(
       inner,
       sql`UPDATE notifications SET dropped_at = ${scope.now}, drop_reason = 'withdrawn'
            WHERE kind = 'delegation_ended' AND actor_id = ${pair.to}
              AND detail->>'by_actor_id' = ${pair.from}
-             AND sent_at IS NULL AND dropped_at IS NULL AND send_after > ${scope.now}
-         RETURNING detail->>'delegation_id' AS delegation_id`,
+             AND sent_at IS NULL AND dropped_at IS NULL AND sealed_message IS NULL
+         RETURNING id, detail->>'delegation_id' AS delegation_id`,
     ),
   );
+  // Any not yet sent, whatever the clocks say of its window: the send stages it under the same row
+  // lock, and a staged one is on its way, so one is withdrawn or sent, never both (review R2-S2). A delegate's open Inbox that
+  // may already list one past its window reads again (review R2-S1).
+  if (withdrawn.length > 0) {
+    const events: OutboundEvent[] = [
+      {
+        type: "inbox_state.changed",
+        subjectId: pair.to,
+        projectId: null,
+        payload: { actor_id: pair.to, group_keys: withdrawn.map((w) => `notice:${w.id}`) },
+        system: true,
+      },
+    ];
+    if (scope.emit) scope.emit(events);
+    else await writeEvents(tx, scope, events);
+  }
   return withdrawn.map((w) => w.delegation_id);
 }
 
@@ -1649,6 +1712,9 @@ async function prepareNotice(ctx: OperationContext, id: string): Promise<Outgoin
   if (notice.kind === "received" || notice.kind === "accepted")
     return (await sendParticipantResult(ctx, notice)) ?? undefined;
   const ready = await stillApplies(ctx, notice);
+  // A news held for Undo shows in the Inbox from now, unless it no longer stands (review R2-S1).
+  if (held(notice.kind) && !("drop" in ready && ready.drop === "closed"))
+    await announce(ctx.tx, scopeOf(ctx), [notice]);
   const out =
     "drop" in ready
       ? ready.drop

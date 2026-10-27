@@ -66,8 +66,8 @@ describe("formValues over an intake form", () => {
       // The amount as typed, in the field's currency; the server reads the grouping.
       amount: { amount: "30,000.00", currency: "USD" },
       needed_by: "2026-10-01",
-      // The browser's time zone gives the local time its offset.
-      call_at: new Date("2026-10-01T09:30").toISOString(),
+      // The zone times are shown in gives the wall time its offset: UTC, as tests pin it (R2-S5).
+      call_at: "2026-10-01T09:30:00.000Z",
       urgent: true,
       category: { option_id: "equipment" },
       areas: [{ option_id: "equipment" }, { option_id: "services" }],

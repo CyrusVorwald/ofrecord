@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, type Output } from "./api";
 import { previewFor } from "./case";
 import type { Body } from "./command";
+import { instantOfInput } from "./format";
 import { keys } from "./keys";
 import { useOnline } from "./online";
 import { mayStartCase, useSession } from "./session";
@@ -330,10 +331,11 @@ function shape(field: ValueField, data: FormData, name: string, index = 0): unkn
     }
     case "currency":
       return { amount: typed, currency: field.currency };
-    // The browser's field holds a local time without its offset; the API takes an instant.
+    // The browser's field holds a wall time without its offset, in the zone times are shown in
+    // (review R2-S5); the API takes an instant.
     case "timestamp": {
-      const instant = new Date(typed);
-      return Number.isNaN(instant.getTime()) ? typed : instant.toISOString();
+      const instant = instantOfInput(typed);
+      return instant ? instant.toISOString() : typed;
     }
     case "checkbox":
       return typed === "true";

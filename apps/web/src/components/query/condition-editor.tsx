@@ -14,6 +14,7 @@ import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
+import { inputOfInstant, instantOfInput } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { actorDirectory, records } from "@/lib/tables";
@@ -277,16 +278,13 @@ const inputType = (kind: ListField["kind"]) =>
 /** A text, number, date, or time value as its input holds it, and back. */
 const shown = (kind: ListField["kind"], value: unknown) => {
   if (value === undefined || isRelative(value)) return "";
-  if (kind === "instant" && typeof value === "string") {
-    const at = new Date(value);
-    return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  }
+  if (kind === "instant" && typeof value === "string") return inputOfInstant(value);
   return String(value);
 };
 const read = (kind: ListField["kind"], typed: string): unknown => {
   if (typed === "") return undefined;
   if (kind === "number") return Number(typed);
-  if (kind === "instant") return new Date(typed).toISOString();
+  if (kind === "instant") return instantOfInput(typed)?.toISOString();
   return typed;
 };
 

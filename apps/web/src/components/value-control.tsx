@@ -23,7 +23,7 @@ import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import { selectOptions } from "@/components/fields";
 import { RecordChoice } from "@/components/record-choice";
-import { groupAmount, two } from "@/lib/format";
+import { groupAmount, inputOfInstant } from "@/lib/format";
 import type { ValueField } from "@/lib/intake";
 import { actorDirectory } from "@/lib/tables";
 
@@ -270,15 +270,12 @@ function Address({ control, value }: { control: ControlProps; value: unknown }) 
   );
 }
 
-/** An instant as the browser's date and time field holds it, in the reader's time zone. */
-const localTime = (instant: Date) =>
-  `${instant.getFullYear()}-${two(instant.getMonth() + 1)}-${two(instant.getDate())}T${two(instant.getHours())}:${two(instant.getMinutes())}`;
-
 /** What a control holds of a value as stored, for the reader to change. */
 function heldText(type: string, value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value !== "object") {
-    if (type === "timestamp") return localTime(new Date(String(value)));
+    // In the zone times are shown in, not the device's (review R2-S5).
+    if (type === "timestamp") return inputOfInstant(String(value));
     return String(value);
   }
   const held: Partial<Record<string, unknown>> = value;

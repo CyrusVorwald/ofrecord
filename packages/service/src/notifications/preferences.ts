@@ -125,8 +125,9 @@ const updateNotificationPreferences = implement(contracts.updateNotificationPref
     if (input.time_zone) {
       await ctx.tx.execute(
         // Chosen on Profile, every time shown follows it; reported by the browser, times follow the
-        // device (wave 7, review S6).
-        sql`UPDATE members SET time_zone = ${canonicalZone(input.time_zone)}, time_zone_chosen = ${input.time_zone_chosen ?? false} WHERE actor_id = ${me}`,
+        // device (wave 7, review S6). A caller that names a zone without saying, as one pinned to
+        // 2026-10-11 does, chose it (review R2-N1); the web app always says.
+        sql`UPDATE members SET time_zone = ${canonicalZone(input.time_zone)}, time_zone_chosen = ${input.time_zone_chosen ?? true} WHERE actor_id = ${me}`,
       );
     }
     return preferencesOf(ctx);

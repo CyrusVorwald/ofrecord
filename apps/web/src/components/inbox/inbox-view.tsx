@@ -36,7 +36,6 @@ import { useStillOwed } from "@/lib/inbox-standings";
 import { useInboxWrites } from "@/lib/inbox-writes";
 import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
-import { useSession } from "@/lib/session";
 import { inboxCount, projectList } from "@/lib/tables";
 import { undoLatest, useMayUndo } from "@/lib/toasts";
 import { InboxList, type InboxRowLink, inboxRowId } from "./inbox-list";
@@ -122,7 +121,6 @@ export function InboxView({
   hiddenByFilters?: number;
 }) {
   const wide = useWide();
-  const session = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projects = useSuspenseQuery(projectList).data.items;
@@ -355,10 +353,10 @@ export function InboxView({
     const id = selected && requirementOf(selected);
     const decided = result.evaluation.requirements.find((r) => r.id === id);
     setAnnouncement([decided?.explanation ?? result.evaluation.headline ?? ""]);
-    // The server marked the row Done when nothing on the case still waits on the reader; the
-    // row leaves, so the Inbox says so with Undo (FB-1, review S3).
-    const me = session.actor.id;
-    if (selected?.case && !result.evaluation.requirements.some((r) => r.waitingOn.includes(me)))
+    // Only when the server says it marked the row Done does the row leave, so only then does the
+    // Inbox say so with Undo (FB-1, review S3); a row it only read stays, and says nothing
+    // (review R2-S4).
+    if (selected?.case && "inbox" in result && result.inbox === "done")
       writes.decidedDone(selected);
   };
 

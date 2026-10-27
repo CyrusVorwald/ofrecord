@@ -116,7 +116,11 @@ export const inboxChanged = (me: string, keys: readonly string[]) => ({
  * alone. A decision reads its case's group early in its command, so three decisions of one person
  * on three cases, as a bulk decide sends them, no longer wait on each other's whole command.
  */
-async function lockGroups(tx: Tx, me: string, keys: readonly string[] | null): Promise<void> {
+export async function lockGroups(
+  tx: Tx,
+  me: string,
+  keys: readonly string[] | null,
+): Promise<void> {
   if (keys === null) return void (await lockTx(tx, "inbox", me));
   await lockTxShared(tx, "inbox", me);
   for (const key of [...new Set(keys)].sort()) await lockTx(tx, "inbox-group", `${me}:${key}`);
@@ -183,17 +187,15 @@ export async function readCaseGroup(
   }));
 }
 
-/** What someone said to the reader, which deciding does not answer: kept in the Inbox. */
-const addressed = ["mentioned", "replied", "returned"];
-
 /**
  * After the Member decided on the case: its group is Done through its newest notice when nothing
  * on the case still asks them (`stillAsked` false), as Linear marks an issue's notifications read
  * once you act on it (wave 7, daily walkthrough D-12); otherwise, or while it holds an unread
  * mention, reply, or Return, which a decision may not answer, it is only read, so another ask on
- * the same case keeps its row (review B2). The group is locked before it is looked at, so a word
- * that arrives meanwhile is never swept into Done (review S2). A later notice reopens a Done
- * group with only itself.
+ * the same case keeps its row (review B2). Both are decided from one read of the group, the one
+ * whose newest notice the marks move to, under the group's lock, so a word that committed after
+ * that read is newer than the marks (review R2-S3); one written meanwhile waits for the lock and is
+ * then dated after them (`createNotices`). A later notice reopens a Done group with only itself.
  */
 export async function doneCaseGroup(
   tx: Tx,
@@ -201,27 +203,18 @@ export async function doneCaseGroup(
   caseId: string,
   stillAsked: boolean,
 ): Promise<"done" | "read"> {
-  const key = `case:${caseId}`;
-  await lockGroups(tx, scope.actorId, [key]);
-  const asked = stillAsked
-    ? []
-    : await rows<{ id: string }>(
-        tx,
-        sql`SELECT n.id FROM notifications n
-              LEFT JOIN inbox_states s ON s.actor_id = n.actor_id AND s.group_key = ${key}
-             WHERE n.actor_id = ${scope.actorId} AND n.case_id = ${caseId} AND n.kind = ANY(${textArray(addressed)})
-               AND ${groupKeyOf} = ${key}
-               AND n.created_at > COALESCE(s.read_through, '-infinity') AND n.created_at > COALESCE(s.done_through, '-infinity')
-             LIMIT 1`,
-      );
-  if (stillAsked || asked.length > 0) {
-    await readCaseGroup(tx, scope, caseId, { sparing: false });
-    return "read";
-  }
-  await writeStates(tx, scope, [key], (g) => ({
-    ...g.marks,
-    read_through: later(g.marks.read_through, g.newest),
-    done_through: later(g.marks.done_through, g.newest),
-  }));
-  return "done";
+  let outcome: "done" | "read" = "read";
+  await writeStates(tx, scope, [`case:${caseId}`], (g) => {
+    if (stillAsked || g.addressed_unread) {
+      outcome = "read";
+      return { ...g.marks, read_through: later(g.marks.read_through, scope.now) };
+    }
+    outcome = "done";
+    return {
+      ...g.marks,
+      read_through: later(g.marks.read_through, g.newest),
+      done_through: later(g.marks.done_through, g.newest),
+    };
+  });
+  return outcome;
 }

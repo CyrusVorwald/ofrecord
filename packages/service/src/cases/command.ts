@@ -769,11 +769,15 @@ export async function runCaseCommand(
   if (mapped.unchanged || !result.changed) return withoutEntry(ctx, loaded, mapped, result, now);
   const historyId = uuidv7();
   const idempotencyKey = mapped.idempotencyKey ?? ctx.idempotencyKey;
+  const heard: { inbox?: "done" | "read" } = {};
   const xid = await persistResult({
     ctx,
     loaded,
     result,
     historyId,
+    onInbox: (outcome) => {
+      heard.inbox = outcome;
+    },
     ...(mapped.attributeValueId ? { attributeValueId: mapped.attributeValueId } : {}),
     processVersionId: mapped.migration?.versionId ?? loaded.row.process_version_id,
     command: historyCommand(mapped.input.command),
@@ -788,6 +792,7 @@ export async function runCaseCommand(
     history_id: historyId,
     xid,
     difference: result.difference,
+    ...heard,
   });
 }
 
@@ -801,7 +806,7 @@ async function answerOf(
   request: CommandRequest,
   caseId: string,
   now: Date,
-  entry: { history_id: string; xid: string; difference: unknown },
+  entry: { history_id: string; xid: string; difference: unknown; inbox?: "done" | "read" },
 ): Promise<Output> {
   if (request.answerless) return entry as unknown as Output;
   const after = await loadCase({ ...ctx, now }, { caseId });
