@@ -61,7 +61,7 @@ import {
  */
 
 /** Runs an Actor may ask for in a minute, which bounds what one caller spends on a model (A). */
-const CHECK_RUNS_PER_MINUTE = 120;
+export const CHECK_RUNS_PER_MINUTE = 120;
 /** Calls one request has in flight at once. */
 const CONCURRENT_ASKS = 8;
 
