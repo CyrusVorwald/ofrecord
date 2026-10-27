@@ -1009,7 +1009,7 @@ async function namedAsks(
  * C-5), so the page's concern line says what to look at, in the engine's reviewer sentences: the
  * concern, then what it found. A hidden result is left out.
  */
-export function concernsOf(
+function concernsOf(
   checks: Pick<CaseChecks, "runs" | "requirements">,
   evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
 ): { concerns?: string[] } {
