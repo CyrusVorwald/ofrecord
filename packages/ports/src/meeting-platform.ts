@@ -15,6 +15,13 @@ export interface MeetingPlatformPort {
   describe(): MeetingPlatformDescription;
   /** The meeting a join link names, with who was invited. */
   resolve(link: PlatformJoinLink): Promise<PlatformMeeting>;
+  /**
+   * Whether the person the platform knows as `userId` (an Entra object id for Teams) organized the
+   * meeting or was invited to it, as the platform itself answers, which a meeting made in the
+   * Teams or Outlook client needs since its attendees are not listed (service E-1). False for
+   * anyone else, never a refusal.
+   */
+  invited(ref: PlatformMeetingRef, userId: string): Promise<boolean>;
   /** The meeting's transcripts, oldest first; none until the platform has made one. */
   transcripts(ref: PlatformMeetingRef): Promise<PlatformTranscript[]>;
   /**

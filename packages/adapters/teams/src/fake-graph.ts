@@ -287,11 +287,18 @@ export function fakeGraph(options: FakeGraphOptions) {
     return t && child === "content" ? content(tenant, request, t) : error(404, "NotFound");
   }
 
+  /** Whether `userId` organized the meeting or is among its recorded attendees. */
+  const invitedTo = (m: RecordedMeeting, userId: string) =>
+    m.organizerId === userId ||
+    JSON.stringify(m.onlineMeeting.participants ?? {}).includes(`"id":"${userId}"`);
+
   /** `users/{organizer}/onlineMeetings...` as the tenant's app reads it. */
   function onlineMeetings(tenant: string, request: Request, parts: string[]): Response {
     const [, organizerId = "", , id, child, ...rest] = parts;
     if (!id) return byJoinUrl(tenant, organizerId, request);
     const m = meetingById(tenant, decodeURIComponent(id));
+    // The meeting alone is answered under an invitee's path too; its transcripts only the organizer's.
+    if (m && !child && invitedTo(m, organizerId)) return json(m.onlineMeeting);
     if (!m || m.organizerId !== organizerId) return error(404, "NotFound");
     return child === "transcripts" ? transcripts(tenant, request, m, rest) : json(m.onlineMeeting);
   }

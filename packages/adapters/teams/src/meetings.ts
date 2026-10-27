@@ -32,7 +32,7 @@ import { graphTokens, withToken } from "./token.ts";
  * exist only in the commercial cloud and GCC, so elsewhere there is no summary to read.
  *
  * Endpoints (graph-rest-1.0): `users/{organizer}/onlineMeetings?$filter=JoinWebUrl eq '...'`,
- * `.../onlineMeetings/{id}/transcripts`, `.../transcripts/{id}/content`,
+ * `users/{organizer or invitee}/onlineMeetings/{id}`, `.../onlineMeetings/{id}/transcripts`, `.../transcripts/{id}/content`,
  * `copilot/users/{organizer}/onlineMeetings/{id}/aiInsights`, and `subscriptions`.
  */
 export interface GraphMeetingsOptions {
@@ -217,6 +217,19 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
         if (m) return meetingOf(link.tenantId, link.organizerId, m);
       }
       throw new PortError("not_found", `${WHO} found no meeting at that link.`);
+    },
+
+    async invited(ref, userId) {
+      // Graph answers a meeting under the path of its organizer or of one invited to it, with the
+      // app's own permission, and refuses anyone else's (service E-1).
+      try {
+        const found = await call(ref.tenantId, meetingPath({ ...ref, organizerId: userId }));
+        return vendorShape(OnlineMeeting, found, WHO).id === ref.meetingId;
+      } catch (error) {
+        if (error instanceof PortError && ["not_found", "not_consented"].includes(error.code))
+          return false;
+        throw error;
+      }
     },
 
     async transcripts(ref) {

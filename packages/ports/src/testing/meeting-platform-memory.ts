@@ -24,6 +24,8 @@ export interface MemoryMeeting {
   /** The `19:meeting_...@thread.v2` the join link names. */
   threadId: string;
   meeting: Omit<PlatformMeeting, "tenantId" | "organizerId" | "meetingId">;
+  /** Who else was invited, by platform id, whom `participants` does not list (a client's meeting). */
+  invitees?: string[];
   transcripts?: { id: string; body: string }[];
   summary?: PlatformSummary;
 }
@@ -114,6 +116,19 @@ export function memoryPlatformFixture(setup: MemoryPlatformSetup) {
       );
       if (!m) throw new PortError("not_found", "No meeting at that link.");
       return { ...m.meeting, tenantId: m.tenantId, organizerId: m.organizerId, meetingId: idOf(m) };
+    },
+    async invited(ref, userId) {
+      calls.push(`invited ${ref.meetingId}`);
+      const m = setup.meetings.find(
+        (x) => x.tenantId === ref.tenantId && idOf(x) === ref.meetingId,
+      );
+      const id = userId.toLowerCase();
+      return (
+        m !== undefined &&
+        (m.organizerId === id ||
+          m.meeting.participants.some((p) => p.platformId === id) ||
+          (m.invitees ?? []).includes(id))
+      );
     },
     async transcripts(ref) {
       calls.push(`transcripts ${ref.meetingId}`);
