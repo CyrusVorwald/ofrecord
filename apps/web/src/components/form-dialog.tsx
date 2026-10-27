@@ -62,7 +62,7 @@ export function useBackCloses(open: boolean, close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
   // Set as the dialog unmounts, before the history effect's cleanup reads it (effects clean up in
-  // order): an unmount, as when its create navigates away, takes no history step back.
+  // order): an unmount on another address, as when its create navigates away, takes no step back.
   const unmounting = useRef(false);
   useEffect(
     () => () => {
@@ -73,6 +73,8 @@ export function useBackCloses(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     window.history.pushState({ ...window.history.state, [LAYER]: id }, "");
+    // The address the entry was pushed on: still it at cleanup, the entry is only the layer's.
+    const pushedOn = window.location.href;
     // Back pops this dialog's entry: it closes only when its own entry is no longer current.
     const onPop = () => {
       if (window.history.state?.[LAYER] !== id) closeRef.current();
@@ -81,7 +83,10 @@ export function useBackCloses(open: boolean, close: () => void) {
     return () => {
       window.removeEventListener("popstate", onPop);
       if (window.history.state?.[LAYER] !== id) return;
-      if (unmounting.current) {
+      // Unmounted on the address it opened on, as a role's chip is when its change re-reads the
+      // list (review R3-S1), the entry is stepped back off like any close; only a layer whose act
+      // moved the address keeps it, the mark taken off.
+      if (unmounting.current && window.location.href !== pushedOn) {
         const { [LAYER]: _, ...rest } = window.history.state;
         window.history.replaceState(rest, "");
       } else window.history.back();

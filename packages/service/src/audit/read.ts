@@ -8,6 +8,7 @@ export interface AuditFilter {
   until?: Date | undefined;
   actor_id?: string | undefined;
   affected_actor_id?: string | undefined;
+  about_actor_id?: string | undefined;
   own?: boolean | undefined;
   q?: string | undefined;
 }
@@ -45,6 +46,8 @@ export const auditFrom = (f: AuditFilter): { from: SQL; where: SQL } => {
       AND (${f.until ?? null}::timestamptz IS NULL OR e.occurred_at < ${f.until ?? null}::timestamptz)
       AND (${f.actor_id ?? null}::uuid IS NULL OR e.actor_id = ${f.actor_id ?? null}::uuid)
       AND (${f.affected_actor_id ?? null}::uuid IS NULL OR e.affected_actor_id = ${f.affected_actor_id ?? null}::uuid)
+      AND (${f.about_actor_id ?? null}::uuid IS NULL OR e.affected_actor_id = ${f.about_actor_id ?? null}::uuid
+           OR (e.actor_id = ${f.about_actor_id ?? null}::uuid AND e.kind = 'profile.renamed'))
       AND (${f.own === true} = false OR e.affected_actor_id = e.actor_id)
       AND (${q}::text IS NULL OR e.kind ILIKE ${q} OR ac.display_name ILIKE ${q} OR af.display_name ILIKE ${q} OR (e.kind <> 'audit_log.read' AND e.detail::text ILIKE ${q}))`,
   };

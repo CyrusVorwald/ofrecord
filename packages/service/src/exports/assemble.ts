@@ -105,6 +105,7 @@ const filterOf = (row: Row): AuditFilter => {
     until: at(f.until) ?? row.as_of,
     actor_id: str(f.actor_id),
     affected_actor_id: str(f.affected_actor_id),
+    about_actor_id: str(f.about_actor_id),
     own: f.own === true,
     q: str(f.q),
   };

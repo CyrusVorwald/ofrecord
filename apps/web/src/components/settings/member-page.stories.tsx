@@ -141,7 +141,10 @@ export const Member: Story = {
     );
     await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
     const asked = within(await within(document.body).findByRole("alertdialog"));
-    await expect(await asked.findByText("Sentinel remove Riley Requester.")).toBeVisible();
+    // The question fades in (its opening transition starts it at no opacity), and its sentence can
+    // arrive before that ends under load, so visibility is awaited, not read once (the flaky run).
+    const sentence = await asked.findByText("Sentinel remove Riley Requester.");
+    await waitFor(() => expect(sentence).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(within(document.body).queryByRole("alertdialog")).toBeNull());
   },

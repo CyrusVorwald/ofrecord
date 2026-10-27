@@ -378,3 +378,39 @@ test("the row's menu changes a role too, its popover or sheet opening once the m
     await expect(toast(page, `${pat.name} is now Viewer in Purchasing`)).toBeVisible();
   });
 });
+
+test("on a phone, after a role is changed or removed from its sheet, one Back leaves Members and a member's page", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(!phone(page), "The sheet is a phone's.");
+  const admin = await signedIn("admin");
+  await withPat(page, admin, async (pat, row) => {
+    // Members, reached from My work: a change from the sheet leaves no entry of it (review R3-S1).
+    await page.goto("/work");
+    await page.goto(`/settings/members?q=${encodeURIComponent(pat.email)}`);
+    await row.getByRole("button", { name: "Requester in Purchasing. Change role" }).click();
+    await page.getByRole("menuitemradio", { name: /^Viewer/ }).click();
+    await expect(toast(page, `${pat.name} is now Viewer in Purchasing`)).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Role in Purchasing" })).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/work(\?|$)/);
+    // Remove role from the sheet, the same.
+    await page.goto(`/settings/members?q=${encodeURIComponent(pat.email)}`);
+    await row.getByRole("button", { name: "Viewer in Purchasing. Change role" }).click();
+    await page.getByRole("menuitem", { name: "Remove role" }).click();
+    await expect(toast(page, `Revoked Viewer in Purchasing from ${pat.name}`)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/work(\?|$)/);
+    // On the member's page too, by its "+ Role".
+    await page.goto(`/settings/members?q=${encodeURIComponent(pat.email)}`);
+    await row.getByRole("link", { name: pat.name }).click();
+    await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
+    await page.getByRole("button", { name: `Add a role to ${pat.name}` }).click();
+    await page.getByRole("menuitem", { name: "Purchasing" }).click();
+    await page.getByRole("menuitemradio", { name: /^Requester/ }).click();
+    await expect(toast(page, `Granted Requester in Purchasing to ${pat.name}`)).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/settings\/members(\?|$)/);
+  });
+});

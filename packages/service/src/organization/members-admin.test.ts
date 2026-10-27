@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { REVOKE_HOLD_MS } from "../organization/writes.ts";
+import { insertMember, REVOKE_HOLD_MS } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -474,6 +474,12 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     expect(await renames(ana.actor_id)).toEqual([
       { detail: { from: "Ana Lima", to: "Ana Lima-Souza", source: "identity_provider" } },
     ]);
+    // A member's page reads what was done to them and their own renames in one read (R3-N3).
+    const about = await h.run<{ items: { kind: string }[] }>("list-audit-events", "admin", {
+      about_actor_id: ana.actor_id,
+      direction: "desc",
+    });
+    expect(about.items.map((e) => e.kind)).toEqual(["profile.renamed", "member.invited"]);
   });
 
   it("a name typed at the invitation stays, even one the address would have made (review R2-S2)", async () => {
@@ -503,6 +509,41 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     await h.run("invite-member", "admin", { email: "cy.ng@example.com", grants: grants("Viewer") });
     const again = await firstSignIn("cy-2", "cy.ng@example.com", "C. Ng");
     expect(again.actor.displayName).toBe("Cyrus Ng");
+  });
+
+  it("the operator's first administrator keeps the name typed for them (review R3-S2, P-a)", async () => {
+    const slug = `typed-${h.slug}`;
+    await h.service.createOrganization({
+      name: "Typed",
+      slug,
+      admin: { email: "avery.op@example.com", displayName: "Avery Operator-Typed" },
+    });
+    const avery = await h.service.signIn({
+      organizationSlug: slug,
+      claims: {
+        issuer: "https://idp.test",
+        subject: "avery-op",
+        email: "avery.op@example.com",
+        emailVerified: true,
+        name: "Provider Name",
+      },
+    });
+    expect(avery.actor.displayName).toBe("Avery Operator-Typed");
+  });
+
+  it("a member invited with no record of how their name was made keeps it (review R3-S2, P-b)", async () => {
+    await h.sql("admin", (tx) =>
+      insertMember(tx, {
+        email: "lena.p@example.com",
+        displayName: "Lena from Finance",
+        grants: [{ roleId: roles.Viewer as string, projectId }],
+        now: h.clock.now(),
+        organizationId: h.organization.organizationId,
+        by: h.people.admin.id,
+      }),
+    );
+    const lena = await firstSignIn("lena-p", "lena.p@example.com", "Lena Park");
+    expect(lena.actor.displayName).toBe("Lena from Finance");
   });
 
   it("two first sign-ins at once rename once", async () => {

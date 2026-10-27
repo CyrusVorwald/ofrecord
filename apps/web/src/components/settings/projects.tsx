@@ -209,7 +209,8 @@ function CreateProject({ onClose }: { onClose: () => void }) {
     <DialogForm
       form={form}
       label="New project"
-      act={made ? "Enable template" : "Create project"}
+      // Once made, the act follows Start from: install the template chosen, or open the project.
+      act={made ? (chosen ? "Enable template" : "Open project") : "Create project"}
       // Both steps hold the dialog: nothing but their answer closes it (review R2-S1).
       pending={create.isPending || enable.isPending}
       error={unshown}
@@ -222,6 +223,8 @@ function CreateProject({ onClose }: { onClose: () => void }) {
             value={field.state.value}
             onChange={(event) => field.handleChange(event.target.value)}
             problem={problems.name}
+            // The project is made: its name and address are its own now (review R3-N1).
+            disabled={made !== undefined}
             aria-required
           />
         )}
@@ -291,13 +294,13 @@ function CreateProject({ onClose }: { onClose: () => void }) {
           <p className="text-muted-foreground">
             {operations["enable-template"].confirmation.replace("{template}", chosen.name)}
           </p>
-          {made && enable.error && (
-            <>
-              <p role="status">{made.name} is made. Its template is not enabled yet.</p>
-              <ErrorMessage error={enable.error} />
-            </>
-          )}
+          {made && enable.error && <ErrorMessage error={enable.error} />}
         </div>
+      )}
+      {made && (
+        <p role="status" className="text-sm">
+          {made.name} is made. Its template is not enabled yet.
+        </p>
       )}
       {/* The address is filled in from the name, so it waits under More, as a new definition's does; a problem with it opens it. */}
       <Collapsible
@@ -322,6 +325,7 @@ function CreateProject({ onClose }: { onClose: () => void }) {
                     value={shown}
                     onChange={(event) => field.handleChange(event.target.value)}
                     problem={problems.slug}
+                    disabled={made !== undefined}
                     spellCheck={false}
                   />
                 )}

@@ -196,6 +196,11 @@ function RoleChip({
   focusRow: () => HTMLElement | null;
 }) {
   const [open, setOpen] = useState(false);
+  /** Closes the sheet as a write answers, then says what the toast says. */
+  const closedThen = <T,>(toast: T): T => {
+    setOpen(false);
+    return toast;
+  };
   const [confirming, setConfirming] = useState(false);
   // A change that would take the reader's own administration away, asked first (review B2).
   const [demoting, setDemoting] = useState<Role>();
@@ -205,26 +210,29 @@ function RoleChip({
   const nameOf = (roleId: string) => roles.find((r) => r.id === roleId)?.name ?? "another role";
   const change = useUndoableWrite("change-role", {
     invalidates,
-    undo: (_input, output) => ({
-      title: `${member.display_name} is now ${grantLine(nameOf(output.role_id), project?.name)}`,
-      // The change made the grant: changed back. It made none, the member already holding the
-      // role: the old role granted again, so the grant they held stays (review B1).
-      revert: async (send) => {
-        const back = output.added
-          ? await send("change-role", {
-              role_grant_id: output.id,
-              role_id: grant.role_id,
-              reason: UNDO_CHANGE,
-            })
-          : await send("grant-role", {
-              member_id: member.id,
-              role_id: grant.role_id,
-              project_id: grant.project_id,
-              reason: UNDO_CHANGE,
-            });
-        focusSoon(chipId(back.id), focusRow);
-      },
-    }),
+    // Closed as the server answers, before the list is read again and the chip goes with its
+    // sheet, so the sheet's history entry is stepped off first (review R3-S1).
+    undo: (_input, output) =>
+      closedThen({
+        title: `${member.display_name} is now ${grantLine(nameOf(output.role_id), project?.name)}`,
+        // The change made the grant: changed back. It made none, the member already holding the
+        // role: the old role granted again, so the grant they held stays (review B1).
+        revert: async (send) => {
+          const back = output.added
+            ? await send("change-role", {
+                role_grant_id: output.id,
+                role_id: grant.role_id,
+                reason: UNDO_CHANGE,
+              })
+            : await send("grant-role", {
+                member_id: member.id,
+                role_id: grant.role_id,
+                project_id: grant.project_id,
+                reason: UNDO_CHANGE,
+              });
+          focusSoon(chipId(back.id), focusRow);
+        },
+      }),
   });
   const changeOwn = useWrite("change-role", {
     invalidates,
@@ -237,18 +245,19 @@ function RoleChip({
   const own = you && administersWith(role, grant.project_id);
   const revoke = useUndoableWrite("revoke-role", {
     invalidates,
-    undo: () => ({
-      title: `Revoked ${line} from ${member.display_name}`,
-      revert: async (send) => {
-        const back = await send("grant-role", {
-          member_id: member.id,
-          role_id: grant.role_id,
-          project_id: grant.project_id,
-          reason: UNDO_REVOKE,
-        });
-        focusSoon(chipId(back.id), focusRow);
-      },
-    }),
+    undo: () =>
+      closedThen({
+        title: `Revoked ${line} from ${member.display_name}`,
+        revert: async (send) => {
+          const back = await send("grant-role", {
+            member_id: member.id,
+            role_id: grant.role_id,
+            project_id: grant.project_id,
+            reason: UNDO_REVOKE,
+          });
+          focusSoon(chipId(back.id), focusRow);
+        },
+      }),
   });
   const revokeOwn = useWrite("revoke-role", {
     invalidates,
@@ -497,6 +506,8 @@ function AddRole({
   const grant = useUndoableWrite("grant-role", {
     invalidates,
     undo: (input, output) => {
+      // Closed as the server answers, before the list is read again (review R3-S1).
+      setOpen(false);
       const name = roles.find((r) => r.id === input.role_id)?.name ?? "a role";
       const line = grantLine(name, places.find((p) => p.id === input.project_id)?.name);
       // A grant this press did not make is not this press's to take back (review B1).
