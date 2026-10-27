@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
+import { statementsOf } from "../testing/statements.ts";
 
 /**
  * Asking for an organization export (runtime audit R2-10): the request recorded a package, its job
@@ -10,24 +11,12 @@ import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testi
  */
 describe.skipIf(!hasDatabase())("asking for an organization export", () => {
   let h: Harness;
-  let counting = false;
-  let statements = 0;
-  const watched = new WeakSet<object>();
 
   beforeAll(async () => {
     h = await createHarness();
     await h.installPurchaseRequest();
     await h.startPurchase({ amount: "300", vendor: "Northwind Traders" });
     await h.startPurchase({ amount: "900", vendor: "Contoso" });
-    h.db.$client.on("acquire", (client) => {
-      if (watched.has(client)) return;
-      watched.add(client);
-      const query = client.query.bind(client) as (...args: unknown[]) => unknown;
-      (client as { query: unknown }).query = (...args: unknown[]) => {
-        if (counting) statements += 1;
-        return query(...args);
-      };
-    });
   });
   afterAll(async () => {
     await h?.close();
@@ -35,14 +24,10 @@ describe.skipIf(!hasDatabase())("asking for an organization export", () => {
 
   /** The statements one request runs, the export it made ended so the next may be asked. */
   const statementsOfOne = async () => {
-    statements = 0;
-    counting = true;
-    let id: string;
-    try {
+    let id = "";
+    const statements = await statementsOf(h, async () => {
       id = (await h.run<{ id: string }>("export-organization", "admin", {})).id;
-    } finally {
-      counting = false;
-    }
+    });
     await h.sql("system", (tx) =>
       tx.execute(
         sql`UPDATE exports SET status = 'failed', failure_reason = 'Counted.' WHERE id = ${id}`,

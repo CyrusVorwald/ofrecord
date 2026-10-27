@@ -6,7 +6,7 @@ import type { getCheckAccuracy } from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
-import { one } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
 import { addFile, purchaseWithChecks, sampledText, terms, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
@@ -15,6 +15,9 @@ import {
   hasDatabase,
   type Person,
 } from "../testing/harness.ts";
+import { statementsOf } from "../testing/statements.ts";
+import { trackRecords } from "./accuracy.ts";
+import { type Row, runColumns, runsFrom } from "./views.ts";
 
 type Accuracy = z.output<typeof getCheckAccuracy.output>;
 
@@ -362,5 +365,22 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
       "This check has no track record yet.",
     ]);
     expect(await results("requester", own, "docs-signed")).toEqual([null]);
+  });
+  it("reads the track records of every Check shown in as many statements as of one (service C-4)", async () => {
+    const caseId = await submitted(SIGNED);
+    const runs = await h.sql("admin", (tx) =>
+      rows<Row>(
+        tx,
+        sql`SELECT ${runColumns}, false AS hidden FROM ${runsFrom()} WHERE r.case_id = ${caseId} ORDER BY r.id`,
+      ),
+    );
+    const distinct = [...new Map(runs.map((r) => [r.check_id, r])).values()];
+    expect(distinct.length).toBeGreaterThanOrEqual(3);
+    const session = { organizationId: h.organization.organizationId };
+    const count = (shown: Row[]) =>
+      statementsOf(h, () =>
+        h.sql("admin", (tx) => trackRecords({ tx, session }, shown, h.clock.now())),
+      );
+    expect(await count(distinct)).toBe(await count(distinct.slice(0, 1)));
   });
 });
