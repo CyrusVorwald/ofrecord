@@ -539,25 +539,23 @@ function contextProblems(file: {
   const wants =
     file.adapters.context_sources.some((s) => s === "outlook" || s === "teams") ||
     file.adapters.context_search.includes("microsoft");
-  if (!wants && file.adapters.meeting_platforms.includes("teams"))
-    return [
-      [
+  if (!wants) {
+    if (file.adapters.meeting_platforms.includes("teams"))
+      out.push([
         ["adapters", "meeting_platforms"],
         "links Teams meetings, which needs a Microsoft account connected: name outlook or teams in context_sources, or microsoft in context_search.",
-      ],
-    ];
-  if (!wants) return [];
+      ]);
+    return out;
+  }
   const teams = file.meeting_platforms.teams ?? file.chat.teams;
   if (!teams)
-    return [[["adapters", "context_sources"], "reads Microsoft 365 but names no Teams cloud."]];
-  if (teams.cloud === "local" && file.shape !== "dev")
-    return [
-      [
-        ["adapters", "context_sources"],
-        "uses the local fake Graph, which only the dev profile may.",
-      ],
-    ];
-  return [];
+    out.push([["adapters", "context_sources"], "reads Microsoft 365 but names no Teams cloud."]);
+  else if (teams.cloud === "local" && file.shape !== "dev")
+    out.push([
+      ["adapters", "context_sources"],
+      "uses the local fake Graph, which only the dev profile may.",
+    ]);
+  return out;
 }
 
 /**
