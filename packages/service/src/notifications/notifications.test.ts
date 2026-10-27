@@ -717,10 +717,10 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   it("has a test above for every reason a notice can be dropped", () => {
     // An External Participant's own, where links are off, is tested with their notices below, an
     // ask held for its access code in email/access-codes.test.ts, and a reminder a person set,
-    // told in the Inbox alone, in inbox/remind-me.test.ts.
-    const own = notificationDropReasons.filter(
-      (r) => r !== "external_off" && r !== "access_code_unset" && r !== "inbox_only",
-    );
+    // told in the Inbox alone, in inbox/remind-me.test.ts; the news that a delegation ended,
+    // withdrawn by Undo, in delegations.test.ts (wave 7, review B1).
+    const elsewhere = ["external_off", "access_code_unset", "inbox_only", "withdrawn"];
+    const own = notificationDropReasons.filter((r) => !elsewhere.includes(r));
     expect([...droppedFor].sort()).toEqual([...own].sort());
   });
 });
