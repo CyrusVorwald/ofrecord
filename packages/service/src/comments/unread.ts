@@ -28,10 +28,6 @@ const unreadOn = (actorId: string, caseId: SQL) =>
 export const unreadCount = (actorId: string, caseId: SQL): SQL =>
   sql`CASE WHEN ${caseId} IN ${followedCases(actorId)} THEN (SELECT count(*)::int FROM ${unreadOn(actorId, caseId)}) ELSE 0 END`;
 
-/** A marker's instant, or null for none. */
-const instantOrNull = (at: unknown): string | null =>
-  at instanceof Date && Number.isFinite(at.getTime()) ? at.toISOString() : null;
-
 /**
  * The caller's marker moves to the newest comment they were shown, never back and never past now,
  * so every instant comes from the server's clock and nothing posted after they looked is read. A
@@ -54,7 +50,7 @@ const markCaseRead = implement(contracts.markCaseRead, {
   scope: "project",
   async handler(ctx, input) {
     const found = await caseIn(ctx.tx, input);
-    const was = await one<{ read_through: unknown }>(
+    const was = await one<{ read_through: Date | null }>(
       ctx.tx,
       sql`SELECT read_through FROM case_reads WHERE case_id = ${found.id} AND actor_id = ${ctx.actor.id} FOR UPDATE`,
     );
@@ -67,7 +63,7 @@ const markCaseRead = implement(contracts.markCaseRead, {
           RETURNING read_through`,
       "case read",
     );
-    const inbox = await one<{ read_through: unknown }>(
+    const inbox = await one<{ read_through: Date | null }>(
       ctx.tx,
       sql`SELECT read_through FROM inbox_states WHERE actor_id = ${ctx.actor.id} AND group_key = ${`case:${found.id}`}`,
     );
@@ -76,8 +72,8 @@ const markCaseRead = implement(contracts.markCaseRead, {
     await announceRead(ctx, found.id);
     return {
       read_through: read_through.toISOString(),
-      was_read_through: instantOrNull(was?.read_through),
-      was_inbox_read_through: instantOrNull(inbox?.read_through),
+      was_read_through: was?.read_through?.toISOString() ?? null,
+      was_inbox_read_through: inbox?.read_through?.toISOString() ?? null,
     };
   },
 });
@@ -99,7 +95,7 @@ const markCaseUnread = implement(contracts.markCaseUnread, {
                  FROM cases c WHERE c.id = ${found.id})`
         : sql`${input.read_through}::timestamptz`;
     await ctx.tx.execute(sql`SELECT set_config('ofrecord.read_marker_back', 'on', true)`);
-    const moved = await one<{ read_through: unknown }>(
+    const moved = await one<{ read_through: Date | null }>(
       ctx.tx,
       sql`UPDATE case_reads SET read_through = LEAST(read_through, ${back})
            WHERE case_id = ${found.id} AND actor_id = ${ctx.actor.id}
@@ -120,7 +116,8 @@ const markCaseUnread = implement(contracts.markCaseUnread, {
       }));
     await announceRead(ctx, found.id);
     return {
-      read_through: input.read_through === null ? null : instantOrNull(moved?.read_through),
+      read_through:
+        input.read_through === null ? null : (moved?.read_through?.toISOString() ?? null),
     };
   },
 });
