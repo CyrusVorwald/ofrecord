@@ -1,7 +1,7 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { CalendarClockIcon, XIcon } from "lucide-react";
-import { SnoozeDialog } from "@/components/inbox/snooze";
+import { WhenChooser } from "@/components/when-chooser";
 import { inGroup, useActions } from "@/lib/actions";
 import {
   type CaseRef,
@@ -10,10 +10,12 @@ import {
   useReminderOf,
   useRemindMe,
 } from "@/lib/reminders";
+import { CASE_ACTIONS } from "./case-actions";
 
 /**
  * "Remind me" on the case page (wave 7, IW-7), as Linear's ⇧H on an issue: ⇧H, the palette, or the
- * case's menu opens the snooze choices as "Remind me at"; once set, a quiet chip in the header says
+ * case's menu opens the When chooser as "Remind me at…" beside the case's menu (daily walkthrough
+ * D-4); once set, a quiet chip in the header says
  * when, and its cross removes it. At that time the reminder lands in the reader's Inbox.
  */
 export function RemindMe({
@@ -63,12 +65,22 @@ export function RemindMe({
           </Tip>
         </span>
       )}
-      <SnoozeDialog
-        open={open}
-        presets
+      <WhenChooser
         purpose="remind"
+        open={open}
         onOpenChange={onOpenChange}
-        onSnooze={(until) => remind.set(where, until)}
+        // Opened by ⇧H, the palette or the case's menu, it sits by the case's "…" control.
+        anchor={() => document.getElementById(CASE_ACTIONS)}
+        current={
+          at
+            ? {
+                label: "Remove reminder",
+                detail: reminderWords(at),
+                run: () => remind.cancel(where),
+              }
+            : undefined
+        }
+        onChoose={(until) => remind.set(where, until)}
       />
     </>
   );

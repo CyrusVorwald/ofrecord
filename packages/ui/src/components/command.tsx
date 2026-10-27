@@ -98,15 +98,16 @@ function CommandDialog({
   );
 }
 
-/** The field, with anything `children` adds at the end of its row. */
+/** The field, with anything `children` adds at the end of its row; a search glyph unless `icon`. */
 function CommandInput({
   className,
   children,
+  icon,
   ...props
-}: AutocompletePrimitive.Input.Props & { children?: ReactNode }) {
+}: AutocompletePrimitive.Input.Props & { children?: ReactNode; icon?: ReactNode }) {
   return (
     <div data-slot="command-input-wrapper" className="flex items-center gap-2 border-b px-3">
-      <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      {icon ?? <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
       <AutocompletePrimitive.Input
         data-slot="command-input"
         className={cn(
@@ -145,21 +146,34 @@ function CommandEmpty({ className, ...props }: AutocompletePrimitive.Empty.Props
   );
 }
 
-/** A group under its heading, with `status` beside the heading and not part of its name. */
+/**
+ * A group under its heading, with `status` beside the heading and not part of its name; a
+ * `quiet` group's heading names it to a screen reader alone, for a list of one group.
+ */
 function CommandGroup({
   heading,
   status,
+  quiet = false,
   className,
   children,
   ...props
-}: AutocompletePrimitive.Group.Props & { heading: string; status?: string | undefined }) {
+}: AutocompletePrimitive.Group.Props & {
+  heading: string;
+  status?: string | undefined;
+  quiet?: boolean;
+}) {
   return (
     <AutocompletePrimitive.Group
       data-slot="command-group"
       className={cn("py-1 text-foreground", className)}
       {...props}
     >
-      <div className="flex items-baseline justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+      <div
+        className={cn(
+          "flex items-baseline justify-between gap-2 px-2 py-1.5 text-xs text-muted-foreground",
+          quiet && "sr-only",
+        )}
+      >
         <AutocompletePrimitive.GroupLabel className="font-medium">
           {heading}
         </AutocompletePrimitive.GroupLabel>

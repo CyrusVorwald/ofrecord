@@ -1,20 +1,13 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuTrigger,
-} from "@ofrecord/ui/components/dropdown-menu";
-import { Tip } from "@ofrecord/ui/components/tip";
-import { Toggle } from "@ofrecord/ui/components/toggle";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BellIcon, BellOffIcon, CheckIcon, ClockIcon, InboxIcon } from "lucide-react";
+import { CheckIcon, ClockIcon, InboxIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { PaneDocument, useOpenDocument } from "@/components/case/case-document-pane";
 import { Comments } from "@/components/case/comments";
+import { FollowButton, useFollow } from "@/components/case/follow-button";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import { EmptyPane } from "@/components/empty-pane";
@@ -30,9 +23,9 @@ import {
   RowReason,
   RowTitle,
 } from "@/components/list-rows";
-import { headerToggle } from "@/components/list-tools";
 import { type PaneCrumb, PaneHeader } from "@/components/pane-header";
 import { textLink } from "@/components/tab-link";
+import { WhenChooser } from "@/components/when-chooser";
 import {
   PaneHeading,
   Read,
@@ -40,11 +33,12 @@ import {
   useFocusTurn,
   useSettledCase,
 } from "@/components/work/work-pane";
-import type { ActionKey } from "@/lib/actions";
+import { type ActionKey, inGroup, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import { focusShown } from "@/lib/focus";
 import {
   anchorOf,
+  formatSnooze,
   type InboxRow,
   isReminders,
   owedOf,
@@ -53,14 +47,11 @@ import {
   requirementOf,
 } from "@/lib/inbox";
 import { inboxRemindersQuery, useStandings } from "@/lib/inbox-standings";
-import { keys } from "@/lib/keys";
 import { useRecordOpen } from "@/lib/opens";
 import type { ProjectKey } from "@/lib/project-key";
 import { useSeenIdle } from "@/lib/read-marker";
 import type { Project } from "@/lib/tables";
 import { workCount } from "@/lib/work-count";
-import { useUndoableWrite } from "@/lib/writes";
-import { SnoozeItems } from "./snooze";
 
 /** The pane header's controls and what they do, which the Inbox's keys also do. */
 type InboxReminder = Output<"list-inbox-reminders">["items"][number];
@@ -69,8 +60,7 @@ export interface PaneControls {
   onDone: () => void;
   onSnooze: (until: Date) => void;
   onUnsnooze: () => void;
-  onCustomSnooze: () => void;
-  /** The snooze menu, open by its control or by h. */
+  /** The When chooser on the pane's clock, open by its control or by h. */
   snoozeOpen: boolean;
   onSnoozeOpenChange: (open: boolean) => void;
   keys: { done: ActionKey; snooze: ActionKey };
@@ -434,34 +424,34 @@ function InboxPaneHeader({
   return (
     <PaneHeader crumbs={crumbs}>
       <div className="flex shrink-0 items-center gap-1">
-        {row.case && detail && <FollowButton detail={detail} />}
-        <DropdownMenu open={controls.snoozeOpen} onOpenChange={controls.onSnoozeOpenChange}>
-          <KeyTip label="Snooze" bound={controls.keys.snooze}>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  touch
-                  aria-label="Snooze"
-                  className="rounded-full text-muted-foreground"
-                />
-              }
+        {row.case && detail && <PaneFollow detail={detail} />}
+        <WhenChooser
+          purpose="snooze"
+          open={controls.snoozeOpen}
+          onOpenChange={controls.onSnoozeOpenChange}
+          current={
+            row.snoozed_until
+              ? {
+                  label: "Unsnooze",
+                  detail: `Snoozed until ${formatSnooze(new Date(row.snoozed_until))}`,
+                  run: controls.onUnsnooze,
+                }
+              : undefined
+          }
+          onChoose={controls.onSnooze}
+          tip={{ label: "Snooze", bound: controls.keys.snooze }}
+          trigger={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              touch
+              aria-label="Snooze"
+              className="rounded-full text-muted-foreground"
             >
               <ClockIcon aria-hidden />
-            </DropdownMenuTrigger>
-          </KeyTip>
-          <DropdownMenuContent align="end" className="w-auto min-w-60">
-            <DropdownMenuGroup>
-              <SnoozeItems
-                snoozedUntil={row.snoozed_until}
-                onSnooze={controls.onSnooze}
-                onUnsnooze={controls.onUnsnooze}
-                onCustom={controls.onCustomSnooze}
-              />
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </Button>
+          }
+        />
         <KeyTip label="Done" bound={controls.keys.done}>
           <Button
             variant="ghost"
@@ -479,64 +469,11 @@ function InboxPaneHeader({
   );
 }
 
-/**
- * Follow or Unfollow the case, as Linear's bell subscribes to an issue: one press, shown at once,
- * said in a toast whose Undo does the other.
- */
-function FollowButton({ detail }: { detail: CaseDetail }) {
-  const queryClient = useQueryClient();
-  const caseId = detail.case.id;
-  const projectId = detail.case.project_id;
-  const setFollowing = (following: boolean) =>
-    queryClient.setQueryData<CaseDetail>(keys.caseDetail(caseId), (d) => d && { ...d, following });
-  const body = { project_id: projectId, case_id: caseId };
-  const said = (follow: boolean) =>
-    follow ? `Following Case ${detail.case.number}` : `Unfollowed Case ${detail.case.number}`;
-  const follow = useUndoableWrite("follow-case", {
-    invalidates: [keys.caseDetail(caseId)],
-    undo: () => ({
-      title: said(true),
-      revert: (send) => {
-        setFollowing(false);
-        return send("unfollow-case", body);
-      },
-    }),
-  });
-  const unfollow = useUndoableWrite("unfollow-case", {
-    invalidates: [keys.caseDetail(caseId)],
-    undo: () => ({
-      title: said(false),
-      revert: (send) => {
-        setFollowing(true);
-        return send("follow-case", body);
-      },
-    }),
-  });
-  const following = detail.following;
-  const label = following ? "Unfollow" : "Follow";
-  const Icon = following ? BellOffIcon : BellIcon;
-  return (
-    <Tip
-      label={
-        following
-          ? "Unfollow: its decisions and comments stop reaching your inbox"
-          : "Follow: its decisions and comments reach your inbox"
-      }
-    >
-      <Toggle
-        aria-label={label}
-        pressed={following}
-        onPressedChange={(next: boolean) => {
-          setFollowing(next);
-          (next ? follow : unfollow).mutate(body);
-        }}
-        // The bell's glyph says which; no tint at rest, as Linear's subscribe bell has none.
-        className={cn(headerToggle, "aria-pressed:bg-transparent aria-pressed:hover:bg-muted")}
-      >
-        <Icon aria-hidden />
-      </Toggle>
-    </Tip>
-  );
+/** The case's Follow in the pane's header, and its key ⇧S while the pane shows the case. */
+function PaneFollow({ detail }: { detail: CaseDetail }) {
+  const follow = useFollow(detail);
+  useActions(inGroup(`Case ${detail.case.number}`, [follow.action]));
+  return <FollowButton follow={follow} />;
 }
 
 /**

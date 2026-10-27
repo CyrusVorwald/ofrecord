@@ -1,20 +1,14 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuTrigger,
-} from "@ofrecord/ui/components/dropdown-menu";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CheckIcon, ClockIcon } from "lucide-react";
 import { useState } from "react";
-import { type InboxRow, requirementOf } from "@/lib/inbox";
+import { WhenChooser } from "@/components/when-chooser";
+import { formatSnooze, type InboxRow, requirementOf } from "@/lib/inbox";
 import { useInboxWrites } from "@/lib/inbox-writes";
 import { replicaOf } from "@/lib/replica";
-import { SnoozeDialog, SnoozeItems } from "./snooze";
 
 /** The Inbox's row for a case, as the store holds it from the Inbox just left; none once Done. */
 function useInboxRow(caseId: string): InboxRow | undefined {
@@ -52,7 +46,7 @@ export function InboxBar({
         : undefined;
     },
   });
-  const [custom, setCustom] = useState(false);
+  const [snoozing, setSnoozing] = useState(false);
   // A document open takes a phone's page, its own bar at the top; this bar stays in the flow then.
   if (!row) return null;
   // To the Inbox itself, in place of this page, whatever the reader opened within the case since
@@ -75,22 +69,27 @@ export function InboxBar({
     >
       <span className="text-sm text-muted-foreground">From your Inbox</span>
       <div className="flex items-center gap-1">
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" touch />}>
-            <ClockIcon aria-hidden />
-            Snooze
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-auto min-w-60">
-            <DropdownMenuGroup>
-              <SnoozeItems
-                snoozedUntil={row.snoozed_until}
-                onSnooze={snooze}
-                onUnsnooze={() => writes.unsnooze([row])}
-                onCustom={() => setCustom(true)}
-              />
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <WhenChooser
+          purpose="snooze"
+          open={snoozing}
+          onOpenChange={setSnoozing}
+          current={
+            row.snoozed_until
+              ? {
+                  label: "Unsnooze",
+                  detail: `Snoozed until ${formatSnooze(new Date(row.snoozed_until))}`,
+                  run: () => writes.unsnooze([row]),
+                }
+              : undefined
+          }
+          onChoose={snooze}
+          trigger={
+            <Button variant="ghost" size="sm" touch>
+              <ClockIcon aria-hidden />
+              Snooze
+            </Button>
+          }
+        />
         <Button
           variant="outline"
           size="sm"
@@ -104,7 +103,6 @@ export function InboxBar({
           Done
         </Button>
       </div>
-      <SnoozeDialog open={custom} onOpenChange={setCustom} onSnooze={snooze} />
     </section>
   );
 }

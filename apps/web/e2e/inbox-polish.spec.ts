@@ -97,7 +97,7 @@ test("Remind me sets a reminder on the case, which lands in the Inbox at its tim
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await openRemindMe(page);
   const dialog = page.getByRole("dialog", { name: "Remind me at" });
-  await dialog.getByRole("button", { name: /^An hour from now/ }).click();
+  await dialog.getByRole("option", { name: /^An hour from now/ }).click();
   const set = toast(page, /^Reminder set for/);
   await expect(set).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove reminder" })).toBeVisible();
@@ -107,7 +107,7 @@ test("Remind me sets a reminder on the case, which lands in the Inbox at its tim
   await expect(page.getByRole("button", { name: "Remove reminder" })).toHaveCount(0);
   // A time typed, as Linear's command input reads it.
   await openRemindMe(page);
-  await dialog.getByRole("textbox", { name: "Remind me at…" }).fill("in 2 minutes");
+  await dialog.getByRole("combobox", { name: "Remind me at…" }).fill("in 2 minutes");
   await page.keyboard.press("Enter");
   await expect(toast(page, /^Reminder set for \d{2}:\d{2}$/)).toBeVisible();
 
@@ -161,7 +161,7 @@ test("⇧H on a My work row sets a reminder about its case", async ({ page, atAp
   await row.focus();
   await page.keyboard.press("Shift+H");
   const dialog = page.getByRole("dialog", { name: "Remind me at" });
-  await dialog.getByRole("textbox", { name: "Remind me at…" }).fill("tomorrow 9am");
+  await dialog.getByRole("combobox", { name: "Remind me at…" }).fill("tomorrow 9am");
   await page.keyboard.press("Enter");
   await expect(toast(page, /^Reminder set for/)).toBeVisible();
   const mine = await api(atApproval.approver.ctx).get<{ items: { case_id: string }[] }>(

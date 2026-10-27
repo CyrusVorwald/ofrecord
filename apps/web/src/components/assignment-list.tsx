@@ -9,7 +9,6 @@ import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import { ErrorMessage } from "@/components/error-message";
-import { SnoozeDialog } from "@/components/inbox/snooze";
 import {
   DueCell,
   groupRuns,
@@ -29,6 +28,7 @@ import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { selectAction } from "@/components/selection/row-checkbox";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { Overdue } from "@/components/status";
+import { WhenChooser } from "@/components/when-chooser";
 import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { type Action, inGroup, useActions } from "@/lib/actions";
@@ -293,14 +293,14 @@ export function AssignmentList({
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      <SnoozeDialog
-        open={reminding !== undefined}
-        presets
+      <WhenChooser
         purpose="remind"
+        open={reminding !== undefined}
+        anchor={() => (reminding ? document.getElementById(workRowId(reminding.id)) : null)}
         onOpenChange={(open) => {
           if (!open) setReminding(undefined);
         }}
-        onSnooze={(until) =>
+        onChoose={(until) =>
           reminding &&
           remind.set({ projectId: reminding.project_id, caseId: reminding.case_id }, until)
         }

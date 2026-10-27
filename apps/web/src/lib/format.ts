@@ -8,15 +8,39 @@ import type { AttributeTypeName, ChecksCeiling, caseStates } from "@ofrecord/sch
 
 // The little the client words itself: identifiers and instants, an instant in the reader's zone.
 
+let chosenZone: string | null = null;
+let hourCycle: "h23" | "h12" = "h23";
+
 /**
  * The reader's IANA time zone, which every instant the app shows is said in, as GitHub's
- * relative-time element and Linear say theirs: the browser's own, or the page's `data-time-zone`
- * where a story or a test pins one, as GitHub reads the nearest `time-zone` attribute.
+ * relative-time element and Linear say theirs: the page's `data-time-zone` where a story or a test
+ * pins one, as GitHub reads the nearest `time-zone` attribute; else the zone the reader chose in
+ * Preferences (wave 7, D-14); else the browser's own.
  */
 export const readerZone = (): string =>
   (typeof document === "undefined" ? undefined : document.documentElement.dataset.timeZone) ||
+  chosenZone ||
   Intl.DateTimeFormat().resolvedOptions().timeZone ||
   "UTC";
+
+/**
+ * Holds what `whoami` says of how the reader reads times: their chosen zone (null, the browser's)
+ * and their time format, "24h" ("14:05") or "12h" ("2:05 pm"), for every time shown after.
+ */
+export const holdReaderTime = (zone: string | null, format: "24h" | "12h"): void => {
+  chosenZone = zone;
+  hourCycle = format === "12h" ? "h12" : "h23";
+};
+
+/** The hour cycle the reader reads times in, for a formatter of a time of day. */
+export const readerHourCycle = (): "h23" | "h12" => hourCycle;
+
+/** A time of day by its hour and minute as the reader reads times: "09:00", or "9:00 am". */
+export function clockWords(h: number, m: number): string {
+  const mm = String(m).padStart(2, "0");
+  if (hourCycle === "h23") return `${String(h).padStart(2, "0")}:${mm}`;
+  return `${h % 12 || 12}:${mm} ${h < 12 ? "am" : "pm"}`;
+}
 
 let calendar = "UTC";
 const calendarListeners = new Set<() => void>();
@@ -39,10 +63,16 @@ const formats = new Map<string, Intl.DateTimeFormat>();
 const locales: Record<string, string> = { iso: "en-CA", zone: "en-US" };
 /** One formatter per shape and zone, made once, since making one is the costly part. */
 function formatter(shape: string, timeZone: string, options: Intl.DateTimeFormatOptions) {
-  const key = `${shape}:${timeZone}`;
+  // A time of day follows the reader's time format (wave 7, D-14).
+  const cycle = options.hourCycle
+    ? hourCycle === "h12"
+      ? { hourCycle, hour: "numeric" as const }
+      : { hourCycle }
+    : {};
+  const key = `${shape}:${timeZone}:${cycle.hourCycle ?? ""}`;
   let made = formats.get(key);
   if (!made) {
-    made = new Intl.DateTimeFormat(locales[shape] ?? "en-GB", { ...options, timeZone });
+    made = new Intl.DateTimeFormat(locales[shape] ?? "en-GB", { ...options, ...cycle, timeZone });
     formats.set(key, made);
   }
   return made;

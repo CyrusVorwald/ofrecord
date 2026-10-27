@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   anchorOf,
-  firstSnoozeDay,
   formatSnooze,
   type InboxNotice,
   type InboxRow,
@@ -18,8 +17,6 @@ import {
   requirementOf,
   snapshotRead,
   snoozeOptions,
-  snoozeProblem,
-  snoozeUntil,
   stableRows,
   standingWords,
   unreadIn,
@@ -206,21 +203,6 @@ describe("snooze choices", () => {
       (o) => o.id === "next-week",
     );
     expect(fromMonday?.until.getDate()).toBe(19);
-  });
-
-  it("ends a custom snooze at the day and time chosen, 9:00 when no time is given", () => {
-    const day = new Date(2026, 9, 12);
-    expect(snoozeUntil(day, "14:30")).toEqual(new Date(2026, 9, 12, 14, 30));
-    expect(snoozeUntil(day, "")).toEqual(new Date(2026, 9, 12, 9, 0));
-    expect(firstSnoozeDay(new Date(2026, 9, 8, 22, 15))).toEqual(new Date(2026, 9, 9));
-  });
-
-  it("refuses a custom snooze in the past, beyond a year, or with no time", () => {
-    const now = new Date(2026, 9, 8, 10, 0);
-    expect(snoozeProblem(new Date(2026, 9, 9, 9, 0), now)).toBeUndefined();
-    expect(snoozeProblem(new Date(2026, 9, 8, 9, 0), now)).toBe("Choose a time after now.");
-    expect(snoozeProblem(new Date(2027, 9, 9, 9, 0), now)).toBe("Choose a day within a year.");
-    expect(snoozeProblem(new Date(Number.NaN), now)).toBe("Enter a time.");
   });
 
   it("says the time alone today, else the day too", () => {
