@@ -37,6 +37,7 @@ export const auditFrom = (f: AuditFilter): { from: SQL; where: SQL } => {
       LEFT JOIN actors ac ON ac.id = e.actor_id
       LEFT JOIN actors af ON af.id = e.affected_actor_id
       LEFT JOIN roles r ON r.id = ${detailId("role_id")}
+      LEFT JOIN roles fr ON fr.id = ${detailId("from_role_id")}
       LEFT JOIN projects p ON p.id = COALESCE(${detailId("project_id")}, CASE WHEN e.subject_kind = 'project' THEN e.subject_id END)
       LEFT JOIN installations i ON e.subject_kind = 'installation' AND i.id = e.subject_id`,
     where: sql`(${f.kind ?? null}::text IS NULL OR e.kind = ${f.kind ?? null}::text)
@@ -51,7 +52,7 @@ export const auditFrom = (f: AuditFilter): { from: SQL; where: SQL } => {
 
 /** The columns a listed event is read with. */
 export const auditColumns = sql`e.id, e.kind, e.actor_id, e.channel, e.subject_kind, e.subject_id, e.affected_actor_id, e.detail, e.occurred_at,
-  ac.display_name AS actor_name, af.display_name AS affected_name, r.name AS role_name, p.name AS project_name, i.name AS app_name`;
+  ac.display_name AS actor_name, af.display_name AS affected_name, r.name AS role_name, fr.name AS from_role_name, p.name AS project_name, i.name AS app_name`;
 
 export interface ReadEvent {
   id: string;
@@ -67,6 +68,8 @@ export interface ReadEvent {
   actor_name: string | null;
   affected_name: string | null;
   role_name: string | null;
+  /** A role change's role before it. */
+  from_role_name: string | null;
   project_name: string | null;
   app_name: string | null;
 }
@@ -76,6 +79,7 @@ export const textOf = (e: ReadEvent): string =>
   auditText(e.kind, e.detail, {
     affected: e.affected_name ?? undefined,
     role: e.role_name ?? undefined,
+    fromRole: e.from_role_name ?? undefined,
     project: e.project_name ?? undefined,
     subject: e.app_name ?? e.project_name ?? undefined,
   });

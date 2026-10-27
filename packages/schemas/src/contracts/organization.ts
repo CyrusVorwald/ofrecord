@@ -360,6 +360,11 @@ export const createProject = contract({
   input: z.strictObject({
     name: named(),
     slug: slug.optional(),
+    /**
+     * The template to start from (wave 7, admin walkthrough 5.2), enabled in the same transaction
+     * as enable-template enables it; left out, the project starts empty.
+     */
+    template: since(z.string().min(1, "Choose a template."), "2026-10-21").optional(),
   }),
   output: ProjectRow,
   status: 201,
@@ -368,7 +373,7 @@ export const createProject = contract({
   archived: "allowed",
   confirmation: "Create the project {name}.",
   description:
-    "Creates a project; its slug comes from its name unless given. A taken slug answers 409.",
+    "Creates a project; its slug comes from its name unless given. A taken slug answers 409. With a template, the same transaction enables it as enable-template does, which takes managing definitions across the organization.",
 });
 
 export const updateProject = contract({
@@ -469,6 +474,84 @@ export const removeMember = contract({
   destructive: true,
   description:
     "Removes a member and revokes their roles; their history stays theirs. Refused when it would leave no active member who can manage members.",
+});
+
+/** What inviting one address of a batch did: invited anew, invited again while invited, or a removed member brought back. */
+export const inviteOutcomes = ["invited", "invited_again", "returned"] as const;
+
+/**
+ * Invites several people at once with the same roles, as one act (wave 7, admin walkthrough 2.3):
+ * every address is checked first and every problem answered at once at its `emails.<i>`, so either
+ * each is invited or none is. Its dry run answers what each address would become.
+ */
+export const inviteMembers = contract({
+  name: "invite-members",
+  group: "organization",
+  kind: "write",
+  dryRun: true,
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  method: "POST",
+  path: "/members/batch",
+  input: z.strictObject({
+    emails: z.array(emailAddress).min(1, "Enter an email address.").max(50),
+    /** A name for a single address; left out, each address names its person. */
+    display_name: named().optional(),
+    grants: z.array(GrantInput).min(1).max(50),
+  }),
+  output: z
+    .object({
+      items: z.array(
+        z.object({ email: z.string(), outcome: z.enum(inviteOutcomes), member: MemberRow }),
+      ),
+    })
+    .meta({ id: "MembersInvited" }),
+  status: 201,
+  permissions: ["project.manage"],
+  archived: "allowed",
+  confirmation: "Invite these people.",
+  description:
+    "Invites each address with the roles given, in one transaction: an address already a member's, an outside participant's, or a removed member's the caller may not bring back is answered at its emails.<i> and no one is invited. A repeated address counts once; one still invited is invited again with the roles added. A name is for a single address.",
+});
+
+/**
+ * One member, and for who manages members, what removing them would change, as a participant's
+ * `disabling` says what disabling them would (wave 7, admin walkthrough 3.5): read by the removal's
+ * confirmation and the member's page.
+ */
+export const getMember = contract({
+  name: "get-member",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/members/{member_id}",
+  input: z.strictObject({ member_id: rowId }),
+  output: z
+    .object({
+      member: MemberRow,
+      /**
+       * To a holder of `org.members.manage` across the organization, while the member is not
+       * removed: the open cases with work waiting on them, those where some step would then wait on
+       * no one, the webhooks and chat accounts removing them turns off, and the sentence that says
+       * it. Null otherwise.
+       */
+      removing: z
+        .object({
+          open_cases: z.int(),
+          unasked_cases: z.int(),
+          webhooks: z.int(),
+          chat_accounts: z.int(),
+          confirmation: z.string(),
+        })
+        .nullable(),
+    })
+    .meta({ id: "MemberDetail" }),
+  permissions: [],
+  description:
+    "One member as list-members answers them, and to who manages members, what removing them would change: the open cases waiting on them, those that would then wait on no one, and the webhooks and chat accounts it turns off, with the sentence the removal confirms.",
 });
 
 /** Invites a person at a Party to act by link (2; docs/tenancy-and-authorization.md, Administration). */
@@ -578,6 +661,36 @@ export const revokeRole = contract({
   destructive: true,
   description:
     "Revokes a role grant; who the open cases ask changes at once. Granting the same role again undoes it. Refused when it would leave no active member who can manage members.",
+});
+
+/**
+ * Changes a member's role in one place, as one act (wave 7, admin walkthrough 3.1): the grant is
+ * revoked and the new role granted at the same instant, recorded once as `role.changed`, and the
+ * open cases re-routed after the Undo window, as a revoke's are.
+ */
+export const changeRole = contract({
+  name: "change-role",
+  group: "organization",
+  kind: "write",
+  dryRun: true,
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  method: "POST",
+  path: "/role-grants/{role_grant_id}/change",
+  input: z.strictObject({
+    role_grant_id: rowId,
+    role_id: idOf("Choose a role."),
+    /** Why, kept in the audit entry. */
+    reason: recordedReason,
+  }),
+  output: RoleGrantRow,
+  permissions: ["project.manage"],
+  archived: "allowed",
+  confirmation: "Change this role.",
+  errors: ["last-administrator"],
+  description:
+    "Changes a role grant to another role in the same place: the grant is revoked and the new role granted at the same instant, recorded once, and who the open cases ask changes ten seconds later, so changing it back inside that window re-routes nothing. The same role answers the grant as it is; a member who already holds the new role there keeps that grant. Refused when it would leave no active member who can manage members.",
 });
 
 /** What `export-members` keeps, as the members table searches and filters. */
@@ -1260,10 +1373,13 @@ export const organizationContracts = [
   archiveProject,
   restoreProject,
   inviteMember,
+  inviteMembers,
+  getMember,
   removeMember,
   listRoleGrants,
   grantRole,
   revokeRole,
+  changeRole,
   exportMembers,
   updateOrganization,
   inviteExternalParticipant,

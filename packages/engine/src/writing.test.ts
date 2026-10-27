@@ -42,7 +42,12 @@ import {
   whoMayReassign,
 } from "./evaluate/explain.ts";
 import { asks, evaluate, sentTo } from "./evaluate/index.ts";
-import { addedByOrganization, disableConfirmation, participantLabel } from "./evaluate/names.ts";
+import {
+  addedByOrganization,
+  disableConfirmation,
+  participantLabel,
+  removeConfirmation,
+} from "./evaluate/names.ts";
 import { findings } from "./findings.ts";
 import { check, checkReferences, environment, withChecks } from "./fixtures/checks.ts";
 import { participants, partyCase, partyReports } from "./fixtures/participants.ts";
@@ -2552,6 +2557,24 @@ describe("how the engine writes", () => {
       disableConfirmation("Dana Reyes", 3, 1),
       disableConfirmation("Dana Reyes", 2, 0),
       disableConfirmation("Dana Reyes", 0, 0),
+      removeConfirmation("Riley Requester", {
+        open_cases: 3,
+        unasked_cases: 1,
+        webhooks: 0,
+        chat_accounts: 0,
+      }),
+      removeConfirmation("Riley Requester", {
+        open_cases: 1,
+        unasked_cases: 0,
+        webhooks: 2,
+        chat_accounts: 1,
+      }),
+      removeConfirmation("Riley Requester", {
+        open_cases: 0,
+        unasked_cases: 0,
+        webhooks: 1,
+        chat_accounts: 2,
+      }),
     ];
     expect(budget?.status).toBe("blocked");
     expect(sentences).toEqual([
@@ -2569,6 +2592,9 @@ describe("how the engine writes", () => {
       "Disable Dana Reyes. Their links stop working, and 1 of the 3 open cases that ask them waits on no one until someone else is invited.",
       "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
       "Disable Dana Reyes. Their links stop working, and no open case asks them.",
+      "Remove Riley Requester. They can no longer sign in, and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role.",
+      "Remove Riley Requester. They can no longer sign in, and the open case waiting on them still waits on someone else. Their 2 webhooks stop. Their chat account stops deciding for them.",
+      "Remove Riley Requester. They can no longer sign in, and no open case waits on them. Their webhook stops. Their chat accounts stop deciding for them.",
     ]);
     expectWritten(sentences, [
       ...sampleNames,

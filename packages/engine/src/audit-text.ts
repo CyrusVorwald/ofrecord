@@ -11,6 +11,8 @@ export interface AuditTextNames {
   /** The person the act was done to. */
   affected?: string | undefined;
   role?: string | undefined;
+  /** A role change's role before it. */
+  fromRole?: string | undefined;
   project?: string | undefined;
   /** What the event is about, by its name: a project, a process, a webhook's address, an app. */
   subject?: string | undefined;
@@ -202,6 +204,8 @@ const sentences: Record<string, Sentence> = {
   "external_participant.address_corrected": () => "Corrected an outside participant's address.",
   "role.granted": (_, n) => `Granted ${n.role ?? "a role"}${where(n)} to ${n.affected}.`,
   "role.revoked": (_, n) => `Revoked ${n.role ?? "a role"}${where(n)} from ${n.affected}.`,
+  "role.changed": (_, n) =>
+    `Changed ${n.affected}'s role${where(n)} from ${n.fromRole ?? "another"} to ${n.role ?? "another"}.`,
   "delegation.created": () => "Delegated decisions.",
   "delegation.revoked": () => "Revoked a delegation.",
   "project.created": (_, n) =>

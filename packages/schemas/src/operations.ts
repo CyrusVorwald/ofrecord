@@ -159,6 +159,20 @@ export const operations = {
     confirmation: "Invite {email}.",
     sensitive: ["access"],
   },
+  "invite-members": {
+    method: "POST",
+    path: "/members/batch",
+    pathFields: [],
+    permissions: ["project.manage"],
+    confirmation: "Invite these people.",
+    sensitive: ["access"],
+  },
+  "get-member": {
+    method: "GET",
+    path: "/members/{member_id}",
+    pathFields: ["member_id"],
+    permissions: [],
+  },
   "remove-member": {
     method: "POST",
     path: "/members/{member_id}/remove",
@@ -187,6 +201,14 @@ export const operations = {
     pathFields: ["role_grant_id"],
     permissions: ["project.manage"],
     confirmation: "Revoke this role.",
+    sensitive: ["access"],
+  },
+  "change-role": {
+    method: "POST",
+    path: "/role-grants/{role_grant_id}/change",
+    pathFields: ["role_grant_id"],
+    permissions: ["project.manage"],
+    confirmation: "Change this role.",
     sensitive: ["access"],
   },
   "export-members": {

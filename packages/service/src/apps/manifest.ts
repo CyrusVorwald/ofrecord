@@ -25,6 +25,9 @@ export const neverForApps: ReadonlySet<string> = new Set([
   "remove-member",
   "grant-role",
   "revoke-role",
+  // Inviting several at once and changing a role (wave 7, admin walkthrough).
+  "invite-members",
+  "change-role",
   "delegate",
   // Wave 7: delegating across projects, renaming the organization, and exporting its members.
   "delegate-across-projects",
