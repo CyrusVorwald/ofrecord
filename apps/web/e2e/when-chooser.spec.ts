@@ -131,7 +131,9 @@ test("opened above a row near the window's foot, the chooser keeps its field sti
   await expect(page.getByRole("option", { name: /^Tomorrow/ }).first()).toBeVisible();
   expect(await field.boundingBox()).toEqual(at);
   await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
   // Escape keeps what was typed for the next open (CT-2, review N7).
+  await row.focus();
   await page.keyboard.press("Shift+H");
   await expect(page.getByRole("combobox", { name: "Remind me at…" })).toHaveValue("tomo");
 });

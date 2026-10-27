@@ -117,10 +117,12 @@ test("deciding in the Inbox's pane marks the row Done in one press, says so with
   // Undo brings the row back, read; the decision stands, since a decision is no soft write.
   await said.getByRole("button", { name: "Undo" }).click();
   await expect(toast(page, `Undone: Done for Case ${atApproval.caseNumber}`)).toBeVisible();
-  await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
+  await expect(row).toBeVisible();
   const ada = api(atApproval.approver.ctx);
   const me = (await ada.get<{ actor: { id: string } }>("/api/v1/whoami")).actor.id;
-  const after = await ada.get<CaseDetail>(`/api/v1/cases/${atApproval.caseId}`);
+  const after = await ada.get<CaseDetail>(
+    `/api/v1/projects/${atApproval.projectId}/cases/${atApproval.caseId}`,
+  );
   expect(after.evaluation.requirements.filter((r) => r.waitingOn.includes(me))).toEqual([]);
 });
 
