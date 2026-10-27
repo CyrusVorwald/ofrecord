@@ -2,6 +2,7 @@ import {
   caseLine,
   decisionSentence,
   evaluate,
+  explanationsOf,
   explanationWithDue,
   formatDate,
   isPending,
@@ -67,11 +68,22 @@ function nextOf(evaluation: ReturnType<typeof evaluate>): UsedLinkView["next"] {
   };
 }
 
-/** The reason, unless the sentences of what happens next already carry it. */
-function reasonBeside(next: UsedLinkView["next"], rationale: string | null): string | undefined {
-  const oneLine = (text: string) => text.replace(/\s+/g, " ");
-  const said = oneLine([next.ended, ...next.open.map((r) => r.explanation)].join(" "));
-  return rationale && !said.includes(oneLine(rationale)) ? rationale : undefined;
+/**
+ * Whether a Return sentence of a Requirement still to be worked quotes the reason of `decisionId`,
+ * as the engine records whose reason each quotes, so the page does not say it twice.
+ */
+function quotedNext(
+  state: Parameters<typeof explanationsOf>[0],
+  evaluation: ReturnType<typeof evaluate>,
+  now: Date,
+  reader: string,
+  decisionId: string | null,
+): boolean {
+  if (evaluation.ended || !decisionId) return false;
+  const parts = explanationsOf(state, now, reader);
+  return evaluation.requirements
+    .filter((r) => isPending(r.status))
+    .some((r) => parts.get(r.id)?.returns.some((x) => x.decisionId === decisionId));
 }
 
 export async function emailUsedLink(
@@ -92,6 +104,7 @@ export async function emailUsedLink(
     const { tx, now } = ctx;
     const target = await one<{
       case_id: string;
+      decision_id: string | null;
       actor_id: string | null;
       on_behalf_of_actor_id: string | null;
       outcome: string | null;
@@ -99,15 +112,18 @@ export async function emailUsedLink(
       occurred_at: Date | null;
     }>(
       tx,
-      sql`SELECT a.case_id, d.actor_id, d.on_behalf_of_actor_id, d.outcome, d.rationale, d.occurred_at
+      sql`SELECT a.case_id, d.id AS decision_id, d.actor_id, d.on_behalf_of_actor_id, d.outcome,
+                 d.rationale, d.occurred_at
             FROM magic_links l JOIN assignments a ON a.id = l.assignment_id ${linkDecision}
            WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
     );
     if (!target) return undefined;
     const loaded = await loadCase(ctx, { caseId: target.case_id });
     const { actor_id: by, outcome, occurred_at: at } = target;
-    const next = nextOf(evaluate(loaded.state, now, actorFor(ctx, loaded.row.project_id), actorId));
-    const reason = reasonBeside(next, target.rationale);
+    const evaluation = evaluate(loaded.state, now, actorFor(ctx, loaded.row.project_id), actorId);
+    const next = nextOf(evaluation);
+    const quoted = quotedNext(loaded.state, evaluation, now, actorId, target.decision_id);
+    const reason = quoted ? undefined : target.rationale || undefined;
     return {
       recipient: member.display_name,
       case: await readCaseHeading(tx, target.case_id),

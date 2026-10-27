@@ -3,10 +3,13 @@ import {
   addThenDecide,
   decideBlocker,
   decisionEvidenceIds,
+  type ExplanationParts,
   evaluate,
+  explanationsOf,
   formatDateTime,
   groupDigits,
   isSatisfying,
+  joinExplanation,
   joinNames,
   requesterSummary,
   reviewerSentences,
@@ -402,6 +405,7 @@ function uploadOf(
  */
 function requirementView(
   requirement: RequirementShown,
+  parts: ExplanationParts,
   spec: Spec,
   readerId: string,
   names: Readonly<Record<string, string>>,
@@ -414,7 +418,7 @@ function requirementView(
     kind: requirement.kind,
     ...(spec?.description ? { description: spec.description } : {}),
     whyRequired: requirement.whyRequired,
-    explanation: without(requirement.explanation, requirement.evidence.missing),
+    explanation: joinExplanation(parts, { missing: false }),
     status: requirement.status,
     ...dueOf(requirement, at.now, at.zone, true),
     overdue: requirement.overdue,
@@ -608,10 +612,15 @@ export async function landingFor(
         ...(evaluation.ended && evaluation.blockers[0] ? { ended: evaluation.blockers[0] } : {}),
       },
       requirement: {
-        ...requirementView(requirement, spec, link.actor.id, names, runs !== null, {
-          now,
-          zone: loaded.state.calendar?.timeZone,
-        }),
+        ...requirementView(
+          requirement,
+          explanationsOf(loaded.state, now, link.actor.id).get(requirement.id) as ExplanationParts,
+          spec,
+          link.actor.id,
+          names,
+          runs !== null,
+          { now, zone: loaded.state.calendar?.timeZone },
+        ),
         ...(blocked ? { blocked } : {}),
         ...concernsOf(checks, shown),
       },
@@ -716,17 +725,6 @@ function concernsOf(
  */
 export function shownChecklist(checklist: ChecklistLine[], listsChecks: boolean) {
   return withSummary(listsChecks ? checklist.filter((l) => l.kind !== "checks") : checklist);
-}
-
-/**
- * The explanation less the sentences the page shows on their own. Each sentence goes wherever it
- * stands, and the spaces left behind collapse to one and trim.
- */
-export function without(explanation: string, sentences: readonly string[]): string {
-  return sentences
-    .reduce((text, m) => text.replace(m, ""), explanation)
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */

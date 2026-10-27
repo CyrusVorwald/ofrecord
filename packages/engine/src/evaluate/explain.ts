@@ -586,12 +586,13 @@ export function sentTo(analysis: CaseAnalysis, state: CaseState, reader: string)
   return sent.length ? `Sent to ${joinNames(sent)}.` : null;
 }
 
+/** Each Return that reopened it since its last reset, with the Decision whose reason it quotes. */
 function returnSentences(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
   state: CaseState,
   reader?: string,
-): string[] {
+): ExplanationParts["returns"] {
   if (a.status !== "open" && a.status !== "blocked") return [];
   return state.changes.flatMap((c) => {
     if (c.kind !== "returned" || c.requirementId !== a.id || c.sequence < a.decisions.lastReset)
@@ -599,7 +600,10 @@ function returnSentences(
     const decision = state.decisions.find((d) => d.id === c.decisionId);
     if (!decision) return [];
     return [
-      `${capitalize(actorName(state.names.actors, decision.deciderId, reader))} returned it from ${requirementName(analysis, c.byRequirementId)}${onDay(c.at, decision.rationale, state.calendar?.timeZone)}`,
+      {
+        decisionId: decision.id,
+        sentence: `${capitalize(actorName(state.names.actors, decision.deciderId, reader))} returned it from ${requirementName(analysis, c.byRequirementId)}${onDay(c.at, decision.rationale, state.calendar?.timeZone)}`,
+      },
     ];
   });
 }
@@ -650,7 +654,10 @@ const waitingSentences = (a: RequirementAnalysis, state: CaseState, reader?: str
   ...(a.decisions.needed > 1 ? [`${remaining(a).sentence}.`] : []),
 ];
 
-/** The sentences of a Requirement's status alone, before its Returns and stale evidence. */
+/**
+ * The sentences of a Requirement's status alone, before its Returns and stale evidence; the
+ * Evidence still missing is `explanationParts`' own part.
+ */
 function statusSentences(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
@@ -697,10 +704,48 @@ function statusSentences(
         ...blockedSentences(a, analysis, state, reader),
         ...reconfirmationSentences(a, analysis, state, reader),
       ];
-    default:
-      return [...waitingSentences(a, state, reader), ...a.evidence.missing];
+    case "open":
+      return waitingSentences(a, state, reader);
   }
 }
+
+/**
+ * A Requirement's explanation in the parts `statusExplanation` joins, so a page that shows a part
+ * on its own leaves it out by part, not by searching the joined text (quality service J-5): its
+ * status, the Evidence still missing while it is to be worked, each Return that reopened it with
+ * the Decision whose reason that sentence quotes, and the Evidence gone stale.
+ */
+export interface ExplanationParts {
+  status: string[];
+  missing: string[];
+  returns: { decisionId: string; sentence: string }[];
+  stale: string[];
+}
+
+/** The parts of one Requirement's explanation, calling `reader`, when given, "you". */
+export function explanationParts(
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  state: CaseState,
+  reader?: string,
+): ExplanationParts {
+  return {
+    status: statusSentences(a, analysis, state, reader),
+    // An open Requirement is the one status that says what Evidence it still needs.
+    missing: a.status === "open" ? a.evidence.missing : [],
+    returns: returnSentences(a, analysis, state, reader),
+    stale: a.evidence.stale,
+  };
+}
+
+/** The explanation the parts make, in their order; `missing: false` leaves that part out. */
+export const joinExplanation = (p: ExplanationParts, { missing = true } = {}): string =>
+  [
+    ...p.status,
+    ...(missing ? p.missing : []),
+    ...p.returns.map((r) => r.sentence),
+    ...p.stale,
+  ].join(" ");
 
 /** The explanation of one Requirement's status, calling `reader`, when given, "you". */
 export const statusExplanation = (
@@ -708,12 +753,7 @@ export const statusExplanation = (
   analysis: CaseAnalysis,
   state: CaseState,
   reader?: string,
-): string =>
-  [
-    ...statusSentences(a, analysis, state, reader),
-    ...returnSentences(a, analysis, state, reader),
-    ...a.evidence.stale,
-  ].join(" ");
+): string => joinExplanation(explanationParts(a, analysis, state, reader));
 
 /**
  * The deadline of a Requirement still to be worked, as its own sentence: "It is due on 3 May
