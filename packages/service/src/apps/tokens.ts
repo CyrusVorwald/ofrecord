@@ -146,10 +146,13 @@ function issuedAtRefusal(claims: Record<string, unknown>, now: Date): string | n
 const SKEW_SECONDS = 60;
 
 /**
- * Failed token requests per client, counted for a minute: past ten, a request is refused unchecked
- * and unrecorded until the minute is over, so an unauthenticated endpoint can be made neither to
- * check secrets nor to write audit rows without limit (static review B9). Only an Installation's
- * own failures count. Kept in the process, the one that serves `/oauth/token`.
+ * Failed token requests per client, counted for a minute: past ten, a failed proof is answered
+ * slow_down and unrecorded until the minute is over, so an unauthenticated endpoint cannot be made
+ * to write audit rows without limit (static review B9), while a valid proof still gets its token
+ * (quality H-4). Each request costs one indexed lookup and one hash compare or signature check, as
+ * an unknown id already does. Only an Installation's own failures count. Kept in the process, the
+ * one that serves `/oauth/token`. Not keyed by source address: `proxyHops` is set only where
+ * sign-up is offered, and behind a proxy every caller would share its address.
  */
 const failures = windowLimiter(10, 60_000);
 /** The longest client id looked up: far above an issued one's 28 characters. */
@@ -201,9 +204,11 @@ async function proven(
     audience: readonly string[];
     now: Date;
   },
+  /** Whether a refusal writes its audit row: not while the client is slowed. */
+  record: boolean,
 ): Promise<{ jti: string | null } | Refusal> {
   const refused = async (reason: string, description: string) => {
-    await refusedAudit(db, installation, reason, input.now);
+    if (record) await refusedAudit(db, installation, reason, input.now);
     return refuse("invalid_client", description);
   };
   if (input.assertion === undefined) {
@@ -248,8 +253,9 @@ async function storeToken(
 }
 
 /**
- * The Installation a request names and its proof, or the refusal: slowed past ten failures a
- * minute, an unknown or uninstalled client, or a proof that does not hold, each failure counted.
+ * The Installation a request names and its proof, or the refusal: an unknown or uninstalled
+ * client, or a proof that does not hold, each failure counted, and slow_down for one past ten
+ * failures a minute.
  */
 async function authenticated(
   db: Db,
@@ -266,17 +272,23 @@ async function authenticated(
   // real Installations, which no caller can mint (runtime audit R2-2). An issued id is `app_` and 24
   // characters, so a longer one is not looked up.
   if (input.clientId.length > CLIENT_ID_MAX) return notInstalled();
-  if (slowed(input.clientId, input.now))
-    return refuse("slow_down", "Too many failed requests for this app. Try again in a minute.");
   const installation = await byClientId(db, input.clientId);
   if (!installation || installation.uninstalled_at) return notInstalled();
-  const proof = await proven(db, installation, input);
+  // A valid proof is never refused, so no one who knows a client id can lock its App out (quality
+  // H-4). Past ten failures a minute a failed proof is answered slow_down with no audit row, so the
+  // endpoint still writes rows without limit to no one.
+  const slow = slowed(input.clientId, input.now);
+  const proof = await proven(db, installation, input, !slow);
   if ("ok" in proof) {
+    if (slow) return slowDown();
     failed(input.clientId, input.now);
     return proof;
   }
   return { installation, proof };
 }
+
+const slowDown = () =>
+  refuse("slow_down", "Too many failed requests for this app. Try again in a minute.");
 
 /** The client credentials grant for an Installation (RFC 6749 section 4.4; RFC 7523 section 2.2). */
 export async function issueInstallationToken(
@@ -302,6 +314,9 @@ export async function issueInstallationToken(
     return refuse("invalid_scope", "The scope names an operation this app was not granted.");
   const token = await storeToken(db, installation, { jti: proof.jti, operations, now: input.now });
   if (!token) {
+    // A replay is a failure like any other: counted, and recorded only while not slowed.
+    if (slowed(input.clientId, input.now)) return slowDown();
+    failed(input.clientId, input.now);
     await refusedAudit(db, installation, "assertion_replayed", input.now);
     return refuse("invalid_grant", "That assertion was already used.");
   }

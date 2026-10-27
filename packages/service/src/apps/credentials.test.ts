@@ -128,18 +128,20 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
     );
   });
 
-  it("slows a client after ten failures in a minute, checking and recording none past them", async () => {
-    // Static review B9: an unauthenticated endpoint wrote an audit row on every refusal.
+  it("slows a failing client after ten failures in a minute, recording none past them, yet never refuses its right proof", async () => {
+    // Static review B9: an unauthenticated endpoint wrote an audit row on every refusal. Quality
+    // H-4: anyone who knew the client id could then keep the App from getting tokens.
     const installed = await install();
     for (let i = 0; i < 10; i++)
       expect(await issue(installed.client_id, "appsecret_wrong")).toMatchObject({
         error: "invalid_client",
       });
-    expect(await issue(installed.client_id, installed.client_secret)).toMatchObject({
+    expect(await issue(installed.client_id, "appsecret_wrong")).toMatchObject({
       ok: false,
       error: "slow_down",
       description: "Too many failed requests for this app. Try again in a minute.",
     });
+    expect((await issue(installed.client_id, installed.client_secret)).ok).toBe(true);
     const refusals = await h.sql("system", (tx) =>
       one<{ n: number }>(
         tx,
@@ -148,7 +150,9 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
     );
     expect(refusals?.n).toBe(10);
     h.clock.advance(61_000);
-    expect((await issue(installed.client_id, installed.client_secret)).ok).toBe(true);
+    expect(await issue(installed.client_id, "appsecret_wrong")).toMatchObject({
+      error: "invalid_client",
+    });
   });
 
   it("answers invalid_client to a client id no Installation has, however often, and never slow_down", async () => {
@@ -194,6 +198,83 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
       description: "The assertion says it was made in the future.",
     });
     expect((await ask({ iat: seconds - 30 })).ok).toBe(true);
+  });
+
+  /** An Installation with an RSA key, and a signer of assertions for it with fresh claims. */
+  const keyed = async () => {
+    const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const installed = await install({
+      public_key: pair.publicKey.export({ format: "jwk" }) as never,
+    });
+    const seconds = Math.floor(h.clock.now().getTime() / 1000);
+    const claims = {
+      iss: installed.client_id,
+      sub: installed.client_id,
+      aud: AUDIENCE,
+      iat: seconds - 5,
+      exp: seconds + 300,
+      jti: randomUUID(),
+    };
+    const ask = (signed: string) =>
+      h.service.apps.issueToken({
+        clientId: installed.client_id,
+        assertion: signed,
+        audience: [AUDIENCE],
+      });
+    return { installed, pair, claims, ask };
+  };
+
+  it("counts a replayed assertion as a failure, recording none once the client is slowed", async () => {
+    // Quality H-4: a replay wrote a row every time and was never counted.
+    const { installed, pair, claims, ask } = await keyed();
+    const once = assertion(pair.privateKey, claims);
+    expect((await ask(once)).ok).toBe(true);
+    for (let i = 0; i < 10; i++) expect(await ask(once)).toMatchObject({ error: "invalid_grant" });
+    expect(await ask(once)).toMatchObject({ error: "slow_down" });
+    const replays = await h.sql("system", (tx) =>
+      one<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM audit_events WHERE kind = 'installation.token_refused' AND subject_id = ${installed.id} AND detail->>'reason' = 'assertion_replayed'`,
+      ),
+    );
+    expect(replays?.n).toBe(10);
+  });
+
+  it("refuses an assertion for another client, with no jti, unsigned, or signed with a shared secret", async () => {
+    const { pair, claims, ask } = await keyed();
+    const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
+    expect(
+      await ask(assertion(pair.privateKey, { ...claims, iss: "app_someone_else" })),
+    ).toMatchObject({
+      error: "invalid_client",
+      description: "The assertion names another client.",
+    });
+    expect(
+      await ask(assertion(pair.privateKey, { ...claims, jti: randomUUID(), sub: "app_other" })),
+    ).toMatchObject({ description: "The assertion names another client." });
+    expect(await ask(assertion(pair.privateKey, { ...claims, jti: undefined }))).toMatchObject({
+      description: "The assertion needs a jti, used once.",
+    });
+    const body = (alg: string) =>
+      `${part({ alg, typ: "JWT" })}.${part({ ...claims, jti: randomUUID() })}`;
+    expect(await ask(`${body("none")}.`)).toMatchObject({
+      description: "The assertion's signature does not verify.",
+    });
+    expect(await ask(`${body("HS256")}.${Buffer.from("x").toString("base64url")}`)).toMatchObject({
+      description: "The assertion's signature does not verify.",
+    });
+    const unkeyed = await install();
+    expect(
+      await h.service.apps.issueToken({
+        clientId: unkeyed.client_id,
+        assertion: assertion(pair.privateKey, {
+          ...claims,
+          iss: unkeyed.client_id,
+          sub: unkeyed.client_id,
+        }),
+        audience: [AUDIENCE],
+      }),
+    ).toMatchObject({ description: "This app has no public key to check an assertion with." });
   });
 
   it("holds a version that renames the App for approval, as one asking for more is held", async () => {
