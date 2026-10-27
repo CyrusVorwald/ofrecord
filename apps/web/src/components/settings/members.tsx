@@ -42,7 +42,7 @@ import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
 import { type InviteAgain, InviteForm } from "./invite-form";
 import { OutsideParticipants } from "./outside-participants";
-import { addRoleId, RoleChips } from "./role-chips";
+import { addRoleId, administersPlace, chipId, grantLine, RoleChips } from "./role-chips";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -352,6 +352,8 @@ interface MemberActionsOf {
   mayRemove: boolean;
   granted: boolean;
   offline: boolean;
+  /** Each grant the reader may change, by its chip and its line ("Approver in Purchasing"). */
+  changeable: { id: string; line: string }[];
 }
 /** What each of a member's acts does. */
 interface MemberActs {
@@ -374,7 +376,16 @@ function memberActions(of: MemberActionsOf, acts: MemberActs): Action[] {
   const open = [rowAction("open", "Open", acts.open, { kind: "navigate", opens: false })];
   const add =
     of.mayGrant && member.status !== "removed"
-      ? [rowAction("add-role", "Add a role", acts.addRole)]
+      ? [
+          // Each chip's popover from the menu and the palette too, so no act is behind a pointer
+          // alone (interaction standard CT-8; review S11).
+          ...of.changeable.map(({ id, line }) =>
+            rowAction(`change-${id}`, `Change ${line}…`, () =>
+              document.getElementById(chipId(id))?.click(),
+            ),
+          ),
+          rowAction("add-role", "Add a role…", acts.addRole),
+        ]
       : [];
   const invitation =
     of.mayGrant && member.status === "invited"
@@ -452,7 +463,7 @@ const memberRemoval = (memberId: string) =>
   });
 
 /** The Removed group's heading, where focus goes once a member is removed. */
-const REMOVED_HEADING = "members-removed";
+export const REMOVED_HEADING = "members-removed";
 
 /**
  * Removing a member, asked first in a dialog over the page with what it changes, read as it opens
@@ -552,6 +563,7 @@ function MemberRow({
   onDone: (gone?: boolean) => void;
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 }) {
+  const session = useSession();
   const offline = useOfflineReason();
   const navigate = useNavigate();
   const [mode, setMode] = useState<RowMode>("idle");
@@ -566,6 +578,16 @@ function MemberRow({
       mayRemove,
       granted: grants.length > 0,
       offline: offline !== undefined,
+      changeable:
+        member.status === "removed"
+          ? []
+          : grants.flatMap((g) => {
+              const role = roles.find((r) => r.id === g.role_id)?.name;
+              const project = projects.find((p) => p.id === g.project_id);
+              if (!role || (g.project_id !== null && !project)) return [];
+              if (!administersPlace(session, g.project_id)) return [];
+              return [{ id: g.id, line: grantLine(role, project?.name) }];
+            }),
     },
     {
       open: () =>

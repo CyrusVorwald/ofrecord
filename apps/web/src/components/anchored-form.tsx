@@ -16,9 +16,16 @@ import {
 } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
 import { CommandButton } from "@/components/command-button";
-import { LayerForm, SUBMIT_KEY, type Submittable } from "@/components/form-dialog";
+import {
+  type FinalFocus,
+  finalFocusOf,
+  LayerForm,
+  SUBMIT_KEY,
+  type Submittable,
+  useBackCloses,
+} from "@/components/form-dialog";
 import { useStrayGuard } from "@/lib/stray-press";
 
 /**
@@ -147,15 +154,20 @@ export function AnchoredForm({
 }
 
 /**
- * The layer an anchored act opens in, with no form of its own: a popover beside `trigger` from 768
- * px, a bottom sheet below, titled, guarded against the lift of the press that opened it, held open
- * while `pending` (interaction standard CT-2, CT-7). `AnchoredForm` is it around a form; a picker
- * that applies on choice, as a role chip's, is it around its choices (CT-1).
+ * The layer an anchored act opens in, with no form of its own: a popover beside its control from
+ * 768 px, a bottom sheet below, titled, guarded against the lift of the press that opened it, held
+ * open while `pending` (interaction standard CT-2, CT-7); on a phone, opening it pushes a history
+ * entry so Back closes it (`useBackCloses`, as a `FormDialog`'s). `AnchoredForm` is it around a
+ * form; a picker that applies on choice, as a role chip's, is it around its choices (CT-1). Its
+ * control is `trigger`, rendered as the layer's trigger; or, for a layer a menu item asks for,
+ * none, and `anchor` names the control it opens beside and returns focus to.
  */
 export function AnchoredLayer({
   open,
   onOpenChange,
   trigger,
+  anchor,
+  finalFocus,
   title,
   description,
   pending = false,
@@ -167,7 +179,12 @@ export function AnchoredLayer({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  trigger: ReactElement;
+  /** The control it opens from: a button, which the layer's trigger renders as. */
+  trigger?: ReactElement | undefined;
+  /** Without `trigger`, the control it opens beside and gives focus back to. */
+  anchor?: RefObject<HTMLElement | null> | undefined;
+  /** Where focus goes as it closes, when not the control that opened it. */
+  finalFocus?: FinalFocus | undefined;
   title: string;
   description?: ReactNode;
   pending?: boolean;
@@ -179,12 +196,20 @@ export function AnchoredLayer({
 }) {
   const phone = useIsMobile();
   const stray = useStrayGuard(open);
+  useBackCloses(open && phone, () => onOpenChange(false));
+  const back =
+    finalFocus !== undefined
+      ? { finalFocus: finalFocusOf(finalFocus) }
+      : anchor
+        ? { finalFocus: () => anchor.current ?? true }
+        : {};
   if (phone)
     return (
       <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal={pending}>
-        <DialogTrigger render={trigger} />
+        {trigger && <DialogTrigger render={trigger} />}
         <DialogContent
           {...stray}
+          {...back}
           {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
           fullOnPhone={tall}
           className={cn(tall && "flex flex-col")}
@@ -199,7 +224,7 @@ export function AnchoredLayer({
     );
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={trigger} />
+      {trigger && <PopoverTrigger render={trigger} />}
       <PopoverContent
         align="start"
         side={side}
@@ -209,6 +234,8 @@ export function AnchoredLayer({
           "max-h-(--available-height) overflow-hidden",
         )}
         {...stray}
+        {...(anchor ? { anchor } : {})}
+        {...back}
         {...(initialFocus ? { initialFocus: focusOn(initialFocus) } : {})}
       >
         <PopoverTitle>{title}</PopoverTitle>

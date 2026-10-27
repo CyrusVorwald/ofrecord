@@ -210,7 +210,7 @@ export const Export: Story = {
     await waitFor(() =>
       expect(
         within(document.body).getByText(
-          "Building your CSV of 1,204 events. It downloads here when ready, and you are emailed a link.",
+          "Building the audit log export of 1,204 events, a ZIP with the CSV. It downloads here when ready, and you are emailed a link.",
         ),
       ).toBeVisible(),
     );

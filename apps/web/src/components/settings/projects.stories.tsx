@@ -309,6 +309,7 @@ const template = (slug: string, name: string, description: string) =>
  * Start from (admin walkthrough 5.2): the templates, each with what it is for, then Blank, which
  * is the default; the template chosen is made with the project in one act.
  */
+let enabled: Record<string, unknown> | undefined;
 export const StartFrom: Story = {
   beforeEach: () =>
     mockApi([
@@ -317,25 +318,57 @@ export const StartFrom: Story = {
         () =>
           json(200, {
             items: [
-              template("purchase-request", "Purchase request", "Sentinel buy what you need."),
+              {
+                ...template("purchase-request", "Purchase request", "Sentinel buy what you need."),
+                who_reviews: "Sentinel finance reviews.",
+                asks_fallback: true,
+                installs: {
+                  process: "Purchase request",
+                  object: "Purchase",
+                  forms: [],
+                  policies: [],
+                  roles: ["Approver", "Finance"],
+                  document_types: [],
+                },
+              },
             ],
           }),
       ],
-      creating(never),
+      creating(() =>
+        json(
+          201,
+          project("0190a000-0000-7000-8000-00000000a399", "Housing grants", "housing-grants"),
+        ),
+      ),
+      [
+        /POST \/api\/v1\/projects\/[^/]+\/enable-template$/,
+        (_request, body) => {
+          enabled = body as Record<string, unknown>;
+          return new Promise<Response>(() => {});
+        },
+      ],
     ]),
   play: async ({ canvas, userEvent }) => {
+    enabled = undefined;
     await userEvent.click(canvas.getByRole("button", { name: "New project" }));
     const form = within(await screen.findByRole("form", { name: "New project" }));
     await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Housing grants");
     const start = within(await form.findByRole("group", { name: "Start from" }));
     await expect(start.getByRole("radio", { name: /^Blank/ })).toBeChecked();
     await userEvent.click(start.getByRole("radio", { name: /^Purchase request/ }));
+    // What enabling asks, asked here too (review S4).
+    await expect(form.getByText("Sentinel finance reviews.")).toBeVisible();
+    await userEvent.selectOptions(
+      form.getByRole("combobox", { name: "If no one else may decide" }),
+      "Approver",
+    );
     await userEvent.click(form.getByRole("button", { name: "Create project" }));
+    await waitFor(() => expect(sent).toEqual({ name: "Housing grants", slug: "housing-grants" }));
+    // The template is installed the one way one is, with its fallback.
     await waitFor(() =>
-      expect(sent).toEqual({
-        name: "Housing grants",
-        slug: "housing-grants",
+      expect(enabled).toEqual({
         template: "purchase-request",
+        fallback_role: "Approver",
       }),
     );
   },

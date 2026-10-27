@@ -208,7 +208,7 @@ export const Table: Story = {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Open", "Add a role", "Remove"]);
+    ).toEqual(["Open", "Change Approver in Purchasing…", "Add a role…", "Remove"]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
   },
@@ -249,7 +249,7 @@ export const ProjectAdministrator: Story = {
       within(rowOf(ada.id)).queryByRole("button", { name: /Admin across the organization/ }),
     ).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Actions for Rowan Reviewer" }));
-    await expect(await body.findByRole("menuitem", { name: "Add a role" })).toBeInTheDocument();
+    await expect(await body.findByRole("menuitem", { name: "Add a role…" })).toBeInTheDocument();
     await expect(body.queryByRole("menuitem", { name: "Remove" })).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
@@ -375,9 +375,14 @@ export const InviteChips: Story = {
     await typeTo(form, userEvent, "kim@agency.gov,");
     await expect(form.getByRole("button", { name: "Remove kim@agency.gov" })).toBeVisible();
     await expect(form.getByRole("textbox", { name: "Name (optional)" })).toBeVisible();
+    await userEvent.type(form.getByRole("textbox", { name: "Name (optional)" }), "Kim Agency");
+    form.getByRole("textbox", { name: "Email addresses" }).focus();
     await userEvent.paste("lee@agency.gov; noor@agency.gov");
     await expect(form.getAllByRole("button", { name: /^Remove / })).toHaveLength(3);
-    await expect(form.queryByRole("textbox", { name: "Name (optional)" })).toBeNull();
+    // Kept in its place and disabled, with why, so nothing under it moves (review S5).
+    const name = form.getByRole("textbox", { name: "Name (optional)" });
+    await expect(name).toBeDisabled();
+    await expect(name).toHaveAccessibleDescription("Each is named from their address.");
     await expect(form.getByRole("button", { name: "Send invites" })).toBeVisible();
     await userEvent.keyboard("{Backspace}");
     await expect(form.getAllByRole("button", { name: /^Remove / })).toHaveLength(2);
@@ -528,7 +533,7 @@ export const InviteEscape: Story = {
 };
 
 let changed: Record<string, unknown>[] = [];
-const toRequester = { ...grant(6, id(2), id(203), PROJECT_ID), id: id(406) };
+const toRequester = { ...grant(6, id(2), id(203), PROJECT_ID), id: id(406), added: true };
 /**
  * A role changes in two presses (admin walkthrough 3.1): its chip, then the new role, from its
  * place's roles each with its meaning, the current one checked and no organization role in a
@@ -587,17 +592,113 @@ export const ChangeRole: Story = {
 
 /** A change the server refuses says why in the popover, which stays open, and nothing changes. */
 export const ChangeRefused: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/role-grants\/[^/]+\/change$/,
+      () => json(422, failure("refused", "Sentinel that change was refused.")),
+    ],
+  ]),
+  play: async ({ userEvent }) => {
+    const menu = await openChip(userEvent, id(2), "Approver in Purchasing");
+    await userEvent.click(menu.getByRole("menuitemradio", { name: /^Requester/ }));
+    await expect(await body.findByText("Sentinel that change was refused.")).toBeVisible();
+    await expect(body.getByRole("menu", { name: /^Roles/ })).toBeVisible();
+    await expect(body.queryByText("Rowan Reviewer is now Requester in Purchasing")).toBeNull();
+  },
+};
+
+/**
+ * Changing one's own administration away asks first and says it cannot be changed back by them;
+ * sent, its toast has no Undo, which could not succeed (review B2). A refusal shows in the question.
+ */
+export const OwnDemotion: Story = {
   beforeEach: api([lastAdministrator(/POST \/api\/v1\/role-grants\/[^/]+\/change$/)]),
   play: async ({ userEvent }) => {
     const menu = await openChip(userEvent, ada.id, "Admin across the organization");
     await userEvent.click(menu.getByRole("menuitemradio", { name: /^Requester/ }));
-    await expect(
-      await body.findByText("Sentinel this would leave no active member who can manage members."),
-    ).toBeVisible();
-    await expect(body.getByRole("menu", { name: /^Roles/ })).toBeVisible();
-    await expect(
-      body.queryByText("Ada Approver is now Requester across the organization"),
-    ).toBeNull();
+    const asked = await question();
+    await expect(asked.getByText(/you cannot change it back yourself/)).toBeVisible();
+    await waitFor(() => expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await userEvent.click(asked.getByRole("button", { name: "Change role" }));
+    await expect(await asked.findByRole("alert")).toHaveTextContent(
+      "Sentinel this would leave no active member who can manage members.",
+    );
+    await expect(body.queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
+/**
+ * A role the member already holds in that place is said and not offered, in a chip's popover and
+ * in Add a role, so no change or grant lands on a grant they held (review B1).
+ */
+export const HeldRolesMarked: Story = {
+  parameters: {
+    queries: queries(everyone).map((q) =>
+      q[0] === grantList.queryKey
+        ? [grantList.queryKey, page([...grants, grant(6, id(2), id(203), PROJECT_ID)])]
+        : q,
+    ),
+  },
+  beforeEach: api([], { grants: [...grants, grant(6, id(2), id(203), PROJECT_ID)] }),
+  play: async ({ userEvent }) => {
+    const menu = await openChip(userEvent, id(2), "Approver in Purchasing");
+    const requester = menu.getByRole("menuitemradio", { name: /^Requester/ });
+    await expect(requester).toHaveTextContent("Already held");
+    await expect(requester).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+    await choose(userEvent, "Rowan Reviewer", "Add a role…");
+    await userEvent.click(
+      within(await body.findByRole("menu", { name: "Where" })).getByRole("menuitem", {
+        name: "Purchasing",
+      }),
+    );
+    const roles = within(await body.findByRole("menu", { name: "Roles in Purchasing" }));
+    await expect(roles.getByRole("menuitemradio", { name: /^Approver/ })).toHaveTextContent(
+      "Already held",
+    );
+  },
+};
+
+/**
+ * A project's administrator invites into their project alone: no organization role, and the one
+ * place theirs, asked of no one (review S7).
+ */
+export const InviteAsProjectAdministrator: Story = {
+  parameters: { queries: queries(everyone, projectAdministrator()) },
+  play: async ({ canvas, userEvent }) => {
+    const form = await openInvite({ canvas, userEvent });
+    await expect(form.queryByRole("radio", { name: /^Admin/ })).toBeNull();
+    await expect(form.queryByRole("group", { name: "Where" })).toBeNull();
+    await expect(form.getByRole("group", { name: "Role in Purchasing" })).toBeVisible();
+  },
+};
+
+let many: Record<string, unknown> | undefined;
+/** More than 15 invitations at once ask first, each an email sent (FB-4; review S9). */
+export const InviteMany: Story = {
+  beforeEach: api([
+    [
+      BATCH,
+      (request, body) => {
+        if (!request.url.includes("dry_run")) many = body as Record<string, unknown>;
+        return json(201, { items: [] });
+      },
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    many = undefined;
+    const form = await openInvite({ canvas, userEvent });
+    form.getByRole("textbox", { name: "Email addresses" }).focus();
+    await userEvent.paste(Array.from({ length: 16 }, (_, n) => `person${n}@agency.gov`).join(", "));
+    await userEvent.click(form.getByRole("radio", { name: /^Requester/ }));
+    await userEvent.click(form.getByRole("radio", { name: "Purchasing" }));
+    await userEvent.click(form.getByRole("button", { name: "Send invites" }));
+    const asked = await question();
+    await expect(asked.getByText("Each is emailed an invitation.")).toBeVisible();
+    await expect(many).toBeUndefined();
+    await userEvent.click(asked.getByRole("button", { name: "Invite 16 people" }));
+    await waitFor(() => expect((many?.emails as string[]).length).toBe(16));
   },
 };
 
@@ -617,7 +718,7 @@ export const RemoveRoleWithUndo: Story = {
         /POST \/api\/v1\/role-grants$/,
         (_request, body) => {
           regranted = body as Record<string, unknown>;
-          return json(200, grant(5, id(2), id(202), PROJECT_ID));
+          return json(200, { ...grant(5, id(2), id(202), PROJECT_ID), added: true });
         },
       ],
     ],
@@ -709,12 +810,12 @@ export const AddRole: Story = {
       /POST \/api\/v1\/role-grants$/,
       (_request, body) => {
         added = body as Record<string, unknown>;
-        return json(200, grant(8, id(2), id(203), FACILITIES));
+        return json(200, { ...grant(8, id(2), id(203), FACILITIES), added: true });
       },
     ],
   ]),
   play: async ({ userEvent }) => {
-    await choose(userEvent, "Rowan Reviewer", "Add a role");
+    await choose(userEvent, "Rowan Reviewer", "Add a role…");
     const where = within(await body.findByRole("menu", { name: "Where" }));
     await expect(where.getAllByRole("menuitem").map((m) => m.textContent)).toEqual([
       "Purchasing",
@@ -938,7 +1039,7 @@ export const Keys: Story = {
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
     lineOf(id(2)).focus();
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
-    await expect(await body.findByRole("menuitem", { name: "Add a role" })).toBeInTheDocument();
+    await expect(await body.findByRole("menuitem", { name: "Add a role…" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     lineOf(id(2)).focus();

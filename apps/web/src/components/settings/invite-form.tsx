@@ -4,16 +4,18 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
 import { XIcon } from "lucide-react";
 import { type ClipboardEvent, type KeyboardEvent, useId, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldProblem } from "@/components/field-problem";
 import { TextField, useProblems } from "@/components/fields";
 import { DialogForm } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { emailsOf } from "@/lib/members";
+import { useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
-import { grantLine } from "./role-chips";
+import { administersPlace, grantLine } from "./role-chips";
 
 type Role = Output<"list-roles">["items"][number];
 type Invited = Output<"invite-members">["items"];
@@ -56,9 +58,27 @@ export function InviteForm({
   onDone: (memberId: string) => void;
 }) {
   const id = useId();
+  const session = useSession();
   const invite = useWrite("invite-members", { invalidates: keys.administration() });
-  const open = projects.filter((p) => !p.archived_at);
-  const asks = open.length > 1;
+  // What the reader may grant, as the server checks it (review S7): who manages members anywhere
+  // and any role; a project's administrator in their projects, roles with no organization power.
+  const managesAll = session.permissions.organization.includes("org.members.manage");
+  const open = projects.filter((p) => !p.archived_at && administersPlace(session, p.id));
+  const offered = managesAll ? roles : roles.filter((r) => !organizationOnly(r.permissions));
+  const places: [string, string][] = [
+    ...open.map((p): [string, string] => [p.id, p.name]),
+    ...(managesAll ? [[ACROSS, "Across the organization"] as [string, string]] : []),
+  ];
+  const asks = places.length > 1;
+  // A meaning several roles share tells them apart from nothing, so it is said only where it
+  // differs (review S8).
+  const shared = new Set(
+    offered
+      .map((r) => roleSummary(r.permissions))
+      .filter((m, _, all) => all.indexOf(m) !== all.lastIndexOf(m)),
+  );
+  // More than 15 invitations at once asks first: each is an email sent (FB-4; review S9).
+  const [bulk, setBulk] = useState<{ value: Values; count: number }>();
   const form = useForm({
     defaultValues: {
       emails: again ? [again.email] : ([] as string[]),
@@ -66,10 +86,11 @@ export function InviteForm({
       name: again?.name ?? "",
       role_id: "",
       // A choice of place is the reader's: none is made for them where there is more than one.
-      place: asks ? "" : (open[0]?.id ?? ACROSS),
+      place: asks ? "" : (places[0]?.[0] ?? ACROSS),
     },
-    onSubmit: ({ value }) => send(value),
+    onSubmit: ({ value }) => ask(value),
   });
+  type Values = typeof form.state.values;
   // The addresses as they were sent, so a problem stays on its chip until that chip changes.
   const [sent, setSent] = useState<string[]>([]);
   const chips = useStore(form.store, (s) => s.values.emails);
@@ -86,8 +107,17 @@ export function InviteForm({
     ["grants.0.role_id", `${id}-role`],
     ["grants.0.project_id", `${id}-where`],
   ]);
-  const chipProblem = (email: string, at: number) =>
-    sent[at] === email ? problems[`emails.${at}`] : undefined;
+  // Each refusal kept with its address, so taking another chip off never moves it (review N2).
+  const refusals = new Map(
+    sent.flatMap((email, at) => {
+      const problem = problems[`emails.${at}`];
+      return problem ? [[email, problem] as const] : [];
+    }),
+  );
+  const chipProblem = (email: string) => refusals.get(email);
+  /** A chip's remove button: by the address's place in the send, which a refusal is named at. */
+  const chipControl = (email: string, at: number) =>
+    sent.includes(email) ? `${id}-email-${sent.indexOf(email)}` : `${id}-chip-${at}`;
 
   const commit = (text: string) => {
     const added = emailsOf(text).filter((e) => !form.getFieldValue("emails").includes(e));
@@ -122,11 +152,21 @@ export function InviteForm({
     commit(`${event.currentTarget.value} ${text}`);
   };
 
-  function send(value: typeof form.state.values) {
-    const emails = [
-      ...value.emails,
-      ...emailsOf(value.typing).filter((e) => !value.emails.includes(e)),
-    ];
+  /** Every address Send would send: the chips and what is still typed. */
+  const addressesOf = (value: Values) => [
+    ...value.emails,
+    ...emailsOf(value.typing).filter((e) => !value.emails.includes(e)),
+  ];
+  function ask(value: Values) {
+    const count = addressesOf(value).length;
+    if (count > 15) {
+      setBulk({ value, count });
+      return;
+    }
+    return send(value);
+  }
+  function send(value: Values) {
+    const emails = addressesOf(value);
     form.setFieldValue("emails", emails);
     form.setFieldValue("typing", "");
     setSent(emails);
@@ -149,8 +189,8 @@ export function InviteForm({
   }
 
   const fieldProblem = problems.emails;
-  const refused = sent.flatMap((email, at) => {
-    const problem = chips[at] === email ? chipProblem(email, at) : undefined;
+  const refused = chips.flatMap((email) => {
+    const problem = chipProblem(email);
     return problem ? [{ email, problem }] : [];
   });
   return (
@@ -171,7 +211,8 @@ export function InviteForm({
         >
           <ul aria-label="Addresses" className="contents">
             {chips.map((email, at) => {
-              const problem = chipProblem(email, at);
+              const problem = chipProblem(email);
+              const control = chipControl(email, at);
               return (
                 <li
                   key={email}
@@ -182,10 +223,10 @@ export function InviteForm({
                 >
                   <span className="truncate">{email}</span>
                   <button
-                    id={`${id}-email-${at}`}
+                    id={control}
                     type="button"
                     aria-label={`Remove ${email}`}
-                    aria-describedby={problem ? `${id}-email-${at}-why` : undefined}
+                    aria-describedby={problem ? `${control}-why` : undefined}
                     onClick={() => removeChip(at)}
                     className="inline-flex size-6 items-center justify-center rounded-md outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/50"
                   >
@@ -222,7 +263,7 @@ export function InviteForm({
             className="flex flex-col gap-0.5 text-sm text-destructive"
           >
             {refused.map(({ email, problem }) => (
-              <li key={email} id={`${id}-email-${sent.indexOf(email)}-why`}>
+              <li key={email} id={`${chipControl(email, chips.indexOf(email))}-why`}>
                 {email}: {problem}
               </li>
             ))}
@@ -230,20 +271,22 @@ export function InviteForm({
         )}
         <FieldProblem id={`${id}-email`} problem={fieldProblem} />
       </Field>
-      {single && (
-        <form.Field name="name">
-          {(field) => (
-            <TextField
-              id={`${id}-name`}
-              label="Name (optional)"
-              value={field.state.value}
-              onChange={(event) => field.handleChange(event.target.value)}
-              description="Left empty, their address names them."
-              problem={problems.display_name}
-            />
-          )}
-        </form.Field>
-      )}
+      {/* Kept in its place for several addresses, disabled, so nothing below it moves (review S5). */}
+      <form.Field name="name">
+        {(field) => (
+          <TextField
+            id={`${id}-name`}
+            label="Name (optional)"
+            value={field.state.value}
+            onChange={(event) => field.handleChange(event.target.value)}
+            disabled={!single}
+            description={
+              single ? "Left empty, their address names them." : "Each is named from their address."
+            }
+            problem={problems.display_name}
+          />
+        )}
+      </form.Field>
       <form.Field name="role_id">
         {(field) => (
           <fieldset
@@ -253,8 +296,9 @@ export function InviteForm({
             <legend className="mb-1 text-sm font-medium">
               Role{!asks && open[0] ? ` in ${open[0].name}` : ""}
             </legend>
-            <div className="-mx-1 flex max-h-64 flex-col overflow-y-auto">
-              {roles.map((role, at) => (
+            {/* On a phone the sheet scrolls alone, so no list scrolls inside it (review S8). */}
+            <div className="-mx-1 flex flex-col md:max-h-64 md:overflow-y-auto">
+              {offered.map((role, at) => (
                 <label
                   key={role.id}
                   htmlFor={at === 0 ? `${id}-role` : `${id}-role-${role.id}`}
@@ -272,10 +316,11 @@ export function InviteForm({
                   />
                   <span className="flex min-w-0 flex-col">
                     <span className="text-sm">{role.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {roleSummary(role.permissions)}
-                      {organizationOnly(role.permissions) ? " Across the organization." : ""}
-                    </span>
+                    {!shared.has(roleSummary(role.permissions)) && (
+                      <span className="text-xs text-muted-foreground">
+                        {roleSummary(role.permissions)}
+                      </span>
+                    )}
                   </span>
                 </label>
               ))}
@@ -292,11 +337,8 @@ export function InviteForm({
               aria-describedby={problems["grants.0.project_id"] ? `${id}-where-error` : undefined}
             >
               <legend className="mb-1 text-sm font-medium">Where</legend>
-              <div className="-mx-1 flex max-h-40 flex-col overflow-y-auto">
-                {[
-                  ...open.map((p): [string, string] => [p.id, p.name]),
-                  [ACROSS, "Across the organization"] as [string, string],
-                ].map(([value, name], at) => (
+              <div className="-mx-1 flex flex-col md:max-h-40 md:overflow-y-auto">
+                {places.map(([value, name], at) => (
                   <label
                     key={value}
                     htmlFor={at === 0 ? `${id}-where` : `${id}-where-${value}`}
@@ -324,6 +366,20 @@ export function InviteForm({
       {asks && acrossOnly && chosen && (
         <FieldDescription>{chosen.name} is granted across the organization.</FieldDescription>
       )}
+      <ConfirmDialog
+        open={bulk !== undefined}
+        title={`Invite ${bulk?.count ?? 0} people${chosen ? ` as ${grantLine(chosen.name, acrossOnly ? undefined : open.find((p) => p.id === bulk?.value.place)?.name)}` : ""}?`}
+        text="Each is emailed an invitation."
+        action={`Invite ${bulk?.count ?? 0} people`}
+        destructive={false}
+        pending={invite.isPending}
+        onConfirm={() => {
+          const value = bulk?.value;
+          setBulk(undefined);
+          if (value) void send(value);
+        }}
+        onCancel={() => setBulk(undefined)}
+      />
     </DialogForm>
   );
 }
