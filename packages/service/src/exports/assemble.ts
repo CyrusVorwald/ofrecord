@@ -432,6 +432,47 @@ function archiveSink(limit: number) {
 }
 
 /**
+ * Writes an export's file straight to storage as `write` makes it (runtime audit R2-6; second
+ * review B1): a place reserved in a commit of its own, the bytes hashed and counted as they pass,
+ * the upload ended past the export's limit and its bytes left to the sweep, when the export is
+ * failed with `tooBig`. Answers the place, what was stored, and what `write` answered, or null
+ * once the export was failed.
+ */
+async function storedAs<T>(
+  worker: Pick<WorkerView, "transaction">,
+  read: { row: Row; storage: OperationContext["ports"]["storage"] },
+  contentType: string,
+  tooBig: string,
+  write: (sink: ReturnType<typeof archiveSink>) => Promise<T>,
+) {
+  const reserved = await reserveStored(worker.transaction, {
+    projectId: null,
+    contentType,
+    sizeBytes: 0,
+  });
+  const sink = archiveSink(exportLimits.bytes);
+  const upload = read.storage.put(reserved.key, sink.readable, reserved.contentType).then(
+    () => null,
+    (error: unknown) => error ?? new Error("The export could not be stored."),
+  );
+  let made: T;
+  try {
+    made = await write(sink);
+    await sink.close();
+    const failed = await upload;
+    if (failed) throw failed;
+  } catch (error) {
+    await sink.abort(error);
+    // The upload ended unfinished; whatever storage kept of it stays unconfirmed, for the sweep.
+    await upload;
+    if (!(error instanceof TooLarge)) throw error;
+    await worker.transaction((ctx) => markFailed(ctx, read.row.id, tooBig));
+    return null;
+  }
+  return { reserved, stored: sink.stored(), made };
+}
+
+/**
  * Builds an export (wave 7, SET-X6 and SA-3) in parts, holding no lock while it reads or zips: the
  * System checks it is still being built and its requester still allowed, and for an organization
  * export that its last package settled; a place for the ZIP is reserved in a commit of its own;
@@ -446,19 +487,8 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
   if (!read) return;
   if (isListExport(read.row.kind)) return buildList(worker, read);
   const { row } = read;
-  const reserved = await reserveStored(worker.transaction, {
-    projectId: null,
-    contentType: "application/zip",
-    sizeBytes: 0,
-  });
-  const sink = archiveSink(exportLimits.bytes);
-  const upload = read.storage.put(reserved.key, sink.readable, reserved.contentType).then(
-    () => null,
-    (error: unknown) => error ?? new Error("The export could not be stored."),
-  );
-  let filled: Filled;
-  try {
-    filled = await writeArchive(
+  const archive = await storedAs(worker, read, "application/zip", tooLarge, (sink) =>
+    writeArchive(
       sink.write,
       {
         exportId: row.id,
@@ -470,19 +500,10 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
         ...(row.kind === "organization" ? { readAt: read.readAt } : {}),
       },
       contents(worker, read),
-    );
-    await sink.close();
-    const failed = await upload;
-    if (failed) throw failed;
-  } catch (error) {
-    await sink.abort(error);
-    // The upload ended unfinished; whatever storage kept of it stays unconfirmed, for the sweep.
-    await upload;
-    if (!(error instanceof TooLarge)) throw error;
-    await worker.transaction((ctx) => markFailed(ctx, id, tooLarge));
-    return;
-  }
-  const stored = sink.stored();
+    ),
+  );
+  if (!archive) return;
+  const { reserved, stored, made: filled } = archive;
   const stamp = row.as_of.toISOString().slice(0, 10);
   await worker.transaction((ctx) =>
     readied(ctx, row, reserved, stored, filled, {
@@ -578,59 +599,39 @@ async function buildList(
     kind: "member" as const,
     displayName: read.requester,
   };
-  const reserved = await reserveStored(worker.transaction, {
-    projectId: null,
-    contentType: "text/csv",
-    sizeBytes: 0,
-  });
-  const sink = archiveSink(exportLimits.bytes);
-  const upload = read.storage.put(reserved.key, sink.readable, reserved.contentType).then(
-    () => null,
-    (error: unknown) => error ?? new Error("The export could not be stored."),
-  );
   const file = written();
   const encoder = new TextEncoder();
   let readAt: Date | undefined;
-  try {
-    await worker.actingAs(
-      requester,
-      async (ctx) => {
-        readAt = ctx.now;
-        const chunks =
-          row.kind === "case_list"
-            ? caseListCsv(
-                ctx,
-                listCases.input.parse(f.input),
-                { only: f.only, size: LIST_PAGE },
-                file,
-              )
-            : recordListCsv(
-                ctx,
-                listRecords.input.parse(f.input),
-                { columns: f.columns, only: f.only, size: LIST_PAGE },
-                file,
-              );
-        for await (const chunk of chunks) await sink.write(encoder.encode(chunk));
-      },
-      { snapshot: true },
-    );
-    await sink.close();
-    const failed = await upload;
-    if (failed) throw failed;
-  } catch (error) {
-    await sink.abort(error);
-    // The upload ended unfinished; whatever storage kept of it stays unconfirmed, for the sweep.
-    await upload;
-    if (!(error instanceof TooLarge)) throw error;
-    await worker.transaction((ctx) =>
-      markFailed(
-        ctx,
-        row.id,
-        `The list's file is larger than ${EXPORT_LIMIT_TEXT}. Narrow the filter or the search.`,
+  const kept = await storedAs(
+    worker,
+    read,
+    "text/csv",
+    `The list's file is larger than ${EXPORT_LIMIT_TEXT}. Narrow the filter or the search.`,
+    (sink) =>
+      worker.actingAs(
+        requester,
+        async (ctx) => {
+          readAt = ctx.now;
+          const chunks =
+            row.kind === "case_list"
+              ? caseListCsv(
+                  ctx,
+                  listCases.input.parse(f.input),
+                  { only: f.only, size: LIST_PAGE },
+                  file,
+                )
+              : recordListCsv(
+                  ctx,
+                  listRecords.input.parse(f.input),
+                  { columns: f.columns, only: f.only, size: LIST_PAGE },
+                  file,
+                );
+          for await (const chunk of chunks) await sink.write(encoder.encode(chunk));
+        },
+        { snapshot: true },
       ),
-    );
-    return;
-  }
+  );
+  if (!kept) return;
   const noun = (f as { noun?: { one: string; many: string } }).noun ?? {
     one: row.kind === "case_list" ? "case" : "record",
     many: row.kind === "case_list" ? "cases" : "records",
@@ -644,8 +645,8 @@ async function buildList(
     await readied(
       ctx,
       row,
-      reserved,
-      sink.stored(),
+      kept.reserved,
+      kept.stored,
       { counts: { [row.kind === "case_list" ? "cases" : "records"]: file.count }, leftOut: [] },
       {
         originalName: named?.filename ?? `${f.list_name}.csv`,
