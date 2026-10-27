@@ -43,6 +43,8 @@ export async function delegateApprovals(
     form.getByRole("button", { name: "Delegate" }).click(),
   ]);
   expect(answer.status()).toBe(201);
+  // Closed, its history entry is gone too, so the next navigation is not undone by it.
+  await expect(form).toHaveCount(0);
   const made = (await answer.json()) as { id?: string; items?: { group_id: string | null }[] };
   return made.id ?? made.items?.[0]?.group_id ?? "";
 }
