@@ -1,5 +1,4 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { Calendar } from "@ofrecord/ui/components/calendar";
 import {
   Command,
   CommandCollection,
@@ -21,7 +20,9 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { CalendarIcon, CheckIcon, ChevronLeftIcon, ClockIcon } from "lucide-react";
 import {
   type KeyboardEvent,
+  lazy,
   type ReactElement,
+  Suspense,
   useId,
   useLayoutEffect,
   useRef,
@@ -32,6 +33,12 @@ import type { ActionKey } from "@/lib/actions";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "@/lib/format";
 import { formatSnooze, type SnoozeOption, snoozeOptions } from "@/lib/inbox";
 import { latestWhen, parseWhen } from "@/lib/when";
+
+// The calendar (react-day-picker) loads only once Pick a date… is chosen, so no page's first load
+// carries it (review N13).
+const Calendar = lazy(() =>
+  import("@ofrecord/ui/components/calendar").then((m) => ({ default: m.Calendar })),
+);
 
 // One way to choose when (wave 7, daily walkthrough D-3 and D-4): Snooze, Remind me and Away all
 // ask it, as Linear's H and ⇧H open one command menu whose typed line sits at the top. Typing filters the presets and puts what the text
@@ -166,7 +173,8 @@ export function WhenList({
   const list = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<number>();
   useLayoutEffect(() => {
-    if (page === "list" && opened === undefined && list.current) setOpened(list.current.offsetHeight);
+    if (page === "list" && opened === undefined && list.current)
+      setOpened(list.current.offsetHeight);
   });
   const [day, setDay] = useState<Date>();
   const now = new Date();
@@ -223,17 +231,19 @@ export function WhenList({
           </Button>
           <span className="text-sm font-medium">Pick a date</span>
         </div>
-        <Calendar
-          mode="single"
-          autoFocus
-          selected={day}
-          onSelect={(picked: Date | undefined) => picked && pickDay(picked)}
-          disabled={{ before: today, after: latest }}
-          startMonth={today}
-          endMonth={latest}
-          weekStartsOn={1}
-          className="mx-auto"
-        />
+        <Suspense fallback={<div aria-busy="true" className="mx-auto h-72 w-64" />}>
+          <Calendar
+            mode="single"
+            autoFocus
+            selected={day}
+            onSelect={(picked: Date | undefined) => picked && pickDay(picked)}
+            disabled={{ before: today, after: latest }}
+            startMonth={today}
+            endMonth={latest}
+            weekStartsOn={1}
+            className="mx-auto"
+          />
+        </Suspense>
         {!days && (
           <div className="flex min-h-11 flex-wrap gap-1 border-t p-2">
             {day && times.length === 0 && (

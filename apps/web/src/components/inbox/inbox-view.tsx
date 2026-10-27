@@ -34,9 +34,9 @@ import {
 } from "@/lib/inbox";
 import { useStillOwed } from "@/lib/inbox-standings";
 import { useInboxWrites } from "@/lib/inbox-writes";
-import { useSession } from "@/lib/session";
 import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
+import { useSession } from "@/lib/session";
 import { inboxCount, projectList } from "@/lib/tables";
 import { undoLatest, useMayUndo } from "@/lib/toasts";
 import { InboxList, type InboxRowLink, inboxRowId } from "./inbox-list";

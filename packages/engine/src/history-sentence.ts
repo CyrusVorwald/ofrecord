@@ -351,8 +351,10 @@ function deadlineClauses(entry: HistorySentenceEntry, names: HistoryNames): stri
     if (d.due_at === null) return [`${req} no longer has a deadline.`];
     const now = deadlineText(d, names.timeZone, names.timeFormat);
     // A day kept in another zone moved its instant, not the day a person reads.
-    if (d.was.due_at !== null && deadlineText(d.was, names.timeZone, names.timeFormat) === now) return [];
-    const not = d.was.due_at === null ? "" : `, not ${deadlineText(d.was, names.timeZone, names.timeFormat)}`;
+    if (d.was.due_at !== null && deadlineText(d.was, names.timeZone, names.timeFormat) === now)
+      return [];
+    const not =
+      d.was.due_at === null ? "" : `, not ${deadlineText(d.was, names.timeZone, names.timeFormat)}`;
     return [`${req} is now due on ${now}${not}.`];
   });
 }

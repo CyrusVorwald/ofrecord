@@ -120,7 +120,10 @@ export async function withHistorySentences<T extends SentenceRow>(
 }
 
 /** How `actorId` reads times, "24h" or "12h"; none for an Actor who is not a Member. */
-export async function readerTimeFormat(tx: Tx, actorId: string): Promise<"24h" | "12h" | undefined> {
+export async function readerTimeFormat(
+  tx: Tx,
+  actorId: string,
+): Promise<"24h" | "12h" | undefined> {
   const found = await one<{ time_format: "24h" | "12h" }>(
     tx,
     sql`SELECT time_format FROM members WHERE actor_id = ${actorId}`,

@@ -7,10 +7,10 @@ import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { TimeZonePicker } from "@/components/time-zone-picker";
 import type { Output } from "@/lib/api";
+import { clockWords } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { browserTimeZone, notificationPreferencesOptions } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
-import { clockWords } from "@/lib/format";
 import { say } from "@/lib/toasts";
 import { useUndoableWrite, useWrite } from "@/lib/writes";
 import { NameSetting } from "./name-setting";
@@ -18,7 +18,6 @@ import { SettingRow } from "./setting-row";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Preferences = Output<"get-notification-preferences">;
-
 
 /**
  * Your profile (wave 7, SA-13), as Linear's Profile and Slack's Account pages: your name, which
@@ -64,7 +63,10 @@ export function ProfilePage() {
         </div>
       </Section>
       <Section title="Time zone">
-        <TimeZone preferences={preferences} onChoose={(time_zone, chosen) => zone.mutate({ time_zone, time_zone_chosen: chosen })} />
+        <TimeZone
+          preferences={preferences}
+          onChoose={(time_zone, chosen) => zone.mutate({ time_zone, time_zone_chosen: chosen })}
+        />
         {zone.error && <ErrorMessage error={zone.error} />}
       </Section>
       <Section title="Sessions">

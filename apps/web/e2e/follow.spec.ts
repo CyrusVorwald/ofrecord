@@ -36,7 +36,9 @@ test("a mention leads the row before a later reply, which the row names", async 
   const since = row.getByText("· 1 reply since");
   await expect(since).toBeVisible();
   const [box, edge] = await Promise.all([since.boundingBox(), row.boundingBox()]);
-  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((edge?.x ?? 0) + (edge?.width ?? 0));
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+    (edge?.x ?? 0) + (edge?.width ?? 0),
+  );
 });
 
 test("⇧S on the case unfollows it in 1 press and says so; ⇧S again follows", async ({

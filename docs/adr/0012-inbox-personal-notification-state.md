@@ -12,6 +12,8 @@ A `notifications` row is frozen once sent or dropped, so inbox state cannot live
 
 Read and Done are high-water marks over the group's notices, as `case_reads` marks comments read: a notice newer than the read mark is unread, and one newer than the Done mark brings a Done group back. It comes back with only what is new. Group marks match how every action applies, to the whole group, need no row per notice, and reopen a Done group on a new notice without a write.
 
+Amended 2026-10-27 (wave 7, daily walkthrough D-5, D-12, and their review): a notice about no Case is its own group, `notice:<id>`, and the news of a delegation, `delegated` and `delegation_ended`, is such a notice, since it is about a person's decisions across Projects, not one Case; a `delegation_ended` notice withdrawn by Undo inside its hold is never listed. A decision moves the decider's own marks, the one write to inbox state that is not the reader's own act on a row: deciding marks the Case's group Done when nothing on the Case still waits on them, and only read while another ask does or the group holds an unread mention, reply, or Return, under the group's lock, as Linear marks an issue's notifications read once you act on it. It stays soft data: the Inbox offers Undo of the Done, never of the decision.
+
 ### 2. Inbox state is personal, never the record
 
 Inbox state is personal: it is never part of the case record ([ADR 0001](0001-dual-sources-of-truth.md)) or an Audit package, and a snooze or a Done is not a Decision. It is soft data ([ADR 0003](0003-two-class-write-model.md)).
