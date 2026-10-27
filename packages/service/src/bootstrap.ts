@@ -5,6 +5,7 @@ import type { IdentityClaims } from "@ofrecord/ports";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { type DefaultCalendar, defaultCalendar } from "@ofrecord/schemas/working-calendar";
 import { sql } from "drizzle-orm";
+import { audit } from "./audit/log.ts";
 import { recordEntraIdentity } from "./chat/identities.ts";
 import { invalid, notFound } from "./errors.ts";
 import { createNotice, noticeKey } from "./notifications/index.ts";
@@ -13,6 +14,7 @@ import {
   insertMember,
   insertProject,
   type MemberInput,
+  nameFromEmail,
   placeholder,
   reprojectForGrants,
 } from "./organization/writes.ts";
@@ -304,6 +306,7 @@ export async function signIn(
                AND idp_issuer = ${invitation.issuer} AND idp_subject = ${invitation.subject} RETURNING id`,
           );
           if (!claimed) return false;
+          await takeProviderName(tx, organization.id, invited, input.claims.name, input.now);
           // An active Member is eligible at once: open Cases learn of them as `insertMember` does.
           const grants = await rows<{ projectId: string | null }>(
             tx,
@@ -318,10 +321,7 @@ export async function signIn(
         },
       ));
     // Another sign-in of the same person may have taken it, before this one read it or after.
-    member =
-      invited && taken
-        ? { ...invited, status: "active" }
-        : await memberByClaims(db, organization.id, { issuer, subject });
+    member = await memberByClaims(db, organization.id, { issuer, subject });
   }
   if (!member || member.status === "removed")
     throw notFound("No member of that organization matches this sign-in.");
@@ -335,6 +335,47 @@ export async function signIn(
     );
   }
   return signedInAs(organization.id, member);
+}
+
+/**
+ * At an invited Member's first sign-in, the identity provider's name in place of one OfRecord made
+ * from their address (`nameFromEmail`, owner, 27 October), as Slack and Linear take the profile's
+ * name: only while the name is still the address's, never once the person or an administrator
+ * has written one, and recorded as their own rename, `profile.renamed`, with where it came from.
+ */
+async function takeProviderName(
+  tx: Tx,
+  organizationId: string,
+  invited: ClaimedMember,
+  provided: string | undefined,
+  now: Date,
+) {
+  const name = provided
+    ?.replace(/\p{Cc}/gu, " ")
+    .trim()
+    .slice(0, 200);
+  if (!name || name === invited.display_name) return;
+  if (invited.display_name !== nameFromEmail(invited.email)) return;
+  const renamed = await one(
+    tx,
+    sql`SELECT 1 FROM audit_events WHERE kind = 'profile.renamed' AND subject_id = ${invited.id}`,
+  );
+  if (renamed) return;
+  await tx.execute(
+    sql`UPDATE actors SET display_name = ${name} WHERE id = ${invited.actor_id} AND kind = 'member'`,
+  );
+  await audit(
+    tx,
+    { organizationId, actorId: invited.actor_id, now },
+    {
+      kind: "profile.renamed",
+      actorId: invited.actor_id,
+      channel: "web",
+      subjectKind: "member",
+      subjectId: invited.id,
+      detail: { from: invited.display_name, to: name, source: "identity_provider" },
+    },
+  );
 }
 
 /** A Member signed in to their Organization, as a session is made for them. */

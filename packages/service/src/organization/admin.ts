@@ -12,7 +12,6 @@ import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idPage } from "../pagination.ts";
 import { refuseInvited } from "../participants.ts";
 import { asActor, asSystem, holdersOf } from "../permissions.ts";
-import { enableTemplateIn } from "../processes/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -219,16 +218,9 @@ async function setArchived(ctx: OperationContext, projectId: string, archived: b
 const createProject = implement(contracts.createProject, {
   scope: "organization",
   async handler(ctx, input) {
-    // Starting from a template enables it in the same transaction, which takes what enabling does.
-    const definitions = ["org.definitions.manage", "project.definitions.manage"];
-    if (input.template && !definitions.every((p) => ctx.permissions.organization.has(p)))
-      throw invalidFields([
-        { path: ["template"], message: "Starting from a template takes managing definitions." },
-      ]);
     const id = await insertProject(ctx.tx, scopeOf(ctx), input);
     const project = await rowOf(ctx.tx, "projects", id);
     await record(ctx, "project.created", "project", id, { name: project.name, slug: project.slug });
-    if (input.template) await enableTemplateIn(ctx, id, input.template);
     return project;
   },
 });
@@ -537,7 +529,7 @@ const grantRole = implement(contracts.grantRole, {
         { member_id, role_id, project_id, ...(input.reason ? { reason: input.reason } : {}) },
         { memberId: member_id },
       );
-    return rowOf(ctx.tx, "role_grants", done.id);
+    return { ...(await rowOf(ctx.tx, "role_grants", done.id)), added: done.added };
   },
 });
 
@@ -618,7 +610,8 @@ const changeRole = implement(contracts.changeRole, {
       throw invalidFields([
         { path: ["role_grant_id"], message: "That member was removed. Invite them again." },
       ]);
-    if (grant.role_id === input.role_id) return rowOf(ctx.tx, "role_grants", input.role_grant_id);
+    if (grant.role_id === input.role_id)
+      return { ...(await rowOf(ctx.tx, "role_grants", input.role_grant_id)), added: false };
     const [to] = await checkedGrants(
       ctx,
       [{ role_id: input.role_id, project_id: grant.project_id }],
@@ -659,7 +652,7 @@ const changeRole = implement(contracts.changeRole, {
       },
       { memberId: grant.member_id },
     );
-    return rowOf(ctx.tx, "role_grants", made.id);
+    return { ...(await rowOf(ctx.tx, "role_grants", made.id)), added: made.added };
   },
 });
 

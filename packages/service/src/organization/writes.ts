@@ -147,8 +147,8 @@ export async function addGrants(
   scope: Scope,
   memberId: string,
   grants: { roleId: string; projectId: string | null }[],
-  /** When the re-routing runs: held for an Undo window, as a role change holds it; now when absent. */
-  reroute: { runAt?: Date } = {},
+  /** When the re-routing runs: after the Undo window for a role change; now when absent. */
+  options: { runAt?: Date } = {},
 ): Promise<{ id: string; added: boolean }[]> {
   const out: { id: string; added: boolean }[] = [];
   const added: { projectId: string | null }[] = [];
@@ -173,6 +173,6 @@ export async function addGrants(
     tx,
     sql`SELECT status FROM members WHERE id = ${memberId}`,
   );
-  if (member?.status === "active") await reprojectForGrants(tx, scope, added, reroute);
+  if (member?.status === "active") await reprojectForGrants(tx, scope, added, options);
   return out;
 }

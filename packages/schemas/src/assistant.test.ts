@@ -159,6 +159,7 @@ describe("the assistant field", () => {
       "archive-project",
       "remove-member",
       "revoke-role",
+      "change-role",
       "revoke-oauth-client",
       "uninstall-app",
       "delete-webhook",
