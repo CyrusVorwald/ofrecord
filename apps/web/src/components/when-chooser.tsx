@@ -18,7 +18,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { CalendarIcon, ChevronLeftIcon, ClockIcon } from "lucide-react";
+import { CalendarIcon, CheckIcon, ChevronLeftIcon, ClockIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactElement, useId, useState } from "react";
 import { KeyTip } from "@/components/key-tip";
 import type { ActionKey } from "@/lib/actions";
@@ -252,8 +252,8 @@ export function WhenList({
           }
         }}
       />
-      {/* As tall as every row, so typing never changes the layer's size (ST-2). */}
-      <CommandList className="h-72 max-md:h-auto">
+      {/* As tall as what it lists, as Linear's menu narrows; the layer moves nothing under it. */}
+      <CommandList className="h-auto max-h-72">
         {(group: { value: string; items: WhenRow[] }) => (
           <CommandGroup key={group.value} items={group.items} heading={group.value} quiet>
             <CommandCollection>
@@ -278,6 +278,7 @@ export function WhenList({
                       {row.detail}
                     </span>
                   )}
+                  {chosen === row.value && <CheckIcon aria-hidden className="shrink-0" />}
                 </CommandItem>
               )}
             </CommandCollection>

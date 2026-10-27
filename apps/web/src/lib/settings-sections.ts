@@ -162,10 +162,20 @@ export const SETTINGS_SECTIONS = {
   // The reader's own (wave 7, OWN-1): the home view they land on.
   Preferences: {
     path: "/settings/preferences",
-    description: "Where OfRecord opens for you.",
+    description: "Where OfRecord opens for you, how it looks, and how it writes times.",
     sees: isMember,
     account: true,
-    keywords: ["home", "start page", "landing"],
+    keywords: [
+      "home",
+      "start page",
+      "landing",
+      "theme",
+      "dark",
+      "light",
+      "time format",
+      "12-hour",
+      "24-hour",
+    ],
   },
   Notifications: {
     path: "/settings/notifications",
