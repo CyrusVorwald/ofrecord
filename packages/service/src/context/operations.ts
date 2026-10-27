@@ -14,7 +14,7 @@ import { runAs } from "../registry/context.ts";
 import type { CallerContext, ServiceDeps } from "../registry/definition.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
-import { accessFor, accountNeeded, mayAct, type PreparedAccess } from "./access.ts";
+import { accessFor, accountNeeded, type PreparedAccess } from "./access.ts";
 import { type FetchedAttachment, fetchAttachments, keepAttachments } from "./attachments.ts";
 import { caseMailboxOf } from "./mailbox.ts";
 import {
@@ -117,7 +117,6 @@ async function resolveLink(
   caller: CallerContext,
   input: { project_id: string; case_id: string; url: string },
 ): Promise<Resolved> {
-  await mayAct(deps, caller, contracts.linkContext, input);
   const { url } = input;
   for (const port of Object.values(deps.ports.contextSources ?? {})) {
     const prepared = await accessFor(deps, caller, port);

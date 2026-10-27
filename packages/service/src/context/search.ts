@@ -19,7 +19,7 @@ import type { CallerContext, OperationContext, ServiceDeps } from "../registry/d
 import { implement } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { accountNeeded, grantFor, mayAct } from "./access.ts";
+import { accountNeeded, grantFor } from "./access.ts";
 import { type FetchedAttachment, fetchAttachments, keepAttachments } from "./attachments.ts";
 import { contextItemOf, contextOfCases, recordContext } from "./store.ts";
 
@@ -110,8 +110,6 @@ async function federate(
   caller: CallerContext,
   input: { project_id: string; case_id: string; q: string; within?: string | undefined },
 ): Promise<Federated> {
-  // The case is read as the caller first, so no app is asked for one they cannot read.
-  await mayAct(deps, caller, contracts.searchContext, input);
   const out: Federated = { asked: [], notConnected: [] };
   if (input.within === "ofrecord") return out;
   for (const port of Object.values(deps.ports.contextSearch ?? {})) {
@@ -380,7 +378,6 @@ async function readLead(
   caller: CallerContext,
   input: { project_id: string; case_id: string; provider: string; ref: string },
 ): Promise<Read> {
-  await mayAct(deps, caller, contracts.attachLead, input);
   const port = Object.values(deps.ports.contextSearch ?? {}).find(
     (p) => p.provider === input.provider,
   );

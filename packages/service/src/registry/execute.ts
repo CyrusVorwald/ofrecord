@@ -3,6 +3,7 @@ import { isPerson } from "@ofrecord/engine";
 import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
 import { rowId } from "@ofrecord/schemas/inputs";
 import { consumeMagicLink } from "../auth/magic-links.ts";
+import { caseIn } from "../cases/rows.ts";
 import {
   inFlight,
   invalid,
@@ -58,8 +59,13 @@ export async function execute(
   // before its input is read.
   executor.boundary.floor(op, asked.app);
   const input = await parsedOrScoped(executor, op, asked, rawInput);
-  // The operation's outside work runs once, shared by a rehearsal and the act (static review N1).
-  const prepare = once(() => op.prepare?.(executor, asked, input));
+  // The operation's outside work runs once, shared by a rehearsal and the act (static review N1),
+  // and only for a caller its scope lets act on the Project and the Case it names (quality E-7).
+  const prepare = once(async () => {
+    if (!op.prepare) return undefined;
+    await scopeChecked(executor, op, asked, input);
+    return op.prepare(executor, asked, input);
+  });
   const deps = gatewayDeps(executor, prepare);
   // A Draft is sent by running its act as the person, through this function (drafts/send.ts).
   if (op.name === "send-draft")
@@ -168,9 +174,27 @@ async function scopeAlone(
   const project = rowId.safeParse(raw.project_id);
   const input = project.success ? { project_id: project.data } : {};
   if (op.scope === "project" && !project.success) return;
+  await scopeChecked(executor, op, caller, input);
+}
+
+/**
+ * The operation's admission checked as `caller` in a transaction rolled back: what `admitted`
+ * checks, then the Case its input names, read as the caller. Run before an operation's `prepare`,
+ * so no other app is asked and no byte is stored for a caller who could not act, and before a dry
+ * run's contract problems.
+ */
+async function scopeChecked(
+  executor: Executor,
+  op: Operation,
+  caller: CallerContext,
+  input: Record<string, unknown>,
+): Promise<void> {
   try {
     await runAs(executor, caller, op.name, async (ctx) => {
-      await checkScope(ctx, op, input);
+      await admitted(ctx, op, input);
+      const { project_id, case_id } = input;
+      if (typeof project_id === "string" && typeof case_id === "string")
+        await caseIn(ctx.tx, { project_id, case_id });
       throw new Rehearsed({ body: undefined, superseded: false, outside: false });
     });
   } catch (error) {
@@ -289,14 +313,24 @@ async function handled(
   input: Record<string, unknown>,
   prepared: unknown,
 ): Promise<unknown> {
-  await checkScope(ctx, op, input);
-  if (ctx.magicLink) {
-    // Used before the command runs, in its transaction: a refusal rolls the use back too.
-    const { id, signedInAs, accessCode } = ctx.magicLink;
-    const target = { caseId: String(input.case_id), requirementId: String(input.requirement_id) };
-    await consumeMagicLink(ctx, { id, ...target }, signedInAs, accessCode);
-  }
+  await admitted(ctx, op, input);
   return op.output.parse(serialize(await op.handler(ctx, input, prepared)));
+}
+
+/**
+ * What lets the caller run the operation at all: its scope, and an emailed link's use, made
+ * before the command runs, in its transaction, so a refusal rolls the use back too.
+ */
+async function admitted(
+  ctx: OperationContext,
+  op: Operation,
+  input: Record<string, unknown>,
+): Promise<void> {
+  await checkScope(ctx, op, input);
+  if (!ctx.magicLink) return;
+  const { id, signedInAs, accessCode } = ctx.magicLink;
+  const target = { caseId: String(input.case_id), requirementId: String(input.requirement_id) };
+  await consumeMagicLink(ctx, { id, ...target }, signedInAs, accessCode);
 }
 
 /**

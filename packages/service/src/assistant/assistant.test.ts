@@ -493,13 +493,14 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(turns[1].citations).toEqual([]);
   });
 
-  it("reads only what the person may read: a case they cannot see is not found, in their words", async () => {
-    script(citeEachSource);
+  it("asks nothing of the model about a case the person cannot see: it is not found", async () => {
+    const port = script(citeEachSource);
     const other = await h.startPurchase({ amount: "50", vendor: "Hidden vendor", by: "admin" });
     const c = other.case as { id: string; project_id: string };
-    const { turns } = await ask("requester", { project_id: c.project_id, case_id: c.id });
-    expect(turns[1].work_log[0]).toMatchObject({ operation: "get-case", outcome: "refused" });
-    expect(turns[1].coverage?.sentence).toBe("Read nothing.");
+    // The registry finds the Case as the person before the turn's work (quality E-7).
+    const refused = await failure(ask("requester", { project_id: c.project_id, case_id: c.id }));
+    expect(refused).toMatchObject({ code: "not_found", message: "That case was not found." });
+    expect(port.inputs).toEqual([]);
   });
 
   it("finds cases through the case query, and tells the model the answer's own coverage note", async () => {
