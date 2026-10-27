@@ -33,7 +33,14 @@ type Grouped = Counted<ListedCase> & {
   group_totals: { key: string; name: string; total: number }[] | null;
 };
 
-const withoutCommand = ({ history_id: _h, xid: _x, difference: _d, ...detail }: Answer) => detail;
+// The command's own fields, and what a decision did to the decider's Inbox row (review R2-S4).
+const withoutCommand = ({
+  history_id: _h,
+  xid: _x,
+  difference: _d,
+  inbox: _i,
+  ...detail
+}: Answer) => detail;
 
 describe.skipIf(!hasDatabase())("case reads for the web", () => {
   let h: Harness;
