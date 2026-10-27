@@ -4,6 +4,7 @@ import { type HeldNoticeKind, heldNoticeKinds } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ServiceDeps } from "../registry/definition.ts";
+import { seal, unseal } from "../sealed.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { DEFAULT_MODES } from "./preferences.ts";
 
@@ -32,13 +33,12 @@ export async function unsubscribeHeaders(
   to: { organizationId: string; actorId: string; kind: string },
 ): Promise<Record<string, string>> {
   if (!isUnsubscribable(to.kind)) return {};
-  const sealed = await deps.ports.kms.encrypt({
-    plaintext: new TextEncoder().encode(
-      JSON.stringify({ o: to.organizationId, a: to.actorId, k: to.kind }),
-    ),
-    context: CONTEXT,
-  });
-  const url = `${new URL(deps.publicUrl).origin}/email/unsubscribe/${Buffer.from(sealed).toString("base64url")}`;
+  const sealed = await seal(
+    deps.ports.kms,
+    { o: to.organizationId, a: to.actorId, k: to.kind },
+    CONTEXT,
+  );
+  const url = `${new URL(deps.publicUrl).origin}/email/unsubscribe/${sealed}`;
   return {
     "List-Unsubscribe": `<${url}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -54,16 +54,7 @@ const TOKEN = /^[A-Za-z0-9_-]{80,1024}$/;
 /** What a token names, or undefined when it is not one this deployment sealed. */
 async function opened(deps: Pick<ServiceDeps, "ports">, token: string) {
   if (!TOKEN.test(token)) return undefined;
-  try {
-    const bytes = await deps.ports.kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(token, "base64url")),
-      context: CONTEXT,
-    });
-    const parsed = Sealed.safeParse(JSON.parse(new TextDecoder().decode(bytes)));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
+  return unseal(deps.ports.kms, Sealed, token, CONTEXT).catch(() => undefined);
 }
 
 /** Whether a token is one this deployment sealed, for the page a `GET` answers. */
