@@ -1,5 +1,5 @@
 import { scriptedModel } from "@ofrecord/ports/testing";
-import type { CheckRunView } from "@ofrecord/schemas";
+import type { CaseDetail, CheckRunView } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sha256Hex } from "../hash.ts";
@@ -280,6 +280,34 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
         },
       })),
     );
+  });
+
+  it("shows beside the quote the newest of three runs of its Check, and beside the Form its newest (service C-5)", async () => {
+    const { caseId } = await started("Acme quote, 1,250.00");
+    const ids: string[] = [];
+    for (let n = 0; n < 3; n++) {
+      model();
+      const vendor = (await submit(caseId)).items.find((r) => r.check_id === "vendor-on-quote");
+      ids.push(vendor?.id as string);
+    }
+    expect(new Set(ids).size).toBe(3);
+    const detail = await h.run<CaseDetail>("get-case", "reviewer", {
+      project_id: projectId,
+      case_id: caseId,
+    });
+    const shown = detail.evidence.flatMap((e) => e.checks.map((c) => [c.check_id, c.check_run_id]));
+    expect(shown.filter(([id]) => id === "vendor-on-quote")).toEqual([["vendor-on-quote", ids[2]]]);
+    expect(shown.filter(([id]) => id === "quote-total")).toHaveLength(1);
+    const formRuns = await h.sql("admin", (tx) =>
+      rows<{ id: string; check_id: string }>(
+        tx,
+        sql`SELECT id, check_id FROM check_runs WHERE case_id = ${caseId} AND attached_to = 'form' ORDER BY id`,
+      ),
+    );
+    for (const check of new Set(formRuns.map((r) => r.check_id)))
+      expect(shown.filter(([id]) => id === check)).toEqual([
+        [check, formRuns.findLast((r) => r.check_id === check)?.id],
+      ]);
   });
 
   it("runs planned checks in transactions of their own, as a hold before a submit will", async () => {

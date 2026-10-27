@@ -267,6 +267,23 @@ describe.skipIf(!hasDatabase())("sampling", () => {
     expect(await signedResults(caseId)).toEqual(["clear"]);
   });
 
+  /** The concern line on the emailed page that asks the reviewer to acknowledge the terms. */
+  const concernsOnPage = async (caseId: string) => {
+    const { link, secret } = await h.linkFor("reviewer", "Terms acknowledged is waiting on you.");
+    expect(link.caseId).toBe(caseId);
+    return (await h.service.emailLanding(link, secret)).requirement.concerns ?? [];
+  };
+
+  it("drops a concern on a file whose newer Version a hidden run read (service C-5)", async () => {
+    const caseId = (await h.startPurchase({ amount: "100" })).case.id;
+    const documentId = await bindTerms(caseId, sampledText(caseId, "An unsigned quote.", false));
+    await h.drain();
+    expect((await concernsOnPage(caseId)).join(" ")).toContain("Terms signed");
+    await bindTerms(caseId, sampledText(caseId, "A signed and dated quote.", true), documentId);
+    await h.drain();
+    expect(await concernsOnPage(caseId)).toEqual([]);
+  });
+
   it("notes from the newest run since the requirement opened", async () => {
     const { caseId, documentId } = await checked(true);
     expect(await noteFor(caseId, "reviewer")).toBe(SPOT_CHECK);
