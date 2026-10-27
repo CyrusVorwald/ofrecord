@@ -19,7 +19,7 @@ import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { jsonb, lockTx } from "../sql.ts";
+import { dateArray, jsonb, lockTx, smallintArray } from "../sql.ts";
 import { record } from "./admin.ts";
 import { type CalendarShown, calendarJson, calendarOf, calendarShown } from "./calendar.ts";
 import { defaultHomeView, setDefaultHomeView } from "./home.ts";
@@ -190,9 +190,9 @@ async function setCalendar(
   await ctx.tx.execute(
     sql`UPDATE organization_settings
            SET calendar_time_zone = ${next.time_zone},
-               calendar_working_days = ${`{${days.join(",")}}`}::smallint[],
+               calendar_working_days = ${smallintArray(days)},
                calendar_holidays = ${next.holidays},
-               calendar_closed_days = ${`{${closed.join(",")}}`}::date[]
+               calendar_closed_days = ${dateArray(closed)}
          WHERE organization_id = ${organizationId}`,
   );
   await record(ctx, "settings.changed", "organization", organizationId, {

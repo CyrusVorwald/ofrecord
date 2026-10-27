@@ -2,6 +2,7 @@ import { findMentions, type ReferenceTarget, type ReferenceTargetKind } from "@o
 import { sql } from "drizzle-orm";
 import { displayNameOf } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
+import { integerArray } from "../sql.ts";
 import { asTarget, resolveTargets, targetKey } from "./targets.ts";
 
 /**
@@ -56,7 +57,7 @@ async function candidates(tx: Tx, caseId: string, projectId: string, all: string
       : await rows<Candidate>(
           tx,
           sql`SELECT 'case' AS kind, id, 'Case ' || number AS name FROM cases
-               WHERE project_id = ${projectId} AND number = ANY(${sql.param(numbers)}::int[])`,
+               WHERE project_id = ${projectId} AND number = ANY(${integerArray(numbers)})`,
         );
   return [...found, ...cited];
 }
