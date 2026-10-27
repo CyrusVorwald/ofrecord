@@ -10,9 +10,10 @@ import type { SentRequest } from "./model.ts";
 
 /**
  * What the text completion contract runs against: the adapter; the same adapter with a provider
- * that never answers, and with one that asks for a tool it is offered when nothing was read yet;
- * and, for an adapter that calls out, each whole HTTP request it made. One that answers in process
- * makes no request, so it is run with `{ calls: false }` and gives no `sent`.
+ * that never answers, and with one that asks for a tool it is offered when nothing was read yet,
+ * unless the request forbids a call, as the provider's own API does; and, for an adapter that calls
+ * out, each whole HTTP request it made. One that answers in process makes no request, so it is run
+ * with `{ calls: false }` and gives no `sent`.
  */
 export interface TextCompletionFixture {
   model: TextCompletionPort;
@@ -165,26 +166,18 @@ export function textCompletionContract(
       if (calls) expect(sentOf(fixture)).toEqual([]);
     });
 
-    if (calls)
-      it("sends the caller's choice of no tool, which a request letting it choose does not carry", async () => {
-        const fixture = await make();
-        await fixture.model.complete(contractConversation());
-        await fixture.model.complete(contractConversation({ toolChoice: "none" }));
-        const [chose, none] = sentOf(fixture).map((r) => r.body);
-        expect(none).not.toBe(chose);
+    it("answers in text, calling no tool, when the caller chose none", async () => {
+      const { asksTool } = await make();
+      const asked = contractConversation({
+        messages: [{ role: "person", text: "What does the quote say?" }],
       });
-    else
-      it("answers in text, calling no tool, when the caller chose none", async () => {
-        const { asksTool } = await make();
-        const sent = contractConversation({
-          messages: [{ role: "person", text: "What does the quote say?" }],
-          toolChoice: "none",
-        });
-        const output = await asksTool.complete(sent);
-        expect(completionOutputProblems(sent, output)).toEqual([]);
-        expect(output.toolCalls).toEqual([]);
-        expect(output.stop).not.toBe("tool_use");
-      });
+      expect((await asksTool.complete(asked)).toolCalls).not.toEqual([]);
+      const sent = { ...asked, toolChoice: "none" as const };
+      const output = await asksTool.complete(sent);
+      expect(completionOutputProblems(sent, output)).toEqual([]);
+      expect(output.toolCalls).toEqual([]);
+      expect(output.stop).not.toBe("tool_use");
+    });
 
     if (calls)
       it("keeps outside text in its own source, carried once, never in the system text", async () => {
