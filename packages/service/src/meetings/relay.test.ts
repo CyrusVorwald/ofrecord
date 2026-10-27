@@ -563,4 +563,16 @@ describe("keyedSerial", () => {
     await second;
     expect(order).toEqual(["b1", "a1", "a2"]);
   });
+
+  it("forgets a key once its last call has settled", async () => {
+    const serial = keyedSerial();
+    const first = serial.run("a", async () => "one");
+    const second = serial.run("a", async () => {
+      throw new Error("two fails");
+    });
+    expect(serial.size()).toBe(1);
+    await first;
+    await expect(second).rejects.toThrow("two fails");
+    await expect.poll(() => serial.size()).toBe(0);
+  });
 });
