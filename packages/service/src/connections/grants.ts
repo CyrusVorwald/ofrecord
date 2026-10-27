@@ -322,3 +322,26 @@ export async function endConnectionsOf(tx: Tx, actorId: string, now: Date): Prom
   );
   return ended.rowCount ?? 0;
 }
+
+/**
+ * Ends the caller's live grant at `provider` for `purpose`, audited as `auditKind` with the
+ * provider, as disconnecting a calendar or a context account does; nothing when none is live.
+ */
+export async function disconnect(
+  ctx: OperationContext,
+  purpose: AccountPurpose,
+  provider: string,
+  auditKind: AuditKind,
+): Promise<void> {
+  const live = (await liveConnections(ctx.tx, ctx.actor.id, purpose)).find(
+    (c) => c.provider === provider,
+  );
+  if (!live) return;
+  await endConnection(ctx.tx, live.id, ctx.now);
+  await audit(ctx.tx, scopeOf(ctx), {
+    kind: auditKind,
+    actorId: ctx.actor.id,
+    channel: ctx.channel,
+    detail: { provider },
+  });
+}

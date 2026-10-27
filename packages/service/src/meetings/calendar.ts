@@ -8,11 +8,10 @@ import {
 import { calendarProviders } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
-import { audit } from "../audit/log.ts";
 import { caseIn } from "../cases/rows.ts";
 import {
   type ConnectionRow,
-  endConnection,
+  disconnect,
   finishConnect,
   liveConnections,
   revokeAtProvider,
@@ -24,7 +23,6 @@ import { sha256Hex } from "../hash.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";
-import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { meetingDefaults, meetingSettingsOf, settingsInForce } from "./settings.ts";
 
@@ -134,16 +132,7 @@ const disconnectCalendar = implement(contracts.disconnectCalendar, {
   prepare: (deps, caller, input) =>
     revokeAtProvider(deps, caller, "calendar", portOf(deps, input.provider), "disconnect-calendar"),
   async handler(ctx, input) {
-    const live = (await liveCalendars(ctx)).find((c) => c.provider === input.provider);
-    if (live) {
-      await endConnection(ctx.tx, live.id, ctx.now);
-      await audit(ctx.tx, scopeOf(ctx), {
-        kind: "calendar.disconnected",
-        actorId: ctx.actor.id,
-        channel: ctx.channel,
-        detail: { provider: input.provider },
-      });
-    }
+    await disconnect(ctx, "calendar", input.provider, "calendar.disconnected");
     return connectionShown(ctx, input.provider, undefined);
   },
 });

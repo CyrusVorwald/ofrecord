@@ -1,9 +1,8 @@
 import type { DelegatedSignIn } from "@ofrecord/ports";
 import * as contracts from "@ofrecord/schemas/contracts/context";
-import { audit } from "../audit/log.ts";
 import {
   type ConnectionRow,
-  endConnection,
+  disconnect,
   finishConnect,
   liveConnections,
   revokeAtProvider,
@@ -11,7 +10,6 @@ import {
 } from "../connections/grants.ts";
 import { refused } from "../errors.ts";
 import { type CallerContext, implement, type ServiceDeps } from "../registry/definition.ts";
-import { scopeOf } from "../scope.ts";
 import { CONTEXT_PURPOSE, organizationTenant } from "./access.ts";
 
 /**
@@ -139,18 +137,7 @@ const disconnectContextAccount = implement(contracts.disconnectContextAccount, {
       "disconnect-context-account",
     ),
   async handler(ctx, input) {
-    const live = (await liveConnections(ctx.tx, ctx.actor.id, PURPOSE)).find(
-      (c) => c.provider === input.provider,
-    );
-    if (live) {
-      await endConnection(ctx.tx, live.id, ctx.now);
-      await audit(ctx.tx, scopeOf(ctx), {
-        kind: "context_account.disconnected",
-        actorId: ctx.actor.id,
-        channel: ctx.channel,
-        detail: { provider: input.provider },
-      });
-    }
+    await disconnect(ctx, PURPOSE, input.provider, "context_account.disconnected");
     return accountShown(input.provider, providersOf(ctx.ports).get(input.provider), undefined);
   },
 });
