@@ -352,7 +352,14 @@ async function inviteOne(
     "member.invited",
     "member",
     memberId,
-    { email, returning: existing?.status === "removed", grants: input.grants },
+    // Whether the name was typed, so a name OfRecord made from the address alone gives way to the
+    // identity provider's at first sign-in (owner, 27 October; review R2-S2).
+    {
+      email,
+      returning: existing?.status === "removed",
+      grants: input.grants,
+      named: input.display_name !== undefined,
+    },
     { memberId },
   );
   const member = await memberRow(ctx, memberId);

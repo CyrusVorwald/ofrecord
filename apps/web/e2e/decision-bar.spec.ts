@@ -281,3 +281,22 @@ test("on a phone, with the keyboard up, Return's reason and its send stay in vie
   await expect(reason).toBeInViewport();
   await expect(layer.getByRole("button", { name: /^(Return|Checking…)$/ })).toBeInViewport();
 });
+
+test("on a phone, after Reject is sent from its sheet, Back reaches the page before the case", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "The sheet is a phone's.");
+  await page.goto("/work");
+  await page.goto(casePage(atApproval.caseId));
+  await confirmed(page);
+  const layer = await openDecision(page, "Reject");
+  await layer.getByRole("textbox", { name: "Reason" }).fill(`Over budget ${atApproval.run}.`);
+  const answered = decided(page);
+  await (await sendOf(layer, "Reject")).click();
+  expect((await answered).status()).toBe(200);
+  await expect(layer).toHaveCount(0);
+  // No history entry of the sheet is left behind (review R2-B2): one Back leaves the case.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/work(\?|$)/);
+});

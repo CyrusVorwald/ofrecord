@@ -197,7 +197,9 @@ const sentences: Record<string, Sentence> = {
     `Joined by their address at ${str(d.email_domain) ?? "an approved domain"}.`,
   "members.exported": (d) => `Exported ${count(num(d.count) ?? 0, "member")} as CSV.`,
   "profile.renamed": (d) =>
-    `Changed their name from ${str(d.from) ?? "another"} to ${str(d.to) ?? "a new one"}.`,
+    d.source === "identity_provider"
+      ? `Took their name from their sign-in: ${str(d.from) ?? "another"} to ${str(d.to) ?? "a new one"}.`
+      : `Changed their name from ${str(d.from) ?? "another"} to ${str(d.to) ?? "a new one"}.`,
   "sessions.ended": (d) => `Signed out of ${count(num(d.ended) ?? 0, "other session")}.`,
   "external_participant.invited": (_, n) => `Invited ${n.affected} to take part from outside.`,
   "external_participant.disabled": (_, n) => `Disabled ${n.affected}'s links.`,

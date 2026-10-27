@@ -156,8 +156,8 @@ export function AnchoredForm({
 /**
  * The layer an anchored act opens in, with no form of its own: a popover beside its control from
  * 768 px, a bottom sheet below, titled, guarded against the lift of the press that opened it, held
- * open while `pending` (interaction standard CT-2, CT-7); on a phone, opening it pushes a history
- * entry so Back closes it (`useBackCloses`, as a `FormDialog`'s). `AnchoredForm` is it around a
+ * open while `pending` (interaction standard CT-2, CT-7); on a phone, a picker's (`backCloses`)
+ * pushes a history entry so Back closes it (`useBackCloses`, as a `FormDialog`'s). `AnchoredForm` is it around a
  * form; a picker that applies on choice, as a role chip's, is it around its choices (CT-1). Its
  * control is `trigger`, rendered as the layer's trigger; or, for a layer a menu item asks for,
  * none, and `anchor` names the control it opens beside and returns focus to.
@@ -176,9 +176,16 @@ export function AnchoredLayer({
   initialFocus,
   wide = false,
   tall = false,
+  backCloses = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * On a phone, opening it pushes a history entry so Back closes it. Only for a layer whose acts
+   * never navigate, a picker's, since an act that writes the address while the layer is open leaves
+   * that entry behind, and the next Back would then stay on the page (review R2-B2).
+   */
+  backCloses?: boolean;
   /** The control it opens from: a button, which the layer's trigger renders as. */
   trigger?: ReactElement | undefined;
   /** Without `trigger`, the control it opens beside and gives focus back to. */
@@ -196,7 +203,7 @@ export function AnchoredLayer({
 }) {
   const phone = useIsMobile();
   const stray = useStrayGuard(open);
-  useBackCloses(open && phone, () => onOpenChange(false));
+  useBackCloses(open && phone && backCloses, () => onOpenChange(false));
   const back =
     finalFocus !== undefined
       ? { finalFocus: finalFocusOf(finalFocus) }

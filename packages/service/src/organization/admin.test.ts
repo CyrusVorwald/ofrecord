@@ -278,6 +278,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         email: "Pat@Example.com",
         returning: false,
         grants: [{ role_id: roles.Contributor, project_id: projectId }],
+        named: true,
       },
     ]);
     expect(await eventsOf("member.changed", pat.id)).toEqual([

@@ -27,6 +27,13 @@ describe("the audit log in sentences (SA-3)", () => {
         },
       ),
     ).toBe("Changed Riley Requester's role in Purchasing from Requester to Approver.");
+    expect(
+      auditText("profile.renamed", {
+        from: "Ana Lima",
+        to: "Ana Lima-Souza",
+        source: "identity_provider",
+      }),
+    ).toBe("Took their name from their sign-in: Ana Lima to Ana Lima-Souza.");
     expect(auditText("member.invited", { returning: true }, { affected: "Pat Lee" })).toBe(
       "Invited back Pat Lee.",
     );

@@ -53,12 +53,15 @@ const rolesIn = (roles: Role[], projectId: string | null) =>
   projectId === null ? roles : roles.filter((r) => !organizationOnly(r.permissions));
 
 /**
- * Whether a role carries the power to grant it back: managing members, the organization, or a
- * project. The reader's own grant of one is revoked with no Undo, which could not succeed.
+ * Whether a role held in a place lets its holder change that place's grants, by the server's rule
+ * (`requireAdministration`, service organization/admin.ts): across the organization only managing
+ * members does; in a project, managing it or managing members. The reader's own grant of such a
+ * role is changed away or revoked only after asking, with no Undo, which could not succeed
+ * (review R2-B1). Their other grants are not counted, so it asks when in doubt.
  */
-const administersWith = (role: Role | undefined) =>
+const administersWith = (role: Role | undefined, projectId: string | null) =>
   !!role?.permissions.some(
-    (p) => p === "org.members.manage" || p === "org.manage" || p === "project.manage",
+    (p) => p === "org.members.manage" || (projectId !== null && p === "project.manage"),
   );
 
 /** Puts focus on the element with `id` once it is drawn, the chip a change made or the row. */
@@ -231,7 +234,7 @@ function RoleChip({
       ),
   });
   // The reader's own administration comes back only from someone else, so its revoke has no Undo.
-  const own = you && administersWith(role);
+  const own = you && administersWith(role, grant.project_id);
   const revoke = useUndoableWrite("revoke-role", {
     invalidates,
     undo: () => ({
@@ -265,7 +268,7 @@ function RoleChip({
     if (pending || offline) return;
     if (roleId === grant.role_id) return close(false);
     const to = roles.find((r) => r.id === roleId);
-    if (own && to && !administersWith(to)) {
+    if (own && to && !administersWith(to, grant.project_id)) {
       setOpen(false);
       setDemoting(to);
       return;
@@ -301,6 +304,8 @@ function RoleChip({
         open={open}
         onOpenChange={close}
         pending={pending}
+        // Its acts write no address, so Back on a phone may close it (review S12, R2-B2).
+        backCloses
         title={project ? `Role in ${project.name}` : "Role across the organization"}
         description={member.display_name}
         // Focus on the role held, where the list is read from, as a select opens on its value.
@@ -527,6 +532,7 @@ function AddRole({
       open={open}
       onOpenChange={close}
       pending={grant.isPending}
+      backCloses
       title={
         place === undefined
           ? "Add a role where?"
