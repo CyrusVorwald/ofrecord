@@ -69,7 +69,7 @@ export interface Harness {
   ): Promise<P[]>;
   /** Runs `fn` in a transaction under `person`'s session, for setup no operation covers. */
   sql<T>(person: Person | "system", fn: (tx: Tx) => Promise<T>): Promise<T>;
-  /** The details of the audit events of one kind about one subject. */
+  /** The details of the audit events of one kind about one subject, oldest first. */
   auditDetails<T = Record<string, unknown>>(kind: string, subjectId: string): Promise<T[]>;
   /** Runs `fn` as a handler runs, as `person`: the events it queues are written last. */
   inContext<T>(person: Person, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
@@ -820,7 +820,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
         await runSql("admin", (tx) =>
           rows<{ detail: T }>(
             tx,
-            sql`SELECT detail FROM audit_events WHERE kind = ${kind} AND subject_id = ${subjectId}`,
+            sql`SELECT detail FROM audit_events WHERE kind = ${kind} AND subject_id = ${subjectId} ORDER BY id`,
           ),
         )
       ).map((a) => a.detail),
