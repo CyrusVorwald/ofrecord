@@ -14,7 +14,14 @@ import {
   searchQuery,
   slug,
 } from "../inputs.ts";
-import { checksCeilings, emailAddressStates, holidaySets, homeViews } from "../lists.ts";
+import {
+  checksCeilings,
+  emailAddressStates,
+  holidaySets,
+  homeViews,
+  themes,
+  timeFormats,
+} from "../lists.ts";
 import {
   CaptureRule,
   meetingAcknowledgements,
@@ -191,6 +198,10 @@ const WhoamiOutput = z
          * Cmd, or Alt do (WCAG 2.1.4; wave 7).
          */
         single_key_shortcuts: since(z.boolean(), "2026-10-21"),
+        /** How they read times: "24h", 14:05, or "12h", 2:05 pm (wave 7, daily walkthrough D-14). */
+        time_format: since(z.enum(timeFormats), "2026-10-21"),
+        /** Their theme: their system's light or dark, or always one (owner, 24 October). */
+        theme: since(z.enum(themes), "2026-10-21"),
       })
       .nullable(),
     /** Where they land on opening OfRecord (wave 7, OWN-1). */
@@ -230,18 +241,24 @@ export const updateMyPreferences = contract({
     home_view: HomeViewInput.nullable().optional(),
     /** Whether the page's single-character keys act for the caller (wave 7, KB-7). */
     single_key_shortcuts: since(z.boolean().optional(), "2026-10-21"),
+    /** How the caller reads times (wave 7, daily walkthrough D-14). */
+    time_format: since(z.enum(timeFormats).optional(), "2026-10-21"),
+    /** The caller's theme (owner, 24 October). */
+    theme: since(z.enum(themes).optional(), "2026-10-21"),
   }),
   output: z.object({
     home_view: HomeView.nullable(),
     home: ResolvedHome,
     single_key_shortcuts: since(z.boolean(), "2026-10-21"),
+    time_format: since(z.enum(timeFormats), "2026-10-21"),
+    theme: since(z.enum(themes), "2026-10-21"),
   }),
   permissions: [],
   // A person's own preference changes no record.
   archived: "allowed",
   errors: ["home-view-unavailable"],
   description:
-    "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; and whether the page's single-character keys act for them. Answers the choices and where they land now.",
+    "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark. Answers the choices and where they land now.",
 });
 
 export const markWorkSeen = contract({

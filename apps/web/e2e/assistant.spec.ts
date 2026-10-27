@@ -3,6 +3,7 @@ import { api } from "./support/api.ts";
 import { openDecision, sendOf } from "./support/decide.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
+import { countPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 
 /**
@@ -58,6 +59,33 @@ test("asks about a case and reads a cited answer, its coverage, and its work log
     answer.getByText(`Read Case ${atApproval.caseNumber}`, { exact: true }),
   ).toBeVisible();
   expect(await axe(page)).toEqual([]);
+});
+
+test("Ask, a typed question and Enter: 2 presses and the typing, with focus in the field and names, not markup", async ({
+  page,
+  atApproval,
+  person,
+}) => {
+  // A mention on the case, which the answer's sources read as a name (daily walkthrough D-18).
+  const requester = await person("requester");
+  await api(requester.ctx).post("/api/v1/comments", {
+    case_id: atApproval.caseId,
+    body: `@[Ada Approver](actor:${atApproval.approver.actorId}) is this the only quote?`,
+  });
+  await page.goto(casePage(atApproval.caseId));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const presses = await countPresses(page, async () => {
+    const panel = await openAsk(page, atApproval.caseNumber);
+    const box = panel.getByRole("textbox", { name: "Ask the assistant" });
+    await expect(box).toBeFocused();
+    await box.pressSequentially("What is missing?");
+    await page.keyboard.press("Enter");
+    await expect(panel.getByRole("article", { name: "Answer from the assistant" })).toContainText(
+      "Here is what I read.",
+    );
+    await expect(panel).not.toContainText("actor:");
+  });
+  expect(presses.total).toBeLessThanOrEqual(2);
 });
 
 // Ask stays beside the reader within the case, as Granola's chat sits on every note: open on the

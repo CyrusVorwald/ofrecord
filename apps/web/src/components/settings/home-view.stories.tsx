@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { setSingleKeys, useSingleKeys } from "@/lib/actions";
 import { keys } from "@/lib/keys";
+import { THEME_KEY } from "@/lib/theme";
 import { viewList } from "@/lib/views";
 import { failure, json } from "@/testing/fixtures";
 import { mockApi, PROJECT_ID, projectsQuery, session, withShell } from "@/testing/stories";
@@ -31,6 +32,8 @@ const meta = {
             home_view: { kind: "work", id: null },
             home: { kind: "work", project_slug: null, view_id: null, from: "member" },
             single_key_shortcuts: body.single_key_shortcuts ?? true,
+            time_format: body.time_format ?? "24h",
+            theme: body.theme ?? "system",
           });
         },
       ],
@@ -43,19 +46,52 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The reader's home view (wave 7, OWN-1): the organization's default until they choose, then the
- * Inbox, My work, a project's cases, or a saved view; Save sends it, and only a change enables it.
+ * The reader's home view (wave 7, OWN-1): the organization's default, named, until they choose,
+ * then the Inbox, My work, a project's cases, or a saved view; saved as it is chosen, with no Save
+ * (daily walkthrough D-14).
  */
 export const HomeView: Story = {
   name: "Home view",
   play: async ({ canvas }) => {
     const select = await canvas.findByRole("combobox", { name: "Home view" });
     await expect(select).toHaveValue("");
-    const save = canvas.getByRole("button", { name: "Save home view" });
-    await expect(save).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      canvas.getByRole("option", { name: "The organization's default (Inbox)" }),
+    ).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Save/ })).toBeNull();
+    await expect(canvas.getByText("Saved as you choose.")).toBeVisible();
     await userEvent.selectOptions(select, "work");
-    await userEvent.click(save);
     await waitFor(() => expect(sent).toEqual([{ home_view: { kind: "work", id: null } }]));
+  },
+};
+
+/**
+ * The theme (owner, 24 October): the system's until chosen; Dark draws dark at once, keeps it in
+ * this browser for the next page's first paint, and sends it.
+ */
+export const Theme: Story = {
+  play: async ({ canvas }) => {
+    const system = await canvas.findByRole("radio", { name: "System" });
+    await expect(system).toBeChecked();
+    const was = document.documentElement.classList.contains("dark");
+    await userEvent.click(canvas.getByRole("radio", { name: "Dark" }));
+    await expect(document.documentElement.classList.contains("dark")).toBe(true);
+    await expect(localStorage.getItem(THEME_KEY)).toBe("dark");
+    await waitFor(() => expect(sent).toEqual([{ theme: "dark" }]));
+    // Back as it was, for the stories after.
+    localStorage.removeItem(THEME_KEY);
+    document.documentElement.classList.toggle("dark", was);
+  },
+};
+
+/** How times are written: 24-hour until chosen; 12-hour is sent as it is chosen. */
+export const TimeFormat: Story = {
+  name: "Time format",
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("radio", { name: "24-hour, 14:05" })).toBeChecked();
+    await userEvent.click(canvas.getByRole("radio", { name: "12-hour, 2:05 pm" }));
+    await waitFor(() => expect(sent).toEqual([{ time_format: "12h" }]));
+    await expect(canvas.getByRole("link", { name: "Profile" })).toBeVisible();
   },
 };
 
@@ -81,7 +117,6 @@ export const Refused: Story = {
   play: async ({ canvas }) => {
     const select = await canvas.findByRole("combobox", { name: "Home view" });
     await userEvent.selectOptions(select, `project:${PROJECT_ID}`);
-    await userEvent.click(canvas.getByRole("button", { name: "Save home view" }));
     await expect(
       await canvas.findByText("That project is archived or not one you can open."),
     ).toBeVisible();

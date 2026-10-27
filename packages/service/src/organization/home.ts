@@ -165,14 +165,29 @@ const updateMyPreferences = implement(contracts.updateMyPreferences, {
         sql`UPDATE members SET single_key_shortcuts = ${input.single_key_shortcuts}
              WHERE actor_id = ${ctx.actor.id}`,
       );
-    const keys = await one<{ single_key_shortcuts: boolean }>(
+    // How they read times and their theme (wave 7, D-14; owner, 24 October).
+    if (input.time_format !== undefined)
+      await ctx.tx.execute(
+        sql`UPDATE members SET time_format = ${input.time_format} WHERE actor_id = ${ctx.actor.id}`,
+      );
+    if (input.theme !== undefined)
+      await ctx.tx.execute(
+        sql`UPDATE members SET theme = ${input.theme} WHERE actor_id = ${ctx.actor.id}`,
+      );
+    const own = await one<{
+      single_key_shortcuts: boolean;
+      time_format: "24h" | "12h";
+      theme: "system" | "light" | "dark";
+    }>(
       ctx.tx,
-      sql`SELECT single_key_shortcuts FROM members WHERE actor_id = ${ctx.actor.id}`,
+      sql`SELECT single_key_shortcuts, time_format, theme FROM members WHERE actor_id = ${ctx.actor.id}`,
     );
     return {
       home_view: await ownHomeView(ctx),
       home: await homeOf(ctx),
-      single_key_shortcuts: keys?.single_key_shortcuts ?? true,
+      single_key_shortcuts: own?.single_key_shortcuts ?? true,
+      time_format: own?.time_format ?? "24h",
+      theme: own?.theme ?? "system",
     };
   },
 });

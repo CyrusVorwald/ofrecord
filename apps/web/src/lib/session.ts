@@ -3,8 +3,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { ApiError, apiFetch, type Output } from "./api";
-import { holdCalendarZone } from "./format";
+import { holdCalendarZone, holdReaderTime } from "./format";
 import { keys } from "./keys";
+import { applyTheme } from "./theme";
 
 export type Session = Output<"whoami">;
 
@@ -13,6 +14,11 @@ export const sessionOptions = queryOptions({
   queryFn: async ({ signal }) => {
     const session = await apiFetch("whoami", {}, { signal });
     holdCalendarZone(session.organization.time_zone);
+    // How the reader reads times, and their theme, before anything is drawn (wave 7, D-14).
+    if (session.member) {
+      holdReaderTime(session.member.time_zone, session.member.time_format);
+      applyTheme(session.member.theme);
+    }
     return session;
   },
 });

@@ -57,6 +57,25 @@ describe.skipIf(!hasDatabase())("the home view", () => {
     expect(await keysOf("reviewer")).toBe(true);
   });
 
+  it("keeps a person's time format and theme, 24-hour and their system's until they choose, for them alone (D-14)", async () => {
+    type Own = { member: { time_format: string; theme: string } };
+    const own = async (person: Person) => (await h.run<Own>("whoami", person, {})).member;
+    expect(await own("reviewer")).toMatchObject({ time_format: "24h", theme: "system" });
+    const set = await h.run<{ time_format: string; theme: string }>(
+      "update-my-preferences",
+      "reviewer",
+      { time_format: "12h", theme: "dark" },
+    );
+    expect(set).toMatchObject({ time_format: "12h", theme: "dark" });
+    expect(await own("reviewer")).toMatchObject({ time_format: "12h", theme: "dark" });
+    expect(await own("approver")).toMatchObject({ time_format: "24h", theme: "system" });
+    // One changes alone; a value the product does not know is refused.
+    await h.run("update-my-preferences", "reviewer", { theme: "light" });
+    expect(await own("reviewer")).toMatchObject({ time_format: "12h", theme: "light" });
+    await expect(h.run("update-my-preferences", "reviewer", { theme: "sepia" })).rejects.toThrow();
+    await h.run("update-my-preferences", "reviewer", { time_format: "24h", theme: "system" });
+  });
+
   it("is the Inbox until someone chooses, then the person's own choice over the organization's", async () => {
     expect(await home("requester")).toEqual({
       kind: "inbox",

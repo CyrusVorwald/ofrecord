@@ -139,12 +139,13 @@ test("the home view is the person's choice, set in Preferences, and / lands ther
   try {
     await page.goto("/settings/preferences");
     const select = page.getByRole("combobox", { name: "Home view" });
-    await select.selectOption("work");
-    await page.getByRole("button", { name: "Save home view" }).click();
-    await expect(page.getByRole("button", { name: "Save home view" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
+    // Saved as it is chosen, with no Save (daily walkthrough D-14).
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/api/v1/me/preferences") && r.request().method() === "PATCH",
     );
+    await select.selectOption("work");
+    expect((await saved).ok()).toBe(true);
+    await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
     expect(await axe(page)).toEqual([]);
     await page.goto("/");
     await expect(page).toHaveURL(/\/work$/);

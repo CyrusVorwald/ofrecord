@@ -33,7 +33,7 @@ import { AssistantAnswer } from "./assistant-answer";
  * page comes back to it; Stop ends it, and then nothing of it is kept. An empty conversation offers
  * two or three questions from the case as it stands, which fill the box and send nothing (CMP-11).
  */
-export function Conversation({ scope }: { scope: Scope }) {
+export function Conversation({ scope, autoFocus = false }: { scope: Scope; autoFocus?: boolean }) {
   const available = useAssistantAvailable();
   const latest = useQuery({ ...latestConversation(scope), enabled: available === true });
   // The case page has read the case already; the pane reads that copy.
@@ -102,6 +102,7 @@ export function Conversation({ scope }: { scope: Scope }) {
       </p>
       <Ask
         id={boxId}
+        autoFocus={autoFocus}
         text={text}
         onText={setText}
         error={stream.error}
@@ -193,6 +194,7 @@ function Starters({
 /** The field to ask in, with Ask, and Stop while a turn is followed. */
 function Ask({
   id,
+  autoFocus,
   text,
   onText,
   error,
@@ -204,6 +206,8 @@ function Ask({
 }: {
   /** The box's id, which a suggested question focuses. */
   id: string;
+  /** Focus the box as it shows, the pane just opened. */
+  autoFocus: boolean;
   text: string;
   onText: Dispatch<SetStateAction<string>>;
   error: Error | null;
@@ -236,9 +240,17 @@ function Ask({
         problem={undefined}
         value={text}
         rows={2}
+        autoFocus={autoFocus}
+        description={
+          <span className="max-md:hidden">Enter to ask, Shift with Enter for a new line.</span>
+        }
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit(event);
+          // Enter asks, as Linear's agent composer and every chat box; Shift with Enter adds a
+          // line, and Enter that ends an input method's word is the method's (daily walkthrough
+          // D-18).
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          void submit(event);
         }}
       />
       <div className="flex items-center justify-between gap-2">

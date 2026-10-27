@@ -1,16 +1,20 @@
 import type { HomeView, ViewRow } from "@ofrecord/schemas";
+import type { Theme, TimeFormat } from "@ofrecord/schemas/lists";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, Select } from "@/components/fields";
+import { RadioChoice } from "@/components/radio-choice";
 import { Section } from "@/components/section";
+import { textLink } from "@/components/tab-link";
 import { setSingleKeys } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
+import { applyTheme } from "@/lib/theme";
 import { viewList } from "@/lib/views";
 import { useWrite } from "@/lib/writes";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
@@ -45,25 +49,25 @@ function useChoices(): { value: string; label: string; group?: string }[] {
 }
 
 /**
- * One select of a home view and Save, the server's refusal under it: "" is `unset`, what the
- * reader gets when they choose none. Save is disabled while the select holds what is stored.
+ * One select of a home view, saved as it is chosen, with no Save (Linear's and GitHub's
+ * preferences; daily walkthrough D-14): what was chosen shows at once, goes back if the server
+ * refuses it, and its refusal shows under it. "" is `unset`, what the reader gets when they
+ * choose none.
  */
-function HomeViewForm({
+function HomeViewSelect({
   id,
   label,
   stored,
   unset,
-  pending,
   error,
-  onSave,
+  onChoose,
 }: {
   id: string;
   label: string;
   stored: HomeView | null;
   unset: string;
-  pending: boolean;
   error: unknown;
-  onSave: (view: HomeView | null, saved: () => void) => void;
+  onChoose: (view: HomeView | null, refused: () => void) => void;
 }) {
   const [chosen, setChosen] = useState<string>();
   const value = chosen ?? choiceValue(stored);
@@ -71,79 +75,180 @@ function HomeViewForm({
   const offline = useOfflineReason();
   const groups = [...new Set(choices.flatMap((c) => (c.group ? [c.group] : [])))];
   return (
-    <form
-      noValidate
-      aria-label={label}
-      className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(viewOf(value), () => setChosen(undefined));
-      }}
-    >
-      <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <Select id={id} label={label} value={value} onChange={setChosen}>
-          <NativeSelectOption value="">{unset}</NativeSelectOption>
-          {choices
-            .filter((c) => !c.group)
-            .map((c) => (
-              <NativeSelectOption key={c.value} value={c.value}>
-                {c.label}
-              </NativeSelectOption>
-            ))}
-          {groups.map((g) => (
-            <optgroup key={g} label={g}>
-              {choices
-                .filter((c) => c.group === g)
-                .map((c) => (
-                  <NativeSelectOption key={c.value} value={c.value}>
-                    {c.label}
-                  </NativeSelectOption>
-                ))}
-            </optgroup>
+    <div className="flex flex-col gap-2">
+      <Select
+        id={id}
+        label={label}
+        hideLabel
+        value={value}
+        disabled={!!offline}
+        description={offline ?? "Saved as you choose."}
+        className="md:max-w-sm"
+        onChange={(next) => {
+          setChosen(next);
+          onChoose(viewOf(next), () => setChosen(undefined));
+        }}
+      >
+        <NativeSelectOption value="">{unset}</NativeSelectOption>
+        {choices
+          .filter((c) => !c.group)
+          .map((c) => (
+            <NativeSelectOption key={c.value} value={c.value}>
+              {c.label}
+            </NativeSelectOption>
           ))}
-        </Select>
-        <CommandButton
-          type="submit"
-          touch
-          pending={pending}
-          disabled={value === choiceValue(stored)}
-          aria-describedby={offline || undefined}
-          aria-label={`Save ${label.toLowerCase()}`}
-        >
-          Save
-        </CommandButton>
-      </div>
+        {groups.map((g) => (
+          <optgroup key={g} label={g}>
+            {choices
+              .filter((c) => c.group === g)
+              .map((c) => (
+                <NativeSelectOption key={c.value} value={c.value}>
+                  {c.label}
+                </NativeSelectOption>
+              ))}
+          </optgroup>
+        ))}
+      </Select>
       {error ? <ErrorMessage error={error} /> : null}
-    </form>
+    </div>
   );
 }
 
+/** What the organization's default home view is called, where the session says it: "Inbox". */
+const homeNames: Record<HomeView["kind"], string> = {
+  inbox: "Inbox",
+  work: "My work",
+  project: "a project's cases",
+  view: "a saved view",
+};
+
 /**
- * The reader's own preferences (wave 7, OWN-1; Linear's Settings, Preferences): the home view they
- * land on when they open OfRecord. None chosen, the organization's default applies, else the
- * Inbox.
+ * The reader's own preferences (wave 7, OWN-1 and daily walkthrough D-14; Linear's Settings,
+ * Preferences): the home view they land on, their theme, how they read times, and single-key
+ * shortcuts, each saved as it is chosen. None chosen, the organization's default home view
+ * applies, else the Inbox.
  */
 export function PreferencesPage() {
   const session = useSession();
   const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
+  const own = session.member?.home_view ?? null;
+  // With no choice of their own, where they land is the organization's default, named.
+  const fallback = own === null ? ` (${homeNames[session.home.kind]})` : "";
   return (
     <SettingsLayout section="Preferences">
       <Section title="Home view">
         <p className="text-sm text-muted-foreground">
           Where you land when you open OfRecord, and where G then H goes.
         </p>
-        <HomeViewForm
+        <HomeViewSelect
           id="home-view"
           label="Home view"
-          stored={session.member?.home_view ?? null}
-          unset="The organization's default"
-          pending={save.isPending}
+          stored={own}
+          unset={`The organization's default${fallback}`}
           error={save.error}
-          onSave={(home_view, saved) => save.mutate({ home_view }, { onSuccess: saved })}
+          onChoose={(home_view, refused) => save.mutate({ home_view }, { onError: refused })}
         />
       </Section>
+      <ThemeSection theme={session.member?.theme ?? "system"} />
+      <TimeSection format={session.member?.time_format ?? "24h"} />
       <SingleKeysSection on={session.member?.single_key_shortcuts ?? true} />
     </SettingsLayout>
+  );
+}
+
+const themeChoices: [Theme, string][] = [
+  ["system", "System"],
+  ["light", "Light"],
+  ["dark", "Dark"],
+];
+
+/**
+ * The reader's theme (owner, 24 October), as GitHub's Theme mode: their system's light or dark,
+ * or always one; drawn at once and saved as it is chosen, kept in this browser so the next page
+ * opens in it with no flash. More contrast follows the system's setting with any choice.
+ */
+function ThemeSection({ theme }: { theme: Theme }) {
+  const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
+  const [shown, setShown] = useState<Theme>();
+  const offline = useOfflineReason();
+  const current = shown ?? theme;
+  return (
+    <Section title="Theme">
+      <fieldset className="flex flex-col gap-1" disabled={!!offline}>
+        <legend className="mb-1 text-sm text-pretty text-muted-foreground">
+          System follows your device's light or dark setting. Your device's more-contrast setting
+          applies to each.
+        </legend>
+        {themeChoices.map(([value, label]) => (
+          <RadioChoice
+            key={value}
+            id={`theme-${value}`}
+            name="theme"
+            label={label}
+            checked={current === value}
+            onChange={() => {
+              setShown(value);
+              applyTheme(value);
+              save.mutate(
+                { theme: value },
+                {
+                  onError: () => {
+                    setShown(undefined);
+                    applyTheme(theme);
+                  },
+                },
+              );
+            }}
+          />
+        ))}
+      </fieldset>
+      {save.error ? <ErrorMessage error={save.error} /> : null}
+    </Section>
+  );
+}
+
+/** "14:05" and "2:05 pm", each as the reader would read it. */
+const formatChoices: [TimeFormat, string][] = [
+  ["24h", "24-hour, 14:05"],
+  ["12h", "12-hour, 2:05 pm"],
+];
+
+/**
+ * How the reader reads times (daily walkthrough D-14), as Slack's Language and region: on a
+ * 24-hour or a 12-hour clock, every time shown after following it; the zone they are shown in is
+ * on Profile.
+ */
+function TimeSection({ format }: { format: TimeFormat }) {
+  const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
+  const [shown, setShown] = useState<TimeFormat>();
+  const offline = useOfflineReason();
+  const current = shown ?? format;
+  return (
+    <Section title="Time">
+      <fieldset className="flex flex-col gap-1" disabled={!!offline}>
+        <legend className="mb-1 text-sm text-pretty text-muted-foreground">
+          How times are written. They show in your own time zone, which you set on{" "}
+          <Link to="/settings/profile" className={textLink}>
+            Profile
+          </Link>
+          .
+        </legend>
+        {formatChoices.map(([value, label]) => (
+          <RadioChoice
+            key={value}
+            id={`time-format-${value}`}
+            name="time-format"
+            label={label}
+            checked={current === value}
+            onChange={() => {
+              setShown(value);
+              save.mutate({ time_format: value }, { onError: () => setShown(undefined) });
+            }}
+          />
+        ))}
+      </fieldset>
+      {save.error ? <ErrorMessage error={save.error} /> : null}
+    </Section>
   );
 }
 
@@ -209,15 +314,14 @@ export function DefaultHomeViewSection({
           : ` It is ${choices.find((c) => c.value === choiceValue(stored))?.label ?? "the Inbox"}.`}
       </p>
       {manages && (
-        <HomeViewForm
+        <HomeViewSelect
           id="default-home-view"
           label="Default home view"
           stored={stored}
           unset="Inbox"
-          pending={save.isPending}
           error={save.error}
-          onSave={(default_home_view, saved) =>
-            save.mutate({ default_home_view }, { onSuccess: saved })
+          onChoose={(default_home_view, refused) =>
+            save.mutate({ default_home_view }, { onError: refused })
           }
         />
       )}
