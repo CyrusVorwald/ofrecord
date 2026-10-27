@@ -20,50 +20,6 @@ import { invalid } from "../errors.ts";
 const ops = everyContract as readonly OperationDefinition[];
 const byName = new Map(ops.map((op) => [op.name, op]));
 
-/** Operations no App holds, whatever it asks: they change access, settings, or Installations. */
-export const neverForApps: ReadonlySet<string> = new Set([
-  "invite-member",
-  "remove-member",
-  "grant-role",
-  "revoke-role",
-  // Inviting several at once and changing a role (wave 7, admin walkthrough).
-  "invite-members",
-  "change-role",
-  "delegate",
-  // Wave 7: delegating across projects, renaming the organization, and exporting its members.
-  "delegate-across-projects",
-  "update-organization",
-  "export-members",
-  // A person's own name and sessions (wave 7, SA-13).
-  "update-my-profile",
-  "end-other-sessions",
-  // Who may join by email domain (owner, 22 October).
-  "add-join-domain",
-  "verify-join-domain",
-  "remove-join-domain",
-  "update-join-role",
-  "revoke-delegation",
-  "connect-chat-identity",
-  "disconnect-chat-identity",
-  "allow-oauth-client",
-  "revoke-oauth-client",
-  "update-organization-settings",
-  "update-project-audit-watch",
-  "recompute-deadlines",
-  "disable-external-participant",
-  "install-app",
-  "update-installation",
-  "uninstall-app",
-  // Wave 5: a chat workspace, a person's connection, and the permission rules and modes the
-  // gateway reads are access and settings too.
-  "add-chat-workspace",
-  "remove-chat-workspace",
-  "disconnect-connection",
-  "save-permission-rule",
-  "remove-permission-rule",
-  "set-permission-mode",
-]);
-
 /**
  * The one Draft operation a person's own pages do not alone call (ADR 0013, sections 4 to 6):
  * sending, editing and auditing one are `ownPagesOnly`, which `floorRefusal` refuses.
@@ -96,7 +52,6 @@ export function floorRefusal(op: OperationDefinition): string | null {
 export function refusedForApps(op: OperationDefinition): string | null {
   const floor = floorRefusal(op);
   if (floor) return floor;
-  if (neverForApps.has(op.name)) return ACCESS_REFUSAL;
   if (draftOperations.has(op.name)) return "only a person can";
   if (op.tierByRequirementKind) return null;
   const mode = assistantOf(op);

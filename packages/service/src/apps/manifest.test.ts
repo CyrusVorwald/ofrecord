@@ -1,12 +1,6 @@
 import { contracts, type OperationDefinition } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import {
-  impliedPermissions,
-  neverForApps,
-  OWN_VERSION,
-  refusedForApps,
-  resolveScopes,
-} from "./manifest.ts";
+import { impliedPermissions, OWN_VERSION, refusedForApps, resolveScopes } from "./manifest.ts";
 
 /**
  * What an App may hold and what its App Actor is granted (ADR 0014, section 1), each entry pinned,
@@ -20,49 +14,15 @@ const op = (name: string) => {
 };
 
 describe("what no App holds", () => {
-  const never = [
-    "invite-member",
-    "invite-members",
-    "remove-member",
-    "grant-role",
-    "revoke-role",
-    "delegate",
-    "delegate-across-projects",
-    "update-organization",
-    "export-members",
-    "update-my-profile",
-    "end-other-sessions",
-    "add-join-domain",
-    "verify-join-domain",
-    "remove-join-domain",
-    "update-join-role",
-    "revoke-delegation",
-    "connect-chat-identity",
-    "disconnect-chat-identity",
-    "allow-oauth-client",
-    "change-role",
-    "revoke-oauth-client",
-    "update-organization-settings",
-    "update-project-audit-watch",
-    "recompute-deadlines",
-    "disable-external-participant",
-    "install-app",
-    "update-installation",
-    "uninstall-app",
-    "add-chat-workspace",
-    "remove-chat-workspace",
-    "disconnect-connection",
-    "save-permission-rule",
-    "remove-permission-rule",
-    "set-permission-mode",
-  ];
-
-  it("is exactly the access, settings, and Installation operations, each refused by name", () => {
-    expect([...neverForApps].sort()).toEqual([...never].sort());
-    for (const name of never)
+  it("is read from the contracts: an operation untagged and asking no Organization permission is not refused for it", () => {
+    // Once listed by hand; the tags decide now (quality H-5). Each of these does nothing for an App
+    // or is refused by the Organization permission it asks.
+    expect(refusedForApps(op("update-my-profile"))).toBeNull();
+    expect(refusedForApps(op("disconnect-chat-identity"))).toBeNull();
+    for (const name of ["export-members", "recompute-deadlines"])
       expect([name, refusedForApps(op(name))]).toEqual([
         name,
-        "no app changes access, settings, or installations",
+        "it needs a permission across the organization, which no app holds",
       ]);
   });
 
@@ -135,8 +95,9 @@ describe("the floor every App call meets, read from the contracts", () => {
       "redeliver-webhook": "an App's own webhook",
       "ping-webhook": "an App's own webhook",
       "cancel-case-callback": "an App's own callback",
+      "send-notice-again": "sends an assignment's notice again; tagged outside",
     };
-    const accessGroups = ["organization", "permissions", "chat", "apps"];
+    const accessGroups = ["organization", "permissions", "chat", "apps", "assignments"];
     const writes = every.filter(
       (c) =>
         c.kind !== "read" &&
