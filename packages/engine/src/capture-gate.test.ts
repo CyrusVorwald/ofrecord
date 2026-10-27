@@ -14,8 +14,7 @@ const rule = (id: string, when: CaptureRule["when"], action: CaptureRuleAction):
 const input = (rules: CaptureRule[], extra: Partial<GateInput> = {}): GateInput => ({
   rules,
   attendees: [member],
-  process: "subaward-monitoring",
-  processName: "Subaward monitoring",
+  processes: [{ slug: "subaward-monitoring", name: "Subaward monitoring" }],
   title: "Risk review with Ferncliff",
   ...extra,
 });
@@ -97,6 +96,25 @@ describe("the consent gate (ADR 0018, section 6)", () => {
         },
       ],
     });
+  });
+
+  it("matches a process rule on any Case's Process, naming the one it matched (service E-5)", () => {
+    const panels = rule("panels", { process: "subaward-monitoring" }, "block");
+    const processes = [
+      { slug: "purchase-request", name: "Purchase request" },
+      { slug: "subaward-monitoring", name: "Subaward monitoring" },
+    ];
+    expect(evaluateGate(input([panels], { processes }))).toEqual({
+      verdict: "block",
+      matched: [
+        {
+          rule: { id: "panels", version: 2 },
+          action: "block",
+          finding: "The case's process is Subaward monitoring.",
+        },
+      ],
+    });
+    expect(evaluateGate(input([panels], { processes: [] })).verdict).toBe("allow");
   });
 
   /**

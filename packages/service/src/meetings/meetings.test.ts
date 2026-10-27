@@ -312,6 +312,65 @@ describe.skipIf(!hasDatabase())("meetings and capture consent", () => {
     );
     expect(stored).toEqual([]);
   });
+
+  /**
+   * A Meeting about a second Case, whose Process version carries `meetings`: added by SQL, since no
+   * operation adds a second Case yet (service E-5).
+   */
+  const aboutSecondCase = async (meetings: Record<string, unknown>) => {
+    const processId = (await h.installPurchaseRequest()).processId;
+    const current = await h.run<{ current_version: { definition: Record<string, unknown> } }>(
+      "get-process",
+      "admin",
+      { project_id: projectId, process_id: processId },
+    );
+    const original = current.current_version.definition;
+    const save = (definition: Record<string, unknown>) =>
+      h.run("save-process-version", "admin", {
+        project_id: projectId,
+        process_id: processId,
+        definition,
+      });
+    await save({ ...original, meetings });
+    let second: string;
+    try {
+      second = (await h.startPurchase<{ case: { id: string } }>({ amount: "100" })).case.id;
+    } finally {
+      await save(original);
+    }
+    const m = await create([{ actor_id: h.people.reviewer.id }]);
+    await h.sql("requester", (tx) =>
+      tx.execute(
+        sql`INSERT INTO meeting_cases (id, organization_id, project_id, meeting_id, case_id, position, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${projectId}, ${m.id}, ${second}, 1, ${h.people.requester.id})`,
+      ),
+    );
+    return m;
+  };
+
+  it("holds capture off where a second Case's Process turns it off (service E-5)", async () => {
+    const m = await aboutSecondCase({ capture: "off" });
+    await expect(start("requester", m)).rejects.toSatisfy(refusedWith("capture-off"));
+  });
+
+  it("asks a second Case's Process's rule before capture (service E-5)", async () => {
+    const m = await aboutSecondCase({
+      captureRules: [
+        {
+          id: "second-process",
+          version: 1,
+          name: "Budget meetings",
+          when: { title_contains: "Budget" },
+          action: "confirm",
+        },
+      ],
+    });
+    expect(await start("requester", m)).toMatchObject({
+      status: "ask",
+      action: "confirm",
+      rules: [{ id: "second-process" }],
+    });
+  });
 });
 
 describe.skipIf(!hasDatabase())("capture where the profile selects no transcription", () => {

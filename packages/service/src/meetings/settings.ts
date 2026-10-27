@@ -118,15 +118,22 @@ const order = (capture: MeetingCapture) => meetingCaptureSettings.indexOf(captur
 const lower = <T extends string>(a: T, b: T | undefined, rank: (v: T) => number) =>
   b !== undefined && rank(b) < rank(a) ? b : a;
 
-/** What is in force for a Meeting on a Case of a Process with `process`'s settings. */
+/**
+ * What is in force for a Meeting on Cases whose Processes have `processes`' settings: each Process
+ * only lowers capture and AI, so the strictest wins, and adds its capture rules (service E-5).
+ * Callers with no Meeting pass none.
+ */
 export function settingsInForce(
   set: MeetingSettingsSet,
   defaults: MeetingSettingsDefault,
-  process: ProcessMeetingSettings | undefined,
+  processes: readonly (ProcessMeetingSettings | undefined)[],
 ): MeetingSettingsInForce {
   const organization = set.capture ?? defaults.capture;
-  const capture = lower(organization, process?.capture, order);
-  const ai = lower(set.ai ?? defaults.ai, process?.ai, (v) => (v === "on" ? 1 : 0));
+  const capture = processes.reduce((at, p) => lower(at, p?.capture, order), organization);
+  const ai = processes.reduce(
+    (at, p) => lower(at, p?.ai, (v) => (v === "on" ? 1 : 0)),
+    set.ai ?? defaults.ai,
+  );
   const offBy =
     organization !== "transcript" ? "organization" : capture !== "transcript" ? "process" : null;
   return {
@@ -134,7 +141,7 @@ export function settingsInForce(
     ai,
     capture_rules: [
       ...(set.capture_rules ?? defaults.capture_rules),
-      ...(process?.captureRules ?? []),
+      ...processes.flatMap((p) => p?.captureRules ?? []),
     ],
     notice_text: set.notice_text ?? defaults.notice_text,
     acknowledgement: set.acknowledgement ?? defaults.acknowledgement,
