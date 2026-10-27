@@ -13,6 +13,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { PageLoading } from "@/components/page-loading";
 import { textLink } from "@/components/tab-link";
 import { sessionOptions } from "@/lib/session";
+import { themeScript } from "@/lib/theme";
 import { useDocumentTitle } from "@/lib/title";
 
 /**
@@ -87,13 +88,6 @@ function RootLayout() {
   return <Outlet />;
 }
 
-/**
- * Dark mode follows the operating system's setting, before the first paint and as it changes. The
- * tokens hang on the `dark` class, which Storybook's theme toggle sets too.
- */
-// In a block, so its names are not globals.
-const followColorScheme = `{const m=matchMedia("(prefers-color-scheme: dark)"),s=()=>document.documentElement.classList.toggle("dark",m.matches);s();m.addEventListener("change",s)}`;
-
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
     // The class is the script's, set before React hydrates.
@@ -105,7 +99,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       className="max-md:has-data-sticky-bar:scroll-pb-24"
     >
       <head>
-        <ScriptOnce>{followColorScheme}</ScriptOnce>
+        {/* The reader's theme, or the system's, before the first paint (`lib/theme.ts`). */}
+        <ScriptOnce>{themeScript}</ScriptOnce>
         <HeadContent />
       </head>
       <body>

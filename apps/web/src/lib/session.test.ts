@@ -101,6 +101,8 @@ describe("the session", () => {
       time_zone: null,
       home_view: null,
       single_key_shortcuts: true,
+      time_format: "24h" as const,
+      theme: "system" as const,
     };
     expect([
       isMember(viewer),

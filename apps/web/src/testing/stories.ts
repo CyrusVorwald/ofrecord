@@ -135,6 +135,8 @@ export function session(
       time_zone: "Europe/London",
       home_view: null,
       single_key_shortcuts: true,
+      time_format: "24h",
+      theme: "system",
     },
     home: { kind: "inbox", project_slug: null, view_id: null, from: "default" },
     channel: "web",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   byDay,
+  clockWords,
   formatAge,
   formatAgo,
   formatDate,
@@ -11,6 +12,7 @@ import {
   formatShortDate,
   formatTime,
   groupAmount,
+  holdReaderTime,
   readerZone,
   startingCurrency,
   utcDay,
@@ -155,5 +157,34 @@ describe("the currency a new amount starts in (review S4)", () => {
     expect(startingCurrency("Europe/Paris")).toBe("EUR");
     expect(startingCurrency("America/Toronto")).toBe("CAD");
     expect(startingCurrency(null)).toBe("USD");
+  });
+});
+
+describe("how the reader reads times (daily walkthrough D-14)", () => {
+  it("says a time on the reader's clock, 24-hour unless they chose 12", () => {
+    holdReaderTime(null, "24h");
+    expect([clockWords(9, 0), clockWords(14, 5)]).toEqual(["09:00", "14:05"]);
+    expect(formatTime("2026-05-03T14:05:00Z", "UTC")).toBe("14:05");
+    holdReaderTime(null, "12h");
+    expect([clockWords(9, 0), clockWords(14, 5), clockWords(0, 30), clockWords(12, 0)]).toEqual([
+      "9:00 am",
+      "2:05 pm",
+      "12:30 am",
+      "12:00 pm",
+    ]);
+    expect(formatTime("2026-05-03T14:05:00Z", "UTC")).toBe("2:05 pm");
+    holdReaderTime(null, "24h");
+  });
+
+  it("names the reader's zone: a pinned one, else the one they chose, else the browser's", () => {
+    const pinned = document.documentElement.dataset.timeZone;
+    delete document.documentElement.dataset.timeZone;
+    holdReaderTime("Asia/Tokyo", "24h");
+    expect(readerZone()).toBe("Asia/Tokyo");
+    document.documentElement.dataset.timeZone = "Europe/London";
+    expect(readerZone()).toBe("Europe/London");
+    holdReaderTime(null, "24h");
+    if (pinned) document.documentElement.dataset.timeZone = pinned;
+    else delete document.documentElement.dataset.timeZone;
   });
 });

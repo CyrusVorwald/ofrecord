@@ -356,6 +356,12 @@ export type ChecksCeiling = (typeof checksCeilings)[number];
  */
 export const homeViews = ["inbox", "work", "project", "view"] as const;
 export type HomeViewKind = (typeof homeViews)[number];
+/** How a Member reads times: "14:05" or "2:05 pm" (wave 7, daily walkthrough D-14). */
+export const timeFormats = ["24h", "12h"] as const;
+export type TimeFormat = (typeof timeFormats)[number];
+/** A Member's theme: as their system says, or always light or dark (owner, 24 October). */
+export const themes = ["system", "light", "dark"] as const;
+export type Theme = (typeof themes)[number];
 
 /** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
 export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;

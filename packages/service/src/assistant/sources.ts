@@ -1,6 +1,7 @@
 import { formatOffset } from "@ofrecord/engine";
 import type { CompletionSource } from "@ofrecord/ports";
 import type { ReferenceTargetKind } from "@ofrecord/schemas";
+import { commentPlainText } from "@ofrecord/schemas/comment-markdown";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sha256Hex } from "../hash.ts";
 
@@ -50,6 +51,11 @@ export interface Source {
   outsideAuthor: string | null;
   /** The block of a frozen page it is, which a reference to it names. */
   blockId?: string | null;
+  /**
+   * The text as the record keeps it, where the model reads it rewritten (a comment's mentions as
+   * names): the citation's hash is of this, so its standing reads the same text later.
+   */
+  stored?: string;
 }
 
 /** Channels whose text was written outside the Organization (ADR 0013, section 8). */
@@ -71,7 +77,13 @@ function source(
 ): Source {
   const block = row.blockId ? `#${row.blockId}` : "";
   const key = `${kind}:${row.id}${row.version === null ? "" : `@${row.version}`}${block}`;
-  return { ...row, key, kind, text: cut(row.text) };
+  return {
+    ...row,
+    key,
+    kind,
+    text: cut(row.text),
+    ...(row.stored === undefined ? {} : { stored: cut(row.stored) }),
+  };
 }
 
 /** As the model reads it: outside text titled as such, with its author. */
@@ -95,7 +107,7 @@ export const asCited = (s: Source) => ({
   // A Policy version and a frozen page are cited at their number, as every reference to one is (slice A).
   target_version: s.kind === "policy" || s.kind === "page" ? s.version : null,
   target_block_id: s.blockId ?? null,
-  hash: sha256Hex(s.text),
+  hash: sha256Hex(s.stored ?? s.text),
   label: s.label,
   case_id: s.caseId,
   project_id: s.projectId,
@@ -262,17 +274,23 @@ export const historySource = (h: Json, ref: CaseRef, outsideAuthor: string | nul
     outsideAuthor: outsideAuthor ?? (isOutsideChannel(str(h.channel)) ? "someone outside" : null),
   });
 
-/** A Comment, by its author's name; its version is the count of edits, so an edit is a new one. */
+/**
+ * A Comment, by its author's name, its text as a person reads it: a mention as "@Ada Approver",
+ * never its stored markup, so neither the model nor a citation quotes `@[…](actor:…)` (daily
+ * walkthrough D-18); its version is the count of edits, so an edit is a new one.
+ */
 export const commentSource = (
   c: Json,
   ref: CaseRef,
   author: { name: string; outside: boolean },
+  nameOf: (actorId: string) => string,
 ): Source =>
   source("comment", {
     id: str(c.id),
     version: null,
     label: `Comment by ${author.name}`,
-    text: str(c.body),
+    text: commentPlainText(str(c.body), nameOf).join("\n"),
+    stored: str(c.body),
     caseId: ref.caseId,
     projectId: ref.projectId,
     outsideAuthor: author.outside || isOutsideChannel(str(c.channel)) ? author.name : null,

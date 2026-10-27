@@ -12,7 +12,9 @@ import {
   type PointerEvent,
   type ReactNode,
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useMedium } from "@/hooks/use-medium";
@@ -49,6 +51,14 @@ function storedOpen(on: string | undefined): boolean {
   }
 }
 
+/** Keeps in this tab that the assistant is open on `on`, or forgets it. */
+function keepOpen(on: string | undefined, open: boolean) {
+  try {
+    if (open && on) window.sessionStorage.setItem(OPEN_KEY, on);
+    else if (on && storedOpen(on)) window.sessionStorage.removeItem(OPEN_KEY);
+  } catch {}
+}
+
 /**
  * Whether the assistant is open on this page, and the key that toggles it. Kept for the case it is
  * about (`on`) in this tab, so it stays open while the reader moves within the case: its tabs, a
@@ -56,16 +66,16 @@ function storedOpen(on: string | undefined): boolean {
  */
 export function useAssistantOpen(offered = true, on?: string) {
   const available = useAssistantAvailable() === true && offered;
-  const [open, setOpenNow] = useState(() => storedOpen(on));
+  // Held for the case it is about: moving to another case reads that case's (sweep web f-1).
+  const [held, setHeld] = useState(() => ({ on, open: storedOpen(on) }));
+  const open = held.on === on ? held.open : storedOpen(on);
   const setOpen = useCallback(
     (next: boolean | ((now: boolean) => boolean)) =>
-      setOpenNow((now) => {
-        const value = typeof next === "function" ? next(now) : next;
-        try {
-          if (value && on) window.sessionStorage.setItem(OPEN_KEY, on);
-          else if (on && storedOpen(on)) window.sessionStorage.removeItem(OPEN_KEY);
-        } catch {}
-        return value;
+      setHeld((now) => {
+        const was = now.on === on ? now.open : storedOpen(on);
+        const value = typeof next === "function" ? next(was) : next;
+        keepOpen(on, value);
+        return { on, open: value };
       }),
     [on],
   );
@@ -84,7 +94,7 @@ export function useAssistantOpen(offered = true, on?: string) {
               },
             ]
           : [],
-      [available, open],
+      [available, open, setOpen],
     ),
   );
   return { open, setOpen, available };
@@ -110,13 +120,22 @@ export function WithAssistant({
   children: ReactNode;
 }) {
   const medium = useMedium();
+  // Opened by the reader, the field takes focus, ready to type (daily walkthrough D-18); a page
+  // that comes back with it open leaves focus where the page puts it.
+  const before = useRef(open);
+  const opening = open && !before.current;
+  useEffect(() => {
+    before.current = open;
+  }, [open]);
+  // One conversation per case or party: moving to another starts its own (sweep web f-1).
+  const key = scope.kind === "case" ? scope.case_id : scope.record_id;
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       {medium ? (
         open && (
           <Pane title={title} onClose={() => onOpenChange(false)}>
-            <Conversation scope={scope} />
+            <Conversation key={key} scope={scope} autoFocus={opening} />
           </Pane>
         )
       ) : (
@@ -126,7 +145,7 @@ export function WithAssistant({
               <SheetTitle>Ask about {title}</SheetTitle>
               <SheetDescription>{DESCRIPTION}</SheetDescription>
             </SheetHeader>
-            {open && <Conversation scope={scope} />}
+            {open && <Conversation key={key} scope={scope} autoFocus />}
           </SheetContent>
         </Sheet>
       )}

@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { memoryContextSearch } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -332,6 +333,29 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(await shown()).toMatchObject({ standing: "superseded", newer_label: "Edited since" });
     await h.run("delete-comment", web("approver"), { comment_id: commentId });
     expect(await shown()).toMatchObject({ standing: "unavailable" });
+  });
+
+  it("reads a comment's mentions as names, never their markup, and its citation stays current (daily walkthrough D-18)", async () => {
+    const commentId = uuidv7();
+    const rowan = h.people.reviewer;
+    await h.run("create-comment", web("approver"), {
+      id: commentId,
+      case_id: at.case_id,
+      body: `${mentionMarkdown(rowan.displayName, rowan.id)} is this the only quote?`,
+    });
+    let read = "";
+    script((input) => {
+      const s = sourcesIn(input).find((x) => x.id === `comment:${commentId}`);
+      read = s?.text ?? "";
+      return { text: "One quote.", cite: s ? [{ start: 0, end: 10, sourceIds: [s.id] }] : [] };
+    });
+    const { turns } = await ask("approver", { text: "How many quotes?" });
+    expect(read).toBe(`@${rowan.displayName} is this the only quote?`);
+    expect(read).not.toContain("actor:");
+    expect(turns[1].citations[0]?.sources[0]).toMatchObject({
+      target_id: commentId,
+      standing: "current",
+    });
   });
 
   it("drops a citation naming a row the turn did not read, so no answer cites model text or a guess", async () => {

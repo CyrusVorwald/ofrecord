@@ -104,8 +104,8 @@ export default {
   args: { scope, ...shell },
   // A turn an earlier story left followed would be come back to; each story starts with none.
   beforeEach: () => {
-    for (const key of Object.keys(window.localStorage))
-      if (key.startsWith("ofrecord.assistant.turn:")) window.localStorage.removeItem(key);
+    for (const key of Object.keys(window.sessionStorage))
+      if (key.startsWith("ofrecord.assistant.turn:")) window.sessionStorage.removeItem(key);
   },
   decorators: [
     (Story) => (
@@ -206,6 +206,38 @@ export const Streaming: Story = {
     await canvas.findByText("Read Case 35");
     await canvas.findByRole("button", { name: "Stop" });
     expect(canvas.queryByRole("link")).toBeNull();
+  },
+};
+
+let askedText: unknown;
+
+/**
+ * Enter asks and Shift with Enter adds a line, as every chat box (daily walkthrough D-18); the
+ * field says so under it.
+ */
+export const EnterAsks: Story = {
+  parameters: { queries: [meta(true), [keys.conversations({ case_id: CASE_ID }), null]] },
+  beforeEach: () => {
+    askedText = undefined;
+    mockApi([
+      [
+        /POST \/api\/v1\/conversations\/ask\/stream/,
+        (_request, body) => {
+          askedText = body.text;
+          return streaming([["turn", { turn_id: TURN }]])();
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = await canvas.findByRole("textbox");
+    await expect(box).toHaveAccessibleDescription("Enter to ask, Shift with Enter for a new line.");
+    await userEvent.type(box, "What is missing?{Shift>}{Enter}{/Shift}And why?");
+    await expect(askedText).toBeUndefined();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(askedText).toBe("What is missing?\nAnd why?"));
+    await canvas.findByRole("button", { name: "Stop" });
   },
 };
 

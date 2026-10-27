@@ -1,3 +1,4 @@
+import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import { sql } from "drizzle-orm";
 import { isServiceError } from "../errors.ts";
@@ -361,6 +362,8 @@ export async function readCase(
   const context = await readContext(run, ref);
   const authorIds = [
     ...list(comments?.items).map((c) => String(c.author_actor_id)),
+    // Those a comment mentions, named in its text as a person reads it.
+    ...list(comments?.items).flatMap((c) => (c.body === null ? [] : mentionIds(String(c.body)))),
     ...list(history?.items).map((h) => String(h.actor_id)),
     ...evidence.map((e) => String(e.created_by_actor_id)),
   ];
@@ -371,7 +374,7 @@ export async function readCase(
     ...list(history?.items).map((h) => historySource(h, ref, outsider(h.actor_id))),
     ...list(comments?.items)
       .filter((c) => c.body !== null)
-      .map((c) => commentSource(c, ref, who(String(c.author_actor_id)))),
+      .map((c) => commentSource(c, ref, who(String(c.author_actor_id)), (id) => who(id).name)),
     ...evidence.map((e) =>
       evidenceSource(e, ref, texts.get(String(e.id)) ?? null, outsider(e.created_by_actor_id)),
     ),

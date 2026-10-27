@@ -39,9 +39,11 @@ const whoami = implement(contracts.whoami, {
       email: string;
       time_zone: string | null;
       single_key_shortcuts: boolean;
+      time_format: "24h" | "12h";
+      theme: "system" | "light" | "dark";
     }>(
       ctx.tx,
-      sql`SELECT id, email, time_zone, single_key_shortcuts FROM members WHERE actor_id = ${ctx.actor.id}`,
+      sql`SELECT id, email, time_zone, single_key_shortcuts, time_format, theme FROM members WHERE actor_id = ${ctx.actor.id}`,
     );
     return {
       actor: { id: ctx.actor.id, kind: ctx.actor.kind, display_name: ctx.actor.displayName },

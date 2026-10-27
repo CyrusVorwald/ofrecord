@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
+import { sessionOptions } from "./session";
 
 // The assistant (ADR 0013, section 2; docs/client-architecture.md, The assistant): asked from the
 // reader's own page, answered by the server, which reads and acts as the reader. Nothing here is
@@ -158,14 +159,18 @@ type Ended =
   | { kind: "dropped" }
   | { kind: "forgotten"; message: string };
 
-/** The turn this browser is following under a name, kept so a reopened pane or tab comes back to it. */
+/**
+ * The turn this tab is following under a name, kept so a reopened pane comes back to it: in this
+ * tab's session storage, under a name with the Organization and the person, so the next person on
+ * a shared computer never meets another's question (sweep web A-1).
+ */
 interface Kept {
   turnId: string;
   asked: string;
 }
 function readKept(name: string): Kept | null {
   try {
-    const raw = window.localStorage.getItem(name);
+    const raw = window.sessionStorage.getItem(name);
     return raw ? (JSON.parse(raw) as Kept) : null;
   } catch {
     return null;
@@ -173,8 +178,8 @@ function readKept(name: string): Kept | null {
 }
 function writeKept(name: string, kept: Kept | null) {
   try {
-    if (kept) window.localStorage.setItem(name, JSON.stringify(kept));
-    else window.localStorage.removeItem(name);
+    if (kept) window.sessionStorage.setItem(name, JSON.stringify(kept));
+    else window.sessionStorage.removeItem(name);
   } catch {}
 }
 
@@ -384,8 +389,11 @@ export interface Lost {
 /** Asks the assistant in a conversation about a scope, followed as it is worked. */
 export function useAskStream(scope: Scope) {
   const queryClient = useQueryClient();
+  // Whose it is, from the session the shell has read; never a read of its own.
+  const who = useQuery({ ...sessionOptions, enabled: false }).data;
+  const owner = who ? `${who.organization.id}:${who.actor.id}` : "";
   const turn = useTurnStream(
-    `ofrecord.assistant.turn:${scope.kind === "case" ? scope.case_id : scope.record_id}`,
+    `ofrecord.assistant.turn:${owner}:${scope.kind === "case" ? scope.case_id : scope.record_id}`,
     () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.conversations(scopeParams(scope)) }),
