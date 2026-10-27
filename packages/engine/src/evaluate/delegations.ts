@@ -56,3 +56,34 @@ export function delegationSentence(
     standing === "revoked" ? `was revoked on ${day(d.revokedAt as Date)}` : `ended on ${until}`;
   return `${capitalize(whose)} delegation of ${kinds} to ${to} ${end}.`;
 }
+
+/**
+ * What a delegate is told of a delegation to them (wave 7, daily walkthrough D-5), as ServiceNow
+ * tells a delegate of the approvals that now reach them: made, "Rowan Reviewer is away until 29
+ * October 2026. You decide their reviews and approvals in Purchasing and Subrecipient
+ * monitoring."; not yet started, "… away from 2 November 2026 until 6 November 2026. …"; ended
+ * early, "Rowan Reviewer is back. Their decisions return to them."; called off before it began,
+ * "Rowan Reviewer will not be away from 2 November 2026 after all. Their decisions stay with
+ * them." Its days as they were named, in its time zone.
+ */
+export function delegationNotice(
+  d: Pick<Delegation, "kinds" | "startsAt" | "endsAt" | "timeZone">,
+  {
+    from,
+    projects,
+    now,
+    ended,
+  }: { from: string; projects: string[]; now: Date; ended?: "back" | "called_off" | undefined },
+): string {
+  const day = (instant: Date) => formatDate(d.timeZone ? localDay(instant, d.timeZone) : instant);
+  if (ended === "back") return `${from} is back. Their decisions return to them.`;
+  if (ended === "called_off")
+    return `${from} will not be away from ${day(d.startsAt)} after all. Their decisions stay with them.`;
+  const until = day(lastDay(d.endsAt));
+  const when =
+    d.startsAt.getTime() > now.getTime()
+      ? `from ${day(d.startsAt)} until ${until}`
+      : `until ${until}`;
+  const where = projects.length > 0 ? ` in ${joinNames(projects)}` : "";
+  return `${from} is away ${when}. You decide their ${joinNames(d.kinds.map((k) => `${k}s`))}${where}.`;
+}

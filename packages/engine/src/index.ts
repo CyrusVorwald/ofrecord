@@ -42,7 +42,11 @@ export { checkOutcome, commandAuthority, isPerson, permissions } from "./evaluat
 /** A list row's words for an ask held for its access code, as the case page says them (wave 7). */
 export { codeHoldWords } from "./evaluate/code-holds.ts";
 /** What a list of delegations says of each, and where it stands now (2). */
-export { delegationSentence, delegationStanding } from "./evaluate/delegations.ts";
+export {
+  delegationNotice,
+  delegationSentence,
+  delegationStanding,
+} from "./evaluate/delegations.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
  * whom a list row's Requirement waits on and by when.

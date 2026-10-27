@@ -313,6 +313,25 @@ const notices: Record<string, NoticeContent> = {
     },
   },
   "checks_ceiling_raised-from-off": ceiling({ from: "off", to: "advise" }),
+  delegated: {
+    kind: "delegated",
+    ...addressed,
+    from: "Rowan Reviewer",
+    sentence:
+      "Rowan Reviewer is away until 29 October 2026. You decide their reviews and approvals in Purchasing and Subrecipient monitoring.",
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fwork",
+    },
+  },
+  delegation_ended: {
+    kind: "delegation_ended",
+    ...addressed,
+    from: "Rowan Reviewer",
+    sentence: "Rowan Reviewer is back. Their decisions return to them.",
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fwork",
+    },
+  },
   mentioned: comment("mentioned", [
     "@Ada Approver can you check the quote (https://example.com/q) before Friday?",
     "- the total",
@@ -405,6 +424,7 @@ const htmlShapes = new Set([
   "invited",
   "checks_ceiling_raised",
   "export_ready",
+  "delegated",
   "mentioned",
   "decided",
   "meeting_invited",
@@ -445,13 +465,7 @@ describe("notice templates", () => {
 
     it(`says the same in the same order in the text and the HTML of ${name}`, () => {
       const { text, html } = renderNotice(content);
-      const about =
-        content.kind === "invited" ||
-        content.kind === "checks_ceiling_raised" ||
-        content.kind === "digest" ||
-        content.kind === "export_ready"
-          ? undefined
-          : content.case;
+      const about = "case" in content ? content.case : undefined;
       const onCaseFacts = about && "facts" in about ? (about as NoticeCase).facts : [];
       const facts = new Map(onCaseFacts.map((f) => [`${f.label}: ${f.value}`, f]));
       // A summary's section links by its words in the HTML; the text spells out the address.

@@ -30,7 +30,7 @@ import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { consequence, difference } from "./difference.ts";
-import { delegationSentence } from "./evaluate/delegations.ts";
+import { delegationNotice, delegationSentence } from "./evaluate/delegations.ts";
 import {
   decisionSentence,
   dueShort,
@@ -3062,6 +3062,25 @@ describe("how the engine writes", () => {
       `Lee Park chose ${name.outcome} on ${name.requirement} for ${name.actor}.`,
     ]);
     expectWritten(sentences, [...sampleNames, "Budget review", "Lee Park", "Kim Chen", "Approve"]);
+    // What the delegate is told (wave 7, daily walkthrough D-5).
+    const told = (over: Partial<Delegation>, ended?: "back" | "called_off") =>
+      delegationNotice(
+        { ...d, ...over },
+        { from: name.actor, projects: ["Purchasing", "Grants"], now: at(4), ended },
+      );
+    const notices = [
+      told({}),
+      told({ startsAt: new Date("2026-05-03T00:00:00Z") }),
+      told({}, "back"),
+      told({ startsAt: new Date("2026-05-03T00:00:00Z") }, "called_off"),
+    ];
+    expect(notices).toEqual([
+      `${name.actor} is away until 9 May 2026. You decide their reviews and approvals in Purchasing and Grants.`,
+      `${name.actor} is away from 3 May 2026 until 9 May 2026. You decide their reviews and approvals in Purchasing and Grants.`,
+      `${name.actor} is back. Their decisions return to them.`,
+      `${name.actor} will not be away from 3 May 2026 after all. Their decisions stay with them.`,
+    ]);
+    expectWritten(notices, [...sampleNames, "Purchasing", "Grants"]);
   });
 
   it("writes the sentences of conditions by the rules", () => {

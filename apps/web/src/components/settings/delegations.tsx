@@ -125,10 +125,10 @@ function DelegationItem({
   const whose = from === useSession().actor.id ? "your" : `${nameOf(from) ?? "Unknown"}'s`;
   const past = delegation.standing === "ended" || delegation.standing === "revoked";
   const object = `${whose} delegation to ${nameOf(delegation.to_actor_id) ?? "Unknown"}`;
-  const label = `Revoke ${object}`;
+  const label = `End ${object}`;
   const revoke = useUndoableWrite("revoke-delegation", {
     invalidates,
-    undo: () => undoDelegation(shown, `Revoked ${object}`),
+    undo: () => undoDelegation(shown, `Ended ${object}`),
   });
   const actions = delegation.may_revoke
     ? [
@@ -165,7 +165,7 @@ function DelegationItem({
             onRow
             actions={[
               {
-                label: "Revoke",
+                label: "End",
                 run: () => void actions[0]?.run(),
                 disabledReason: offline ? OFFLINE_REASON : undefined,
               },

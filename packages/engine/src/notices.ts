@@ -523,7 +523,9 @@ export type InboxReasonKind =
   | "checks_ceiling_raised"
   | "view_matched"
   | "no_one_able"
-  | "self_reminder";
+  | "self_reminder"
+  | "delegated"
+  | "delegation_ended";
 
 /**
  * An inbox row's reason line (ADR 0012): one sentence saying why the notice reached the reader,
@@ -594,6 +596,10 @@ export function inboxReason(
       `No one can act on ${input.requirement ?? "a requirement"}${input.what ? `. ${input.what.replace(/\.$/, "")}` : ""}`,
     // A reminder the reader set about a case came due (wave 7, IW-7), as Linear's issueReminder.
     self_reminder: () => "You asked to be reminded about this case",
+    // Someone's decisions are the reader's while they are away (wave 7, D-5): `what` is the
+    // notice's own sentence (`delegationNotice`), as it was when it was sent.
+    delegated: () => input.what ?? `${by} is away. You decide for them`,
+    delegation_ended: () => input.what ?? `${by} is back. Their decisions return to them`,
   };
   return line(reasons[kind]());
 }
@@ -823,6 +829,8 @@ export const noticeFooter = {
       no_one_able: "you manage assignments in this project",
       checks_ceiling_raised: "you administer the organization",
       meeting_invited: `${by} invited you`,
+      delegated: `${by} delegated their decisions to you`,
+      delegation_ended: `${by} delegated their decisions to you`,
     };
     const why = reasons[kind];
     return why ? `You got this because ${why}.` : undefined;

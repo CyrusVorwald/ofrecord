@@ -16,6 +16,8 @@ import {
   LayersIcon,
   type LucideIcon,
   MessageSquareIcon,
+  PlaneIcon,
+  PlaneLandingIcon,
   ReplyIcon,
   ShieldCheckIcon,
   TriangleAlertIcon,
@@ -79,6 +81,8 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
   view_matched: LayersIcon,
   no_one_able: UserRoundXIcon,
   self_reminder: CalendarClockIcon,
+  delegated: PlaneIcon,
+  delegation_ended: PlaneLandingIcon,
 };
 
 /**
@@ -289,10 +293,11 @@ function InboxRowLines({
   );
 }
 
-/** What a notice about no case is about, its row's title: an export's by its kind. */
-const noticeTitle = (notice: InboxNotice) =>
-  notice.kind === "checks_ceiling_raised"
-    ? "Check ceiling"
-    : notice.export
-      ? exportKindNames[notice.export.kind]
-      : "OfRecord";
+/** What a notice about no case is about, its row's title: an export's by its kind, a delegation's by whose it is. */
+const noticeTitle = (notice: InboxNotice) => {
+  if (notice.kind === "checks_ceiling_raised") return "Check ceiling";
+  if (notice.export) return exportKindNames[notice.export.kind];
+  if (notice.kind === "delegated" || notice.kind === "delegation_ended")
+    return notice.actor?.name ?? "Away";
+  return "OfRecord";
+};

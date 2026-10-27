@@ -65,6 +65,7 @@ import {
   type CeilingNotice,
   type CommentNotice,
   type DecisionNotice,
+  type DelegationNotice,
   type DigestNotice,
   type ExportNotice,
   type InvitationNotice,
@@ -940,15 +941,23 @@ const meetingDrop = async (ctx: OperationContext, notice: NoticeRow) => {
 
 /**
  * A notice to an Organization's Member about no Case, which opens through sign-in: an invitation,
- * from whoever sent it; the raised check ceiling, opening the Organization's settings (A); or an
- * export ready, opening the exports (wave 7).
+ * from whoever sent it; the raised check ceiling, opening the Organization's settings (A); an
+ * export ready, opening the exports (wave 7); or a delegation to the recipient, opening My work
+ * (wave 7, D-5), its sentence as it was recorded.
  */
 async function organizationContent(
   ctx: OperationContext,
   notice: NoticeRow,
   recipient: Recipient,
   addressed: Addressed,
-): Promise<InvitationNotice | CeilingNotice | MeetingInvitationNotice | ExportNotice | undefined> {
+): Promise<
+  | InvitationNotice
+  | CeilingNotice
+  | MeetingInvitationNotice
+  | ExportNotice
+  | DelegationNotice
+  | undefined
+> {
   if (notice.kind === "meeting_invited")
     return meetingInvitationContent(ctx, notice, recipient, addressed);
   if (notice.kind === "export_ready") {
@@ -976,6 +985,12 @@ async function organizationContent(
       until: new Date(until),
       link: { url },
     };
+  }
+  if (notice.kind === "delegated" || notice.kind === "delegation_ended") {
+    const { what, by_actor_id } = notice.detail as { what: string; by_actor_id: string };
+    const url = signInLink(ctx.publicUrl, recipient, "/work");
+    const from = await nameOf(ctx.tx, by_actor_id);
+    return { kind: notice.kind, ...addressed, from, sentence: what, link: { url } };
   }
   if (notice.kind === "checks_ceiling_raised") {
     const { from, to } = notice.detail as Pick<CeilingNotice, "from" | "to">;

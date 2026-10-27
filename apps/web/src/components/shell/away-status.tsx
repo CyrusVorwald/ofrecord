@@ -6,7 +6,6 @@ import {
   DropdownMenuSeparator,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { awayOf, delegationReads } from "@/lib/delegations";
 import { mayDelegate, type Session } from "@/lib/session";
 import { delegationList, useActorNamesLater } from "@/lib/tables";
@@ -53,13 +52,20 @@ export function useAway(session: Session) {
 }
 
 /**
- * The user menu's away items: the away line with End now, which revokes those delegations, said in
- * a toast whose Undo delegates the rest of their time again; or Set yourself away, which opens the
- * Delegate form on All my projects.
+ * The user menu's away items: the away line with I'm back, which revokes those delegations, said
+ * in a toast whose Undo delegates the rest of their time again; or Away…, which opens the away
+ * dialog (wave 7, daily walkthrough D-16).
  */
-export function AwayItems({ session, offline }: { session: Session; offline: boolean }) {
+export function AwayItems({
+  session,
+  offline,
+  onAway,
+}: {
+  session: Session;
+  offline: boolean;
+  onAway: () => void;
+}) {
   const away = useAway(session);
-  const navigate = useNavigate();
   const revoke = useWrite("revoke-delegation", { invalidates });
   const again = useWrite("delegate", { invalidates });
   const againAcross = useWrite("delegate-across-projects", { invalidates });
@@ -109,17 +115,11 @@ export function AwayItems({ session, offline }: { session: Session; offline: boo
               {away.sentence}
             </DropdownMenuLabel>
             <DropdownMenuItem disabled={offline} onClick={() => void end()}>
-              End now
+              I'm back
             </DropdownMenuItem>
           </>
         ) : (
-          <DropdownMenuItem
-            onClick={() =>
-              void navigate({ to: "/settings/delegations", search: { open: true, away: true } })
-            }
-          >
-            Set yourself away
-          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onAway}>Away…</DropdownMenuItem>
         )}
       </DropdownMenuGroup>
       <DropdownMenuSeparator />

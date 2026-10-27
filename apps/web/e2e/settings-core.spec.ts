@@ -37,7 +37,7 @@ test("Enter on a member opens its menu and never revokes", async ({ page, signed
 
 /**
  * Wave 7, SA-6: a member plans a delegation ahead, which waits; one in force today makes them away,
- * said under their name and in their menu, and End now revokes it, with Undo.
+ * said under their name and in their menu, and I'm back revokes it, with Undo.
  */
 test("a delegation planned ahead waits, and one in force today sets the reader away", async ({
   page,
@@ -76,7 +76,7 @@ test("a delegation planned ahead waits, and one in force today sets the reader a
     await expect(menu).toContainText("Away until");
     await menu.click();
     await expect(page.getByText(/Away until .*\. Rowan Reviewer decides for you\./)).toBeVisible();
-    await page.getByRole("menuitem", { name: "End now" }).click();
+    await page.getByRole("menuitem", { name: "I'm back" }).click();
     await expect(page.getByText("You are back. Your delegations ended.")).toBeVisible();
     await expect(menu).not.toContainText("Away until");
   } finally {
@@ -126,7 +126,7 @@ test("a leave across two projects is one row, and revoking it ends both", async 
     expect(await listed()).toEqual(["scheduled", "scheduled"]);
     await row.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("menuitem", { name: /^Revoke your delegation/ }).click();
+    await page.getByRole("menuitem", { name: /^End your delegation/ }).click();
     await expect.poll(listed).toEqual(["revoked", "revoked"]);
   } finally {
     for (const p of projects) await cleanUp(admin.ctx, undefined, p.slug);

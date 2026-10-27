@@ -286,6 +286,12 @@ export const atOnceNoticeKinds = [
   "no_one_able",
   /** An export the person asked for is ready to download (wave 7, SET-X6). */
   "export_ready",
+  /**
+   * Someone's decisions are the person's while they are away, and back with them once it ends
+   * early: it hands over authority, so it is never held (wave 7, daily walkthrough D-5).
+   */
+  "delegated",
+  "delegation_ended",
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**
@@ -313,6 +319,9 @@ export const inboxNoticeKinds = [
   "no_one_able",
   /** A reminder the reader set about a case came due (wave 7, IW-7). */
   "self_reminder",
+  /** Someone's decisions are the reader's while they are away, and back with them (D-5). */
+  "delegated",
+  "delegation_ended",
 ] as const;
 export type InboxNoticeKind = (typeof inboxNoticeKinds)[number];
 /**

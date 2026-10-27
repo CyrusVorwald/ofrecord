@@ -111,7 +111,7 @@ export function delegationFields(
 }
 
 /**
- * "Revoked your delegation to Lee Park", with Undo that delegates the rest of their time again:
+ * "Ended your delegation to Lee Park", with Undo that delegates the rest of their time again:
  * only those the revoke ended, never one someone else had ended before (wave 7, SA-6).
  */
 export function undoDelegation(shown: ShownDelegation, title: string): Undo {
@@ -158,7 +158,7 @@ export function awayOf(
   delegations: readonly DelegationRow[],
   me: string,
   nameOf: (id: string) => string | null | undefined,
-): { sentence: string; short: string; delegations: DelegationRow[] } | undefined {
+): { sentence: string; short: string; day: string; delegations: DelegationRow[] } | undefined {
   const mine = delegations.filter((d) => d.from_actor_id === me && d.standing === "in_force");
   if (mine.length === 0) return undefined;
   const last = mine.reduce((a, b) => (a.ends_at > b.ends_at ? a : b));
@@ -173,6 +173,7 @@ export function awayOf(
   return {
     sentence: `Away until ${dayIn(lastDay, zone, "long")}. ${who} ${delegates.length === 1 ? "decides" : "decide"} for you.`,
     short: `Away until ${dayIn(lastDay, zone, "short")}`,
+    day: dayIn(lastDay, zone, "short"),
     delegations: mine,
   };
 }

@@ -51,6 +51,8 @@ export const InboxNotice = z
       no_one_able: "2026-10-21",
       self_reminder: "2026-10-21",
       export_ready: "2026-10-21",
+      delegated: "2026-10-21",
+      delegation_ended: "2026-10-21",
     }),
     created_at: z.string(),
     /** Newer than the caller's read mark of its group. */
@@ -147,6 +149,8 @@ export const listInbox = contract({
           no_one_able: "2026-10-21",
           self_reminder: "2026-10-21",
           export_ready: "2026-10-21",
+          delegated: "2026-10-21",
+          delegation_ended: "2026-10-21",
         }),
       )
       .optional(),

@@ -58,6 +58,8 @@ const kindWords: Record<InboxNoticeKind, string> = {
   view_matched: "Subscribed views",
   no_one_able: "No one can act",
   self_reminder: "Your reminders",
+  delegated: "Covering for someone",
+  delegation_ended: "Back from away",
 };
 
 const FILTER = "inbox-filter";

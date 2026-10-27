@@ -77,6 +77,8 @@ export const tableGrants = {
       "home_view_target_id",
       "work_seen_at",
       "single_key_shortcuts",
+      "time_format",
+      "theme",
     ],
     delete: false,
   },

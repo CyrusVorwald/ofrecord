@@ -70,6 +70,9 @@ export interface AssignmentNotice extends Addressed {
     // A participant's receipt and result, which ask nothing (wave 7, outside O21).
     | "received"
     | "accepted"
+    // A delegate told of a delegation to them, which asks nothing of one case (wave 7, D-5).
+    | "delegated"
+    | "delegation_ended"
   >;
   case: NoticeCase;
   requirement: {
@@ -200,6 +203,20 @@ export interface ExportNotice extends Addressed {
 }
 
 /**
+ * A delegate told that someone's decisions are theirs while that person is away, or that they are
+ * back early (wave 7, daily walkthrough D-5), as ServiceNow tells a delegate: the engine's
+ * sentence, as the Inbox row says it, and My work through sign-in, where those asks now show.
+ */
+export interface DelegationNotice extends Addressed {
+  kind: "delegated" | "delegation_ended";
+  /** The delegator's name. */
+  from: string;
+  /** `delegationNotice`'s sentence. */
+  sentence: string;
+  link: { url: string };
+}
+
+/**
  * A mention of the recipient in a comment on a Case, a reply to their comment there, or a comment on
  * a Case they follow: who wrote it, the comment as plain text, a line each, and a link to it through
  * sign-in.
@@ -302,6 +319,7 @@ export type NoticeContent =
   | FailureNotice
   | InvitationNotice
   | ExportNotice
+  | DelegationNotice
   | CommentNotice
   | DecisionNotice
   | ViewMatchedNotice
@@ -593,6 +611,19 @@ function exportParts(c: ExportNotice, footer: string[]): NoticeParts {
   };
 }
 
+const isDelegation = (c: { kind: string }): c is DelegationNotice =>
+  c.kind === "delegated" || c.kind === "delegation_ended";
+
+/** A delegation's parts: who, the engine's sentence, and the way to My work through sign-in. */
+const delegationParts = (c: DelegationNotice, footer: string[]): NoticeParts => ({
+  subject:
+    c.kind === "delegated" ? `You decide for ${c.from} while they are away` : `${c.from} is back`,
+  lead: [c.sentence],
+  facts: [],
+  action: { label: "Open My work", url: c.link.url },
+  footer,
+});
+
 /**
  * A decision's parts: the engine's sentence for it, as the inbox words its row ("Rowan Reviewer
  * chose Approve on Legal review."), under the case, and a button to the Requirement on it.
@@ -688,7 +719,7 @@ function memberFooter(
       : undefined;
   const why = noticeFooter.why(c.kind, {
     requirement,
-    by: "byName" in c ? c.byName : undefined,
+    by: "byName" in c ? c.byName : isDelegation(c) ? c.from : undefined,
     view: c.kind === "view_matched" ? c.view : undefined,
     caseNumber: "case" in c && c.case ? c.case.number : undefined,
   });
@@ -707,6 +738,7 @@ function memberParts(
   if (c.kind === "digest") return digestParts(c, footer);
   if (c.kind === "invited") return invitationParts(c, footer);
   if (c.kind === "export_ready") return exportParts(c, footer);
+  if (isDelegation(c)) return delegationParts(c, footer);
   if (c.kind === "checks_ceiling_raised") {
     return {
       subject: `Checks can do more in ${c.organizationName}`,

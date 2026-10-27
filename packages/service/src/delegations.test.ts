@@ -461,6 +461,68 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     ]);
   });
 
+  it("tells the delegate once for a group, by email at once and in their Inbox, and again when it ends early (daily walkthrough D-5)", async () => {
+    type Inbox = {
+      items: { id: string; case: null | object; main: { kind: string; reason: string } }[];
+    };
+    const told = async (kind: string) =>
+      (await h.run<Inbox>("list-inbox", "reviewer", { kinds: [kind] })).items;
+    const before = (await told("delegated")).map((r) => r.id);
+    // A dry run tells no one.
+    await h.run(
+      "delegate",
+      "approver",
+      {
+        project_id: first,
+        to_actor_id: h.people.reviewer.id,
+        requirement_kinds: ["approval"],
+        ends_at: inDays(5),
+      },
+      { dryRun: true },
+    );
+    expect((await told("delegated")).map((r) => r.id)).toEqual(before);
+    const made = (await across([first, second], { starts_at: undefined, ends_at: inDays(5) }))
+      .items;
+    const [row, ...more] = (await told("delegated")).filter((r) => !before.includes(r.id));
+    expect(more).toEqual([]);
+    expect(row?.case).toBeNull();
+    expect(row?.main.reason).toMatch(
+      new RegExp(
+        `^${h.people.approver.displayName} is away until .+\\. You decide their approvals in .+ and Finance office\\.$`,
+      ),
+    );
+    // Sent at once, never held for the summary, and the delegator is not told.
+    const sent = await h.sql("reviewer", (tx) =>
+      rows<{ held: boolean; dropped_at: Date | null }>(
+        tx,
+        sql`SELECT held, dropped_at FROM notifications WHERE kind = 'delegated' AND actor_id = ${h.people.reviewer.id}`,
+      ),
+    );
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((n) => !n.held && n.dropped_at === null)).toBe(true);
+    expect((await h.run<Inbox>("list-inbox", "approver", { kinds: ["delegated"] })).items).toEqual(
+      [],
+    );
+    await h.run("revoke-delegation", "approver", {
+      project_id: first,
+      delegation_id: made[0]?.id,
+    });
+    expect((await told("delegation_ended")).map((r) => r.main.reason)).toContain(
+      `${h.people.approver.displayName} is back. Their decisions return to them.`,
+    );
+  });
+
+  it("tells the delegate a delegation not yet begun is called off", async () => {
+    const made = (await across([first])).items;
+    await h.run("revoke-delegation", "approver", { project_id: first, delegation_id: made[0]?.id });
+    const ended = (
+      await h.run<{ items: { main: { reason: string } }[] }>("list-inbox", "reviewer", {
+        kinds: ["delegation_ended"],
+      })
+    ).items.map((r) => r.main.reason);
+    expect(ended.some((r) => /will not be away from .+ after all\./.test(r))).toBe(true);
+  });
+
   it("makes none when one project refuses, naming it", async () => {
     const before = (await h.run<{ items: DelegationRow[] }>("list-delegations", "approver", {}))
       .items.length;

@@ -1,0 +1,10 @@
+Rowan Reviewer is back
+Rowan Reviewer is back. Their decisions return to them.
+
+Open My work
+https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fwork
+
+You got this because Rowan Reviewer delegated their decisions to you.
+Do not reply to this email; use the link.
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.

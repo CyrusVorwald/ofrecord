@@ -338,6 +338,8 @@ export const NotificationPreferences = z
       enumSince(z.enum(atOnceNoticeKinds), {
         no_one_able: "2026-10-21",
         export_ready: "2026-10-21",
+        delegated: "2026-10-21",
+        delegation_ended: "2026-10-21",
       }),
     ),
     /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */

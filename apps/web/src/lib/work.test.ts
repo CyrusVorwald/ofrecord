@@ -10,6 +10,8 @@ import {
   checkGroupOf,
   deadlineOf,
   filtered,
+  forKey,
+  forOthersLast,
   heldInPlace,
   isSelected,
   nextAfter,
@@ -294,5 +296,20 @@ describe("a case's rows together (IW-6)", () => {
 
   it("treats a list without groups as one", () => {
     expect(order(caseTogether([r("a", "x"), r("b", "y"), r("c", "x")]))).toEqual(["a", "c", "b"]);
+  });
+});
+
+describe("a delegator's asks under their own heading (daily walkthrough D-5)", () => {
+  it("puts the reader's own rows first, then each delegator's together, each in its order", () => {
+    const row = (id: string, on_behalf_of: string | null) => ({ id, on_behalf_of });
+    const ordered = forOthersLast([
+      row("a", null),
+      row("b", "rowan"),
+      row("c", "sam"),
+      row("d", null),
+      row("e", "rowan"),
+    ]);
+    expect(ordered.map((r) => r.id)).toEqual(["a", "d", "b", "e", "c"]);
+    expect(forKey("rowan")).toBe("for:rowan");
   });
 });

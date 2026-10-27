@@ -9,7 +9,7 @@ import { delegationList, grantList, memberList, projectList, roleList } from "@/
 /** Delegating one's decisions for a period, and revoking a delegation (2). */
 export const Route = createFileRoute("/_app/settings/delegations")({
   // `open` opens the page action's form, as the palette asks (wave 7, SET-X1).
-  // `away` opens it on All my projects, as the user menu's Set yourself away does (SA-6).
+  // `away` opens it on All my projects, every kind ticked (SA-6).
   validateSearch: (search: Record<string, unknown>): { open?: true; away?: true } => ({
     ...openSearch(search),
     ...(search.away === true || search.away === "true" ? { away: true as const } : {}),
