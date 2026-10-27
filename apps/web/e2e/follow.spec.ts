@@ -42,7 +42,7 @@ test("⇧S on the case unfollows it in 1 press and says so; ⇧S again follows",
   test.skip(phone(page), "A phone has no keys; the case's menu offers it (next test).");
   await page.goto(`/projects/purchasing/cases/${atApproval.caseId}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const header = page.locator("header").first();
+  const header = page.locator("#main header").first();
   const bell = header.getByRole("button", { name: "Unfollow" });
   await expect(bell).toBeVisible();
   await expect(bell).not.toHaveAttribute("aria-pressed");

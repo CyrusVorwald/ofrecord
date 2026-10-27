@@ -18,7 +18,8 @@ test("H, a typed time and Enter snooze a notice: 2 presses and the typing", asyn
   await row.click();
   const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
   const clock = pane.getByRole("button", { name: "Snooze" });
-  await expectStill(page, clock, "hover");
+  // Held still once the pane has settled: its parts arrive on reads of their own.
+  await expect(async () => expectStill(page, clock, "hover")).toPass();
   await expectPresses(
     page,
     async () => {
@@ -48,6 +49,7 @@ test("the chooser opens beside the pane's clock, moves nothing, and Escape hands
   await noticeRow(page, atApproval.caseNumber).click();
   const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
   const clock = pane.getByRole("button", { name: "Snooze" });
+  await expect(async () => expectStill(page, clock, "hover")).toPass();
   await expectStill(page, clock, "press");
   const field = page.getByRole("combobox", { name: "Snooze until…" });
   await expect(field).toBeFocused();
