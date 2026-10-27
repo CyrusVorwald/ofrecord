@@ -24,7 +24,14 @@ export function asksFor(e: ScanEntry, requirementId: string, versions: Scan["ver
  */
 export async function scanProcess(
   tx: Tx,
-  at: { projectId: string; processId?: string; asOf: Date; caseIds?: string[] },
+  at: {
+    projectId: string;
+    processId?: string;
+    asOf: Date;
+    caseIds?: string[];
+    /** The Process's versions, when the caller has read them already (`processVersions`). */
+    versions?: Scan["versions"];
+  },
 ): Promise<Scan> {
   const only = at.caseIds ? sql`AND c.id = ANY(${uuidArray(at.caseIds)})` : sql``;
   const process = at.processId ? sql`c.process_id = ${at.processId} AND` : sql``;
@@ -42,13 +49,22 @@ export async function scanProcess(
          WHERE ${process} c.project_id = ${at.projectId} AND h.occurred_at <= ${at.asOf} ${only}
          ORDER BY h.case_id, h.sequence`,
   );
+  if (at.versions) return { entries, versions: at.versions };
+  if (at.processId) return { entries, versions: await processVersions(tx, at.processId) };
   const versions = await rows<ScanVersion>(
     tx,
-    at.processId
-      ? sql`SELECT id, version_number, definition FROM process_versions WHERE process_id = ${at.processId} ORDER BY version_number`
-      : sql`SELECT id, version_number, definition FROM process_versions
-             WHERE process_id IN (SELECT process_id FROM cases WHERE id = ANY(${uuidArray(at.caseIds ?? [])}))
-             ORDER BY process_id, version_number`,
+    sql`SELECT id, version_number, definition FROM process_versions
+         WHERE process_id IN (SELECT process_id FROM cases WHERE id = ANY(${uuidArray(at.caseIds ?? [])}))
+         ORDER BY process_id, version_number`,
   );
   return { entries, versions: new Map(versions.map((v) => [v.id, v])) };
+}
+
+/** Every version of a Process, in order, as a scan holds them. */
+export async function processVersions(tx: Tx, processId: string): Promise<Scan["versions"]> {
+  const versions = await rows<ScanVersion>(
+    tx,
+    sql`SELECT id, version_number, definition FROM process_versions WHERE process_id = ${processId} ORDER BY version_number`,
+  );
+  return new Map(versions.map((v) => [v.id, v]));
 }

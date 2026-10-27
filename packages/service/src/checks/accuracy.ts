@@ -14,9 +14,10 @@ import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import { asSystem } from "../permissions.ts";
-import { scanProcess } from "../processes/history-scan.ts";
+import { processVersions, scanProcess } from "../processes/history-scan.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
+import { jsonb } from "../sql.ts";
 import { checkEnvironment, describedModel } from "./ceiling.ts";
 import {
   type Figures,
@@ -37,20 +38,29 @@ import { hidden, type Row, recordedBy } from "./views.ts";
  */
 type Model = Pick<ModelDescription, "adapter" | "model">;
 
+/** A Check's figures under one model, on the Check's own track. */
+interface FigureKey {
+  check: Check;
+  model: Model;
+}
+
 interface RunFilter {
   projectId: string;
   processId: string;
   asOf: Date;
   checkId?: string | undefined;
-  /** Only runs this model answered. */
-  model?: Model;
-  /** Only runs of a Check whose question, answer, and reads are these. */
-  track?: string;
+  /** Only runs of these Checks, each answered by its model. */
+  keys?: readonly FigureKey[];
 }
 
 async function loadRuns(tx: Tx, at: RunFilter): Promise<ScoredRun[]> {
-  const { model, track } = at;
-  const found = await rows<ScoredRun>(
+  const keyed = at.keys?.map((k) => ({
+    check_id: k.check.id,
+    adapter: k.model.adapter,
+    model_name: k.model.model.name,
+    model_version: k.model.model.version,
+  }));
+  return rows<ScoredRun>(
     tx,
     sql`SELECT r.id, r.check_id, r.check_snapshot, r.process_version_id, pv.version_number, r.attached_to, r.result,
                r.setting_in_force, r.sampled, r.adapter, r.model_name, r.model_version, r.case_id, cr.requirement_id,
@@ -59,52 +69,98 @@ async function loadRuns(tx: Tx, at: RunFilter): Promise<ScoredRun[]> {
           LEFT JOIN case_requirements cr ON cr.id = r.case_requirement_id
          WHERE r.process_id = ${at.processId} AND r.case_id IS NOT NULL AND r.attached_to <> 'return_ask'
            AND (${at.checkId ?? null}::text IS NULL OR r.check_id = ${at.checkId ?? null}) AND ${recordedBy(at.asOf)}
-           ${model ? sql`AND r.adapter = ${model.adapter} AND r.model_name = ${model.model.name} AND r.model_version = ${model.model.version}` : sql``}
+           ${
+             keyed
+               ? sql`AND (r.check_id, r.adapter, r.model_name, r.model_version) IN (
+                   SELECT k.check_id, k.adapter, k.model_name, k.model_version
+                     FROM jsonb_to_recordset(${jsonb(keyed)}) AS k(check_id text, adapter text, model_name text, model_version text))`
+               : sql``
+}
          ORDER BY r.id`,
   );
-  return track ? found.filter((r) => trackOf(r.check_snapshot) === track) : found;
 }
 
 /** How many Cases one read of their history scores at a time. */
 const CASES_PER_SCAN = 60;
 
+/** The runs of `runs` that `key` counts: its Check's, by its model, on the Check's track. */
+const runsOfKey = (runs: ScoredRun[], { check, model }: FigureKey) => {
+  const track = trackOf(check);
+  return runs.filter(
+    (r) =>
+      r.check_id === check.id &&
+      r.adapter === model.adapter &&
+      r.model_name === model.model.name &&
+      r.model_version === model.model.version &&
+      trackOf(r.check_snapshot) === track,
+  );
+};
+
 /**
- * The figures of `check` under `model`, on its own track, as of `asOf`, over the Cases `tx` reads,
- * newest Cases first, a batch at a time, until `enough` are scored, and over the newest `enough`.
+ * The figures of each of `keys`, as of `asOf`, over the Cases `tx` reads (service C-4): each key
+ * reads its own Cases, newest first, a batch at a time, until `enough` of its runs are scored, and
+ * counts the newest `enough`. The runs are read once for every key, the Process's versions once,
+ * and each round reads the history of every key's next batch together.
  */
-async function figuresAt(
+async function figuresFor(
   tx: Tx,
-  at: Omit<RunFilter, "checkId" | "track" | "model">,
-  check: Check,
-  model: Model,
+  at: Omit<RunFilter, "checkId" | "keys">,
+  keys: readonly FigureKey[],
   enough = Number.POSITIVE_INFINITY,
-): Promise<Figures> {
-  const runs = await loadRuns(tx, { ...at, checkId: check.id, model, track: trackOf(check) });
-  const cases = [...new Set(runs.map((r) => r.case_id))].reverse();
-  const pairs: Pair[] = [];
-  for (let i = 0; i < cases.length && figuresOf(pairs).scored < enough; i += CASES_PER_SCAN) {
-    const scan = await scanProcess(tx, { ...at, caseIds: cases.slice(i, i + CASES_PER_SCAN) });
-    pairs.push(...scoreRuns(scan, runs));
+): Promise<Figures[]> {
+  if (!keys.length) return [];
+  const runs = await loadRuns(tx, { ...at, keys });
+  if (!runs.length) return keys.map(() => figuresOf([]));
+  const versions = await processVersions(tx, at.processId);
+  const each = keys.map((key) => {
+    const own = runsOfKey(runs, key);
+    return {
+      own,
+      cases: [...new Set(own.map((r) => r.case_id))].reverse(),
+      at: 0,
+      pairs: [] as Pair[],
+    };
+  });
+  const open = () =>
+    each.filter((k) => k.at < k.cases.length && figuresOf(k.pairs).scored < enough);
+  for (let round = open(); round.length; round = open()) {
+    const batches = round.map((k) => new Set(k.cases.slice(k.at, k.at + CASES_PER_SCAN)));
+    const caseIds = [...new Set(batches.flatMap((b) => [...b]))];
+    const scan = await scanProcess(tx, { ...at, caseIds, versions });
+    round.forEach((k, i) => {
+      const batch = batches[i] as Set<string>;
+      k.pairs.push(...scoreRuns(scan, k.own).filter((p) => batch.has(p.run.case_id)));
+      k.at += CASES_PER_SCAN;
+    });
   }
-  const scored = pairs.filter((p) => p.score !== "not_scored");
-  return figuresOf(scored.sort((a, b) => byCodeUnit(b.run.id, a.run.id)).slice(0, enough));
+  return each.map(({ pairs }) => {
+    const scored = pairs.filter((p) => p.score !== "not_scored");
+    return figuresOf(scored.sort((a, b) => byCodeUnit(b.run.id, a.run.id)).slice(0, enough));
+  });
 }
 
 /**
- * Whether a `decide` Check is proving (Sampling): fewer than 60 of its submissions scored under
- * `model` on its track by `asOf`. It counts as the System, over every Case of the Process, since a
- * requester's own Cases would undercount and sample more than the rule asks.
+ * Of the `decide` Checks among `checks`, those still proving under `model` by `asOf` (Sampling):
+ * fewer than 60 of their submissions scored on their track. It counts as the System, over every
+ * Case of the Process, since a requester's own Cases would undercount and sample more than the rule
+ * asks.
  */
-async function isProving(
+async function provingOf(
   ctx: { tx: Tx; session: { organizationId: string } },
-  at: Omit<RunFilter, "checkId" | "track" | "model">,
-  check: Check,
+  at: Omit<RunFilter, "checkId" | "keys">,
+  checks: readonly Check[],
   model: Model,
-): Promise<boolean> {
-  const { scored } = await asSystem(ctx.tx, ctx.session, (tx) =>
-    figuresAt(tx, at, check, model, PROVEN_AT),
+): Promise<Set<string>> {
+  const deciding = checks.filter((c) => c.setting === "decide");
+  const figures = await asSystem(ctx.tx, ctx.session, (tx) =>
+    figuresFor(
+      tx,
+      at,
+      deciding.map((check) => ({ check, model })),
+      PROVEN_AT,
+    ),
   );
-  return scored < PROVEN_AT;
+  return new Set(deciding.filter((_, i) => (figures[i]?.scored ?? 0) < PROVEN_AT).map((c) => c.id));
 }
 
 /** Of the planned Checks that may decide on a Case Requirement, those still proving now, by id. */
@@ -113,15 +169,14 @@ export async function provingChecks(
   planned: Pick<Planned, "check" | "attachedTo" | "caseId" | "projectId" | "processId">[],
   model: Model,
 ): Promise<Set<string>> {
-  const deciding = new Map(
-    planned
-      .filter((p) => p.check.setting === "decide" && p.attachedTo === "requirement" && p.caseId)
-      .map((p) => [p.check.id, p]),
-  );
+  // `provingOf` keeps the `decide` Checks among them.
+  const deciding = planned.filter((p) => p.attachedTo === "requirement" && p.caseId);
   const proving = new Set<string>();
-  for (const [id, p] of deciding) {
-    const at = { projectId: p.projectId, processId: p.processId, asOf: ctx.now };
-    if (await isProving(ctx, at, p.check, model)) proving.add(id);
+  for (const list of Map.groupBy(deciding, (p) => p.processId).values()) {
+    const { projectId, processId } = list[0] as (typeof list)[number];
+    const checks = [...new Map(list.map((p) => [p.check.id, p.check])).values()];
+    const at = { projectId, processId, asOf: ctx.now };
+    for (const id of await provingOf(ctx, at, checks, model)) proving.add(id);
   }
   return proving;
 }
@@ -129,7 +184,8 @@ export async function provingChecks(
 /**
  * The track record line of each of `runs`, by its id (What people see): its Check's figures under
  * the run's own adapter, model, and track, as of `asOf`, over the newest scored runs proving reads,
- * counted as the System once per distinct combination, so every reader of the run reads one line.
+ * counted as the System once per Process for every distinct combination, so every reader of the
+ * run reads one line.
  */
 export async function trackRecords(
   ctx: { tx: Tx; session: { organizationId: string } },
@@ -141,15 +197,25 @@ export async function trackRecords(
   const lines = new Map<string, string>();
   if (runs.length)
     await asSystem(ctx.tx, ctx.session, async (tx) => {
-      for (const r of runs) {
-        if (lines.has(key(r))) continue;
-        const at = { projectId: r.project_id, processId: r.process_id, asOf };
-        const model = {
-          adapter: r.adapter,
-          model: { name: r.model_name ?? "", version: r.model_version ?? "" },
-        };
-        const figures = await figuresAt(tx, at, r.check_snapshot, model, PROVEN_AT);
-        lines.set(key(r), trackRecordSentence(figures));
+      for (const list of Map.groupBy(runs, (r) => r.process_id).values()) {
+        const distinct = [...new Map(list.map((r) => [key(r), r])).values()];
+        const first = distinct[0] as Row;
+        const at = { projectId: first.project_id, processId: first.process_id, asOf };
+        const figures = await figuresFor(
+          tx,
+          at,
+          distinct.map((r) => ({
+            check: r.check_snapshot,
+            model: {
+              adapter: r.adapter,
+              model: { name: r.model_name ?? "", version: r.model_version ?? "" },
+            },
+          })),
+          PROVEN_AT,
+        );
+        distinct.forEach((r, i) => {
+          lines.set(key(r), trackRecordSentence(figures[i] as Figures));
+        });
       }
     });
   return new Map(runs.map((r) => [r.id, lines.get(key(r)) as string]));
@@ -202,14 +268,17 @@ export async function verifiedChecks(
       changes.some((x) => x.check.id === c.id),
   );
   const figures: Record<string, Figures> = {};
-  if (scope.processId && described)
-    for (const check of wanted)
-      figures[check.id] = await figuresAt(
-        ctx.tx,
-        { projectId: scope.projectId, processId: scope.processId, asOf: ctx.now },
-        check,
-        described,
-      );
+  if (scope.processId && described) {
+    const at = { projectId: scope.projectId, processId: scope.processId, asOf: ctx.now };
+    const found = await figuresFor(
+      ctx.tx,
+      at,
+      wanted.map((check) => ({ check, model: described })),
+    );
+    wanted.forEach((check, i) => {
+      figures[check.id] = found[i] as Figures;
+    });
+  }
   return { environment: { ...environment, current, figures }, changes, figures };
 }
 
@@ -289,7 +358,12 @@ export const getCheckAccuracy = implement(contracts.getCheckAccuracy, {
       caseIds: [...new Set(runs.map((r) => r.case_id))],
     });
     const pairs = scoreRuns(scan, runs);
-    const model = describedModel(ctx.ports.model) ?? undefined;
+    const model = describedModel(ctx.ports.model);
+    const currents = [...new Set(runs.map((r) => r.check_id))].flatMap((id) => {
+      const { current } = authoredOf(scan, process.current_version_id, id);
+      return current ? [current] : [];
+    });
+    const proving = model ? await provingOf(ctx, at, currents, model) : new Set<string>();
     const checks = [];
     for (const [id, list] of [...Map.groupBy(runs, (r) => r.check_id)].sort(([a], [b]) =>
       byCodeUnit(a, b),
@@ -301,10 +375,7 @@ export const getCheckAccuracy = implement(contracts.getCheckAccuracy, {
         check_name: (newest ?? newestRun.check_snapshot).name,
         attached_to: newestRun.attached_to,
         setting: current?.setting ?? null,
-        proving:
-          current?.setting === "decide" && model && (await isProving(ctx, at, current, model))
-            ? provingSentence(PROVEN_AT)
-            : null,
+        proving: current && proving.has(current.id) ? provingSentence(PROVEN_AT) : null,
         ...checkFigures(
           list,
           pairs.filter((p) => p.run.check_id === id),
