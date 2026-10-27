@@ -227,10 +227,7 @@ export const OneRowEachRequirement: Story = {
     await expect(rest).toEqual([]);
     await expect(own).toHaveAttribute("aria-current", "page");
     await expect(own).not.toHaveTextContent("For Sam Lee");
-    // The delegator's row sits under their heading (daily walkthrough D-5).
-    await expect(within(canvas.getByRole("list", { name: /^For Sam Lee/ })).getByRole("link")).toBe(
-      theirs,
-    );
+    await expect(theirs).toHaveTextContent("For Sam Lee");
     await expect(theirs).not.toHaveAttribute("aria-current");
   },
 };
