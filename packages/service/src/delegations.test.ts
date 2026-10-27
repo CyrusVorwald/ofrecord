@@ -500,6 +500,21 @@ describe.skipIf(!hasDatabase())("delegation across projects", () => {
     );
     expect(sent.length).toBeGreaterThan(0);
     expect(sent.every((n) => !n.held && n.dropped_at === null)).toBe(true);
+    // Its send job delivers it: marked sent, and in the delegate's mail (review N12).
+    await h.drain();
+    const delivered = await h.sql("reviewer", (tx) =>
+      rows<{ sent_at: Date | null }>(
+        tx,
+        sql`SELECT sent_at FROM notifications WHERE kind = 'delegated' AND actor_id = ${h.people.reviewer.id} AND dropped_at IS NULL`,
+      ),
+    );
+    expect(delivered.length).toBeGreaterThan(0);
+    expect(delivered.every((n) => n.sent_at !== null)).toBe(true);
+    expect(
+      (await h.mailTo("reviewer")).some((m) =>
+        m.text.includes(`${h.people.approver.displayName} is away until`),
+      ),
+    ).toBe(true);
     expect((await h.run<Inbox>("list-inbox", "approver", { kinds: ["delegated"] })).items).toEqual(
       [],
     );

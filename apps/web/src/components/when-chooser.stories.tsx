@@ -13,9 +13,11 @@ import { WHEN_HINT, WhenChooser } from "./when-chooser";
 function Row({
   onChoose,
   purpose = "snooze",
+  current,
 }: {
   onChoose: (until: Date) => void;
   purpose?: "snooze" | "remind";
+  current?: { label: string; detail: string; run: () => void };
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -26,6 +28,7 @@ function Row({
         open={open}
         onOpenChange={setOpen}
         onChoose={onChoose}
+        current={current}
         trigger={
           <Button variant="ghost" size="icon-sm" aria-label="Snooze">
             <ClockIcon aria-hidden />
@@ -72,6 +75,34 @@ export const Presets: Story = {
     await expect(args.onChoose).toHaveBeenCalledOnce();
     const until = (args.onChoose as ReturnType<typeof fn>).mock.calls[0]?.[0] as Date;
     expect(Math.round((until.getTime() - before) / 60_000)).toBe(60);
+    await closed();
+  },
+};
+
+/**
+ * With a snooze in force, Unsnooze is offered after the presets, so Enter with nothing typed still
+ * takes the first preset, as the plan said (review N14); Escape keeps what was typed for the next
+ * open (CT-2, review N7).
+ */
+export const InForce: Story = {
+  name: "A snooze in force",
+  args: { current: { label: "Unsnooze", detail: "Fri 23 Oct, 09:00", run: fn() } },
+  play: async ({ canvas, args }) => {
+    await open(canvas);
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+    await expect(options[0]).toHaveTextContent(/^An hour from now/);
+    await expect(options.at(-2)).toHaveTextContent(/^Unsnooze/);
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onChoose).toHaveBeenCalledOnce();
+    await expect(args.current?.run).not.toHaveBeenCalled();
+    await closed();
+    const { field } = await open(canvas);
+    await userEvent.type(field, "tomo");
+    await userEvent.keyboard("{Escape}");
+    await closed();
+    const again = await open(canvas);
+    await expect(again.field).toHaveValue("tomo");
+    await userEvent.keyboard("{Escape}");
     await closed();
   },
 };
