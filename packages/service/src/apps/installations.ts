@@ -61,8 +61,17 @@ const columns = sql`i.id, i.slug, i.name, i.actor_id, i.client_id, i.public_key,
   i.project_ids, i.pending_manifest, i.pending_at, i.approved_by_actor_id, i.approved_at, i.uninstalled_at, i.created_by_actor_id,
   i.created_at, (SELECT max(t.last_used_at) FROM installation_tokens t WHERE t.installation_id = i.id) AS last_used_at`;
 
-const installationById = (tx: Tx, id: string) =>
-  one<InstallationDbRow>(tx, sql`SELECT ${columns} FROM installations i WHERE i.id = ${id}`);
+/**
+ * The Installation, its row locked until the transaction ends, so update-installation,
+ * submit-app-version and uninstall-app each write from what is there now, one at a time (quality
+ * H-3): an approval never drops a version submitted while it waited, nor a submit grant to an App
+ * uninstalled meanwhile.
+ */
+const lockedInstallation = (tx: Tx, id: string) =>
+  one<InstallationDbRow>(
+    tx,
+    sql`SELECT ${columns} FROM installations i WHERE i.id = ${id} FOR UPDATE OF i`,
+  );
 
 const scopeRow = (s: ResolvedScope, ticked: readonly string[]) => ({
   operation: s.operation,
@@ -307,9 +316,9 @@ const recorded = (
     detail: { slug: row.slug, ...detail },
   });
 
-/** A live Installation by id, or not found; refused for one uninstalled. */
+/** A live Installation by id, locked, or not found; refused for one uninstalled. */
 async function liveInstallation(tx: Tx, id: string): Promise<InstallationDbRow> {
-  const row = await installationById(tx, id);
+  const row = await lockedInstallation(tx, id);
   if (!row) throw notFound("That app was not found.");
   // A conflict with the Installation's state, not a bad request (static review B16).
   if (row.uninstalled_at)
@@ -558,7 +567,7 @@ const submitAppVersion = implement(contracts.submitAppVersion, {
 const uninstallApp = implement(contracts.uninstallApp, {
   scope: "organization",
   async handler(ctx, input) {
-    const row = await installationById(ctx.tx, input.installation_id);
+    const row = await lockedInstallation(ctx.tx, input.installation_id);
     if (!row) throw notFound("That app was not found.");
     if (row.uninstalled_at) return reread(ctx, row.id);
     const ended = await endInstallation(ctx, row);
