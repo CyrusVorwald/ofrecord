@@ -173,8 +173,10 @@ export const SETTINGS_SECTIONS = {
       "dark",
       "light",
       "time format",
-      "12-hour",
-      "24-hour",
+      // No digits: a case number typed in the palette must never find this row (review S5).
+      "clock",
+      "am pm",
+      "hour format",
     ],
   },
   Notifications: {
