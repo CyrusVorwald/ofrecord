@@ -13,6 +13,7 @@ import {
   type PlatformMeetingRef,
   type PlatformSummary,
 } from "@ofrecord/ports";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { briefAfterTranscript } from "../assistant/brief-job.ts";
@@ -21,6 +22,7 @@ import { cleanError } from "../errors.ts";
 import { sameBytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
+import { windowLimiter } from "../limiter.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -411,8 +413,21 @@ function secretMatches(given: string | null, hash: string): boolean {
   return sameBytes(Buffer.from(sha256Hex(given), "hex"), Buffer.from(hash, "hex"));
 }
 
-/** One event, as the System of the Organization its address names: what it asks done. */
-async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<void> {
+/**
+ * Each Organization's refused events over a minute, past which its address answers 429 before
+ * reading a body (service E-2). Graph retries a 429 with backoff, and a notice lost to it is
+ * recovered anyway by the System's own asks every quarter hour, so nothing waits on a post.
+ */
+const refusedEvents = windowLimiter(100, 60_000);
+/** A known subscription's mismatched secret, audited at most once an hour for each. */
+const mismatchAudits = windowLimiter(1, 3_600_000);
+
+/**
+ * One event, as the System of the Organization its address names: what it asks done, or whether
+ * it was refused. An event for no subscription the Organization holds writes nothing, since anyone
+ * can post one; a known subscription's wrong secret is audited at most hourly (service E-2).
+ */
+async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<"refused" | "unknown" | "taken"> {
   const s = await one<SubscriptionRow & { client_state_hash: string }>(
     ctx.tx,
     sql`SELECT s.id, s.subscription_id, s.meeting_id, s.expires_at, s.ended_at, s.client_state_hash,
@@ -420,34 +435,36 @@ async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<void> {
           FROM platform_subscriptions s JOIN meetings m ON m.id = s.meeting_id
          WHERE s.platform = 'teams' AND s.subscription_id = ${item.subscriptionId}`,
   );
-  if (!(s && secretMatches(item.secret, s.client_state_hash))) {
-    await audit(ctx.tx, scopeOf(ctx), {
-      kind: "meeting.notification_refused",
-      actorId: ctx.actor.id,
-      channel: "teams",
-      subjectKind: "meeting",
-      ...(s ? { subjectId: s.meeting_id } : {}),
-      detail: {
-        subscription_id: item.subscriptionId.slice(0, 100),
-        event: item.kind,
-      },
-    });
-    return;
+  if (!s) return "unknown";
+  if (!secretMatches(item.secret, s.client_state_hash)) {
+    if (!mismatchAudits.slowed(s.id, ctx.now)) {
+      mismatchAudits.count(s.id, ctx.now);
+      await audit(ctx.tx, scopeOf(ctx), {
+        kind: "meeting.notification_refused",
+        actorId: ctx.actor.id,
+        channel: "teams",
+        subjectKind: "meeting",
+        subjectId: s.meeting_id,
+        detail: { subscription_id: item.subscriptionId.slice(0, 100), event: item.kind },
+      });
+    }
+    return "refused";
   }
-  if (s.ended_at || s.platform_state !== "waiting") return;
+  if (s.ended_at || s.platform_state !== "waiting") return "taken";
   const now = ctx.now.toISOString();
   switch (item.kind) {
     case "renew_soon":
       await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id });
-      return;
+      return "taken";
     case "ended":
       await subscribeMeeting.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id });
-      return;
+      return "taken";
     // A transcript made, or posts missed: either way the System asks the platform itself.
     case "transcript_ready":
     case "missed":
       await fetchTranscript.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id, at: now });
   }
+  return "taken";
 }
 
 const answer = (status: number) => new Response(null, { status });
@@ -465,8 +482,8 @@ export async function receiveTeamsNotification(
 ): Promise<Response> {
   const port = teamsOf(deps);
   if (!(port && deps.defaults.platform_notifications)) return answer(404);
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(organizationId))
-    return answer(404);
+  if (!isRowId(organizationId)) return answer(404);
+  if (refusedEvents.slowed(organizationId, deps.clock.now())) return answer(429);
   const system = await withSession(deps.db, { organizationId }, (tx) =>
     systemActorOf(tx, organizationId),
   );
@@ -491,7 +508,14 @@ export async function receiveTeamsNotification(
       auditSubject: { kind: "job", detail: { platform: "teams" } },
     },
     async (ctx) => {
-      for (const event of read.events.slice(0, 100)) await onEvent(ctx, event);
+      let unknown = 0;
+      for (const event of read.events.slice(0, 100)) {
+        const taken = await onEvent(ctx, event);
+        if (taken === "taken") continue;
+        if (taken === "unknown") unknown += 1;
+        refusedEvents.count(organizationId, ctx.now);
+      }
+      if (unknown) console.warn(`${unknown} Teams notification events named no subscription.`);
     },
   );
   return answer(202);

@@ -266,6 +266,8 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
       events: [{ subscriptionId: subscription, secret: "guess", kind: "transcript_ready" }],
     });
     expect((await post(forged)).status).toBe(202);
+    // A second guess within the hour is refused as the first, and audited no more (service E-2).
+    expect((await post(forged)).status).toBe(202);
     expect(await h.auditDetails("meeting.notification_refused", m.id)).toEqual([
       expect.objectContaining({ event: "transcript_ready" }),
     ]);
@@ -285,6 +287,34 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     expect((await h.run<Meeting>("get-meeting", "requester", on(m))).platform_state).toBe(
       "fetched",
     );
+  });
+
+  it("writes nothing for events that name no subscription, and answers 429 past 100 refused a minute (service E-2)", async () => {
+    const refusedRows = () =>
+      h.sql("admin", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM audit_events WHERE kind = 'meeting.notification_refused'`,
+        ),
+      );
+    const before = (await refusedRows()).length;
+    const post = (body: string) =>
+      h.service.meetingPlatforms.teamsNotification(
+        h.organization.organizationId,
+        memoryPlatformPost(body),
+      );
+    const made = JSON.stringify({
+      events: Array.from({ length: 150 }, (_, i) => ({
+        subscriptionId: `made-up-${i}`,
+        secret: "guess",
+        kind: "transcript_ready",
+      })),
+    });
+    expect((await post(made)).status).toBe(202);
+    expect(await refusedRows()).toHaveLength(before);
+    expect((await post(made)).status).toBe(429);
+    h.clock.advance(61_000);
+    expect((await post(JSON.stringify({ events: [] }))).status).toBe(202);
   });
 
   it("renews a subscription the platform says will lapse, and subscribes again to one it ended", async () => {
