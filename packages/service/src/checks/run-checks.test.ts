@@ -154,6 +154,9 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     ]);
     expect(answered.items[0]?.inputs[0]).toMatchObject({ sha256: null, length: null, sent: false });
     expect(m.calls).toHaveLength(0);
+    // Asked again over the same inputs, the stored runs answer: no copy is written (service C-1).
+    const again = await draft({ amount: amount("1250.00"), vendor: "Acme", reason: " " });
+    expect(again.items.map((r) => r.id)).toEqual(answered.items.map((r) => r.id));
   });
 
   it("answers a repeat over the same inputs as stored, and asks again past a time-out", async () => {
@@ -310,6 +313,8 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       ["clear", null],
       ["unavailable", "unsupported"],
     ]);
+    // While the adapter still lacks the answer, the stored run answers again (service C-1).
+    expect((await draft(values)).items.map((r) => r.id)).toEqual(first.items.map((r) => r.id));
     h.useModel(scriptedModel({ describe }));
     const again = await draft(values);
     expect(again.items[0]?.id).toBe(first.items[0]?.id);

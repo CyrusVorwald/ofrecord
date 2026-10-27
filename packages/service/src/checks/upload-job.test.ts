@@ -153,6 +153,64 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
     ]);
   });
 
+  it("keeps a refusal as final when another check of the attempt timed out, so a retry asks only the timed out one (service C-1)", async () => {
+    let attempt = 0;
+    const m = model({
+      answers: {
+        "quote-signed": () => {
+          throw new PortError("refused", "The model refused.");
+        },
+        "quote-dated": () => {
+          if (attempt < 2) throw new PortError("timeout", "The model did not answer in time.");
+          return { type: "yes_no", yes: 0.9, confidence: 0.9 };
+        },
+      },
+    });
+    const caseId = await started("Refused and late");
+    await bindQuote(h, caseId, "A quote refused and late.");
+    attempt = 1;
+    await h.drain();
+    attempt = 2;
+    h.clock.advance(HOUR);
+    await h.drain();
+    expect((await runsOn(caseId)).map((r) => [r.check_id, r.unavailable_reason])).toEqual([
+      ["quote-signed", "refused"],
+      ["quote-dated", null],
+    ]);
+    expect(m.calls.map((c) => c.questions[0]?.id)).toEqual([
+      "quote-signed",
+      "quote-dated",
+      "quote-dated",
+    ]);
+    const announced = await h.sql("admin", (tx) =>
+      rows(
+        tx,
+        sql`SELECT 1 FROM events WHERE type = 'check_run.completed' AND case_id = ${caseId} AND payload->>'check_id' = 'quote-signed'`,
+      ),
+    );
+    expect(announced).toHaveLength(1);
+  });
+
+  it("writes a run whose refusal trying again cannot change, and does not try again for it (service C-1)", async () => {
+    const m = model({
+      answers: {
+        "quote-signed": () => {
+          throw new PortError("access_revoked", "The model's key was revoked.");
+        },
+      },
+    });
+    const caseId = await started("Revoked");
+    await bindQuote(h, caseId, "A quote under a revoked key.");
+    await h.drain();
+    h.clock.advance(HOUR);
+    await h.drain();
+    expect((await runsOn(caseId)).map((r) => [r.check_id, r.unavailable_reason])).toEqual([
+      ["quote-signed", "model_error"],
+      ["quote-dated", null],
+    ]);
+    expect(m.calls.map((c) => c.questions[0]?.id)).toEqual(["quote-signed", "quote-dated"]);
+  });
+
   it("runs nothing with checks off", async () => {
     const m = model();
     await h.run("update-organization-settings", "admin", { checks_ceiling: "off" });

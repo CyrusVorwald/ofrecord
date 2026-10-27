@@ -60,6 +60,23 @@ export interface Asking {
 const DEFAULT_THRESHOLD = 0.8;
 
 /**
+ * Why a run could not run that asking again may change (service C-1): the model did not answer in
+ * time, or failed. Every other reason is final for the run's inputs, so a stored run with it is
+ * answered again as stored, and a job tries again only for these.
+ */
+export const ASK_AGAIN = ["timeout", "model_error"] as const satisfies readonly NonNullable<
+  NewRun["unavailable_reason"]
+>[];
+
+/** Whether a run that could not run for `reason` is asked again. */
+export const askAgain = (reason: NewRun["unavailable_reason"]) =>
+  (ASK_AGAIN as readonly (string | null)[]).includes(reason);
+
+/** Whether the adapter cannot give the Check's answer at all, so a run is stored without a call. */
+export const lacksAnswer = (planned: Pick<Planned, "check">, asking: Pick<Asking, "description">) =>
+  !asking.description.answerTypes.includes(planned.check.answer.type);
+
+/**
  * A Check's setting under the ceiling in force, which is never `off` once a run is asked for,
  * raised to the setting of a Return's ask that names it, never above the ceiling (Return asks).
  */
@@ -264,8 +281,7 @@ export async function ask(
   // The value compared was taken from this very document, so the run would compare it with itself.
   if (planned.decided === "taken") return { run: takenRun(run, planned) };
   if (planned.unavailable) return { run };
-  if (!asking.description.answerTypes.includes(check.answer.type))
-    return { run: { ...run, unavailable_reason: "unsupported" } };
+  if (lacksAnswer(planned, asking)) return { run: { ...run, unavailable_reason: "unsupported" } };
   const { state, inputs } = cutState(planned, asking.description.maxStateCharacters);
   // An adapter without yes or no cannot be probed, which its questions show by the probe's absence.
   const probing =
