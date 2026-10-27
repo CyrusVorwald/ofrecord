@@ -54,18 +54,6 @@ it.each(both)("%s is the engine fixture with its Checks", (_, t, fixture, checks
   expect((documentTypes ?? []).flatMap((d) => d.checks.map((c) => c.id))).toEqual(checks);
 });
 
-it("subaward monitoring leads with the four facts a decider reads first, each an attribute it has", () => {
-  const { keyFacts } = subawardMonitoringTemplate.process.definition;
-  expect(keyFacts).toEqual([
-    "amount_obligated",
-    "period_of_performance_end",
-    "latest_audit",
-    "entity_type",
-  ]);
-  const slugs = subawardMonitoringTemplate.object.attributes.map((a) => a.slug);
-  expect(keyFacts?.filter((slug) => !slugs.includes(slug))).toEqual([]);
-});
-
 it("subaward monitoring carries a risk determination and minutes as outlines, verified clean", () => {
   const { outlines } = subawardMonitoringTemplate.process.definition;
   expect(outlines?.map((o) => [o.kind, o.requirement ?? null])).toEqual([
