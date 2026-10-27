@@ -39,7 +39,14 @@ import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState, Delegation } from "../state.ts";
 import type { Command } from "./context.ts";
 import { tightened } from "./lifecycle.ts";
-import { type CommandInput, historyCommand, preview, run, startCase } from "./run.ts";
+import {
+  type CommandInput,
+  decideBlocker,
+  historyCommand,
+  preview,
+  run,
+  startCase,
+} from "./run.ts";
 
 const now = at(10);
 let n = 0;
@@ -605,6 +612,31 @@ describe("decide", () => {
       actors.lee,
     );
     expect(r.supersededDecisionIds).toEqual([]);
+  });
+});
+
+describe("decideBlocker", () => {
+  // Quality J-4: what refuses a decision before its Outcome is read, as `decide` itself refuses it.
+  const ended = () =>
+    ok(reviewed(), decideOn("approval", "Reject", { rationale: "Over budget." }), actors.kim).state;
+  const cases: [string, CaseState, string, Actor][] = [
+    ["someone who may not decide it", submitted(), "budget", actors.ana],
+    ["a Requirement that waits on others", submitted(), "approval", actors.kim],
+    ["an unknown Requirement", submitted(), "nowhere", actors.sam],
+    ["an ended Case", ended(), "budget", actors.sam],
+  ];
+  for (const [what, state, requirementId, actor] of cases) {
+    it(`says what decide says for ${what}`, () => {
+      const blocker = decideBlocker(state, requirementId, actor, now);
+      const tried = refused(state, decideOn(requirementId, "Approve"), actor);
+      expect(blocker).toEqual(tried);
+    });
+  }
+
+  it("is null for someone who may decide, whatever the Outcome would need", () => {
+    expect(decideBlocker(submitted(), "budget", actors.sam, now)).toBeNull();
+    // `decide` still refuses an Outcome the Requirement does not offer; the blocker never reads one.
+    expect(run(submitted(), decideOn("budget", "Maybe"), actors.sam, now).ok).toBe(false);
   });
 });
 

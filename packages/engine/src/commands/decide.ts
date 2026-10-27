@@ -134,16 +134,25 @@ export function conditionRequirementsOf(
   return set ? conditionRequirements(state, requirementId, set.condition, set.text) : [];
 }
 
+/**
+ * What `decide` refuses before it reads the Outcome: the Requirement unknown or removed, then who
+ * may decide, before the Requirement's state, so a non-person hears that first, then the state.
+ */
+export function decideBlockedBy(ctx: Context<Input<"decide">>): Refusal | null {
+  const a = requirementOf(ctx, ctx.input.requirementId);
+  if (isRefusal(a)) return a;
+  return (
+    decideRefusal(a, ctx.actor, ctx.state, ctx.analysis, ctx.now, behalfOf(ctx)) ??
+    byCheckRefusal(ctx, a) ??
+    gate(ctx, a, "decided")
+  );
+}
+
 export const decide: Handler<Input<"decide">> = {
   check(ctx) {
-    const a = requirementOf(ctx, ctx.input.requirementId);
-    if (isRefusal(a)) return a;
-    // Who may decide comes before the Requirement's state, so a non-person hears that first.
-    const refused =
-      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis, ctx.now, behalfOf(ctx)) ??
-      byCheckRefusal(ctx, a) ??
-      gate(ctx, a, "decided");
+    const refused = decideBlockedBy(ctx);
     if (refused) return refused;
+    const a = requirementOf(ctx, ctx.input.requirementId) as RequirementAnalysis;
     const outcome = a.spec.outcomes.find((o) => o.name === ctx.input.outcome);
     if (!outcome) {
       return refusals.unknownOutcome(
@@ -171,7 +180,7 @@ export const decide: Handler<Input<"decide">> = {
     return null;
   },
   apply(ctx) {
-    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
+    const a = requirementOf(ctx, ctx.input.requirementId) as RequirementAnalysis;
     const outcome = a.spec.outcomes.find(
       (o) => o.name === ctx.input.outcome,
     ) as (typeof a.spec.outcomes)[number];

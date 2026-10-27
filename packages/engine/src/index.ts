@@ -26,7 +26,7 @@ export { usFederalHolidays, type WorkingCalendar } from "./calendar.ts";
 export { evaluateGate, type GateInput, type Matched as GateMatch } from "./capture-gate.ts";
 export * from "./check-sentences.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
-export { historyCommand, preview, run, startCase } from "./commands/run.ts";
+export { decideBlocker, historyCommand, preview, run, startCase } from "./commands/run.ts";
 export * from "./context.ts";
 export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize, offeredOutcomes } from "./definition.ts";

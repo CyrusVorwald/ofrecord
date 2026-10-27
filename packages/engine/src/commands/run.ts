@@ -28,7 +28,7 @@ import type { Actor, CaseState, Change, Decision, EvidenceItem } from "../state.
 import { isActive, isPending, isWorkable } from "../status.ts";
 import type { Applied, Command, CommandInput, Context, Handler } from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
-import { decide, reconfirm } from "./decide.ts";
+import { decide, decideBlockedBy, reconfirm } from "./decide.ts";
 import { closeCase, migrateCase, reopenCase } from "./lifecycle.ts";
 import {
   addRequirement,
@@ -200,13 +200,33 @@ function context<I extends CommandInput>(
   };
 }
 
-function check(ctx: Context): Refusal | null {
+/** What refuses any command before its own check: the Case's end, then the command's authority. */
+function caseRefusal(ctx: Context): Refusal | null {
   const { ended } = ctx.analysis;
   if (ended && ctx.input.command !== "reopen-case")
     return refusals.ended(ended.state, ended.at, ctx.state.calendar?.timeZone);
-  return (
-    commandAuthority(ctx, ctx.input.command) ?? (handlers[ctx.input.command] as Handler).check(ctx)
-  );
+  return commandAuthority(ctx, ctx.input.command);
+}
+
+function check(ctx: Context): Refusal | null {
+  return caseRefusal(ctx) ?? (handlers[ctx.input.command] as Handler).check(ctx);
+}
+
+/**
+ * Why `actor` may not decide `requirementId` now, whichever Outcome they would choose, as `decide`
+ * checks it, in its order: the Case's end, the command's authority, the Requirement, who may decide
+ * it, and its state; null when they may (quality J-4). An emailed page says it in place of the
+ * decision, so nothing is tried with a made-up Outcome or reason.
+ */
+export function decideBlocker(
+  state: CaseState,
+  requirementId: string,
+  actor: Actor,
+  now: Date,
+): Refusal | null {
+  const input = { command: "decide" as const, requirementId, decisionId: "", outcome: "" };
+  const ctx = context(state, input, actor, now);
+  return caseRefusal(ctx) ?? decideBlockedBy(ctx);
 }
 
 /**
