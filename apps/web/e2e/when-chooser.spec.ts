@@ -1,25 +1,32 @@
+import type { Page } from "@playwright/test";
 import { expect, onlyInboxOn, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
-import { noticeRow } from "./support/work.ts";
+import { chooseInboxRow, noticeRow } from "./support/work.ts";
 
 // Wave 7, daily walkthrough slice B (D-3, D-4): one When chooser for Snooze and Remind me, its
 // typed line at the top, as Linear's H and ⇧H open one command menu.
+
+/**
+ * Opens the case's row in the Inbox's pane and answers the row and the pane's clock, once held
+ * still: the pane's parts arrive on reads of their own.
+ */
+async function paneClock(page: Page, c: { caseId: string; caseNumber: number }) {
+  const row = await chooseInboxRow(page, c);
+  const clock = page
+    .getByRole("region", { name: `Case ${c.caseNumber}` })
+    .getByRole("button", { name: "Snooze" });
+  await expect(async () => expectStill(page, clock, "hover")).toPass();
+  return { row, clock };
+}
 
 test("H, a typed time and Enter snooze a notice: 2 presses and the typing", async ({
   page,
   atApproval,
 }) => {
   test.skip(phone(page), "A phone has no keys; its bar's Snooze opens the same list as a sheet.");
-  await onlyInboxOn(page, atApproval.caseId);
-  await page.goto("/inbox");
-  const row = noticeRow(page, atApproval.caseNumber);
-  await row.click();
-  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
-  const clock = pane.getByRole("button", { name: "Snooze" });
-  // Held still once the pane has settled: its parts arrive on reads of their own.
-  await expect(async () => expectStill(page, clock, "hover")).toPass();
+  const { row } = await paneClock(page, atApproval);
   await expectPresses(
     page,
     async () => {
@@ -44,12 +51,7 @@ test("the chooser opens beside the pane's clock, moves nothing, and Escape hands
   atApproval,
 }) => {
   test.skip(phone(page), "The pane shows from 1280 px.");
-  await onlyInboxOn(page, atApproval.caseId);
-  await page.goto("/inbox");
-  await noticeRow(page, atApproval.caseNumber).click();
-  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
-  const clock = pane.getByRole("button", { name: "Snooze" });
-  await expect(async () => expectStill(page, clock, "hover")).toPass();
+  const { clock } = await paneClock(page, atApproval);
   await expectStill(page, clock, "press");
   const field = page.getByRole("combobox", { name: "Snooze until…" });
   await expect(field).toBeFocused();

@@ -59,7 +59,6 @@ const closed = () =>
     expect(document.body.querySelector("[data-base-ui-focus-guard], [role=listbox]")).toBeNull(),
   );
 
-
 /** Opened by its control: the presets with their times, Enter takes the first, An hour from now. */
 export const Presets: Story = {
   play: async ({ canvas, args }) => {

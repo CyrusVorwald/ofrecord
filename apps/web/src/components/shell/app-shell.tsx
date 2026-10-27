@@ -733,51 +733,47 @@ function UserMenu({
   const away = useAway(session);
   const { setOpenMobile } = useSidebar();
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          id={USER_MENU}
-          render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}
-        >
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate font-medium">{session.actor.display_name}</span>
-            {away ? (
-              <span className="truncate text-xs text-muted-foreground">{away.short}</span>
-            ) : (
-              session.member && (
-                <span className="truncate text-xs text-muted-foreground">
-                  {session.member.email}
-                </span>
-              )
-            )}
-          </span>
-          <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" className="min-w-56">
-          <AwayItems
-            session={session}
-            offline={offline}
-            onAway={() => {
-              // On a phone the sidebar's sheet steps aside for the dialog (D-10).
-              setOpenMobile(false);
-              onAway();
-            }}
-          />
-          <DropdownMenuItem
-            render={<button type="submit" form="sign-out" />}
-            nativeButton
-            disabled={offline}
-            aria-describedby={offline ? "sign-out-offline" : undefined}
-          >
-            Sign out
-          </DropdownMenuItem>
-          {offline && (
-            <p id="sign-out-offline" className="px-2 py-1.5 text-xs text-muted-foreground">
-              {OFFLINE_REASON}
-            </p>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        id={USER_MENU}
+        render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}
+      >
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-medium">{session.actor.display_name}</span>
+          {away ? (
+            <span className="truncate text-xs text-muted-foreground">{away.short}</span>
+          ) : (
+            session.member && (
+              <span className="truncate text-xs text-muted-foreground">{session.member.email}</span>
+            )
           )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
+        </span>
+        <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" className="min-w-56">
+        <AwayItems
+          session={session}
+          offline={offline}
+          onAway={() => {
+            // On a phone the sidebar's sheet steps aside for the dialog (D-10).
+            setOpenMobile(false);
+            onAway();
+          }}
+        />
+        <DropdownMenuItem
+          render={<button type="submit" form="sign-out" />}
+          nativeButton
+          disabled={offline}
+          aria-describedby={offline ? "sign-out-offline" : undefined}
+        >
+          Sign out
+        </DropdownMenuItem>
+        {offline && (
+          <p id="sign-out-offline" className="px-2 py-1.5 text-xs text-muted-foreground">
+            {OFFLINE_REASON}
+          </p>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
