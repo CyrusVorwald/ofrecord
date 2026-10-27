@@ -63,26 +63,11 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     const notice = [row?.main, ...(row?.others ?? [])].find(
       (n) => n?.requirement?.id === requirementId && n.kind === "assigned",
     );
-    // A row the person acted on is Done and leaves the Inbox (daily walkthrough D-12); where its
-    // ask stands is still read by the notice's id.
-    const id =
-      notice?.id ??
-      (
-        await h.sql(person, (tx) =>
-          rows<{ id: string }>(
-            tx,
-            sql`SELECT n.id FROM notifications n JOIN assignments a ON a.id = n.assignment_id
-                  JOIN case_requirements r ON r.id = a.case_requirement_id
-                 WHERE n.case_id = ${caseId} AND n.kind = 'assigned' AND r.requirement_id = ${requirementId}
-                 ORDER BY n.created_at LIMIT 1`,
-          ),
-        )
-      )[0]?.id;
-    if (!id) return undefined;
+    if (!notice) return undefined;
     const { standings } = await h.run<{
       standings: Record<string, { state: string; sentence: string | null }>;
-    }>("list-inbox-standings", person, { notice_ids: [id] });
-    return { reason: notice?.reason, listed: row !== undefined, standing: standings[id] };
+    }>("list-inbox-standings", person, { notice_ids: [notice.id] });
+    return { reason: notice.reason, standing: standings[notice.id] };
   };
 
   it("pauses while the requester holds it, lists it for the returner, and moves the deadline once it is back", async () => {
@@ -118,9 +103,9 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     ]);
     expect((await returned("admin")).items.some((i) => i.case_id === c.id)).toBe(false);
 
-    // The approver acted, so their row is Done; where the ask stands says what it waits for.
+    // The approver's Inbox names the event and says what the ask waits for.
     expect(await askOf("approver", c.id, "approval")).toMatchObject({
-      listed: false,
+      reason: "Approval was assigned to you.",
       standing: {
         state: "waiting",
         sentence: "Waiting for Quote to be resubmitted.",
@@ -205,7 +190,7 @@ describe.skipIf(!hasDatabase())("a return's paused deadline", () => {
     });
     await h.decide("reviewer", c.id, "budget", "Approve");
     expect(await askOf("reviewer", c.id, "budget")).toMatchObject({
-      listed: false,
+      reason: "Budget review was assigned to you.",
       standing: { state: "done", sentence: "No longer waiting on you." },
     });
   });

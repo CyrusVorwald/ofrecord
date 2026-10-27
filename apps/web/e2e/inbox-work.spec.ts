@@ -41,12 +41,15 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
     page.getByText("Its deadline is paused until Quote is resubmitted.").first(),
   ).toBeVisible();
 
-  // The approver acted on it, so their Inbox row is Done (daily walkthrough D-12); My work above
-  // keeps what it waits for.
+  // The Inbox row names what happened, and that the ask now waits for the resubmission: the
+  // approval is still the approver's, so their decision only read the row (review B2).
   await onlyInboxOn(page, atApproval.caseId);
   await page.goto("/inbox");
-  await page.getByRole("heading", { level: 1, name: "Inbox" }).waitFor({ state: "attached" });
-  await expect(noticeRow(page, atApproval.caseNumber)).toHaveCount(0);
+  const row = noticeRow(page, atApproval.caseNumber);
+  await expect(row).toContainText("Approval was assigned to you.");
+  await expect(row).toContainText("Waiting for Quote to be resubmitted.");
+  await expect(row).not.toContainText("is waiting on you");
+  expect(await axe(page)).toEqual([]);
 
   // The requester resubmits and the reviews stand again: while My work is open, the case leaves
   // Waiting on the requester and waits on the approver once more, shown once.

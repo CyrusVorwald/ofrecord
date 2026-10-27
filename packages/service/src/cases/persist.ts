@@ -220,7 +220,13 @@ const decidedRequirement = (out: Result, requirementId: string) =>
  */
 async function noticeDecision(w: Writer, out: Result, kind: ActorKind): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
-  if (kind !== "external_participant") await doneCaseGroup(w.tx, w.scope, w.caseId);
+  if (kind !== "external_participant") {
+    // Whether anything on the case still waits on the decider once this decision is made: another
+    // requirement theirs, or one of a pool they are in (review B2).
+    const me = w.scope.actorId;
+    const stillAsked = out.after.requirements.some((r) => r.waitingOn.includes(me));
+    await doneCaseGroup(w.tx, w.scope, w.caseId, stillAsked);
+  }
   await noticeDecided(w.tx, w.scope, {
     projectId: w.projectId,
     caseId: w.caseId,

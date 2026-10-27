@@ -310,6 +310,43 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     });
   });
 
+  it("only reads the decider's row while another ask on the case still waits on them (review B2)", async () => {
+    const c = await h.submittedPurchase({ vendor: "Two asks" });
+    // The reviewer holds Budget review and Legal review on one case.
+    await h.decide("reviewer", c.id, "budget", "Approve");
+    const kept = await rowFor("reviewer", c.id);
+    expect(kept?.unread).toBe(false);
+    expect(kept?.done).toBe(false);
+    await h.decide("reviewer", c.id, "legal", "Approve");
+    expect(await rowFor("reviewer", c.id)).toBeUndefined();
+  });
+
+  it("brings the returner's row back, unread, once the approval waits on them again (review S1)", async () => {
+    const at = await h.purchaseToApproval({ vendor: "Back again" });
+    await h.decide("approver", at.case.id, "approval", "Return", { rationale: "A second quote." });
+    // The approval is still theirs, held for the resubmission: the row stays, read.
+    expect((await rowFor("approver", at.case.id))?.unread).toBe(false);
+    h.clock.advance(1_000);
+    await h.bindQuoteAndJustification(at.case.id);
+    await h.decide("requester", at.case.id, "documents", "Submit");
+    await h.drain();
+    for (const id of ["budget", "legal"]) {
+      const asks = await h.run<{ items: { requirement_id: string }[] }>(
+        "list-assignments",
+        "reviewer",
+        {
+          mine: true,
+          case_id: at.case.id,
+        },
+      );
+      if (asks.items.some((a) => a.requirement_id === id))
+        await h.decide("reviewer", at.case.id, id, "Approve");
+    }
+    await h.drain();
+    const back = await rowFor("approver", at.case.id);
+    expect(back?.unread).toBe(true);
+  });
+
   it("only reads the decider's row when someone asked them something a decision may not answer", async () => {
     const c = await h.submittedPurchase({ vendor: "Asked" });
     await comment("requester", c.id, `${at("reviewer")} is the quote fine?`);
