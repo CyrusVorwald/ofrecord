@@ -135,6 +135,18 @@ export async function readStoredFile(
   ports: Pick<Ports, "storage" | "documentProcessing">,
   key: string,
   contentType: string,
+  retryLater?: false,
+): Promise<ReadBack & { extracted: ExtractedText }>;
+export async function readStoredFile(
+  ports: Pick<Ports, "storage" | "documentProcessing">,
+  key: string,
+  contentType: string,
+  retryLater: boolean,
+): Promise<ReadBack>;
+export async function readStoredFile(
+  ports: Pick<Ports, "storage" | "documentProcessing">,
+  key: string,
+  contentType: string,
   retryLater = false,
 ): Promise<ReadBack> {
   const body = await ports.storage.read(key);
