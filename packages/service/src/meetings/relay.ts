@@ -146,10 +146,12 @@ export function keyedSerial() {
     run<T>(key: string, fn: () => Promise<T>): Promise<T> {
       const before = queues.get(key) ?? Promise.resolve();
       const next = before.then(fn, fn);
-      queues.set(
-        key,
-        next.catch(() => undefined),
-      );
+      const tail = next.catch(() => undefined);
+      queues.set(key, tail);
+      // The key is forgotten once its newest call settles, so the map holds only keys at work.
+      void tail.then(() => {
+        if (queues.get(key) === tail) queues.delete(key);
+      });
       return next;
     },
     size: () => queues.size,
