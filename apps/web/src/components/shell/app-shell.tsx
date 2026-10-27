@@ -81,8 +81,8 @@ const AwayDialog = lazy(() => loadAway().then((m) => ({ default: m.AwayDialog })
 /** The user menu's control, which the away dialog hands focus back to. */
 const USER_MENU = "user-menu";
 
+import { Dialog, DialogContent, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { Pending } from "@/components/error-message";
-import { FormDialog } from "@/components/form-dialog";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavouriteViews } from "./favourite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
@@ -727,7 +727,11 @@ function CloseSheetOnNavigation() {
   return null;
 }
 
-/** The away dialog's frame while its code arrives: its title, and a loading state in place. */
+/**
+ * The away dialog's frame while its code arrives: its title, and a loading state in place. A plain
+ * dialog, not a `FormDialog`, whose history entry would be undone as the real one takes its place
+ * (`useBackCloses`, review R2-N7).
+ */
 function AwayLoading({
   open,
   onOpenChange,
@@ -736,14 +740,12 @@ function AwayLoading({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <FormDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Away"
-      finalFocus={() => document.getElementById(USER_MENU)}
-    >
-      <Pending error={undefined} what="away dialog" />
-    </FormDialog>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogTitle>Away</DialogTitle>
+        <Pending error={undefined} what="away dialog" />
+      </DialogContent>
+    </Dialog>
   );
 }
 
