@@ -1,4 +1,3 @@
-import { uuidv7 } from "@ofrecord/db/ids";
 import { byCodeUnit, formatInstant } from "@ofrecord/engine";
 import { pdfTextOf } from "@ofrecord/ports/testing";
 import { AuditBundle, type getAuditPackage } from "@ofrecord/schemas";
@@ -6,10 +5,12 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { eventsAfter } from "../events.ts";
+import { ensureRole } from "../organization/writes.ts";
 import { type BoundSession, rows } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import {
-  readZip,
+  packageFiles,
+  packageOf,
   storedPackage,
   unresolvedIds,
   unsealed,
@@ -47,17 +48,6 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     h.run<PackageRow>("generate-cases-audit-package", person, { project_id: projectId, ...input });
   const get = (id: string, person: Person = "requester") =>
     h.run<PackageRow>("get-audit-package", person, { project_id: projectId, audit_package_id: id });
-  const filesOf = async (row: PackageRow) => {
-    const [file] = await h.sql("admin", (tx) =>
-      rows<{ storage_key: string }>(
-        tx,
-        sql`SELECT storage_key FROM files WHERE id = ${row.file_id}`,
-      ),
-    );
-    const zip = h.ports.storage.objects.get(file?.storage_key ?? "")?.bytes;
-    if (!zip) throw new Error("The package is not in storage.");
-    return new Map(readZip(zip).map((e) => [e.path, e.data]));
-  };
   const text = (data: Uint8Array | undefined) => new TextDecoder().decode(data);
 
   beforeAll(async () => {
@@ -66,12 +56,12 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     projectId = installed.projectId;
     processId = installed.processId;
     // The requester may generate a package but reads only their own cases.
-    const roleId = uuidv7();
     await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
-            VALUES (${roleId}, ${h.organization.organizationId}, 'Package requester',
-                    ARRAY['project.read', 'project.audit_package.generate']::text[], ${h.people.admin.id})`,
+      ensureRole(
+        tx,
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
+        "Package requester",
+        ["project.read", "project.audit_package.generate"],
       ),
     );
     await h.grantRole("requester", "Package requester");
@@ -104,7 +94,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       status: "ready",
       file: { original_name: `project-${project?.slug}-audit-${stamp.replaceAll(":", "")}.zip` },
     });
-    const files = await filesOf(ready);
+    const files = await packageFiles(h, ready.file_id);
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     const ids = mine.map((c) => c.id);
     expect(bundle.cases.map((c) => c.id)).toEqual(ids);
@@ -148,7 +138,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
   it("resolves a filter when asked, and records each term with what it names", async () => {
     const asked = await ask({ filter: { process_id: processId, final_state: "active" } }, "admin");
     await h.drain();
-    const files = await filesOf(await get(asked.id, "admin"));
+    const files = await packageFiles(h, (await get(asked.id, "admin")).file_id);
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     expect(bundle.filter.list_cases).toEqual([
       { field: "process_id", value: processId, text: "Process is any of Purchase request" },
@@ -179,7 +169,9 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     h.clock.advance(3 * 86_400_000);
     await h.drain();
     const bundle = AuditBundle.parse(
-      JSON.parse(text((await filesOf(await get(asked.id, "admin"))).get("package.json"))),
+      JSON.parse(
+        text((await packageFiles(h, (await get(asked.id, "admin")).file_id)).get("package.json")),
+      ),
     );
     expect(bundle.cases.length).toBeGreaterThan(0);
     expect(bundle.filter.chosen_at).toBe(new Date(asked.created_at).toISOString());
@@ -212,7 +204,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     const asked = await ask({ filter: { party_record_id: recordId } });
     expect(asked.case_id).toBe(mine[0]?.id);
     await h.drain();
-    const files = await filesOf(await get(asked.id));
+    const files = await packageFiles(h, (await get(asked.id)).file_id);
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     const [object] = await h.sql("admin", (tx) =>
       rows<{ name: string }>(
@@ -354,13 +346,13 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
   it("words each flat term as the case list does, whose follows included and a start day on or after", async () => {
     // Quality K-3 and K-18: one wording for the list and the package, and Following says whose.
     const from = new Date(mine[0]?.started.getTime() ?? 0);
-    const asked = await ask({
-      filter: { following: true, overdue: false, started_from: from.toISOString() },
+    const { files } = await packageOf(h, "generate-cases-audit-package", "requester", {
+      project_id: projectId,
+      ...{
+        filter: { following: true, overdue: false, started_from: from.toISOString() },
+      },
     });
-    await h.drain();
-    const bundle = AuditBundle.parse(
-      JSON.parse(text((await filesOf(await get(asked.id))).get("package.json"))),
-    );
+    const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual([
       "Overdue is no",
       `Followed by ${h.people.requester.displayName}`,
@@ -376,11 +368,11 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       process_id: processId,
       definition: { ...definition, stages: definition.stages?.filter((st) => st.id !== "review") },
     });
-    const asked = await ask({ filter: { stage_id: "review" } });
-    await h.drain();
-    const bundle = AuditBundle.parse(
-      JSON.parse(text((await filesOf(await get(asked.id))).get("package.json"))),
-    );
+    const { files } = await packageOf(h, "generate-cases-audit-package", "requester", {
+      project_id: projectId,
+      ...{ filter: { stage_id: "review" } },
+    });
+    const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual(["Stage includes any of Review"]);
   });
 });

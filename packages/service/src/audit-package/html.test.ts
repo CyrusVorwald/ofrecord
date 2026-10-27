@@ -120,6 +120,42 @@ const difference = {
   sentences: ["Inventory check is now required."],
 };
 
+/** Sam Lee's Budget decision, signed in on the web, with `extra` laid over it. */
+const decisionOf = <T extends object>(extra: T) => ({
+  id: id(40),
+  case_id: CASE,
+  case_requirement_id: id(41),
+  requirement_id: "budget",
+  history_id: H2,
+  requirement_name_snapshot: "Budget",
+  outcome: "Approve",
+  effect: "satisfies" as const,
+  actor_id: SAM,
+  actor_display_name_snapshot: "Sam Lee",
+  authority: "eligibility" as const,
+  on_behalf_of_actor_id: null,
+  channel: "web",
+  rationale: null as string | null,
+  evidence_ids: [],
+  policy_version_ids: [],
+  due_at_snapshot: null,
+  superseded_by_history_id: null,
+  reconfirms_decision_id: null,
+  occurred_at: "2026-05-02T14:05:00.000Z",
+  identification_method: "signed_in" as "signed_in" | "email_link",
+  identity_provider: null as string | null,
+  sign_in_methods: null,
+  sign_in_context_class: null,
+  signed_in_at: null,
+  sign_in_factors: null,
+  reauthenticated_at: null,
+  signature_meaning: null,
+  sequence: 2,
+  superseded_by_sequence: null,
+  deadline_met: null,
+  ...extra,
+});
+
 const syntheticBundle = (): AuditBundle =>
   AuditBundle.parse({
     schema_version: 1,
@@ -392,39 +428,14 @@ describe("the package HTML", () => {
     const base = syntheticBundle();
     const [c] = base.cases;
     if (!c) throw new Error("no case");
-    const decision = {
-      id: id(40),
-      case_id: CASE,
-      case_requirement_id: id(41),
-      requirement_id: "budget",
-      history_id: H2,
-      requirement_name_snapshot: "Budget",
-      outcome: "Approve",
-      effect: "satisfies" as const,
-      actor_id: SAM,
-      actor_display_name_snapshot: "Sam Lee",
-      authority: "eligibility" as const,
-      on_behalf_of_actor_id: null,
+    const decision = decisionOf({
       channel: "email",
       rationale: null,
-      evidence_ids: [],
-      policy_version_ids: [],
-      due_at_snapshot: null,
-      superseded_by_history_id: null,
-      reconfirms_decision_id: null,
       occurred_at: "2026-05-02T14:05:00.000Z",
       identification_method: "email_link" as const,
       identity_provider: null,
-      sign_in_methods: null,
-      sign_in_context_class: null,
-      signed_in_at: null,
-      sign_in_factors: null,
-      reauthenticated_at: null,
-      signature_meaning: null,
       sequence: 2,
-      superseded_by_sequence: null,
-      deadline_met: null,
-    };
+    });
     const actors = base.actors.map((a) =>
       a.id === SAM ? { ...a, kind: "external_participant" as const } : a,
     );
@@ -641,38 +652,15 @@ describe("the package HTML", () => {
         reason: "Trades as Acme",
       },
     ];
-    const ret = {
+    const ret = decisionOf({
       id: RETURN,
-      case_id: CASE,
-      case_requirement_id: id(41),
-      requirement_id: "budget",
       history_id: H4,
-      requirement_name_snapshot: "Budget",
       outcome: "Return",
       effect: "returns" as const,
-      actor_id: SAM,
-      actor_display_name_snapshot: "Sam Lee",
-      authority: "eligibility" as const,
-      on_behalf_of_actor_id: null,
-      channel: "web",
       rationale: "Old quote.",
-      evidence_ids: [],
-      policy_version_ids: [],
-      due_at_snapshot: null,
-      superseded_by_history_id: null,
-      reconfirms_decision_id: null,
       occurred_at: "2026-05-04T14:05:00.000Z",
-      identification_method: "signed_in" as const,
       identity_provider: "https://id.example.test/realms/acme",
-      sign_in_methods: null,
-      sign_in_context_class: null,
-      signed_in_at: null,
-      sign_in_factors: null,
-      reauthenticated_at: null,
-      signature_meaning: null,
       sequence: 4,
-      superseded_by_sequence: null,
-      deadline_met: null,
       check_run_ids: [RUN],
       asks: [
         {
@@ -682,7 +670,7 @@ describe("the package HTML", () => {
           origin: "named" as const,
         },
       ],
-    };
+    });
     const withRuns = AuditBundle.parse({
       ...base,
       cases: [

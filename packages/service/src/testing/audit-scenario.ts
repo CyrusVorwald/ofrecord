@@ -287,7 +287,7 @@ export function readZip(zip: Uint8Array): ReadEntry[] {
   return entries;
 }
 
-/** A stored package's ZIP bytes, by its File. */
+/** A stored File's bytes, such as a package's ZIP or a renewed PDF. */
 export async function storedPackage(h: Harness, fileId: string | null): Promise<Uint8Array> {
   const [file] = await h.sql("admin", (tx) =>
     rows<{ storage_key: string }>(tx, sql`SELECT storage_key FROM files WHERE id = ${fileId}`),
@@ -295,6 +295,34 @@ export async function storedPackage(h: Harness, fileId: string | null): Promise<
   const stored = h.ports.storage.objects.get(file?.storage_key ?? "");
   if (!stored) throw new Error("The package is not in storage.");
   return stored.bytes;
+}
+
+/** A stored ZIP's files, such as a package or a legal hold export, by path. */
+export async function packageFiles(
+  h: Harness,
+  fileId: string | null,
+): Promise<Map<string, Uint8Array>> {
+  return new Map(readZip(await storedPackage(h, fileId)).map((e) => [e.path, e.data]));
+}
+
+/**
+ * A package as the person who asked reads it once it is generated: runs `operation`, drains the
+ * jobs, gets the row and reads its files.
+ */
+export async function packageOf<Row extends { status: string; file_id: string | null }>(
+  h: Harness,
+  operation: "generate-audit-package" | "generate-cases-audit-package",
+  person: Person,
+  input: { project_id: string } & Record<string, unknown>,
+): Promise<{ row: Row; files: Map<string, Uint8Array> }> {
+  const asked = await h.run<{ id: string }>(operation, person, input);
+  await h.drain();
+  const row = await h.run<Row>("get-audit-package", person, {
+    project_id: input.project_id,
+    audit_package_id: asked.id,
+  });
+  expect(row.status).toBe("ready");
+  return { row, files: await packageFiles(h, row.file_id) };
 }
 
 /**

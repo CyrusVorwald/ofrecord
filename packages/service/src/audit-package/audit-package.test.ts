@@ -27,7 +27,9 @@ import { rows } from "../session/index.ts";
 import {
   type AuditScenario,
   auditScenario,
+  packageOf,
   readZip,
+  storedPackage,
   unresolvedIds,
   zipText,
 } from "../testing/audit-scenario.ts";
@@ -93,15 +95,6 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         sql`SELECT project_id, case_id, payload FROM events WHERE type = 'audit_package.failed' AND subject_id = ${id}`,
       ),
     );
-  const zipOf = async (fileId: string) => {
-    const file = await h.sql("admin", (tx) =>
-      rows<{ storage_key: string }>(tx, sql`SELECT storage_key FROM files WHERE id = ${fileId}`),
-    );
-    const stored = h.ports.storage.objects.get(file[0]?.storage_key ?? "");
-    if (!stored) throw new Error("The package is not in storage.");
-    return stored.bytes;
-  };
-
   beforeAll(async () => {
     h = await createHarness();
     s = await auditScenario(h);
@@ -152,7 +145,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     const second = Math.floor(h.clock.now().getTime() / 1000) * 1000;
     expect(ready.download_url_expires_at).toBe(new Date(second + 5 * 60_000).toISOString());
 
-    const zip = await zipOf(ready.file_id as string);
+    const zip = await storedPackage(h, ready.file_id as string);
     // The row's package hash is package.json's, as the manifest prints it; the ZIP's is the File's.
     expect(ready.file?.sha256).toBe(sha256Hex(zip));
     const files = zipText(zip);
@@ -292,7 +285,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       isServiceError(e, "invalid"),
     );
     await settle();
-    const csv = zipText(await zipOf((await get(csvJson.id)).file_id as string));
+    const csv = zipText(await storedPackage(h, (await get(csvJson.id)).file_id as string));
     expect(Object.keys(csv).filter((p) => !p.startsWith("csv/"))).toEqual([
       "manifest.json",
       "manifest.sig",
@@ -406,13 +399,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
         project_id: s.projectId,
       })
     ).items[0]?.id as string;
-    const otherProject = uuidv7();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
-            VALUES (${otherProject}, ${h.organization.organizationId}, 'Travel', ${`travel-${otherProject.slice(-6)}`}, ${h.people.admin.id})`,
-      ),
-    );
+    const otherProject = (
+      await h.run<{ id: string }>("create-project", "admin", { name: "Travel" })
+    ).id;
     await expect(
       h.run("get-audit-package", "admin", { project_id: otherProject, audit_package_id: id }),
     ).rejects.toSatisfy(isNotFound);
@@ -687,7 +676,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     await settle();
     const ready = await get(queued.body.id);
     expect(ready.status).toBe("ready");
-    const files = zipText(await zipOf(ready.file_id as string));
+    const files = zipText(await storedPackage(h, ready.file_id as string));
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
     const answered = bundle.cases[0]?.form_responses.find((r) => r.id === response.id);
     expect(answered?.fields).toEqual([
@@ -712,7 +701,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       formats: ["json", "csv"],
     });
     await settle();
-    const files = zipText(await zipOf((await get(queued.body.id)).file_id as string));
+    const files = zipText(await storedPackage(h, (await get(queued.body.id)).file_id as string));
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
     expect(unresolvedIds(bundle)).toEqual([]);
     const thread = bundle.cases[0]?.comments.find((c) => c.id === first.id);
@@ -751,7 +740,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     });
     await settle();
     const ready = await get(queued.body.id);
-    const files = zipText(await zipOf(ready.file_id as string));
+    const files = zipText(await storedPackage(h, ready.file_id as string));
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
     const held = bundle.cases[0]?.attribute_history.find((v) => v.attribute === "quantity");
     expect(held?.value_text).toBe("12,500");
@@ -808,7 +797,9 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready.status).toBe("ready");
     // The package is the case as it stood when it was asked for, before the decision.
     const bundle = AuditBundle.parse(
-      JSON.parse(zipText(await zipOf(ready.file_id as string))["package.json"] as string),
+      JSON.parse(
+        zipText(await storedPackage(h, ready.file_id as string))["package.json"] as string,
+      ),
     );
     expect(bundle.cases[0]?.final_state).toBeNull();
   });
@@ -968,17 +959,11 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(renewed).toMatchObject({ sequence: 1, authority: "timestamp.test" });
     // The copy begins with the package's own PDF byte for byte, so the manifest's hash still holds
     // for that prefix, then adds the last timestamp's validation data and a new one.
-    const original = readZip(await zipOf(ready.file?.id as string)).find(
+    const original = readZip(await storedPackage(h, ready.file?.id as string)).find(
       (e) => e.path === "package.pdf",
     )?.data;
-    const copy = await h.sql("system", (tx) =>
-      rows<{ storage_key: string }>(
-        tx,
-        sql`SELECT storage_key FROM files WHERE id = ${renewed?.file_id ?? ""}`,
-      ),
-    );
-    const bytes = h.ports.storage.objects.get(copy[0]?.storage_key ?? "")?.bytes;
-    if (!original || !bytes) throw new Error("A PDF is missing.");
+    const bytes = await storedPackage(h, renewed?.file_id ?? null);
+    if (!original) throw new Error("A PDF is missing.");
     expect(Buffer.from(bytes.subarray(0, original.byteLength)).equals(Buffer.from(original))).toBe(
       true,
     );
@@ -1045,13 +1030,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   it("meets a deadline decided at its instant, misses one after, and names the roles of this project alone", async () => {
     // Grants carry the database's time, so the clock moves past it for them to be in force.
     h.clock.set(new Date(Math.max(Date.now(), h.clock.now().getTime())));
-    const otherProject = uuidv7();
-    await h.sql("admin", (tx) =>
-      tx.execute(
-        sql`INSERT INTO projects (id, organization_id, name, slug, created_by_actor_id)
-            VALUES (${otherProject}, ${h.organization.organizationId}, 'Fleet', ${`fleet-${otherProject.slice(-6)}`}, ${h.people.admin.id})`,
-      ),
-    );
+    const otherProject = (await h.run<{ id: string }>("create-project", "admin", { name: "Fleet" }))
+      .id;
     await h.grantRole("reviewer", "Approver", otherProject);
     const budgetDecision = async (late: number) => {
       const started = await h.startPurchase({ amount: "100" });
@@ -1147,26 +1127,12 @@ describe.skipIf(!hasDatabase())("audit packages of a case with check runs", () =
       throw new Error("No model is asked to build a package.");
     };
     h.useModel({ answer: away, describe: away });
-    const asked = await h.run<{ id: string }>("generate-audit-package", "admin", {
+    const { row: ready } = await packageOf<PackageRow>(h, "generate-audit-package", "admin", {
       project_id: projectId,
       case_id: caseId,
     });
-    await h.drain();
-    const ready = await h.run<PackageRow>("get-audit-package", "admin", {
-      project_id: projectId,
-      audit_package_id: asked.id,
-    });
-    expect(ready.status).toBe("ready");
     expect(calls).toBe(0);
-    const file = await h.sql("admin", (tx) =>
-      rows<{ storage_key: string }>(
-        tx,
-        sql`SELECT storage_key FROM files WHERE id = ${ready.file_id}`,
-      ),
-    );
-    const files = zipText(
-      h.ports.storage.objects.get(file[0]?.storage_key ?? "")?.bytes as Uint8Array,
-    );
+    const files = zipText(await storedPackage(h, ready.file_id));
     expect(Object.keys(files)).toContain("csv/check_runs.csv");
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
     const c = bundle.cases[0];
