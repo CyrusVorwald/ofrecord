@@ -1,4 +1,5 @@
 import type { CaseDetail } from "@ofrecord/schemas";
+import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
@@ -88,13 +89,18 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
   await expect(inboxRow(page, atApproval.caseNumber)).toHaveCount(1);
 });
 
+/** The case's Inbox row chosen, and the pane beside the list that shows it. */
+async function openInPane(page: Page, c: { caseId: string; caseNumber: number }) {
+  const row = await chooseInboxRow(page, c);
+  return { row, pane: page.getByRole("region", { name: `Case ${c.caseNumber}` }) };
+}
+
 test("deciding in the Inbox's pane marks the row Done in one press, says so with Undo, and never says the ask still waits", async ({
   page,
   atApproval,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
-  const row = await chooseInboxRow(page, atApproval);
-  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  const { row, pane } = await openInPane(page, atApproval);
   await expect(pane.getByText("Approval waits on you.")).toBeVisible();
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
   // Its dry run has answered, as the decision's confirmation under it says.
@@ -132,8 +138,7 @@ test("deciding in the Inbox's pane with a question to the reader unread keeps th
   person,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
-  const row = await chooseInboxRow(page, atApproval);
-  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  const { row, pane } = await openInPane(page, atApproval);
   // Read by dwelling on it, the row then hears a question while the pane is open.
   const ada = api(atApproval.approver.ctx);
   const unread = async () =>
