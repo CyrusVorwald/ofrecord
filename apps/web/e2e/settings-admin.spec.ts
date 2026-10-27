@@ -28,11 +28,16 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   await row.click();
   await expect(page.getByText("role.granted").first()).toBeVisible();
 
+  // One press (admin walkthrough 9.3): no question, and the file downloads here once built.
+  const downloaded = page.waitForEvent("download", { timeout: 60_000 });
   await page.getByRole("button", { name: "Export CSV" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Export", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(
-    page.getByText(/^Exporting \d+ events?\. You are emailed when it is ready\.$/),
+    page.getByText(
+      /^Building your CSV of \d+ events?\. It downloads here when ready, and you are emailed a link\.$/,
+    ),
   ).toBeVisible();
+  expect((await downloaded).suggestedFilename()).toMatch(/audit-log-.*\.zip$/);
   await page.goto("/settings/exports");
   const exported = page.getByRole("list", { name: "Exports" }).getByRole("listitem").first();
   await expect(exported).toContainText("Audit log");
@@ -40,17 +45,16 @@ test("the audit log finds an act on one's own item, and exports it", async ({
   expect(await axe(page)).toEqual([]);
 });
 
-/** Wave 7, SA-4: choosing Admin says what it allows and fixes Where across the organization. */
-test("choosing an organization role fixes where it is granted", async ({ page, signedIn }) => {
+/** Wave 7, SA-4: choosing Admin says what it allows and asks no project, granted across the organization. */
+test("choosing an organization role asks no project", async ({ page, signedIn }) => {
   await signedIn("admin");
   await page.goto("/settings/members?invite=true");
   const form = page.getByRole("form", { name: "Invite people" });
-  await form.getByRole("combobox", { name: "Role" }).selectOption({ label: "Admin" });
-  const where = form.getByRole("combobox", { name: "Where" });
-  await expect(where).toBeDisabled();
-  await expect(where).toHaveValue("");
+  await expect(form.getByRole("radio", { name: "Purchasing" })).not.toBeChecked();
+  await form.getByRole("radio", { name: /^Admin/ }).check();
+  await expect(form.getByRole("group", { name: "Where" })).toHaveCount(0);
   await expect(form.getByText("Admin is granted across the organization.")).toBeVisible();
-  await expect(form.getByText("Administers the organization.")).toBeVisible();
+  await expect(form.getByText(/^Administers the organization\./)).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
 

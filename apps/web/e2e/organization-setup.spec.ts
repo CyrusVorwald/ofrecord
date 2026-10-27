@@ -104,15 +104,20 @@ test("an administrator invites a member, grants and revokes a role, and removes 
     // Exactly: Invite alone, not Invite again in a removed member's menu.
     await page.getByRole("button", { name: "Invite", exact: true }).click();
     const invite = page.getByRole("form", { name: "Invite people" });
-    await invite.getByRole("textbox", { name: "Emails" }).fill(email);
+    await invite.getByRole("textbox", { name: "Email addresses" }).fill(email);
     await invite.getByRole("textbox", { name: "Name (optional)" }).fill("Ines Invitee");
-    await invite.getByRole("combobox", { name: "Role" }).selectOption({ label: "Requester" });
-    await invite.getByRole("combobox", { name: "Where" }).selectOption({ label: "Purchasing" });
-    await invite.getByRole("button", { name: "Invite", exact: true }).click();
+    await invite.getByRole("radio", { name: /^Requester/ }).check();
+    await invite.getByRole("radio", { name: "Purchasing" }).check();
+    await invite.getByRole("button", { name: "Send invite" }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText("Invited Ines Invitee as Requester in Purchasing"),
+    ).toBeVisible();
     const row = page.locator('li[id^="member-"]').filter({ hasText: email });
     await expect(row.locator("> *").first()).toBeFocused();
     await expect(row).toContainText(/Invited (just now|\d+ minutes? ago)/);
-    await expect(row).toContainText("Requester in Purchasing");
+    await expect(row).toContainText("Requester · Purchasing");
     expect(await axe(page)).toEqual([]);
 
     let sent: Awaited<ReturnType<typeof search>> = [];
@@ -132,29 +137,36 @@ test("an administrator invites a member, grants and revokes a role, and removes 
       await row.getByRole("button", { name: "Actions for Ines Invitee" }).click();
       await page.getByRole("menuitem", { name: item }).click();
     };
-    await choose("Grant a role");
-    // In a dialog over the page (review S8).
-    const grant = page.getByRole("form", { name: "Grant a role to Ines Invitee" });
-    await grant.getByRole("combobox", { name: "Role" }).selectOption({ label: "Approver" });
-    await grant.getByRole("combobox", { name: "Where" }).selectOption({ label: "Purchasing" });
-    await grant.getByRole("button", { name: "Grant" }).click();
-    await expect(row).toContainText("Approver in Purchasing");
+    // Add a role: the place, then the role, each a press, said in a toast (admin walkthrough 3.2).
+    await choose("Add a role");
+    await page
+      .getByRole("menu", { name: "Where" })
+      .getByRole("menuitem", { name: "Purchasing" })
+      .click();
+    await page
+      .getByRole("menu", { name: "Roles in Purchasing" })
+      .getByRole("menuitemradio", { name: /^Approver/ })
+      .click();
+    await expect(row).toContainText("Approver · Purchasing");
 
-    // Revoke asks over the page with an optional reason, is made at once, and is said in a toast
-    // whose Undo grants it again and puts focus back on the row (SA-1).
-    await choose("Revoke Approver in Purchasing");
-    const revoke = page.getByRole("alertdialog");
-    await revoke.getByRole("textbox", { name: "Reason (optional)" }).fill("Covered by Rowan");
-    await revoke.getByRole("button", { name: "Revoke" }).click();
+    // Remove role, the chip's last item, is made at once and said in a toast whose Undo grants it
+    // again and puts focus back on its chip (SA-1, admin walkthrough 3.4).
+    await row.getByRole("button", { name: "Approver in Purchasing. Change role" }).click();
+    await page.getByRole("menuitem", { name: "Remove role" }).click();
     const toast = page
       .getByRole("region", { name: "Notifications" })
       .getByText("Revoked Approver in Purchasing from Ines Invitee");
     await expect(toast).toBeVisible();
-    await expect(row).not.toContainText("Approver in Purchasing");
-    await expect(row).toContainText("Requester in Purchasing");
-    await page.getByRole("button", { name: "Undo" }).click();
-    await expect(row).toContainText("Approver in Purchasing");
-    await expect(row.locator("> *").first()).toBeFocused();
+    await expect(row).not.toContainText("Approver · Purchasing");
+    await expect(row).toContainText("Requester · Purchasing");
+    await page
+      .getByRole("region", { name: "Notifications" })
+      .getByRole("dialog", { name: "Revoked Approver in Purchasing from Ines Invitee" })
+      .getByRole("button", { name: "Undo" })
+      .click();
+    const back = row.getByRole("button", { name: "Approver in Purchasing. Change role" });
+    await expect(back).toBeVisible();
+    await expect(back).toBeFocused();
 
     await choose("Cancel invitation");
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invitation" }).click();
@@ -186,7 +198,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
     await page.getByRole("button", { name: "New project" }).click();
     const form = page.getByRole("form", { name: "New project" });
     await form.getByRole("textbox", { name: "Name" }).fill(name);
-    await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue(slug);
+    await expect(form.getByRole("button", { name: `Address: ${slug}` })).toBeVisible();
     await form.getByRole("button", { name: "Create project" }).click();
     await expect(page).toHaveURL(`/settings/projects/${slug}`);
     const heading = page.getByRole("heading", { level: 1 });

@@ -73,12 +73,15 @@ const KiB = 1024;
  * October) loads the contracts and zod lazily, 66 KiB in all, and adds about 4 KiB to every first
  * load, the modules the contracts share with the pages splitting into chunks of their own; the
  * heaviest first load is 663 KiB with it. Rebased on 2026-10-27 onto main's 38 later commits, which
- * the lane did not touch, the same page loads 665 KiB first.
+ * the lane did not touch, the same page loads 665 KiB first. The admin walkthrough's Members
+ * (wave 7, 27 October) adds three operations to the table every first load reads
+ * (`@ofrecord/schemas/operations`: invite-members, change-role, get-member), and the same page then
+ * loads 665.2 KiB, so 666.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 665 * KiB,
+  route: 666 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 90 * KiB,
   /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */

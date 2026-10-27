@@ -155,8 +155,9 @@ function CreateProject({ onClose }: { onClose: () => void }) {
         )
         .then(async (project) => {
           form.reset();
+          // Leaving Settings closes the dialog with the page, so it is not closed first: closing
+          // writes the address, which would take the person back here.
           if (value.template) {
-            onClose();
             await navigate({
               to: "/projects/$projectSlug/cases",
               params: { projectSlug: project.slug },

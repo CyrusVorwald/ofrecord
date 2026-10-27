@@ -318,19 +318,20 @@ export const InviteProblems: Story = {
     const form = await openInvite({ canvas, userEvent });
     const to = form.getByRole("textbox", { name: "Email addresses" });
     await waitFor(() => expect(to).toHaveFocus());
-    const where = form.getByRole("combobox", { name: "Where" });
-    await expect(where).toHaveValue("");
-    await expect(
-      within(where)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["Choose a project", "Purchasing", "Facilities", "Across the organization"]);
+    const where = within(form.getByRole("group", { name: "Where" }));
+    await expect(where.getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
+      "Purchasing",
+      "Facilities",
+      "Across the organization",
+    ]);
     await expect(form.getAllByRole("radio").filter((r) => (r as HTMLInputElement).checked)).toEqual(
       [],
     );
     await userEvent.click(form.getByRole("button", { name: "Send invite" }));
     await waitFor(() => expect(to).toHaveAccessibleDescription("Enter an email address."));
-    await expect(where).toHaveAccessibleDescription("Choose a project, or the whole organization.");
+    await expect(form.getByRole("group", { name: "Where" })).toHaveAccessibleDescription(
+      "Choose a project, or the whole organization.",
+    );
     await expect(form.getByText("Choose a role.")).toBeVisible();
     await expect(committed()).toEqual([]);
   },
@@ -384,7 +385,7 @@ export const InviteOneRefused: Story = {
     const form = await openInvite({ canvas, userEvent });
     await typeTo(form, userEvent, "lee@example.com, reviewer@example.com,");
     await userEvent.click(form.getByRole("radio", { name: /^Approver/ }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Where" }), "Purchasing");
+    await userEvent.click(form.getByRole("radio", { name: "Purchasing" }));
     await userEvent.click(form.getByRole("button", { name: "Send invites" }));
     const refused = form.getByRole("button", { name: "Remove reviewer@example.com" });
     await waitFor(() =>
@@ -422,7 +423,7 @@ export const Invited: Story = {
     const form = await openInvite({ canvas, userEvent });
     await typeTo(form, userEvent, "sam@example.com");
     await userEvent.click(form.getByRole("radio", { name: /^Approver/ }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Where" }), "Purchasing");
+    await userEvent.click(form.getByRole("radio", { name: "Purchasing" }));
     await userEvent.click(form.getByRole("button", { name: "Send invite" }));
     await expect(await body.findByText("Invited Sam Lee as Approver in Purchasing")).toBeVisible();
     await waitFor(() => expect(lineOf(sam.id)).toHaveFocus(), { timeout: 4000 });
@@ -455,7 +456,7 @@ export const InvitedSeveral: Story = {
     const form = await openInvite({ canvas, userEvent });
     await typeTo(form, userEvent, "lee@example.com pat@example.com ");
     await userEvent.click(form.getByRole("radio", { name: /^Requester/ }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Where" }), "Facilities");
+    await userEvent.click(form.getByRole("radio", { name: "Facilities" }));
     await userEvent.click(form.getByRole("button", { name: "Send invites" }));
     await expect(
       await body.findByText("Invited 2 people as Requester in Facilities (1 invited again)"),
@@ -481,7 +482,7 @@ export const AdminHidesWhere: Story = {
     invited = [];
     const form = await openInvite({ canvas, userEvent });
     await userEvent.click(form.getByRole("radio", { name: /^Admin/ }));
-    await expect(form.queryByRole("combobox", { name: "Where" })).toBeNull();
+    await expect(form.queryByRole("group", { name: "Where" })).toBeNull();
     await expect(form.getByText("Admin is granted across the organization.")).toBeVisible();
     await typeTo(form, userEvent, "sam@example.com");
     await userEvent.click(form.getByRole("button", { name: "Send invite" }));
@@ -503,7 +504,7 @@ export const InviteNotPermitted: Story = {
     const form = await openInvite({ canvas, userEvent });
     await typeTo(form, userEvent, "sam@example.com");
     await userEvent.click(form.getByRole("radio", { name: /^Approver/ }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Where" }), "Purchasing");
+    await userEvent.click(form.getByRole("radio", { name: "Purchasing" }));
     await userEvent.click(form.getByRole("button", { name: "Send invite" }));
     await expect(await form.findByRole("alert")).toHaveTextContent(
       "Sentinel you may not invite here.",

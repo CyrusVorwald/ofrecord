@@ -1,12 +1,11 @@
 import { organizationOnly, roleSummary } from "@ofrecord/schemas/permission-text";
 import { Field, FieldDescription, FieldLabel } from "@ofrecord/ui/components/field";
-import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm, useStore } from "@tanstack/react-form";
 import { XIcon } from "lucide-react";
 import { type ClipboardEvent, type KeyboardEvent, useId, useState } from "react";
 import { FieldProblem } from "@/components/field-problem";
-import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import { TextField, useProblems } from "@/components/fields";
 import { DialogForm } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
@@ -102,6 +101,8 @@ export function InviteForm({
     );
     document.getElementById(`${id}-email`)?.focus();
   };
+  // Text left typed stays text until Send reads it: making chips on blur would move what the
+  // pointer is on its way to, as the field grows (interaction standard ST-1).
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     const text = event.currentTarget.value;
     if ([",", ";", " "].includes(event.key) || (event.key === "Enter" && text.trim())) {
@@ -207,7 +208,6 @@ export function InviteForm({
                 onChange={(event) => field.handleChange(event.target.value)}
                 onKeyDown={onKey}
                 onPaste={onPaste}
-                onBlur={(event) => commit(event.currentTarget.value)}
                 aria-invalid={fieldProblem ? true : undefined}
                 aria-describedby={fieldProblem ? `${id}-email-error` : undefined}
                 aria-required
@@ -287,20 +287,37 @@ export function InviteForm({
       {asks && !acrossOnly && (
         <form.Field name="place">
           {(field) => (
-            <Select
-              id={`${id}-where`}
-              label="Where"
-              problem={problems["grants.0.project_id"]}
-              value={field.state.value}
-              onChange={field.handleChange}
-              aria-required
+            <fieldset
+              className="flex min-w-0 flex-col gap-1"
+              aria-describedby={problems["grants.0.project_id"] ? `${id}-where-error` : undefined}
             >
-              <NativeSelectOption value="">Choose a project</NativeSelectOption>
-              {selectOptions([
-                ...open.map((p): [string, string] => [p.id, p.name]),
-                [ACROSS, "Across the organization"],
-              ])}
-            </Select>
+              <legend className="mb-1 text-sm font-medium">Where</legend>
+              <div className="-mx-1 flex max-h-40 flex-col overflow-y-auto">
+                {[
+                  ...open.map((p): [string, string] => [p.id, p.name]),
+                  [ACROSS, "Across the organization"] as [string, string],
+                ].map(([value, name], at) => (
+                  <label
+                    key={value}
+                    htmlFor={at === 0 ? `${id}-where` : `${id}-where-${value}`}
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted has-checked:bg-muted max-md:min-h-11"
+                  >
+                    <input
+                      id={at === 0 ? `${id}-where` : `${id}-where-${value}`}
+                      type="radio"
+                      name={`${id}-where`}
+                      value={value}
+                      checked={field.state.value === value}
+                      onChange={() => field.handleChange(value)}
+                      aria-invalid={problems["grants.0.project_id"] ? true : undefined}
+                      className="size-4 shrink-0 accent-primary"
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+              <FieldProblem id={`${id}-where`} problem={problems["grants.0.project_id"]} />
+            </fieldset>
           )}
         </form.Field>
       )}
