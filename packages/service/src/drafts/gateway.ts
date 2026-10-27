@@ -4,6 +4,7 @@ import {
   type DraftReason,
   type PermissionDecision,
 } from "@ofrecord/schemas";
+import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import type { Span } from "@ofrecord/schemas/provenance";
 import { audit } from "../audit/log.ts";
 import { notPermitted } from "../errors.ts";
@@ -19,7 +20,7 @@ import { type Tx, withSession } from "../session/index.ts";
 import { freeTextPaths, reachesOutside } from "./findings.ts";
 import { placeOf } from "./place.ts";
 import { policyFor } from "./policy.ts";
-import { type Act, channelKindOf, decide, decidedBy, effectRecord, whySentence } from "./rules.ts";
+import { type Act, channelKindOf, decide, decidedBy, effectRecord } from "./rules.ts";
 import {
   asDrafted,
   type DraftRow,
@@ -224,7 +225,7 @@ function refusalSentence(
   if (decision.rule.effect === "deny" || !reason)
     return `${app} cannot do that here, under ${decidedBy(decision.rule)}.`;
   // What would wait for a person refuses an App, which has none to send a Draft (ADR 0014).
-  return `${app} cannot do that here. ${whySentence[reason]} A person can, or an administrator can allow it for ${app} with a rule.`;
+  return `${app} cannot do that here. ${draftReasonSentences[reason]} A person can, or an administrator can allow it for ${app} with a rule.`;
 }
 
 /**
