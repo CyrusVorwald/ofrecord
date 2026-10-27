@@ -227,6 +227,14 @@ const zoneName = (instant: string, timeZone: string): string =>
  */
 export const formatDateTime = (instant: string, timeZone = readerZone()): string =>
   `${formatDate(instant, timeZone)}, ${formatTime(instant, timeZone)} ${zoneName(instant, timeZone)}`;
+/**
+ * "Thu 16 Oct, 14:00 BST", or "2:00 pm" for a 12-hour reader: a meeting's day and time in the
+ * reader's zone, named (review S11).
+ */
+export const formatWeekdayTime = (instant: string, timeZone = readerZone()): string =>
+  `${formatter("weekday", timeZone, { weekday: "short", day: "numeric", month: "short" })
+    .format(new Date(instant))
+    .replace(",", "")}, ${formatTime(instant, timeZone)} ${zoneName(instant, timeZone)}`;
 /** "3 May 2026, 10:05:07 EDT": to the second, for an instant a reader may need to match exactly. */
 export const formatInstant = (instant: string, timeZone = readerZone()): string =>
   `${formatDate(instant, timeZone)}, ${formatter("second", timeZone, {

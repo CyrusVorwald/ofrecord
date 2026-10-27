@@ -47,6 +47,11 @@ describe("dates and instants", () => {
     expect(formatDate(at)).toBe("3 May 2026");
     expect(formatDateTime(new Date("2026-01-09T00:00:59.999Z"))).toBe("9 January 2026, 00:00 UTC");
     expect(formatDateTime(new Date("2026-12-31T23:59:59Z"))).toBe("31 December 2026, 23:59 UTC");
+    // On a 12-hour reader's clock (wave 7, review S11).
+    expect(formatDateTime(at, undefined, "12h")).toBe("3 May 2026, 2:05 pm UTC");
+    expect(formatDateTime(new Date("2026-01-09T00:30:00Z"), "UTC", "12h")).toBe(
+      "9 January 2026, 12:30 am UTC",
+    );
     expect(formatDateTime(new Date("2026-05-03T23:30:00-05:00"))).toBe("4 May 2026, 04:30 UTC");
   });
 

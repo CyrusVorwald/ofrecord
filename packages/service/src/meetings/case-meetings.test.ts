@@ -538,7 +538,7 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     await h.drain();
     const mail = (await h.mailTo("reviewer")).at(-1);
     expect(mail?.text).toContain(
-      "Riley Requester invited you to Risk review on 20 October 2026, 14:00:00 UTC, about Case",
+      "Riley Requester invited you to Risk review on 20 October 2026, 14:00 UTC, about Case",
     );
     expect(mail?.text).toContain("is transcribed by OfRecord for the case record");
     expect(mail?.text).toContain(m.id);

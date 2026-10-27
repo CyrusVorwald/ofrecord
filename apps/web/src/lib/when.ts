@@ -3,7 +3,7 @@
 // time, `Date` setters for days and months so a daylight-saving change never shifts the hour, and
 // no guess at anything it does not know.
 
-import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
+import { clockWords, instantOfWall, pinnedZone, readerFormat, wallOf } from "./format";
 
 /** What a typed time chose: when, and how its choice reads ("In 2 minutes", "Friday at 14:00"). */
 export interface When {
@@ -75,7 +75,10 @@ const halfHour = (h: number, half: string) =>
  * After "at" (`bare`), an hour alone is a working hour: "at 9" is 09:00, "at 3" 15:00, as a person
  * means it, from 7 in the morning to 6 in the evening.
  */
-function timeOf(text: string, bare = false): { h: number; m: number } | undefined {
+function timeOf(
+  text: string,
+  bare = false,
+): { h: number; m: number; either?: boolean } | undefined {
   if (text === "noon" || text === "midday") return { h: 12, m: 0 };
   const found = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(text);
   if (!found) return undefined;
@@ -84,6 +87,10 @@ function timeOf(text: string, bare = false): { h: number; m: number } | undefine
   const m = Number(mm ?? 0);
   const h = half ? halfHour(Number(hh), half) : Number(hh);
   if (h === undefined || h > 23 || m > 59) return undefined;
+  // A 12-hour reader's "2:30" names either half of the day (review S11): a working hour where a
+  // day is named, as "at 2" is; alone, the next of the two (`timeAlone`).
+  if (!half && readerFormat() === "12h" && h >= 1 && h <= 12)
+    return { ...(bareHour(String(h)) ?? { h }), m, either: true };
   return { h, m };
 }
 
@@ -199,6 +206,17 @@ function timeAlone(text: string, now: Date): When | undefined {
   const bare = /^at\s+(.+)$/.exec(text);
   const alone = timeOf(bare?.[1] ?? text, bare !== null);
   if (!alone) return undefined;
+  if (alone.either) {
+    // The next of its two times, today's or tomorrow's.
+    const morning = alone.h % 12;
+    const next = [0, 1]
+      .flatMap((days) => [at(now, days, morning, alone.m), at(now, days, morning + 12, alone.m)])
+      .find((d) => d > now) as Date;
+    const label = clock(next.getHours(), next.getMinutes());
+    return next.getDate() === now.getDate()
+      ? { until: next, label: `Today at ${label}` }
+      : { until: next, label: `Tomorrow at ${label}` };
+  }
   const today = at(now, 0, alone.h, alone.m);
   return today > now
     ? { until: today, label: `Today at ${clock(alone.h, alone.m)}` }

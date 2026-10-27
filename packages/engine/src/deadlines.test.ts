@@ -59,7 +59,7 @@ const recheck = (state: CaseState, accepted: string | null, when = at(10)) =>
     when,
   );
 /** The sentence of a result's history entry, as `get-case-history` would render it. */
-const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system") => {
+const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system", timeFormat?: "12h") => {
   const entry: HistorySentenceEntry = {
     command: r.entry.command,
     process_version_id: "pv1",
@@ -87,6 +87,7 @@ const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system") => {
     evidence: {},
     values: {},
     processVersions: {},
+    ...(timeFormat ? { timeFormat } : {}),
   });
 };
 
@@ -293,6 +294,10 @@ describe("deadlines from a fact", () => {
     );
     expect(sentenceOf(reopened, "kim")).toBe(
       "Kim Chen reopened Budget review: Recheck. Budget review is now due on 4 May 2026, 14:00 UTC, not 4 May 2026, 10:00 UTC.",
+    );
+    // On a 12-hour reader's clock (wave 7, review S11).
+    expect(sentenceOf(reopened, "kim", "12h")).toBe(
+      "Kim Chen reopened Budget review: Recheck. Budget review is now due on 4 May 2026, 2:00 pm UTC, not 4 May 2026, 10:00 am UTC.",
     );
   });
 

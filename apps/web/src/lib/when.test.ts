@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { holdReaderTime } from "./format";
 import { formatSnooze, snoozeOptions } from "./inbox";
 import { addMonths, parseWhen } from "./when";
 
@@ -200,5 +201,36 @@ describe("the reader's zone, not the device's (review S6)", () => {
     expect(formatSnooze(new Date("2026-10-23T00:00:00.000Z"), now(), "Asia/Tokyo")).toBe(
       "Fri 23 Oct, 09:00",
     );
+  });
+});
+
+describe("a 12-hour reader's bare time (review S11)", () => {
+  inZone("Europe/London");
+  beforeEach(() => holdReaderTime(null, "12h"));
+  afterEach(() => holdReaderTime(null, "24h"));
+  const read = (text: string, from: string) => {
+    const found = parseWhen(text, local(from));
+    return found && { at: shown(found.until), label: found.label };
+  };
+
+  it("reads 2:30 alone as the next 2:30, morning or afternoon", () => {
+    expect(read("2:30", "2026-10-22 10:00")).toEqual({
+      at: "2026-10-22 14:30",
+      label: "Today at 2:30 pm",
+    });
+    expect(read("2:30", "2026-10-22 01:00")).toEqual({
+      at: "2026-10-22 02:30",
+      label: "Today at 2:30 am",
+    });
+    expect(read("9:15", "2026-10-22 22:00")).toEqual({
+      at: "2026-10-23 09:15",
+      label: "Tomorrow at 9:15 am",
+    });
+  });
+
+  it("reads it with a day as a working hour, and 14:30 as itself", () => {
+    expect(read("fri 2:30", "2026-10-22 10:00")?.at).toBe("2026-10-23 14:30");
+    expect(read("fri 9:30", "2026-10-22 10:00")?.at).toBe("2026-10-23 09:30");
+    expect(read("14:30", "2026-10-22 10:00")?.at).toBe("2026-10-22 14:30");
   });
 });

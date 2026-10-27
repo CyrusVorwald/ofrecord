@@ -104,7 +104,7 @@ export const stillNeeded = (types: string[]): string =>
 
 /**
  * A meeting's invitation (ADR 0018, section 6, layer 1): "Rowan Reviewer invited you to Risk review
- * with Ferncliff on 16 October 2026, 14:00:00 UTC, about Case 35."
+ * with Ferncliff on 16 October 2026, 2:00 pm EDT, about Case 35.", on the invitee's clock.
  */
 export const meetingInvitation = (by: string, title: string, when: string, n: number): string =>
   `${by} invited you to ${title} on ${when}, about ${caseLabel(n)}.`;
