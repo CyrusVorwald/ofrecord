@@ -15,8 +15,17 @@ export type Watermarks = Record<CaptureChannel, number>;
 export interface CaptureStore {
   /** Where each channel's stored transcript ends, while this person captures the Meeting; else null. */
   capturing(): Promise<{ watermarks: Watermarks } | null>;
-  /** Writes final segments in order, each once; answers those it wrote. */
-  write(batch: FinalSegment[]): Promise<WrittenSegment[]>;
+  /**
+   * Writes final segments in order, each once, while this person captures the Meeting live;
+   * answers those it wrote, and `stopped`, the stored state, where the capture is no longer live
+   * for them, so the stream settles itself (service E-6). `settled` is the flush of a stream the
+   * server settled to paused or ended: it stopped taking input then, so what it holds was heard
+   * before, and it is kept though the state is no longer live.
+   */
+  write(
+    batch: FinalSegment[],
+    options?: { settled?: boolean },
+  ): Promise<{ written: WrittenSegment[]; stopped: "paused" | "ended" | null }>;
   /** Marks the capture degraded, or no longer, with its audit entry and the Meeting's event. */
   degraded(on: boolean): Promise<void>;
 }
@@ -33,14 +42,7 @@ export function captureStore(deps: ServiceDeps, grant: CaptureGrant): CaptureSto
   return {
     capturing: () =>
       runInContext(deps, caller, subject(grant, "connect"), async (ctx) => {
-        const [meeting] = await rows<{ capture_state: string; capture_actor_id: string | null }>(
-          ctx.tx,
-          sql`SELECT capture_state, capture_actor_id FROM meetings
-               WHERE id = ${meetingId} AND project_id = ${projectId}`,
-        );
-        const live =
-          meeting?.capture_state === "starting" || meeting?.capture_state === "capturing";
-        if (!(live && meeting?.capture_actor_id === caller.actor.id)) return null;
+        if (!(await liveCapture(ctx.tx, grant)).live) return null;
         // Capture turned off since it started is not taken up again (static review SA-6).
         if ((await captureOffFor(ctx, meetingId)) !== null) return null;
         const reached = await rows<{ channel: number; ends: number }>(
@@ -77,9 +79,14 @@ export function captureStore(deps: ServiceDeps, grant: CaptureGrant): CaptureSto
           },
         ]);
       }),
-    write: (batch) =>
-      runInContext(deps, caller, subject(grant, "write"), async (ctx) =>
-        appendSegments(
+    write: (batch, { settled = false } = {}) =>
+      runInContext(deps, caller, subject(grant, "write"), async (ctx) => {
+        const at = await liveCapture(ctx.tx, grant);
+        // Nothing is kept unless this person captures the Meeting, live or just settled, and
+        // capture is not off for it, whatever the stream still sends.
+        const keeps =
+          (at.live || (settled && at.mine)) && (await captureOffFor(ctx, meetingId)) === null;
+        const written = await appendSegments(
           ctx,
           {
             meetingId,
@@ -87,13 +94,27 @@ export function captureStore(deps: ServiceDeps, grant: CaptureGrant): CaptureSto
             adapter: deps.ports.transcription?.describe().adapter ?? "unknown",
             channelSpeaker: { actorId: caller.actor.id, name: caller.actor.displayName },
           },
-          // Nothing is kept once capture is off for the meeting, whatever the stream still sends.
-          (await captureOffFor(ctx, meetingId)) === null
-            ? keptOf(batch, await consentedFrom(ctx.tx, meetingId))
-            : [],
-        ),
-      ),
+          keeps ? keptOf(batch, await consentedFrom(ctx.tx, meetingId)) : [],
+        );
+        const stopped = at.live || settled ? null : at.state === "paused" ? "paused" : "ended";
+        return { written, stopped };
+      }),
   };
+}
+
+/**
+ * The Meeting's capture state, and whether the grant's person captures it (`mine`) and it is live
+ * for them, starting or capturing: the one test every capture read and write makes (service E-6).
+ */
+async function liveCapture(tx: Tx, grant: CaptureGrant) {
+  const [m] = await rows<{ capture_state: string; capture_actor_id: string | null }>(
+    tx,
+    sql`SELECT capture_state, capture_actor_id FROM meetings
+         WHERE id = ${grant.meetingId} AND project_id = ${grant.projectId}`,
+  );
+  const mine = m?.capture_actor_id === grant.caller.actor.id;
+  const live = mine && (m?.capture_state === "starting" || m?.capture_state === "capturing");
+  return { state: m?.capture_state ?? null, mine, live };
 }
 
 /**

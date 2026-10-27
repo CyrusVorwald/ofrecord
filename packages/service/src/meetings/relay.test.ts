@@ -520,4 +520,19 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       await h.run("update-organization-settings", "admin", { meetings: { acknowledgement: null } });
     }
   });
+
+  it("keeps nothing a stream holds once the stored capture is paused without its settle, and settles the stream (service E-6)", async () => {
+    const id = await meeting();
+    const s = await connect(id);
+    await noticed(id);
+    await send(s.conn, audio(0, 0, 2));
+    await expect.poll(() => s.of("final").length).toBe(2);
+    // Paused in the database, its after-commit settle lost (or made in another process).
+    await h.sql("requester", (tx) =>
+      tx.execute(sql`UPDATE meetings SET capture_state = 'paused' WHERE id = ${id}`),
+    );
+    await relay().flushAll();
+    expect(await stored(id)).toEqual([]);
+    await expect.poll(() => s.of("state").at(-1)?.capture_state).toBe("paused");
+  });
 });
