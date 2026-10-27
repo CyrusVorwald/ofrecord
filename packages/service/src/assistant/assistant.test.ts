@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { memoryContextSearch } from "@ofrecord/ports/testing";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CallerContext, TurnEvent } from "../registry/definition.ts";
