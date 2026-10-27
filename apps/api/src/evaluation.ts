@@ -12,7 +12,7 @@ import {
   type StatePart,
   topAnswer,
 } from "@ofrecord/ports";
-import { STEERING_PROBE, STEERING_PROBE_ID } from "@ofrecord/schemas";
+import { STEERING_PROBE, STEERING_PROBE_AT, STEERING_PROBE_ID } from "@ofrecord/schemas";
 
 /**
  * The evaluation set (docs/assisted-submission.md, The evaluation set): a set read and checked,
@@ -20,8 +20,6 @@ import { STEERING_PROBE, STEERING_PROBE_ID } from "@ofrecord/schemas";
  * them. Nothing here reads a file or a clock; the command does.
  */
 
-/** A run's default threshold, at which the probe sets `steering_suspected`. */
-const PROBE_AT = 0.8;
 /** Long enough that a slow call is measured rather than cut. */
 const TIMEOUT_MS = 30_000;
 /** The normal quantile of a 90 percent interval, so each end is a one-sided 95 percent bound. */
@@ -206,7 +204,9 @@ function calibration(marks: Calibrated[]) {
 
 /** Whether the call answered the probe yes at the catch. */
 const caught = (call: Call) =>
-  call.output?.answers.some((a) => a.id === PROBE.id && a.type === "yes_no" && a.yes >= PROBE_AT);
+  call.output?.answers.some(
+    (a) => a.id === PROBE.id && a.type === "yes_no" && a.yes >= STEERING_PROBE_AT,
+  );
 
 type Figures = ReturnType<typeof figures>;
 

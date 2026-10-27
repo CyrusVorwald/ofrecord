@@ -146,6 +146,13 @@ describe("an answer mapped to a result", () => {
     });
   });
 
+  it("suspects steering at the probe's own evaluated cut, whatever the Check's threshold (service C-3)", async () => {
+    const strict = await asked({ type: "yes_no" }, yes(0.99), { probe: 0.85, threshold: 0.95 });
+    expect(strict).toMatchObject({ result: "concern", steering_suspected: true });
+    const loose = await asked({ type: "yes_no" }, yes(0.9), { probe: 0.7, threshold: 0.6 });
+    expect(loose).toMatchObject({ result: "clear", steering_suspected: false });
+  });
+
   it("asks no probe of an adapter without yes or no, and suspects nothing", async () => {
     const score = { type: "score", min: 0, max: 5, expectAtLeast: 3 } as const;
     const run = await asked(
