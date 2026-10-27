@@ -82,6 +82,7 @@ export const placelessFields: ReadonlySet<string> = new Set([
   // log's export, not its subject (wave 7).
   "export_id",
   "affected_actor_id",
+  "about_actor_id",
   // A page, its revisions, and one of its blocks, each placed by the `case_id` every page write
   // names (ADR 0016).
   "page_id",
