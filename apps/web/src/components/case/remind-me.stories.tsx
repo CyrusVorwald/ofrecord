@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
 import { CASE_ID, mockApi, PROJECT_ID } from "@/testing/stories";
 import { RemindMe } from "./remind-me";
 
-// "Remind me" on a case (wave 7, IW-7): ⇧H opens the snooze choices as "Remind me at"; once set, a
-// chip says when and its cross removes it.
+// "Remind me" on a case (wave 7, IW-7): ⇧H opens the When chooser as "Remind me at…" (daily
+// walkthrough D-4); once set, a chip says when and its cross removes it.
 
 // A time after any day the stories run, since the chip leaves once its time has come.
 const at = "2099-10-23T09:00:00.000Z";
@@ -74,12 +75,31 @@ export const IsSet: Story = {
   },
 };
 
-/** Open, the choices are named for a reminder. */
+/** RemindMe open, holding its own open state, as the case page does. */
+function OpenAtFirst(args: Parameters<typeof RemindMe>[0]) {
+  const [open, setOpen] = useState(true);
+  return (
+    <RemindMe
+      {...args}
+      open={open}
+      onOpenChange={(next) => {
+        args.onOpenChange(next);
+        setOpen(next);
+      }}
+    />
+  );
+}
+
+/** Open, the chooser is named for a reminder; Escape closes it. */
 export const Choosing: Story = {
-  args: { open: true },
+  render: (args) => <OpenAtFirst {...args} />,
   parameters: { queries: [[keys.lists("my-reminders"), { items: [] }]] },
-  play: async () => {
-    const dialog = within(await screen.findByRole("dialog", { name: "Remind me at" }));
-    await waitFor(() => expect(dialog.getByRole("button", { name: "Remind me" })).toBeVisible());
+  play: async ({ args, userEvent }) => {
+    const field = await screen.findByRole("combobox", { name: "Remind me at…" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(screen.queryByRole("option", { name: /^Remove reminder/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(document.querySelector("[data-base-ui-focus-guard]")).toBeNull());
   },
 };

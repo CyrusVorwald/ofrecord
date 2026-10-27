@@ -77,8 +77,45 @@ describe("parseWhen", () => {
     expect(when("23 Oct", local("2026-10-24 10:00"))?.at).toBe("2027-10-23 09:00");
   });
 
+  it("reads an hour after 'at' as a working hour, and noon (daily walkthrough, D-4)", () => {
+    expect(when("at 9")).toEqual({ at: "2026-10-23 09:00", label: "Tomorrow at 09:00" });
+    expect(when("at 3")).toEqual({ at: "2026-10-22 15:00", label: "Today at 15:00" });
+    expect(when("tomorrow at 9")).toEqual({ at: "2026-10-23 09:00", label: "Tomorrow at 09:00" });
+    expect(when("friday at 2")?.at).toBe("2026-10-23 14:00");
+    expect(when("noon")).toEqual({ at: "2026-10-22 12:00", label: "Today at 12:00" });
+    expect(when("tomorrow at noon")?.at).toBe("2026-10-23 12:00");
+  });
+
+  it("reads the parts of a day, the end of a day or a week, and next with a weekday", () => {
+    expect(when("this afternoon")).toEqual({ at: "2026-10-22 14:00", label: "This afternoon" });
+    expect(when("this evening")).toEqual({ at: "2026-10-22 18:00", label: "This evening" });
+    expect(when("eod")).toEqual({ at: "2026-10-22 17:00", label: "End of day" });
+    expect(when("end of day", local("2026-10-22 18:00"))).toEqual({
+      at: "2026-10-23 17:00",
+      label: "End of tomorrow",
+    });
+    expect(when("end of week")).toEqual({ at: "2026-10-23 17:00", label: "End of this week" });
+    expect(when("end of next week")?.at).toBe("2026-10-30 17:00");
+    // Next Friday is next week's, Monday to Sunday: from Thursday the 22nd, the 30th.
+    expect(when("next friday")).toEqual({ at: "2026-10-30 09:00", label: "Next Friday" });
+    expect(when("next monday at 10")?.at).toBe("2026-10-26 10:00");
+  });
+
   it("answers nothing for what it does not know, a time not after now, or one past a year", () => {
-    for (const text of ["", "soon", "in 400 days", "31 Feb", "9", "25:00", "today", "in 0 minutes"])
+    for (const text of [
+      "",
+      "soon",
+      "in 400 days",
+      "31 Feb",
+      "9",
+      "25:00",
+      "today",
+      "in 0 minutes",
+      "midnight",
+      "at 0",
+      "this morning",
+      "next blursday",
+    ])
       expect(when(text), text).toBeUndefined();
   });
 

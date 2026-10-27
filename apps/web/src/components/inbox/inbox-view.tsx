@@ -11,6 +11,7 @@ import { copyLinkAction } from "@/components/row-menu";
 import { selectAction } from "@/components/selection/row-checkbox";
 import type { Pages } from "@/components/show-more";
 import { clearChoice, SplitView, useChoice, usePrefetch } from "@/components/split-view";
+import { WhenChooser } from "@/components/when-chooser";
 import { useDwellRead } from "@/hooks/use-dwell-read";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
@@ -40,7 +41,6 @@ import { undoLatest, useMayUndo } from "@/lib/toasts";
 import { InboxList, type InboxRowLink, inboxRowId } from "./inbox-list";
 import { InboxPane } from "./inbox-pane";
 import { InboxHeader } from "./inbox-tools";
-import { SnoozeDialog } from "./snooze";
 
 /** The Inbox's keys, as Linear's (docs/client-architecture.md, The Inbox). */
 const INBOX_KEYS = {
@@ -143,7 +143,7 @@ export function InboxView({
   const turned = useCallback(() => setTurn(null), []);
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const [snoozeOpen, setSnoozeOpen] = useState(false);
-  const [snoozeDialog, setSnoozeDialog] = useState<{ rows: InboxRow[]; presets: boolean }>();
+  const [snoozing, setSnoozing] = useState<{ rows: InboxRow[] }>();
   const writes = useInboxWrites({
     stillOwed: useStillOwed(),
     onUndone: (keys) => {
@@ -211,7 +211,7 @@ export function InboxView({
   const openSnooze = (rows = targets()) => {
     if (!rows.length) return;
     if (wide && rows.length === 1 && rows[0]?.id === selected?.id) setSnoozeOpen(true);
-    else setSnoozeDialog({ rows, presets: true });
+    else setSnoozing({ rows });
   };
   const mayUndo = useMayUndo();
   const any = shown.length > 0;
@@ -334,7 +334,7 @@ export function InboxView({
         key: { ...INBOX_KEYS.snooze, local: true },
         scope: "row",
         kind: "focus",
-        run: () => setSnoozeDialog({ rows: these, presets: true }),
+        run: () => setSnoozing({ rows: these }),
       },
       selectAction(row.id, picked),
       ...(row.case ? [copyLinkAction(`/projects/${slugOf(row)}/cases/${row.case.id}`)] : []),
@@ -404,7 +404,6 @@ export function InboxView({
               onDone: () => chosen && done([chosen]),
               onSnooze: (until) => chosen && snooze(until, [chosen]),
               onUnsnooze: () => chosen && writes.unsnooze([chosen]),
-              onCustomSnooze: () => chosen && setSnoozeDialog({ rows: [chosen], presets: false }),
               snoozeOpen,
               onSnoozeOpenChange: setSnoozeOpen,
               keys: { done: INBOX_KEYS.done, snooze: INBOX_KEYS.snooze },
@@ -415,13 +414,17 @@ export function InboxView({
           />
         }
       />
-      <SnoozeDialog
-        open={snoozeDialog !== undefined}
-        presets={snoozeDialog?.presets ?? false}
-        onOpenChange={(open) => {
-          if (!open) setSnoozeDialog(undefined);
+      <WhenChooser
+        purpose="snooze"
+        open={snoozing !== undefined}
+        anchor={() => {
+          const [first] = snoozing?.rows ?? [];
+          return first ? document.getElementById(inboxRowId(first.id)) : null;
         }}
-        onSnooze={(until) => snoozeDialog && snooze(until, snoozeDialog.rows)}
+        onOpenChange={(open) => {
+          if (!open) setSnoozing(undefined);
+        }}
+        onChoose={(until) => snoozing && snooze(until, snoozing.rows)}
       />
     </>
   );

@@ -1,6 +1,7 @@
 import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
 import type { Input, Output } from "./api";
-import { addMonths, latestWhen } from "./when";
+import { clockWords } from "./format";
+import { addMonths } from "./when";
 
 // The Inbox (docs/client-architecture.md, The Inbox), as Linear's is beside My issues: what
 // happened that involves the reader, one row per case. Pure, so the page, the store, and their
@@ -256,35 +257,14 @@ const snoozeDay = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
 });
-const snoozeTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-
-/** When a snooze ends, as its choice shows it: "Mon 12 Oct, 09:00", or the time alone today. */
+/**
+ * When a snooze ends, as its choice shows it: "Mon 12 Oct, 09:00", or the time alone today, in the
+ * device's clock the choice was made in, the time in the reader's time format (wave 7, D-14).
+ */
 export function formatSnooze(until: Date, now: Date = new Date()): string {
   const today = until.toDateString() === now.toDateString();
-  const time = snoozeTime.format(until);
+  const time = clockWords(until.getHours(), until.getMinutes());
   return today ? time : `${snoozeDay.format(until).replace(",", "")}, ${time}`;
-}
-
-/** The latest a custom snooze may end: a year on, as Linear's date picker allows. */
-export const latestSnooze = (now: Date) => latestWhen(now);
-
-/** The first day a custom snooze may choose: tomorrow, as Linear's date picker allows. */
-export const firstSnoozeDay = (now: Date) => at(now, 1, 0);
-
-/** The instant a custom snooze ends: `day` at `time`, "HH:MM" in the reader's time, 9:00 when empty. */
-export function snoozeUntil(day: Date, time: string): Date {
-  const [hours = 9, minutes = 0] = (time || "09:00").split(":").map(Number);
-  const until = new Date(day);
-  until.setHours(hours, minutes, 0, 0);
-  return until;
-}
-
-/** Why a custom snooze cannot end at `until`, said to the reader; none when it can. */
-export function snoozeProblem(until: Date, now: Date): string | undefined {
-  if (Number.isNaN(until.getTime())) return "Enter a time.";
-  if (until <= now) return "Choose a time after now.";
-  if (until > latestSnooze(now)) return "Choose a day within a year.";
-  return undefined;
 }
 
 /** How many groups `rows` would add to the unread count were each read (`-`) or unread (`+`). */
