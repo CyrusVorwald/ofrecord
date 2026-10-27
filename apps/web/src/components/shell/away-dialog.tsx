@@ -173,7 +173,8 @@ function AwayForm({ onDone }: { onDone: () => void }) {
       until: null as Date | null,
       row: "",
       // Never chosen for them: who gets authority is the person's own choice each time (EF-3,
-      // owner ruling on review S7); the last delegate is a suggestion, one press away.
+      // the coordinator under the owner's "do as you recommend", review S7); the last delegate is a
+      // suggestion, one press away.
       to: "",
     },
     onSubmit: ({ value }) => send(value),

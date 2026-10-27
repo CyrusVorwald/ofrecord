@@ -1,4 +1,5 @@
 import type { Applicability, Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
+import { clockText } from "@ofrecord/schemas/clock";
 import { wallTime } from "@ofrecord/schemas/wall-time";
 import { addCalendar, isDateLiteral, parseDay } from "./dates.ts";
 
@@ -79,12 +80,6 @@ export function formatDate(date: Date, timeZone?: string): string {
 }
 
 const two = (n: number): string => String(n).padStart(2, "0");
-
-/** A time of day in a reader's format: "14:05", or "2:05 pm" on a 12-hour clock (wave 7, S11). */
-function clockText(h: number, m: number, format: "24h" | "12h" = "24h"): string {
-  if (format === "24h") return `${two(h)}:${two(m)}`;
-  return `${h % 12 || 12}:${two(m)} ${h < 12 ? "am" : "pm"}`;
-}
 
 /**
  * "3 May 2026, 14:05 UTC": the date, then the time, seconds dropped, in UTC or in `timeZone` with
