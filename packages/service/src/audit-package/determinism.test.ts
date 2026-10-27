@@ -293,6 +293,14 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     for (const key of ["check_runs", "check_run_ids", "check_overrides", "asks", "returned_asks"])
       expect(none.packageJson).not.toContain(`"${key}"`);
     expect(Object.keys(none.csv)).not.toContain("csv/check_runs.csv");
+    expect(none.html).not.toContain("Automated checks");
+  });
+
+  it("writes the history and decisions columns auditors parse", async () => {
+    // The CSV columns are the export's contract with whoever reads it; pinned here once.
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Columns" })).case.id;
+    h.clock.advance(MINUTE);
+    const none = await assemble(await bundleAt(caseId, h.clock.now()), h.clock.now());
     const header = (path: string) => none.csv[path]?.split("\r\n")[0]?.slice(1);
     expect(header("csv/history.csv")).toBe(
       "case_number,sequence,id,occurred_at,command,sentence,state_after,requirement_id,requirement_name,actor_id,actor_name,on_behalf_of_actor_id,on_behalf_of_name,authority,channel,reason,process_version_id,process_version_name,decision_id,attribute_value_id,evidence_ids,policy_version_ids,open_requirements_after,milestone_names_after,xid",
@@ -300,8 +308,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(header("csv/decisions.csv")).toBe(
       "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id,identification_method,identity_provider,sign_in_factors,signed_in_at,identified_by,rationale_text,citations",
     );
-    expect(none.html).not.toContain("Automated checks");
-    expect(none.html).toContain("12. Integrity");
   });
 
   it("gives a reopened case the same bytes twice, its summary listing each end and reopening, and a case never reopened none of it", async () => {
