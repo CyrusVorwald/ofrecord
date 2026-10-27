@@ -141,11 +141,11 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     const files = await packageFiles(h, (await get(asked.id, "admin")).file_id);
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     expect(bundle.filter.list_cases).toEqual([
-      { field: "process_id", value: processId, text: "Process is any of Purchase request" },
-      { field: "final_state", value: "active", text: "State is any of Active" },
+      { field: "process_id", value: processId, text: "Process is Purchase request" },
+      { field: "final_state", value: "active", text: "State is Active" },
     ]);
     expect(unresolvedIds(bundle)).toEqual([]);
-    expect(h.ports.staticPdf.lastHtml).toContain("Process is any of Purchase request<br>State is any of Active");
+    expect(h.ports.staticPdf.lastHtml).toContain("Process is Purchase request<br>State is Active");
     // The filter was judged when the package was asked for, and the package says when.
     expect(bundle.filter.chosen_at).toBe(new Date(asked.created_at).toISOString());
     expect(h.ports.staticPdf.lastHtml).toContain("<dt>Chosen at</dt>");
@@ -213,7 +213,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       ),
     );
     expect(object?.name).toBeDefined();
-    const term = `Party includes any of ${bundle.cases[0]?.record.display_name}`;
+    const term = `Party includes ${bundle.cases[0]?.record.display_name}`;
     expect(bundle.filter.list_cases).toEqual([
       { field: "party_record_id", value: recordId, text: term },
     ]);
@@ -356,7 +356,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual([
       "Overdue is no",
       `Followed by ${h.people.requester.displayName}`,
-      `Started on or after ${from.toISOString()}`,
+      `Started on or after ${formatInstant(from)}`,
     ]);
   });
 
@@ -373,6 +373,6 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       ...{ filter: { stage_id: "review" } },
     });
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
-    expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual(["Stage includes any of Review"]);
+    expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual(["Stage includes Review"]);
   });
 });

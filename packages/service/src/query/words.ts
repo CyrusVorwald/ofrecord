@@ -1,4 +1,4 @@
-import { joinNames } from "@ofrecord/engine";
+import { formatDate, formatInstant, joinNames } from "@ofrecord/engine";
 import { contextShapes, contextShapeWords } from "@ofrecord/schemas/context";
 import {
   caseStateWords,
@@ -8,6 +8,7 @@ import {
   isCondition,
   isNot,
   isOr,
+  isRelative,
   type QueryCondition,
   type QueryField,
   type QueryFilter,
@@ -155,6 +156,12 @@ export async function valueNames(
   return new Map(query.values.map((v) => [v, label(v)]));
 }
 
+/** "is" for one value where "is any of" says a choice of several, as Linear's filters say it. */
+const oneOf = (c: QueryCondition, op: string): string =>
+  Array.isArray(c.value) && c.value.length === 1 && op.endsWith(" any of")
+    ? op.slice(0, -" any of".length)
+    : op;
+
 /**
  * Whether a field holds exactly one value on every row, so "not before" is "on or after": a Case's
  * start, which `cases.started_at` never leaves empty. A test of any other field is wrapped in
@@ -216,7 +223,16 @@ class Sayer {
     if (c.field === "following" && typeof c.value === "boolean")
       return `${c.value ? "Followed" : "Not followed"} by ${this.follower}`;
     const words = conditionWords(c, field, this.label, this.when);
-    return [words.field, op ?? words.op, words.value].filter(Boolean).join(" ");
+    // An instant as the timeline prints one, a day as a date is written (quality K-3).
+    const value =
+      typeof c.value === "string" && !isRelative(c.value) && !Number.isNaN(Date.parse(c.value))
+        ? field.kind === "instant"
+          ? formatInstant(new Date(c.value))
+          : field.kind === "date"
+            ? formatDate(new Date(`${String(c.value).slice(0, 10)}T00:00:00Z`))
+            : words.value
+        : words.value;
+    return [words.field, op ?? oneOf(c, words.op), value].filter(Boolean).join(" ");
   }
 }
 

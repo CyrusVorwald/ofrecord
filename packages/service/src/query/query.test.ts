@@ -671,7 +671,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
       );
     });
     expect(said).toBe(
-      "Amount more than 10,000, (Category is any of Equipment or Software or not State is any of Active), and Waiting on includes any of Ada Approver or me",
+      "Amount more than 10,000, (Category is any of Equipment or Software or not State is Active), and Waiting on includes any of Ada Approver or me",
     );
   });
 
@@ -725,8 +725,8 @@ describe.skipIf(!hasDatabase())("the case query", () => {
           "requirements",
         );
       });
-    expect(await said(projectId)).toBe("Requirement is any of Budget review");
-    expect(await said(other.id)).toBe("Requirement is any of Spend check");
+    expect(await said(projectId)).toBe("Requirement is Budget review");
+    expect(await said(other.id)).toBe("Requirement is Spend check");
   });
 
   it("compiles Requirement and Decision filters, a Case filter nested in each", async () => {
@@ -798,7 +798,7 @@ describe.skipIf(!hasDatabase())("the case query", () => {
       },
     );
     expect(listed.total).toBe(version?.n);
-    expect(listed.filter_words).toMatch(/^Policy version includes any of .+, version 1$/);
+    expect(listed.filter_words).toMatch(/^Policy version includes .+, version 1$/);
     const none = await h.run<{ total: number }>("list-decisions", "admin", {
       project_id: projectId,
       filter: { field: "policy_version", op: "none_of", value: [version?.id] },
