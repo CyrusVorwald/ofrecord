@@ -1,14 +1,6 @@
-import type {
-  Check,
-  ConditionSpec,
-  FormSchema,
-  Outcome,
-  ProcessDefinition,
-  Requirement,
-} from "@ofrecord/schemas";
+import type { ConditionSpec, Outcome, ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { builtinRoles } from "../permissions.ts";
-import type { ObjectSeed } from "../records/index.ts";
-import type { Template } from "./index.ts";
+import { options, type TemplateAttribute, work } from "./build.ts";
 import texts from "./subrecipient-policies.json" with { type: "json" };
 
 /**
@@ -75,7 +67,6 @@ export function installs(d: ProcessDefinition, names: (keyof typeof roles)[]) {
   };
 }
 
-const any = { any: true } as const;
 /** A review's Outcome where it names none of its own. */
 export const accept: Outcome[] = [{ name: "Accept", effect: "satisfies" }];
 const grantsManager = { role: "Grants manager" };
@@ -83,16 +74,15 @@ export const financeDirector = { role: "Finance director" };
 /** The people invited for the Party the Subrecipient Attribute names (docs/external-participants-plan.md). */
 export const subrecipientPeople = { partyAttribute: "party" };
 export const ids = (list: { id: string }[]) => list.map((r) => r.id);
-/** A Check that advises, reading its document type's file unless it names what it reads. */
-export const advises = (
-  type: string,
-  check: Omit<Check, "setting" | "reads"> & Partial<Pick<Check, "reads">>,
-): Check => ({ reads: [{ document: type }], setting: "advise", ...check });
 /** A Requirement any one eligible person satisfies: a grants manager's review unless it says otherwise. */
-export const work = (
+export const review = (
   r: Omit<Requirement, "kind" | "satisfiedBy" | "assignment"> &
     Partial<Pick<Requirement, "kind" | "assignment">>,
-): Requirement => ({ kind: "review", satisfiedBy: any, assignment: grantsManager, ...r });
+): Requirement => work({ assignment: grantsManager, ...r });
+
+/** Who reviews, asked before the first case: both templates keep the starter from the Grants manager's reviews. */
+export const whoReviews =
+  "Whoever starts a case cannot review it, so give the Grants manager role to a second person before the first case. An office of one turns this off as an organization owner, on the record.";
 
 /** What is overdue asks the grants manager 14 days on, who chases it or records what came on paper. */
 export const chased = { afterHours: 14 * 24, to: grantsManager };
@@ -111,26 +101,6 @@ export const correctiveAction = (text: string, verifier: string): ConditionSpec 
   escalation: chased,
 });
 
-/** A choice's options from their labels, each id the label in lowercase, as a sentence says it. */
-export const options = (...labels: string[]) =>
-  labels.map((label) => ({ id: label.toLowerCase(), label }));
-export const yesNo = options("Yes", "No");
-
-/**
- * An Attribute of a template's Object, with how the intake Form asks for it: by `label` where the
- * regulation names it otherwise, with a `description`, or not at all when `asked` is false.
- */
-export interface TemplateAttribute {
-  slug: string;
-  name: string;
-  type: "text" | "date" | "currency" | "select" | "record_reference" | "checkbox";
-  required?: boolean;
-  options?: { id: string; label: string }[];
-  label?: string;
-  description?: string;
-  asked?: false;
-}
-
 /** The facts both Objects carry: the subrecipient, a Party Record by the Party Object's slug, and its entity type. */
 export const subrecipient: TemplateAttribute = {
   slug: "party",
@@ -144,49 +114,4 @@ export const entityType = (required: boolean): TemplateAttribute => ({
   type: "select",
   required,
   options: options("Nonprofit", "Government", "Tribe", "Higher education", "For-profit"),
-});
-
-const usd = { currency: "USD" };
-const configOf = (f: TemplateAttribute) =>
-  f.options ? { config: { options: f.options } } : f.type === "currency" ? { config: usd } : {};
-
-export const objectOf = (
-  name: string,
-  pluralName: string,
-  slug: string,
-  facts: TemplateAttribute[],
-): ObjectSeed => ({
-  name,
-  pluralName,
-  slug,
-  attributes: facts.map((f) => ({
-    slug: f.slug,
-    name: f.name,
-    type: f.type,
-    ...(f.required ? { required: true } : {}),
-    ...configOf(f),
-    ...(f.type === "record_reference" ? { objectSlug: "party" } : {}),
-  })),
-});
-
-const fieldOf = (f: TemplateAttribute): FormSchema["fields"][number] => ({
-  slug: f.slug,
-  label: f.label ?? f.name,
-  type: f.type,
-  ...(f.required ? { required: true } : {}),
-  ...(f.description ? { description: f.description } : {}),
-  ...(f.options ? { options: f.options } : {}),
-  ...(f.type === "currency" ? usd : {}),
-  attribute: f.slug,
-});
-
-/** The intake Form: a field for each fact it asks for, saving to its Attribute. */
-export const formOf = (
-  slug: string,
-  name: string,
-  facts: TemplateAttribute[],
-): Template["form"] => ({
-  slug,
-  name,
-  schema: { schemaVersion: 1, fields: facts.filter((f) => f.asked !== false).map(fieldOf) },
 });

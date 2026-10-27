@@ -1,24 +1,20 @@
 import type { Outcome, ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schemas";
+import { advises, formOf, objectOf, options, type TemplateAttribute, yesNo } from "./build.ts";
 import type { Template } from "./index.ts";
 import { minutesOutline } from "./outlines.ts";
 import {
   accept,
-  advises,
   chased,
   correctiveAction,
   entityType,
   financeDirector,
-  formOf,
   ids,
   installs,
-  objectOf,
-  options,
   procedures,
+  review,
   subrecipient,
   subrecipientPeople,
-  type TemplateAttribute,
-  work,
-  yesNo,
+  whoReviews,
 } from "./subrecipient.ts";
 
 /**
@@ -50,7 +46,7 @@ const submit: Outcome[] = [{ name: "Submit", effect: "satisfies" }];
  * the reports are, so it never waits unseen.
  */
 const quarter = (n: number): Requirement[] => [
-  work({
+  review({
     id: `q${n}-reports`,
     name: `Quarter ${n} reports`,
     kind: "submission",
@@ -77,7 +73,7 @@ function reviewOf(
   cites: string[],
   due: Requirement["deadlineFrom"],
 ): Requirement {
-  return work({
+  return review({
     id: `${of}-review`,
     name,
     dependsOn: [`${of}-reports`],
@@ -165,7 +161,7 @@ const monitoringLevel: RuleTable = {
 };
 
 const beforeAward: Requirement[] = [
-  work({
+  review({
     id: "determination",
     name: "Subrecipient determination",
     distinctFromSubmitter: true,
@@ -176,7 +172,7 @@ const beforeAward: Requirement[] = [
       { name: "Contract, not a subaward", effect: "rejects" },
     ],
   }),
-  work({
+  review({
     id: "exclusion",
     name: "Exclusion check",
     dependsOn: ["determination"],
@@ -190,7 +186,7 @@ const beforeAward: Requirement[] = [
       { name: "Excluded", effect: "rejects" },
     ],
   }),
-  work({
+  review({
     id: "risk",
     name: "Risk assessment",
     dependsOn: ["exclusion"],
@@ -201,7 +197,7 @@ const beforeAward: Requirement[] = [
     enforcement: "mandatory",
     outcomes: accept,
   }),
-  work({
+  review({
     id: "agreement",
     name: "Subaward agreement",
     kind: "submission",
@@ -210,7 +206,7 @@ const beforeAward: Requirement[] = [
     cites: ["cfr-200-332-b"],
     outcomes: [{ name: "Submit", effect: "satisfies" }],
   }),
-  work({
+  review({
     id: "agreement-approval",
     name: "Agreement approval",
     kind: "approval",
@@ -230,7 +226,7 @@ const beforeAward: Requirement[] = [
 
 const monitoring: Requirement[] = [
   ...[1, 2, 3, 4].flatMap(quarter),
-  work({
+  review({
     id: "desk-review",
     name: "Desk review",
     appliesWhen: { table: "monitoring-level", is: ["moderate", "high"] },
@@ -240,7 +236,7 @@ const monitoring: Requirement[] = [
     deadlineFrom: { fact: "budget_period_start", months: 6 },
     outcomes: monitored,
   }),
-  work({
+  review({
     id: "site-visit",
     name: "Site visit",
     appliesWhen: { table: "monitoring-level", is: ["high"] },
@@ -255,7 +251,7 @@ const monitoring: Requirement[] = [
 ];
 
 const closeout: Requirement[] = [
-  work({
+  review({
     id: "final-reports",
     name: "Final reports",
     kind: "submission",
@@ -273,14 +269,14 @@ const closeout: Requirement[] = [
     fact: "period_of_performance_end",
     days: 120,
   }),
-  work({
+  review({
     id: "records-considered",
     name: "Records adjustment considered",
     kind: "acknowledgement",
     assignment: financeDirector,
     cites: ["cfr-200-332-h"],
   }),
-  work({
+  review({
     id: "closeout",
     name: "Closeout",
     kind: "approval",
@@ -298,7 +294,7 @@ const closeout: Requirement[] = [
 
 /** Added when needed: specific conditions (200.208) and enforcement (200.339), each a Condition, never a veto. */
 const discretionary: Requirement[] = [
-  work({
+  review({
     id: "specific-conditions",
     name: "Specific conditions",
     distinctFromSubmitter: true,
@@ -320,7 +316,7 @@ const discretionary: Requirement[] = [
       },
     ],
   }),
-  work({
+  review({
     id: "enforcement",
     name: "Enforcement review",
     assignment: financeDirector,
@@ -586,8 +582,7 @@ export const subawardSlugs = [
 export const subawardMonitoringTemplate = {
   name: "subaward-monitoring",
   title: "Subaward monitoring",
-  whoReviews:
-    "Whoever starts a case cannot review it, so give the Grants manager role to a second person before the first case. An office of one turns this off as an organization owner, on the record.",
+  whoReviews,
   description,
   object: objectOf("Subaward", "Subawards", "subaward", facts),
   ...installs(definition, ["Grants manager", "Program officer", "Finance director"]),

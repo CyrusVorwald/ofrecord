@@ -1,15 +1,8 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { builtinRoles } from "../permissions.ts";
+import { advises, formOf, objectOf, options, type TemplateAttribute, work } from "./build.ts";
 import type { Template } from "./index.ts";
 import { minutesOutline } from "./outlines.ts";
-import {
-  advises,
-  formOf,
-  objectOf,
-  options,
-  type TemplateAttribute,
-  work,
-} from "./subrecipient.ts";
 
 /** The example in docs/process-definition.md; a test holds the engine's fixture equal to it. */
 /** The process's one line, in the template list and on New case. */

@@ -328,8 +328,7 @@
         "packages/service/src/templates/index.ts",
         "packages/service/src/templates/purchase-request.ts",
         "packages/service/src/templates/single-audit-follow-up.ts",
-        "packages/service/src/templates/subaward-monitoring.ts",
-        "packages/service/src/templates/subrecipient.ts"
+        "packages/service/src/templates/subaward-monitoring.ts"
       ],
       "linter": {
         "rules": {
