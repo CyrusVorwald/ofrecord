@@ -4,15 +4,15 @@ import {
   decideBlocker,
   decisionEvidenceIds,
   type ExplanationParts,
+  earlierComments,
   evaluate,
   explanationsOf,
   formatDateTime,
-  groupDigits,
   isSatisfying,
   joinExplanation,
-  joinNames,
   requesterSummary,
   reviewerSentences,
+  stillNeeded,
   withSummary,
 } from "@ofrecord/engine";
 import type {
@@ -283,14 +283,7 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
   const earlier = (total?.n ?? 0) - all.length;
   return {
     comments: threads(all).map((t) => ({ ...item(t.comment), replies: t.replies.map(item) })),
-    ...(earlier
-      ? {
-          earlierText:
-            earlier === 1
-              ? "1 earlier comment is not shown."
-              : `${groupDigits(String(earlier))} earlier comments are not shown.`,
-        }
-      : {}),
+    ...(earlier ? { earlierText: earlierComments(earlier) } : {}),
     names: nameOf,
   };
 }
@@ -393,9 +386,7 @@ function uploadOf(
     accepts: requirement.evidence.accepts,
     maxBytes: EMAIL_UPLOAD_MAX_BYTES,
     missingTypes,
-    ...(missingTypes.length
-      ? { stillNeeded: `Add what is still needed: ${joinNames(missingTypes)}.` }
-      : {}),
+    ...(missingTypes.length ? { stillNeeded: stillNeeded(missingTypes) } : {}),
   };
 }
 

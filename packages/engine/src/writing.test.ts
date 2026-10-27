@@ -108,6 +108,7 @@ import {
   commentNotice,
   conditionsMet,
   deliveryFailure,
+  earlierComments,
   inboxReason,
   jobFailure,
   linkPreview,
@@ -119,6 +120,7 @@ import {
   participantPage,
   slugLacked,
   stepAside,
+  stillNeeded,
   watchStopped,
   yearNotStarted,
 } from "./notices.ts";
@@ -1967,6 +1969,10 @@ describe("how the engine writes", () => {
       jobFailure.sentence(`track the deadline for ${name.requirement}`, 5),
       asOfBeforeStart(new Date("2026-06-01T14:05:00Z")),
       asOfBeforeStart(new Date("2026-06-01T14:05:00Z"), 4),
+      earlierComments(1),
+      earlierComments(1204),
+      stillNeeded(["Quote"]),
+      stillNeeded(["Quote", "Justification"]),
       ...noticeLead("returned", {
         requirement: name.requirement,
         caseNumber: 12,
@@ -1983,6 +1989,10 @@ describe("how the engine writes", () => {
       `OfRecord could not track the deadline for ${name.requirement} after 5 tries.`,
       "Choose a time after the case started on 1 June 2026, 14:05:00 UTC.",
       "Choose a time after Case 4 started on 1 June 2026, 14:05:00 UTC.",
+      "1 earlier comment is not shown.",
+      "1,204 earlier comments are not shown.",
+      "Add what is still needed: Quote.",
+      "Add what is still needed: Quote and Justification.",
       `${name.actor} returned Case 12 to you from a requirement no longer on the case.`,
       `${name.requirement} is open again.`,
     ]);
