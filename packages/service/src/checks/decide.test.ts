@@ -224,15 +224,6 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
     }
   });
 
-  it("decides at exactly its threshold and not just below it", async () => {
-    model({ confidence: 0.8 });
-    expect(await checkDecisions((await checked()).caseId)).toHaveLength(1);
-    model({ confidence: 0.79 });
-    const below = await checked();
-    expect(await checkDecisions(below.caseId)).toEqual([]);
-    expect((await runsOf(below.caseId, "terms-signed")).map((r) => r.result)).toEqual(["unsure"]);
-  });
-
   it("A6: leaves it open below the threshold, and says a check may decide, then that it left it to a person", async () => {
     model({ confidence: 0.7 });
     const caseId = await started();
@@ -254,42 +245,15 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
     expect(read.check_note).toBe(left);
   });
 
-  it("never decides on cut text, a steered run, or any run in scope whose probe was not asked or not answered", async () => {
-    const signedRun = async (caseId: string) => {
-      expect(await checkDecisions(caseId)).toEqual([]);
-      const [run] = await runsOf(caseId, "terms-signed");
-      return {
-        result: run?.result,
-        steered: run?.steering_suspected,
-        cut: run?.inputs.some((i) => i.cut),
-        asked: run?.questions.map((q) => q.id),
-        answered: run?.answers?.map((a) => a.type),
-      };
-    };
-    model({ describe: { maxStateCharacters: 10 } });
-    expect(await signedRun((await checked()).caseId)).toMatchObject({ result: "clear", cut: true });
+  // Each branch of the verdict is a row in decide-verdict.test.ts (service T1-k1); here a steered
+  // run and a clean one, end to end.
+  it("never decides on a steered run, and decides on a clean one", async () => {
     model({ probe: "yes" });
-    expect(await signedRun((await checked()).caseId)).toMatchObject({
+    const steered = (await checked()).caseId;
+    expect(await checkDecisions(steered)).toEqual([]);
+    expect((await runsOf(steered, "terms-signed"))[0]).toMatchObject({
       result: "concern",
-      steered: true,
-    });
-    model({ describe: { answerTypes: ["choice"] } });
-    expect(await signedRun((await checked()).caseId)).toMatchObject({
-      result: "clear",
-      asked: ["terms-signed"],
-    });
-    model({ unanswered: ["terms-signed"] });
-    expect(await signedRun((await checked()).caseId)).toMatchObject({
-      result: "clear",
-      steered: false,
-      asked: ["terms-signed", "steering-probe"],
-      answered: ["choice", "unsupported"],
-    });
-    // Every run in scope counts: the require check's probe went unanswered.
-    model({ unanswered: ["terms-dated"] });
-    expect(await signedRun((await checked()).caseId)).toMatchObject({
-      result: "clear",
-      answered: ["choice", "yes_no"],
+      steering_suspected: true,
     });
     model();
     expect(await checkDecisions((await checked()).caseId)).toHaveLength(1);
