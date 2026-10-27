@@ -9,7 +9,6 @@ import {
   contextProviderWords,
   contextSourceWords,
 } from "@ofrecord/schemas/context";
-import { caseIn } from "../cases/rows.ts";
 import {
   type AccountPurpose,
   endConnection,
@@ -19,7 +18,6 @@ import {
 } from "../connections/grants.ts";
 import { refused } from "../errors.ts";
 import { meetingDefaults, meetingSettingsOf } from "../meetings/settings.ts";
-import { readProject } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import type { Tx } from "../session/index.ts";
@@ -161,26 +159,6 @@ export async function grantFor(
     ended: (ctx) => endConnection(ctx.tx, row.id, ctx.now),
   };
 }
-
-/**
- * Refuses, before any app is asked or any byte stored, a caller who may not take `contract` on the
- * Case `input` names: the contract's permissions in the Project, and the Case read as the caller.
- * A stopgap: the registry checks an operation's scope only after its `prepare`
- * (registry/execute.ts, held by wave 7), so each context operation whose `prepare` reads another
- * app checks here first. It goes once the registry checks scope before `prepare` (the held
- * follow-up "scope before prepare in execute.ts", lane svc-assistant E-7).
- */
-export const mayAct = (
-  deps: ServiceDeps,
-  caller: CallerContext,
-  contract: { name: string; permissions: readonly string[] },
-  input: { project_id: string; case_id: string },
-): Promise<void> =>
-  runAs(deps, caller, contract.name, async (ctx) => {
-    await readProject(ctx.tx, input.project_id, { lock: false, visible: true });
-    for (const permission of contract.permissions) ctx.require(permission, input.project_id);
-    await caseIn(ctx.tx, input);
-  });
 
 /** The refusal for an app the caller has not connected, or whose grant ended, or one not set up. */
 export function accountNeeded(

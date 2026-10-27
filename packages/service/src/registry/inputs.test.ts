@@ -1,7 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isServiceError } from "../errors.ts";
+import { invalid, isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -236,6 +236,37 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
       ).rejects.toMatchObject({ code: "not_permitted" });
     } finally {
       await h.revokeGrants("approver", { role: "Viewer", projectId: null });
+    }
+  });
+
+  it("runs an operation's outside work only once its scope admits the Project and the Case", async () => {
+    // The work before the transaction (a fetch, a model's call) is the operation's own; the
+    // registry checks the caller's Project and Case first (quality E-7), so a caller it refuses
+    // causes none of it.
+    const op = h.service.registry.get("draft-case-brief");
+    if (!op?.prepare) throw new Error("draft-case-brief has outside work to run.");
+    const original = op.prepare;
+    let prepared = 0;
+    op.prepare = async () => {
+      prepared += 1;
+      throw invalid("Prepared.");
+    };
+    try {
+      const started = await h.submittedPurchase();
+      const notFound = (message: string) => ({ code: "not_found", message });
+      await expect(
+        h.run("draft-case-brief", "admin", { project_id: uuidv7(), case_id: started.id }),
+      ).rejects.toMatchObject(notFound("That project was not found."));
+      await expect(
+        h.run("draft-case-brief", "admin", { project_id: pr.projectId, case_id: uuidv7() }),
+      ).rejects.toMatchObject({ code: "not_found" });
+      expect(prepared).toBe(0);
+      await expect(
+        h.run("draft-case-brief", "admin", { project_id: pr.projectId, case_id: started.id }),
+      ).rejects.toMatchObject({ message: "Prepared." });
+      expect(prepared).toBe(1);
+    } finally {
+      op.prepare = original;
     }
   });
 

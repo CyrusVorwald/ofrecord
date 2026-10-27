@@ -103,11 +103,10 @@ describeDb("approval cards in Slack", () => {
     // Only an administrator is sent to Slack to add it.
     await fails(authorize("approver", "install"), "not_permitted");
     const state = await authorize("admin", "install");
-    // The state names the administrator who started it; another member's return is refused.
+    // Another member's return is refused before its state is opened or Slack is asked (quality E-7).
     await fails(
       h.run("add-chat-workspace", "approver", { platform: "slack", code: "c", state }),
-      "invalid",
-      "This Add to Slack link has expired or is not yours. Choose Add to Slack again in settings.",
+      "not_permitted",
     );
     const row = await h.run<{ id: string; name: string; tenant_id: string }>(
       "add-chat-workspace",
