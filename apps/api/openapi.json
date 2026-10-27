@@ -25476,6 +25476,16 @@
           },
           {
             "in": "query",
+            "name": "about_actor_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
             "name": "own",
             "required": false,
             "schema": {
@@ -25691,6 +25701,11 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "about_actor_id": {
+                    "format": "uuid",
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "actor_id": {
                     "format": "uuid",
                     "type": "string",

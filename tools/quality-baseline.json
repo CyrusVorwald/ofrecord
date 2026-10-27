@@ -1,6 +1,6 @@
 {
   "date": "2026-10-27",
-  "reason": "Two clones, both New project's Name field (projects.tsx), one against New definition's (definition-section.tsx), one against Save as view's (audit-views.tsx): TanStack Form's name field, the three forms sharing TextField, the lines left alike the field's own render",
+  "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",

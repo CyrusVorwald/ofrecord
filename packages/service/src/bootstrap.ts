@@ -339,8 +339,9 @@ export async function signIn(
 /**
  * At an invited Member's first sign-in, the identity provider's name in place of one OfRecord made
  * from their address (`nameFromEmail`, owner, 27 October), as Slack and Linear take the profile's
- * name: never once someone wrote one, an invitation that typed it (`member.invited`'s `named`) or
- * a rename, and recorded as their own rename, `profile.renamed`, with where it came from.
+ * name: only where an invitation recorded the name as made from the address (`member.invited`'s
+ * `named` false), never once someone wrote one, an invitation that typed it or a rename, and
+ * recorded as their own rename, `profile.renamed`, with where it came from.
  */
 async function takeProviderName(
   tx: Tx,
@@ -354,14 +355,16 @@ async function takeProviderName(
     .trim()
     .slice(0, 200);
   if (!name || name === invited.display_name) return;
-  // A name is the address's until someone writes one: an invitation that typed it, or a rename.
-  const written = await one(
+  // Only on proof the name is the address's: an invitation that made it so (`named` false), with
+  // none that typed one and no rename since. A name with no such record, as the operator's first
+  // administrator or an invitation older than the record, is someone's and stays (review R3-S2).
+  const record = await one<{ address_made: boolean | null; written: boolean | null }>(
     tx,
-    sql`SELECT 1 FROM audit_events
-         WHERE subject_id = ${invited.id}
-           AND (kind = 'profile.renamed' OR (kind = 'member.invited' AND (detail->>'named')::boolean))`,
+    sql`SELECT bool_or(kind = 'member.invited' AND detail->>'named' = 'false') AS address_made,
+               bool_or(kind = 'profile.renamed' OR (kind = 'member.invited' AND detail->>'named' = 'true')) AS written
+          FROM audit_events WHERE subject_id = ${invited.id}`,
   );
-  if (written) return;
+  if (!record?.address_made || record.written) return;
   await tx.execute(
     sql`UPDATE actors SET display_name = ${name} WHERE id = ${invited.actor_id} AND kind = 'member'`,
   );

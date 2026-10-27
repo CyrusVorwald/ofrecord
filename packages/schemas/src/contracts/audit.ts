@@ -51,6 +51,11 @@ const auditFilter = {
   actor_id: since(rowId.optional(), "2026-10-21"),
   /** Whom the act was done to. */
   affected_actor_id: since(rowId.optional(), "2026-10-21"),
+  /**
+   * About a person (wave 7, admin walkthrough review R3-N3): what was done to them, and their own
+   * renames, which name no person acted on since a name is one's own; a member's page reads it.
+   */
+  about_actor_id: since(rowId.optional(), "2026-10-21"),
   /** True: only acts on the actor's own item, the actor and the person affected one. */
   own: since(queryBoolean, "2026-10-21"),
   /** Words in the kind, the names of who acted and whom it was done to, or the event's detail. */

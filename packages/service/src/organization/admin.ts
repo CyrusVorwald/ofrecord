@@ -358,7 +358,8 @@ async function inviteOne(
       email,
       returning: existing?.status === "removed",
       grants: input.grants,
-      named: input.display_name !== undefined,
+      // Only where this invitation wrote the name: a member invited again keeps theirs (R3-N2).
+      ...(existing ? {} : { named: input.display_name !== undefined }),
     },
     { memberId },
   );
