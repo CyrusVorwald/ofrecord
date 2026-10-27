@@ -63,16 +63,29 @@ export const neverForApps: ReadonlySet<string> = new Set([
   "set-permission-mode",
 ]);
 
-/** A person's own Drafts (ADR 0013, sections 4 to 6): sent, edited, discarded, or audited by a person. */
-const draftOperations: ReadonlySet<string> = new Set([
-  "send-draft",
-  "update-draft",
-  "discard-draft",
-  "audit-draft",
-]);
+/**
+ * The one Draft operation a person's own pages do not alone call (ADR 0013, sections 4 to 6):
+ * sending, editing and auditing one are `ownPagesOnly`, which `floorRefusal` refuses.
+ */
+const draftOperations: ReadonlySet<string> = new Set(["discard-draft"]);
+
+/** Why an App may not change access, settings, or Installations. */
+export const ACCESS_REFUSAL = "no app changes access, settings, or installations";
 
 /** What an App submits for its own Installation, and nothing else of the Installation operations. */
 export const OWN_VERSION = "submit-app-version";
+
+/**
+ * The floor read from the contracts, so a new operation is refused by its tags and not by
+ * remembering a list (quality H-5): one tagged `access` changes who may do what, and one that is
+ * `ownPagesOnly` only a person's own session calls, so an outside client is refused it.
+ */
+export function floorRefusal(op: OperationDefinition): string | null {
+  if (op.name === OWN_VERSION) return null;
+  if (op.sensitive?.includes("access")) return ACCESS_REFUSAL;
+  if (op.ownPagesOnly) return "only a person can, in OfRecord";
+  return null;
+}
 
 /**
  * Why an App may not hold `op`, or null: it is one no App holds, or one only a person takes or a
@@ -80,7 +93,9 @@ export const OWN_VERSION = "submit-app-version";
  * a review or approval and any Requirement the Process does not name it on.
  */
 export function refusedForApps(op: OperationDefinition): string | null {
-  if (neverForApps.has(op.name)) return "no app changes access, settings, or installations";
+  const floor = floorRefusal(op);
+  if (floor) return floor;
+  if (neverForApps.has(op.name)) return ACCESS_REFUSAL;
   if (draftOperations.has(op.name)) return "only a person can";
   if (op.tierByRequirementKind) return null;
   const mode = assistantOf(op);
