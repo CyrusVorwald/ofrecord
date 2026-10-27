@@ -13,6 +13,7 @@ import {
 } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { recordContext } from "../context/store.ts";
 import { isServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { appendSegments } from "../meetings/segments.ts";
@@ -26,7 +27,7 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 import { citedBy } from "./references.ts";
-import { caseTargets } from "./targets.ts";
+import { caseTargets, resolveTargets } from "./targets.ts";
 
 const web = { channel: "web" as const };
 const POLICY_TEXT = "Two written quotes are required above 10000. A sole source needs a reason.";
@@ -821,6 +822,47 @@ describe.skipIf(!hasDatabase())("pages", () => {
       await expect(h.run("get-reference-target", "reviewer", target)).rejects.toSatisfy(
         (e: unknown) => isServiceError(e, "invalid"),
       );
+    });
+
+    it("resolves a reference to a context item by its app and title, with its text", async () => {
+      const at = await newCase();
+      const [recorded] = await h.inContext("requester", (ctx) =>
+        recordContext(
+          ctx,
+          {
+            projectId: at.project_id,
+            caseIds: [at.case_id],
+            source: "teams",
+            kinds: ["chat_thread"],
+            connector: "fake",
+            account: null,
+            link: { by: "person" },
+            visibility: "case",
+          },
+          [
+            {
+              kind: "chat_thread",
+              externalId: `thread-${at.case_id}`,
+              url: "https://teams.example/b",
+              title: "Thread b",
+              text: "The words of thread b.",
+              author: { name: "Rowan Reviewer", address: null },
+              occurredAt: new Date("2026-10-10T10:00:00Z"),
+              outside: false,
+            },
+          ],
+        ),
+      );
+      const id = recorded?.id as string;
+      const found = await h.sql("reviewer", (tx) =>
+        resolveTargets(tx, [{ target_kind: "context_item", target_id: id, target_block_id: null }]),
+      );
+      expect([...found.values()][0]).toMatchObject({
+        label: "Microsoft Teams: Thread b",
+        text: "The words of thread b.",
+        caseId: at.case_id,
+        editable: true,
+      });
     });
 
     it("names where each citation opens, one link for every surface (landingHref)", async () => {

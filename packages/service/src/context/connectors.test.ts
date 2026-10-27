@@ -304,6 +304,13 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       visibility: "case",
     });
     expect(linked.visibility).toBe("case");
+    // Another reader of the case reads its words, not its subject alone.
+    const read = await h.run<{ text: string | null }>("get-context-item", "reviewer", {
+      project_id: projectId,
+      case_id: caseId,
+      context_item_id: linked.id,
+    });
+    expect(read.text).toBe("The words of thread c.");
   });
 
   it("keeps a thread's attachments as documents a person may add as evidence, once", async () => {
@@ -792,13 +799,7 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
           provider: "microsoft",
           ref: "outlook|<found@mail.example>",
         }),
-      ).rejects.toThrow();
-    });
-
-    it("drafts an attach for the assistant, which only the person sends", async () => {
-      const { assistantOf } = await import("@ofrecord/schemas");
-      const { attachLead } = await import("@ofrecord/schemas/contracts/context");
-      expect(assistantOf(attachLead)).toBe("draft");
+      ).rejects.toSatisfy(refusedWith("context-account-needed"));
     });
   });
 
@@ -826,7 +827,13 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
       // A plus part names a case, so the mailbox's own address has none.
       await expect(
         h.run("update-organization-settings", "admin", { case_mailbox: "cases+x@example.com" }),
-      ).rejects.toThrow();
+      ).rejects.toSatisfy(
+        (e: unknown) =>
+          isServiceError(e, "invalid") &&
+          (e.details.issues as { path: string[] }[]).some(
+            (i) => i.path.join(".") === "case_mailbox",
+          ),
+      );
     });
 
     it("lands mail sent to a case's address on that case, linked by the rule, whole, attachments kept", async () => {

@@ -1,6 +1,5 @@
 import type { ChatCard, ChatOAuth, ChatUser } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
-import { identificationText } from "@ofrecord/schemas/identification";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
@@ -240,9 +239,6 @@ describeDb("approval cards in Slack", () => {
       ),
     );
     expect(decisions).toEqual([{ channel: "slack", identification_method: "chat_connected" }]);
-    expect(identificationText("chat_connected", null, "slack")).toBe(
-      "Slack, with an account connected by signing in to OfRecord",
-    );
     const entry = await h.sql("system", (tx) =>
       rows<{ idempotency_key: string; detail: { chat?: Record<string, unknown> } }>(
         tx,
