@@ -765,6 +765,7 @@ function UserMenu({
             setOpenMobile(false);
             onAway();
           }}
+          onBack={() => setOpenMobile(false)}
         />
         <DropdownMenuItem
           render={<button type="submit" form="sign-out" />}

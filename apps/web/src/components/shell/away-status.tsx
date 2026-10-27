@@ -60,10 +60,13 @@ export function AwayItems({
   session,
   offline,
   onAway,
+  onBack = () => {},
 }: {
   session: Session;
   offline: boolean;
   onAway: () => void;
+  /** I'm back pressed: on a phone the sidebar's sheet steps aside, so its toast's Undo is in reach. */
+  onBack?: () => void;
 }) {
   const away = useAway(session);
   const revoke = useWrite("revoke-delegation", { invalidates });
@@ -114,7 +117,13 @@ export function AwayItems({
             <DropdownMenuLabel className="max-w-64 font-normal text-pretty text-muted-foreground">
               {away.sentence}
             </DropdownMenuLabel>
-            <DropdownMenuItem disabled={offline} onClick={() => void end()}>
+            <DropdownMenuItem
+              disabled={offline}
+              onClick={() => {
+                onBack();
+                void end();
+              }}
+            >
               I'm back
             </DropdownMenuItem>
           </>
