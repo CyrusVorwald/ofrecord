@@ -351,6 +351,10 @@ describe("historySentence per command", () => {
     expect(say({ ...claim, detail: { changes: [], reassignment: { actor_ids: null } } })).toBe(
       "Ana Ruiz unassigned themselves from Legal review.",
     );
+    // A step aside names the others it now asks (wave 7, outside O25).
+    expect(say({ ...claim, detail: { changes: [], reassignment: { actor_ids: ["kim"] } } })).toBe(
+      "Ana Ruiz stepped aside from Legal review, so it asks Kim Chen.",
+    );
     // A reassignment by a manager still names whom it asks.
     expect(
       say({

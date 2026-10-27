@@ -407,6 +407,7 @@ export function expectedVisible(
       case "actors":
       case "home":
       case "organization":
+      case "organization_definition":
       case "jobs":
         return home(r);
       case "nullable_project":

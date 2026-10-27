@@ -111,6 +111,10 @@ function watchText(d: Record<string, unknown>): string {
  */
 const settingSentences: Record<string, (d: Record<string, unknown>) => string> = {
   name: (d) => `Renamed the organization to ${str(d.to) ?? "a new name"}.`,
+  short_name: (d) =>
+    str(d.to)
+      ? `Set the organization's short name to ${str(d.to)}.`
+      : "Cleared the organization's short name.",
   calendar: (d) =>
     `Changed the working calendar from ${calendarText(d.from)} to ${calendarText(d.to)}.`,
   join_domains: joinText,

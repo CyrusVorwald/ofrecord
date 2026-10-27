@@ -75,7 +75,12 @@ describe.skipIf(!hasDatabase())("notifications", () => {
 
   it("sends one notice per eligible person, each with a link that opens, the Case's facts, and threading headers", async () => {
     await h.grantRole("admin", "Finance");
-    const due = formatDate(new Date(h.clock.now().getTime() + DAY * 3));
+    const dueAt = new Date(h.clock.now().getTime() + DAY * 3);
+    const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(
+      dueAt,
+    );
+    // The day, never the rule, and nothing relative, since mail is read later (wave 7, outside O4).
+    const due = `Due ${weekday} ${formatDate(dueAt)}.`;
     const c = await h.submittedPurchase({ vendor: "Northwind Traders" });
     await h.drain();
     const sent = await notices(c.id);
@@ -105,9 +110,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(budget.to).toEqual([{ address: "reviewer@example.com", name: "Rowan Reviewer" }]);
     expect(budget.subject).toBe("Review: Northwind Traders, 30,000.00 USD");
     expect(
-      budget.text.startsWith(
-        `Budget review is waiting on you.\nIt is due on ${due}.\n\nNorthwind Traders\n`,
-      ),
+      budget.text.startsWith(`Budget review is waiting on you.\n${due}\n\nNorthwind Traders\n`),
     ).toBe(true);
     // Item titles the case, so its fact is not repeated; the vendor's is (OWN-4).
     expect(budget.text).not.toContain("Item:");
@@ -115,12 +118,16 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(budget.text).toContain("Amount: 30,000.00 USD");
     expect(budget.text).toContain("Reason for the purchase: New laptops");
     expect(budget.text).toContain(
-      `This link works once, until ${formatDate(new Date(h.clock.now().getTime() + DAY * 30))}.`,
+      `You can decide from this link until ${formatDate(new Date(h.clock.now().getTime() + DAY * 30))}.`,
     );
     expect(budget.text).toContain(`Purchase request, Case ${c.number}. Started by Riley Requester`);
     expect(budget.text).toContain("Review and decide\nhttp");
     expect(budget.html).toContain(">Review and decide</a>");
     expect(budget.text).toContain("Not Rowan Reviewer? Please ignore this email.");
+    // Why it came and that a reply goes nowhere; a decision's notice offers no unsubscribe (ET-7).
+    expect(budget.text).toContain("You got this because Budget review is waiting on you.");
+    expect(budget.text).toContain("Do not reply to this email; use the link.");
+    expect(budget.headers?.["List-Unsubscribe"]).toBeUndefined();
     expect(budget.html).toContain("Northwind Traders");
   });
 
@@ -524,7 +531,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     expect(message?.headers?.References).toContain(`<${first?.id}@`);
     expect(message?.text).toContain("Budget review is overdue.");
     // The deadline as the Case page says it, one hour past.
-    expect(message?.text).toContain("It was due today.");
+    // Passed: its day, nothing relative (outside O4).
+    expect(message?.text).toMatch(/It was due on \w+day \d+ \w+ \d{4}\./);
   });
   it("tells a person who became eligible for an open pool Assignment later, once, and nobody else again", async () => {
     const at = await h.purchaseToApproval();
@@ -740,7 +748,8 @@ describe.skipIf(!hasDatabase())("an External Participant's notices", () => {
     await f.start(f.ferncliff);
     const { message, link } = await f.linkTo("dana@ferncliff.example");
     expect(link.actor.id).toBe(dana.actor_id);
-    expect(message.subject).toBe(`Org ${h.slug} asks for Quarter 2 reports`);
+    // The act and the ask lead; who asks is who it is from, by its short name once it has one (O1).
+    expect(message.subject).toMatch(/^Submit: Quarter 2 reports for Ferncliff Housing Alliance/);
     expect(message.fromName).toBe(`Org ${h.slug} via OfRecord`);
     expect(message.replyTo).toEqual({ address: "admin@example.com", name: "Avery Admin" });
     expect(message.headers?.References).toMatch(/^<requirement-[0-9a-f-]{36}@localhost:3000>$/);

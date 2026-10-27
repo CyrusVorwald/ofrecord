@@ -125,6 +125,7 @@ export function session(
     organization: {
       id: "0190a000-0000-7000-8000-0000000000ff",
       name: "Example",
+      short_name: null,
       slug: "example",
       time_zone: null,
     },

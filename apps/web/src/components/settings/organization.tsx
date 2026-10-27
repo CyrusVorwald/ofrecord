@@ -12,6 +12,7 @@ import { organizationSettingsOptions } from "@/lib/tables";
 import { useUndoableWrite } from "@/lib/writes";
 import { AssistantRow } from "./assistant-setting";
 import { CalendarSection } from "./calendar";
+import { DocumentTypesSection } from "./document-types";
 import { DefaultHomeViewSection } from "./home-view";
 import { MeetingPlatformSection } from "./meeting-platform-settings";
 import { NameSetting } from "./name-setting";
@@ -46,6 +47,7 @@ export function OrganizationPage({
       <Section title="General">
         <div className="flex flex-col">
           <NameRow manages={mayRun(session, "update-organization")} />
+          <ShortNameRow manages={mayRun(session, "update-organization")} />
           <SettingRow
             id="organization-slug"
             label="Address name"
@@ -63,6 +65,7 @@ export function OrganizationPage({
         </div>
       </Section>
       <DefaultHomeViewSection stored={settings.default_home_view} manages={manages} />
+      <DocumentTypesSection manages={mayRun(session, "update-document-type")} />
       <MeetingPlatformSection settings={settings} manages={manages} returned={tenant} />
       <SlackWorkspacesSection returned={slack} />
     </SettingsLayout>
@@ -92,6 +95,36 @@ function NameRow({ manages }: { manages: boolean }) {
         manages={manages}
         write={rename}
         send={(typed) => rename.mutate({ name: typed })}
+      />
+    </div>
+  );
+}
+
+/**
+ * The short name outside people's emails come from (wave 7, outside O1), "Kettle Basin via
+ * OfRecord", where the full name would fill a phone's inbox row; empty uses the full name. Set as
+ * the name is, with Undo.
+ */
+function ShortNameRow({ manages }: { manages: boolean }) {
+  const { name, short_name: short } = useSession().organization;
+  const set = useUndoableWrite("update-organization", {
+    invalidates: [keys.session()],
+    undo: (input) => ({
+      title: input.short_name ? `Short name set to ${input.short_name}` : "Short name cleared",
+      revert: (send) => send("update-organization", { name, short_name: short ?? null }),
+    }),
+  });
+  return (
+    <div id="organization-short-name-row" className="border-b py-3">
+      <NameSetting
+        id="organization-short-name"
+        label="Short name"
+        field="short_name"
+        name={short ?? ""}
+        what="Who outside people's emails are from, where space is short. Empty uses the name."
+        manages={manages}
+        write={set}
+        send={(typed) => set.mutate({ name, short_name: typed.trim() || null })}
       />
     </div>
   );

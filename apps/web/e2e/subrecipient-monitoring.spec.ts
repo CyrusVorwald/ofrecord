@@ -7,7 +7,13 @@ import { magicLink } from "./support/mailpit.ts";
 import { axe, chooseRecord, startFromIntake } from "./support/page.ts";
 import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
-import { addOnPage, awardedSubaward, emailTo, returnQuarter1 } from "./support/subaward.ts";
+import {
+  addOnPage,
+  awardedSubaward,
+  emailTo,
+  participantSubject,
+  returnQuarter1,
+} from "./support/subaward.ts";
 import { inboxRow } from "./support/work.ts";
 
 // The subrecipient monitoring templates against the running app (docs/subrecipient-monitoring-
@@ -316,15 +322,22 @@ test("an audit year starts from the choice of process, its management decision r
     // The subrecipient's person provides the corrective action from the page her email opens.
     const org = (await calls.get<{ organization: { name: string } }>("/api/v1/whoami")).organization
       .name;
-    const asked = await emailTo(inbox, dana, `${org} asks you to meet a condition`);
+    const asked = await emailTo(inbox, dana, /^Meet a condition for /);
     const theirs = await browser.newContext();
     try {
       const hers = await theirs.newPage();
       await hers.goto(magicLink(asked.Text) as string);
+      // A short heading, the condition's own words quoted under it (ET-10).
       await expect(hers.getByRole("heading", { level: 1 })).toHaveText(
-        `${org} asks ${subrecipient} to meet this condition: ${condition}.`,
+        `${org} asks ${subrecipient} to meet a condition.`,
       );
-      // The year asks for three types; the corrective action plan rides in the reporting package.
+      await expect(hers.locator("blockquote")).toHaveText(condition);
+      // The condition names no type: she may send any type the process takes that an outside
+      // party sends, by default every one (review B2), never one only the organization holds.
+      const offered = await hers.locator("#upload-type option").allTextContents();
+      expect(offered).toContain("Single audit reporting package");
+      expect(offered).not.toContain("Site visit report");
+      expect(offered).not.toContain("Management decision letter");
       await addOnPage(hers, "corrective-action-plan.pdf", run, "Single audit reporting package");
       await hers.getByRole("button", { name: "Submit" }).click();
       await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
@@ -344,7 +357,9 @@ test("an audit year starts from the choice of process, its management decision r
     await page.goto(
       `/projects/${slug}/cases/${caseId}?requirement=management-decision-condition-1-verify`,
     );
-    const verify = page.getByRole("region", { name: `${condition} (verification)` });
+    const verify = page.getByRole("region", {
+      name: `Confirm the condition was met: ${condition}`,
+    });
     await verify.getByRole("button", { name: "Accept", exact: true }).click();
     await expect(verify.getByText("Satisfied", { exact: true })).toBeVisible();
     await expect.poll(async () => (await read()).case.final_state).toBe("approved");
@@ -409,13 +424,19 @@ test("the subrecipient's person sends returned reports again from her phone, the
     const subaward = await award(ferncliff.id);
     started.push(subaward.path);
     // Quarter 1 has ended, so its reports are asked; the later quarters wait for their ends.
-    const subject = `${org} asks for Quarter 1 reports`;
+    const subject = participantSubject(
+      { act: "Submit", requirement: "Quarter 1 reports" },
+      ferncliffName,
+    );
 
     // Dana sends Quarter 1 reports from her phone, as the page her email opens shows them.
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
     try {
       const hers = await phone.newPage();
-      await hers.goto(magicLink((await emailTo(inbox, dana, subject)).Text) as string);
+      const firstAsk = await emailTo(inbox, dana, subject);
+      // Who asks is who it is from, the organization's name while it has no short one (O1).
+      expect(firstAsk.From.Name).toBe(`${org} via OfRecord`);
+      await hers.goto(magicLink(firstAsk.Text) as string);
       await addOnPage(hers, "financial.pdf", run, "Financial report");
       await addOnPage(hers, "performance-july.pdf", run, "Performance report");
       await hers.getByRole("button", { name: "Submit" }).click();
@@ -446,8 +467,12 @@ test("the subrecipient's person sends returned reports again from her phone, the
       await people.getByRole("button", { name: "Cancel" }).click();
       await expect(people.getByRole("button", { name: "Cancel" })).toBeHidden();
 
-      // Her new link: the reason, the ask, her two files, then the report for the whole quarter.
-      await hers.goto(magicLink((await emailTo(inbox, dana, subject, 2)).Text) as string);
+      // Her new link: the reason, the ask, her two files (the one sent back struck), then the
+      // report for the whole quarter.
+      // Her Return replies in the ask's thread, after her receipt, and says why (outside O1, O2).
+      const back = await emailTo(inbox, dana, /^Re: Submit: Quarter 1 reports for .*$/, 2);
+      expect(back.Text).toContain("> The performance report covers July only.");
+      await hers.goto(magicLink(back.Text) as string);
       await expect(hers.getByText("The performance report covers July only.")).toBeVisible();
       await expect(hers.getByText("Send a performance report for the whole quarter")).toBeVisible();
       const asked = hers
@@ -455,6 +480,7 @@ test("the subrecipient's person sends returned reports again from her phone, the
         .filter({ has: hers.getByRole("heading", { name: "Asked for", exact: true }) });
       for (const file of ["financial.pdf", "performance-july.pdf"])
         await expect(asked.getByRole("link", { name: file })).toBeVisible();
+      await expect(asked.locator("del")).toContainText("performance-july.pdf");
       await addOnPage(hers, "performance-quarter.pdf", run, "Performance report");
       await hers.getByRole("button", { name: "Submit" }).click();
       await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");

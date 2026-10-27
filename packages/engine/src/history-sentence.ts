@@ -214,10 +214,13 @@ const acts: Record<Exclude<HistoryCommand, "reevaluate">, Act> = {
   reassign: (entry, names, reader) => {
     const ids = entry.detail.reassignment?.actor_ids;
     // A claim rests on being in the pool: "Sam Lee assigned themselves Budget review.", or
-    // "unassigned themselves from" it (2).
+    // "unassigned themselves from" it (2), or "stepped aside from Approval, so it asks Avery Admin".
     if (entry.authority === "eligibility") {
       const self = reader !== undefined && reader === entry.actor_id ? "yourself" : "themselves";
       const of = requirement(names, entry.requirement_id);
+      // A step aside names the others it now asks (wave 7, outside O25).
+      if (ids && !ids.includes(entry.actor_id))
+        return `stepped aside from ${of}, so it asks ${joinNames(ids.map((id) => actorName(names.actors, id, reader)))}`;
       return ids ? `assigned ${self} ${of}` : `unassigned ${self} from ${of}`;
     }
     const to = ids

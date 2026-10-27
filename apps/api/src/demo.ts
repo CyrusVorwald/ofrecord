@@ -519,7 +519,7 @@ if (import.meta.main) {
   try {
     const service = serviceFor({ ...profile, ports: { ...profile.ports, clock } }, db);
     // On a new database the Organization is the pass-through the subrecipients' notices come from.
-    await seedDevelopment(service, slug, "Kettle Basin Community Action Agency");
+    await seedDevelopment(service, slug, "Kettle Basin Community Action Agency", "Kettle Basin");
     const people = await activate(service, slug);
     // Reminders wait for the real time too, so each assignment is reminded once, for today.
     const worker = service.worker({

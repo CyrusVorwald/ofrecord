@@ -103,7 +103,7 @@ describe("conditions", () => {
       },
       {
         id: "legal-condition-1-verify",
-        name: "Send it (verification)",
+        name: "Confirm the condition was met: Send it",
         kind: "acknowledgement",
         dependsOn: ["legal-condition-1-provide"],
         distinctFrom: ["legal-condition-1-provide"],

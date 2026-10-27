@@ -352,6 +352,51 @@ export function releaseRefusal(
     : refusals.notClaimed(actorName(state.names.actors, actor.id), a.spec.name);
 }
 
+/**
+ * Why `actor` may not step aside from a Requirement (wave 7, outside O25): it is not open, they are
+ * not among those it asks, or no one else is asked, so stepping aside would leave it with no one.
+ */
+export function asideRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+): Refusal | null {
+  const name = actorName(state.names.actors, actor.id);
+  if (!actor.permissions.includes(permissions.complete))
+    return refusals.permission(name, `step aside from ${a.spec.name}`);
+  if (!isPending(a.status))
+    return refusals.notOpen(a.spec.name, "reassigned", statusPhrase[a.status]);
+  if (!a.asked.includes(actor.id)) return refusals.asideNotAsked(name, a.spec.name);
+  return asideOthers(a, actor.id, state, analysis) === null
+    ? refusals.asideTooFew(name, a.spec.name)
+    : null;
+}
+
+/**
+ * Who would still decide a Requirement if `actorId` stepped aside (wave 7, review B1): the others it
+ * asks who are eligible, not barred by separation of duties, and have not decided it, when they are
+ * enough for its rule, one under "any one", what "at least n" still needs; null when they are too
+ * few, and always under "all", since everyone it asks must decide.
+ */
+export function asideOthers(
+  a: RequirementAnalysis,
+  actorId: string,
+  state: CaseState,
+  analysis: CaseAnalysis,
+): string[] | null {
+  if ("all" in a.spec.satisfiedBy) return null;
+  const others = a.asked.filter(
+    (id) =>
+      id !== actorId &&
+      a.eligible.includes(id) &&
+      !a.decisions.deciders.has(id) &&
+      !reassignBarredRefusal(analysis, a, id, actorName(state.names.actors, id)),
+  );
+  const decided = [...a.decisions.deciders].filter((id) => id !== actorId).length;
+  return others.length > 0 && others.length >= a.decisions.needed - decided ? others : null;
+}
+
 /** The first Outcome that satisfies, the only one a Check chooses (docs/assisted-submission.md, Deciding). */
 export const checkOutcome = (spec: RequirementAnalysis["spec"]): string | undefined =>
   spec.outcomes.find((o) => o.effect === "satisfies")?.name;

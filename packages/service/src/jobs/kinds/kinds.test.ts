@@ -47,7 +47,7 @@ async function declaredKinds(): Promise<Set<string>> {
 }
 
 describe("job kinds", () => {
-  it("say what they were for, so a failure is raised, except sending a notice, recording a failure or a notice's, checking a file, a requirement, or a link's opening, ending a snooze, the hourly summaries, the approval card's jobs, a webhook's, and a subscription's judging", () => {
+  it("say what they were for, so a failure is raised, except sending a notice, recording a failure or a notice's, checking a file, a requirement, or a link's opening, ending a snooze, the hourly summaries, renewing a link, the approval card's jobs, a webhook's, and a subscription's judging", () => {
     // A failure to record a notice's failure is audited, never raised: raising it would mail again.
     const quiet = [
       SEND_NOTIFICATION_JOB,
@@ -77,6 +77,9 @@ describe("job kinds", () => {
       "teams-subscription-renew",
       // A brief that cannot be made loses nothing: the person drafts it from the Brief tab (wave 6, E).
       "case-brief-after-transcript",
+      // A renewal that fails loses nothing: the link still works until it expires, and the page
+      // it opens offers a new one (wave 7, ET-8).
+      "renew-expiring-link",
     ];
     for (const [name, kind] of Object.entries(jobKinds)) {
       expect(typeof kind.failure === "function", name).toBe(!quiet.includes(name));

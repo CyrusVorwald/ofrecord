@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { documentTypeList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import { layerShown } from "@/testing/stability";
 import {
@@ -57,9 +58,29 @@ const unset: Settings = {
   assistant_available: true,
   assistant_in_force: true,
 };
+/** The Organization's document types: one an outside party sends, one only it holds (review B2). */
+const types = [
+  {
+    id: "t1",
+    slug: "financial-report",
+    name: "Financial report",
+    outside: true,
+    archived_at: null,
+    created_at: "2026-10-01T00:00:00Z",
+  },
+  {
+    id: "t2",
+    slug: "site-visit-report",
+    name: "Site visit report",
+    outside: false,
+    archived_at: null,
+    created_at: "2026-10-01T00:00:00Z",
+  },
+];
 const queries = (settings: Settings, reader = administrator()) => [
   [keys.organizationSettings(), settings],
   [keys.session(), reader],
+  [documentTypeList.queryKey, { items: types }],
 ];
 let sent: Record<string, unknown> | undefined;
 
@@ -224,6 +245,13 @@ export const Offline: Story = {
 };
 
 let renamed: Record<string, unknown> | undefined;
+/** What update-organization answers for what was sent. */
+const organizationRow = (body: Record<string, unknown>) => ({
+  id: "x",
+  name: body.name,
+  short_name: body.short_name ?? null,
+  slug: "example",
+});
 /** The name is a field always shown; Enter renames, said in a toast with Undo. No Rename, no Save. */
 export const Rename: Story = {
   beforeEach: () =>
@@ -232,16 +260,65 @@ export const Rename: Story = {
         /PATCH \/api\/v1\/organization$/,
         (_request, body) => {
           renamed = body;
-          return json(200, { id: "x", name: body.name, slug: "example" });
+          return json(200, { id: "x", name: body.name, short_name: null, slug: "example" });
         },
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    const field = canvas.getByRole("textbox", { name: "Name" });
-    await userEvent.clear(field);
-    await userEvent.type(field, "Harbor County{Enter}");
+    // The name, not the short name under it.
+    const [field] = canvas.getAllByRole("textbox", { name: "Name" });
+    await userEvent.clear(field as HTMLElement);
+    await userEvent.type(field as HTMLElement, "Harbor County{Enter}");
     await waitFor(() => expect(renamed).toEqual({ name: "Harbor County" }));
     await expect(await body.findByText("Organization renamed to Harbor County")).toBeVisible();
+  },
+};
+
+let marked: Record<string, unknown> | undefined;
+/** Which types outside people may send, chosen per type with Undo (wave 7, review B2). */
+export const DocumentTypes: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/document-types\/site-visit-report$/,
+        (_request, body) => {
+          marked = body;
+          return json(200, { ...types[1], outside: body.outside });
+        },
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Outside participants never send it.")).toBeVisible();
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Site visit report" }),
+      "yes",
+    );
+    await waitFor(() => expect(marked).toEqual({ outside: true }));
+    await expect(await body.findByText("Outside people may send Site visit report")).toBeVisible();
+  },
+};
+
+let shortened: Record<string, unknown> | undefined;
+/** The short name outside people's emails come from (wave 7, outside O1): set in place, with Undo. */
+export const ShortName: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/organization$/,
+        (_request, body) => {
+          shortened = body;
+          return json(200, organizationRow(body));
+        },
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Short name" });
+    await expect(field).toHaveAccessibleDescription(
+      "Who outside people's emails are from, where space is short. Empty uses the name.",
+    );
+    await userEvent.type(field, "Ex{Enter}");
+    await waitFor(() => expect(shortened).toEqual({ name: "Example", short_name: "Ex" }));
+    await expect(await body.findByText("Short name set to Ex")).toBeVisible();
   },
 };
 

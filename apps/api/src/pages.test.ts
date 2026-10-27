@@ -270,7 +270,39 @@ app.get("/used/participant", (c) =>
       recipient: "Dana Reyes",
       title: "Ferncliff Housing Alliance",
       caseLine: "Subaward monitoring, Case 4",
-      decided: "You chose Submit on 27 September 2026.",
+      decided: "You sent Quarter 2 reports on 27 September 2026.",
+      standing:
+        "Kettle Basin Community Action Agency is looking at it. If it needs more, you will get a new email.",
+      files: ["q2-financial.pdf", "q2-performance.pdf"],
+      again: false,
+    },
+  }),
+);
+app.get("/used/participant/held", (c) =>
+  rejectionPage(c, "s", "used", undefined, {
+    organization: org,
+    used: {
+      recipient: "Dana Reyes",
+      title: null,
+      caseLine: "",
+      files: [],
+      again: true,
+      held: true,
+    },
+  }),
+);
+app.get("/used/participant/again", (c) =>
+  rejectionPage(c, "s", "used", undefined, {
+    organization: org,
+    used: {
+      recipient: "Dana Reyes",
+      title: "Ferncliff Housing Alliance",
+      caseLine: "Subaward monitoring, Case 4",
+      decided: "You sent Quarter 2 reports on 27 September 2026.",
+      standing:
+        "Kettle Basin Community Action Agency sent it back, so it needs you again. Ask for a new link below.",
+      files: [],
+      again: true,
     },
   }),
 );
@@ -355,6 +387,16 @@ const reassigning = {
   cantDo: { told: ["Rowan Requester"], reassign: "/auth/sign-in?organization=acme&return_to=%2Fp" },
 };
 app.get("/landing/cant-reassign", (c) => landingPage(c, 200, "s", reassigning));
+// Others asked may decide it: Step aside, not telling anyone to reassign (outside O25).
+const aside = {
+  ...view,
+  cantDo: {
+    told: ["Rowan Requester"],
+    aside: { others: ["Avery Admin"], kind: "approval" as const },
+  },
+};
+app.get("/landing/cant-aside", (c) => landingPage(c, 200, "s", aside));
+app.get("/landing/cant-aside-done", (c) => landingPage(c, 200, "s", aside, { done: "aside" }));
 app.get("/landing/cant-sent", (c) => landingPage(c, 200, "s", view, { done: "cant" }));
 app.get("/landing/cant-refused", (c) =>
   landingPage(c, 400, "s", view, {
@@ -390,6 +432,21 @@ app.get("/landing/conditions-checks", (c) =>
     checks,
     requirement: {
       ...view.requirement,
+      checklist: [
+        { kind: "checks", met: false, sentence: "The check Vendor on quote found a concern." },
+        { kind: "separation", met: true, sentence: "You did not submit this case." },
+      ],
+    },
+  }),
+);
+app.get("/landing/conditions-found", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    requirement: {
+      ...view.requirement,
+      concerns: [
+        "The check Vendor on quote found a concern. The quote names Kestrel Networks Ltd, the request Kestrel Networks.",
+      ],
       checklist: [
         { kind: "checks", met: false, sentence: "The check Vendor on quote found a concern." },
         { kind: "separation", met: true, sentence: "You did not submit this case." },
@@ -594,6 +651,7 @@ const returned: ParticipantView = {
   ...ready,
   returned: {
     by: "Rowan Reviewer",
+    at: new Date("2026-10-14T12:00:00Z"),
     reason: "The performance report covers July only.",
     lead: "Rowan Reviewer sent this back and asked for 1 thing.",
     asks: [{ id: "k1", text: "Send a performance report for the whole quarter", sentence: "x" }],
@@ -627,6 +685,25 @@ app.get("/participant/one-missing", (c) =>
 app.get("/participant/ready", (c) => participantPage(c, 200, "s", ready));
 app.get("/participant/stuck", (c) => participantPage(c, 200, "s", stuck));
 app.get("/participant/returned", (c) => participantPage(c, 200, "s", returned));
+// The type the Return asks for again: its old file sent back, its field to replace it (ET-10).
+app.get("/participant/returned-file", (c) =>
+  participantPage(c, 200, "s", {
+    ...returned,
+    blocked: { sentence: "Add the performance report above, then Submit.", here: true },
+    needed: [
+      returned.needed[0],
+      { ...(returned.needed[1] as ParticipantView["needed"][number]), missing: true },
+    ] as ParticipantView["needed"],
+    evidence: [
+      files[0],
+      {
+        ...(files[1] as ParticipantView["evidence"][number]),
+        added: undefined,
+        sentBack: "14 October 2026",
+      },
+    ] as ParticipantView["evidence"],
+  }),
+);
 app.get("/participant/refused", (c) =>
   participantPage(c, 422, "s", participant, {
     refusal: { code: "evidence-missing", message: "The financial report is missing." },
@@ -648,7 +725,8 @@ const { hint: _hint, ...conditionRequirement } = participant.requirement;
 app.get("/participant/condition", (c) =>
   participantPage(c, 200, "s", {
     ...participant,
-    ask: `${org} asks Ferncliff Housing Alliance to meet this condition: Send the general ledger detail.`,
+    ask: `${org} asks Ferncliff Housing Alliance to meet a condition.`,
+    condition: "Send the general ledger detail.",
     requirement: { ...conditionRequirement, missing: ["1 more piece of evidence is missing."] },
     needed: [],
   }),
@@ -721,6 +799,12 @@ bindAuth(app, {
 
 const paths = [
   "/landing/task",
+  "/used/participant/again",
+  "/used/participant/held",
+  "/participant/returned-file",
+  "/landing/cant-aside",
+  "/landing/cant-aside-done",
+  "/landing/conditions-found",
   "/failure",
   "/unknown",
   "/expired",
@@ -839,13 +923,14 @@ describe("the decision page", () => {
       // A passed deadline is the engine's sentence beside the clock, in amber, with no word of the API's.
       '<p class="flex items-center gap-2 text-warning"><svg',
       "It was due 2 days ago.",
-      "You hold the Approver role in Purchasing. Approval applies to every case, under Delegation of authority.",
       ">30,000.00 USD</dd>",
       ">Evidence</h2>",
       'action="/email/s/decide#problems"',
       "This link works once, until 27 October 2026.",
       "Not Ada Approver? Close this page.",
     ]);
+    // Why this person may act is the case page's; the emailed page keeps to what to check (O23).
+    expect(await text("/landing/outcomes")).not.toContain("You hold the Approver role");
   });
 
   it("shows the key facts, then every other folded under how many, before the Evidence", async () => {
@@ -935,13 +1020,29 @@ describe("can't do this", () => {
       '<details id="cant">',
       "Can't do this?</summary>",
       'action="/email/s/cant#cant"',
-      "Tell Rowan Requester why, and they can ask someone else. You stay asked until they do.",
+      "No one else can decide this now. Tell Rowan Requester why, and they can reassign it. You stay asked until they do.",
       '<label for="cant-reason"',
       ">Tell Rowan Requester</button>",
       "Not Ada Approver? Close this page.",
     ]);
     // Reassigning is not offered from the link to one who may not.
     expect(page).not.toContain("Sign in to reassign");
+  });
+
+  it("offers stepping aside while others asked may decide, a reason optional, and says who is asked after (O25)", async () => {
+    const page = await text("/landing/cant-aside");
+    inOrder(page, [
+      "Can't do this?</summary>",
+      'action="/email/s/aside#cant"',
+      "Avery Admin can also approve this. Step aside, and only they are asked.",
+      '<label for="cant-reason" class="',
+      ">Why? (optional)</label>",
+      ">Step aside</button>",
+    ]);
+    expect(page).not.toContain('action="/email/s/cant#cant"');
+    expect(await text("/landing/cant-aside-done")).toContain(
+      "You stepped aside. Avery Admin is asked now.",
+    );
   });
 
   it("offers reassigning only through a sign-in, to one who may reassign", async () => {
@@ -1007,15 +1108,15 @@ describe("the decision form", () => {
     const form = await text("/landing/conditions");
     const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
     const lines = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1] as string);
+    // Only what is not met; the met fold into one muted count, as GitHub counts passing checks (O23).
     expect(lines.map((l) => l.replace(/<[^>]+>/g, ""))).toEqual([
-      "Met: Everything it asks for is added: Desk quote.",
-      "Met: You did not submit this case.",
       "Overdue: It was due 2 days ago.",
       "Not yet: After yours, 1 more approval is needed.",
+      "2 other conditions are met.",
     ]);
-    expect(lines[0]).toContain("text-success");
-    expect(lines[0]).toContain("text-muted-foreground");
-    expect(lines[3]).not.toContain("text-pretty text-muted-foreground");
+    expect(lines[2]).toContain("text-success");
+    expect(lines[2]).toContain("text-muted-foreground");
+    expect(lines[1]).toContain('<p class="text-pretty">');
     inOrder(form, [
       ">Approval</h2>",
       '<div id="conditions"',
@@ -1076,10 +1177,19 @@ describe("the decision form", () => {
     expect(page).not.toMatch(/value="(Return|Reject)" formnovalidate disabled/);
   });
 
+  it("says what a Check found in place of its bare concern line (O23)", async () => {
+    const form = await text("/landing/conditions-found");
+    const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    expect(list).toContain(
+      '<span class="sr-only">Concern: </span>The check Vendor on quote found a concern. The quote names Kestrel Networks Ltd, the request Kestrel Networks.',
+    );
+    expect(list).toContain("1 other condition is met.");
+  });
+
   it("leaves the Checks' line to the submission's own list of its runs, so it is said once", async () => {
     const form = await text("/landing/conditions-checks");
     const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
-    expect(list).toContain("You did not submit this case.");
+    expect(list).toContain("The condition is met.");
     expect(list).not.toContain("The check Vendor on quote found a concern.");
   });
 
@@ -1231,11 +1341,10 @@ describe("the decision form", () => {
     expect(held).not.toContain("ask:document:quote");
   });
 
-  it("asks what a return must fix under the reason, a box per candidate by its sentence, before Return", async () => {
+  it("asks what a return must fix above the reason, a box per candidate by its sentence, the reason last before the buttons (O24)", async () => {
     const form = await formOf("/landing/asks");
     inOrder(form, [
       '<button type="submit" formmethod="dialog" formnovalidate hidden></button>',
-      'name="rationale"',
       '<details id="asks">',
       ">If you send it back: what must they fix?</summary>",
       '<legend class="px-1 font-medium">Asks</legend>',
@@ -1247,6 +1356,7 @@ describe("the decision form", () => {
       "<details><summary",
       ">Change a field (1)</summary>",
       ">Change Vendor.</label>",
+      'name="rationale"',
       'name="outcome" value="Approve"',
       'name="outcome" value="Reject"',
       'name="outcome" value="Return"',
@@ -1332,9 +1442,21 @@ describe("a link that does not open", () => {
       "For Dana Reyes",
       ">Ferncliff Housing Alliance</h1>",
       ">Subaward monitoring, Case 4</p>",
-      "You chose Submit on 27 September 2026.",
+      // What she did in her words, where it stands, and what she sent (outside O21, O22).
+      ">You sent Quarter 2 reports on 27 September 2026.</div>",
+      "is looking at it. If it needs more, you will get a new email.",
+      '<li class="wrap-anywhere">q2-financial.pdf</li>',
+      "Thank you. You can close this page.",
     ]);
     expect(page).not.toContain("Case 4. ");
+    // No new link while nothing needs her; one once it does.
+    expect(page).not.toContain('action="/email/s/resend"');
+    // Behind an access code, only that it was used, and a new link to the address (review S4).
+    const held = await text("/used/participant/held");
+    expect(held).not.toMatch(/Subaward monitoring|You sent|looking at it/);
+    inOrder(held, [">This link was already used</h1>", 'action="/email/s/resend"']);
+    const again = await text("/used/participant/again");
+    inOrder(again, ["sent it back, so it needs you again.", 'action="/email/s/resend"']);
   });
 
   it("names only the Organization for an expired link, and nothing for an unknown one", async () => {
@@ -1359,13 +1481,15 @@ describe("the access code's page", () => {
     inOrder(page, [
       "For Dana Reyes · Not you? Close this page.",
       ">Enter your access code</h1>",
-      "asks for an access code before you see this. They give it to you another way, never by email.",
+      // Who gives the code and what to do without it, naming no Member before the code (O17, N3).
+      "Kettle Basin Community Action Agency gives you this code by phone or in person, never by email. Don&#39;t have it? Reply to the email to ask for it.",
       'action="/email/s/access-code"',
       '<label for="access-code"',
-      'name="code" required maxlength="64" autocomplete="off"',
+      'name="code" required autofocus maxlength="64" autocomplete="off"',
       ">Continue</button>",
     ]);
     expect(page).not.toContain("Case");
+    expect(page).not.toContain("Avery Admin");
   });
 
   it("says a wrong code at the field with the tries left and keeps nothing typed", async () => {
@@ -1381,7 +1505,7 @@ describe("the access code's page", () => {
 
   it("says who to ask while none is set, and that the organization was told once it is locked", async () => {
     expect(await text("/participant/code-unset")).toContain(
-      "Kettle Basin Community Action Agency has not set your access code yet. Ask Avery Admin for it.",
+      "Kettle Basin Community Action Agency has not set your access code yet. Ask them for it.",
     );
     const locked = await text("/participant/code-locked");
     expect(locked).toContain(">This is held</h1>");
@@ -1465,6 +1589,24 @@ describe("an External Participant's page", () => {
     ]);
   });
 
+  it("leaves the author's description out under a Return, whose reason and asks say what to do (O10)", async () => {
+    const page = await text("/participant/returned");
+    expect(page).not.toContain(
+      "Add the quarter&#39;s financial report and performance report, then submit.",
+    );
+    expect(await text("/participant")).toContain(
+      "Add the quarter&#39;s financial report and performance report, then submit.",
+    );
+  });
+
+  it("strikes the file sent back, says when, and asks to replace it (ET-10)", async () => {
+    inOrder(await text("/participant/returned-file"), [
+      '<label for="file-performance-report" class="font-medium">Replace the performance report',
+      '<li class="flex flex-col gap-0.5 wrap-anywhere text-muted-foreground"><del><span>performance.pdf</span></del><p class="text-sm">Sent back 14 October 2026</p></li>',
+      '<input id="file-performance-report"',
+    ]);
+  });
+
   it("says why a file was not added at the file, and why nothing was recorded above the form", async () => {
     const page = await text("/participant/refused");
     expect(page).not.toContain("Not added");
@@ -1489,7 +1631,9 @@ describe("an External Participant's page", () => {
   it("asks a condition's type of each its process asks for, and lists no type as needed", async () => {
     const page = await text("/participant/condition");
     inOrder(page, [
-      "meet this condition: Send the general ledger detail.",
+      // A short heading, the condition's own words quoted under it (ET-10).
+      "meet a condition.</h1>",
+      '<blockquote class="border-l-2 pl-4 text-pretty wrap-anywhere">Send the general ledger detail.</blockquote>',
       '<select id="upload-type" name="document_type_slug" required',
       '<option value="" selected disabled>Choose one</option>',
       '<option value="financial-report">Financial report</option>',

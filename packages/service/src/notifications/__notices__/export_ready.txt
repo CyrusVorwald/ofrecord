@@ -5,5 +5,6 @@ Sign in to download it until 28 October 2026. Then its file is removed.
 Open exports
 https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fsettings%2Fexports
 
+Do not reply to this email; use the link.
 Not Ada Approver? Please ignore this email.
 Sent by OfRecord for Example.

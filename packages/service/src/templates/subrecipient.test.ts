@@ -90,7 +90,11 @@ it("both templates install the names the engine fixture resolves", () => {
       ...(type === "record_reference" ? { party: true } : {}),
     })),
     members: [],
-    documentTypes: once(ts.flatMap((t) => t.documentTypes)),
+    // The engine's references carry no `outside`, which only the participant's page reads.
+    documentTypes: once(ts.flatMap((t) => t.documentTypes)).map(({ slug, name }) => ({
+      slug,
+      name,
+    })),
   }).toEqual(subrecipientReferences);
 });
 
@@ -400,7 +404,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     const asked = h.ports.email.sent.filter(
       (m) =>
         m.to.some((t) => t.address === "jonah@quillon.example") &&
-        m.subject.endsWith("asks for Quarter 1 reports"),
+        /^Submit: Quarter 1 reports for /.test(m.subject),
     );
     expect(asked).toHaveLength(1);
     const opened = await h.service.resolveMagicLink(h.linkIn(asked[0] as (typeof asked)[number]));
@@ -424,7 +428,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     const condition = h.ports.email.sent.find(
       (m) =>
         m.to.some((t) => t.address === "jonah@quillon.example") &&
-        m.subject.endsWith("asks you to meet a condition"),
+        /^(Re: )?Meet a condition for /.test(m.subject),
     );
     expect(condition?.text).toContain(`Org ${h.slug} asks you to meet a condition.`);
     expect(condition?.text).toContain("Open the condition");
@@ -442,6 +446,14 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       h.service.emailAddEvidence(page.link, {
         file: emailFile("Our reporting package went to the FAC today."),
         documentTypeSlug: "single-audit-reporting-package",
+      }),
+    ).rejects.toSatisfy(refusedWith("type-not-needed"));
+    // A type only the Organization holds is refused from her, whatever a post names (review N5).
+    expect(offered).not.toContain("Subaward agreement");
+    await expect(
+      h.service.emailAddEvidence(page.link, {
+        file: emailFile("Our copy of the agreement."),
+        documentTypeSlug: "subaward-agreement",
       }),
     ).rejects.toSatisfy(refusedWith("type-not-needed"));
     await h.service.emailAddEvidence(page.link, {

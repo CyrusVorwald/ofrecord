@@ -330,23 +330,31 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     // a quarter's reports are asked once it has ended, so the later quarters send nothing yet.
     const org = (await run<{ organization: { name: string } }>("whoami", {})).organization.name;
     const from = `${org} via OfRecord`;
-    const marisol = mailOf("marisol.tan@brindlecreek.example");
-    // Asked weeks before by the seed's clock, they are reminded once, for today, beside the ask.
+    // What asks them, their receipts and results for what they already sent apart (outside O21).
+    const told = (first?: string) => /(received|accepted) (your|what you sent)/.test(first ?? "");
+    const asks = (address: string) => mailOf(address).filter(([, , first]) => !told(first));
+    const receipts = (address: string) => mailOf(address).filter(([, , first]) => told(first));
+    const q2 = (party: string) =>
+      new RegExp(`^(Re: )?Submit: Quarter 2 reports for ${party}(, due \\d+ \\w{3})?$`);
+    const marisol = asks("marisol.tan@brindlecreek.example");
+    // Asked weeks before by the seed's clock, they are reminded once, for today, beside the ask,
+    // the later email replying in the ask's thread (outside O1).
     expect(marisol).toHaveLength(2);
     expect(marisol.map(([sender, subject, first]) => [sender, subject, first])).toEqual(
       expect.arrayContaining([
         [
           from,
-          `${org} asks for Quarter 2 reports`,
+          expect.stringMatching(q2("Brindle Creek Food Pantry")),
           `${org} still asks Brindle Creek Food Pantry for Quarter 2 reports.`,
         ],
         [
           from,
-          `${org} asks for Quarter 2 reports`,
+          expect.stringMatching(q2("Brindle Creek Food Pantry")),
           `Avery Admin at ${org} added you as a contact for Brindle Creek Food Pantry.`,
         ],
       ]),
     );
+    expect(marisol.filter(([, subject]) => subject?.startsWith("Re: "))).toHaveLength(1);
     // The introduction rides each one's nearest ask, whatever order the held notices went in.
     const introduced = (address: string) =>
       mailOf(address).flatMap(([, subject, first]) =>
@@ -354,29 +362,42 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       );
     expect(introduced("marisol.tan@brindlecreek.example")).toEqual([
       [
-        `${org} asks for Quarter 2 reports`,
+        expect.stringMatching(q2("Brindle Creek Food Pantry")),
         `Avery Admin at ${org} added you as a contact for Brindle Creek Food Pantry.`,
       ],
     ]);
     // Dana's returned Quarter 2 reports: a new link, saying they came back, and her introduction.
     expect(introduced("dana.reyes@ferncliff.example").map(([subject]) => subject)).toEqual([
-      `${org} asks for Quarter 2 reports`,
+      expect.stringMatching(q2("Ferncliff Housing Alliance")),
     ]);
     const returned = t.harness.ports.email.sent.find(
       (m) =>
         m.to.some((x) => x.address === "dana.reyes@ferncliff.example") &&
-        m.subject === `${org} asks for Quarter 2 reports`,
+        m.text.includes(`${org} sent Quarter 2 reports back.`),
     );
-    expect(returned?.text).toContain(`${org} sent Quarter 2 reports back and asks for more.`);
+    expect(returned?.text).toContain("> The performance report covers July only.");
     expect(mailOf("owen.pruitt@marrowhill.example")).toEqual([]);
     expect(
       [
         "marisol.tan@brindlecreek.example",
         "dana.reyes@ferncliff.example",
         "jonah.whitlock@quillonyouth.example",
-      ].map((a) => mailOf(a).length),
+      ].map((a) => asks(a).length),
       // Dana's condition and her returned reports, each asked and reminded once for today.
     ).toEqual([2, 4, 0]);
+    // Her Quarter 1 reports, sent and accepted in the seed, told her so, each with no link.
+    expect(
+      receipts("marisol.tan@brindlecreek.example").map(([, subject, first]) => [subject, first]),
+    ).toEqual([
+      [
+        "Submit: Quarter 1 reports for Brindle Creek Food Pantry",
+        `${org} received your Quarter 1 reports.`,
+      ],
+      [
+        "Re: Submit: Quarter 1 reports for Brindle Creek Food Pantry",
+        `${org} accepted your Quarter 1 reports.`,
+      ],
+    ]);
   });
 
   it("the agreement amount check raises a concern on Marrow Hill", async () => {

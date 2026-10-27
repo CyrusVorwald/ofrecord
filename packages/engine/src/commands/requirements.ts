@@ -1,6 +1,8 @@
 import type { Refusal } from "@ofrecord/schemas";
 import { DAY_MS } from "../dates.ts";
 import {
+  asideOthers,
+  asideRefusal,
   claimRefusal,
   mayPlan,
   overrideRefusal,
@@ -283,10 +285,12 @@ export const reassign: Handler<Input<"reassign">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
-    if ("claim" in ctx.input)
+    if ("claim" in ctx.input) {
+      if (ctx.input.claim === "aside") return asideRefusal(a, ctx.actor, ctx.state, ctx.analysis);
       return ctx.input.claim === "take"
         ? claimRefusal(a, ctx.actor, ctx.state, ctx.analysis)
         : releaseRefusal(a, ctx.actor, ctx.state);
+    }
     const refused = reassignRefusal(a, ctx.actor, ctx.state);
     if (refused) return refused;
     if (ctx.input.actorIds !== null && ctx.input.actorIds.length === 0)
@@ -306,13 +310,27 @@ export const reassign: Handler<Input<"reassign">> = {
     const { input } = ctx;
     // The Actors it names, the claimer, or, given back, the policy's (null).
     const named = "actorIds" in input ? input.actorIds && [...new Set(input.actorIds)] : null;
-    const actorIds = "claim" in input && input.claim === "take" ? [ctx.actor.id] : named;
+    // Stepping aside asks the others it asks now, and no longer the caller (wave 7, outside O25).
+    const claim = "claim" in input ? input.claim : undefined;
+    const actorIds =
+      claim === "take"
+        ? [ctx.actor.id]
+        : claim === "aside"
+          ? (asideOthers(a, ctx.actor.id, ctx.state, ctx.analysis) ?? [])
+          : named;
     // A reassignment to the people already asked changes nothing.
     const asked = (ids: string[] | null) => ids && [...ids].sort(byCodeUnit).join(" ");
     const changed = asked(actorIds) !== asked(a.reassignment?.actorIds ?? null);
     // A claim rests on being in the pool, whatever the Requirement lets assignees do.
     const byClaim = "claim" in input;
-    const entry = { requirementId: a.id, actorIds, byClaim, sequence: ctx.sequence, at: ctx.now };
+    // A step aside is no one's claim, so none of the others can give it back to the pool.
+    const entry = {
+      requirementId: a.id,
+      actorIds,
+      byClaim: byClaim && claim !== "aside",
+      sequence: ctx.sequence,
+      at: ctx.now,
+    };
     return {
       state: changed
         ? {

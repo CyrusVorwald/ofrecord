@@ -9,5 +9,7 @@ Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
 Open the comment
 https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2F0190a000-0000-7000-8000-000000000001%3Ftab%3Dhistory%23comment-0190a000-0000-7000-8000-0000000000c1
 
+You got this because you follow Case 12.
+Do not reply to this email; use the link.
 Not Ada Approver? Please ignore this email.
 Sent by OfRecord for Example.

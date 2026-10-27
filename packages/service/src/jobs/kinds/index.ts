@@ -17,6 +17,7 @@ import { teamsJobKinds } from "../../meetings/teams.ts";
 import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/delivery.ts";
 import { sendDigests } from "../../notifications/digest.ts";
 import { sendNotification } from "../../notifications/index.ts";
+import { renewExpiringLink } from "../../notifications/renew.ts";
 import { auditWatchParty, auditWatchSweep } from "../../records/audit-watch.ts";
 import { disposeMaterial } from "../../retention/disposal.ts";
 import { judgeSubscriptions } from "../../views/judge.ts";
@@ -55,6 +56,7 @@ export const jobKinds: Record<string, JobKind> = kindsByName([
   sendNotification,
   recordDeliveryFailure,
   checkNoticeOpened,
+  renewExpiringLink,
   resurfaceInbox,
   selfReminder,
   sendDigests,

@@ -257,6 +257,11 @@ const Reassign = z.strictObject({
 const ClaimAssignment = z.strictObject({
   requirement_id: requirementId,
   release: z.boolean({ error: "Choose whether to release it." }).optional(),
+  /**
+   * Steps the caller aside (wave 7, outside O25): the Requirement waits on the others it asks, and
+   * no longer on the caller, as a reassignment; refused when no one else is asked.
+   */
+  aside: since(z.boolean({ error: "Choose whether to step aside." }).optional(), "2026-10-21"),
 });
 /** Reminding the people a Requirement waits on (wave 7, CL-3): which Requirement. */
 const Remind = z.strictObject({ requirement_id: requirementId });

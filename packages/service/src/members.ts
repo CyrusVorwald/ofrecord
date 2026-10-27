@@ -15,6 +15,8 @@ export interface Recipient {
   organization: string;
   /** The Organization's slug, for a link to its sign-in. */
   organization_slug: string;
+  /** Its short name, or its name, for who an outside participant's email is from (wave 7, O1). */
+  organization_short: string;
 }
 
 /**
@@ -31,14 +33,14 @@ export const recipientsIn = (
     ? Promise.resolve([])
     : rows<Recipient>(
         tx,
-        sql`SELECT 'member' AS kind, m.actor_id, m.email, a.display_name, o.name AS organization, o.slug AS organization_slug
+        sql`SELECT 'member' AS kind, m.actor_id, m.email, a.display_name, o.name AS organization, o.slug AS organization_slug, COALESCE(o.short_name, o.name) AS organization_short
               FROM members m
               JOIN actors a ON a.id = m.actor_id
               JOIN organizations o ON o.id = m.organization_id
              WHERE m.status = ANY(${textArray(statuses)}) AND a.disabled_at IS NULL
                AND m.actor_id = ANY(${uuidArray(actorIds)})
             UNION ALL
-            SELECT 'external_participant', ep.actor_id, ep.email, a.display_name, o.name, o.slug
+            SELECT 'external_participant', ep.actor_id, ep.email, a.display_name, o.name, o.slug, COALESCE(o.short_name, o.name)
               FROM external_participants ep
               JOIN actors a ON a.id = ep.actor_id
               JOIN organizations o ON o.id = ep.organization_id

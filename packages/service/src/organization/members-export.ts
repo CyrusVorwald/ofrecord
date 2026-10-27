@@ -84,14 +84,17 @@ const exportMembers = implement(contracts.exportMembers, {
   },
 });
 
-/** Renames the Organization (wave 7, SA-8); its slug stays, as every address holds it. */
+/**
+ * Renames the Organization (wave 7, SA-8) and sets its short name (outside O1); its slug stays, as
+ * every address holds it.
+ */
 const updateOrganization = implement(contracts.updateOrganization, {
   scope: "organization",
   async handler(ctx, input) {
     const id = ctx.session.organizationId;
-    const before = await one<{ name: string }>(
+    const before = await one<{ name: string; short_name: string | null }>(
       ctx.tx,
-      sql`SELECT name FROM organizations WHERE id = ${id}`,
+      sql`SELECT name, short_name FROM organizations WHERE id = ${id}`,
     );
     if (!before) throw notFound("That organization was not found.");
     if (before.name !== input.name) {
@@ -102,9 +105,19 @@ const updateOrganization = implement(contracts.updateOrganization, {
         to: input.name,
       });
     }
-    const after = await one<{ id: string; name: string; slug: string }>(
+    // The short name outside people's emails come from (wave 7, outside O1).
+    const short = input.short_name === undefined ? before.short_name : input.short_name;
+    if (short !== before.short_name) {
+      await ctx.tx.execute(sql`UPDATE organizations SET short_name = ${short} WHERE id = ${id}`);
+      await record(ctx, "settings.changed", "organization", id, {
+        setting: "short_name",
+        from: before.short_name,
+        to: short,
+      });
+    }
+    const after = await one<{ id: string; name: string; short_name: string | null; slug: string }>(
       ctx.tx,
-      sql`SELECT id, name, slug FROM organizations WHERE id = ${id}`,
+      sql`SELECT id, name, short_name, slug FROM organizations WHERE id = ${id}`,
     );
     if (!after) throw notFound("That organization was not found.");
     return after;

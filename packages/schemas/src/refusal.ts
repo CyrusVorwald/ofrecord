@@ -8,6 +8,8 @@ export const refusalCodes = [
   "already-assigned",
   "already-decided",
   "already-present",
+  "aside-not-asked",
+  "aside-too-few",
   "attribute-in-use",
   "attribute-missing",
   "blocked",

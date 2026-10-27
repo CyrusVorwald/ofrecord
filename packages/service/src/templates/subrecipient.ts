@@ -29,18 +29,23 @@ const roles = {
   "Finance director": builtinRoles.Contributor,
 } as const;
 
-const documentTypes = [
-  { slug: "subaward-agreement", name: "Subaward agreement" },
-  { slug: "risk-assessment-memo", name: "Risk assessment memo" },
-  { slug: "sam-exclusion-record", name: "SAM.gov exclusion record" },
+/**
+ * The document types; those only the pass-through holds are marked `outside: false`, so an outside
+ * participant's page never offers them, every other one an outside party may send (wave 7, ET-10;
+ * review B2: a type is the outside party's unless marked otherwise).
+ */
+const documentTypes: { slug: string; name: string; outside?: boolean }[] = [
+  { slug: "subaward-agreement", name: "Subaward agreement", outside: false },
+  { slug: "risk-assessment-memo", name: "Risk assessment memo", outside: false },
+  { slug: "sam-exclusion-record", name: "SAM.gov exclusion record", outside: false },
   { slug: "financial-report", name: "Financial report" },
   { slug: "performance-report", name: "Performance report" },
-  { slug: "desk-review-checklist", name: "Desk review checklist" },
-  { slug: "site-visit-report", name: "Site visit report" },
-  { slug: "notice-of-specific-conditions", name: "Notice of specific conditions" },
-  { slug: "notice-to-federal-agency", name: "Notice to the Federal agency" },
+  { slug: "desk-review-checklist", name: "Desk review checklist", outside: false },
+  { slug: "site-visit-report", name: "Site visit report", outside: false },
+  { slug: "notice-of-specific-conditions", name: "Notice of specific conditions", outside: false },
+  { slug: "notice-to-federal-agency", name: "Notice to the Federal agency", outside: false },
   { slug: "single-audit-reporting-package", name: "Single audit reporting package" },
-  { slug: "management-decision-letter", name: "Management decision letter" },
+  { slug: "management-decision-letter", name: "Management decision letter", outside: false },
 ];
 
 /** The pass-through's own Policy, cited wherever the regulation leaves the choice to it. */

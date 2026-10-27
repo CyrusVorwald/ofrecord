@@ -263,6 +263,15 @@ const classPolicies = {
   /** The bound session's home Organization, never a set function. */
   home: { select: read(HOME), insert: write(HOME), update: both(HOME) },
   organization: { select: read(ORGANIZATIONS), insert: write(HOME) },
+  /**
+   * An Organization's own definition read across its edges and written in its home alone, which it
+   * may change there: a document type's `outside` (wave 7, review B2).
+   */
+  organization_definition: {
+    select: read(ORGANIZATIONS),
+    insert: write(HOME),
+    update: both(HOME),
+  },
   nullable_project: {
     select: read(NULLABLE_READ),
     insert: write(NULLABLE_WRITE),

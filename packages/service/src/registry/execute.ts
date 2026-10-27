@@ -116,7 +116,8 @@ function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<
   if (personOnly(op, input) && !isPerson(asked.actor.kind))
     throw notPermitted(personOnlyMessage(op));
   // An emailed link authorizes deciding its one Assignment through the registry and nothing else.
-  // Adding a file from the emailed page is a service method of its own (email/add-evidence.ts).
+  // Adding a file and stepping aside from the emailed page are service methods of their own
+  // (email/add-evidence.ts, email/comment.ts).
   if (asked.magicLink && (op.name !== "decide" || asked.dryRun))
     throw notPermitted("An emailed link can only record a decision.");
   return input;

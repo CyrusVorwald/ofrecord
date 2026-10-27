@@ -104,6 +104,9 @@ describe("the audit log in sentences (SA-3)", () => {
       "Turned off the audit watch.",
     );
     expect(said("assistant_enabled", null, true)).toBe("Turned the assistant on.");
+    // Who an outside participant's email is from (wave 7, outside O1).
+    expect(said("short_name", null, "Harbor")).toBe("Set the organization's short name to Harbor.");
+    expect(said("short_name", "Harbor", null)).toBe("Cleared the organization's short name.");
     expect(said("assistant_enabled", true, false)).toBe("Turned the assistant off.");
     expect(said("case_mailbox", null, "cases@agency.org")).toBe(
       "Set the case mailbox to cases@agency.org.",

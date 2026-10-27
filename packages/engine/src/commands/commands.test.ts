@@ -3321,6 +3321,66 @@ describe("claim", () => {
     });
     expect(refused(s, take, actors.ana).code).toBe("reassign-barred");
   });
+
+  it("steps aside: it asks the others it asked, not the caller, and none can give it back (wave 7, outside O25)", () => {
+    const aside = { command: "reassign", requirementId: "budget", claim: "aside" } as const;
+    const stepped = ok(pooled(), aside, actors.sam);
+    expect(stepped.entry).toMatchObject({
+      command: "reassign",
+      authority: "eligibility",
+      detail: { reassignment: { actor_ids: ["lee"] } },
+    });
+    expect(stepped.assignments.filter((a) => a.requirementId === "budget")).toEqual([
+      { requirementId: "budget", assigneeActorId: "lee", dueAt: expect.any(Date) },
+    ]);
+    const budget = evaluate(stepped.state, now, actors.lee).requirements.find(
+      (r) => r.id === "budget",
+    );
+    expect(budget?.waitingOn).toEqual(["lee"]);
+    // Not a claim, so Lee Park cannot give it back to the pool, Sam Lee among it.
+    expect(refused(stepped.state, release, actors.lee, at(11)).code).toBe("not-claimed");
+    // The last one asked cannot step aside, and one not asked has nothing to step aside from.
+    expect(refused(stepped.state, aside, actors.lee, at(11))).toEqual(
+      refusals.asideTooFew("Lee Park", "Budget review"),
+    );
+    expect(refused(stepped.state, aside, actors.sam, at(11))).toEqual(
+      refusals.asideNotAsked("Sam Lee", "Budget review"),
+    );
+  });
+
+  it("refuses to step aside where too few would be left for the rule (review B1)", () => {
+    const aside = { command: "reassign", requirementId: "budget", claim: "aside" } as const;
+    const tooFew = refusals.asideTooFew("Sam Lee", "Budget review");
+    // Under "all", everyone asked must decide, so no one may step aside.
+    expect(refused(pooled({ all: true }), aside, actors.sam)).toEqual(tooFew);
+    // Under "at least 2" with two asked, one stepping aside leaves one of two needed.
+    expect(refused(pooled({ atLeast: 2 }), aside, actors.sam)).toEqual(tooFew);
+    // With three asked, one may step aside, leaving the two it needs; then no one more may.
+    const three = caseWith({
+      ...pooled({ atLeast: 2 }),
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "lee", "ana"] },
+    });
+    const once = ok(three, aside, actors.sam);
+    expect(once.entry.detail.reassignment?.actor_ids?.slice().sort()).toEqual(["ana", "lee"]);
+    expect(refused(once.state, aside, actors.lee, at(11))).toEqual(
+      refusals.asideTooFew("Lee Park", "Budget review"),
+    );
+    // One who decided already does not count among those left.
+    const decided = ok(three, decideOn("budget", "Approve"), actors.ana, at(11));
+    expect(
+      ok(decided.state, aside, actors.sam, at(12)).entry.detail.reassignment?.actor_ids,
+    ).toEqual(["lee"]);
+  });
+
+  it("refuses to step aside when the one left is barred by separation of duties (review B1)", () => {
+    const aside = { command: "reassign", requirementId: "budget", claim: "aside" } as const;
+    const s = caseWith({
+      ...pooled(),
+      definition: withRequirement("budget", { distinctFrom: ["documents"] }),
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "ana"] },
+    });
+    expect(refused(s, aside, actors.sam)).toEqual(refusals.asideTooFew("Sam Lee", "Budget review"));
+  });
 });
 
 describe("delegation", () => {

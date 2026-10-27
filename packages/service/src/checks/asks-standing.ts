@@ -122,3 +122,50 @@ export async function returnedAsks(
   for (const a of asked) shown.push(await read(a));
   return Object.fromEntries(shown);
 }
+
+/** The Return in force on a participant's Requirement: who returned it, why, and the asks they can answer. */
+export interface ParticipantReturn {
+  by: string;
+  /** When it was sent back. */
+  at: Date;
+  reason: string | null;
+  lead: string | null;
+  asks: { id: string; text: string; sentence: string }[];
+}
+
+/** The asks a participant can answer: a document or their own words, never a fact or a Check. */
+const answerable = (about: { [k: string]: unknown }) => "document" in about || "other" in about;
+
+/**
+ * The Return in force on a participant's Requirement while it is to be worked, with its answerable
+ * asks, which their page and their Return's email both show (wave 7, outside O2); which types they
+ * leave missing is the engine's (`evidence.accepts`, A).
+ */
+export async function returnedTo(
+  tx: Tx,
+  loaded: LoadedCase,
+  to: { requirementId: string; actorId: string },
+  status: string,
+): Promise<ParticipantReturn | null> {
+  const { state } = loaded;
+  if (status !== "open" && status !== "blocked") return null;
+  const change = state.changes.findLast(
+    (c) => c.kind === "returned" && c.requirementId === to.requirementId,
+  );
+  const decision =
+    change?.kind === "returned" ? state.decisions.find((d) => d.id === change.decisionId) : null;
+  if (!decision) return null;
+  const by = state.names.actors[decision.deciderId] ?? "Someone";
+  const shown = (await returnedAsks(tx, loaded, null, to.actorId))[to.requirementId];
+  const asked = (shown?.decision_id === decision.id ? shown.asks : []).filter((a) =>
+    answerable(a.about),
+  );
+  const asks = asked.map((a) => ({ id: a.id, text: a.text, sentence: a.sentence }));
+  return {
+    by,
+    at: decision.at,
+    reason: decision.rationale ?? null,
+    lead: asks.length ? returnedLead(by, asks.length) : null,
+    asks,
+  };
+}

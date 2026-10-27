@@ -1071,8 +1071,12 @@ export const caseCommands = {
   }),
   "claim-assignment": commandOperation(contracts.claimAssignment, async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
-    vars.act = b.release ? "Unassigning you from" : "Assigning you";
-    const claim = b.release ? "release" : "take";
+    vars.act = b.aside
+      ? "Stepping aside from"
+      : b.release
+        ? "Unassigning you from"
+        : "Assigning you";
+    const claim = b.aside ? "aside" : b.release ? "release" : "take";
     const input = { command: "reassign", requirementId: b.requirement_id, claim } as const;
     return { input };
   }),

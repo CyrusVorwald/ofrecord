@@ -318,7 +318,7 @@ export const claimAssignment = commandContract({
   permissions: ["project.assignments.complete"],
   confirmation: "{act} {requirement} changes only who is asked.",
   description:
-    "Takes an open pool assignment under an any rule for the caller, or with `release` gives back one the caller took. Recorded as a reassignment.",
+    "Takes an open pool assignment under an any rule for the caller, with `release` gives back one the caller took, or with `aside` steps the caller aside so it asks only the others. Recorded as a reassignment.",
   errors: [
     "not-permitted",
     "unknown-requirement",
@@ -331,6 +331,8 @@ export const claimAssignment = commandContract({
     "already-assigned",
     "not-claimed",
     "only-you",
+    "aside-not-asked",
+    "aside-too-few",
     "case-ended",
   ],
 });

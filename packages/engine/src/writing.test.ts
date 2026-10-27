@@ -92,23 +92,28 @@ import {
 } from "./history-sentence.ts";
 import { evidenceStanding, withSummary } from "./index.ts";
 import {
+  accessCode,
   addThenDecide,
   approvalCard,
   asOfBeforeStart,
+  cantDo,
   caseLine,
   caseStarted,
   caseSubject,
   commentNotice,
+  conditionsMet,
   deliveryFailure,
   inboxReason,
   jobFailure,
   linkPreview,
   memberSubject,
   noticeAction,
+  noticeFooter,
   noticeLead,
   participantNotice,
   participantPage,
   slugLacked,
+  stepAside,
   watchStopped,
   yearNotStarted,
 } from "./notices.ts";
@@ -122,7 +127,13 @@ import {
   returnedLead,
 } from "./return-ask-sentences.ts";
 import type { Actor, CaseState, Delegation, Fact } from "./state.ts";
-import { capitalize, describeTests, factSourceSentence, typeSourceSentence } from "./text.ts";
+import {
+  capitalize,
+  describeTests,
+  factSourceSentence,
+  plainDue,
+  typeSourceSentence,
+} from "./text.ts";
 import { verify } from "./verify.ts";
 import { unavailableSentence } from "./verify-checks.ts";
 
@@ -860,6 +871,8 @@ describe("how the engine writes", () => {
       refusals.alreadyAssigned(r, [name.actor]),
       refusals.notClaimed(name.actor, r),
       refusals.onlyYou(name.actor, r),
+      refusals.asideNotAsked(name.actor, r),
+      refusals.asideTooFew(name.actor, r),
       refusals.alreadyPresent(r),
       refusals.requirementUnnamed(),
       refusals.notDiscretionary(name.requirement),
@@ -1015,6 +1028,14 @@ describe("how the engine writes", () => {
       ["already-assigned", `${r} is already waiting on ${name.actor}.`],
       ["not-claimed", `${name.actor} is not assigned ${r}, so there is nothing to unassign.`],
       ["only-you", `${name.actor} is the only one asked for ${r}, so there is nothing to assign.`],
+      [
+        "aside-not-asked",
+        `${name.actor} is not asked for ${r}, so there is nothing to step aside from.`,
+      ],
+      [
+        "aside-too-few",
+        `Too few others may decide ${r} for ${name.actor} to step aside. Ask whoever manages assignments to reassign it.`,
+      ],
       ["already-present", `${r} is already on this case.`],
       ["requirement-unnamed", "Name the requirement to add."],
       ["not-discretionary", `${r} is not added only when needed.`],
@@ -3201,7 +3222,7 @@ describe("how the engine writes", () => {
           requirement: "Quarter 2 reports",
         }),
       ),
-      ...(["assigned", "returned", "overdue", "resent"] as const).map((kind) =>
+      ...(["assigned", "returned", "overdue", "resent", "reminder"] as const).map((kind) =>
         participantNotice.lead(kind, {
           organization: "Kettle Basin Community Action Agency",
           party: "Ferncliff Housing Alliance",
@@ -3240,6 +3261,39 @@ describe("how the engine writes", () => {
       ),
       participantPage.addedYou(null, "Kettle Basin Community Action Agency", null),
       participantPage.noteHelp("Kettle Basin Community Action Agency"),
+      // A receipt, a result, and a used link's page (wave 7, outside O21, O22).
+      participantNotice.received("Kettle Basin", "Quarter 2 reports"),
+      participantNotice.received("Kettle Basin", "Send the ledger", true),
+      participantNotice.accepted("Kettle Basin", "Quarter 2 reports"),
+      participantNotice.acceptedWithCondition(
+        "Kettle Basin",
+        "Quarter 2 reports",
+        "Send the ledger for June",
+      ),
+      participantNotice.nothingMore,
+      participantNotice.sentAt("22 October 2026, 14:05 EDT"),
+      participantNotice.asked([
+        { name: "Financial report", missing: true },
+        { name: "Performance report", missing: false },
+      ]),
+      participantNotice.preview({ missing: ["Financial report", "Performance report"] }),
+      participantNotice.preview({
+        missing: ["Performance report"],
+        due: "Due Tuesday 10 November 2026.",
+      }),
+      participantNotice.preview({
+        returned: "The performance report covers July only.",
+        missing: [],
+      }),
+      participantPage.did("Quarter 2 reports", false, "22 October 2026"),
+      participantPage.did("Delivery", true, "22 October 2026"),
+      ...(["reviewing", "accepted", "again"] as const).map((state) =>
+        participantPage.standing("Kettle Basin", state),
+      ),
+      accessCode.notice("Kettle Basin", "Avery Admin"),
+      accessCode.ask("Kettle Basin", true),
+      accessCode.ask("Kettle Basin", false),
+      accessCode.unset("Kettle Basin"),
       addThenDecide(["Single audit reporting package"], "Accept"),
       addThenDecide(["Financial report", "Performance report"], "Submit"),
       addThenDecide([], "Submit"),
@@ -3318,24 +3372,56 @@ describe("how the engine writes", () => {
       "To choose Return or Reject, open it in OfRecord.",
     );
     expect(sentences).toContain(
-      "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.",
+      "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance to meet a condition.",
     );
     expect(sentences).toEqual(
       expect.arrayContaining([
         "Kettle Basin Community Action Agency asks you to meet a condition.",
-        "Kettle Basin Community Action Agency sent the condition back and asks for more.",
+        "Kettle Basin Community Action Agency sent the condition back.",
+        "Kettle Basin Community Action Agency still asks you to meet a condition.",
         "The condition for Kettle Basin Community Action Agency is overdue.",
         "Here is a new link for the condition.",
+        "Kettle Basin received your Quarter 2 reports.",
+        "Kettle Basin received what you sent for the condition.",
+        "Kettle Basin accepted your Quarter 2 reports.",
+        "Kettle Basin accepted your Quarter 2 reports, with a condition: Send the ledger for June.",
+        "Still needed: financial report. Received: performance report.",
+        "Still needed: financial report and performance report. No account needed.",
+        "Still needed: performance report. Due Tuesday 10 November 2026. No account needed.",
+        "Sent back: The performance report covers July only.",
+        "You sent Quarter 2 reports on 22 October 2026.",
+        "You acknowledged Delivery on 22 October 2026.",
+        "Kettle Basin sent it back, so it needs you again. Ask for a new link below.",
+        "You need an access code, which Avery Admin at Kettle Basin gives you by phone or in person. It is not in this email.",
+        "Kettle Basin gives you this code by phone or in person, never by email. Don't have it? Reply to the email to ask for it.",
+        "Kettle Basin gives you this code by phone or in person, never by email. Don't have it? Ask Kettle Basin for it.",
       ]),
     );
     expect(participantNotice.action("Send the signed audit", true)).toBe("Open the condition");
+    // The subject leads with the act and names the ask, the Party, and the day (wave 7, outside O1).
     expect(
-      participantNotice.subject(
-        "Kettle Basin Community Action Agency",
-        "Send the signed audit",
-        true,
-      ),
-    ).toBe("Kettle Basin Community Action Agency asks you to meet a condition");
+      participantNotice.subject({
+        asked: "submission",
+        requirement: "Quarter 2 reports",
+        party: "Ferncliff Housing Alliance",
+        due: "due 10 Nov",
+      }),
+    ).toBe("Submit: Quarter 2 reports for Ferncliff Housing Alliance, due 10 Nov");
+    expect(
+      participantNotice.subject({
+        asked: "condition",
+        requirement: "Send the ledger",
+        party: null,
+      }),
+    ).toBe("Meet a condition");
+    expect(
+      participantNotice.subject({
+        asked: "acknowledgement",
+        requirement: "Delivery",
+        party: "Ferncliff Housing Alliance",
+      }),
+    ).toBe("Acknowledge: Delivery for Ferncliff Housing Alliance");
+    expect(participantPage.replace("Performance report")).toBe("Replace the performance report");
     expect(sentences).toContain(
       "Avery Admin at Kettle Basin Community Action Agency added you for Ferncliff Housing Alliance.",
     );
@@ -3733,5 +3819,100 @@ describe("how the engine writes a new case's files and what it took from them (w
     expect(sent).toBe("Sent to Sam Lee for Budget review and to Lee Park for Legal review.");
     expectWritten([sent as string], sampleNames);
     expect(sentTo(caseWith(), at(9), "ana")).toBeNull();
+  });
+});
+
+describe("what emails and emailed pages say of hearing less, stepping aside, and conditions (wave 7)", () => {
+  it("says why a Member got a notice, that replies go nowhere, and where to change it (ET-7)", () => {
+    const lines = [
+      noticeFooter.why("assigned", { requirement: "Approval" }) as string,
+      noticeFooter.why("mentioned", { by: "Rowan Reviewer" }) as string,
+      noticeFooter.why("decided", { caseNumber: 12 }) as string,
+      noticeFooter.why("view_matched", { view: "Open purchases" }) as string,
+      noticeFooter.why("digest", {}) as string,
+      noticeFooter.noReply,
+      noticeFooter.stopped,
+    ];
+    expect(lines.slice(0, 5)).toEqual([
+      "You got this because Approval is waiting on you.",
+      "You got this because Rowan Reviewer mentioned you.",
+      "You got this because you follow Case 12.",
+      "You got this because you subscribe to Open purchases.",
+      "You got this because you get a daily summary.",
+    ]);
+    expect(noticeFooter.why("invited", {})).toBeUndefined();
+    expectWritten(lines, sampleNames);
+  });
+
+  it("offers stepping aside while others may decide, else tells who may reassign (outside O25, O26)", () => {
+    const lines = [
+      stepAside.offer(["Avery Admin"], "approval"),
+      stepAside.offer(["Avery Admin", "Sam Lee"], "review"),
+      stepAside.done(["Avery Admin"]),
+      stepAside.lead("Ada Approver", "Approval"),
+      stepAside.comment("Approval", "I am away until 3 November."),
+      cantDo.offer(["Avery Admin"]),
+      cantDo.comment("Approval", "I am away until 3 November."),
+      cantDo.said(cantDo.title("Ada Approver", "approval", "Grant writing course"), "I am away."),
+      cantDo.acknowledge,
+    ];
+    expect(lines.slice(0, 4)).toEqual([
+      "Avery Admin can also approve this. Step aside, and only they are asked.",
+      "Avery Admin or Sam Lee can also review this. Step aside, and only they are asked.",
+      "You stepped aside. Avery Admin is asked now.",
+      "Ada Approver stepped aside from Approval. It is waiting on you.",
+    ]);
+    expect(lines[7]).toBe("Ada Approver can't approve Grant writing course: I am away.");
+    expect(cantDo.action("Approval")).toBe("Reassign Approval");
+    expectWritten(lines, sampleNames);
+  });
+
+  it("folds the met conditions into a count (outside O23)", () => {
+    const lines = [
+      conditionsMet(1, true),
+      conditionsMet(3, true),
+      conditionsMet(1, false),
+      conditionsMet(3, false),
+    ];
+    expect(lines).toEqual([
+      "1 other condition is met.",
+      "3 other conditions are met.",
+      "The condition is met.",
+      "All 3 conditions are met.",
+    ]);
+    expectWritten(lines, sampleNames);
+  });
+
+  it("says a deadline as its day and how far off, never its rule (outside O4)", () => {
+    const now = new Date("2026-10-22T15:00:00Z");
+    const zone = "America/New_York";
+    const lines = [
+      plainDue({ dueOn: "2026-11-10" }, now, zone),
+      plainDue({ dueOn: "2026-10-23" }, now, zone),
+      plainDue({ dueOn: "2026-10-22" }, now, zone),
+      plainDue({ dueOn: "2026-10-21" }, now, zone),
+      plainDue({ dueOn: "2026-10-20" }, now, zone),
+      // An instant is named on the case calendar's day: 03:00 UTC is still the 23rd's evening before.
+      plainDue({ dueAt: "2026-10-24T03:00:00Z" }, now, zone),
+      plainDue({ dueAt: "2026-10-22T13:00:00Z", overdue: true }, now, zone),
+    ] as string[];
+    expect(lines).toEqual([
+      "Due Tuesday 10 November 2026, in 19 days.",
+      "Due tomorrow, Friday 23 October 2026.",
+      "Due today, Thursday 22 October 2026.",
+      "It was due on Wednesday 21 October 2026, yesterday.",
+      "It was due on Tuesday 20 October 2026, 2 days ago.",
+      "Due tomorrow, Friday 23 October 2026.",
+      "It was due today, Thursday 22 October 2026.",
+    ]);
+    expect(plainDue({}, now)).toBeUndefined();
+    // An email is read later than it is sent, so it names the day alone (docs/api-surface.md, Notices).
+    expect(plainDue({ dueOn: "2026-11-10" }, now, zone, false)).toBe(
+      "Due Tuesday 10 November 2026.",
+    );
+    expect(plainDue({ dueOn: "2026-10-20" }, now, zone, false)).toBe(
+      "It was due on Tuesday 20 October 2026.",
+    );
+    expectWritten(lines, sampleNames);
   });
 });

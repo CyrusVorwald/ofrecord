@@ -1,6 +1,6 @@
 /**
  * OfRecord's tab in Teams (ADR 0014, Boundary installs): where it opens, and its sign-in through
- * Teams single sign-on. Teams loads `/teams?view=work` or `?view=inbox`, and an activity feed entry
+ * Teams single sign-on. Teams loads `/teams?host=teams&view=work` or `&view=inbox`, and an activity feed entry
  * opens it with the page it is about as the tab's `subPageId`; the tab then signs in with the token
  * Teams gives it and goes there, inside the frame.
  */
@@ -24,6 +24,12 @@ export function tabTarget(view: string | null, subPageId: string | undefined): s
   if (own) return subPageId as string;
   return view === "inbox" ? "/inbox" : "/work";
 }
+
+/**
+ * Whether Teams loaded the tab: its manifest's address carries `host=teams` (wave 7, ET-12). Not
+ * whether the page is framed, since Teams on a phone loads tabs in a web view with no frame.
+ */
+export const fromTeams = (host: string | undefined): boolean => host === "teams";
 
 /** Teams' answer within `ms`, or the tab is outside Teams. */
 export const within = <T>(promise: Promise<T>, ms: number): Promise<T> =>

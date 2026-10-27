@@ -7,5 +7,7 @@ Purchase request, Case 12. Started by Riley Requester on 1 June 2026.
 Open Case 12
 https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2F0190a000-0000-7000-8000-000000000001
 
+You got this because you subscribe to Large purchases.
+Do not reply to this email; use the link.
 Not Ada Approver? Please ignore this email.
 Sent by OfRecord for Example.

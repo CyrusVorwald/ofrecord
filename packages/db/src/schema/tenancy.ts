@@ -52,6 +52,11 @@ export const organizations = pgTable(
   {
     id: id(),
     name: text("name").notNull(),
+    /**
+     * A short name for where space is short, such as who an outside participant's email is from,
+     * "Kettle Basin via OfRecord" (wave 7, outside O1); the name when null.
+     */
+    shortName: text("short_name"),
     slug: text("slug").notNull(),
     /** The one `system` Actor; binds a session whose Actor is the System to this Organization. */
     systemActorId: uuid("system_actor_id").notNull(),

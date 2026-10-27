@@ -24,7 +24,7 @@ import { textArray, uuidArray } from "../sql.ts";
  */
 
 /** What a kind comes as when the Member has not chosen. */
-const DEFAULT_MODES: Record<HeldNoticeKind, NotificationMode> = {
+export const DEFAULT_MODES: Record<HeldNoticeKind, NotificationMode> = {
   mentioned: "daily",
   replied: "daily",
   decided: "off",

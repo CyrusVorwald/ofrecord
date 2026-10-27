@@ -183,6 +183,7 @@ describe.skipIf(!hasDatabase())("the members table", () => {
     expect(renamed).toEqual({
       id: h.organization.organizationId,
       name: "Harbor County",
+      short_name: null,
       slug: h.slug,
     });
     expect((await auditOf("settings.changed")).at(-1)?.detail).toEqual({
@@ -191,5 +192,31 @@ describe.skipIf(!hasDatabase())("the members table", () => {
       to: "Harbor County",
     });
     await fails(h.run("update-organization", "requester", { name: "Mine" }), "not_permitted");
+    // A short name for who outside people's emails are from, kept until cleared (wave 7, O1).
+    const short = await h.run<{ short_name: string | null }>("update-organization", "admin", {
+      name: "Harbor County",
+      short_name: "Harbor",
+    });
+    expect(short.short_name).toBe("Harbor");
+    expect(
+      (
+        await h.run<{ short_name: string | null }>("update-organization", "admin", {
+          name: "Harbor County",
+        })
+      ).short_name,
+    ).toBe("Harbor");
+    expect((await auditOf("settings.changed")).at(-1)?.detail).toEqual({
+      setting: "short_name",
+      from: null,
+      to: "Harbor",
+    });
+    expect(
+      (
+        await h.run<{ short_name: string | null }>("update-organization", "admin", {
+          name: "Harbor County",
+          short_name: null,
+        })
+      ).short_name,
+    ).toBeNull();
   });
 });

@@ -532,7 +532,7 @@ describe("subaward monitoring", () => {
     ]);
     // Only the finance director verifies it.
     expect(refusal(provided.state, decide(verify, "Accept"), rowan)).toBe(
-      "Rowan Reviewer may not decide Restore the match documentation (verification) because they are not among the people asked.",
+      "Rowan Reviewer may not decide Confirm the condition was met: Restore the match documentation because they are not among the people asked.",
     );
     expect(ok(provided.state, decide(verify, "Accept"), ada).ended).toMatchObject({
       state: "approved",

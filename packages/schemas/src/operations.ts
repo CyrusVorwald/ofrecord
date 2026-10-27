@@ -202,7 +202,7 @@ export const operations = {
     path: "/organization",
     pathFields: [],
     permissions: ["org.manage"],
-    confirmation: "Rename the organization to {name}.",
+    confirmation: "Name the organization {name}, and set its short name where one is given.",
     sensitive: ["access"],
   },
   "invite-external-participant": {
@@ -935,6 +935,13 @@ export const operations = {
     pathFields: [],
     permissions: ["org.definitions.manage"],
     confirmation: "Create the document type {name}.",
+  },
+  "update-document-type": {
+    method: "PATCH",
+    path: "/document-types/{slug}",
+    pathFields: ["slug"],
+    permissions: ["org.definitions.manage"],
+    confirmation: "Change whether outside people may send {slug}.",
   },
   "list-documents": {
     method: "GET",

@@ -4,12 +4,16 @@ import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/sc
 import {
   accessCode,
   type CaseState,
+  cantDo,
   commentNotice,
+  dueShort,
   evaluate,
+  formatDateTime,
   formatInstant,
   inboxReason,
+  type ParticipantAsk,
 } from "@ofrecord/engine";
-import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
+import { type Evaluation, heldNoticeKinds, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -21,13 +25,16 @@ import {
   queueAskForCode,
   requiresAccessCode,
 } from "../cases/access-codes.ts";
-import { loadRequirementSpec } from "../cases/catalog.ts";
+import { loadRequirementSpec, RequirementCatalog } from "../cases/catalog.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { causeActorIds, causeSentence, type StoredCause } from "../cases/no-one.ts";
+import { dueOf } from "../cases/plain-due.ts";
 import { caseFacts, keyFactsOf, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { queueCardPost } from "../chat/queue.ts";
+import { returnedTo } from "../checks/asks-standing.ts";
 import { commentNow } from "../comments/reads.ts";
+import { CANT_PREFIX, cantTarget } from "../email/cant-id.ts";
 import type { OutboundEvent } from "../events.ts";
 import { groupKeyOfNotice } from "../inbox/groups.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -65,10 +72,12 @@ import {
   type NoticeCase,
   type NoticeContent,
   type ParticipantNotice,
+  type ParticipantResultNotice,
   renderNotice,
   type UnattendedNotice,
   type ViewMatchedNotice,
 } from "./templates.ts";
+import { unsubscribeHeaders } from "./unsubscribe.ts";
 
 /**
  * Notifications (DECISIONS.md, notifications are records): a row per notice, written in the
@@ -288,6 +297,8 @@ export async function noticeOpenedAssignments(
     after: Evaluation;
     returning?: Returning | undefined;
     skipActorId?: string | undefined;
+    /** One who stepped aside: the others are told, though it asked them already (wave 7, O25). */
+    asideBy?: string | undefined;
     /** Leaves out a recipient of one Assignment, for a repair that tells only people not yet told. */
     skipRecipient?: (assignmentId: string, actorId: string) => boolean;
     /** The notice key; `noticeKey.of` when absent. */
@@ -304,7 +315,9 @@ export async function noticeOpenedAssignments(
     const kind: NoticeKind = reassigned ? "reassigned" : returned ? "returned" : "assigned";
     const asked = input.before?.requirements.find((r) => r.id === o.requirementId)?.waitingOn;
     const sendAfter = input.sendAfterOf?.(o.requirementId);
-    const detail = openedDetail(kind, o.via, input.returning);
+    const detail = input.asideBy
+      ? { aside_by_actor_id: input.asideBy }
+      : openedDetail(kind, o.via, input.returning);
     const own = input.state.eligibility[o.requirementId] ?? [];
     // An escalation's or a fallback's Assignment tells those it added; the policy's those it asks.
     const added = o.via === "escalated" || o.via === "fallback";
@@ -314,7 +327,7 @@ export async function noticeOpenedAssignments(
           added !== own.includes(actorId) &&
           actorId !== input.skipActorId &&
           !input.skipRecipient?.(o.id, actorId) &&
-          !(o.via === "reassigned" && asked?.includes(actorId)),
+          !(o.via === "reassigned" && !input.asideBy && asked?.includes(actorId)),
       )
       .map((actorId) => ({
         kind,
@@ -621,9 +634,32 @@ async function assignmentDrop(
             ),
           }
         : {}),
-      // The deadline as the Case page says it.
-      ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
+      ...cantTask(requirement, requirements),
+      // The deadline as a date and how far off, never its rule (wave 7, outside O4).
+      ...dueOf(requirement, ctx.now, loaded.state.calendar?.timeZone, false),
       overdue: requirement.overdue,
+    },
+  };
+}
+
+/**
+ * The acknowledgement "Can't do this?" raises, as a task whose button opens the reassignment of the
+ * Requirement the person cannot act on, through sign-in (wave 7, outside O25): its name, its one
+ * sentence, and "Reassign Approval".
+ */
+function cantTask(
+  requirement: Evaluation["requirements"][number],
+  requirements: Evaluation["requirements"],
+): Pick<AssignmentNotice["requirement"], "task"> {
+  const target = cantTarget(requirement.id);
+  if (!target) return {};
+  const name = requirements.find((r) => r.id === target)?.name ?? target;
+  return {
+    task: {
+      name: requirement.name,
+      lead: requirement.changedBy?.reason ?? requirement.name,
+      action: cantDo.action(name),
+      opens: { requirementId: target, act: "reassign" },
     },
   };
 }
@@ -1066,12 +1102,19 @@ async function deliver(
     link?: { id: string; expiresAt: Date };
   } = {},
 ): Promise<Outgoing> {
-  const rendered = renderNotice(content);
+  const member = !("participant" in content);
+  // Where a Member changes what they are emailed, on the kinds that have a setting (ET-7).
+  const settings =
+    member && settingKinds.includes(notice.kind)
+      ? { settingsUrl: signInLink(ctx.publicUrl, recipient, "/settings/notifications") }
+      : {};
+  const rendered = renderNotice({ ...content, ...settings });
   const host = hostOf(ctx.publicUrl);
   const about = mail.thread ?? (notice.case_id ? `case-${notice.case_id}` : undefined);
   const anchor = about ? `<${about}@${host}>` : undefined;
-  // A Member's later notice in a thread replies to its first, as one conversation in every client.
-  const root = mail.thread ? undefined : await threadRoot(ctx, notice);
+  // A later notice in a thread replies to its first, as one conversation in every client: a
+  // Member's, and a participant's of the same ask (owner, 22 October).
+  const root = await threadRoot(ctx, notice);
   const subject = root ? `Re: ${root.subject}` : headerText(rendered.subject);
   const replyTo = root ? `<${root.id}@${host}>` : anchor;
   await ctx.tx.execute(sql`UPDATE notifications SET subject = ${subject} WHERE id = ${notice.id}`);
@@ -1082,6 +1125,13 @@ async function deliver(
     subject,
     headers: {
       "Message-ID": `<${notice.id}@${host}>`,
+      ...(member
+        ? await unsubscribeHeaders(ctx, {
+            organizationId: ctx.session.organizationId,
+            actorId: recipient.actor_id,
+            kind: notice.kind,
+          })
+        : {}),
       ...(replyTo
         ? {
             References: [anchor, root ? replyTo : undefined].filter(Boolean).join(" "),
@@ -1098,12 +1148,15 @@ async function deliver(
   return stage(ctx, notice.id, { message, ...(link ? { link } : {}) });
 }
 
+/** The kinds of notice whose footer links to the Member's notification settings (ET-7). */
+const settingKinds: readonly NoticeKind[] = [...heldNoticeKinds, "digest"];
+
 /** Acknowledgements OfRecord raises about a case, which reply in its conversation rather than start one. */
 const raisedPrefixes = [
   RAISED_REQUIREMENT_PREFIX,
   DELIVERY_REQUIREMENT_PREFIX,
   "access-code-",
-  "cant-",
+  CANT_PREFIX,
 ];
 
 /**
@@ -1172,7 +1225,8 @@ async function sendToParticipant(
   if (!checked || !notice.assignment_id) return "not_eligible";
   const party = (await participantParties(ctx.tx, [recipient.actor_id])).get(recipient.actor_id);
   const inviter = await inviterOf(ctx.tx, recipient.actor_id);
-  // One notice to a participant at a time, so two sent at once never both introduce them. The
+  // One notice to a participant at a time, so two sent at once never both introduce them. A receipt
+  // or a result introduces no one, so it never counts as having told them (wave 7, O21). The
   // introduction rides the one due first among those sent and those still waiting, a deadline
   // before none, so notices held and sent together introduce on the nearest ask, in any order.
   await lockTx(ctx.tx, "participant-notice", recipient.actor_id);
@@ -1181,6 +1235,7 @@ async function sendToParticipant(
     sql`WITH mine AS (SELECT COALESCE(due_at, 'infinity') AS due FROM assignments WHERE id = ${notice.assignment_id})
         SELECT 1 FROM notifications n JOIN assignments a ON a.id = n.assignment_id, mine
          WHERE n.actor_id = ${recipient.actor_id} AND n.id <> ${notice.id}
+           AND n.kind NOT IN ('received', 'accepted')
            AND (n.sent_at IS NOT NULL OR (n.dropped_at IS NULL AND a.status = 'open'))
            AND (COALESCE(a.due_at, 'infinity') < mine.due
              OR (COALESCE(a.due_at, 'infinity') = mine.due AND (n.sent_at IS NOT NULL OR n.id < ${notice.id})))
@@ -1194,7 +1249,7 @@ async function sendToParticipant(
     return "access_code_unset";
   }
   const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
-  const { name, due, overdue, condition } = checked.requirement;
+  const { requirement, returned } = await participantAsk(ctx, notice, checked, recipient.actor_id);
   const content: ParticipantNotice = {
     kind: notice.kind as ParticipantNotice["kind"],
     ...addressedTo(recipient),
@@ -1205,21 +1260,142 @@ async function sendToParticipant(
     },
     case: await participantHeading(ctx.tx, checked.loaded.row.id, recipient.actor_id),
     requirement: {
-      name,
-      ...(due ? { due } : {}),
-      ...(overdue ? { overdue } : {}),
-      ...(condition ? { condition: true } : {}),
+      ...requirement,
       // The page asks for a code given another way; the notice says so and never carries it (wave 7).
       ...(asksCode ? { accessCode: true as const } : {}),
     },
+    ...(returned ? { returned } : {}),
     link: { url: link.url, expiresAt: link.expiresAt },
   };
   return deliver(ctx, notice, recipient, content, {
     link,
     thread: `requirement-${checked.caseRequirementId}`,
-    fromName: `${recipient.organization} via OfRecord`,
+    fromName: `${recipient.organization_short} via OfRecord`,
     ...(inviter ? { replyTo: { address: inviter.email, name: inviter.display_name } } : {}),
   });
+}
+
+/**
+ * A receipt's or a result's content, read as its notice is sent: their Party and inviter, the Case
+ * as their page names it, what was asked, and for a receipt the files they sent toward it (their own
+ * only), their note, and when.
+ */
+async function participantResultContent(
+  ctx: OperationContext,
+  notice: { case_id: string | null; kind: string; detail: Record<string, unknown> },
+  recipient: Recipient,
+  addressed: Addressed,
+): Promise<ParticipantResultNotice | undefined> {
+  const requirementId = notice.detail.requirement_id as string | undefined;
+  const sentId = (notice.detail.sent_decision_id ?? notice.detail.decision_id) as
+    | string
+    | undefined;
+  if (!notice.case_id || !requirementId || !sentId) return undefined;
+  const loaded = await loadCase(ctx, { caseId: notice.case_id });
+  const spec = RequirementCatalog.of(loaded.definition, loaded.state.changes).spec(requirementId);
+  if (!spec) return undefined;
+  const condition = loaded.state.changes.some(
+    (c) => c.kind === "added" && c.requirementId === requirementId && c.origin === "condition",
+  );
+  const asked: ParticipantAsk = condition
+    ? "condition"
+    : spec.kind === "acknowledgement"
+      ? "acknowledgement"
+      : "submission";
+  const party = (await participantParties(ctx.tx, [recipient.actor_id])).get(recipient.actor_id);
+  const inviter = await inviterOf(ctx.tx, recipient.actor_id);
+  const sent =
+    notice.kind === "received" ? await sentWith(ctx.tx, sentId, recipient.actor_id) : undefined;
+  const zone = loaded.state.calendar?.timeZone;
+  return {
+    kind: notice.kind as ParticipantResultNotice["kind"],
+    ...addressed,
+    participant: { party: party?.name ?? null, inviter: inviter?.display_name ?? null },
+    case: await participantHeading(ctx.tx, notice.case_id, recipient.actor_id),
+    requirement: { name: spec.name, asked },
+    ...(typeof notice.detail.condition === "string" ? { condition: notice.detail.condition } : {}),
+    ...(sent
+      ? {
+          sent: {
+            files: sent.files,
+            ...(sent.note ? { note: sent.note } : {}),
+            at: formatDateTime(sent.at, zone),
+          },
+        }
+      : {}),
+  };
+}
+
+/** The files a participant's Decision cited that they added, by the name of the version sent, its note, and when. */
+async function sentWith(tx: Tx, decisionId: string, actorId: string) {
+  const d = await one<{ rationale: string | null; occurred_at: Date; evidence_ids: string[] }>(
+    tx,
+    sql`SELECT rationale, occurred_at, evidence_ids FROM decisions WHERE id = ${decisionId}`,
+  );
+  if (!d) return undefined;
+  const files = await rows<{ original_name: string }>(
+    tx,
+    sql`SELECT dv.original_name FROM evidence e
+          JOIN document_versions dv ON dv.id = e.document_version_id
+          JOIN case_history h ON h.id = e.history_id
+         WHERE e.id = ANY(${uuidArray(d.evidence_ids)}) AND h.actor_id = ${actorId}
+         ORDER BY e.created_at, e.id`,
+  );
+  return {
+    files: files.map((f) => f.original_name),
+    note: d.rationale,
+    at: new Date(d.occurred_at),
+  };
+}
+
+/**
+ * What a participant's notice says is asked (wave 7, outside O1 to O4): the ask, its due day as a
+ * sentence and for the subject, the documents it asks for, each still needed or received, and on a
+ * Return its reason and the asks they can answer.
+ */
+async function participantAsk(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  checked: Checked,
+  actorId: string,
+): Promise<{
+  requirement: ParticipantNotice["requirement"];
+  returned?: ParticipantNotice["returned"];
+}> {
+  const { name, due, overdue, condition } = checked.requirement;
+  const evaluated = checked.requirements.find((r) => r.id === checked.requirementId);
+  const spec = await loadRequirementSpec(ctx.tx, checked.caseRequirementId);
+  const order = (spec?.requires?.documents ?? []).map((d) => d.type);
+  const documents = (evaluated?.evidence.accepts ?? [])
+    .filter((t) => order.includes(t.slug))
+    .sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug))
+    .map((t) => ({ name: t.name, missing: t.missing }));
+  const back =
+    notice.kind === "returned" && evaluated
+      ? await returnedTo(
+          ctx.tx,
+          checked.loaded,
+          { requirementId: checked.requirementId, actorId },
+          evaluated.status,
+        )
+      : null;
+  const zone = checked.loaded.state.calendar?.timeZone;
+  const short = evaluated?.dueAt
+    ? `due ${dueShort(new Date(evaluated.dueAt), !!evaluated.dueOn, zone, ctx.now)}`
+    : undefined;
+  const kind = evaluated?.kind === "acknowledgement" ? "acknowledgement" : "submission";
+  const asked: ParticipantAsk = condition ? "condition" : kind;
+  return {
+    requirement: {
+      name,
+      asked,
+      ...(due ? { due } : {}),
+      ...(short ? { dueShort: short } : {}),
+      ...(overdue ? { overdue } : {}),
+      ...(documents.length ? { documents } : {}),
+    },
+    ...(back ? { returned: { reason: back.reason, asks: back.asks.map((a) => a.text) } } : {}),
+  };
 }
 
 /** Whom a notice is to: the recipient's name and their Organization's. */
@@ -1227,6 +1403,31 @@ const addressedTo = (r: Recipient): Addressed => ({
   recipientName: r.display_name,
   organizationName: r.organization,
 });
+
+/**
+ * Stages a participant's receipt or result (wave 7, outside O21) while they are still an enabled
+ * participant and links go to them, else drops it. It replies in the ask's thread.
+ */
+async function sendParticipantResult(ctx: OperationContext, notice: NoticeRow) {
+  const [recipient] = await recipientsIn(ctx.tx, [notice.actor_id], ["active"], true);
+  if (recipient?.kind !== "external_participant") return dropNotices(ctx, [notice.id], "no_email");
+  if (!ctx.defaults.external_participant_links)
+    return dropNotices(ctx, [notice.id], "external_off");
+  const content = await participantResultContent(ctx, notice, recipient, addressedTo(recipient));
+  if (!content) return dropNotices(ctx, [notice.id], "closed");
+  const inviter = await inviterOf(ctx.tx, recipient.actor_id);
+  const caseRequirement = notice.assignment_id
+    ? await one<{ case_requirement_id: string }>(
+        ctx.tx,
+        sql`SELECT case_requirement_id FROM assignments WHERE id = ${notice.assignment_id}`,
+      )
+    : undefined;
+  return deliver(ctx, notice, recipient, content, {
+    ...(caseRequirement ? { thread: `requirement-${caseRequirement.case_requirement_id}` } : {}),
+    fromName: `${recipient.organization_short} via OfRecord`,
+    ...(inviter ? { replyTo: { address: inviter.email, name: inviter.display_name } } : {}),
+  });
+}
 
 /** Stages a summary to its recipient while they are an active Member, else drops it. */
 async function sendDigest(ctx: OperationContext, notice: NoticeRow) {
@@ -1303,11 +1504,14 @@ async function assignmentNotice(
   // Its link goes through sign-in to the task on the case, since a forwarded link never sets a
   // code (docs/security.md, the access code); any other carries an emailed link.
   const link = task ? undefined : await freshLink(ctx, notice, assignmentId, checked.projectId);
+  const opens = task?.opens
+    ? new URLSearchParams({ requirement: task.opens.requirementId, act: task.opens.act })
+    : new URLSearchParams({ requirement: checked.requirementId });
   const url = task
     ? signInLink(
         ctx.publicUrl,
         recipient,
-        `${(await casePage(ctx, checked.loaded.row.id, notice.actor_id)).path}?requirement=${checked.requirementId}`,
+        `${(await casePage(ctx, checked.loaded.row.id, notice.actor_id)).path}?${opens}`,
       )
     : (link as { url: string }).url;
   const returned = await returnedContent(ctx, notice, checked.requirements);
@@ -1323,6 +1527,9 @@ async function assignmentNotice(
     ...(notice.detail.fallback === true ? { fallback: true } : {}),
     ...(notice.kind === "reminder" && typeof notice.detail.by_actor_id === "string"
       ? { remindedBy: await nameOf(ctx.tx, notice.detail.by_actor_id) }
+      : {}),
+    ...(typeof notice.detail.aside_by_actor_id === "string"
+      ? { asideBy: await nameOf(ctx.tx, notice.detail.aside_by_actor_id) }
       : {}),
   };
   return link ? { content, link } : { content };
@@ -1345,6 +1552,8 @@ async function prepareNotice(ctx: OperationContext, id: string): Promise<Outgoin
   const already = await staged(ctx, notice.id);
   if (already) return already;
   if (notice.kind === "digest") return (await sendDigest(ctx, notice)) ?? undefined;
+  if (notice.kind === "received" || notice.kind === "accepted")
+    return (await sendParticipantResult(ctx, notice)) ?? undefined;
   const ready = await stillApplies(ctx, notice);
   const out =
     "drop" in ready

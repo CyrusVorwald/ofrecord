@@ -13,6 +13,7 @@ import {
   emailTo,
   inboxOrSkip,
   onDesktop,
+  participantSubject,
   returnQuarter1,
   subawardIntake,
   subawardProject,
@@ -112,7 +113,16 @@ test("an external participant adds her reports and submits from her emailed page
     const started = await made.award(party.id, run, origin);
     casePath = started.path;
     const caseLine = `Subaward monitoring, Case ${started.number}`;
-    const subject = `${org} asks for Quarter 1 reports`;
+    // The act, the ask, her Party, and the day lead; who asks is who it is from (outside O1).
+    const subject = participantSubject(
+      { act: "Submit", requirement: "Quarter 1 reports" },
+      partyName,
+    );
+    const thread = participantSubject(
+      { act: "Submit", requirement: "Quarter 1 reports" },
+      partyName,
+      "any",
+    );
     /** Her page holds none of what it may not, and passes axe in light and dark at 390 px. */
     const judged = async (shown: Page) => {
       const html = await shown.content();
@@ -129,11 +139,18 @@ test("an external participant adds her reports and submits from her emailed page
         const sent = await emailTo(inbox, dana, subject);
         expect(sent.From.Name).toBe(`${org} via OfRecord`);
         await expect
-          .poll(async () => (await search(inbox, `to:${dana}`)).map((m) => m.Subject).sort(), {
+          .poll(async () => (await search(inbox, `to:${dana}`)).map((m) => m.Subject), {
             message: "one email, the later quarters waiting for their ends",
             ...pollOptions,
           })
-          .toEqual([`${org} asks for Quarter 1 reports`]);
+          .toEqual([expect.stringMatching(subject)]);
+        // What is still needed, and the day, in plain words; no rule to work out (O3, O4).
+        expect(sent.Text).toContain("Still needed: financial report and performance report.");
+        expect(sent.Text).toMatch(/Due \w+day \d+ \w+ \d{4}\./);
+        // The preview line carries the deadline as it stands, since later mail keeps the subject (S5).
+        expect(sent.HTML).toMatch(
+          /Still needed: financial report and performance report\. Due \w+day \d+ \w+ \d{4}\. No account needed\./,
+        );
         const all = await Promise.all(
           (await search(inbox, `to:${dana}`)).map((m) => message(inbox, m.ID)),
         );
@@ -160,7 +177,7 @@ test("an external participant adds her reports and submits from her emailed page
         ">Note</label>",
         ">Submit</span></button>",
         `Avery Admin at ${org} added you for ${partyName}.`,
-        "This link works once",
+        "You can send this from this link until",
       ];
       const at = parts.map((part) => [part, html.indexOf(part)] as const);
       expect(at.filter(([, i]) => i < 0)).toEqual([]);
@@ -198,10 +215,24 @@ test("an external participant adds her reports and submits from her emailed page
       await judged(page);
     });
 
+    await test.step("a receipt follows in the same thread, naming her files and note, with no link (O21)", async () => {
+      const receipt = await emailTo(inbox, dana, /^Re: Submit: Quarter 1 reports for /);
+      expect(receipt.Text).toContain(`${org} received your Quarter 1 reports.`);
+      expect(receipt.Text).toContain("- financial.pdf");
+      expect(receipt.Text).toContain("- performance.pdf");
+      expect(receipt.Text).toContain(`- Your note: Both reports ${run}.`);
+      expect(magicLink(receipt.Text)).toBeUndefined();
+    });
+
     const second =
       await test.step("Rowan returns it with an ask, and a second email comes", async () => {
         await returnQuarter1(reviewer.ctx, casePath as string);
-        const link = magicLink((await emailTo(inbox, dana, subject, 2)).Text);
+        // The first, her receipt, and the Return, one thread; the Return says why and what to fix (O2).
+        const back = await emailTo(inbox, dana, thread, 3);
+        expect(back.Subject).toMatch(/^Re: Submit: Quarter 1 reports for /);
+        expect(back.Text).toContain("> The performance report covers July only.");
+        expect(back.Text).toContain("What to fix:");
+        const link = magicLink(back.Text);
         expect(link).toBeTruthy();
         expect(link).not.toBe(first);
         return link as string;
@@ -215,6 +246,16 @@ test("an external participant adds her reports and submits from her emailed page
       await expect(page.getByText("Send a performance report for the whole quarter")).toBeVisible();
       await expect(needed).toContainText("financial.pdf");
       await expect(needed).toContainText("performance.pdf");
+      // The file sent back is struck with its day, its row asks to replace it, and the author's
+      // description gives way to the Return's reason (ET-10, O10).
+      await expect(needed.locator("del")).toContainText("performance.pdf");
+      await expect(needed.getByText(/^Sent back \d+ \w+ \d{4}$/)).toHaveCount(1);
+      await expect(
+        page.getByText("Replace the performance report", { exact: false }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Add the quarter's financial report and performance report, then submit."),
+      ).toHaveCount(0);
       // The report asked for again is open, its row taking the new file.
       await expect(needed.getByText("Performance report, still needed")).toHaveCount(1);
       await expect(page.locator('input[name="file[performance-report]"]')).toHaveCount(1);
@@ -265,7 +306,13 @@ test("an external participant adds her reports and submits from her emailed page
 
     await test.step("the first link answers that it was used", async () => {
       const path = new URL(first).pathname;
-      expect((await page.request.get(path)).status()).toBe(410);
+      const used = await page.request.get(path);
+      expect(used.status()).toBe(410);
+      // In her words, where it stands, and no new link while nothing needs her (O21, O22).
+      const said = await used.text();
+      expect(said).toContain("You sent Quarter 1 reports on");
+      expect(said).toContain("is looking at it.");
+      expect(said).not.toContain("/resend");
       const post = await page.request.post(`${path}/decide`, {
         headers: { origin },
         form: { outcome: "Submit" },

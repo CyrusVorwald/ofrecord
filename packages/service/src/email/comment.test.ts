@@ -4,7 +4,13 @@ import type { ResolvedLink } from "../auth/magic-links.ts";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, refusedWith } from "../testing/harness.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  linkCaller,
+  refusedWith,
+} from "../testing/harness.ts";
 
 /**
  * Commenting from the emailed page (docs/api-surface.md, Emailed pages) under the link's own rule:
@@ -142,13 +148,15 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     await h?.close();
   });
 
-  it("tells the person who started the case why, by a mention, and leaves the person asked", async () => {
+  it("tells whoever may reassign it why, not the starter, by a mention, and leaves the person asked (outside O25)", async () => {
     const view = await h.service.emailLanding(link, "s", undefined);
-    expect(view.cantDo).toEqual({ told: [h.people.requester.displayName] });
+    // Riley Requester started the case but may not reassign an approval; Avery Admin may.
+    expect(view.cantDo?.told).toEqual([h.people.admin.displayName]);
+    expect(view.cantDo).not.toHaveProperty("aside");
     const told = await h.service.emailCantDo(link, {
       reason: "  I am away until\r\n3 November.  ",
     });
-    expect(told).toEqual({ told: [h.people.requester.displayName] });
+    expect(told).toEqual({ told: [h.people.admin.displayName] });
     const [comment] = await h.sql("admin", (tx) =>
       rows<{ body: string; channel: string; author_actor_id: string }>(
         tx,
@@ -156,7 +164,7 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
       ),
     );
     expect(comment).toEqual({
-      body: `@[${h.people.requester.displayName}](actor:${h.people.requester.id}) I can't do Approval: I am away until\n3 November.`,
+      body: `@[${h.people.admin.displayName}](actor:${h.people.admin.id}) Approval: I can't do this. I am away until\n3 November.`,
       channel: "email",
       author_actor_id: h.people.approver.id,
     });
@@ -167,17 +175,22 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
       ),
     );
     expect(still).toEqual({ status: "open", used_at: null });
-    // Beside the comment, an acknowledgement tells them at once, whatever their summary setting.
+    // Beside the comment, an acknowledgement tells them at once, whatever their summary setting,
+    // named for what the person cannot do, its id naming the Requirement to reassign.
     const acked = await h.sql("system", (tx) =>
-      rows<{ name: string; assignee: string }>(
+      rows<{ id: string; name: string; assignee: string }>(
         tx,
-        sql`SELECT cr.spec->>'name' AS name, ac.display_name AS assignee FROM case_requirements cr
+        sql`SELECT cr.requirement_id AS id, cr.spec->>'name' AS name, ac.display_name AS assignee FROM case_requirements cr
               JOIN assignments a ON a.case_requirement_id = cr.id JOIN actors ac ON ac.id = a.assignee_actor_id
              WHERE cr.case_id = ${link.caseId} AND cr.requirement_id LIKE 'cant-%'`,
       ),
     );
     expect(acked).toEqual([
-      { name: "Ada Approver can't do Approval", assignee: h.people.requester.displayName },
+      {
+        id: expect.stringMatching(new RegExp(`-${link.requirementId}$`)),
+        name: expect.stringMatching(/^Ada Approver can't approve /),
+        assignee: h.people.admin.displayName,
+      },
     ]);
   });
 
@@ -198,7 +211,7 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
   });
 
-  it("tells whoever manages the project's assignments once the starter is gone", async () => {
+  it("tells whoever manages the project's assignments whether or not the starter is here", async () => {
     const restore = await h.removeMember("requester");
     try {
       const view = await h.service.emailLanding(link, "s", undefined);
@@ -206,5 +219,93 @@ describe.skipIf(!hasDatabase())("saying I can't do this through an emailed link"
     } finally {
       await restore();
     }
+  });
+});
+
+/**
+ * Stepping aside from an emailed link (wave 7, outside O25): while others the Requirement asks may
+ * decide it, the person steps out, it waits on the others alone, and they are told at once.
+ */
+describe.skipIf(!hasDatabase())("stepping aside through an emailed link", () => {
+  let h: Harness;
+  let link: ResolvedLink;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+    await h.grantRole("admin", "Approver");
+    await h.purchaseToApproval({ vendor: "Stepped aside by email" });
+    await h.drain();
+    ({ link } = await h.linkFor("approver", "Approval is waiting on you."));
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  const comments = () =>
+    h.sql("admin", (tx) =>
+      rows<{ body: string }>(
+        tx,
+        sql`SELECT body FROM comments WHERE case_id = ${link.caseId} ORDER BY created_at`,
+      ),
+    );
+
+  it("cannot be taken through the registry by a link, which may only decide", async () => {
+    await expect(
+      h.runFull("claim-assignment", linkCaller(link), {
+        project_id: link.projectId,
+        case_id: link.caseId,
+        requirement_id: link.requirementId,
+        aside: true,
+      }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_permitted"));
+  });
+
+  it("offers it while others may decide, asks them alone, tells them, saves the reason with it, and closes the person's link", async () => {
+    const view = await h.service.emailLanding(link, "s", undefined);
+    expect(view.cantDo?.aside).toEqual({ others: [h.people.admin.displayName], kind: "approval" });
+    const done = await h.service.emailStepAside(link, { reason: " Away until Monday. " });
+    // Who is asked now, read after the command (review N7).
+    expect(done).toEqual({ asked: [h.people.admin.displayName] });
+    expect((await comments()).map((c) => c.body)).toEqual([
+      "Approval: I stepped aside. Away until Monday.",
+    ]);
+    await h.drain();
+    const open = await h.sql("system", (tx) =>
+      rows<{ assignee: string | null }>(
+        tx,
+        sql`SELECT a.assignee_actor_id AS assignee FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+             WHERE a.case_id = ${link.caseId} AND cr.requirement_id = ${link.requirementId} AND a.status = 'open'`,
+      ),
+    );
+    expect(open).toEqual([{ assignee: h.people.admin.id }]);
+    const told = await h.sql("system", (tx) =>
+      rows<{ kind: string; actor_id: string }>(
+        tx,
+        sql`SELECT kind, actor_id FROM notifications WHERE case_id = ${link.caseId} AND detail ? 'aside_by_actor_id'`,
+      ),
+    );
+    expect(told).toEqual([{ kind: "reassigned", actor_id: h.people.admin.id }]);
+    // The link was checked, not used; its Assignment closed, so it stops by itself.
+    const [mine] = await h.sql("admin", (tx) =>
+      rows<{ status: string; used_at: Date | null }>(
+        tx,
+        sql`SELECT a.status, l.used_at FROM magic_links l JOIN assignments a ON a.id = l.assignment_id WHERE l.id = ${link.id}`,
+      ),
+    );
+    expect(mine).toEqual({ status: "cancelled", used_at: null });
+  });
+
+  it("refused, leaves no comment saying it happened (review S1)", async () => {
+    // Avery is now the only one asked: stepping aside would leave no one.
+    const fresh = await h.linkFor(
+      "admin",
+      "Ada Approver stepped aside from Approval. It is waiting on you.",
+    );
+    await expect(h.service.emailStepAside(fresh.link, { reason: "Me too." })).rejects.toSatisfy(
+      refusedWith("aside-too-few"),
+    );
+    expect((await comments()).map((c) => c.body)).toEqual([
+      "Approval: I stepped aside. Away until Monday.",
+    ]);
   });
 });

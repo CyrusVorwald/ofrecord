@@ -15,6 +15,7 @@ import { continueReminders, scheduleReminders } from "../jobs/kinds/reminder.ts"
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
+import { noticeParticipantResults } from "../notifications/participant-results.ts";
 import { referencesOfText } from "../pages/references.ts";
 import type { CallerContext, OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -156,10 +157,12 @@ export async function persistResult(input: PersistInput): Promise<string> {
     evaluation: result.after,
     at: input.now,
   });
+  const aside = steppedAside(result.entry, w.scope.actorId);
   await noticeOpenedAssignments(w.tx, w.scope, {
     projectId: w.projectId,
     caseId: w.caseId,
     opened: done.opened,
+    ...(aside ? { asideBy: aside } : {}),
     state: result.state,
     before: result.before,
     after: result.after,
@@ -183,6 +186,15 @@ export async function persistResult(input: PersistInput): Promise<string> {
     opened: done.opened,
   });
   if (result.decision) await noticeDecision(w, result, input.ctx.actor.kind);
+  // A participant's receipt for what they sent, and their result once it is accepted (wave 7, O21).
+  if (result.decision)
+    await noticeParticipantResults(w.tx, w.scope, {
+      projectId: w.projectId,
+      caseId: w.caseId,
+      decision: result.decision,
+      state: result.state,
+      after: result.after,
+    });
   await enqueueAll(w.tx, w.scope, [
     ...decideAfter(w, result, deciding),
     ...openings(w, result.timers),
@@ -219,6 +231,17 @@ async function noticeDecision(w: Writer, out: Result, kind: ActorKind): Promise<
     requirementName: decidedRequirement(out, d.requirementId)?.name ?? d.requirementId,
     outcome: d.outcome,
   });
+}
+
+/**
+ * Whoever stepped aside by this entry, who leaves it with the others it asked, so they are told at
+ * once (wave 7, outside O25): a reassignment by eligibility that no longer names its actor.
+ */
+function steppedAside(entry: Result["entry"], actorId: string): string | undefined {
+  const asked = entry.detail.reassignment?.actor_ids;
+  return entry.authority === "eligibility" && asked && !asked.includes(actorId)
+    ? actorId
+    : undefined;
 }
 
 /** The Return a Decision recorded: who, why, from which Requirement, and what it reopened. */

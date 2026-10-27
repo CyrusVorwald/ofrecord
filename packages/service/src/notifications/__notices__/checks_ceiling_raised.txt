@@ -5,5 +5,7 @@ You can set a lower ceiling for the organization in Settings.
 Open settings
 https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fsettings%2Forganization
 
+You got this because you administer the organization.
+Do not reply to this email; use the link.
 Not Ada Approver? Please ignore this email.
 Sent by OfRecord for Example.

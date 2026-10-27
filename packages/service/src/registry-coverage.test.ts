@@ -60,6 +60,8 @@ const emitsNothing: Record<string, string> = {
     "A first open is read by the Audit package alone; no client holds it as a row (docs/audit-package.md, Certificate).",
   "operation:create-document-type":
     "A document type is read whole by the editors that offer it; no client holds it as a row.",
+  "operation:update-document-type":
+    "As create-document-type: the settings list reads the types again after the change (wave 7, review B2).",
   "operation:create-document-version":
     "A version is processed by its job, which emits `document_version.ready` or `.failed`.",
   "operation:create-upload": "A pending upload is its uploader's alone until it is confirmed.",
@@ -82,6 +84,8 @@ const emitsNothing: Record<string, string> = {
   "job:reproject-open-cases":
     "It queues a `reevaluate-case` job for each open case, and each emits what it changed.",
   "job:send-notification": "A notice goes by email; it changes no row a client holds.",
+  "job:renew-expiring-link":
+    "A new link goes by email as a resent notice, which no inbox lists; it changes no row a client holds (wave 7, ET-8).",
   "operation:update-my-preferences":
     "A home view and the single-key switch are the caller's own, and the answer carries them and where they land; whoami reads them again, and no client holds them as a row (wave 7).",
   "operation:remind-me":

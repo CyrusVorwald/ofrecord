@@ -162,7 +162,9 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     expect(new Set((await audited()).map((a) => a.affected_actor_id))).toEqual(new Set([dana]));
     // The ask that waited goes now, saying a code is needed and carrying none.
     const { message } = await f.linkTo(address);
-    expect(message.text).toContain("gives you another way. It is not in this email.");
+    // Who gives it, by name (outside O17).
+    expect(message.text).toContain("You need an access code, which Avery Admin at");
+    expect(message.text).toContain("gives you by phone or in person. It is not in this email.");
     expect(message.text).not.toMatch(/KB742QX/i);
     // Setting the code completes the task, as the System records it done, not withdrawn.
     expect(await raised(caseId, "access-code-needed-")).toEqual([
@@ -219,6 +221,20 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
       ),
     );
     expect(decision?.identification_method).toBe("participant_link_code");
+    // Its used link, which takes no code now, says only that it was used (review S4).
+    const used = await h.service.emailUsedLink({
+      organizationId: h.organization.organizationId,
+      actorId: l.actor.id,
+      linkId: l.id,
+    });
+    expect(used).toEqual({
+      recipient: "Dana Reyes",
+      title: null,
+      caseLine: "",
+      files: [],
+      again: true,
+      held: true,
+    });
   });
 
   it("counts wrong tries sent at once one by one, locks at five, and tells the setter on the case", async () => {

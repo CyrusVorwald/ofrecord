@@ -63,7 +63,7 @@ import { boundary } from "./drafts/boundary.ts";
 import { draftOperations } from "./drafts/operations.ts";
 import { accessCodeGate, accessCodeOperations, tryAccessCode } from "./email/access-codes.ts";
 import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
-import { emailCantDo, emailComment } from "./email/comment.ts";
+import { emailCantDo, emailComment, emailStepAside } from "./email/comment.ts";
 import {
   emailEvidenceUrl,
   emailLanding,
@@ -90,6 +90,7 @@ import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
 import { sendAgainOperations } from "./notifications/send-again.ts";
+import { unsubscribe, unsubscribeValid } from "./notifications/unsubscribe.ts";
 import { identifyClient, register } from "./oauth/clients.ts";
 import {
   allowedClient,
@@ -446,6 +447,12 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** Posts a top-level comment on the link's Case on channel email, leaving the link usable. */
     emailComment: (link: ResolvedLink, input: { signedInAs?: string; body: string }) =>
       emailComment(executor, link, input),
+    /** One-click unsubscribe (wave 7, ET-7): whether a token is this deployment's, and turning off what it names. */
+    unsubscribeValid: (token: string) => unsubscribeValid(executor, token),
+    unsubscribe: (token: string) => unsubscribe(executor, token, executor.clock.now()),
+    /** Step aside from an emailed page, with the reason as a comment, in one transaction (wave 7). */
+    emailStepAside: (link: ResolvedLink, input: { signedInAs?: string; reason: string }) =>
+      emailStepAside(executor, link, input),
     /** "I can't do this": a comment telling whoever manages the case why, the link unused (wave 7). */
     emailCantDo: (link: ResolvedLink, input: { signedInAs?: string; reason: string }) =>
       emailCantDo(executor, link, input),

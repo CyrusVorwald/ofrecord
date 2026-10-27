@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { accessCode, cantDo } from "@ofrecord/engine";
+import {
+  accessCode,
+  cantDo,
+  conditionsMet,
+  participantPage as pageWords,
+  stepAside,
+} from "@ofrecord/engine";
 import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
@@ -154,6 +160,9 @@ ${heading(title)}
     );
   }
   const used = shown?.used;
+  // A participant's used link says what they sent and where it stands (wave 7, outside O21, O22).
+  if (shown && used && "caseLine" in used)
+    return participantUsed(c, secret, title, shown, used, usedStatus);
   return page(
     c,
     usedStatus ?? 410,
@@ -161,6 +170,40 @@ ${heading(title)}
     html`${shown ? header(shown.organization, used?.recipient) : ""}
 ${used ? html`${usedHeading(used)}${alert("default", title, used.decided)}` : heading(title)}
 ${resendForm(secret)}`,
+  );
+}
+
+/**
+ * A participant's used link (wave 7, outside O21, O22): what they sent and where it stands, a new
+ * link offered only when it needs them again; behind an access code, only that it was used, with a
+ * new link to the address alone (review S4).
+ */
+function participantUsed(
+  c: Context,
+  secret: string,
+  title: string,
+  shown: RejectedLinkView,
+  used: Extract<NonNullable<RejectedLinkView["used"]>, { caseLine: string }>,
+  usedStatus: 409 | 410 | undefined,
+) {
+  if (used.held)
+    return page(
+      c,
+      usedStatus ?? 410,
+      title,
+      html`${header(shown.organization, used.recipient, true)}
+${heading(title)}
+${resendForm(secret)}`,
+    );
+  return page(
+    c,
+    usedStatus ?? 410,
+    title,
+    html`${header(shown.organization, used.recipient, true)}
+${usedHeading(used)}
+${alert("default", used.decided ?? title, used.standing)}
+${used.files.length ? html`<ul class="flex flex-col gap-1">${used.files.map((f) => html`<li class="wrap-anywhere">${f}</li>`)}</ul>` : ""}
+${used.again ? resendForm(secret) : thanks}`,
   );
 }
 
@@ -204,7 +247,7 @@ export interface Typed {
   /** Why the file was not added. */
   uploadRefusal?: string;
   /** What the post before this page did, as its redirect names it. */
-  done?: "comment" | "file" | "cant";
+  done?: "comment" | "file" | "cant" | "aside";
   /** A comment not posted: what was typed, and why. */
   comment?: { text: string; problem: string };
   /** "I can't do this" not sent: the reason typed, and why. */
@@ -380,12 +423,25 @@ function conditionsList(view: LandingView) {
   const lines = view.requirement.checklist.filter((l) => !(view.checks && l.kind === "checks"));
   if (!lines.length) return "";
   const summary = view.requirement.checklistSummary;
-  return html`<div id="conditions" class="flex flex-col gap-2">${summary ? html`<p id="conditions-summary" class="font-medium text-pretty">${summary}</p>` : ""}<ul aria-label="Before you decide"${summary ? html` aria-describedby="conditions-summary"` : ""} class="flex flex-col gap-2">${lines.map(
-    (l) => {
-      const { icon, said } = markOf(l);
-      return html`<li class="flex gap-3">${raw(icon)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${said}: </span>${l.sentence}</p></li>`;
-    },
-  )}</ul></div>`;
+  // Only what is not met, each Check's concern by what it found; the met ones fold into a count
+  // (wave 7, outside O23), as GitHub's merge box counts its passing checks.
+  const open = lines.filter((l) => !l.met);
+  const met = lines.length - open.length;
+  const item = (l: (typeof lines)[number], sentence: string) => {
+    const { icon, said } = markOf(l);
+    return html`<li class="flex gap-3">${raw(icon)}<p class="text-pretty"><span class="sr-only">${said}: </span>${sentence}</p></li>`;
+  };
+  const concerns = view.requirement.concerns ?? [];
+  const shown = open.flatMap((l) =>
+    l.kind === "checks" && concerns.length
+      ? concerns.map((c) => item(l, c))
+      : [item(l, l.sentence)],
+  );
+  return html`<div id="conditions" class="flex flex-col gap-2">${summary ? html`<p id="conditions-summary" class="font-medium text-pretty">${summary}</p>` : ""}<ul aria-label="Before you decide"${summary ? html` aria-describedby="conditions-summary"` : ""} class="flex flex-col gap-2">${shown}${
+    met
+      ? html`<li class="flex gap-3">${raw(ui.iconChecked)}<p class="text-pretty text-muted-foreground">${conditionsMet(met, open.length > 0)}</p></li>`
+      : ""
+  }</ul></div>`;
 }
 
 /**
@@ -543,12 +599,14 @@ const pageProblems = (typed: Typed): PageProblem[] => [
 function decisionForm(secret: string, view: LandingView, typed: Typed) {
   // The field posts with every button, so it says the hint of each Outcome that sets a condition (2).
   const hints = [...new Set(view.outcomes.flatMap((o) => o.conditionHint ?? []))];
-  const reason = html`${reasonField("Reason", view.reasonHelp, typed)}${hints.length ? conditionField(hints.join(" "), typed) : ""}`;
+  // The reason sits last, right above the bar's buttons, its help saying when it is needed, so it
+  // is never taken for the comment box (outside O24).
+  const reason = html`${hints.length ? conditionField(hints.join(" "), typed) : ""}${reasonField("Reason", view.reasonHelp, typed)}`;
   return decisionShell(
     secret,
     view.evidence,
     html`${checksList(view, typed)}
-${reason}${asksFieldset(view, typed)}`,
+${asksFieldset(view, typed)}${reason}`,
     view.upload.allowed,
     typed,
   );
@@ -695,7 +753,7 @@ ${
     ? html`<div class="flex flex-col gap-1"><p>Still needed:</p><ul class="list-disc space-y-1 pl-5">${r.missing.map((m) => html`<li>${m}</li>`)}</ul></div>`
     : ""
 }
-<p class="text-sm text-pretty text-muted-foreground">${[view.recipient.whyYouMayAct, r.whyRequired].filter(Boolean).join(" ")}</p>
+${r.whyRequired ? html`<p class="text-sm text-pretty text-muted-foreground">${r.whyRequired}</p>` : ""}
 </section>`;
 }
 
@@ -746,35 +804,57 @@ ${form}
 </section>`;
 }
 
+/** The fold's form: Step aside while others asked may decide, else tell whoever may reassign. */
+function cantForm(
+  secret: string,
+  typed: Typed,
+  aside: NonNullable<LandingView["cantDo"]>["aside"],
+  told: string[] | undefined,
+) {
+  const problem = typed.cant?.problem;
+  const field = (label: string, rows: number) =>
+    html`<label for="cant-reason" class="${ui.label}">${label}</label>
+${fieldProblem("cant-error", problem)}
+<textarea id="cant-reason" name="reason" rows="${rows}" maxlength="${COMMENT_MAX - 200}"${describedBy("cant-error", problem)} class="${ui.textarea}">${typed.cant?.text ?? ""}</textarea>`;
+  if (aside)
+    return html`<form method="post" action="${base(secret)}/aside#cant" class="flex flex-col gap-3">
+<p class="text-sm text-pretty text-muted-foreground">${stepAside.offer(aside.others, aside.kind)}</p>
+${field(stepAside.reasonLabel, 2)}
+<button type="submit" class="${ui.buttonOutline}">${stepAside.button}</button>
+</form>`;
+  if (!told) return "";
+  return html`<form method="post" action="${base(secret)}/cant#cant" class="flex flex-col gap-3">
+<p class="text-sm text-pretty text-muted-foreground">${cantDo.offer(told)}</p>
+${field("Why?", 3)}
+<button type="submit" class="${ui.buttonOutline}">${cantDo.button(told)}</button>
+</form>`;
+}
+
 /**
  * "Can't do this?" (DECISIONS.md, from an emailed page a person may say "I can't do this"), folded
  * under the decision and apart from it, as DocuSign keeps Decline and Assign to someone else in
- * its other actions beside Finish: a reason, posted as a comment that tells whoever manages the
- * case, the person staying asked; and, for one who may reassign, the way to sign in and do it, so a
- * forwarded link never moves the decision. Open once it was sent or refused. No script.
+ * its other actions beside Finish (wave 7, outside O25): while others asked may decide it, Step
+ * aside, so it waits on them alone and they are told at once; else a reason, posted as a comment
+ * that tells whoever may reassign it, the person staying asked; and, for one who may reassign, the
+ * way to sign in and do it, so a forwarded link never chooses anyone. Open once sent or refused.
  */
 function cantDoFold(secret: string, view: LandingView, typed: Typed, mayPost: boolean) {
   const shown = view.cantDo;
   if (!shown) return "";
-  const told = shown.told;
-  const tells = mayPost && view.mayComment && told.length > 0;
-  if (!tells && !shown.reassign) return "";
-  const problem = typed.cant?.problem;
-  const sent = typed.done === "cant";
-  const form = tells
-    ? html`<form method="post" action="${base(secret)}/cant#cant" class="flex flex-col gap-3">
-<p class="text-sm text-pretty text-muted-foreground">${cantDo.offer(told)}</p>
-<label for="cant-reason" class="${ui.label}">Why?</label>
-${fieldProblem("cant-error", problem)}
-<textarea id="cant-reason" name="reason" rows="3" maxlength="${COMMENT_MAX - 200}"${describedBy("cant-error", problem)} class="${ui.textarea}">${typed.cant?.text ?? ""}</textarea>
-<button type="submit" class="${ui.buttonOutline}">${cantDo.button(told)}</button>
-</form>`
-    : "";
+  const aside = mayPost ? shown.aside : undefined;
+  const tells = !aside && mayPost && view.mayComment && shown.told.length > 0;
+  if (!aside && !tells && !shown.reassign) return "";
+  const sent = typed.done === "cant" || typed.done === "aside";
   const reassign = shown.reassign
     ? html`<a href="${shown.reassign}" class="${textLink} flex min-h-11 items-center">Sign in to reassign</a>`
     : "";
-  return html`<details id="cant"${problem || sent ? html` open` : ""}><summary class="${textLink} flex min-h-11 cursor-pointer items-center">Can't do this?</summary>
-<div class="mt-2 flex flex-col gap-4">${sent ? alert("success", cantDo.told(told)) : form}${reassign}</div></details>`;
+  const done =
+    typed.done === "aside" && aside ? stepAside.done(aside.others) : cantDo.told(shown.told);
+  const body = sent
+    ? alert("success", done)
+    : cantForm(secret, typed, aside, tells ? shown.told : undefined);
+  return html`<details id="cant"${typed.cant?.problem || sent ? html` open` : ""}><summary class="${textLink} flex min-h-11 cursor-pointer items-center">Can't do this?</summary>
+<div class="mt-2 flex flex-col gap-4">${body}${reassign}</div></details>`;
 }
 
 export function landingPage(
@@ -858,12 +938,15 @@ ${r.asks.length ? html`<ul class="list-disc space-y-1 pl-5">${r.asks.map((a) => 
 type Item = { id: string; label: string; downloadable: boolean; file?: string | null };
 
 /** An Evidence item: its name, a link when it may be downloaded, then its file, version, when, and who added it. */
-const fileItem = (secret: string, e: Item & Partial<ParticipantView["evidence"][number]>) =>
-  html`<li class="flex flex-col gap-0.5 wrap-anywhere">${
-    e.downloadable
-      ? html`<a href="${base(secret)}/evidence/${e.id}" class="${textLink}">${e.label}</a>`
-      : html`<span>${e.label}</span>`
-  }<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground empty:hidden">${[e.file, e.version, e.when, e.added].flatMap((x) => (x ? [html`<span>${x}</span>`] : []))}</p></li>`;
+const fileItem = (secret: string, e: Item & Partial<ParticipantView["evidence"][number]>) => {
+  const name = e.downloadable
+    ? html`<a href="${base(secret)}/evidence/${e.id}" class="${textLink}">${e.label}</a>`
+    : html`<span>${e.label}</span>`;
+  // A file sent back reads as not counting: struck and muted, with the day it came back (ET-10).
+  if (e.sentBack)
+    return html`<li class="flex flex-col gap-0.5 wrap-anywhere text-muted-foreground"><del>${name}</del><p class="text-sm">Sent back ${e.sentBack}</p></li>`;
+  return html`<li class="flex flex-col gap-0.5 wrap-anywhere">${name}<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground empty:hidden">${[e.file, e.version, e.when, e.added].flatMap((x) => (x ? [html`<span>${x}</span>`] : []))}</p></li>`;
+};
 
 /**
  * What is asked for, as a checklist of the document types, each ticked on the next render once a
@@ -900,9 +983,11 @@ function askedRows(secret: string, view: ParticipantView, typed: Typed) {
   const others = upload.accepts.filter((a) => !needed.some((t) => t.slug === a.slug));
   const first = needed.find((t) => t.missing)?.slug;
   const refusedHere = !!(problem || typed.refusal);
+  // A type a Return asks for again says what to do with it: "Replace the performance report" (ET-10).
+  const sentBack = (slug: string) => files(slug).some((e) => e.sentBack);
   const rows = needed.map(
     (t) =>
-      html`<li class="flex gap-3">${raw(t.missing ? ui.iconUnchecked : ui.iconChecked)}<div class="flex min-w-0 flex-1 flex-col gap-2"><label for="file-${t.slug}" class="font-medium">${t.name}<span class="sr-only">${t.missing ? ", still needed" : ", added"}</span></label>${
+      html`<li class="flex gap-3">${raw(t.missing ? ui.iconUnchecked : ui.iconChecked)}<div class="flex min-w-0 flex-1 flex-col gap-2"><label for="file-${t.slug}" class="font-medium">${sentBack(t.slug) ? pageWords.replace(t.name) : t.name}<span class="sr-only">${t.missing ? ", still needed" : ", added"}</span></label>${
         files(t.slug).length
           ? html`<ul class="flex flex-col gap-1">${files(t.slug).map((e) => fileItem(secret, e))}</ul>`
           : ""
@@ -966,8 +1051,9 @@ export function participantPage(
     titleOf(r.name, pageProblems(typed)),
     html`${header(view.organization.name, view.recipient.name, true)}
 ${headed(view.ask, view.caseLine)}
+${view.condition ? html`<blockquote class="border-l-2 pl-4 text-pretty wrap-anywhere">${view.condition}</blockquote>` : ""}
 ${returnedTo(view)}
-${r.hint ? html`<p class="text-pretty">${r.hint}</p>` : ""}
+${r.hint && !view.returned ? html`<p class="text-pretty">${r.hint}</p>` : ""}
 ${dueLine(r)}
 ${view.outcomes.length && view.upload.allowed && view.upload.accepts.length ? "" : neededList(secret, view)}
 ${participantDecision(secret, view, typed)}
@@ -991,14 +1077,14 @@ export function accessCodePage(
   const title = gate.state === "locked" ? "This is held" : "Enter your access code";
   const body =
     gate.state === "unset"
-      ? html`<p class="text-pretty">${accessCode.unset(gate.organization, gate.inviter)}</p>`
+      ? html`<p class="text-pretty">${accessCode.unset(gate.organization)}</p>`
       : gate.state === "locked"
         ? html`<p class="text-pretty">${accessCode.locked(gate.organization)}</p>`
-        : html`<p class="text-pretty">${accessCode.ask(gate.organization)}</p>
+        : html`<p class="text-pretty">${accessCode.ask(gate.organization, gate.inviter !== null)}</p>
 <form method="post" action="${base(secret)}/access-code" class="flex flex-col gap-3">
 <label for="access-code" class="${ui.label}">Access code</label>
 ${fieldProblem("access-code-error", problem)}
-<input id="access-code" type="text" name="code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"${describedBy("access-code-error", problem)} data-size="touch" class="${ui.input}">
+<input id="access-code" type="text" name="code" required autofocus maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"${describedBy("access-code-error", problem)} data-size="touch" class="${ui.input}">
 <button type="submit" class="${ui.button}">Continue</button>
 </form>`;
   return page(

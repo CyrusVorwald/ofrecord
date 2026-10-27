@@ -1,7 +1,8 @@
-import { fileTarget } from "@ofrecord/engine";
+import { fileTarget, refusals } from "@ofrecord/engine";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
+import { RequirementCatalog } from "../cases/catalog.ts";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
@@ -91,6 +92,24 @@ export async function requireType(ctx: OperationContext, link: ResolvedLink, slu
   const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
   const target = fileTarget(loaded.state, link.requirementId, slug, link.actor);
   if ("code" in target) throw refused(target);
+  // An outside participant sends only a type asked of them or one an outside party may send, as
+  // their page offers (wave 7, ET-10; review N5), never one only the Organization holds.
+  if (link.actor.kind !== "external_participant") return;
+  const spec = RequirementCatalog.of(loaded.definition, loaded.state.changes).spec(
+    link.requirementId,
+  );
+  if ((spec?.requires?.documents ?? []).some((d) => d.type === slug)) return;
+  const outside = await one<{ outside: boolean }>(
+    ctx.tx,
+    sql`SELECT outside FROM document_types WHERE slug = ${slug}`,
+  );
+  if (!outside?.outside)
+    throw refused(
+      refusals.typeNotNeeded(
+        spec?.name ?? link.requirementId,
+        loaded.state.names.documentTypes[slug],
+      ),
+    );
 }
 
 export async function emailAddEvidence(
