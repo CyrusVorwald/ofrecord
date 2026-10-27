@@ -48,7 +48,10 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
         const who = dialog.getByRole("combobox", { name: "Who decides for you" });
         await expect(who).toHaveValue("");
         expect(await axe(page)).toEqual([]);
-        await dialog.getByRole("option", { name: /^End of (this|next) week/ }).first().click();
+        await dialog
+          .getByRole("option", { name: /^End of (this|next) week/ })
+          .first()
+          .click();
         await dialog.getByRole("button", { name: "Use Rowan Reviewer" }).click();
         await expect(who).toHaveValue(rowan.actor.id);
         await expect(dialog).toContainText(`Rowan Reviewer decides your`);

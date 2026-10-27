@@ -68,15 +68,22 @@ function awayOptions(now: Date, zone: string | null = pinnedZone()): SnoozeOptio
 
 /** "Through Fri 30 Oct": the last day away, at a row's end. */
 const through = (until: Date) =>
-  `Through ${new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: readerZone() })
+  `Through ${new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: readerZone(),
+  })
     .format(until)
     .replace(",", "")}`;
 
 /** "30 October", in the reader's zone. */
 const longDay = (instant: Date) =>
-  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: readerZone() }).format(
-    instant,
-  );
+  new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: readerZone(),
+  }).format(instant);
 
 /**
  * The user menu's Away…: a dialog (a sheet on a phone) that sets the reader away by delegating
@@ -230,9 +237,7 @@ function AwayForm({ onDone }: { onDone: () => void }) {
           />
         </div>
         <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite">
-          {values.until
-            ? `Back on ${longDay(new Date(values.until.getTime() + 86_400_000))}.`
-            : ""}
+          {values.until ? `Back on ${longDay(new Date(values.until.getTime() + 86_400_000))}.` : ""}
         </p>
         <FieldProblem id={`${id}-until`} problem={problems.ends_at} />
       </Field>

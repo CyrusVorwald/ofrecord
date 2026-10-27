@@ -150,7 +150,9 @@ export const Delegates: Story = {
       ),
     ).toBeVisible();
     await expect(shown.getByText(/cannot decide in .+, which stays with you/)).toBeVisible();
-    await userEvent.click(shown.getAllByRole("option", { name: /^End of (this|next) week/ })[0] as HTMLElement);
+    await userEvent.click(
+      shown.getAllByRole("option", { name: /^End of (this|next) week/ })[0] as HTMLElement,
+    );
     await expect(shown.getByText(/^Back on /)).toBeVisible();
     await userEvent.click(shown.getByRole("button", { name: "Delegate" }));
     await waitFor(() => expect(sent).toHaveLength(1));

@@ -192,7 +192,10 @@ export function alsoSaid(row: Pick<InboxRow, "main" | "others">): string | undef
     return n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
   };
   // What came after, counted, not who said it: "and replied" read as the mentioner (review S4).
-  const parts = [...count("replied", "reply", "replies"), ...count("commented", "comment", "comments")];
+  const parts = [
+    ...count("replied", "reply", "replies"),
+    ...count("commented", "comment", "comments"),
+  ];
   return parts.length ? `${parts.join(", ")} since` : undefined;
 }
 

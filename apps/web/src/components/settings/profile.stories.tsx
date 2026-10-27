@@ -105,7 +105,9 @@ export const ChangeTimeZone: Story = {
     await userEvent.type(field, "tokyo");
     await userEvent.click(await list.findByRole("option", { name: /Asia\/Tokyo/ }));
     await waitFor(() =>
-      expect(sent).toEqual([{ path: "preferences", body: { time_zone: "Asia/Tokyo", time_zone_chosen: true } }]),
+      expect(sent).toEqual([
+        { path: "preferences", body: { time_zone: "Asia/Tokyo", time_zone_chosen: true } },
+      ]),
     );
   },
 };

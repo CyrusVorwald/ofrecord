@@ -82,7 +82,15 @@ const wallParts = (instant: Date, timeZone: string) => {
 export function wallOf(instant: Date, timeZone: string | null): Date {
   if (timeZone === null) return new Date(instant);
   const p = wallParts(instant, timeZone);
-  return new Date(p.year ?? 0, (p.month ?? 1) - 1, p.day, p.hour, p.minute, p.second, instant.getMilliseconds());
+  return new Date(
+    p.year ?? 0,
+    (p.month ?? 1) - 1,
+    p.day,
+    p.hour,
+    p.minute,
+    p.second,
+    instant.getMilliseconds(),
+  );
 }
 
 /** The instant whose wall clock in `timeZone` (null, the device's) reads what `wall`'s local fields read. */
@@ -99,7 +107,10 @@ export function instantOfWall(wall: Date, timeZone: string | null): Date {
   );
   const offset = (t: number) => {
     const p = wallParts(new Date(t), timeZone);
-    return Date.UTC(p.year ?? 0, (p.month ?? 1) - 1, p.day, p.hour, p.minute, p.second) - (t - (t % 1000));
+    return (
+      Date.UTC(p.year ?? 0, (p.month ?? 1) - 1, p.day, p.hour, p.minute, p.second) -
+      (t - (t % 1000))
+    );
   };
   let guess = asUtc - offset(asUtc);
   guess = asUtc - offset(guess);

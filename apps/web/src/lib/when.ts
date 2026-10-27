@@ -197,7 +197,7 @@ function endOf(text: string, now: Date): When | undefined {
   const over = friday <= now || now.getDay() === 6 || now.getDay() === 0;
   if (over) return { until: friday <= now ? at(now, 7, 17) : friday, label: "End of next week" };
   return week[1] === "next "
-    ? { until: at(now, (5 - now.getDay() + 7) % 7 + 7, 17), label: "End of next week" }
+    ? { until: at(now, ((5 - now.getDay() + 7) % 7) + 7, 17), label: "End of next week" }
     : { until: friday, label: "End of this week" };
 }
 
@@ -253,7 +253,11 @@ const parsed = (text: string, now: Date): When | undefined =>
  * "5pm", "23 Oct 9:30". Undefined for anything else, and for a time not after now or more than a
  * year on; it never guesses.
  */
-export function parseWhen(text: string, now: Date, zone: string | null = pinnedZone()): When | undefined {
+export function parseWhen(
+  text: string,
+  now: Date,
+  zone: string | null = pinnedZone(),
+): When | undefined {
   const typed = text.trim().toLowerCase().replace(/\s+/g, " ");
   if (!typed) return undefined;
   // Worked out on the wall clock of the zone every time is shown in, then read back (review S6).
