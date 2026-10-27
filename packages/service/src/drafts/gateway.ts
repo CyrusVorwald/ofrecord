@@ -31,6 +31,7 @@ import {
 import { namedConfirmation } from "./target.ts";
 import {
   confirmationOf,
+  isClientChannel,
   isGatedChannel,
   judgementKinds,
   ownSessionOnly,
@@ -66,7 +67,9 @@ async function tierOf(
   if (!op.tierByRequirementKind) return op.tier;
   const kind = await requirementKindOf(tx, op, input);
   const judgement = kind === null || judgementKinds.has(kind);
-  if (judgement && channelKindOf(channel) !== "app" && !deps.defaults.mcp_tier4_enabled)
+  // The deployment's switch stops an outside client drafting a judgement, never the assistant,
+  // whose judgement is always a Draft for its own person (ADR 0013, section 3).
+  if (judgement && isClientChannel(channel) && !deps.defaults.mcp_tier4_enabled)
     throw notPermitted("This deployment does not let an MCP client draft a review or approval.");
   return judgement ? 4 : 3;
 }
