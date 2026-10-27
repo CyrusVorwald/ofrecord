@@ -12,13 +12,17 @@ import type { z } from "zod";
 import { audit } from "./audit/log.ts";
 import { type OrganizationNames, organizationNames } from "./cases/load-state.ts";
 import { invalidFields, notFound, notPermitted, refused } from "./errors.ts";
-import { createNotices } from "./notifications/index.ts";
+import {
+  createNotices,
+  DELEGATION_ENDED_HOLD_MS,
+  withdrawDelegationEnded,
+} from "./notifications/index.ts";
 import { idPage } from "./pagination.ts";
 import { effectivePermissions, readAllCases } from "./permissions.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
 import { scopeOf } from "./scope.ts";
 import { exactlyOne, one, rows } from "./session/index.ts";
-import { textArray } from "./sql.ts";
+import { textArray, uuidArray } from "./sql.ts";
 
 /**
  * Delegations (2; docs/case-model.md, Authority; docs/api-surface.md, Assignments and Decisions):
@@ -142,10 +146,27 @@ async function tellDelegates(
     together.set(key, [...(together.get(key) ?? []), d]);
   }
   const kind = ended ? "delegation_ended" : "delegated";
+  // A delegation made again while the news that the last one ended still waits withdraws that
+  // news; made the same again, as an Undo makes it, it tells the delegate nothing new (review B1).
+  const told: [string, Stored[]][] = [];
+  for (const entry of together) {
+    const [d] = entry[1] as [Stored, ...Stored[]];
+    const withdrawn = ended
+      ? []
+      : await withdrawDelegationEnded(ctx.tx, scopeOf(ctx), {
+          from: d.from_actor_id,
+          to: d.to_actor_id,
+        });
+    if (!(await sameAsEnded(ctx, d, withdrawn))) told.push(entry);
+  }
+  const endedBy =
+    ended && made[0] && made[0].from_actor_id !== ctx.actor.id
+      ? (names.actors[ctx.actor.id] ?? "Someone")
+      : undefined;
   await createNotices(
     ctx.tx,
     scopeOf(ctx),
-    [...together].map(([key, group]) => {
+    told.map(([key, group]) => {
       const [d] = group as [Stored, ...Stored[]];
       const projects = [...new Set(group.map((g) => g.project_id))];
       const what = delegationNotice(
@@ -160,11 +181,15 @@ async function tellDelegates(
           projects: projects.map((p) => names.projects[p] ?? "a project"),
           now: ctx.now,
           ended,
+          endedBy,
         },
       );
       return {
         kind,
-        key: `${kind}:${key}`,
+        // An end is keyed by its instant, so a second partial end of one group is told too (N2).
+        key: ended ? `${kind}:${key}:${ctx.now.toISOString()}` : `${kind}:${key}`,
+        // Held for the Undo window of what ended it, and dropped at send if undone (review B1).
+        ...(ended ? { sendAfter: new Date(ctx.now.getTime() + DELEGATION_ENDED_HOLD_MS) } : {}),
         actorId: d.to_actor_id,
         // A group across projects belongs to none of them; one alone, to its project.
         projectId: projects.length === 1 ? (projects[0] as string) : null,
@@ -174,6 +199,19 @@ async function tellDelegates(
       };
     }),
   );
+}
+
+/** Whether `d` holds what one of the delegations `ids` held, through the same end: an Undo's. */
+async function sameAsEnded(ctx: OperationContext, d: Stored, ids: string[]): Promise<boolean> {
+  if (ids.length === 0) return false;
+  const was = await rows<Stored>(
+    ctx.tx,
+    sql`SELECT ${columns} FROM delegations WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  const same = (a: Stored) =>
+    new Date(a.ends_at).getTime() === new Date(d.ends_at).getTime() &&
+    [...a.requirement_kinds].sort().join() === [...d.requirement_kinds].sort().join();
+  return was.some(same);
 }
 
 const listDelegations = implement(contracts.listDelegations, {

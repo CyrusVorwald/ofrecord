@@ -79,6 +79,7 @@ export const tableGrants = {
       "single_key_shortcuts",
       "time_format",
       "theme",
+      "time_zone_chosen",
     ],
     delete: false,
   },

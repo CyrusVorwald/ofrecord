@@ -44,7 +44,8 @@ export const mine = (me: string): SQL =>
         WHERE n.actor_id = ${me} AND n.kind = ANY(${textArray([...inboxNoticeKinds])})
           -- An export's notice joined the inbox saying what was exported (second review S3); one
           -- stored before, of an organization's or an audit log's export, stays out of it.
-          AND (n.kind <> 'export_ready' OR n.detail ? 'said'))`;
+          AND (n.kind <> 'export_ready' OR n.detail ? 'said')
+          AND n.drop_reason IS DISTINCT FROM 'withdrawn')`;
 
 /**
  * One row per group of the caller's notices, as table `g`, with their state of it: `done` when
