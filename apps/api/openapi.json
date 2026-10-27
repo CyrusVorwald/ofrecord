@@ -13503,6 +13503,10 @@
               "null"
             ]
           },
+          "time_zone_chosen": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "view_matched": {
             "enum": [
               "immediate",
@@ -13523,6 +13527,7 @@
           "view_matched",
           "always_at_once",
           "time_zone",
+          "time_zone_chosen",
           "summary_hour"
         ],
         "type": "object"
@@ -23725,12 +23730,17 @@
                   "string",
                   "null"
                 ]
+              },
+              "time_zone_chosen": {
+                "type": "boolean",
+                "x-ofrecord-since": "2026-10-21"
               }
             },
             "required": [
               "id",
               "email",
               "time_zone",
+              "time_zone_chosen",
               "home_view",
               "single_key_shortcuts"
             ],
@@ -47021,6 +47031,10 @@
                     "maxLength": 64,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "time_zone_chosen": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "view_matched": {
                     "enum": [
