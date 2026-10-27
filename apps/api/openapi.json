@@ -4986,6 +4986,16 @@
               "null"
             ]
           },
+          "inbox": {
+            "enum": [
+              "done",
+              "read",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true,
+            "x-ofrecord-since": "2026-10-21"
+          },
           "no_one_able": {
             "items": {
               "properties": {
