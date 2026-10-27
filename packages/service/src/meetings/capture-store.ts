@@ -5,7 +5,7 @@ import { runInContext } from "../registry/context.ts";
 import type { CaptureGrant, ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { captureOffFor } from "./operations.ts";
+import { captureOffFor, othersMayBeKept } from "./operations.ts";
 import { appendSegments, type WrittenSegment } from "./segments.ts";
 
 /** How far a channel's stored transcript reaches, in milliseconds from the start of the capture. */
@@ -98,21 +98,14 @@ export function captureStore(deps: ServiceDeps, grant: CaptureGrant): CaptureSto
 
 /**
  * From when the others in the meeting may be kept (ADR 0018, section 6; static review SA-7): only
- * once the notice was spoken and, where the settings ask every attendee to acknowledge, every
- * Member has (what turns a starting capture to capturing), and from where the spoken notice landed.
+ * once `othersMayBeKept`, the test that turns a starting capture to capturing, and from where the
+ * spoken notice landed.
  * Null keeps none of theirs: segments heard while the capture was starting are dropped.
  */
 async function consentedFrom(tx: Tx, meetingId: string): Promise<number | null> {
   const [m] = await rows<{ ready: boolean; notice_ms: number | null }>(
     tx,
-    sql`SELECT EXISTS (SELECT 1 FROM meeting_consent_events WHERE meeting_id = m.id AND kind = 'notice_spoken')
-               AND (coalesce(m.capture_settings->>'acknowledgement', '') <> 'all_explicit'
-                    OR NOT EXISTS (
-                      SELECT 1 FROM meeting_attendees a WHERE a.meeting_id = m.id AND a.kind = 'member'
-                         AND a.actor_id <> m.capture_actor_id
-                         AND NOT EXISTS (SELECT 1 FROM meeting_consent_events e
-                                          WHERE e.meeting_id = m.id AND e.kind = 'acknowledged' AND e.attendee_id = a.id)))
-               AS ready,
+    sql`SELECT ${othersMayBeKept} AS ready,
                (SELECT min(s.starts_ms) FROM meeting_consent_events e
                   JOIN transcript_segments s ON s.id = e.segment_id
                  WHERE e.meeting_id = m.id AND e.kind = 'notice_spoken') AS notice_ms

@@ -495,4 +495,29 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
       ["Ana Ruiz", "The quote is attached.", false],
     ]);
   });
+
+  it("keeps the others' words from the moment the capture shows capturing, where every member must acknowledge (service E-4)", async () => {
+    await h.run("update-organization-settings", "admin", {
+      meetings: { acknowledgement: "all_explicit" },
+    });
+    try {
+      const id = await meeting();
+      const s = await connect(id);
+      await noticed(id);
+      const state = async () =>
+        (await h.run<{ capture_state: string }>("get-meeting", "requester", on(id))).capture_state;
+      expect(await state()).toBe("starting");
+      await send(s.conn, audio(1, 0, 2));
+      await expect.poll(() => s.of("final").filter((f) => f.channel === 1).length).toBe(2);
+      await relay().flushAll();
+      expect(await stored(id)).toEqual([]);
+      await h.run("record-consent", "reviewer", { ...on(id), kind: "acknowledged" });
+      expect(await state()).toBe("capturing");
+      await send(s.conn, audio(1, 2000, 1));
+      await h.run("stop-capture", "requester", on(id));
+      expect((await stored(id)).map((r) => r.text)).toEqual(["second 3 on 1"]);
+    } finally {
+      await h.run("update-organization-settings", "admin", { meetings: { acknowledgement: null } });
+    }
+  });
 });

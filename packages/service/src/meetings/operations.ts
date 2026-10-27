@@ -603,23 +603,26 @@ const live = (row: MeetingRow) =>
 type ConsentInput = Parameters<(typeof recordConsent)["handler"]>[1];
 
 /**
- * A starting capture turns to capturing once the notice is spoken and, where the settings in force
- * ask every attendee to acknowledge (`all_explicit`, as Teams' explicit consent does), every Member
- * attendee has: until then the capture bar says it is starting (ADR 0018, section 6).
+ * Whether the others in meeting `m` may be kept, as one SQL test over the row `m` (ADR 0018,
+ * section 6; service E-4): the notice was spoken and, where the settings in force ask every
+ * attendee to acknowledge (`all_explicit`, as Teams' explicit consent does), every Member attendee
+ * but the person capturing has. What turns a starting capture to capturing, and what keeps the
+ * others' segments, so the two turn at once.
  */
+export const othersMayBeKept = sql`(EXISTS (SELECT 1 FROM meeting_consent_events WHERE meeting_id = m.id AND kind = 'notice_spoken')
+  AND (coalesce(m.capture_settings->>'acknowledgement', '') <> 'all_explicit'
+       OR NOT EXISTS (
+         SELECT 1 FROM meeting_attendees a WHERE a.meeting_id = m.id AND a.kind = 'member'
+            AND a.actor_id <> m.capture_actor_id
+            AND NOT EXISTS (SELECT 1 FROM meeting_consent_events e
+                             WHERE e.meeting_id = m.id AND e.kind = 'acknowledged' AND e.attendee_id = a.id))))`;
+
+/** A starting capture turns to capturing once the others may be kept (`othersMayBeKept`). */
 async function turnOnIfReady(ctx: Ctx, row: MeetingRow) {
   if (row.capture_state !== "starting") return;
   const [ready] = await rows<{ ready: boolean }>(
     ctx.tx,
-    sql`SELECT EXISTS (SELECT 1 FROM meeting_consent_events WHERE meeting_id = ${row.id} AND kind = 'notice_spoken')
-           AND (coalesce(m.capture_settings->>'acknowledgement', '') <> 'all_explicit'
-                OR NOT EXISTS (
-                  SELECT 1 FROM meeting_attendees a WHERE a.meeting_id = ${row.id} AND a.kind = 'member'
-                     AND a.actor_id <> ${row.capture_actor_id}
-                     AND NOT EXISTS (SELECT 1 FROM meeting_consent_events e
-                                      WHERE e.meeting_id = ${row.id} AND e.kind = 'acknowledged' AND e.attendee_id = a.id)))
-           AS ready
-          FROM meetings m WHERE m.id = ${row.id}`,
+    sql`SELECT ${othersMayBeKept} AS ready FROM meetings m WHERE m.id = ${row.id}`,
   );
   if (ready?.ready) await setState(ctx, row, "capturing");
 }
