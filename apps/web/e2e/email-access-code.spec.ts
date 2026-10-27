@@ -113,9 +113,10 @@ test("an outside participant enters the access code given another way before her
     });
 
     const link = await test.step("her email says she needs a code and carries none", async () => {
-      const sent = await emailTo(inbox, dana, `${org} asks for Quarter 1 reports`);
+      const sent = await emailTo(inbox, dana, /^Submit: Quarter 1 reports for /);
+      // Who gives the code, by name (outside O17).
       expect(sent.Text).toContain(
-        `You need the access code ${org} gives you another way. It is not in this email.`,
+        `You need an access code, which Avery Admin at ${org} gives you by phone or in person. It is not in this email.`,
       );
       expect(sent.Text).not.toContain(code);
       expect(sent.HTML).not.toContain(code);

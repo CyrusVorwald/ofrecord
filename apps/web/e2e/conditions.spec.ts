@@ -46,30 +46,30 @@ test("a reviewer approves with a condition, and the case page lists its requirem
     await test.step("the decision shows the condition's field with the hint, and asks for it", async () => {
       await signedIn("reviewer");
       await page.goto(`/projects/${project.slug}/cases/${driven.caseId}?requirement=legal`);
-      const field = legal.getByRole("textbox", { name: "Condition" });
-      await expect(field).toHaveAccessibleDescription(
-        "Name what the vendor must send before the order goes out.",
-      );
-      const button = legal.getByRole("button", { name: "Approve until closed" });
-      await button.hover();
+      // Each Outcome that sets a condition opens its own layer with the field, described by its
+      // own hint (the decision panel's anchored layer).
+      await legal.getByRole("button", { name: "Approve with conditions" }).click();
+      const withConditions = page.getByRole("dialog", { name: "Approve with conditions" });
+      await expect(
+        withConditions.getByRole("textbox", { name: "Condition" }),
+      ).toHaveAccessibleDescription("Name what the vendor must send before the order goes out.");
+      await page.keyboard.press("Escape");
+      await expect(withConditions).toBeHidden();
+      await legal.getByRole("button", { name: "Approve until closed" }).click();
+      const untilClosed = page.getByRole("dialog", { name: "Approve until closed" });
+      const field = untilClosed.getByRole("textbox", { name: "Condition" });
       await expect(field).toHaveAccessibleDescription(
         "Name what must come before the case closes.",
       );
-      await expect(button).toHaveAccessibleDescription(/needs a condition\./);
-      await button.click();
+      // Sent with no condition, it comes back at the field.
+      const send = untilClosed.getByRole("button", { name: "Approve until closed" });
+      await send.click();
       await expect(field).toHaveAttribute("aria-invalid", "true");
       await expect(field).toHaveAccessibleDescription(/needs a condition\./);
       await field.fill(text);
       await expect(field).not.toHaveAttribute("aria-invalid", "true");
-      // The pointer comes back to the button, which asks for the body with the text now.
-      await field.hover();
-      await button.hover();
-      await expect(button).toHaveAccessibleDescription(
-        new RegExp(
-          `^Approve until closed satisfies Legal review and sets the condition ${text}\\.`,
-        ),
-      );
-      await button.click();
+      await expect(send).not.toHaveAttribute("aria-disabled", "true");
+      await send.click();
       await expect(legal.getByText("Satisfied", { exact: true })).toBeVisible();
     });
 
@@ -77,7 +77,9 @@ test("a reviewer approves with a condition, and the case page lists its requirem
       // Below 1280 px a requirement is a view of its own; the list is the case's.
       await page.goto(`/projects/${project.slug}/cases/${driven.caseId}`);
       await expect(page.getByText(text, { exact: true })).toBeVisible();
-      await expect(page.getByText(`${text} (verification)`, { exact: true })).toBeVisible();
+      await expect(
+        page.getByText(`Confirm the condition was met: ${text}`, { exact: true }),
+      ).toBeVisible();
       const detail = await api(admin.ctx).get<CaseDetail>(driven.casePath);
       expect(detail.evaluation.conditions?.[0]).toMatchObject({ text, status: "open" });
       expect(

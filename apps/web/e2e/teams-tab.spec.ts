@@ -10,12 +10,23 @@ import { expect, test } from "./support/fixtures.ts";
 const DEV_TEAMS_APP_ID = "00000000-0000-4000-8000-0000000000aa";
 const DEV_TEAMS_TENANT = "00000000-0000-4000-8000-0000000000bb";
 
-test("the tab's page, opened outside Teams, says it is Teams' tab and links to OfRecord", async ({
+test("the tab's address opened in a browser goes straight to OfRecord, with no wait on Teams (ET-12)", async ({
   page,
   signedIn,
 }) => {
   await signedIn("approver");
+  const started = Date.now();
   await page.goto("/teams?view=work");
+  await expect(page).toHaveURL(/\/work$/, { timeout: 2_000 });
+  expect(Date.now() - started).toBeLessThan(3_000);
+});
+
+test("Teams' own load, marked by the manifest, outside Teams says it is Teams' tab and links to OfRecord", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("approver");
+  await page.goto("/teams?host=teams&view=work");
   await expect(page.getByText("This page is OfRecord's tab in Microsoft Teams.")).toBeVisible({
     timeout: 10_000,
   });

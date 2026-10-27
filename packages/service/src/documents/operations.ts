@@ -39,7 +39,7 @@ import { sourceNamed, translateSource } from "./sources.ts";
  * external version), is `processed` once its bytes and hash are recorded, and moves on to
  * processing.
  */
-const typeColumns = sql`id, slug, name, archived_at, created_at`;
+const typeColumns = sql`id, slug, name, outside, archived_at, created_at`;
 const documentColumns = sql`id, project_id, document_type_slug, name, current_version_id, archived_at, created_at, updated_at, created_by_actor_id`;
 const versionColumns = sql`id, document_id, version_number, file_id, status, failure_reason, source, source_item_id, source_version, source_account, source_changed_at, ready_at, channel, note, created_at, created_by_actor_id`;
 
@@ -126,12 +126,18 @@ export async function insertVersion(
   return loadVersion(ctx.tx, id);
 }
 
-/** Creates a document type unless the Organization has one with its slug; answers the new row. */
-export function ensureDocumentType(ctx: OperationContext, input: { slug: string; name: string }) {
+/**
+ * Creates a document type unless the Organization has one with its slug; answers the new row.
+ * An outside participant may send files of it unless `outside` is false (wave 7, ET-10; review B2).
+ */
+export function ensureDocumentType(
+  ctx: OperationContext,
+  input: { slug: string; name: string; outside?: boolean | undefined },
+) {
   return one<z.input<typeof DocumentTypeRow>>(
     ctx.tx,
-    sql`INSERT INTO document_types (id, organization_id, slug, name, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${ctx.actor.id})
+    sql`INSERT INTO document_types (id, organization_id, slug, name, outside, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.slug}, ${input.name}, ${input.outside ?? true}, ${ctx.actor.id})
         ON CONFLICT (organization_id, slug) DO NOTHING RETURNING ${typeColumns}`,
   );
 }
@@ -205,6 +211,20 @@ const createDocumentType = implement(contracts.createDocumentType, {
     const created = await ensureDocumentType(ctx, input);
     if (!created) throw slugTaken("document type", input.slug, null);
     return created;
+  },
+});
+
+/** Whether outside participants may send a type (wave 7, review B2); refuses a type the Organization lacks. */
+const updateDocumentType = implement(contracts.updateDocumentType, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const updated = await one<z.input<typeof DocumentTypeRow>>(
+      ctx.tx,
+      sql`UPDATE document_types SET outside = ${input.outside} WHERE slug = ${input.slug}
+           RETURNING ${typeColumns}`,
+    );
+    if (!updated) throw notFound("That document type was not found.");
+    return updated;
   },
 });
 
@@ -513,6 +533,7 @@ const getRendition = implement(contracts.getRendition, {
 export const documentOperations = [
   listDocumentTypes,
   createDocumentType,
+  updateDocumentType,
   listDocuments,
   getDocument,
   createDocument,

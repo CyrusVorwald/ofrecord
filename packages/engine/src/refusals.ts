@@ -190,6 +190,22 @@ export const refusals = {
       "only-you",
       `${capitalize(actor)} is the only one asked for ${requirement}, so there is nothing to assign.`,
     ),
+  /** Stepping aside (wave 7, outside O25): only one who is asked may, and only while others are. */
+  asideNotAsked: (actor: string, requirement: string) =>
+    refusal(
+      "aside-not-asked",
+      `${capitalize(actor)} is not asked for ${requirement}, so there is nothing to step aside from.`,
+    ),
+  /**
+   * Stepping aside would leave too few who may decide it for its rule: under "any one" no one else
+   * eligible and not barred, under "at least n" fewer than it still needs, and under "all" always,
+   * since everyone it asks must decide (wave 7, review B1).
+   */
+  asideTooFew: (actor: string, requirement: string) =>
+    refusal(
+      "aside-too-few",
+      `Too few others may decide ${requirement} for ${actor} to step aside. Ask whoever manages assignments to reassign it.`,
+    ),
   alreadyAssigned: (requirement: string, actors: string[]) =>
     refusal("already-assigned", `${requirement} is already waiting on ${joinNames(actors)}.`),
   notClaimed: (actor: string, requirement: string) =>

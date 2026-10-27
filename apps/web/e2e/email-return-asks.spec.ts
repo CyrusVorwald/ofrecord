@@ -45,7 +45,7 @@ test("an approver names what a return asks for from the emailed page with JavaSc
   const fold = page.getByText("If you send it back: what must they fix?", { exact: true });
   const fields = page.getByText(/^Change a field \(\d+\)$/);
 
-  await test.step("approving needs no scroll past the asks: Tab goes from the reason to the fold, then the Outcomes, with no comment box between", async () => {
+  await test.step("approving needs no scroll past the asks: the fold comes before the reason, and Tab goes from the reason straight to the Outcomes, with no box between (outside O24)", async () => {
     expect(page.viewportSize()?.width).toBe(390);
     expect((await page.goto(link))?.status()).toBe(200);
     await expect(asks).toBeHidden();
@@ -60,9 +60,12 @@ test("an approver names what a return asks for from the emailed page with JavaSc
         }),
       );
     }
-    // The fold first, then the bar: its line, a link up to the conditions while one is not met,
-    // then the Outcomes. No field between, the comment box least of all.
-    expect(order[0]).toBe("SUMMARY:If you send it back: what must they fix?");
+    // The reason sits right above the bar: its line, a link up to the conditions while one is not
+    // met, then the Outcomes. No field between, the fold and the comment box least of all.
+    expect(order).not.toContain("SUMMARY:If you send it back: what must they fix?");
+    const foldAt = await page.locator("summary", { hasText: "If you send it back" }).boundingBox();
+    const reasonAt = await form.getByLabel("Reason").boundingBox();
+    expect(foldAt?.y ?? 0, "the fold sits above the reason").toBeLessThan(reasonAt?.y ?? 0);
     // Focus is never under the bar held at the foot of the screen (WCAG 2.4.11): the bar is no
     // taller than the page's bottom scroll padding, and the last field above it stops above it.
     const bar = page.locator("div.sticky");
@@ -73,12 +76,11 @@ test("an approver names what a return asks for from the emailed page with JavaSc
     expect(barBox?.height ?? 0, "the bar's height").toBeLessThanOrEqual(padding);
     await page.goto(link);
     await form.getByLabel("Reason").focus();
-    await page.keyboard.press("Tab");
-    const fold = await page.locator("summary", { hasText: "If you send it back" }).boundingBox();
+    const reason = await form.getByLabel("Reason").boundingBox();
     const barNow = await bar.boundingBox();
     expect(
-      (fold?.y ?? 0) + (fold?.height ?? 0),
-      "the focused fold ends above the bar",
+      (reason?.y ?? 0) + (reason?.height ?? 0),
+      "the focused reason ends above the bar",
     ).toBeLessThanOrEqual(barNow?.y ?? 0);
     expect(order.filter((o) => /^(TEXTAREA|INPUT)/.test(o))).toEqual([]);
     expect(order.filter((o) => o.startsWith("BUTTON:"))).toEqual([
@@ -88,7 +90,7 @@ test("an approver names what a return asks for from the emailed page with JavaSc
     ]);
   });
 
-  await test.step("opened, the asks stand under the reason, a box per thing, each 44 px tall, the fields folded again", async () => {
+  await test.step("opened, the asks stand above the reason, a box per thing, each 44 px tall, the fields folded again", async () => {
     await fold.click();
     await expect(asks).toBeVisible();
     await fields.click();

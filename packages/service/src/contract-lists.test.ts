@@ -105,12 +105,20 @@ const bindings: Record<string, () => void> = {
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
   notificationModes: same(schemas.notificationModes, stored.notificationModes),
   heldNoticeKinds: same(schemas.heldNoticeKinds, stored.heldNoticeKinds),
-  // Every kind but the summary itself, and a reminder a person set, told in the Inbox alone
-  // (`inbox_only`, wave 7), is held or sent at once, never both.
+  // Every kind but the summary itself, a reminder a person set, told in the Inbox alone
+  // (`inbox_only`, wave 7), and an outside participant's receipt and result, which no Member's
+  // setting governs (wave 7, outside O21), is held or sent at once, never both.
   atOnceNoticeKinds: () => {
     within(schemas.atOnceNoticeKinds, stored.notificationKinds)();
     expect(
-      [...schemas.atOnceNoticeKinds, ...schemas.heldNoticeKinds, "digest", "self_reminder"].sort(),
+      [
+        ...schemas.atOnceNoticeKinds,
+        ...schemas.heldNoticeKinds,
+        "digest",
+        "self_reminder",
+        "received",
+        "accepted",
+      ].sort(),
     ).toEqual([...stored.notificationKinds].sort());
   },
   outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),

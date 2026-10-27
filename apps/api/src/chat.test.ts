@@ -355,7 +355,7 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     };
     const host = new URL(t.profile.publicUrl).host;
     expect(manifest.staticTabs.map((s) => s.entityId)).toEqual(["work", "inbox"]);
-    expect(manifest.staticTabs[0]?.contentUrl).toMatch(/\/teams\?view=work$/);
+    expect(manifest.staticTabs[0]?.contentUrl).toMatch(/\/teams\?host=teams&view=work$/);
     expect(manifest.webApplicationInfo.resource).toMatch(new RegExp(`^api://${host}/`));
     expect(manifest.validDomains).toEqual([host]);
     expect(manifest.bots).toHaveLength(1);

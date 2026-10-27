@@ -495,6 +495,9 @@ export const notificationKinds = [
   "export_ready",
   /** A reminder a Member set about a Case came due, in their Inbox alone (wave 7, IW-7). */
   "self_reminder",
+  /** An outside participant's receipt for what they sent, and its acceptance (wave 7, outside O21). */
+  "received",
+  "accepted",
 ] as const;
 export const notificationDropReasons = [
   "closed",

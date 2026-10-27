@@ -107,6 +107,53 @@ export function formatInstant(date: Date): string {
   return `${formatDate(date)}, ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}:${two(date.getUTCSeconds())} UTC`;
 }
 
+const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAY = 86_400_000;
+
+/** A deadline as a reader outside the case page needs it: its day, from `dueOn` or `dueAt`. */
+export interface DueDay {
+  dueAt?: string | undefined;
+  /** `YYYY-MM-DD`: the day a deadline from a fact or in business days names. */
+  dueOn?: string | undefined;
+  /** Passed already, as an instant deadline earlier today is. */
+  overdue?: boolean | undefined;
+}
+
+/** The deadline's day as midnight UTC of its wall-clock date, or undefined with no deadline. */
+function dueDayOf(due: DueDay, timeZone?: string): Date | undefined {
+  if (due.dueOn) return new Date(`${due.dueOn}T00:00:00Z`);
+  if (!due.dueAt) return undefined;
+  const d = inZone(new Date(due.dueAt), timeZone);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+/**
+ * A deadline as an email or an emailed page says it (wave 7, outside O4): the day, never the rule it
+ * was counted by, which only the case page shows. A page, read as it is drawn, adds how far off:
+ * "Due Tuesday 10 November 2026, in 19 days.", "Due tomorrow, Tuesday 10 November 2026.", "It was
+ * due on Tuesday 10 November 2026, 2 days ago."; an email, read later than it is sent, names the day
+ * alone: "Due Tuesday 10 November 2026.", "It was due on Tuesday 10 November 2026." Days are the
+ * wall clock's in `timeZone`, the case calendar's.
+ */
+export function plainDue(
+  due: DueDay,
+  now: Date,
+  timeZone?: string,
+  relative = true,
+): string | undefined {
+  const day = dueDayOf(due, timeZone);
+  if (!day) return undefined;
+  const today = dueDayOf({ dueAt: now.toISOString() }, timeZone) as Date;
+  const days = Math.round((day.getTime() - today.getTime()) / DAY);
+  const named = `${weekdays[day.getUTCDay()]} ${formatDate(day)}`;
+  const passed = days < 0 || (days === 0 && due.overdue === true);
+  if (!relative) return passed ? `It was due on ${named}.` : `Due ${named}.`;
+  if (days > 1) return `Due ${named}, in ${count(days, "day")}.`;
+  if (days === 1) return `Due tomorrow, ${named}.`;
+  if (days === 0) return passed ? `It was due today, ${named}.` : `Due today, ${named}.`;
+  return `It was due on ${named}, ${days === -1 ? "yesterday" : `${count(-days, "day")} ago`}.`;
+}
+
 /** "4:05" or "1:02:09": how far into a meeting, from milliseconds, as a transcript shows it. */
 export function formatOffset(ms: number): string {
   const total = Math.floor(Math.max(0, ms) / 1000);

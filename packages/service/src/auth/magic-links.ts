@@ -36,9 +36,15 @@ export type LinkRejection =
   /** A participant's Requirement asks for an access code this browser has not entered (wave 7). */
   | "access_code_required";
 
-/** How long a link works, as its notice and its page say it. */
-export const linkLife = (expiresAt: Date): string =>
-  `This link works once, until ${formatDate(expiresAt)}.`;
+/**
+ * How long a link works, as its notice and its page say it (wave 7, ET-8): what the person can do
+ * from it and until when, since reading it or adding a file never uses it up, only the act it is for.
+ */
+export const linkLife = (expiresAt: Date, act: LinkAct = "decide"): string =>
+  `You can ${act === "send" ? "send this" : act === "acknowledge" ? "acknowledge this" : "decide"} from this link until ${formatDate(expiresAt)}.`;
+
+/** What a link is for, as its life says it: a decision, a participant's sending, or an acknowledgement. */
+export type LinkAct = "decide" | "send" | "acknowledge";
 
 /** What each rejection tells the person, in plain words; the first four are a page's heading. */
 export const linkRejectionMessages: Record<LinkRejection, string> = {

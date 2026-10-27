@@ -18,7 +18,13 @@ const realmUsers = [
  * part is safe to run again: what exists is left alone and what is missing is added, so a run that
  * stopped half way, or an older database, is completed by the next.
  */
-export async function seedDevelopment(service: Service, slug: string, name = "Example") {
+export async function seedDevelopment(
+  service: Service,
+  slug: string,
+  name = "Example",
+  /** Who outside people's emails come from, where space is short (wave 7, outside O1). */
+  shortName?: string,
+) {
   const { created, organizationId, systemActorId } = await createOrganizationCommand(service, {
     name,
     slug,
@@ -34,6 +40,8 @@ export async function seedDevelopment(service: Service, slug: string, name = "Ex
     actor: { id: systemActorId, kind: "system" as const, displayName: "System" },
     channel: "system" as const,
   };
+  if (created && shortName)
+    await service.execute("update-organization", caller, { name, short_name: shortName });
   const read = async <T>(operation: string, input: Record<string, unknown> = {}) =>
     ((await service.execute(operation, caller, { limit: 200, ...input })).body as { items: T[] })
       .items;

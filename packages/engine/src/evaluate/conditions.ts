@@ -31,6 +31,9 @@ export const verifyOf = (id: string): string => `${id}-verify`;
 export const isConditionPart = (id: string): boolean =>
   /-condition-[1-9]\d*-(provide|verify)$/.test(id);
 
+/** The verifier's Requirement as people read it (wave 7, EMA-X3): "Confirm the condition was met: Send the ledger". */
+const confirmCondition = (text: string): string => `Confirm the condition was met: ${text}`;
+
 /**
  * The two Requirements a Decision on `requirementId` creates under `condition` with the decider's
  * `text`, numbered after the Conditions already set on it: the owner's submission, named by the
@@ -65,7 +68,7 @@ export function conditionRequirements(
   };
   const verify: Requirement = {
     id: verifyOf(id),
-    name: `${text} (verification)`,
+    name: confirmCondition(text),
     kind: "acknowledgement",
     dependsOn: [provide.id],
     distinctFrom: [provide.id],

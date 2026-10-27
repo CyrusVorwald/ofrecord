@@ -71,7 +71,7 @@ export type CommandInput =
   | { command: "override-veto"; requirementId: string; reason: string }
   | { command: "reassign"; requirementId: string; actorIds: string[] | null }
   /** `claim-assignment` (2): the Actor takes the pool, or gives back their own claim. */
-  | { command: "reassign"; requirementId: string; claim: "take" | "release" }
+  | { command: "reassign"; requirementId: string; claim: "take" | "release" | "aside" }
   | { command: "reopen-requirement"; requirementId: string; reason: string }
   /**
    * A person's reminder to the people a Requirement waits on (wave 7, CL-3), as Ramp's Remind: who

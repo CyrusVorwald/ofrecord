@@ -141,7 +141,11 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     );
     expect(stored).toEqual([
       { requirement_id: provide, origin: "condition", name: text },
-      { requirement_id: verify, origin: "condition", name: `${text} (verification)` },
+      {
+        requirement_id: verify,
+        origin: "condition",
+        name: `Confirm the condition was met: ${text}`,
+      },
     ]);
     const history = await h.run<{ items: HistoryEntryPublic[] }>("get-case-history", "admin", {
       project_id: projectId,
@@ -252,7 +256,9 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     const [header, ...decisions] = parseCsv(first.csv["csv/decisions.csv"] as string);
     const at = (name: string) => header?.indexOf(name) ?? -1;
     const legal = decisions.find((d) => d[at("outcome")] === "Approve with conditions");
-    expect(legal?.[at("condition_requirement_names")]).toBe(`${text};${text} (verification)`);
+    expect(legal?.[at("condition_requirement_names")]).toBe(
+      `${text};Confirm the condition was met: ${text}`,
+    );
     expect(legal?.[at("condition_requirement_ids")]).toBe(`${provide};${verify}`);
     const bundle = await bundleOf();
     expect(

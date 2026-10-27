@@ -69,6 +69,19 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       name: "Contract",
     });
     expect(created.slug).toBe("contract");
+    // A type is the outside party's to send unless marked otherwise, which can change (review B2).
+    expect((created as { outside?: boolean }).outside).toBe(true);
+    const internal = await h.run<{ outside: boolean }>("update-document-type", "admin", {
+      slug: "contract",
+      outside: false,
+    });
+    expect(internal.outside).toBe(false);
+    await expect(
+      h.run("update-document-type", "requester", { slug: "contract", outside: true }),
+    ).rejects.toSatisfy(isNotPermitted);
+    await expect(
+      h.run("update-document-type", "admin", { slug: "no-such-type", outside: true }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
     await expect(
       h.run("create-document-type", "requester", { slug: "x", name: "X" }),
     ).rejects.toSatisfy(isNotPermitted);

@@ -159,6 +159,8 @@ const WhoamiOutput = z
     organization: z.object({
       id: z.string(),
       name: z.string(),
+      /** The short name outside people's emails come from; null when not set (wave 7, outside O1). */
+      short_name: since(z.string().nullable(), "2026-10-21"),
       slug: z.string(),
       /**
        * The IANA time zone of the Organization's working calendar, which deadline days are counted
@@ -860,15 +862,27 @@ export const updateOrganization = contract({
   idempotent: true,
   method: "PATCH",
   path: "/organization",
-  input: z.strictObject({ name: named() }),
+  input: z.strictObject({
+    name: named(),
+    /**
+     * A short name for where space is short, such as who an outside participant's email is from,
+     * "Kettle Basin via OfRecord"; null clears it, absent keeps it (wave 7, outside O1).
+     */
+    short_name: since(named("short name", 40).nullable().optional(), "2026-10-21"),
+  }),
   output: z
-    .object({ id: z.string(), name: z.string(), slug: z.string() })
+    .object({
+      id: z.string(),
+      name: z.string(),
+      short_name: since(z.string().nullable(), "2026-10-21"),
+      slug: z.string(),
+    })
     .meta({ id: "OrganizationRow" }),
   permissions: ["org.manage"],
   archived: "allowed",
-  confirmation: "Rename the organization to {name}.",
+  confirmation: "Name the organization {name}, and set its short name where one is given.",
   description:
-    "Renames the organization. Its slug, in every address, was set when it was made and does not change.",
+    "Renames the organization, and sets its short name, which outside people's emails come from. Its slug, in every address, was set when it was made and does not change.",
 });
 
 const ceiling = z.enum(checksCeilings);

@@ -2,5 +2,6 @@ OfRecord could not process Signed quote
 OfRecord could not process Signed quote after 1 try.
 An administrator can read the error in the audit log.
 
+Do not reply to this email; use the link.
 Not Ada Approver? Please ignore this email.
 Sent by OfRecord for Example.

@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { tabTarget, within } from "./teams-tab";
+import { fromTeams, tabTarget, within } from "./teams-tab";
 
 describe("the Teams tab", () => {
+  it("runs Teams' sign-on only for the load the manifest marks, never by whether it is framed (ET-12)", () => {
+    expect(fromTeams("teams")).toBe(true);
+    expect(fromTeams(undefined)).toBe(false);
+    expect(fromTeams("other")).toBe(false);
+  });
+
   it("goes to the feed entry's page when it is OfRecord's own, else the tab Teams opened", () => {
     expect(tabTarget("work", "/projects/p/cases/c?requirement=approval&via=teams")).toBe(
       "/projects/p/cases/c?requirement=approval&via=teams",

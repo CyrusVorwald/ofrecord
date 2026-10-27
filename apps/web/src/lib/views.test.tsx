@@ -12,7 +12,7 @@ import { recreated, reverted, useViewWrites, viewList } from "./views";
 const reader = "0190a000-0000-7000-8000-0000000000ee";
 const session: Session = {
   actor: { id: reader, kind: "member", display_name: "Ada Approver" },
-  organization: { id: "o", name: "Example", slug: "example", time_zone: null },
+  organization: { id: "o", name: "Example", short_name: null, slug: "example", time_zone: null },
   member: null,
   home: { kind: "inbox", project_slug: null, view_id: null, from: "default" },
   channel: "web",

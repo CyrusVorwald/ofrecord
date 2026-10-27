@@ -1009,6 +1009,13 @@
       "when": 1792870869914,
       "tag": "0143_p2_authoring",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1792889289533,
+      "tag": "0144_p2_emailed",
+      "breakpoints": true
     }
   ]
 }

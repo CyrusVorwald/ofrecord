@@ -257,7 +257,12 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       title: "Ferncliff Housing Alliance",
       caseLine: expect.stringMatching(/^Subaward monitoring, Case \d+$/),
     });
-    expect(used?.decided).toMatch(/^You chose Submit on /);
+    // In her words, where it stands, what she sent, and no new link while nothing needs her (O21, O22).
+    expect(used?.decided).toMatch(/^You sent Quarter 2 reports on /);
+    expect(used).toMatchObject({
+      standing: expect.stringMatching(/is looking at it\./),
+      again: false,
+    });
     await h.decide("reviewer", caseId, REVIEW, "Return", {
       rationale: "The performance report covers July only.",
       asks: [
@@ -267,7 +272,17 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
         { about: { check: covers.id }, origin: "named" },
       ],
     });
-    const again = (await f.linkTo("dana@ferncliff.example")).link;
+    const back = await f.linkTo("dana@ferncliff.example");
+    const again = back.link;
+    // Her Return's email replies in the ask's thread, says why, and lists what to fix (O1, O2).
+    expect(back.message.subject).toMatch(/^Re: Submit: Quarter 2 reports/);
+    expect(back.message.text).toContain("> The performance report covers July only.");
+    expect(back.message.text).toContain(
+      "What to fix:\n- Replace the performance report.\n- Say who signed it",
+    );
+    expect(back.message.text).toContain(
+      "Still needed: performance report. Received: financial report.",
+    );
     const returned = await h.service.participantView(again);
     expect(holds(returned)).toEqual([]);
     expect(returned.returned).toMatchObject({
@@ -316,12 +331,92 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     });
     const provide = await f.linkTo("dana@ferncliff.example");
     expect(provide.link.requirementId).toBe(`${REVIEW}-condition-1-provide`);
+    // Accepted with a condition says so, with the condition, once (review S3).
+    const results = f
+      .mailTo("dana@ferncliff.example")
+      .filter((m) => m.text.includes("accepted your Quarter 2 reports"));
+    expect(results).toHaveLength(1);
+    expect(results[0]?.text).toContain(
+      "accepted your Quarter 2 reports, with a condition: Send the signed audit.",
+    );
     const view = await h.service.participantView(provide.link);
     expect(holds(view)).toEqual([]);
     expect(JSON.stringify(view)).not.toMatch(/Rowan Reviewer|Their audit lapsed|Name what/);
+    // A short heading; the condition's text is quoted under it (ET-10).
     expect(view.ask).toBe(
-      `${provide.link.organization.name} asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.`,
+      `${provide.link.organization.name} asks Ferncliff Housing Alliance to meet a condition.`,
     );
+    expect(view.condition).toBe("Send the signed audit.");
     expect(view.requirement).not.toHaveProperty("hint");
+  });
+
+  it("sends her a receipt once she submits and the result once it is accepted, each replying in the ask's thread with no link (outside O21)", async () => {
+    const c = await f.start(f.ferncliff);
+    const first = await f.linkTo("dana@ferncliff.example");
+    await submitReports(h, first.link);
+    await h.drain();
+    const latest = () => f.mailTo("dana@ferncliff.example").at(-1);
+    const receipt = latest();
+    expect(receipt?.subject).toBe(`Re: ${first.message.subject}`);
+    expect(receipt?.text).toContain("received your Quarter 2 reports.");
+    expect(receipt?.text).toMatch(
+      /Sent \d+ \w+ \d{4}, \d\d:\d\d \w+\.\n- quote\.txt\n- quote\.txt/,
+    );
+    expect(receipt?.text).not.toContain("/email/");
+    await h.decide("reviewer", c.id, REVIEW, "Not excluded");
+    await h.drain();
+    const result = latest();
+    expect(result?.subject).toBe(`Re: ${first.message.subject}`);
+    expect(result?.text).toContain("accepted your Quarter 2 reports.");
+    // Her used link says what she sent and where it stands, and offers no new link.
+    const used = await h.service.emailUsedLink({
+      organizationId: h.organization.organizationId,
+      actorId: first.link.actor.id,
+      linkId: first.link.id,
+    });
+    expect(used).toMatchObject({
+      decided: expect.stringMatching(/^You sent Quarter 2 reports on /),
+      standing: expect.stringMatching(/accepted it\. Nothing more is needed from you\.$/),
+      files: ["quote.txt", "quote.txt"],
+      again: false,
+    });
+  });
+});
+
+/**
+ * "Accepted" once every Requirement that waits on what she sent is decided (review S3): with two
+ * reviews of her reports, the first deciding tells her nothing yet, and the second tells her once.
+ */
+describe.skipIf(!hasDatabase())("a participant's result with two reviews", () => {
+  let h: Harness;
+  let f: PartyFixture;
+  beforeAll(async () => {
+    h = await createHarness();
+    f = await partyFixture(h, {
+      [REVIEW]: { enforcement: "standard", requires: { documents: [] } },
+      risk: {
+        dependsOn: [REPORTS],
+        requires: { documents: [] },
+        distinctFromSubmitter: undefined,
+      },
+    });
+    await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  it("says accepted once, when the last review that waits on her reports is decided", async () => {
+    const c = await f.start(f.ferncliff);
+    const { link } = await f.linkTo("dana@ferncliff.example");
+    await submitReports(h, link);
+    await h.decide("reviewer", c.id, REVIEW, "Not excluded");
+    await h.drain();
+    const accepted = () =>
+      f.mailTo("dana@ferncliff.example").filter((m) => m.text.includes("accepted your"));
+    expect(accepted()).toHaveLength(0);
+    await h.decide("reviewer", c.id, "risk", "Accept");
+    await h.drain();
+    expect(accepted()).toHaveLength(1);
   });
 });

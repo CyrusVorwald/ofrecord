@@ -171,7 +171,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     }>("get-case", "approver", { project_id: link.projectId, case_id: caseId });
     expect(view.evidence.map((e) => e.id)).toEqual(detail.decision_evidence_ids);
     const approval = detail.evaluation.requirements.find((r) => r.id === "approval");
-    expect(page).toContain(escapeHtml(approval?.whyYouMayAct ?? "missing"));
+    // Why this person may act is the case page's; the emailed page keeps to what to check (O23).
+    expect(page).not.toContain(escapeHtml(approval?.whyYouMayAct ?? "missing"));
     expect(page).toContain(`>${escapeHtml(approval?.reasonHelp ?? "missing")}</p>`);
   });
 
@@ -185,7 +186,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(new TextEncoder().encode(page).byteLength).toBeLessThan(PAGE_LIMIT);
     const view = await t.service.emailLanding(link, secret);
     expect(view.recipient.whyYouMayAct).toBe("You hold the Approver role in Purchasing.");
-    expect(page).toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
+    // Why this person may act is the case page's; the emailed page keeps to what to check (O23).
+    expect(page).not.toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
     expect(page).toContain("For Ada Approver");
     expect(page).toContain(`>${escapeHtml(view.case.title)}</h1>`);
     // The item is the title, so its fact is not repeated, as on the decided page.
@@ -344,7 +346,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     );
     expect(said?.channel).toBe("email");
     expect(said?.body).toMatch(
-      /^@\[[^\]]+\]\(actor:[0-9a-f-]+\) I can't do Approval: I am away\nuntil Monday\.$/,
+      /^@\[[^\]]+\]\(actor:[0-9a-f-]+\) Approval: I can't do this\. I am away\nuntil Monday\.$/,
     );
     expect(
       await query<{ used_at: Date | null }>(
@@ -542,7 +544,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       expect(at).toBeLessThan(page.indexOf(">Evidence</h2>"));
       expect(at).toBeLessThan(firstForm);
     }
-    expect(page).toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
+    expect(page).not.toContain(escapeHtml(view.recipient.whyYouMayAct ?? ""));
   });
 
   it("answers a link that does not exist with a page", async () => {
@@ -1684,5 +1686,116 @@ describe.skipIf(!hasDatabase())("an External Participant's access code", () => {
       "system",
     );
     expect(JSON.stringify(events)).not.toMatch(/RIVER|OCEAN/i);
+  });
+});
+
+/**
+ * Stepping aside from the emailed page (wave 7, outside O25), and one-click unsubscribe (ET-7): a
+ * server form, posted, answered with what was done; the unsubscribe link changes nothing on GET.
+ */
+describe.skipIf(!hasDatabase())("stepping aside and hearing less from an email", () => {
+  let t: TestApp;
+  let secret: string;
+  let caseId: string;
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    await t.harness.installPurchaseRequest();
+    await t.harness.grantRole("admin", "Approver");
+    const started = await t.harness.purchaseToApproval({
+      vendor: "Aside Mail",
+      item: "Aside laptops",
+    });
+    caseId = started.case.id;
+    await t.harness.drain();
+    secret = t.harness.linkIn(
+      await messageTo(t, (m) => m.text.includes("Aside laptops") && m.text.includes("Approval")),
+    );
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it("refuses a step aside posted from another site, changing nothing", async () => {
+    const posted = await t.app.request(`/email/${secret}/aside`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://elsewhere.example",
+      },
+      body: "reason=Away",
+    });
+    expect(posted.status).toBe(403);
+    expect(await (await t.app.request(`/email/${secret}`)).text()).toContain('action="/email/');
+  });
+
+  it("offers Step aside while others may decide, records it with the reason as a comment, and says who is asked", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    expect(page).toContain(`<form method="post" action="/email/${secret}/aside#cant"`);
+    const done = await t.postForm(`/email/${secret}/aside`, [["reason", "Away until Monday."]]);
+    expect(done.status).toBe(200);
+    expect(await done.text()).toContain("You stepped aside. Avery Admin is asked now.");
+    const [said] = await query<{ body: string; channel: string }>(
+      t,
+      sql`SELECT body, channel FROM comments WHERE case_id = ${caseId} ORDER BY id DESC LIMIT 1`,
+    );
+    expect(said).toEqual({
+      body: "Approval: I stepped aside. Away until Monday.",
+      channel: "email",
+    });
+    // The link no longer opens what it asked: the person is no longer asked, and nothing is said.
+    const again = await t.postForm(`/email/${secret}/aside`, [["reason", "Again."]]);
+    expect(again.status).toBeGreaterThanOrEqual(400);
+    const repeated = await query<{ body: string }>(
+      t,
+      sql`SELECT body FROM comments WHERE case_id = ${caseId} AND body LIKE '%Again.%'`,
+    );
+    expect(repeated).toEqual([]);
+  });
+
+  it("asks before it unsubscribes, changes nothing on GET, and turns the kind off on the one-click POST", async () => {
+    const mention = await t.harness.run<{ id: string }>("create-comment", "requester", {
+      case_id: caseId,
+      body: `@[Ada Approver](actor:${t.harness.people.approver.id}) a look, please.`,
+    });
+    expect(mention.id).toBeTruthy();
+    await t.harness.run("update-notification-preferences", "approver", { mentioned: "immediate" });
+    await t.harness.run("create-comment", "requester", {
+      case_id: caseId,
+      body: `@[Ada Approver](actor:${t.harness.people.approver.id}) once more.`,
+    });
+    t.harness.clock.advance(10 * 60_000);
+    await t.harness.drain();
+    const mail = await messageTo(t, (m) => m.text.includes("once more."), "approver");
+    const header = mail.headers?.["List-Unsubscribe"] ?? "";
+    const path = new URL(/^<(.+)>$/.exec(header)?.[1] ?? "http://x/").pathname;
+    expect(path).toMatch(/^\/email\/unsubscribe\//);
+    const asked = await t.app.request(path);
+    expect(asked.status).toBe(200);
+    expect(await asked.text()).toContain(">Stop these emails</button>");
+    const mode = async () =>
+      (await t.harness.run<{ mentioned: string }>("get-notification-preferences", "approver", {}))
+        .mentioned;
+    expect(await mode()).toBe("immediate");
+    // The mail provider posts with no Origin at all, as Gmail does, and the one-click POST takes it.
+    const posted = await t.app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "List-Unsubscribe=One-Click",
+    });
+    expect(posted.status).toBe(200);
+    expect(await mode()).toBe("off");
+    // From another origin, too, since the mail client sends it.
+    await t.harness.run("update-notification-preferences", "approver", { mentioned: "immediate" });
+    const crossSite = await t.app.request(path, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        origin: "https://mail.google.com",
+      },
+      body: "List-Unsubscribe=One-Click",
+    });
+    expect(crossSite.status).toBe(200);
+    expect(await mode()).toBe("off");
+    expect((await t.app.request("/email/unsubscribe/not-a-token")).status).toBe(404);
   });
 });

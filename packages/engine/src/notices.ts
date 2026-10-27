@@ -225,19 +225,35 @@ export function noticeAction(
 export const addThenDecide = (types: string[], outcome: string): string =>
   `Add ${types.length ? `the ${joinNames(types.map(lower))}` : "what is missing"} above, then ${outcome}.`;
 
+/** What a participant is asked, by the Requirement: a submission, a Condition to meet, or an acknowledgement. */
+export type ParticipantAsk = "submission" | "condition" | "acknowledgement";
+
 /**
  * What a notice to an External Participant says (2; docs/api-surface.md, Notices), naming only the
  * Organization, their Party, and what is asked of them, never a Member or another Requirement: the
- * subject, "Kettle Basin Community Action Agency asks for Quarter 2 reports", or for a Condition
- * "... asks you to meet a condition", whose text only its page shows; the lead by kind and the
- * button, each naming a Condition "the condition"; the introduction their first notice carries;
- * and where replies go.
+ * subject, which leads with the act and names the ask, their Party, and the day it is due, as
+ * DocuSign's "Complete with Docusign: <document>" (wave 7, outside O1): "Submit: Quarter 2 reports
+ * for Ferncliff Housing Alliance, due 10 Nov", or for a Condition, "Meet a condition for Ferncliff
+ * Housing Alliance", whose text only its page shows; later notices of the ask reply to it. Then the
+ * lead by kind and the button, each naming a Condition "the condition"; a Return's reason and what
+ * it asks; what the ask still needs; the line a mail client previews; the introduction their first
+ * notice carries; and where replies go.
  */
 export const participantNotice = {
-  subject: (organization: string, requirement: string, condition = false): string =>
-    condition
-      ? `${organization} asks you to meet a condition`
-      : `${organization} asks for ${requirement}`,
+  subject(input: {
+    asked: ParticipantAsk;
+    requirement: string;
+    party: string | null;
+    /** "due 10 Nov" */
+    due?: string | undefined;
+  }): string {
+    const what = {
+      submission: `Submit: ${input.requirement}`,
+      condition: "Meet a condition",
+      acknowledgement: `Acknowledge: ${input.requirement}`,
+    }[input.asked];
+    return `${what}${input.party ? ` for ${input.party}` : ""}${input.due ? `, ${input.due}` : ""}`;
+  },
   lead(
     kind: AssignmentNoticeKind,
     input: { organization: string; party: string | null; requirement: string; condition?: boolean },
@@ -250,13 +266,50 @@ export const participantNotice = {
     const leads: Record<AssignmentNoticeKind, string> = {
       assigned: asks,
       reassigned: asks,
-      returned: `${organization} sent ${what} back and asks for more.`,
+      returned: `${organization} sent ${what} back.`,
       overdue: `${input.condition ? "The condition" : what} for ${organization} is overdue.`,
       resent: newLink(what),
-      reminder: `${organization} still asks ${input.party ?? "you"} for ${what}.`,
+      reminder: input.condition
+        ? `${organization} still asks you to meet a condition.`
+        : `${organization} still asks ${input.party ?? "you"} for ${what}.`,
       due_soon: `${input.condition ? "The condition" : what} for ${organization} is due soon.`,
     };
     return leads[kind];
+  },
+  /** Above a Return's asks: "What to fix:". */
+  fix: "What to fix:",
+  /**
+   * The documents an ask names, by whether each is still needed (wave 7, outside O3): "Still
+   * needed: financial report. Received: performance report."
+   */
+  asked(items: { name: string; missing: boolean }[]): string {
+    const of = (missing: boolean) =>
+      items.filter((t) => t.missing === missing).map((t) => lower(t.name));
+    const needed = of(true);
+    const received = of(false);
+    return [
+      needed.length ? `Still needed: ${joinNames(needed)}.` : "",
+      received.length ? `Received: ${joinNames(received)}.` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  },
+  /**
+   * The line a mail client shows beside the subject (wave 7, outside O1): a Return's reason, or what
+   * is still needed and that no account is needed: "Sent back: The performance report covers July
+   * only.", "Still needed: financial report and performance report. No account needed."
+   */
+  preview(input: {
+    returned?: string | undefined;
+    missing: string[];
+    /** The deadline as it stands now, since a thread keeps its first subject (review S5). */
+    due?: string | undefined;
+  }): string {
+    if (input.returned) return `Sent back: ${clipped(input.returned, 90)}`;
+    const due = input.due ? ` ${input.due}` : "";
+    return input.missing.length
+      ? `Still needed: ${joinNames(input.missing.map(lower))}.${due} No account needed.`
+      : `${input.due ? `${input.due} ` : ""}No account needed.`;
   },
   /** "Open Quarter 2 reports", or "Open the condition". */
   action: (requirement: string, condition = false): string =>
@@ -269,6 +322,29 @@ export const participantNotice = {
     inviter
       ? `Replies go to ${inviter} at ${organization}.`
       : "Do not reply to this email; use the link.",
+  /**
+   * What a participant is told once they have sent what was asked, and once it was accepted (wave 7,
+   * outside O21), as DocuSign emails each signer when an envelope completes: no link, since nothing
+   * waits on them.
+   */
+  received: (organization: string, requirement: string, condition = false): string =>
+    `${organization} received ${condition ? "what you sent for the condition" : `your ${requirement}`}.`,
+  accepted: (organization: string, requirement: string, condition = false): string =>
+    `${organization} accepted ${condition ? "what you sent for the condition" : `your ${requirement}`}.`,
+  /** Accepted with a condition, its text quoted in the decider's words (review S3). */
+  acceptedWithCondition: (
+    organization: string,
+    requirement: string,
+    text: string,
+    condition = false,
+  ): string =>
+    line(
+      `${organization} accepted ${condition ? "what you sent for the condition" : `your ${requirement}`}, with a condition: ${text}`,
+    ),
+  /** "Sent: 22 October 2026, 14:05 UTC." and "Your note: …". */
+  sentAt: (at: string): string => `Sent ${at}.`,
+  note: (note: string): string => `Your note: ${note}`,
+  nothingMore: "Nothing more is needed from you now. If anything is, you will get a new email.",
 };
 
 /**
@@ -286,8 +362,8 @@ export const participantPage = {
   }): string {
     const { organization, requirement } = input;
     const whom = input.party ?? "you";
-    if (input.asked === "condition")
-      return `${organization} asks ${whom} to meet this condition: ${stop(requirement)}`;
+    // The condition's text follows the heading in a quote, so the heading stays short (ET-10).
+    if (input.asked === "condition") return `${organization} asks ${whom} to meet a condition.`;
     if (input.asked === "acknowledgement")
       return `${organization} asks ${whom} to acknowledge ${requirement}.`;
     return participantNotice.lead("assigned", input);
@@ -301,6 +377,25 @@ export const participantPage = {
   addedYou: (inviter: string | null, organization: string, party: string | null): string =>
     `${addedBy(inviter, organization)} added you${party ? ` for ${party}` : ""}.`,
   noteHelp: (organization: string): string => `Anything ${organization} should know.`,
+  /** The label of a document a Return asks for again: "Replace the performance report" (wave 7, ET-10). */
+  replace: (type: string): string => `Replace the ${lower(type)}`,
+  /**
+   * A used link's page (wave 7, outside O21, O22): what they did, in their words, "You sent Quarter
+   * 2 reports on 22 October 2026.", and where it stands: being looked at, accepted, or sent back so
+   * it needs them again.
+   */
+  did: (requirement: string, acknowledged: boolean, on: string): string =>
+    acknowledged
+      ? `You acknowledged ${requirement} on ${on}.`
+      : `You sent ${requirement} on ${on}.`,
+  standing(organization: string, state: "reviewing" | "accepted" | "again"): string {
+    const said = {
+      reviewing: `${organization} is looking at it. If it needs more, you will get a new email.`,
+      accepted: `${organization} accepted it. Nothing more is needed from you.`,
+      again: `${organization} sent it back, so it needs you again. Ask for a new link below.`,
+    };
+    return said[state];
+  },
 };
 
 /** A chat platform as a person reads its name. */
@@ -605,25 +700,116 @@ export function caseStateChange(
 }
 
 /**
- * What a Member's emailed page offers one who cannot act on what is asked (DECISIONS.md, from an
- * emailed page a person may say "I can't do this"): to tell whoever manages the case why, so they
- * can ask someone else, the person staying asked until they do, as DocuSign's decline carries a
- * reason and leaves the envelope with its sender. The comment it posts, after the mentions, is
- * "I can't do Approval: I am away until 3 November."
+ * The met conditions an emailed page folds into one line under those still to look at (wave 7,
+ * outside O23), as GitHub's merge box counts its passing checks: "2 other conditions are met.", or
+ * with none left to look at, "All 3 conditions are met."
+ */
+export const conditionsMet = (met: number, others: boolean): string =>
+  others
+    ? `${count(met, "other condition")} ${met === 1 ? "is" : "are"} met.`
+    : met === 1
+      ? "The condition is met."
+      : `All ${met} conditions are met.`;
+
+/** What a person does to a Requirement of each kind, as the words for one who cannot: "approve". */
+const kindVerbs = {
+  approval: "approve",
+  review: "review",
+  submission: "submit",
+  acknowledgement: "acknowledge",
+} as const satisfies Record<(typeof requirementKinds)[number], string>;
+
+/**
+ * What a Member's emailed page offers one who cannot act on what is asked while no one else may
+ * decide it (DECISIONS.md, from an emailed page a person may say "I can't do this"; wave 7, outside
+ * O25): to tell whoever may reassign it why, the person staying asked until they do, as DocuSign's
+ * decline carries a reason to the sender who controls the envelope. The comment it posts, after
+ * the mentions, is "Approval: I can't do this. I am away until 3 November."; the acknowledgement it
+ * raises is named "Ada Approver can't approve Grant writing course", says so once with the reason,
+ * and its notice's button is "Reassign Approval".
  */
 export const cantDo = {
   offer: (names: string[]): string =>
-    `Tell ${joinNames(names)} why, and they can ask someone else. You stay asked until they do.`,
+    `No one else can decide this now. Tell ${joinNames(names)} why, and they can reassign it. You stay asked until they do.`,
   button: (names: string[]): string => (names.length === 1 ? `Tell ${names[0]}` : "Tell them"),
-  comment: (requirement: string, reason: string): string => `I can't do ${requirement}: ${reason}`,
+  comment: (requirement: string, reason: string): string =>
+    `${requirement}: I can't do this. ${reason}`,
   told: (names: string[]): string =>
     `${joinNames(names)} ${names.length === 1 ? "was" : "were"} told. You are still asked until someone else is.`,
   reasonMissing: "Say why, so they can ask someone else.",
   tooMany: "You told them already. Wait an hour before telling them again.",
-  /** The acknowledgement that tells whoever manages the case at once, beside the comment. */
-  title: (person: string, requirement: string): string => `${person} can't do ${requirement}`,
-  acknowledge:
-    "Ask someone else, by reassigning it, or tell them another way. Acknowledge this once it is sorted out.",
+  title: (person: string, kind: (typeof requirementKinds)[number], item: string): string =>
+    `${person} can't ${kindVerbs[kind]} ${item}`,
+  /** The acknowledgement's one sentence: its title and the reason. */
+  said: (title: string, reason: string): string => line(`${title}: ${reason}`),
+  action: (requirement: string): string => `Reassign ${requirement}`,
+  acknowledge: "Reassign it, or ask them another way. Acknowledge this once it is sorted out.",
+};
+
+/**
+ * What a Member's emailed page offers one who cannot act while others asked may decide (wave 7,
+ * outside O25): to step aside, so the Requirement waits on the others alone, who are told at once.
+ * "Avery Admin can also approve this."; the page after, "You stepped aside. Avery Admin is asked
+ * now."; the others' notice, "Ada Approver stepped aside from Approval. It is waiting on you."
+ */
+export const stepAside = {
+  offer: (others: string[], kind: (typeof requirementKinds)[number]): string =>
+    `${joinNames(others, "or")} can also ${kindVerbs[kind]} this. Step aside, and only they are asked.`,
+  reasonLabel: "Why? (optional)",
+  button: "Step aside",
+  done: (others: string[]): string =>
+    `You stepped aside. ${joinNames(others)} ${others.length === 1 ? "is" : "are"} asked now.`,
+  lead: (person: string, requirement: string): string =>
+    `${person} stepped aside from ${requirement}. It is waiting on you.`,
+  /** The comment a reason given with it posts: "Approval: I stepped aside. I am away until 3 November." */
+  comment: (requirement: string, reason: string): string =>
+    `${requirement}: I stepped aside. ${reason}`,
+};
+
+/**
+ * Why a Member got a notice, and what they can do about hearing less (wave 7, ET-7), as GitHub's
+ * emails end with why you were sent one: by kind, "You got this because Approval is waiting on
+ * you."; replies go nowhere; and where a kind has a setting, where to change it.
+ */
+export const noticeFooter = {
+  why(
+    kind: string,
+    input: {
+      requirement?: string | undefined;
+      by?: string | undefined;
+      view?: string | undefined;
+      caseNumber?: number | undefined;
+    },
+  ): string | undefined {
+    const req = input.requirement ?? "a requirement";
+    const by = input.by ?? "Someone";
+    const theCase = input.caseNumber === undefined ? "the case" : caseLabel(input.caseNumber);
+    const reasons: Record<string, string> = {
+      assigned: `${req} is waiting on you`,
+      reassigned: `${req} was reassigned to you`,
+      returned: `${req} came back to you`,
+      overdue: `${req} is waiting on you`,
+      resent: `${req} is waiting on you`,
+      reminder: `${req} is waiting on you`,
+      due_soon: `${req} is waiting on you`,
+      mentioned: `${by} mentioned you`,
+      replied: `${by} replied to your comment`,
+      commented: `you follow ${theCase}`,
+      decided: `you follow ${theCase}`,
+      view_matched: `you subscribe to ${input.view ?? "a view"}`,
+      digest: "you get a daily summary",
+      no_one_able: "you manage assignments in this project",
+      checks_ceiling_raised: "you administer the organization",
+      meeting_invited: `${by} invited you`,
+    };
+    const why = reasons[kind];
+    return why ? `You got this because ${why}.` : undefined;
+  },
+  noReply: "Do not reply to this email; use the link.",
+  settings: (url: string): string => `Change what OfRecord emails you: ${url}`,
+  /** The one-click way out of a kind, in the email's header and on its page (RFC 8058). */
+  stop: "Stop these emails",
+  stopped: "You will no longer get these emails. Change it any time in your notification settings.",
 };
 
 /** How many wrong access codes lock one (wave 7; docs/security.md, the access code). */
@@ -638,12 +824,17 @@ export const ACCESS_CODE_TRIES = 5;
  * the person.
  */
 export const accessCode = {
-  notice: (organization: string): string =>
-    `You need the access code ${organization} gives you another way. It is not in this email.`,
-  ask: (organization: string): string =>
-    `${organization} asks for an access code before you see this. They give it to you another way, never by email.`,
-  unset: (organization: string, inviter: string | null): string =>
-    `${organization} has not set your access code yet. Ask ${inviter ?? "them"} for it.`,
+  /** Who gives the code, by name where the inviter is known (wave 7, outside O17), as DocuSign's sender provides it. */
+  notice: (organization: string, inviter: string | null): string =>
+    `You need an access code, which ${addedBy(inviter, organization)} gives you by phone or in person. It is not in this email.`,
+  /**
+   * The code's page, read by whoever holds the link before the code is entered, so it names the
+   * Organization alone, never a Member (review N3): replies reach the one who invited them.
+   */
+  ask: (organization: string, canReply: boolean): string =>
+    `${organization} gives you this code by phone or in person, never by email. ${canReply ? "Don't have it? Reply to the email to ask for it." : `Don't have it? Ask ${organization} for it.`}`,
+  unset: (organization: string): string =>
+    `${organization} has not set your access code yet. Ask them for it.`,
   wrong: (left: number): string => `That code is not right. ${count(left, "try", "tries")} left.`,
   wait: "Too many tries at once. Wait a minute, then try again.",
   locked: (organization: string): string =>

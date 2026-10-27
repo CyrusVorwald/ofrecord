@@ -19,6 +19,8 @@ export const DocumentTypeRow = z
     id: z.string(),
     slug: z.string(),
     name: z.string(),
+    /** Whether an outside participant may send files of it, so their page lists it (wave 7, ET-10). */
+    outside: since(z.boolean(), "2026-10-21"),
     archived_at: z.string().nullable(),
     created_at: z.string(),
   })
@@ -131,14 +133,48 @@ export const createDocumentType = contract({
   tier: 2,
   method: "POST",
   path: "/document-types",
-  input: z.strictObject({ slug, name: named() }),
+  input: z.strictObject({
+    slug,
+    name: named(),
+    outside: since(
+      z.boolean({ error: "Choose whether outside people send it." }).optional(),
+      "2026-10-21",
+    ),
+  }),
   output: DocumentTypeRow,
   status: 201,
   permissions: ["org.definitions.manage"],
   // Document types are the organization's and name no project.
   archived: "allowed",
   confirmation: "Create the document type {name}.",
-  description: "Creates a document type that requirements can name.",
+  description:
+    "Creates a document type that requirements can name; with `outside`, one an outside participant may send.",
+});
+
+/**
+ * Whether outside participants may send files of a document type (wave 7, review B2): a type is
+ * theirs to send unless marked otherwise, as one only the Organization holds is.
+ */
+export const updateDocumentType = contract({
+  name: "update-document-type",
+  group: "documents",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  idempotent: true,
+  method: "PATCH",
+  path: "/document-types/{slug}",
+  input: z.strictObject({
+    slug,
+    outside: z.boolean({ error: "Choose whether outside people may send it." }),
+  }),
+  output: DocumentTypeRow,
+  permissions: ["org.definitions.manage"],
+  // Document types are the organization's and name no project.
+  archived: "allowed",
+  confirmation: "Change whether outside people may send {slug}.",
+  description:
+    "Sets whether outside participants may send files of a document type, so their emailed pages offer it.",
 });
 
 export const listDocuments = contract({
@@ -434,6 +470,7 @@ export const getRendition = contract({
 export const documentContracts = [
   listDocumentTypes,
   createDocumentType,
+  updateDocumentType,
   listDocuments,
   getDocument,
   createDocument,

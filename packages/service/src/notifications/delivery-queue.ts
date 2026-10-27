@@ -9,6 +9,10 @@ import type { Tx } from "../session/index.ts";
  */
 export const RECORD_DELIVERY_FAILURE_JOB = "record-delivery-failure";
 export const CHECK_NOTICE_OPENED_JOB = "check-notice-opened";
+export const RENEW_LINK_JOB = "renew-expiring-link";
+
+/** How long before a link stops that a new one is sent, if nothing newer reached its person (ET-8). */
+export const RENEW_BEFORE_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** The id prefix of an acknowledgement raised for a delivery failure. */
 export const DELIVERY_REQUIREMENT_PREFIX = "delivery-failed-";
@@ -48,5 +52,24 @@ export function enqueueOpenedCheck(tx: Tx, scope: Scope, link: { id: string; exp
   const payload = { magic_link_id: link.id };
   return enqueueAll(tx, scope, [
     { kind: CHECK_NOTICE_OPENED_JOB, payload, key: openedKey(payload), runAt: link.expiresAt },
+  ]);
+}
+
+/** One renewal per link. */
+export const renewKey = (p: { magic_link_id: string }) => `${RENEW_LINK_JOB}:${p.magic_link_id}`;
+
+/**
+ * Queues a sent link's renewal three days before it expires (wave 7, ET-8), as DocuSign warns
+ * before an envelope expires: the job sends a new link then, if it is still needed.
+ */
+export function enqueueRenewal(tx: Tx, scope: Scope, link: { id: string; expiresAt: Date }) {
+  const payload = { magic_link_id: link.id };
+  return enqueueAll(tx, scope, [
+    {
+      kind: RENEW_LINK_JOB,
+      payload,
+      key: renewKey(payload),
+      runAt: new Date(link.expiresAt.getTime() - RENEW_BEFORE_MS),
+    },
   ]);
 }

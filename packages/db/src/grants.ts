@@ -25,7 +25,7 @@ export interface TableGrant {
 
 export const tableGrants = {
   /** Its name, renamed by whoever manages the Organization (wave 7, SA-8; policies.ts). */
-  organizations: { policy: "self", update: ["name"], delete: false },
+  organizations: { policy: "self", update: ["name", "short_name"], delete: false },
   /** Read in every visible Organization, written in the home one only (policies.ts). */
   organization_settings: {
     policy: "organization",
@@ -191,7 +191,7 @@ export const tableGrants = {
     ],
     delete: false,
   },
-  document_types: { policy: "organization", update: [], delete: false },
+  document_types: { policy: "organization_definition", update: ["outside"], delete: false },
   documents: {
     policy: "nullable_project",
     update: ["name", "current_version_id", "archived_at"],

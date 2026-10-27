@@ -145,6 +145,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "try-process",
         "undo-import",
         "update-audit-view",
+        "update-document-type",
         "update-join-role",
         "update-my-preferences",
         "update-my-profile",

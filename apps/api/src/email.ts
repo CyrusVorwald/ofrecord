@@ -1,4 +1,5 @@
-import { accessCode } from "@ofrecord/engine";
+import { createHash } from "node:crypto";
+import { accessCode, noticeFooter, stepAside } from "@ofrecord/engine";
 import type { KmsPort } from "@ofrecord/ports";
 import {
   EMAIL_COMMENT_LIMIT,
@@ -16,9 +17,11 @@ import {
   type ResolvedLink,
   type Service,
   type ServiceError,
+  windowLimiter,
 } from "@ofrecord/service";
 import { type Context, type Env, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
 import { type Caller, callerFrom, emailCaller } from "./caller.ts";
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
@@ -34,7 +37,8 @@ import {
   signInPage,
   type Typed,
 } from "./email-pages.ts";
-import { notice, type PageStatus } from "./pages.ts";
+import { heading, notice, type PageStatus, page } from "./pages.ts";
+import * as ui from "./styles/classes.gen.ts";
 
 /**
  * The emailed pages (docs/product-principles.md, 5 and Surfaces; docs/api-surface.md, Emailed
@@ -767,6 +771,32 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     }),
   );
 
+  /**
+   * Step aside (wave 7, outside O25): while others the Requirement asks may decide it, the person
+   * steps out so it waits on them alone, and they are told at once; a reason given goes on the case
+   * as their comment in the same transaction (review S1). Server-confirmed: the page that answers
+   * says who is asked now. The link is checked, not used, and stops by itself once the person's
+   * Assignment closes.
+   */
+  email.post("/:link/aside", commentLimit, async (c) => {
+    const o = await interacted(c);
+    if ("page" in o) return o.page;
+    const form = await formOf(c);
+    const text = (typeof form.reason === "string" ? form.reason : "")
+      .replace(/\r\n?/g, "\n")
+      .trim();
+    let asked: string[];
+    try {
+      ({ asked } = await service.emailStepAside(o.link, { ...signedInOf(o), reason: text }));
+    } catch (error) {
+      return formRefused(c, o, "Nothing was changed", error, (problem) => ({
+        cant: { text, problem },
+      }));
+    }
+    // Who is asked now, read after the command, not from the page before it (review N7).
+    return notice(c, 200, "You stepped aside", stepAside.done(asked));
+  });
+
   email.get("/:link/evidence/:evidence", async (c) => {
     const o = await opened(c);
     if ("page" in o) return o.page;
@@ -775,6 +805,46 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const url = await service.emailEvidenceUrl(o.link, c.req.param("evidence"));
     if (!url) return notice(c, 404, "That file was not found", "It may have been replaced.");
     return c.redirect(url, 302);
+  });
+
+  /**
+   * One-click unsubscribe (wave 7, ET-7; RFC 8058): the mail client's `POST` turns off what the
+   * sealed token names, from any origin, since the mail provider sends it, and nothing else; the
+   * `GET` a person or a mail scanner opens answers a page with one button and changes nothing.
+   */
+  // At most 20 a minute for one token and 600 a minute in all, so a flood of tokens, made up or
+  // a scanner's, never runs the key service without end (review N4).
+  const unsubscribing = windowLimiter(20, 60_000);
+  const tooMany = (sealed: string) => {
+    const now = new Date();
+    // A limiter's key is short: the token's digest stands for it.
+    const token = createHash("sha256").update(sealed).digest("hex");
+    if (unsubscribing.slowed(token, now) || unsubscribing.slowed("all", now)) return true;
+    unsubscribing.count(token, now);
+    unsubscribing.count("all", now);
+    return false;
+  };
+  const slowedPage = (c: Context) =>
+    notice(c, 429, "Too many requests", "Wait a minute, then try again.");
+  app.get("/email/unsubscribe/:token", async (c) => {
+    const token = c.req.param("token");
+    if (tooMany(token)) return slowedPage(c);
+    if (!(await service.unsubscribeValid(token)))
+      return notice(c, 404, "This link is not valid", "Check that you opened the whole link.");
+    return page(
+      c,
+      200,
+      noticeFooter.stop,
+      html`${heading(noticeFooter.stop)}
+<p class="text-pretty">You can turn them back on any time in your notification settings.</p>
+<form method="post" action="/email/unsubscribe/${token}" class="flex flex-col"><button type="submit" class="${ui.button}">${noticeFooter.stop}</button></form>`,
+    );
+  });
+  app.post("/email/unsubscribe/:token", formLimit, async (c) => {
+    if (tooMany(c.req.param("token"))) return slowedPage(c);
+    if (!(await service.unsubscribe(c.req.param("token"))))
+      return notice(c, 404, "This link is not valid", "Check that you opened the whole link.");
+    return notice(c, 200, "Done", noticeFooter.stopped);
   });
 
   app.route("/email", email);

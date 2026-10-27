@@ -6711,6 +6711,10 @@
           "name": {
             "type": "string"
           },
+          "outside": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "slug": {
             "type": "string"
           }
@@ -6719,6 +6723,7 @@
           "id",
           "slug",
           "name",
+          "outside",
           "archived_at",
           "created_at"
         ],
@@ -13536,6 +13541,13 @@
           "name": {
             "type": "string"
           },
+          "short_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "slug": {
             "type": "string"
           }
@@ -13543,6 +13555,7 @@
         "required": [
           "id",
           "name",
+          "short_name",
           "slug"
         ],
         "type": "object"
@@ -18618,6 +18631,8 @@
               "already-assigned",
               "already-decided",
               "already-present",
+              "aside-not-asked",
+              "aside-too-few",
               "attribute-in-use",
               "attribute-missing",
               "blocked",
@@ -23505,6 +23520,13 @@
               "name": {
                 "type": "string"
               },
+              "short_name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-ofrecord-since": "2026-10-21"
+              },
               "slug": {
                 "type": "string"
               },
@@ -23519,6 +23541,7 @@
             "required": [
               "id",
               "name",
+              "short_name",
               "slug",
               "time_zone"
             ],
@@ -32040,7 +32063,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Creates a document type that requirements can name.",
+        "description": "Creates a document type that requirements can name; with `outside`, one an outside participant may send.",
         "operationId": "create-document-type",
         "parameters": [
           {
@@ -32072,6 +32095,10 @@
                     "maxLength": 200,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "outside": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "slug": {
                     "maxLength": 100,
@@ -32235,6 +32262,209 @@
         "x-ofrecord-confirmation": "Create the document type {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/document-types/{slug}": {
+      "patch": {
+        "description": "Sets whether outside participants may send files of a document type, so their emailed pages offer it.",
+        "operationId": "update-document-type",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9_-]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "outside": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "outside"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DocumentTypeRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Change whether outside people may send {slug}.",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 2
       }
     },
@@ -47486,7 +47716,7 @@
     },
     "/api/v1/organization": {
       "patch": {
-        "description": "Renames the organization. Its slug, in every address, was set when it was made and does not change.",
+        "description": "Renames the organization, and sets its short name, which outside people's emails come from. Its slug, in every address, was set when it was made and does not change.",
         "operationId": "update-organization",
         "parameters": [
           {
@@ -47527,6 +47757,15 @@
                     "maxLength": 200,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "short_name": {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "required": [
@@ -47681,7 +47920,7 @@
           "organization"
         ],
         "x-ofrecord-assistant": "draft",
-        "x-ofrecord-confirmation": "Rename the organization to {name}.",
+        "x-ofrecord-confirmation": "Name the organization {name}, and set its short name where one is given.",
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-21",
@@ -58774,7 +59013,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/claim-assignment": {
       "post": {
-        "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back one the caller took. Recorded as a reassignment.",
+        "description": "Takes an open pool assignment under an any rule for the caller, with `release` gives back one the caller took, or with `aside` steps the caller aside so it asks only the others. Recorded as a reassignment.",
         "operationId": "claim-assignment",
         "parameters": [
           {
@@ -58828,6 +59067,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "aside": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "expected_version": {
                     "type": "integer"
                   },
@@ -59004,6 +59247,8 @@
           "already-assigned",
           "not-claimed",
           "only-you",
+          "aside-not-asked",
+          "aside-too-few",
           "case-ended",
           "project-archived"
         ],

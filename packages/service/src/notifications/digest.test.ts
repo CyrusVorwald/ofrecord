@@ -146,6 +146,13 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     const [told] = await aboutComment(commentId);
     expect(told).toMatchObject({ held: false, drop_reason: null });
     expect(told?.sent_at).not.toBeNull();
+    // A mention's email offers one-click unsubscribe and links the settings (wave 7, ET-7).
+    const sent = (await h.mailTo("approver")).findLast((m) => m.text.includes("AtOnce"));
+    expect(sent?.headers?.["List-Unsubscribe"]).toMatch(/^<http.*\/email\/unsubscribe\/[\w-]+>$/);
+    expect(sent?.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+    expect(sent?.text).toMatch(
+      /Change what OfRecord emails you: http\S+%2Fsettings%2Fnotifications/,
+    );
     await set("approver", { mentioned: "daily", decided: "off" });
   });
 

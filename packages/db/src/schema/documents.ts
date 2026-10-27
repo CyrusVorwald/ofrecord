@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, searchVector, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -48,6 +48,12 @@ export const documentTypes = pgTable(
     organizationId: organizationId(),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
+    /**
+     * Whether an outside participant may send a file of this type, so their page lists it: by
+     * default yes; a type only the Organization holds (a desk review checklist, a site visit report)
+     * is marked no by its template or in settings (wave 7, ET-10; review B2).
+     */
+    outside: boolean("outside").notNull().default(true),
     archivedAt: archivedAt(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),

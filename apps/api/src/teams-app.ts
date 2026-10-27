@@ -20,14 +20,16 @@ function teamsManifest(app: TeamsApp, publicUrl: string) {
   const tab = (entityId: string, name: string, view: string) => ({
     entityId,
     name,
-    contentUrl: `${origin}${TEAMS_TAB_PATH}?view=${view}`,
+    // Marked as Teams' own load, so a browser that opens the tab's address skips the sign-on wait (ET-12).
+    contentUrl: `${origin}${TEAMS_TAB_PATH}?host=teams&view=${view}`,
     websiteUrl: `${origin}/${view}`,
     scopes: ["personal"],
   });
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
     manifestVersion: "1.19",
-    version: "1.0.0",
+    // Raised so tenants take the tab's marked load (wave 7, ET-12; review N6).
+    version: "1.0.1",
     id: app.appId,
     developer: {
       name: "OfRecord",

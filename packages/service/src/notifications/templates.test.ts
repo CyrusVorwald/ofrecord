@@ -13,6 +13,7 @@ import {
   type NoticeCase,
   type NoticeContent,
   type ParticipantNotice,
+  type ParticipantResultNotice,
   renderNotice,
 } from "./templates.ts";
 
@@ -151,10 +152,30 @@ const participant = (
   case: { title: "Ferncliff Housing Alliance", processName: "Subaward monitoring", number: 4 },
   requirement: {
     name: "Quarter 2 reports",
-    due: "It is due on 29 June 2026.",
+    asked: "submission",
+    due: "Due Monday 29 June 2026.",
+    dueShort: "due 29 Jun",
     overdue: false,
+    documents: [
+      { name: "Financial report", missing: true },
+      { name: "Performance report", missing: true },
+    ],
   },
   link,
+  ...extra,
+});
+
+/** A participant's receipt and result (wave 7, outside O21). */
+const result = (
+  kind: ParticipantResultNotice["kind"],
+  extra: Partial<ParticipantResultNotice> = {},
+): ParticipantResultNotice => ({
+  kind,
+  recipientName: "Dana Reyes",
+  organizationName: "Kettle Basin Community Action Agency",
+  participant: { party: "Ferncliff Housing Alliance", inviter: "Avery Admin" },
+  case: { title: "Ferncliff Housing Alliance", processName: "Subaward monitoring", number: 4 },
+  requirement: { name: "Quarter 2 reports", asked: "submission" },
   ...extra,
 });
 
@@ -163,14 +184,48 @@ const notices: Record<string, NoticeContent> = {
     participant: { party: "Ferncliff Housing Alliance", inviter: "Avery Admin", introduce: true },
   }),
   "participant-overdue": participant("overdue", {
-    requirement: { name: "Quarter 2 reports", due: "It was due on 29 June 2026.", overdue: true },
+    requirement: {
+      name: "Quarter 2 reports",
+      asked: "submission",
+      due: "It was due on Monday 29 June 2026.",
+      overdue: true,
+    },
   }),
   "participant-condition": participant("assigned", {
-    requirement: { name: "Send the signed audit", condition: true },
+    requirement: { name: "Send the signed audit", asked: "condition" },
   }),
   "participant-access-code": participant("assigned", {
-    requirement: { name: "Quarter 2 reports", due: "It is due on 29 June 2026.", accessCode: true },
+    requirement: {
+      name: "Quarter 2 reports",
+      asked: "submission",
+      due: "Due Monday 29 June 2026.",
+      accessCode: true,
+    },
   }),
+  // A Return says why and what to fix, and what is still needed (wave 7, outside O2, O3).
+  "participant-returned": participant("returned", {
+    requirement: {
+      name: "Quarter 2 reports",
+      asked: "submission",
+      due: "Due Monday 29 June 2026.",
+      documents: [
+        { name: "Financial report", missing: false },
+        { name: "Performance report", missing: true },
+      ],
+    },
+    returned: {
+      reason: "The performance report covers July only.",
+      asks: ["Replace the performance report."],
+    },
+  }),
+  "participant-received": result("received", {
+    sent: {
+      files: ["q2-financial.pdf", "q2-performance.pdf"],
+      note: "Both reports are for April to June.",
+      at: "22 October 2026, 14:05 EDT",
+    },
+  }),
+  "participant-accepted": result("accepted"),
   "participant-untitled-no-inviter": participant("resent", {
     participant: { party: "Ferncliff Housing Alliance", inviter: null, introduce: true },
     case: { title: null, processName: "Subaward monitoring", number: 4 },
@@ -209,7 +264,12 @@ const notices: Record<string, NoticeContent> = {
   "reminder-manual": assignment("reminder", { remindedBy: "Riley Requester" }),
   due_soon: assignment("due_soon"),
   "participant-due-soon": participant("due_soon", {
-    requirement: { name: "Quarter 2 reports", due: "It is due on 29 June 2026.", overdue: false },
+    requirement: {
+      name: "Quarter 2 reports",
+      asked: "submission",
+      due: "Due Monday 29 June 2026.",
+      overdue: false,
+    },
   }),
   raised: assignment("assigned", {
     ...toRequester,
@@ -337,6 +397,7 @@ const htmlShapes = new Set([
   "mentioned",
   "decided",
   "meeting_invited",
+  "participant-returned",
 ]);
 
 const entities: Record<string, string> = {
@@ -346,9 +407,15 @@ const entities: Record<string, string> = {
   "&quot;": '"',
   "&#39;": "'",
 };
-/** The text a reader sees in the HTML, one line per element, in order. */
+/** The line a mail client previews, hidden in the body's first element (wave 7, outside O1). */
+const PREHEADER = /^\s*<div style="display:none;[^"]*">([^<]*)<\/div>/;
+const preheaderOf = (html: string) =>
+  PREHEADER.exec(/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? "")?.[1]?.split("\u2007")[0];
+
+/** The text a reader sees in the HTML, one line per element, in order; the hidden preview line is no one's. */
 const shown = (html: string) =>
   (/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? "")
+    .replace(PREHEADER, "")
     .replace(/<[^>]+>/g, "\n")
     .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => entities[e] ?? e)
     .split("\n")
@@ -385,8 +452,9 @@ describe("notice templates", () => {
       const expected = text
         .split("\n")
         .filter((l) => l && !behindLinks.has(l))
-        // The text marks a quoted comment's lines as mail quotes; the HTML sets them off by a rule.
-        .map((l) => l.replace(/^> /, ""))
+        // The text marks a quoted comment's lines as mail quotes and a list's items with a dash; the
+        // HTML sets them off by a rule and as list items.
+        .map((l) => (l.startsWith("> ") ? l.slice(2) : l.replace(/^- /, "")))
         .flatMap((l) => {
           const fact = facts.get(l);
           return fact ? [fact.label, fact.value] : [l];
@@ -398,8 +466,13 @@ describe("notice templates", () => {
   }
 
   it("tells a participant only what is asked of them, from their organization's name (2)", () => {
-    const { subject, text } = renderNotice(notices["participant-first"] as NoticeContent);
-    expect(subject).toBe("Kettle Basin Community Action Agency asks for Quarter 2 reports");
+    const { subject, text, html } = renderNotice(notices["participant-first"] as NoticeContent);
+    // The act, the ask, the Party, and the day lead; the Organization is who it is from (O1).
+    expect(subject).toBe("Submit: Quarter 2 reports for Ferncliff Housing Alliance, due 29 Jun");
+    // The deadline as it stands now rides the preview, since later mail keeps the first subject (S5).
+    expect(preheaderOf(html)).toBe(
+      "Still needed: financial report and performance report. Due Monday 29 June 2026. No account needed.",
+    );
     expect(text).toContain(
       "Avery Admin at Kettle Basin Community Action Agency added you as a contact for Ferncliff Housing Alliance.",
     );
@@ -412,6 +485,27 @@ describe("notice templates", () => {
       "Kettle Basin Community Action Agency added you as a contact for Ferncliff Housing Alliance.",
     );
     expect(alone).toContain("Do not reply to this email; use the link.");
+  });
+
+  it("quotes a Return's reason and lists what to fix, and previews it (wave 7, outside O2)", () => {
+    const { text, html } = renderNotice(notices["participant-returned"] as NoticeContent);
+    expect(preheaderOf(html)).toBe("Sent back: The performance report covers July only.");
+    expect(text).toContain("> The performance report covers July only.");
+    expect(text).toContain("What to fix:\n- Replace the performance report.");
+    expect(text).toContain("Still needed: performance report. Received: financial report.");
+  });
+
+  it("ends a Member's notice with why they got it, that replies go nowhere, and where to change it (ET-7)", () => {
+    const asked = renderNotice(assignment("assigned")).text;
+    expect(asked).toContain("You got this because Approval is waiting on you.");
+    expect(asked).toContain("Do not reply to this email; use the link.");
+    const settingsUrl =
+      "https://ofrecord.example.com/auth/sign-in?return_to=%2Fsettings%2Fnotifications";
+    const mention = renderNotice({
+      ...(notices.mentioned as NoticeContent),
+      settingsUrl,
+    } as NoticeContent).text;
+    expect(mention).toContain(`Change what OfRecord emails you: ${settingsUrl}`);
   });
 
   it("names the item in a member's subject: the ask, the title, and the first key fact", () => {

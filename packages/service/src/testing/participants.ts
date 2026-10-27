@@ -163,7 +163,8 @@ export async function partyFixture(
     mailTo,
     async linkTo(address) {
       await h.drain();
-      const message = mailTo(address).at(-1);
+      // The newest that carries a link: a receipt or a result carries none (wave 7, outside O21).
+      const message = mailTo(address).findLast((m) => m.text.includes("/email/"));
       if (!message) throw new Error(`No message reached ${address}.`);
       const secret = h.linkIn(message);
       const resolved = await h.service.resolveMagicLink(secret);

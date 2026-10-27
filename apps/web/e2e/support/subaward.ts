@@ -105,17 +105,37 @@ export async function awardedSubaward(o: {
 }
 
 /** The newest email to `address` with `subject`, once Mailpit holds `count` of them. */
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * An outside participant's subject (wave 7, outside O1): the act, the ask, their Party, and the day
+ * it is due, "Submit: Quarter 1 reports for Ferncliff Housing Alliance, due 10 Nov", or a later
+ * email of the same ask, which replies to it.
+ */
+export const participantSubject = (
+  ask: { act: "Submit"; requirement: string } | { act: "Meet a condition" },
+  party: string,
+  reply: "first" | "any" = "first",
+) =>
+  new RegExp(
+    `^${reply === "any" ? "(Re: )?" : ""}${
+      ask.act === "Submit" ? `Submit: ${escaped(ask.requirement)}` : "Meet a condition"
+    } for ${escaped(party)}(, due \\d+ \\w{3})?$`,
+  );
+
 export async function emailTo(
   inbox: string,
   address: string,
-  subject: string,
+  subject: string | RegExp,
   count = 1,
 ): Promise<MailpitMessage> {
   let found: { ID: string }[] = [];
+  const matches = (m: { Subject: string }) =>
+    typeof subject === "string" ? m.Subject === subject : subject.test(m.Subject);
   await expect
     .poll(
       async () => {
-        found = (await search(inbox, `to:${address}`)).filter((m) => m.Subject === subject);
+        found = (await search(inbox, `to:${address}`)).filter(matches);
         return found.length;
       },
       { message: `${count} emails to ${address}: ${subject}`, ...pollOptions },

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
-import { enqueueFailure, enqueueOpenedCheck } from "./delivery-queue.ts";
+import { enqueueFailure, enqueueOpenedCheck, enqueueRenewal } from "./delivery-queue.ts";
 
 /**
  * A notice's outbox (DECISIONS.md, "A notice is sent from its outbox"): the send job stages the
@@ -103,5 +103,8 @@ export async function recordSend(
   await ctx.tx.execute(
     sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId}, sealed_message = NULL WHERE id = ${noticeId}`,
   );
-  if (outgoing.link) await enqueueOpenedCheck(ctx.tx, scopeOf(ctx), outgoing.link);
+  if (outgoing.link) {
+    await enqueueOpenedCheck(ctx.tx, scopeOf(ctx), outgoing.link);
+    await enqueueRenewal(ctx.tx, scopeOf(ctx), outgoing.link);
+  }
 }

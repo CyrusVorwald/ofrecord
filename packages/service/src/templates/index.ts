@@ -22,7 +22,8 @@ export interface Template {
   object: ObjectSeed;
   /** Each Role by name, with the permissions it is created with where the Organization has none. */
   roles: Record<string, readonly string[]>;
-  documentTypes: { slug: string; name: string }[];
+  /** `outside: false`: only the Organization holds it, so no outside participant sends it (wave 7, ET-10). */
+  documentTypes: { slug: string; name: string; outside?: boolean }[];
   policies: {
     slug: string;
     name: string;

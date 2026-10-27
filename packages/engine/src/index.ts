@@ -105,6 +105,7 @@ export { isPending, isWorkable, noOneCanAct } from "./status.ts";
 export {
   byCodeUnit,
   canonical,
+  type DueDay,
   factSourceSentence,
   formatDate,
   formatDateTime,
@@ -113,6 +114,7 @@ export {
   groupDigits,
   humanizeKey,
   joinNames,
+  plainDue,
   stop,
   typeSourceSentence,
 } from "./text.ts";

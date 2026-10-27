@@ -24,9 +24,14 @@ import { signInOperations } from "./sign-in.ts";
 const whoami = implement(contracts.whoami, {
   scope: "organization",
   async handler(ctx) {
-    const organization = await one<{ id: string; name: string; slug: string }>(
+    const organization = await one<{
+      id: string;
+      name: string;
+      short_name: string | null;
+      slug: string;
+    }>(
       ctx.tx,
-      sql`SELECT id, name, slug FROM organizations WHERE id = ${ctx.session.organizationId}`,
+      sql`SELECT id, name, short_name, slug FROM organizations WHERE id = ${ctx.session.organizationId}`,
     );
     if (!organization) throw notFound("That organization was not found.");
     const member = await one<{

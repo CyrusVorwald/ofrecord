@@ -252,7 +252,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       });
     });
 
-    await test.step("say I can't do this, which tells the requester and keeps the link", async () => {
+    await test.step("say I can't do this, which tells whoever may reassign it and keeps the link (outside O25)", async () => {
       const why = `Away until Monday ${marker}`;
       await page.getByText("Can't do this?", { exact: true }).click();
       // The approver may not reassign, so the link offers no way to.
@@ -264,18 +264,18 @@ test("an approver approves from the emailed link at phone width with JavaScript 
           (r) =>
             r.request().method() === "POST" && new URL(r.url()).pathname === `${secretPath}/cant`,
         ),
-        page.getByRole("button", { name: "Tell Riley Requester" }).click(),
+        page.getByRole("button", { name: "Tell Avery Admin" }).click(),
       ]);
       expect(answer.status()).toBe(303);
       await expect(page).toHaveURL(`${secretPath}#cant`);
       await expect(page.getByRole("status")).toContainText(
-        "Riley Requester was told. You are still asked until someone else is.",
+        "Avery Admin was told. You are still asked until someone else is.",
       );
       const listed = await requesterApi.get<Page<{ body: string; channel: string }>>(
         `/api/v1/comments?case_id=${driven.caseId}&replies=true`,
       );
       expect(listed.items.find((c) => c.body.endsWith(why))?.body).toMatch(
-        /^@\[Riley Requester\]\(actor:[0-9a-f-]+\) I can't do Approval: Away until Monday /,
+        /^@\[Avery Admin\]\(actor:[0-9a-f-]+\) Approval: I can't do this\. Away until Monday /,
       );
     });
 
