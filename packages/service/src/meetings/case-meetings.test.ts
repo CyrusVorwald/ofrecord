@@ -59,7 +59,12 @@ type Segment = {
 
 function platformFor(when: () => Date) {
   const at = (h: number) => new Date(when().getTime() + h * HOUR).toISOString();
-  const meeting = (tenantId: string, threadId: string, title: string) => ({
+  const meeting = (
+    tenantId: string,
+    threadId: string,
+    title: string,
+    guest?: { platformId: string; name: string; email: string; organizer: boolean },
+  ) => ({
     tenantId,
     organizerId: ORGANIZER,
     threadId,
@@ -76,11 +81,11 @@ function platformFor(when: () => Date) {
         },
         {
           platformId: REVIEWER_ID,
-          name: "Rowan Reviewer",
+          name: guest ? "R. Reviewer" : "Rowan Reviewer",
           email: "reviewer@example.com",
           organizer: false,
         },
-        {
+        guest ?? {
           platformId: "3c3c3c3c-0000-4000-8000-000000000003",
           name: "Ana Ruiz",
           email: "ana@ferncliff.org",
@@ -97,6 +102,13 @@ function platformFor(when: () => Date) {
       meeting(TENANT, "19:meeting_UmVuZXdTb29u@thread.v2", "Budget check-in"),
       meeting(TENANT, "19:meeting_T25lUmVuZXdhbA@thread.v2", "Renewal check"),
       meeting(BLOCKED, "19:meeting_QmxvY2tlZEJ5@thread.v2", "Monitoring visit"),
+      // A guest whose label is a Member's name, the Member labelled otherwise (service E-10).
+      meeting(TENANT, "19:meeting_R3Vlc3ROYW1lZA@thread.v2", "Namesake", {
+        platformId: "4d4d4d4d-0000-4000-8000-000000000004",
+        name: "Rowan Reviewer",
+        email: "guest@ferncliff.org",
+        organizer: false,
+      }),
     ],
     blocked: [BLOCKED],
   });
@@ -220,6 +232,20 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     h.clock.advance(HOUR);
     await h.drain();
     expect((await segments("requester", m)).items).toHaveLength(2);
+  });
+
+  it("credits a speaker by Teams' identity alone, never a guest by a Member's name (service E-10)", async () => {
+    const thread = "19:meeting_R3Vlc3ROYW1lZA@thread.v2";
+    const m = await link("requester", joinUrl(TENANT, thread));
+    platform.transcribe(thread, VTT);
+    await h.drain();
+    h.clock.advance(16 * 60_000);
+    await h.drain();
+    const read = (await segments("requester", m)).items;
+    expect(read.map((s) => [s.speaker_label, s.speaker_actor_id])).toEqual([
+      ["Rowan Reviewer", null],
+      ["Ana Ruiz", null],
+    ]);
   });
 
   it("subscribes where the deployment takes notifications, and a forged notification changes nothing", async () => {
