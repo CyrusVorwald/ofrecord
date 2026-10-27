@@ -32,7 +32,6 @@ const HAND_SET_EXPANDED: Readonly<Record<string, number>> = {
   "components/records/value-history.tsx": 1,
   "components/settings/audit-log.tsx": 1,
   "components/settings/roles.tsx": 1,
-  "components/settings/webhooks.tsx": 1,
   "components/version-editor.tsx": 1,
 };
 

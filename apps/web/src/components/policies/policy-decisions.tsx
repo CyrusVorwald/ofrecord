@@ -43,7 +43,7 @@ export function PolicyDecisions({ project, versionId }: { project: Project; vers
       }
     >
       {!read.data ? (
-        <Pending error={read.error} what="the decisions under this version" />
+        <Pending error={read.error} what="decisions under this version" />
       ) : total === 0 ? (
         <p className="text-muted-foreground">
           No decision in this project has been made under this version yet.

@@ -173,8 +173,11 @@ export function GroupHeading({
   note,
   level = 2,
   layout,
+  id,
 }: {
   name: string;
+  /** An id focus may be sent to, as a removal sends it to the group the row went to. */
+  id?: string | undefined;
   count?: number | undefined;
   /** Said after the count, quieter: "1 also in another group". */
   note?: string | undefined;
@@ -182,7 +185,11 @@ export function GroupHeading({
 } & VariantProps<typeof listHeadingVariants>) {
   const Heading = level === 3 ? "h3" : "h2";
   return (
-    <Heading className={cn(listHeadingVariants({ layout }), level === 3 && "pt-2 pl-8")}>
+    <Heading
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      className={cn(listHeadingVariants({ layout }), level === 3 && "pt-2 pl-8")}
+    >
       {name}
       {count !== undefined && (
         <>

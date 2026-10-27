@@ -923,6 +923,7 @@ let granted: Record<string, unknown> | undefined;
  */
 export const People: Story = {
   parameters: { queries: peopleQueries },
+  decorators: [withToaster],
   beforeEach: api([
     [
       /POST \/api\/v1\/role-grants$/,
@@ -954,14 +955,14 @@ export const People: Story = {
     const role = form.getByRole("combobox", { name: "Role" });
     await expect(within(role).queryByRole("option", { name: "Admin" })).toBeNull();
     await userEvent.selectOptions(role, "Approver");
-    await expect(
-      within(form.getByRole("combobox", { name: "Where" }))
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Purchasing"]);
+    // Here is the one place, so Where is not asked.
+    await expect(form.queryByRole("combobox", { name: "Where" })).toBeNull();
     await userEvent.click(form.getByRole("button", { name: "Grant" }));
     await waitFor(() =>
       expect(granted).toEqual({ member_id: members[1]?.id, role_id: ROLE, project_id: PROJECT_ID }),
     );
+    await expect(
+      await within(document.body).findByText("Granted Approver in Purchasing to Lee Park"),
+    ).toBeVisible();
   },
 };

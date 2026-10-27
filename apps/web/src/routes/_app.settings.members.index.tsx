@@ -7,7 +7,7 @@ import { administers } from "@/lib/session";
 import { grantList, memberList, roleList } from "@/lib/tables";
 
 /** Who is in the organization, inviting someone, and granting and revoking roles. */
-export const Route = createFileRoute("/_app/settings/members")({
+export const Route = createFileRoute("/_app/settings/members/")({
   // `invite` opens the invite form, as the Organization's menu and the palette's Invite people do;
   // `q` and `status` are the table's search and filter, so Back undoes them (wave 7, SA-2).
   validateSearch: validateMembersSearch,

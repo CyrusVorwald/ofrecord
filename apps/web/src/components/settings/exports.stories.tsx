@@ -138,7 +138,9 @@ export const ExportOrganization: Story = {
     const dialog = within(
       await within(document.body).findByRole("dialog", { name: "Export the organization" }),
     );
-    await expect(dialog.getByText(/^Every project you read whole goes in/)).toBeInTheDocument();
+    await expect(
+      dialog.getByText(/^Each project whose every case you can read goes in/),
+    ).toBeInTheDocument();
     await userEvent.click(
       dialog.getByRole("checkbox", { name: /Include the files cited as evidence/ }),
     );

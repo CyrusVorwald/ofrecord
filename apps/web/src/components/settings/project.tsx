@@ -222,7 +222,6 @@ function People({ project }: { project: Project }) {
                   member={chosen}
                   project={project}
                   roles={roles}
-                  projects={[project]}
                   onDone={close}
                 />
               ) : (

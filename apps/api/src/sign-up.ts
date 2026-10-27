@@ -456,9 +456,9 @@ const fields: { name: keyof Typed; label: string; autocomplete: string; help?: s
   { name: "organization_name", label: "Organization name", autocomplete: "organization" },
   {
     name: "organization_slug",
-    label: "Address (optional)",
+    label: "Web address (optional)",
     autocomplete: "off",
-    help: "Used in your sign-in link. Made from the name unless you type one.",
+    help: "Your sign-in link ends with it, such as kettle-basin. Left empty, it is made from the name.",
   },
   { name: "display_name", label: "Your name", autocomplete: "name" },
   {
@@ -508,7 +508,6 @@ export function formPage(
     lead(
       heading,
       html`<p class="text-pretty">Signed in as ${view.email}. You will be its administrator.</p>
-${anotherAddress}
 ${joinList(view.joinable)}
 ${summary(problems)}
 <form method="post" action="${SIGN_UP_PATH}" novalidate class="flex flex-col gap-4">
@@ -516,12 +515,14 @@ ${fields.map((f) =>
   field(f.name, f.label, f.autocomplete, {
     typed: view.typed,
     problem: problems.find((p) => p.name === f.name)?.message,
-    first: problems[0]?.name === f.name,
+    // The first problem's field, else the organization's name, the first thing to type.
+    first: problems.length ? problems[0]?.name === f.name : f.name === "organization_name",
     ...(f.help ? { help: f.help } : {}),
   }),
 )}
 <button type="submit" class="${ui.button}">Create organization</button>
 </form>
+<p class="text-sm text-pretty">Not ${view.email}? ${anotherAddress}</p>
 ${
   view.memberOf.length
     ? html`<div class="flex flex-col gap-1 text-sm"><p class="text-pretty text-muted-foreground">Or open one you are in.</p>

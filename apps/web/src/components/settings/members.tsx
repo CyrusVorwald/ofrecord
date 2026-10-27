@@ -9,7 +9,7 @@ import { ActionsMenu } from "@/components/actions-menu";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { FormDialog } from "@/components/form-dialog";
+import { type FinalFocus, FormDialog } from "@/components/form-dialog";
 import { GroupHeading, ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
 import { openMenu, RowMenu } from "@/components/row-menu";
@@ -34,14 +34,16 @@ import {
   installationList,
   type Member,
   memberList,
+  memberRemoval,
   type Project,
   projectList,
   roleList,
 } from "@/lib/tables";
 import { say } from "@/lib/toasts";
-import { useUndoableWrite, useWrite } from "@/lib/writes";
-import { GrantForm, type InviteAgain, RevokeDialog } from "./member-forms";
+import { useWrite } from "@/lib/writes";
+import { type InviteAgain, InviteForm } from "./invite-form";
 import { OutsideParticipants } from "./outside-participants";
+import { addRoleId, RoleChips } from "./role-chips";
 import {
   SECTION_ACTION_KEY,
   SettingsLayout,
@@ -55,8 +57,6 @@ type Role = Output<"list-roles">["items"][number];
 
 const rowId = (memberId: string) => `member-${memberId}`;
 const FILTER_ID = "members-filter";
-/** The reason an Undo of a revoke records, so the audit log says why the grant came back. */
-const UNDONE = "Undo of the revoke a moment before.";
 /** The table's columns from 768 px: who, their roles, joined, last seen, and the row's menu. */
 const columns = "md:flex md:flex-nowrap md:gap-3";
 const col = {
@@ -66,24 +66,6 @@ const col = {
   seen: "md:w-28 md:shrink-0",
   menu: "md:w-8 md:shrink-0",
 };
-
-/** A grant as its line says it: "Approver in Purchasing", "Admin across the organization". */
-const grantLine = (grant: Grant, roles: Role[], projects: Project[]) => {
-  const role = roles.find((r) => r.id === grant.role_id)?.name;
-  const project = projects.find((p) => p.id === grant.project_id)?.name;
-  // A grant in a project the reader cannot see is not theirs to read or revoke.
-  if (!role || (grant.project_id !== null && !project)) return undefined;
-  return project ? `${role} in ${project}` : `${role} across the organization`;
-};
-
-/**
- * Whether a role carries the power to grant it back: managing members, the organization, or a
- * project. The reader's own grant of one is revoked with no Undo, which could not succeed.
- */
-const administersWith = (role: Role | undefined) =>
-  !!role?.permissions.some(
-    (p) => p === "org.members.manage" || p === "org.manage" || p === "project.manage",
-  );
 
 /**
  * The organization's members as Linear's Members table (docs/client-architecture.md, Settings;
@@ -154,6 +136,11 @@ export function MembersPage() {
       (document.getElementById(rowId(id))?.firstElementChild as HTMLElement | null)?.focus(),
     );
   };
+  // A removed member is in the Removed group, whose heading takes focus once it is drawn.
+  const focusRemoved = () =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => document.getElementById(REMOVED_HEADING)?.focus()),
+    );
   const statusFilter: ListFilter<"status">[] = [
     {
       key: "status",
@@ -187,7 +174,7 @@ export function MembersPage() {
                 </Button>
               }
             >
-              <GrantForm
+              <InviteForm
                 key={again?.email ?? "new"}
                 roles={roles}
                 projects={projects}
@@ -254,6 +241,7 @@ export function MembersPage() {
                 name={memberStatusNames[group.status]}
                 count={group.members.length}
                 layout="plain"
+                id={group.status === "removed" ? REMOVED_HEADING : undefined}
               />
               <ListGroup name={`${memberStatusNames[group.status]} members`} layout="plain">
                 {group.members.map((member) => (
@@ -271,10 +259,8 @@ export function MembersPage() {
                       openInvite({ email: member.email, name: member.display_name })
                     }
                     onDone={(gone) => {
-                      const next = gone
-                        ? (ids[ids.indexOf(member.id) + 1] ?? ids[ids.indexOf(member.id) - 1])
-                        : member.id;
-                      if (next) focusOn(next);
+                      if (gone) focusRemoved();
+                      else focusOn(member.id);
                     }}
                     item={itemProps(member.id)}
                   />
@@ -365,15 +351,13 @@ interface MemberActionsOf {
   member: Member;
   mayGrant: boolean;
   mayRemove: boolean;
-  lines: { grant: Grant; line: string }[];
+  granted: boolean;
   offline: boolean;
-  pending: boolean;
 }
 /** What each of a member's acts does. */
 interface MemberActs {
-  grant: () => void;
-  /** Opens the revoke under the row: its optional reason, and for the reader's own administration, why it asks. */
-  revoke: (grant: Grant) => unknown;
+  open: () => void;
+  addRole: () => void;
   resend: () => unknown;
   inviteAgain: () => void;
   remove: () => void;
@@ -383,20 +367,23 @@ const rowAction = (id: string, label: string, run: () => unknown, more: Partial<
   ({ id, label, scope: "row", kind: "focus", opens: true, run, ...more }) satisfies Action;
 
 /**
- * A member's menu (SA-1, SA-2): Grant a role, each grant's Revoke (a write, disabled offline, or a
- * confirmation for the reader's own administration), Resend invitation, Invite again, and Remove or
- * Cancel invitation last.
+ * A member's menu: Open their page, Add a role (the row's role chips change and remove each one,
+ * admin walkthrough 3.1), Resend invitation, Invite again, and Remove or Cancel invitation last.
  */
 function memberActions(of: MemberActionsOf, acts: MemberActs): Action[] {
   const { member, offline } = of;
-  const grants = of.mayGrant ? grantActions(of, acts) : [];
+  const open = [rowAction("open", "Open", acts.open, { kind: "navigate", opens: false })];
+  const add =
+    of.mayGrant && member.status !== "removed"
+      ? [rowAction("add-role", "Add a role", acts.addRole)]
+      : [];
   const invitation =
     of.mayGrant && member.status === "invited"
       ? [
           rowAction("resend", "Resend invitation", acts.resend, {
             kind: "soft",
             opens: false,
-            enabled: !offline && of.lines.length > 0,
+            enabled: !offline && of.granted,
             disabledReason: offline ? OFFLINE_REASON : "Grant a role first.",
           }),
         ]
@@ -416,66 +403,7 @@ function memberActions(of: MemberActionsOf, acts: MemberActs): Action[] {
           ),
         ]
       : [];
-  return [...grants, ...invitation, ...again, ...remove];
-}
-
-/** Grant a role, for a member not removed, then each grant's Revoke. */
-function grantActions(of: MemberActionsOf, acts: MemberActs): Action[] {
-  const grant =
-    of.member.status === "removed" ? [] : [rowAction("grant-role", "Grant a role", acts.grant)];
-  return [
-    ...grant,
-    ...of.lines.map(({ grant, line }) =>
-      rowAction(`revoke-${grant.id}`, `Revoke ${line}`, () => acts.revoke(grant), {
-        enabled: !of.offline && !of.pending,
-        disabledReason: of.offline ? OFFLINE_REASON : "Revoking.",
-      }),
-    ),
-  ];
-}
-
-/**
- * A member's revokes (SA-1): another's is said in a toast whose Undo grants the same role in the
- * same place again, with why, then puts focus back on the row; the reader's own administration has
- * no Undo, since they could not grant it back, and says how it comes back.
- */
-function useMemberRevokes(member: Member, grants: Grant[], roles: Role[], projects: Project[]) {
-  const invalidates = keys.administration();
-  const focusRow = () =>
-    (document.getElementById(rowId(member.id))?.firstElementChild as HTMLElement | null)?.focus();
-  const revoke = useUndoableWrite("revoke-role", {
-    invalidates,
-    undo: (input) => {
-      const grant = grants.find((g) => g.id === input.role_grant_id);
-      const line = grant && grantLine(grant, roles, projects);
-      return grant
-        ? {
-            title: `Revoked ${line} from ${member.display_name}`,
-            // Granted again in the same place, with why, then focus back on the member's row.
-            revert: async (send) => {
-              await send("grant-role", {
-                member_id: member.id,
-                role_id: grant.role_id,
-                project_id: grant.project_id,
-                reason: UNDONE,
-              });
-              focusRow();
-            },
-          }
-        : undefined;
-    },
-  });
-  // The reader's own administration: no Undo, since they could not grant it back.
-  const revokeOwn = useWrite("revoke-role", {
-    invalidates,
-    onSuccess: (_output, input) => {
-      const grant = grants.find((g) => g.id === input.role_grant_id);
-      say(
-        `Revoked ${grant ? grantLine(grant, roles, projects) : "the role"} from you. Someone who manages members can grant it again.`,
-      );
-    },
-  });
-  return { revoke, revokeOwn };
+  return [...open, ...add, ...invitation, ...again, ...remove];
 }
 
 /** A row's action as its "..." control offers it, a disabled one with why. */
@@ -487,13 +415,20 @@ const menuItem = (a: Action) => ({
   ...(a.destructive ? { destructive: true } : {}),
 });
 
-/** Who a member is: name, "(you)", email, a failing address, and their standing. */
+/** Who a member is: name (their page), "(you)", email, a failing address, and their standing. */
 function MemberWho({ member, you }: { member: Member; you: boolean }) {
   const standing = standingOf(member);
   return (
     <div className={`flex min-w-0 basis-full flex-col max-md:pr-10 md:basis-auto ${col.who}`}>
       <span className="truncate font-medium">
-        {member.display_name}
+        <Link
+          to="/settings/members/$memberId"
+          params={{ memberId: member.id }}
+          tabIndex={-1}
+          className="hover:underline"
+        >
+          {member.display_name}
+        </Link>
         {you && <span className="font-normal text-muted-foreground"> (you)</span>}
       </span>
       <span className="truncate text-muted-foreground">{member.email}</span>
@@ -505,13 +440,80 @@ function MemberWho({ member, you }: { member: Member; you: boolean }) {
   );
 }
 
-type RowMode = "idle" | "granting" | "removing" | { revoking: Grant };
+/** The Removed group's heading, where focus goes once a member is removed. */
+export const REMOVED_HEADING = "members-removed";
 
 /**
- * One member: name and email, standing, roles, joined, and last seen. Its acts are in its menu:
- * Grant a role, Revoke each grant (a soft write said in a toast with Undo, which grants it again;
- * the reader's own organization-wide administration confirms first, since once gone they could not
- * undo it), Resend or Cancel an invitation, Invite again a removed member, and Remove, confirmed.
+ * Removing a member, asked first in a dialog over the page with what it changes, read as it opens
+ * (`get-member`): the cases waiting on them that move or wait on no one, and what it turns off
+ * (admin walkthrough 3.5), as GitHub's removal names what is lost. The act waits for the sentence,
+ * so it is never pressed on a consequence not shown (interaction standard EF-1). Removed, a toast
+ * says so and focus goes to the Removed group.
+ */
+export function RemoveMember({
+  member,
+  open,
+  onClose,
+  onRemoved,
+  finalFocus,
+}: {
+  member: Member;
+  open: boolean;
+  onClose: () => void;
+  onRemoved: () => void;
+  finalFocus?: FinalFocus | undefined;
+}) {
+  const offline = useOfflineReason();
+  const remove = useWrite("remove-member", { invalidates: keys.administration() });
+  const invited = member.status === "invited";
+  const preview = useQuery({ ...memberRemoval(member.id), enabled: open && !invited });
+  const sentence = invited
+    ? "They are not invited any more, and the link in their email no longer signs them in."
+    : (preview.data?.removing?.confirmation ??
+      (preview.error ? operations["remove-member"].confirmation : "Checking what this changes…"));
+  const ready = invited || preview.data !== undefined || preview.error !== null;
+  return (
+    <ConfirmDialog
+      open={open}
+      title={
+        invited
+          ? `Cancel the invitation of ${member.display_name}?`
+          : `Remove ${member.display_name}?`
+      }
+      text={<span aria-live="polite">{sentence}</span>}
+      action={invited ? "Cancel invitation" : "Remove member"}
+      pending={remove.isPending}
+      error={remove.error}
+      describedBy={offline}
+      disabled={!ready}
+      finalFocus={finalFocus}
+      onConfirm={() =>
+        remove.mutateAsync({ member_id: member.id }).then(
+          () => {
+            say(
+              invited
+                ? `Cancelled the invitation of ${member.display_name}`
+                : `Removed ${member.display_name}`,
+            );
+            onRemoved();
+          },
+          () => {},
+        )
+      }
+      onCancel={() => {
+        remove.reset();
+        onClose();
+      }}
+    />
+  );
+}
+
+type RowMode = "idle" | "removing";
+
+/**
+ * One member: name and email, standing, roles as chips that change and remove each one in place
+ * (`RoleChips`), joined, and last seen. Its menu: Open, Add a role, Resend or Cancel an
+ * invitation, Invite again a removed member, and Remove, which says first what it changes.
  */
 function MemberRow({
   member,
@@ -535,51 +537,29 @@ function MemberRow({
   roles: Role[];
   projects: Project[];
   onInviteAgain: () => void;
-  /** Moves focus to the row, or to its neighbour when the member is `gone`. */
+  /** Moves focus to the row, or, when the member was removed, to the Removed group. */
   onDone: (gone?: boolean) => void;
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 }) {
   const offline = useOfflineReason();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<RowMode>("idle");
-  const invalidates = keys.administration();
-  const remove = useWrite("remove-member", { invalidates });
-  const resend = useWrite("invite-member", { invalidates });
-  const { revoke, revokeOwn } = useMemberRevokes(member, grants, roles, projects);
-  const settle = () => {
-    setMode("idle");
-    onDone();
-  };
+  const resend = useWrite("invite-member", { invalidates: keys.administration() });
   // A layer opened from the row's menu hands focus back to the row, whose menu is gone.
   const backToRow = () =>
     document.getElementById(rowId(member.id))?.firstElementChild as HTMLElement | null;
-  const lines = grants.flatMap((g) => {
-    const line = grantLine(g, roles, projects);
-    return line ? [{ grant: g, line }] : [];
-  });
-  const ownAdministration = (grant: Grant) =>
-    you && administersWith(roles.find((r) => r.id === grant.role_id));
-  const sendRevoke = (grant: Grant, reason: string) =>
-    (ownAdministration(grant) ? revokeOwn : revoke)
-      .mutateAsync({ role_grant_id: grant.id, ...(reason ? { reason } : {}) })
-      .then(
-        () => {
-          setMode("idle");
-          onDone();
-        },
-        () => {},
-      );
   const actions = memberActions(
     {
       member,
       mayGrant,
       mayRemove,
-      lines,
+      granted: grants.length > 0,
       offline: offline !== undefined,
-      pending: revoke.isPending,
     },
     {
-      grant: () => setMode("granting"),
-      revoke: (grant) => setMode({ revoking: grant }),
+      open: () =>
+        void navigate({ to: "/settings/members/$memberId", params: { memberId: member.id } }),
+      addRole: () => document.getElementById(addRoleId(member.id))?.click(),
       resend: () =>
         resend
           .mutateAsync({
@@ -596,7 +576,6 @@ function MemberRow({
     },
   );
   const standing = standingOf(member);
-  const error = resend.error;
   return (
     <RowMenu
       label={member.display_name}
@@ -610,14 +589,16 @@ function MemberRow({
         className={`flex-wrap items-start gap-1 ${columns} ${member.status === "removed" ? "text-muted-foreground" : ""}`}
       >
         <MemberWho member={member} you={you} />
-        <ul aria-label="Roles" className={`flex min-w-0 flex-1 flex-col ${col.roles}`}>
-          {lines.map(({ grant, line }) => (
-            <li key={grant.id} className="truncate" title={line}>
-              {line}
-            </li>
-          ))}
-          {lines.length === 0 && <li className="text-muted-foreground">No roles</li>}
-        </ul>
+        <div className={`min-w-0 flex-1 ${col.roles}`}>
+          <RoleChips
+            member={member}
+            you={you}
+            grants={grants}
+            roles={roles}
+            projects={projects}
+            focusRow={backToRow}
+          />
+        </div>
         <span className={`text-muted-foreground max-md:hidden ${col.joined}`}>
           <span className="sr-only">Joined </span>
           {member.joined_at ? formatMonth(member.joined_at) : "Not yet"}
@@ -632,74 +613,29 @@ function MemberRow({
           <ActionsMenu
             label={`Actions for ${member.display_name}`}
             onRow
-            menuClassName="min-w-72"
+            menuClassName="min-w-56"
             className="max-md:absolute max-md:top-1 max-md:right-1 md:shrink-0"
             actions={actions.map(menuItem)}
           />
         )}
       </ListRow>
-      <span className="sr-only" aria-live="polite">
-        {revoke.isPending ? "Revoking" : ""}
-      </span>
-      {error && (
+      {resend.error && (
         <div className="px-3 pb-2">
-          <ErrorMessage error={error} />
+          <ErrorMessage error={resend.error} />
         </div>
       )}
-      {mayGrant && (
-        // Opened from the row's menu: focus goes back to the row as it closes (review S8).
-        <FormDialog
-          open={mode === "granting"}
-          onOpenChange={(open) => !open && setMode("idle")}
-          title={`Grant a role to ${member.display_name}`}
+      {mayRemove && (
+        <RemoveMember
+          member={member}
+          open={mode === "removing"}
           finalFocus={backToRow}
-        >
-          <GrantForm member={member} roles={roles} projects={projects} onDone={settle} />
-        </FormDialog>
+          onClose={() => setMode("idle")}
+          onRemoved={() => {
+            setMode("idle");
+            onDone(true);
+          }}
+        />
       )}
-      <RevokeDialog
-        open={typeof mode === "object"}
-        line={
-          typeof mode === "object" ? (grantLine(mode.revoking, roles, projects) ?? "role") : "role"
-        }
-        own={typeof mode === "object" && ownAdministration(mode.revoking)}
-        pending={revoke.isPending || revokeOwn.isPending}
-        error={revoke.error ?? revokeOwn.error}
-        finalFocus={backToRow}
-        onSubmit={(reason) => typeof mode === "object" && void sendRevoke(mode.revoking, reason)}
-        onCancel={() => {
-          revoke.reset();
-          revokeOwn.reset();
-          setMode("idle");
-        }}
-      />
-      <ConfirmDialog
-        open={mode === "removing"}
-        title={
-          member.status === "invited"
-            ? `Cancel the invitation of ${member.display_name}?`
-            : `Remove ${member.display_name}?`
-        }
-        text={operations["remove-member"].confirmation}
-        action={member.status === "invited" ? "Cancel invitation" : "Remove member"}
-        pending={remove.isPending}
-        error={remove.error}
-        describedBy={offline}
-        finalFocus={backToRow}
-        onConfirm={() =>
-          remove.mutateAsync({ member_id: member.id }).then(
-            () => {
-              setMode("idle");
-              onDone(true);
-            },
-            () => {},
-          )
-        }
-        onCancel={() => {
-          remove.reset();
-          setMode("idle");
-        }}
-      />
     </RowMenu>
   );
 }

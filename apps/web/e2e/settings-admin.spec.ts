@@ -105,7 +105,7 @@ test("the organization export asks first and is built in the background", async 
   await page.goto("/settings/exports");
   await page.getByRole("button", { name: "Export organization" }).click();
   const asked = page.getByRole("dialog", { name: "Export the organization" });
-  await expect(asked).toContainText("Every project you read whole goes in");
+  await expect(asked).toContainText("Each project whose every case you can read goes in");
   expect(await axe(page)).toEqual([]);
   await asked.getByRole("button", { name: "Export", exact: true }).click();
   await expect(

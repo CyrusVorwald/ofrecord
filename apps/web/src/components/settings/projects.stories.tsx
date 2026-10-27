@@ -69,7 +69,8 @@ const create = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent
   await userEvent.click(canvas.getByRole("button", { name: "New project" }));
   const form = within(await screen.findByRole("form", { name: "New project" }));
   await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Field Office 2");
-  await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("field-office-2");
+  // The address follows the name under More, said on its disclosure (admin walkthrough 5.1).
+  await expect(form.getByRole("button", { name: "Address: field-office-2" })).toBeVisible();
   await userEvent.click(form.getByRole("button", { name: "Create project" }));
   return form;
 };
@@ -266,10 +267,11 @@ export const SlugTaken: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     const form = await create({ canvas, userEvent });
-    const slug = form.getByRole("textbox", { name: "Slug" });
+    // A problem with the address opens it.
+    const slug = await form.findByRole("textbox", { name: "Address" });
     await waitFor(() =>
       expect(slug).toHaveAccessibleDescription(
-        "Sentinel another project has the slug field-office-2.",
+        /Sentinel another project has the slug field-office-2\.$/,
       ),
     );
     await expect(slug).toHaveFocus();
@@ -280,6 +282,62 @@ export const SlugTaken: Story = {
     await userEvent.keyboard("field-office-east");
     await userEvent.type(form.getByRole("textbox", { name: "Name" }), " East");
     await expect(slug).toHaveValue("field-office-east");
+  },
+};
+
+const template = (slug: string, name: string, description: string) =>
+  ({
+    slug,
+    name,
+    description,
+    who_reviews: null,
+    asks_fallback: false,
+    installs: {
+      process: name,
+      object: name,
+      forms: [],
+      policies: [],
+      roles: [],
+      document_types: [],
+    },
+    enabled_process_id: null,
+    requirement_sentences: [],
+    fallback_requirements: [],
+  }) as never;
+
+/**
+ * Start from (admin walkthrough 5.2): the templates, each with what it is for, then Blank, which
+ * is the default; the template chosen is made with the project in one act.
+ */
+export const StartFrom: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET \/api\/v1\/templates/,
+        () =>
+          json(200, {
+            items: [
+              template("purchase-request", "Purchase request", "Sentinel buy what you need."),
+            ],
+          }),
+      ],
+      creating(never),
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const form = within(await screen.findByRole("form", { name: "New project" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Housing grants");
+    const start = within(await form.findByRole("group", { name: "Start from" }));
+    await expect(start.getByRole("radio", { name: /^Blank/ })).toBeChecked();
+    await userEvent.click(start.getByRole("radio", { name: /^Purchase request/ }));
+    await userEvent.click(form.getByRole("button", { name: "Create project" }));
+    await waitFor(() =>
+      expect(sent).toEqual({
+        name: "Housing grants",
+        slug: "housing-grants",
+        template: "purchase-request",
+      }),
+    );
   },
 };
 
@@ -314,7 +372,7 @@ export const Phone: Story = {
     const form = within(sheet);
     for (const control of [
       form.getByRole("textbox", { name: "Name" }),
-      form.getByRole("textbox", { name: "Slug" }),
+      form.getByRole("button", { name: "Address" }),
       form.getByRole("button", { name: "Create project" }),
       within(canvas.getByRole("list", { name: "Projects", hidden: true })).getAllByRole("link", {
         hidden: true,
