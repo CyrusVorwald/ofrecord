@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
+import { seal, unseal } from "../sealed.ts";
 import { one } from "../session/index.ts";
 import { enqueueFailure, enqueueOpenedCheck, enqueueRenewal } from "./delivery-queue.ts";
 
@@ -44,12 +45,9 @@ export async function stage(
   noticeId: string,
   outgoing: Outgoing,
 ): Promise<Outgoing> {
-  const sealed = await ctx.ports.kms.encrypt({
-    plaintext: new TextEncoder().encode(JSON.stringify(outgoing)),
-    context: contextOf(noticeId),
-  });
+  const sealed = await seal(ctx.ports.kms, outgoing, contextOf(noticeId));
   await ctx.tx.execute(
-    sql`UPDATE notifications SET sealed_message = ${Buffer.from(sealed).toString("base64url")} WHERE id = ${noticeId}`,
+    sql`UPDATE notifications SET sealed_message = ${sealed} WHERE id = ${noticeId}`,
   );
   return outgoing;
 }
@@ -64,11 +62,7 @@ export async function staged(
     sql`SELECT sealed_message FROM notifications WHERE id = ${noticeId}`,
   );
   if (!row?.sealed_message) return undefined;
-  const plain = await ctx.ports.kms.decrypt({
-    ciphertext: new Uint8Array(Buffer.from(row.sealed_message, "base64url")),
-    context: contextOf(noticeId),
-  });
-  return Staged.parse(JSON.parse(new TextDecoder().decode(plain)));
+  return unseal(ctx.ports.kms, Staged, row.sealed_message, contextOf(noticeId));
 }
 
 /**

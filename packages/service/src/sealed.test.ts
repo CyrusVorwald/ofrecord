@@ -41,4 +41,21 @@ describe("a value sealed through the KMS port", () => {
     const foreign = await seal(memoryKms(), { who: 1 }, context);
     expect(await unsealFresh(kms, Expiring, foreign, context, now)).toEqual(invalid);
   });
+
+  it("keeps the bytes the outbox and the unsubscribe link sealed by hand, both ways", async () => {
+    const kms = memoryKms();
+    const context = { purpose: "email-unsubscribe" };
+    const value = { o: "org-1", a: "actor-1", k: "digest" };
+    // The open-coded form the two used before: JSON, the KMS port, base64url.
+    const byHand = Buffer.from(
+      await kms.encrypt({ plaintext: new TextEncoder().encode(JSON.stringify(value)), context }),
+    ).toString("base64url");
+    expect(await unseal(kms, z.unknown(), byHand, context)).toEqual(value);
+    const sealed = await seal(kms, value, context);
+    const plain = await kms.decrypt({
+      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
+      context,
+    });
+    expect(new TextDecoder().decode(plain)).toBe(JSON.stringify(value));
+  });
 });
