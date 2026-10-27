@@ -161,6 +161,11 @@ test("a row newly chosen opens its pane at its top, not where the last was scrol
     requirement_id: "approval",
     outcome: "Approve",
   });
+  // Deciding marks the approver's row Done (daily walkthrough D-12); a word since brings it back.
+  await api((await person("requester")).ctx).post("/api/v1/comments", {
+    case_id: decided.caseId,
+    body: `Thanks for approving ${atApproval.run}.`,
+  });
   // The approver's own comments, no notice to them, make the other case's pane scroll too.
   for (let i = 1; i <= 12; i++)
     await api(atApproval.approver.ctx).post("/api/v1/comments", {
