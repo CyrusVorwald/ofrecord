@@ -81,6 +81,8 @@ const AwayDialog = lazy(() => loadAway().then((m) => ({ default: m.AwayDialog })
 /** The user menu's control, which the away dialog hands focus back to. */
 const USER_MENU = "user-menu";
 
+import { Pending } from "@/components/error-message";
+import { FormDialog } from "@/components/form-dialog";
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavouriteViews } from "./favourite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
@@ -219,7 +221,8 @@ export function AppShell({
         {/* Which page a navigation arrived at, said once (`announceArrival`), as Linear's announcer. */}
         <p id={ROUTE_ANNOUNCER} aria-live="polite" aria-atomic="true" className="sr-only" />
         {away !== undefined && (
-          <Suspense fallback={null}>
+          // A first press on a slow connection still opens the dialog's frame (review R2-N7).
+          <Suspense fallback={<AwayLoading open={away} onOpenChange={setAway} />}>
             <AwayDialog
               open={away}
               onOpenChange={setAway}
@@ -724,6 +727,26 @@ function CloseSheetOnNavigation() {
   return null;
 }
 
+/** The away dialog's frame while its code arrives: its title, and a loading state in place. */
+function AwayLoading({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Away"
+      finalFocus={() => document.getElementById(USER_MENU)}
+    >
+      <Pending error={undefined} what="away dialog" />
+    </FormDialog>
+  );
+}
+
 /** Who is signed in, and signing out, which needs a connection: offline it would clear the drafts and fail. */
 function UserMenu({
   session,
@@ -765,7 +788,14 @@ function UserMenu({
             setOpenMobile(false);
             onAway();
           }}
-          onBack={() => setOpenMobile(false)}
+          onBack={() => {
+            setOpenMobile(false);
+            // The menu's own control leaves with the sheet: focus goes back to what opened the
+            // sheet, never to the page's body (review R2-N6).
+            setTimeout(() =>
+              document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]')?.focus(),
+            );
+          }}
         />
         <DropdownMenuItem
           render={<button type="submit" form="sign-out" />}

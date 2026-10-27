@@ -4,7 +4,9 @@ import type {
   RequirementStatus,
   StageEvaluation,
 } from "@ofrecord/schemas";
+import { clockText } from "@ofrecord/schemas/clock";
 import type { AttributeTypeName, ChecksCeiling, caseStates } from "@ofrecord/schemas/lists";
+import { instantOfWallTime, wallTime } from "@ofrecord/schemas/wall-time";
 
 // The little the client words itself: identifiers and instants, an instant in the reader's zone.
 
@@ -57,38 +59,21 @@ export const heldZone = (): string | null => chosenZone;
 /** The reader's time format, as `holdReaderTime` holds it. */
 export const readerFormat = (): "24h" | "12h" => (hourCycle === "h12" ? "12h" : "24h");
 
-const wallParts = (instant: Date, timeZone: string) => {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
-    })
-      .formatToParts(instant)
-      .map((p) => [p.type, Number(p.value)]),
-  ) as Record<string, number>;
-  return parts;
-};
-
 /**
- * The wall clock of `timeZone` at `instant`, as a Date whose local fields read it (review S6): the
- * When chooser works out "tomorrow 9am" on it, in the zone every time is shown in.
+ * The wall clock of `timeZone` (null, the device's) at `instant`, as a Date whose local fields read
+ * it (review S6): the When chooser works out "tomorrow 9am" on it, in the zone every time is shown
+ * in. One reading of a zone's wall clock with the engine's (`wallTime`, review R2-N3).
  */
 export function wallOf(instant: Date, timeZone: string | null): Date {
   if (timeZone === null) return new Date(instant);
-  const p = wallParts(instant, timeZone);
+  const w = new Date(wallTime(instant, timeZone));
   return new Date(
-    p.year ?? 0,
-    (p.month ?? 1) - 1,
-    p.day,
-    p.hour,
-    p.minute,
-    p.second,
+    w.getUTCFullYear(),
+    w.getUTCMonth(),
+    w.getUTCDate(),
+    w.getUTCHours(),
+    w.getUTCMinutes(),
+    w.getUTCSeconds(),
     instant.getMilliseconds(),
   );
 }
@@ -113,32 +98,20 @@ export function instantOfInput(text: string): Date | undefined {
 /** The instant whose wall clock in `timeZone` (null, the device's) reads what `wall`'s local fields read. */
 export function instantOfWall(wall: Date, timeZone: string | null): Date {
   if (timeZone === null) return new Date(wall);
-  const asUtc = Date.UTC(
+  const at = Date.UTC(
     wall.getFullYear(),
     wall.getMonth(),
     wall.getDate(),
     wall.getHours(),
     wall.getMinutes(),
     wall.getSeconds(),
-    wall.getMilliseconds(),
   );
-  const offset = (t: number) => {
-    const p = wallParts(new Date(t), timeZone);
-    return (
-      Date.UTC(p.year ?? 0, (p.month ?? 1) - 1, p.day, p.hour, p.minute, p.second) -
-      (t - (t % 1000))
-    );
-  };
-  let guess = asUtc - offset(asUtc);
-  guess = asUtc - offset(guess);
-  return new Date(guess);
+  return new Date(instantOfWallTime(at, timeZone).getTime() + wall.getMilliseconds());
 }
 
 /** A time of day by its hour and minute as the reader reads times: "09:00", or "9:00 am". */
 export function clockWords(h: number, m: number): string {
-  const mm = String(m).padStart(2, "0");
-  if (hourCycle === "h23") return `${String(h).padStart(2, "0")}:${mm}`;
-  return `${h % 12 || 12}:${mm} ${h < 12 ? "am" : "pm"}`;
+  return clockText(h, m, readerFormat());
 }
 
 let calendar = "UTC";

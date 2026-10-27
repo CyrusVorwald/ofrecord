@@ -81,7 +81,14 @@ export function wallTime(instant: Date, timeZone: string): number {
  * instant.
  */
 export function localTime(day: Date, hour: number, timeZone: string): Date {
-  const wall = day.getTime() + hour * 3_600_000;
+  return instantOfWallTime(day.getTime() + hour * 3_600_000, timeZone);
+}
+
+/**
+ * The instant whose wall clock in `timeZone` reads `wall` (a wall time as if it were UTC, in
+ * milliseconds), by `localTime`'s rule for a time a clock change repeats or skips.
+ */
+export function instantOfWallTime(wall: number, timeZone: string): Date {
   // The offsets in force a day either side, which a wall time names at most two instants by.
   const candidates = [
     ...new Set([wall - DAY_MS, wall + DAY_MS].map((t) => wallTime(new Date(t), timeZone) - t)),

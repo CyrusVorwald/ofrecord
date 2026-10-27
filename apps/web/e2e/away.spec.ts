@@ -5,7 +5,7 @@ import { expectPresses } from "./support/presses.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 
 // Wave 7, daily walkthrough slice D (D-5, D-10, D-16): away is a dialog from the user menu, five
-// presses with the last delegate offered, never chosen for them (EF-3; owner ruling on review S7),
+// presses with the last delegate offered, never chosen for them (EF-3; the coordinator under the owner's "do as you recommend"),
 // and the delegate is told, when it starts and when the person is back.
 
 test("user menu, Away…, a preset and Delegate set the reader away; the delegate is told, and told again when they are back", async ({
@@ -120,6 +120,9 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
     await page.getByRole("menuitem", { name: "I'm back" }).click();
     const said = toast(page, "You are back. Your delegations ended.");
     await expect(said).toBeVisible();
+    // On a phone the sheet stepped aside: focus is back on what opened it (review R2-N6).
+    if (phone(page))
+      await expect(page.locator('[data-slot="sidebar-trigger"]').first()).toBeFocused();
     await said.getByRole("button", { name: "Undo" }).click();
     await openSidebar(page);
     await expect(menu).toContainText("Away until");

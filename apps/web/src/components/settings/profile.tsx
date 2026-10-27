@@ -147,11 +147,11 @@ function TimeZone({
   const device = browserTimeZone();
   return (
     <div className="flex flex-col gap-3">
+      {/* With none chosen, the device opened last reports its zone (review R2-N5). */}
       <p className="text-sm text-pretty text-muted-foreground">
         {preferences.time_zone_chosen
-          ? "Times show in the zone you chose, on every device"
-          : "Times follow the zone of the device you are on"}
-        , and your daily summary comes at {clockWords(preferences.summary_hour, 0)} in this one.
+          ? `Times show in the zone you chose, on every device, and your daily summary comes at ${clockWords(preferences.summary_hour, 0)} in it.`
+          : `Times follow the zone of the device you are on, and your daily summary comes at ${clockWords(preferences.summary_hour, 0)} in the zone of the device you opened last.`}
         {zone === null && " Your browser has not reported your time zone yet."}
       </p>
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
