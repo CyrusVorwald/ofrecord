@@ -155,22 +155,43 @@ export async function valueNames(
   return new Map(query.values.map((v) => [v, label(v)]));
 }
 
+/**
+ * Whether a field holds exactly one value on every row, so "not before" is "on or after": a Case's
+ * start, which `cases.started_at` never leaves empty. A test of any other field is wrapped in
+ * `COALESCE(..., false)` (compile.ts), so its negation also matches a row with no value.
+ */
+const alwaysOne = (at: QuerySubject, field: string) => at === "cases" && field === "started";
+
 /** A filter said with the names a reader knows. */
 class Sayer {
   readonly catalog: QueryCatalog;
   readonly label: (value: string) => string;
   readonly when: QueryWhen;
+  /** Whose follows `following` reads: the reader, by name, so the words say whose they are. */
+  readonly follower: string;
 
-  constructor(catalog: QueryCatalog, label: (value: string) => string, when: QueryWhen) {
+  constructor(
+    catalog: QueryCatalog,
+    label: (value: string) => string,
+    when: QueryWhen,
+    follower: string,
+  ) {
     this.catalog = catalog;
     this.label = label;
     this.when = when;
+    this.follower = follower;
   }
 
   say(f: QueryFilter, at: QuerySubject, nested: boolean): string {
     if (isAnd(f)) return this.branch(f.and, "and", at, nested);
     if (isOr(f)) return this.branch(f.or, "or", at, nested);
-    if (isNot(f)) return `not ${this.say(f.not, at, true)}`;
+    if (isNot(f)) {
+      // "Started on or after 3 May 2026", never "not Started before" (quality K-3), but only where
+      // the field always holds one value: elsewhere "not ... before" also matches a row with none.
+      if (isCondition(f.not) && f.not.op === "before" && alwaysOne(at, f.not.field))
+        return this.condition(f.not, at, "on or after");
+      return `not ${this.say(f.not, at, true)}`;
+    }
     return isCondition(f) ? this.condition(f, at) : "";
   }
 
@@ -186,13 +207,16 @@ class Sayer {
     return nested && said.length > 1 ? `(${joined})` : joined;
   }
 
-  private condition(c: QueryCondition, at: QuerySubject) {
+  private condition(c: QueryCondition, at: QuerySubject, op?: string) {
     const field = this.catalog.fieldOf(at, c.field);
     if (!field || field === "ambiguous") return c.field;
     if (c.op === "matches")
       return `${field.name} matches ${this.say(c.value as QueryFilter, "cases", true)}`;
+    // Following is relative to its reader: "Followed by Ana Ruiz" (quality K-18).
+    if (c.field === "following" && typeof c.value === "boolean")
+      return `${c.value ? "Followed" : "Not followed"} by ${this.follower}`;
     const words = conditionWords(c, field, this.label, this.when);
-    return [words.field, words.op, words.value].filter(Boolean).join(" ");
+    return [words.field, op ?? words.op, words.value].filter(Boolean).join(" ");
   }
 }
 
@@ -208,5 +232,8 @@ export async function filterSentence(
 ): Promise<string> {
   const label = labelOf(await namesFor(ctx, filter, catalog, subject));
   const when = { at: ctx.now, timeZone: await queryZone(ctx) };
-  return new Sayer(catalog, label, when).say(filter, subject, false);
+  const follower = conditionsOf(filter).some((c) => c.field === "following")
+    ? ((await actorNames(ctx.tx, [ctx.actor.id]))[ctx.actor.id] ?? ctx.actor.displayName)
+    : "";
+  return new Sayer(catalog, label, when, follower).say(filter, subject, false);
 }

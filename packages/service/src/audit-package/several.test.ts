@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { eventsAfter } from "../events.ts";
 import { type BoundSession, rows } from "../session/index.ts";
+import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import {
   readZip,
   storedPackage,
@@ -150,11 +151,11 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     const files = await filesOf(await get(asked.id, "admin"));
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
     expect(bundle.filter.list_cases).toEqual([
-      { field: "process_id", value: processId, text: "Purchase request" },
-      { field: "final_state", value: "active", text: "Active" },
+      { field: "process_id", value: processId, text: "Process is any of Purchase request" },
+      { field: "final_state", value: "active", text: "State is any of Active" },
     ]);
     expect(unresolvedIds(bundle)).toEqual([]);
-    expect(h.ports.staticPdf.lastHtml).toContain("Process: Purchase request<br>State: Active");
+    expect(h.ports.staticPdf.lastHtml).toContain("Process is any of Purchase request<br>State is any of Active");
     // The filter was judged when the package was asked for, and the package says when.
     expect(bundle.filter.chosen_at).toBe(new Date(asked.created_at).toISOString());
     expect(h.ports.staticPdf.lastHtml).toContain("<dt>Chosen at</dt>");
@@ -219,7 +220,8 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
         sql`SELECT o.name FROM records r JOIN objects o ON o.id = r.object_id WHERE r.id = ${recordId}`,
       ),
     );
-    const term = `${object?.name}: ${bundle.cases[0]?.record.display_name}`;
+    expect(object?.name).toBeDefined();
+    const term = `Party includes any of ${bundle.cases[0]?.record.display_name}`;
     expect(bundle.filter.list_cases).toEqual([
       { field: "party_record_id", value: recordId, text: term },
     ]);
@@ -347,5 +349,38 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     expect((await failure(ask({ filter: { process_id: processId } }, "admin"))).message).toBe(
       "A package covers at most 100 cases. Narrow the filter.",
     );
+  });
+
+  it("words each flat term as the case list does, whose follows included and a start day on or after", async () => {
+    // Quality K-3 and K-18: one wording for the list and the package, and Following says whose.
+    const from = new Date(mine[0]?.started.getTime() ?? 0);
+    const asked = await ask({
+      filter: { following: true, overdue: false, started_from: from.toISOString() },
+    });
+    await h.drain();
+    const bundle = AuditBundle.parse(
+      JSON.parse(text((await filesOf(await get(asked.id))).get("package.json"))),
+    );
+    expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual([
+      "Overdue is no",
+      `Followed by ${h.people.requester.displayName}`,
+      `Started on or after ${from.toISOString()}`,
+    ]);
+  });
+
+  it("names a Stage the Process has since removed by the version that had it", async () => {
+    // Quality K-3: the package's own namer read only the current version and printed the raw id.
+    const definition = purchaseRequestTemplate.process.definition;
+    await h.run("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: processId,
+      definition: { ...definition, stages: definition.stages?.filter((st) => st.id !== "review") },
+    });
+    const asked = await ask({ filter: { stage_id: "review" } });
+    await h.drain();
+    const bundle = AuditBundle.parse(
+      JSON.parse(text((await filesOf(await get(asked.id))).get("package.json"))),
+    );
+    expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual(["Stage includes any of Review"]);
   });
 });

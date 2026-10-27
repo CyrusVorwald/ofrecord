@@ -675,6 +675,25 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     );
   });
 
+  it("says a start not before a day as on or after it, and any other field not before it, which matches an empty one too", async () => {
+    // Quality K-3: only a Case's start always holds one value.
+    const from = "2026-05-03T00:00:00.000Z";
+    const said = await h.sql("admin", async (tx) => {
+      const ctx = {
+        tx,
+        actor: { id: h.people.admin.id },
+        session: { organizationId: h.organization.organizationId },
+        now: h.clock.now(),
+      } as unknown as OperationContext;
+      const catalog = await queryCatalog(ctx, { projectId });
+      const not = (field: string) =>
+        filterSentence(ctx, { not: { field, op: "before", value: from } }, catalog);
+      return [await not("started"), await not("finished")];
+    });
+    expect(said[0]).toMatch(/^Started on or after /);
+    expect(said[1]).toMatch(/^not Finished before /);
+  });
+
   it("names a requirement in a filter by its own Project's process, never another's (I-12)", async () => {
     // Another Project runs the same template with the budget review renamed in a newer version.
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Spending" });

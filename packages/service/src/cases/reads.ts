@@ -144,7 +144,7 @@ const caseSearch = (q: string | undefined, within: (project: SQL) => SQL): SQL =
 };
 
 /** A state's name as a group heading reads it. */
-export const stateNames: Record<(typeof caseStates)[number], string> = {
+const stateNames: Record<(typeof caseStates)[number], string> = {
   active: "Active",
   approved: "Approved",
   closed: "Closed",
