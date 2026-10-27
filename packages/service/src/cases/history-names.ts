@@ -120,7 +120,7 @@ export async function withHistorySentences<T extends SentenceRow>(
 }
 
 /** How `actorId` reads times, "24h" or "12h"; none for an Actor who is not a Member. */
-export async function readerTimeFormat(
+async function readerTimeFormat(
   tx: Tx,
   actorId: string,
 ): Promise<"24h" | "12h" | undefined> {

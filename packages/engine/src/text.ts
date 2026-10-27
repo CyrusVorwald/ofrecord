@@ -81,7 +81,7 @@ export function formatDate(date: Date, timeZone?: string): string {
 const two = (n: number): string => String(n).padStart(2, "0");
 
 /** A time of day in a reader's format: "14:05", or "2:05 pm" on a 12-hour clock (wave 7, S11). */
-export function clockText(h: number, m: number, format: "24h" | "12h" = "24h"): string {
+function clockText(h: number, m: number, format: "24h" | "12h" = "24h"): string {
   if (format === "24h") return `${two(h)}:${two(m)}`;
   return `${h % 12 || 12}:${two(m)} ${h < 12 ? "am" : "pm"}`;
 }
