@@ -354,9 +354,6 @@ function fixedReason(act: Act): string {
     : "it waits for a person.";
 }
 
-/** The sentences of `draftReasonSentences`, under the name the held gateway.ts still imports. */
-export const whySentence = draftReasonSentences;
-
 /** Each layer as a sentence names it. Exhaustive; a test holds each to one word. */
 export const layerWords: Record<RecordedLayer, string> = {
   builtin: "OfRecord",
