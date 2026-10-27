@@ -51,13 +51,13 @@ async function failDocumentVersion(ctx: OperationContext, versionId: string): Pr
  * it only when it is newer than the current one, so a slow job for an older Version never moves the
  * pointer back. When the pointer moves, every Evidence item on an open Case still bound to an
  * earlier Version is stale, and each gets a `document_version.stale` event. A format without text
- * leaves the Version ready with no Rendition. `extracted` is the text already taken from the
+ * leaves the Version ready with no Rendition. `text` is what was already taken from the
  * Version's bytes outside any transaction, before any lock, by the request or the job.
  */
 export async function processDocumentVersion(
   ctx: OperationContext,
   versionId: string,
-  extracted?: ExtractedText,
+  text: ExtractedText,
 ): Promise<void> {
   // Read without a lock: a command binding this Version holds its Case lock while it reads the
   // Version, so it must find it `processed` at once and refuse, not wait.
@@ -67,16 +67,12 @@ export async function processDocumentVersion(
     document_id: string;
     project_id: string | null;
     version_number: number;
-    storage_key: string;
-    content_type: string;
   }>(
     ctx.tx,
-    sql`SELECT v.id, v.status, v.document_id, v.project_id, v.version_number, f.storage_key, f.content_type
-          FROM document_versions v JOIN files f ON f.id = v.file_id
-         WHERE v.id = ${versionId}`,
+    sql`SELECT id, status, document_id, project_id, version_number
+          FROM document_versions WHERE id = ${versionId}`,
   );
   if (version?.status !== "processed") return;
-  const text = extracted ?? (await extractVersionText(ctx, version));
   // Then the Version, then its Document, the order every writer of both takes. Another run may
   // have finished or failed the Version meanwhile.
   const locked = await one<{ status: string }>(
@@ -133,20 +129,6 @@ export async function processDocumentVersion(
       ...stale.map((e) => staleEvent(e, version.document_id, version.id, "newer_version")),
     ].map((e) => ({ ...e, at: readyAt })),
   );
-}
-
-/**
- * Reads a Version's stored bytes and extracts their text inside the caller's transaction. Only
- * documents.test.ts calls `processDocumentVersion` with no text now, and it is held by wave 7;
- * once it passes the text it means, `extracted` becomes required and this goes (quality I-4).
- */
-async function extractVersionText(
-  ctx: OperationContext,
-  version: { storage_key: string; content_type: string },
-): Promise<ExtractedText> {
-  const body = await ctx.ports.storage.read(version.storage_key);
-  if (!body) throw new Error("The version's bytes are not in storage.");
-  return ctx.ports.documentProcessing.extractText({ body, contentType: version.content_type });
 }
 
 /**
