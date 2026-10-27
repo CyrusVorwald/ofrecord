@@ -28,6 +28,16 @@ import { uuidArray } from "../sql.ts";
 import { readAs, splitFacts } from "./landing.ts";
 
 /**
+ * The Decision a used link recorded, as `d`, joined to its `magic_links l` and their `assignments
+ * a`: the first by its recipient on its Requirement at or after the link's use, since its entry's
+ * instant is never earlier (service D-17). Both used-link pages read it so.
+ */
+const linkDecision = sql`LEFT JOIN LATERAL (
+    SELECT id, actor_id, on_behalf_of_actor_id, outcome, rationale, occurred_at, evidence_ids FROM decisions
+     WHERE case_requirement_id = a.case_requirement_id AND actor_id = l.actor_id AND occurred_at >= l.used_at
+     ORDER BY occurred_at, id LIMIT 1) d ON true`;
+
+/**
  * A used link's page and the page after a decision say whose request it was, its Case, and the
  * Decision the link recorded, addressed to its recipient. The page after a decision also says what
  * happens next, the reason given unless a sentence there already carries it, as a Return's does,
@@ -80,45 +90,39 @@ export async function emailUsedLink(
   const actor = { id: actorId, kind: "member" as const, displayName: member.display_name };
   return readAs(deps, { session, actor }, "email-used-link", async (ctx) => {
     const { tx, now } = ctx;
-    const target = await one<{ case_id: string; case_requirement_id: string; used_at: Date }>(
+    const target = await one<{
+      case_id: string;
+      actor_id: string | null;
+      on_behalf_of_actor_id: string | null;
+      outcome: string | null;
+      rationale: string | null;
+      occurred_at: Date | null;
+    }>(
       tx,
-      sql`SELECT a.case_id, a.case_requirement_id, l.used_at FROM magic_links l
-              JOIN assignments a ON a.id = l.assignment_id
-             WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
+      sql`SELECT a.case_id, d.actor_id, d.on_behalf_of_actor_id, d.outcome, d.rationale, d.occurred_at
+            FROM magic_links l JOIN assignments a ON a.id = l.assignment_id ${linkDecision}
+           WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
     );
     if (!target) return undefined;
     const loaded = await loadCase(ctx, { caseId: target.case_id });
-    // The Decision recorded when the link was used: its entry's instant is never earlier.
-    const decided = await one<{
-      actor_id: string;
-      on_behalf_of_actor_id: string | null;
-      outcome: string;
-      rationale: string | null;
-      occurred_at: Date;
-    }>(
-      tx,
-      sql`SELECT actor_id, on_behalf_of_actor_id, outcome, rationale, occurred_at FROM decisions
-             WHERE case_requirement_id = ${target.case_requirement_id} AND actor_id = ${actorId}
-               AND occurred_at >= ${target.used_at}
-             ORDER BY occurred_at, id LIMIT 1`,
-    );
+    const { actor_id: by, outcome, occurred_at: at } = target;
     const next = nextOf(evaluate(loaded.state, now, actorFor(ctx, loaded.row.project_id), actorId));
-    const reason = reasonBeside(next, decided?.rationale ?? null);
+    const reason = reasonBeside(next, target.rationale);
     return {
       recipient: member.display_name,
       case: await readCaseHeading(tx, target.case_id),
       next,
       ...(reason ? { reason } : {}),
       ...splitFacts(await caseFacts(tx, loaded), loaded),
-      ...(decided
+      ...(by && outcome && at
         ? {
             decided: decisionSentence(
               loaded.state.names.actors,
               {
-                actorId: decided.actor_id,
-                deciderId: decided.on_behalf_of_actor_id ?? decided.actor_id,
-                outcome: decided.outcome,
-                at: new Date(decided.occurred_at),
+                actorId: by,
+                deciderId: target.on_behalf_of_actor_id ?? by,
+                outcome,
+                at: new Date(at),
               },
               actorId,
               loaded.state.calendar?.timeZone,
@@ -166,7 +170,6 @@ async function participantUsedLink(
   session: BoundSession,
 ): Promise<ParticipantUsedView | undefined> {
   return withSession(deps.db, session, async (tx) => {
-    // The Decision recorded when the link was used: its entry's instant is never earlier.
     const target = await one<{
       case_id: string;
       case_requirement_id: string;
@@ -182,9 +185,7 @@ async function participantUsedLink(
                  d.occurred_at, d.evidence_ids, k.calendar->>'timeZone' AS zone FROM magic_links l
             JOIN assignments a ON a.id = l.assignment_id JOIN actors x ON x.id = l.actor_id JOIN cases k ON k.id = a.case_id
             JOIN organizations o ON o.id = k.organization_id
-            LEFT JOIN LATERAL (SELECT id, occurred_at, evidence_ids FROM decisions
-                WHERE case_requirement_id = a.case_requirement_id AND actor_id = l.actor_id AND occurred_at >= l.used_at
-                ORDER BY occurred_at, id LIMIT 1) d ON true
+            ${linkDecision}
            WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
     );
     if (!target) return undefined;
