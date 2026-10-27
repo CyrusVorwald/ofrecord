@@ -1,6 +1,6 @@
 {
   "date": "2026-10-27",
-  "reason": "lowered",
+  "reason": "The organization export keeps its own archiveSink beside putStreamed's until w7-records-lists merges, since that branch rewrites the export's storing in assemble.ts; the held patch b3-export-put-streamed.patch removes the copy (quality svc-audit, diff review fix 2).",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
