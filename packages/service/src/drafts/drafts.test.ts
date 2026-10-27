@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { ONLY_YOU, STALE } from "./send.ts";
@@ -360,6 +361,29 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     const drafted = await h.runFull<Drafted>("decide", "approver", decide, mcp);
     await h.run("decide", "approver", decide, web);
     expect(await changes(drafted.body.draft.id)).toEqual(["made", "superseded"]);
+  });
+
+  it("keeps the deployment's switch for outside clients off the assistant: an MCP judgement is refused, the assistant's is drafted", async () => {
+    const c = await h.purchaseToApproval();
+    const decide = {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      requirement_id: "approval",
+      outcome: "Approve",
+    };
+    h.deps.defaults.mcp_tier4_enabled = false;
+    try {
+      await expect(h.run("decide", "approver", decide, mcp)).rejects.toSatisfy((e: unknown) =>
+        isServiceError(e, "not_permitted"),
+      );
+      const drafted = await h.runFull<Drafted>("decide", "approver", decide, {
+        channel: "assistant",
+      });
+      expect(drafted.status).toBe(202);
+      expect(drafted.body.draft.why).toContain("judgement");
+    } finally {
+      h.deps.defaults.mcp_tier4_enabled = true;
+    }
   });
 
   it("keeps the person's edits apart from the drafter's text, from their own session only", async () => {
