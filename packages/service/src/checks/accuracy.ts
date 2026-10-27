@@ -174,7 +174,9 @@ export async function provingChecks(
   const proving = new Set<string>();
   for (const list of Map.groupBy(deciding, (p) => p.processId).values()) {
     const { projectId, processId } = list[0] as (typeof list)[number];
-    const checks = [...new Map(list.map((p) => [p.check.id, p.check])).values()];
+    // Deciding ones first, so a planned entry of the same Check under another setting drops none.
+    const decide = list.filter((p) => p.check.setting === "decide");
+    const checks = [...new Map(decide.map((p) => [p.check.id, p.check])).values()];
     const at = { projectId, processId, asOf: ctx.now };
     for (const id of await provingOf(ctx, at, checks, model)) proving.add(id);
   }
