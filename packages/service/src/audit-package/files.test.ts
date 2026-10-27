@@ -85,6 +85,16 @@ describe("evidence files in a package", () => {
     expect(long.endsWith(".docx")).toBe(true);
     expect(long.length).toBe(`files/${sha}-`.length + 100);
     expect(packageFilePath(sha, "   ")).toBe(`files/${sha}-file`);
+    // Quality B-5: a cut never splits a character, and no name ends in a dot or a space, which
+    // Windows strips on extraction, so the extracted name is the manifest's path.
+    const astral = packageFilePath(sha, `${"a".repeat(95)}\u{1F600}${"b".repeat(10)}.pdf`);
+    expect(Buffer.from(astral, "utf8").toString("utf8")).toBe(astral);
+    expect(astral).toBe(`files/${sha}-${"a".repeat(95)}\u{1F600}.pdf`);
+    expect(packageFilePath(sha, "Report.")).toBe(`files/${sha}-Report`);
+    expect(packageFilePath(sha, "Report . ")).toBe(`files/${sha}-Report`);
+    expect(packageFilePath(sha, `${"x".repeat(94)} .${"y".repeat(20)}.pdf`)).toBe(
+      `files/${sha}-${"x".repeat(94)}.pdf`,
+    );
   });
 
   it("refuses bytes that are missing or not the ones recorded", async () => {
