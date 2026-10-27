@@ -393,15 +393,32 @@ function openStream({ port, store, socket, start, log }: StreamInput): Stream {
     await pump;
   };
 
-  const flush = () => {
+  /** What a write answered: the saved line, or, where the capture stopped, the stream settled. */
+  const took = (
+    batch: FinalSegment[],
+    { written, stopped }: Awaited<ReturnType<CaptureStore["write"]>>,
+  ) => {
+    if (stopped) {
+      if (state === "capturing") void settleTo(stopped, false);
+      return;
+    }
+    for (const s of batch)
+      if (s.channel !== null) saved[s.channel] = Math.max(saved[s.channel], s.endsMs);
+    socket.send({ type: "saved", segments: written, saved_through_ms: { ...saved } });
+  };
+
+  /**
+   * Writes what the stream holds; `settled` where the server settled it to paused or ended. A
+   * write that finds the capture no longer live keeps nothing, and a stream still capturing then
+   * settles itself to the stored state: a settle lost after its commit, or made in another process,
+   * heals at the next flush (service E-6).
+   */
+  const flush = (settled = false) => {
     flushing = flushing.then(async () => {
       if (!pending.length) return;
       const batch = pending.splice(0);
       try {
-        const written = await store.write(batch);
-        for (const s of batch)
-          if (s.channel !== null) saved[s.channel] = Math.max(saved[s.channel], s.endsMs);
-        socket.send({ type: "saved", segments: written, saved_through_ms: { ...saved } });
+        took(batch, await store.write(batch, { settled }));
       } catch (error) {
         pending.unshift(...batch);
         log("Final segments could not be written; they are tried again.", error);
@@ -460,17 +477,42 @@ function openStream({ port, store, socket, start, log }: StreamInput): Stream {
     });
   };
 
-  /** Takes no more input, hears and writes what came before, then closes. */
-  const finish = async (code: number, reason: string) => {
+  /**
+   * Takes no more input, hears and writes what came before, then closes; `settled` where the
+   * server ended the capture.
+   */
+  const finish = async (code: number, reason: string, settled = false) => {
     if (state === "ending" || state === "ended") return;
     state = "ending";
     await writing;
     await endSession();
-    await flush();
+    await flush(settled);
     if (held) socket.resume();
     state = "ended";
     socket.close(code, reason);
   };
+
+  /**
+   * Settles the stream to `next`: told by the server (`settled`), whose commit came first, or by
+   * its own write, which found the capture stopped, so it keeps nothing it still holds.
+   */
+  async function settleTo(next: "paused" | "capturing" | "ended", settled: boolean) {
+    if (next === "ended") return finish(CLOSE.done, "Capture stopped.", settled);
+    if (next === "paused" && state === "capturing") {
+      state = "paused";
+      waiting.length = 0;
+      waitingBytes = 0;
+      if (held) {
+        held = false;
+        socket.resume();
+      }
+      await writing;
+      await endSession();
+      await flush(settled);
+    }
+    if (next === "capturing" && state === "paused") state = "capturing";
+    socket.send({ type: "state", capture_state: state === "ending" ? "ended" : state });
+  }
 
   const parse = (data: Uint8Array, binary: boolean): Work | null => {
     if (port.describe().takes === "audio") {
@@ -488,23 +530,7 @@ function openStream({ port, store, socket, start, log }: StreamInput): Stream {
       if (work) enqueue(work);
       else send({ type: "error", message: "That message is not one OfRecord reads." });
     },
-    async settle(next) {
-      if (next === "ended") return finish(CLOSE.done, "Capture stopped.");
-      if (next === "paused" && state === "capturing") {
-        state = "paused";
-        waiting.length = 0;
-        waitingBytes = 0;
-        if (held) {
-          held = false;
-          socket.resume();
-        }
-        await writing;
-        await endSession();
-        await flush();
-      }
-      if (next === "capturing" && state === "paused") state = "capturing";
-      socket.send({ type: "state", capture_state: state === "ending" ? "ended" : state });
-    },
+    settle: (next) => settleTo(next, true),
     finish,
     flush,
     drop() {
