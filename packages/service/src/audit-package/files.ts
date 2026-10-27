@@ -1,14 +1,7 @@
 import { byCodeUnit } from "@ofrecord/engine";
 import type { StoragePort } from "@ofrecord/ports";
 import type { AuditBundle } from "@ofrecord/schemas";
-import {
-  deflateSaves,
-  leadingBytes,
-  measure,
-  storedUntried,
-  TRIAL_BYTES,
-  type ZipWriter,
-} from "./zip.ts";
+import { deflateSaves, measure, storedUntried, TRIAL_BYTES, type ZipWriter } from "./zip.ts";
 
 /**
  * The bytes of the Document Versions cited as Evidence, in the package under `files/`
@@ -100,10 +93,11 @@ export async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Ar
  * Streams each cited file from storage into the package's ZIP, one chunk at a time, by the ZIP's
  * method rule: a kind known to be compressed is stored untried, and any other file is deflated when
  * deflating its first 64 KiB saves 5 percent, else stored, the trial alone deciding, so the bytes
- * stay a function of the inputs. A deflated file goes in in one read, its SHA-256 and size checked
- * against its File after; a stored file is read twice, once to measure its size, CRC and SHA-256,
- * checked against its File before anything is written, and once into the ZIP, checked as it passes,
- * so its CRC is in its local header for readers that refuse a stored entry with a data descriptor.
+ * stay a function of the inputs. Each file is read twice: once to measure its size, CRC and
+ * SHA-256, checked against its File before anything is written, keeping the trial's first 64 KiB;
+ * and once into the ZIP, deflated with its SHA-256 and size checked again after, or stored and
+ * checked as it passes, so a stored entry's CRC is in its local header for readers that refuse one
+ * with a data descriptor.
  * A missing or changed file fails the package: a package never holds bytes other than those cited.
  */
 export async function addCitedFiles(
@@ -120,16 +114,15 @@ export async function addCitedFiles(
     };
     const changed = () =>
       new Error(`The stored bytes of file ${f.fileId} do not match its SHA-256.`);
-    const deflate =
-      !storedUntried(f.path, f.contentType) &&
-      deflateSaves(await leadingBytes(await bytes(), TRIAL_BYTES));
-    if (deflate) {
+    // One read measures the file and keeps the trial's bytes; a second writes it (diff review).
+    const untried = storedUntried(f.path, f.contentType);
+    const known = await measure(await bytes(), untried ? 0 : TRIAL_BYTES);
+    if (known.sha256 !== f.sha256 || known.size !== f.sizeBytes) throw changed();
+    if (!untried && deflateSaves(known.leading)) {
       const written = await zip.addDeflated(f.path, await bytes());
       if (written.sha256 !== f.sha256 || written.size !== f.sizeBytes) throw changed();
       continue;
     }
-    const known = await measure(await bytes());
-    if (known.sha256 !== f.sha256 || known.size !== f.sizeBytes) throw changed();
     await zip.addStored(f.path, known, await bytes());
   }
 }

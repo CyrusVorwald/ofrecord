@@ -389,34 +389,24 @@ export function zipWriter(
 /** The ZIP `zipWriter` writes, as its callers add to it. */
 export type ZipWriter = ReturnType<typeof zipWriter>;
 
-/** The size, CRC-32 and SHA-256 of a stream, read through: what `addStored` needs before it writes. */
+/**
+ * The size, CRC-32 and SHA-256 of a stream, read through: what `addStored` needs before it writes;
+ * with `keep`, its first `keep` bytes too, so a deflate trial takes no read of its own.
+ */
 export async function measure(
   source: AsyncIterable<Uint8Array>,
-): Promise<{ size: number; crc: number; sha256: string }> {
+  keep = 0,
+): Promise<{ size: number; crc: number; sha256: string; leading: Uint8Array }> {
   const read = measured(source);
-  for await (const _ of read.passing);
-  return { size: read.seen.size, crc: read.seen.crc, sha256: read.digest() };
-}
-
-/** Up to the first `limit` bytes of a stream, which is then cancelled. */
-export async function leadingBytes(
-  source: ReadableStream<Uint8Array>,
-  limit: number,
-): Promise<Uint8Array> {
-  const reader = source.getReader();
   const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (size < limit) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      size += value.byteLength;
+  let kept = 0;
+  for await (const chunk of read.passing)
+    if (kept < keep) {
+      chunks.push(chunk);
+      kept += chunk.byteLength;
     }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-  return Buffer.concat(chunks).subarray(0, limit);
+  const leading = Buffer.concat(chunks).subarray(0, keep);
+  return { size: read.seen.size, crc: read.seen.crc, sha256: read.digest(), leading };
 }
 
 /**
