@@ -333,6 +333,29 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(turns[1].text).not.toBe("");
   });
 
+  it("counts a turn's time from its start, so slow opening reads leave its rounds less", async () => {
+    // The scope's read takes 200 of the turn's 240 seconds; the model's first round is its last.
+    const read = h.service.registry.get("get-case");
+    if (!read) throw new Error("get-case is registered.");
+    const original = read.handler;
+    let slow = true;
+    read.handler = (ctx, input, prepared) => {
+      if (slow) h.clock.advance(200_000);
+      slow = false;
+      return original(ctx, input, prepared);
+    };
+    try {
+      const port = script(citeEachSource);
+      const { turns } = await ask("approver", { text: "What is left?" });
+      expect(port.inputs.map((i) => [i.toolChoice ?? "auto", i.timeoutMs])).toEqual([
+        ["none", 40_000],
+      ]);
+      expect(turns[1].text).not.toBe("");
+    } finally {
+      read.handler = original;
+    }
+  });
+
   it("stores a finished answer once the database is no longer busy, rather than throwing it away", async () => {
     script(citeEachSource);
     const question = `Busy once ${uuidv7()}`;

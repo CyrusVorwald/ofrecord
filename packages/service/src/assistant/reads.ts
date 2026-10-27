@@ -59,7 +59,11 @@ export interface TurnRun {
   drafts: { id: string; operation: string; confirmation: string }[];
   /** The meetings whose transcripts the turn read, for a task that reads more of them. */
   meetings: { id: string; title: string; projectId: string }[];
-  /** The text the current round has streamed so far, kept when the turn ends early. */
+  /**
+   * The text the current round has streamed so far, kept when the turn ends early. Only this
+   * round's: a finished answer is its last round's text, and the panel shows each round afresh, so
+   * what an earlier round said before its tool calls is no part of an answer; its work is listed.
+   */
   streamed: string;
   /** The documents the turn read on a Case, by Version, which the model may open. */
   documents: Map<string, { evidence: Json; ref: CaseRef; outsider: string | null }>;
