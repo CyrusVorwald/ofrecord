@@ -76,6 +76,8 @@ const e = escapeHtml;
 const when = (iso: string | null): string => (iso ? formatDateTime(new Date(iso)) : "");
 /** An instant a reader matches exactly, to the second: `as_of` and each timeline entry. */
 const instant = (iso: string | null): string => (iso ? formatInstant(new Date(iso)) : "");
+/** Where a section's heading takes its number, which `numberAs` writes. */
+const numbered = "<h2><!--n-->";
 const day = (iso: string | null): string =>
   iso ? formatDate(new Date(`${iso.slice(0, 10)}T00:00:00Z`)) : "";
 
@@ -422,7 +424,7 @@ function summarySection({ bundle, c, actorName, asOf }: CaseView): string {
     ["Reopened", e(`${when(r.occurred_at)} by ${actorName(r.actor_id)}: ${r.reason}`)],
   ]);
   return `<section>
-<h2>2. Summary</h2>
+${numbered}Summary</h2>
 ${pairs([
   ["Started", e(`${when(c.started_at)} by ${actorName(c.started_by_actor_id)}`)],
   ...reopened,
@@ -444,7 +446,7 @@ ${pairs([
 
 function timelineSection({ c, sentences }: CaseView): string {
   return `<section>
-<h2>3. Timeline</h2>
+${numbered}Timeline</h2>
 ${table(
   ["#", "Time", "What happened", "After"],
   c.history.map((h) => {
@@ -574,7 +576,7 @@ function decisionChecks(view: CaseView, d: AuditDecision): [string, string][] {
 function decisionsSection(view: CaseView): string {
   const { c, asOf } = view;
   return `<section>
-<h2>4. Decisions</h2>
+${numbered}Decisions</h2>
 ${c.decisions.length ? c.decisions.map((d) => decisionBlock(view, d)).join("\n") : `<p>${e(`No decisions by ${asOf}.`)}</p>`}
 </section>`;
 }
@@ -617,7 +619,7 @@ function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: Audit
 function evidenceSection(view: CaseView): string {
   const { c, asOf } = view;
   return `<section>
-<h2>5. Evidence</h2>
+${numbered}Evidence</h2>
 ${c.evidence.length ? c.evidence.map((x) => evidenceBlock(view, x)).join("\n") : `<p>${e(`No evidence by ${asOf}.`)}</p>`}
 ${c.meetings ? meetingsBlock(view, c.meetings) : ""}
 ${c.legal_holds ? holdsBlock(view, c.legal_holds) : ""}
@@ -764,14 +766,14 @@ function attributesSection({ c, actorName, asOf }: CaseView): string {
         )}`,
     );
   return `<section>
-<h2>6. Attribute history</h2>
+${numbered}Attribute history</h2>
 ${attributeTables.length ? attributeTables.join("\n") : `<p>${e(`No attribute held a value by ${asOf}.`)}</p>`}
 </section>`;
 }
 
 function actorsSection({ bundle }: CaseView): string {
   return `<section>
-<h2>7. Actors</h2>
+${numbered}Actors</h2>
 ${table(
   ["Name", "Names recorded", "Kind", "Organization", "Roles then"],
   bundle.actors.map((a) =>
@@ -789,7 +791,7 @@ ${table(
 
 function policiesSection({ bundle }: CaseView): string {
   return `<section>
-<h2>8. Policy versions</h2>
+${numbered}Policy versions</h2>
 ${
   bundle.policy_versions.length
     ? bundle.policy_versions
@@ -859,7 +861,7 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
     return `<p>${e(head)}</p>${m.sentences.length ? `<ul>${m.sentences.map((s) => `<li>${e(s)}</li>`).join("")}</ul>` : ""}`;
   });
   return `<section>
-<h2>9. Requirements</h2>
+${numbered}Requirements</h2>
 ${table(
   [
     "Requirement",
@@ -918,7 +920,7 @@ function commentRow(x: PrintedComment, actorName: (id: string) => string): strin
 function collaborationSection({ c, actorName, asOf }: CaseView): string {
   const commentLine = (x: PrintedComment) => commentRow(x, actorName);
   return `<section>
-<h2>10. Shares and comments</h2>
+${numbered}Shares and comments</h2>
 <h3>Shares</h3>
 <p>${e(`No shares by ${asOf}.`)}</p>
 <h3>Comments</h3>
@@ -926,10 +928,10 @@ ${c.comments.length ? table(["Time", "Author", "Comment"], c.comments.map(commen
 </section>`;
 }
 
-/** Integrity, numbered 13 when a Case has check runs and 12 otherwise, for each Case given. */
+/** Integrity, for each Case given; numbered last, after every Case's sections. */
 function integrityHtml(meta: PackageMeta, cases: readonly AuditCase[]): string {
   return `<section>
-<h2>${cases.some((c) => c.check_runs) ? 13 : 12}. Integrity</h2>
+${numbered}Integrity</h2>
 ${pairs([
   ["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`],
   ...(meta.seal
@@ -1109,7 +1111,7 @@ ${
 function certificateSection(view: CaseView): string {
   const people = certificateOf(view.bundle, view.c);
   return `<section>
-<h2>${view.c.check_runs ? 12 : 11}. Certificate</h2>
+${numbered}Certificate</h2>
 <p>${e("Each person asked or deciding on this case: how they were identified, and when they were asked, first opened what was asked, and decided. Opened means they first acted on it: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it.")}</p>
 ${view.meta.seal ? `<p>${e(timestampSentence(view.meta.seal.timestamp ?? null))}</p>` : ""}
 ${people.length ? people.map((p) => certificatePerson(view, p)).join("\n") : `<p>${e(`No one was asked or decided by ${view.asOf}.`)}</p>`}
@@ -1249,7 +1251,7 @@ function checksSection(view: CaseView): string {
   const submits = submitLines(view);
   const returns = returnLines(view);
   return `<section>
-<h2>11. Automated checks</h2>
+${numbered}Automated checks</h2>
 <p class="notice">Results are printed as stored. Nothing was run again to build this package.</p>
 ${(c.check_runs ?? []).map((r) => runBlock(view, r)).join("\n")}
 <h3>Submissions</h3>
@@ -1259,7 +1261,10 @@ ${returns.length ? returns.join("\n") : `<p>${e(`No return named asks by ${asOf}
 </section>`;
 }
 
-/** The cover, then sections 2 to 12, in order, Automated checks only when the Case has runs. */
+/**
+ * The cover, then each section in order, Automated checks only when the Case has runs. A section
+ * writes its title alone; its number is its place among those drawn (quality K-14).
+ */
 const caseSections = [
   coverSection,
   summarySection,
@@ -1304,10 +1309,14 @@ function caseBundle(bundle: AuditBundle, c: AuditCase): AuditBundle {
   return { ...bundle, cases: [c], actors, policy_versions, process_versions };
 }
 
+/** Gives a section's heading its number. */
+const numberAs = (html: string, n: number): string => html.replace(numbered, `<h2>${n}. `);
+
 /**
- * The document's sections: for one Case its cover and sections 2 to 12; for several the combined
- * cover and the index, then sections 2 to 11 of each Case, each heading led by its number, then one
- * Integrity section (docs/audit-package.md, PDF sections).
+ * The document's sections: for one Case its cover and each section after it, numbered from 2; for
+ * several the combined cover and the index, then each Case's sections, each heading led by its
+ * number, then one Integrity section, numbered after the Case with the most sections
+ * (docs/audit-package.md, PDF sections).
  */
 function packageSections(bundle: AuditBundle, meta: PackageMeta): string[] {
   const [only] = bundle.cases;
@@ -1315,23 +1324,28 @@ function packageSections(bundle: AuditBundle, meta: PackageMeta): string[] {
     return caseSections
       .map((section) => section(caseView(bundle, only, meta)))
       .filter(Boolean)
-      .map((html) => stamped(html, caseStamp(only, meta)));
+      .map((html, at) => stamped(numberAs(html, at + 1), caseStamp(only, meta)));
   const packageStamp = `${packageTitle(bundle)} · Package hash ${meta.packageHash}`;
   // Between the cover and Integrity, which the package has once.
   const perCase = caseSections.slice(1, -1);
+  const each = bundle.cases.map((c) => {
+    const view = caseView(caseBundle(bundle, c), c, meta);
+    return perCase
+      .map((section) => section(view))
+      .filter(Boolean)
+      .map((html, at) =>
+        stamped(
+          numberAs(html, at + 2).replace("<h2>", `<h2>${e(c.display_name)} · `),
+          caseStamp(c, meta),
+        ),
+      );
+  });
+  const last = Math.max(...each.map((sections) => sections.length)) + 2;
   return [
     stamped(packageCover(bundle, meta), packageStamp),
     stamped(packageIndex(bundle, meta.index), packageStamp),
-    ...bundle.cases.flatMap((c) => {
-      const view = caseView(caseBundle(bundle, c), c, meta);
-      return perCase
-        .map((section) => section(view))
-        .filter(Boolean)
-        .map((html) =>
-          stamped(html.replace("<h2>", `<h2>${e(c.display_name)} · `), caseStamp(c, meta)),
-        );
-    }),
-    stamped(integrityHtml(meta, bundle.cases), packageStamp),
+    ...each.flat(),
+    stamped(numberAs(integrityHtml(meta, bundle.cases), last), packageStamp),
   ];
 }
 
