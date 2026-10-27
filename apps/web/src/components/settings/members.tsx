@@ -1,7 +1,7 @@
 import { emailStateText } from "@ofrecord/schemas/email-addresses";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -16,7 +16,7 @@ import { openMenu, RowMenu } from "@/components/row-menu";
 import { SearchField } from "@/components/search-field";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
-import type { Output } from "@/lib/api";
+import { apiFetch, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import {
   formatMonth,
@@ -34,7 +34,6 @@ import {
   installationList,
   type Member,
   memberList,
-  memberRemoval,
   type Project,
   projectList,
   roleList,
@@ -439,6 +438,18 @@ function MemberWho({ member, you }: { member: Member; you: boolean }) {
     </div>
   );
 }
+
+/**
+ * One member and, to who manages members, what removing them would change (`get-member`), read
+ * afresh each time a removal is asked, since the cases waiting on them move.
+ */
+const memberRemoval = (memberId: string) =>
+  queryOptions({
+    queryKey: ["member-removal", memberId] as const,
+    queryFn: ({ signal }) => apiFetch("get-member", { member_id: memberId }, { signal }),
+    staleTime: 0,
+    gcTime: 0,
+  });
 
 /** The Removed group's heading, where focus goes once a member is removed. */
 export const REMOVED_HEADING = "members-removed";

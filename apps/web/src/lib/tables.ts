@@ -40,17 +40,6 @@ export const roleList = defineCollection("roles", "list-roles").listOptions({ li
 export const grantList = defineCollection("role-grants", "list-role-grants").listOptions({
   limit: 200,
 });
-/**
- * One member and, to who manages members, what removing them would change (wave 7, admin
- * walkthrough 3.5), read afresh each time a removal is asked, since the cases waiting on them move.
- */
-export const memberRemoval = (memberId: string) =>
-  queryOptions({
-    queryKey: ["member-removal", memberId] as const,
-    queryFn: ({ signal }) => apiFetch("get-member", { member_id: memberId }, { signal }),
-    staleTime: 0,
-    gcTime: 0,
-  });
 /** The delegations the reader made, holds, or manages, read whole for the settings (2). */
 export const delegationList = defineCollection("delegations", "list-delegations").listOptions({
   limit: 200,

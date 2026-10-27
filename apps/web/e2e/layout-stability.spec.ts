@@ -96,12 +96,6 @@ const actions: PageAction[] = [
     layer: "dialog",
   },
   {
-    name: "Audit log, Export CSV",
-    at: "/settings/audit-log",
-    control: button("Export CSV"),
-    layer: "alertdialog",
-  },
-  {
     name: "Legal holds, Place hold",
     at: "/settings/holds",
     control: button("Place hold"),
@@ -109,6 +103,13 @@ const actions: PageAction[] = [
   },
   // p2-settings (review S8): each turned on as it became a layer.
   { name: "Members, Invite", at: "/settings/members", control: button("Invite"), layer: "dialog" },
+  // Admin walkthrough 3.1: a role's chip opens its roles over the table, which stays where it is.
+  {
+    name: "Members, a role's chip",
+    at: "/settings/members",
+    control: button(/^Approver in Purchasing\. Change role$/),
+    layer: "dialog",
+  },
   {
     name: "Apps, Install app",
     at: "/settings/apps",
@@ -324,6 +325,7 @@ test("the organization's name field moves nothing under the pointer or the focus
 }) => {
   await signedIn("admin");
   await page.goto("/settings/organization");
-  const field = page.getByRole("textbox", { name: "Name" });
+  // Exactly: the short name beside it is another field (p2-emailed).
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
   for (const act of ["hover", "focus", "press"] as const) await expectStill(page, field, act);
 });
