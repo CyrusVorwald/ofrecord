@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { compareValues, expectedValue, parseValue } from "./compare.ts";
 
 describe("values compared in code", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("reads the first numeral, its grouping and any currency around it left out", () => {
     for (const [text, value, shown] of [
       ["USD 1,200.00", "1200.00", "1,200.00"],
@@ -36,6 +40,11 @@ describe("values compared in code", () => {
       expect(parseValue("date", text), text).toBeNull();
   });
 
+  it("reads the first date written, whichever way it is written (service C-8)", () => {
+    expect(parseValue("date", "due 3 May 2026 (filed 2026-01-01)")?.text).toBe("3 May 2026");
+    expect(parseValue("date", "filed 2026-01-01, due May 3, 2026")?.text).toBe("1 January 2026");
+  });
+
   it("matches a month by its whole name or three letters, never by a word that begins with one", () => {
     for (const text of ["Junk 5, 2026", "Decimal 3, 2026", "5 Marching 2026", "3 Janu 2026"])
       expect(parseValue("date", text), text).toBeNull();
@@ -50,10 +59,8 @@ describe("values compared in code", () => {
     expect(expectedValue("timestamp", "2026-05-03T23:59:00Z")).toBe(String(may3));
     expect(expectedValue("timestamp", "2026-05-03T23:59:00-05:00")).toBe(String(may3 + 1));
     // One without an offset is read as UTC, whatever zone the host runs in.
-    const zone = process.env.TZ;
-    process.env.TZ = "America/Los_Angeles";
+    vi.stubEnv("TZ", "America/Los_Angeles");
     expect(expectedValue("timestamp", "2026-05-03T23:59:00")).toBe(String(may3));
-    process.env.TZ = zone;
     for (const [type, value] of [
       ["text", ""],
       ["text", 12],
@@ -104,5 +111,12 @@ describe("values compared in code", () => {
     expect(compareValues("100.7", "90.6", "<=", 10.1)).toBe(true);
     expect(compareValues("-0.5", "0.5", "=", 1)).toBe(true);
     expect(compareValues("1200.00", "1200", "=")).toBe(true);
+  });
+
+  it("compares within a margin a number prints in exponent form (service C-8)", () => {
+    expect(compareValues("1.0000001", "1", "=", 1e-7)).toBe(true);
+    expect(compareValues("1.0000002", "1", "=", 1e-7)).toBe(false);
+    expect(compareValues("5", "1", "<", 1e21)).toBe(true);
+    expect(compareValues("1000000000000000000002", "1", "<", 1e21)).toBe(false);
   });
 });
