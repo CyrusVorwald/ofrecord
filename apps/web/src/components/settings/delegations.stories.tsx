@@ -184,7 +184,7 @@ export const List: Story = {
     lineOf(id(1))?.focus();
     await userEvent.keyboard("{Enter}");
     await expect(
-      await body.findByRole("menuitem", { name: "Revoke your delegation to Rowan Reviewer" }),
+      await body.findByRole("menuitem", { name: "End your delegation to Rowan Reviewer" }),
     ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
@@ -334,9 +334,9 @@ export const Revoke: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Actions for your delegation" }));
-    await userEvent.click(await body.findByRole("menuitem", { name: "Revoke" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "End" }));
     await expect(await canvas.findByText("Sentinel revoked.")).toBeVisible();
-    await expect(await body.findByText("Revoked your delegation to Rowan Reviewer")).toBeVisible();
+    await expect(await body.findByText("Ended your delegation to Rowan Reviewer")).toBeVisible();
     await userEvent.click(body.getByRole("button", { name: "Undo" }));
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({
@@ -413,7 +413,7 @@ export const Problems: Story = {
 export const Offline: Story = {
   beforeEach: offline,
   play: async ({ canvas, userEvent }) => {
-    const why = await offlineInMenu(canvas, userEvent, "Actions for your delegation", /Revoke/);
+    const why = await offlineInMenu(canvas, userEvent, "Actions for your delegation", /End/);
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));
     const form = within(await body.findByRole("form", { name: "Delegate decisions" }));
     await expect(form.getByRole("button", { name: "Delegate" })).toHaveAccessibleDescription(why);

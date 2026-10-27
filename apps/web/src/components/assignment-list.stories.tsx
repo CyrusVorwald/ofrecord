@@ -117,13 +117,17 @@ export const PhoneRowHeight: Story = {
   },
 };
 
-/** A delegator's row the reader may decide for them (2) says whose it is first. */
+/**
+ * A delegator's row the reader may decide for them (2) sits under a heading that says whose it
+ * is (wave 7, daily walkthrough D-5), so the row itself keeps its room for the title.
+ */
 export const ForADelegator: Story = {
   name: "For a delegator",
   args: { rows: [assignmentRow(36, { on_behalf_of: people.sam.id })] },
   play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: /^For Sam Lee/ })).toBeVisible();
     const [row] = canvas.getAllByRole("link") as HTMLElement[];
-    await expect(within(row as HTMLElement).getByText("For Sam Lee")).toBeVisible();
+    await expect(within(row as HTMLElement).queryByText("For Sam Lee")).toBeNull();
   },
 };
 
@@ -140,21 +144,17 @@ const forRows = [
   }),
 ];
 /**
- * "For" and the delegator's name end in an ellipsis before the title gives up half its room, so the
- * two rows of one case read apart, at 390 and 1024 px alike.
+ * The reader's own ask first, then the delegator's under its own heading, at 390 and 1024 px
+ * alike, so the two rows of one case read apart by where they sit; the page never scrolls sideways.
  */
 const forKeepsTheTitle = (globals: { viewport: { value: string } }): Story => ({
   globals,
   parameters: { queries: [projectsQuery(grants), ...caseQueries()] },
-  args: { rows: forRows },
+  args: { rows: [forRows[1], forRows[0]] as typeof forRows },
   play: async ({ canvas }) => {
-    const [own, theirs] = canvas.getAllByRole("link") as [HTMLElement, HTMLElement];
-    const title = within(theirs).getByText(/^Sentinel offsite/);
-    const cell = title.parentElement as HTMLElement;
-    await expect(title.clientWidth).toBeGreaterThanOrEqual(cell.clientWidth / 2 - 8);
-    const whose = within(theirs).getByText("For Rowan Reviewer", { exact: false });
-    await expect(whose).toBeVisible();
-    await expect(theirs.textContent).not.toBe(own.textContent);
+    const headings = canvas.getAllByRole("heading").map((h) => h.textContent);
+    expect(headings.at(-1)).toMatch(/^For Rowan Reviewer/);
+    await expect(canvas.getAllByRole("link")).toHaveLength(2);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   },
 });
@@ -179,7 +179,6 @@ const owners = [
     assignee_actor_id: people.rowan.id,
     assignee_role: null,
     claimed_by: people.rowan.id,
-    on_behalf_of: people.rowan.id,
   }),
   assignmentRow(37, { assignee_actor_id: people.ada.id, assignee_role: null }),
 ];

@@ -1,6 +1,6 @@
 import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
@@ -33,13 +33,14 @@ import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigatio
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { type Action, inGroup, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
+import { awayOf } from "@/lib/delegations";
 import { focusShown, useFocusKept } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { REMIND_KEY, useRemindMe } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
-import { type Project, projectList, useActorNames } from "@/lib/tables";
+import { delegationList, type Project, projectList, useActorNames } from "@/lib/tables";
 import {
   byCheckGroup,
   type CheckGroup,
@@ -48,6 +49,8 @@ import {
   checkGroupOf,
   type Deadline,
   deadlineOf,
+  forKey,
+  forOthersLast,
   selectionOf,
   sinceLastLook,
   type WorkGrouping,
@@ -119,7 +122,7 @@ export interface Selection {
  * with T releases it, as its menu does; once applied, whom the case waits on is announced.
  */
 export function AssignmentList({
-  rows: shown,
+  rows,
   more,
   grouped = true,
   grouping = "deadline",
@@ -141,6 +144,9 @@ export function AssignmentList({
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
   const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
+  // What a delegation made the reader's comes last, under whose it is (wave 7, D-5).
+  const shown = useMemo(() => (grouped ? forOthersLast(rows) : rows), [rows, grouped]);
+  const forWhom = useForWhom();
   const [announcement, setAnnouncement] = useState("");
   // The row whose case "Remind me" is choosing a time for (wave 7, IW-7).
   const [reminding, setReminding] = useState<AssignmentListItem>();
@@ -243,11 +249,13 @@ export function AssignmentList({
     shown.some((row) => whoseOf(row) === "shared") && shown.some((row) => whoseOf(row) === "named");
   const signals = useSignals();
   const groups = grouped
-    ? groupRuns(shown, (row) =>
-        byChecks ? checkGroupOf(signals[signalKey(row)]?.checks) : deadlineOf(row),
-      )
+    ? groupRuns(shown, (row) => {
+        if (row.on_behalf_of) return forKey(row.on_behalf_of);
+        return byChecks ? checkGroupOf(signals[signalKey(row)]?.checks) : deadlineOf(row);
+      })
     : [{ key: "all", rows: shown }].filter((group) => group.rows.length > 0);
   const nameOf = (key: string) =>
+    forWhom(key) ??
     (byChecks ? checkGroupNames[key as CheckGroup] : deadlineNames[key as Deadline]) ??
     "Waiting on you";
 
@@ -259,7 +267,7 @@ export function AssignmentList({
             <ListGroup
               key={group.key}
               name={nameOf(group.key)}
-              titled={groups.length > 1 || byChecks}
+              titled={groups.length > 1 || byChecks || group.key.startsWith("for:")}
               layout="inset"
             >
               {group.rows.map((row, i) => (
@@ -279,6 +287,8 @@ export function AssignmentList({
                   )}
                   concerns={signals[signalKey(row)]?.checks.concerns ?? 0}
                   pools={pools}
+                  // Under its delegator's heading, the row need not say whose it is.
+                  headed={grouped}
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(workRowId(row.id));
@@ -314,6 +324,27 @@ export function AssignmentList({
       />
     </>
   );
+}
+
+/**
+ * A delegator's heading over the asks their delegation made the reader's: "For Rowan Reviewer,
+ * until 29 Oct" (wave 7, daily walkthrough D-5), the day from the delegation in force.
+ */
+function useForWhom() {
+  const me = useSession().actor.id;
+  const nameOf = useActorNames();
+  const delegations = useQuery(delegationList).data?.items ?? [];
+  return (key: string) => {
+    if (!key.startsWith("for:")) return undefined;
+    const from = key.slice(4);
+    const who = nameOf(from) ?? "someone";
+    const away = awayOf(
+      delegations.filter((d) => d.to_actor_id === me),
+      from,
+      nameOf,
+    );
+    return away ? `For ${who}, until ${away.day}` : `For ${who}`;
+  };
 }
 
 /** A row chosen in place keeps the list's filters and order in the address. */
@@ -367,8 +398,11 @@ function AssignmentRow({
   concerns = 0,
   pools = false,
   also = false,
+  headed = false,
   onClaimed,
 }: {
+  /** Under a heading that names whose it is, a delegator's row says it no more (D-5). */
+  headed?: boolean;
   /** Another requirement of the case of the row above it, which its second line says. */
   also?: boolean;
   /** Draw the pool's mark on a shared row, as the list mixes them with the reader's own. */
@@ -400,7 +434,8 @@ function AssignmentRow({
     ? [claimAction(action, claim, "row", () => document.getElementById(workRowId(row.id)), online)]
     : [];
   const fact = row.facts[0];
-  const onBehalfOf = row.on_behalf_of ? `For ${nameOf(row.on_behalf_of) ?? "Unknown"}` : undefined;
+  const onBehalfOf =
+    row.on_behalf_of && !headed ? `For ${nameOf(row.on_behalf_of) ?? "Unknown"}` : undefined;
   return (
     <RowMenu
       label={caseLabel(row.case_number, project)}

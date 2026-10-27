@@ -39,6 +39,10 @@ export const meetingAcknowledgements = ["announcement", "members_click", "all_ex
 export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
 /** Where a Member lands on opening OfRecord (wave 7). */
 export const homeViews = ["inbox", "work", "project", "view"] as const;
+/** How a Member reads times: "14:05" or "2:05 pm" (wave 7, daily walkthrough D-14). */
+export const timeFormats = ["24h", "12h"] as const;
+/** The Member's theme: as their system says, or always light or dark (owner, 24 October). */
+export const themes = ["system", "light", "dark"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
 
@@ -371,6 +375,10 @@ export const members = pgTable(
      * only keys held with Ctrl, Cmd, or Alt do (WCAG 2.1.4, interaction standard KB-7; wave 7).
      */
     singleKeyShortcuts: boolean("single_key_shortcuts").notNull().default(true),
+    /** How the Member reads times, "24h" or "12h" (wave 7, daily walkthrough D-14). */
+    timeFormat: text("time_format", { enum: timeFormats }).notNull().default("24h"),
+    /** The Member's theme, `system` following their system's dark setting (owner, 24 October). */
+    theme: text("theme", { enum: themes }).notNull().default("system"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -383,6 +391,8 @@ export const members = pgTable(
       c.oneOf(t.status, memberStatuses),
       c.check("time_zone", sql`length(${t.timeZone}) between 1 and 64`),
       c.oneOf(t.homeView, homeViews),
+      c.oneOf(t.timeFormat, timeFormats),
+      c.oneOf(t.theme, themes),
       c.check(
         "home_view_target",
         sql`(${t.homeView} IN ('project', 'view')) = (${t.homeViewTargetId} IS NOT NULL)`,

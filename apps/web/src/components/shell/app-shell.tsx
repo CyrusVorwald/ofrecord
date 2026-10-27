@@ -32,7 +32,13 @@ import {
 } from "@ofrecord/ui/components/sidebar";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useMatchRoute, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  Link,
+  useMatchRoute,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -48,7 +54,7 @@ import {
   SquarePenIcon,
   XIcon,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
@@ -65,7 +71,12 @@ import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } f
 import { objectList, type Project } from "@/lib/tables";
 import { ROUTE_ANNOUNCER } from "@/lib/title";
 import { workCount } from "@/lib/work-count";
+import { AwayDialog } from "./away-dialog";
 import { AwayItems, useAway } from "./away-status";
+
+/** The user menu's control, which the away dialog hands focus back to. */
+const USER_MENU = "user-menu";
+
 import { CommandPalette, openPalette, PALETTE_KEY } from "./command-palette";
 import { FavouriteViews } from "./favourite-views";
 import { GlobalKeys, HELP_KEY, openShortcutHelp } from "./shortcut-help";
@@ -148,6 +159,7 @@ export function AppShell({
         >
           Skip to main content
         </a>
+        <CloseSheetOnNavigation />
         <Sidebar variant="inset">
           {inSettings ? (
             <SidebarContent>
@@ -674,41 +686,69 @@ function ConnectionPill({
   );
 }
 
+/**
+ * The phone's sidebar sheet closes on any navigation, in one place (wave 7, daily walkthrough
+ * D-10): a link, a menu item, or a key that leaves the page from inside it never leaves the sheet
+ * over the page it opened.
+ */
+function CloseSheetOnNavigation() {
+  const { setOpenMobile } = useSidebar();
+  const router = useRouter();
+  useEffect(
+    () => router.subscribe("onResolved", ({ hrefChanged }) => hrefChanged && setOpenMobile(false)),
+    [router, setOpenMobile],
+  );
+  return null;
+}
+
 /** Who is signed in, and signing out, which needs a connection: offline it would clear the drafts and fail. */
 function UserMenu({ session, offline }: { session: Session; offline: boolean }) {
   // Away, the trigger says so where the email was, as Slack's avatar shows a status (wave 7, SA-6).
   const away = useAway(session);
+  const [awayOpen, setAwayOpen] = useState(false);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}>
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{session.actor.display_name}</span>
-          {away ? (
-            <span className="truncate text-xs text-muted-foreground">{away.short}</span>
-          ) : (
-            session.member && (
-              <span className="truncate text-xs text-muted-foreground">{session.member.email}</span>
-            )
-          )}
-        </span>
-        <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" className="min-w-56">
-        <AwayItems session={session} offline={offline} />
-        <DropdownMenuItem
-          render={<button type="submit" form="sign-out" />}
-          nativeButton
-          disabled={offline}
-          aria-describedby={offline ? "sign-out-offline" : undefined}
+    <>
+      <AwayDialog
+        open={awayOpen}
+        onOpenChange={setAwayOpen}
+        finalFocus={() => document.getElementById(USER_MENU)}
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          id={USER_MENU}
+          render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}
         >
-          Sign out
-        </DropdownMenuItem>
-        {offline && (
-          <p id="sign-out-offline" className="px-2 py-1.5 text-xs text-muted-foreground">
-            {OFFLINE_REASON}
-          </p>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{session.actor.display_name}</span>
+            {away ? (
+              <span className="truncate text-xs text-muted-foreground">{away.short}</span>
+            ) : (
+              session.member && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {session.member.email}
+                </span>
+              )
+            )}
+          </span>
+          <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" className="min-w-56">
+          <AwayItems session={session} offline={offline} onAway={() => setAwayOpen(true)} />
+          <DropdownMenuItem
+            render={<button type="submit" form="sign-out" />}
+            nativeButton
+            disabled={offline}
+            aria-describedby={offline ? "sign-out-offline" : undefined}
+          >
+            Sign out
+          </DropdownMenuItem>
+          {offline && (
+            <p id="sign-out-offline" className="px-2 py-1.5 text-xs text-muted-foreground">
+              {OFFLINE_REASON}
+            </p>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }

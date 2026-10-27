@@ -1,5 +1,10 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { addCalendar, delegationSentence, delegationStanding } from "@ofrecord/engine";
+import {
+  addCalendar,
+  delegationNotice,
+  delegationSentence,
+  delegationStanding,
+} from "@ofrecord/engine";
 import { type DelegationRow, delegableKinds } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/assignments";
 import { sql } from "drizzle-orm";
@@ -7,6 +12,7 @@ import type { z } from "zod";
 import { audit } from "./audit/log.ts";
 import { type OrganizationNames, organizationNames } from "./cases/load-state.ts";
 import { invalidFields, notFound, notPermitted, refused } from "./errors.ts";
+import { createNotices } from "./notifications/index.ts";
 import { idPage } from "./pagination.ts";
 import { effectivePermissions, readAllCases } from "./permissions.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
@@ -61,6 +67,27 @@ function shown(
   };
 }
 
+/** A stored delegation by its id. */
+const storedById = (ctx: OperationContext, id: string) =>
+  exactlyOne<Stored>(
+    ctx.tx,
+    sql`SELECT ${columns} FROM delegations WHERE id = ${id}`,
+    "delegation",
+  );
+
+/** Where a stored delegation stood at `now`, before any change made now. */
+const standingOf = (d: Stored, now: Date) =>
+  delegationStanding(
+    {
+      from: d.from_actor_id,
+      to: d.to_actor_id,
+      kinds: d.requirement_kinds,
+      startsAt: new Date(d.starts_at),
+      endsAt: new Date(d.ends_at),
+    },
+    now,
+  );
+
 async function shownById(ctx: OperationContext, id: string, names: OrganizationNames) {
   const row = await exactlyOne<Stored>(
     ctx.tx,
@@ -95,6 +122,58 @@ async function record(
   ctx.emit([
     { type: "delegation.changed", subjectId: row.id, projectId: row.project_id, payload: {} },
   ]);
+}
+
+/**
+ * Tells each delegate of the delegations just made to them, or ended early, in their Inbox and by
+ * email at once (wave 7, daily walkthrough D-5): one notice for those made together, naming their
+ * projects, as ServiceNow tells a delegate. A delegation changes who may decide, so it is told the
+ * moment it is made; one that runs out at its end needs no word, since the first said when.
+ */
+async function tellDelegates(
+  ctx: OperationContext,
+  names: OrganizationNames,
+  made: Stored[],
+  ended?: "back" | "called_off",
+) {
+  const together = new Map<string, Stored[]>();
+  for (const d of made) {
+    const key = `${d.group_id ?? d.id}:${d.to_actor_id}`;
+    together.set(key, [...(together.get(key) ?? []), d]);
+  }
+  const kind = ended ? "delegation_ended" : "delegated";
+  await createNotices(
+    ctx.tx,
+    scopeOf(ctx),
+    [...together].map(([key, group]) => {
+      const [d] = group as [Stored, ...Stored[]];
+      const projects = [...new Set(group.map((g) => g.project_id))];
+      const what = delegationNotice(
+        {
+          kinds: d.requirement_kinds,
+          startsAt: new Date(d.starts_at),
+          endsAt: new Date(d.ends_at),
+          ...(d.time_zone ? { timeZone: d.time_zone } : {}),
+        },
+        {
+          from: names.actors[d.from_actor_id] ?? "Someone",
+          projects: projects.map((p) => names.projects[p] ?? "a project"),
+          now: ctx.now,
+          ended,
+        },
+      );
+      return {
+        kind,
+        key: `${kind}:${key}`,
+        actorId: d.to_actor_id,
+        // A group across projects belongs to none of them; one alone, to its project.
+        projectId: projects.length === 1 ? (projects[0] as string) : null,
+        caseId: null,
+        assignmentId: null,
+        detail: { by_actor_id: d.from_actor_id, what, delegation_id: d.id },
+      };
+    }),
+  );
 }
 
 const listDelegations = implement(contracts.listDelegations, {
@@ -226,6 +305,7 @@ const delegate = implement(contracts.delegate, {
     await checkDelegation(ctx, input);
     const names = await organizationNames(ctx.tx);
     const id = await makeDelegation(ctx, names, project_id, input, null);
+    await tellDelegates(ctx, names, [await storedById(ctx, id)]);
     return shownById(ctx, id, names);
   },
 });
@@ -257,6 +337,9 @@ const delegateAcrossProjects = implement(contracts.delegateAcrossProjects, {
     const ids: string[] = [];
     for (const projectId of project_ids)
       ids.push(await makeDelegation(ctx, names, projectId, input, groupId));
+    const made: Stored[] = [];
+    for (const id of ids) made.push(await storedById(ctx, id));
+    await tellDelegates(ctx, names, made);
     // One at a time: a transaction's client runs one query at once.
     const items = [];
     for (const id of ids) items.push(await shownById(ctx, id, names));
@@ -281,15 +364,25 @@ const revokeDelegation = implement(contracts.revokeDelegation, {
           sql`SELECT ${columns} FROM delegations WHERE group_id = ${row.group_id} AND revoked_at IS NULL`,
         )
       : [row];
+    // Those still holding, whose delegate is told the person is back, and those waiting to, whose
+    // delegate is told they are called off.
+    const back: Stored[] = [];
+    const calledOff: Stored[] = [];
     for (const d of together.filter((d) => mayChange(ctx, d))) {
       const revoked = await one(
         ctx.tx,
         sql`UPDATE delegations SET revoked_at = ${ctx.now} WHERE id = ${d.id} AND revoked_at IS NULL RETURNING id`,
       );
-      if (revoked)
-        await record(ctx, "delegation.revoked", d, input.reason ? { reason: input.reason } : {});
+      if (!revoked) continue;
+      await record(ctx, "delegation.revoked", d, input.reason ? { reason: input.reason } : {});
+      const was = standingOf(d, ctx.now);
+      if (was === "in_force") back.push(d);
+      if (was === "scheduled") calledOff.push(d);
     }
-    return shownById(ctx, row.id, await organizationNames(ctx.tx));
+    const names = await organizationNames(ctx.tx);
+    await tellDelegates(ctx, names, back, "back");
+    await tellDelegates(ctx, names, calledOff, "called_off");
+    return shownById(ctx, row.id, names);
   },
 });
 
