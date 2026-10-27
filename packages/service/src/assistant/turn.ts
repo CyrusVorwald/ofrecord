@@ -310,7 +310,10 @@ export function failure(error: unknown): never {
   throw error;
 }
 
-/** The time a whole turn may take: under the key's takeover, with a minute to store it (F-1). */
+/**
+ * The time a whole turn may take, counted from its start, its opening reads included: under the
+ * key's takeover, with a minute to store it (F-1).
+ */
 const TURN_BUDGET_MS = IN_FLIGHT_TAKEOVER_MS - 60_000;
 
 const stoppedNow = (run: TurnRun): Ended | null =>
@@ -367,7 +370,7 @@ async function round(
 }
 
 /**
- * Rounds of the model and its tool calls until it answers: at most `MAX_ROUNDS`, and within the
+ * Rounds of the model and its tool calls until it answers: at most `MAX_ROUNDS`, and by `ends`, the
  * turn's budget, each round's time limit the least of its own and what is left. The last round is
  * told to call no tool, so it answers from what the turn read (quality F-8). A Stop or a failed
  * round ends the turn instead of throwing; the round's text streamed so far stays on the run.
@@ -377,13 +380,13 @@ async function converse(
   input: TurnInput,
   messages: CompletionMessage[],
   usage: TurnOutcome["usage"],
+  ends: number,
 ): Promise<CompletionOutput | Ended> {
   const port = run.deps.ports.text;
   if (!port)
     throw new ServiceError("unavailable", "The assistant is unavailable in this deployment.");
   const tools = offeredTools(input);
   const offered = new Set(tools.map((t) => t.name));
-  const ends = run.deps.clock.now().getTime() + TURN_BUDGET_MS;
   for (let n = 1; ; n++) {
     const left = ends - run.deps.clock.now().getTime();
     const stop =
@@ -450,6 +453,7 @@ async function opening(run: TurnRun, input: TurnInput): Promise<CompletionMessag
 export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const startedAt = new Date();
   const started = performance.now();
+  const ends = input.deps.clock.now().getTime() + TURN_BUDGET_MS;
   const run: TurnRun = {
     deps: input.deps,
     execute: input.execute,
@@ -467,7 +471,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const usage = { inputUnits: 0, outputUnits: 0, cachedInputUnits: 0 };
   let output: CompletionOutput | Ended;
   try {
-    output = await converse(run, input, await opening(run, input), usage);
+    output = await converse(run, input, await opening(run, input), usage, ends);
     if (!("how" in output)) await input.task?.finish(run, output.text, output.citations);
   } catch (error) {
     output = { how: "failed", error };
