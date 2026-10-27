@@ -36,7 +36,7 @@ import { commentNow } from "../comments/reads.ts";
 import { CANT_PREFIX, cantTarget } from "../email/cant-id.ts";
 import type { OutboundEvent } from "../events.ts";
 import { addressedKinds, groupKeyOfNotice, heldForUndo } from "../inbox/groups.ts";
-import { lockGroups } from "../inbox/state.ts";
+import { holdCases } from "../inbox/state.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import {
   activeMembers,
@@ -203,26 +203,27 @@ export async function createNotices(
 
 /**
  * When each notice is dated: now, but a mention, reply, or Return on a case, which a decision does
- * not answer, after the recipient's marks on the case's group as they stand once its lock is held,
+ * not answer, after the recipient's marks on the case's group as they stand once the case is held,
  * so one whose transaction began before a decision marked the group Done, and commits after it,
- * reopens the group instead of hiding under the mark (review R2-S3). The groups are locked in one
- * order, recipient then group, as `lockGroups` locks them.
+ * reopens the group instead of hiding under the mark (review R2-S3). It holds the cases, not the
+ * recipients' groups, in the one order every inbox write keeps (`holdCases`, review R2 lock order).
  */
 async function addressedDates(
   tx: Tx,
   scope: Scope,
   inputs: readonly NoticeInput[],
 ): Promise<(n: NoticeInput) => Date> {
-  const keyOf = (n: NoticeInput) =>
-    n.caseId && (addressedKinds as readonly string[]).includes(n.kind)
-      ? `${n.actorId} case:${n.caseId}`
-      : undefined;
-  const pairs = [...new Set(inputs.flatMap((n) => keyOf(n) ?? []))].sort();
-  if (pairs.length === 0) return () => scope.now;
-  for (const pair of pairs) {
-    const [actor, key] = pair.split(" ") as [string, string];
-    await lockGroups(tx, actor, [key]);
-  }
+  const addressed = inputs.filter(
+    (n): n is NoticeInput & { caseId: string } =>
+      n.caseId !== null && (addressedKinds as readonly string[]).includes(n.kind),
+  );
+  if (addressed.length === 0) return () => scope.now;
+  await holdCases(
+    tx,
+    scope,
+    addressed.map((n) => n.caseId),
+  );
+  const pairs = [...new Set(addressed.map((n) => `${n.actorId} case:${n.caseId}`))];
   const marks = await asSystem(tx, scope, (inner) =>
     rows<{ pair: string; mark: Date | null }>(
       inner,
@@ -232,8 +233,7 @@ async function addressedDates(
   );
   const after = new Map(marks.flatMap((m) => (m.mark ? [[m.pair, m.mark] as const] : [])));
   return (n) => {
-    const key = keyOf(n);
-    const mark = key ? after.get(key) : undefined;
+    const mark = n.caseId ? after.get(`${n.actorId} case:${n.caseId}`) : undefined;
     return mark && mark >= scope.now ? new Date(mark.getTime() + 1) : scope.now;
   };
 }
