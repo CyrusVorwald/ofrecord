@@ -14,7 +14,6 @@ import {
   insertMember,
   insertProject,
   type MemberInput,
-  nameFromEmail,
   placeholder,
   reprojectForGrants,
 } from "./organization/writes.ts";
@@ -340,8 +339,8 @@ export async function signIn(
 /**
  * At an invited Member's first sign-in, the identity provider's name in place of one OfRecord made
  * from their address (`nameFromEmail`, owner, 27 October), as Slack and Linear take the profile's
- * name: only while the name is still the address's, never once the person or an administrator
- * has written one, and recorded as their own rename, `profile.renamed`, with where it came from.
+ * name: never once someone wrote one, an invitation that typed it (`member.invited`'s `named`) or
+ * a rename, and recorded as their own rename, `profile.renamed`, with where it came from.
  */
 async function takeProviderName(
   tx: Tx,
@@ -355,12 +354,14 @@ async function takeProviderName(
     .trim()
     .slice(0, 200);
   if (!name || name === invited.display_name) return;
-  if (invited.display_name !== nameFromEmail(invited.email)) return;
-  const renamed = await one(
+  // A name is the address's until someone writes one: an invitation that typed it, or a rename.
+  const written = await one(
     tx,
-    sql`SELECT 1 FROM audit_events WHERE kind = 'profile.renamed' AND subject_id = ${invited.id}`,
+    sql`SELECT 1 FROM audit_events
+         WHERE subject_id = ${invited.id}
+           AND (kind = 'profile.renamed' OR (kind = 'member.invited' AND (detail->>'named')::boolean))`,
   );
-  if (renamed) return;
+  if (written) return;
   await tx.execute(
     sql`UPDATE actors SET display_name = ${name} WHERE id = ${invited.actor_id} AND kind = 'member'`,
   );

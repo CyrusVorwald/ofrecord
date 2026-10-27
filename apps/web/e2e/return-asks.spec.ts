@@ -39,6 +39,7 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   origin,
 }) => {
   test.setTimeout(120_000);
+  await page.goto("/work");
   await page.goto(casePage(atApproval.caseId, "approval"));
   // Return opens its layer; its candidates are there, none ticked, before a reason is written.
   const layer = await openDecision(page, "Return");
@@ -62,6 +63,10 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   const sent = answered(page, false);
   await (await sendOf(layer, "Return")).click();
   expect((await sent).status()).toBe(200);
+  // Sent from its layer, no history entry of it is left: one Back leaves the case (review R2-B2).
+  await expect(layer).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/work(\?|$)/);
 
   // The requester reads each ask still to do on the returned requirement.
   const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);

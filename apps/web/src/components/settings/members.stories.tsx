@@ -628,6 +628,21 @@ export const OwnDemotion: Story = {
 };
 
 /**
+ * Project admin across the organization manages no one's grants there, so an Admin changing their
+ * own Admin to it is asked first too, by the server's own rule (review R2-B1).
+ */
+export const OwnDemotionToProjectAdmin: Story = {
+  play: async ({ userEvent }) => {
+    const menu = await openChip(userEvent, ada.id, "Admin across the organization");
+    await userEvent.click(menu.getByRole("menuitemradio", { name: /^Project admin/ }));
+    const asked = await question();
+    await expect(asked.getByText(/you cannot change it back yourself/)).toBeVisible();
+    await userEvent.click(asked.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(body.queryByRole("alertdialog")).toBeNull());
+  },
+};
+
+/**
  * A role the member already holds in that place is said and not offered, in a chip's popover and
  * in Add a role, so no change or grant lands on a grant they held (review B1).
  */

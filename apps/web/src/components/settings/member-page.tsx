@@ -118,12 +118,27 @@ function MemberSettings({ member }: { member: MemberRow }) {
 function History({ member }: { member: MemberRow }) {
   const events = useQuery({
     queryKey: keys.memberHistory(member.actor_id),
-    queryFn: ({ signal }) =>
-      apiFetch(
-        "list-audit-events",
-        { affected_actor_id: member.actor_id, direction: "desc", limit: 20 },
-        { signal },
-      ),
+    // What was done to them, and their own renames, which carry no person acted on since a name
+    // is one's own (owner, 22 October), among them the name taken from their sign-in (R2-N4).
+    queryFn: async ({ signal }) => {
+      const [about, renamed] = await Promise.all([
+        apiFetch(
+          "list-audit-events",
+          { affected_actor_id: member.actor_id, direction: "desc", limit: 20 },
+          { signal },
+        ),
+        apiFetch(
+          "list-audit-events",
+          { actor_id: member.actor_id, kind: "profile.renamed", direction: "desc", limit: 20 },
+          { signal },
+        ),
+      ]);
+      const items = [...about.items, ...renamed.items]
+        .filter((e, at, all) => all.findIndex((o) => o.id === e.id) === at)
+        .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
+        .slice(0, 20);
+      return { items };
+    },
   });
   const items = events.data?.items ?? [];
   return (

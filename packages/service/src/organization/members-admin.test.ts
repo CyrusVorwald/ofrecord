@@ -444,4 +444,77 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     });
     expect(lena.actor.displayName).toBe("Lena from Finance");
   });
+
+  /** Signs in as a new subject with this address and, when given, the provider's name. */
+  const firstSignIn = (subject: string, email: string, name?: string) =>
+    h.service.signIn({
+      organizationSlug: h.slug,
+      claims: {
+        issuer: "https://idp.test",
+        subject,
+        email,
+        emailVerified: true,
+        ...(name ? { name } : {}),
+      },
+    });
+  const renames = (actorId: string) =>
+    h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'profile.renamed' AND actor_id = ${actorId}`,
+      ),
+    );
+
+  it("the provider's name is recorded as the person's own rename, with its source", async () => {
+    const ana = await h.run<Member>("invite-member", "admin", {
+      email: "ana.lima@example.com",
+      grants: grants("Viewer"),
+    });
+    await firstSignIn("ana", "ana.lima@example.com", "Ana Lima-Souza");
+    expect(await renames(ana.actor_id)).toEqual([
+      { detail: { from: "Ana Lima", to: "Ana Lima-Souza", source: "identity_provider" } },
+    ]);
+  });
+
+  it("a name typed at the invitation stays, even one the address would have made (review R2-S2)", async () => {
+    await h.run("invite-member", "admin", {
+      email: "bo.chen@example.com",
+      display_name: "Bo Chen",
+      grants: grants("Viewer"),
+    });
+    const bo = await firstSignIn("bo", "bo.chen@example.com", "Robert Chen");
+    expect(bo.actor.displayName).toBe("Bo Chen");
+  });
+
+  it("a sign-in with no name keeps the address's, and a later first sign-in still may not take one over a rename", async () => {
+    const cy = await h.run<Member>("invite-member", "admin", {
+      email: "cy.ng@example.com",
+      grants: grants("Viewer"),
+    });
+    const first = await firstSignIn("cy", "cy.ng@example.com");
+    expect(first.actor.displayName).toBe("Cy Ng");
+    // The person renames themselves, is removed, and is invited again by their address.
+    await h.run(
+      "update-my-profile",
+      { session: first.session, actor: first.actor, channel: "web" },
+      { display_name: "Cyrus Ng" },
+    );
+    await h.run("remove-member", "admin", { member_id: cy.id });
+    await h.run("invite-member", "admin", { email: "cy.ng@example.com", grants: grants("Viewer") });
+    const again = await firstSignIn("cy-2", "cy.ng@example.com", "C. Ng");
+    expect(again.actor.displayName).toBe("Cyrus Ng");
+  });
+
+  it("two first sign-ins at once rename once", async () => {
+    const dee = await h.run<Member>("invite-member", "admin", {
+      email: "dee.park@example.com",
+      grants: grants("Viewer"),
+    });
+    const signed = await Promise.allSettled([
+      firstSignIn("dee", "dee.park@example.com", "Deanna Park"),
+      firstSignIn("dee", "dee.park@example.com", "Deanna Park"),
+    ]);
+    expect(signed.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(await renames(dee.actor_id)).toHaveLength(1);
+  });
 });

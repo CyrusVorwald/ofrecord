@@ -21,7 +21,6 @@ import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesProject, mayRun, type Session, useSession } from "@/lib/session";
 import { type Project, projectCounts, projectList, roleList, templateList } from "@/lib/tables";
-import { say } from "@/lib/toasts";
 import { useRoundKey, useWrite } from "@/lib/writes";
 import { LinkRowMenu } from "./link-row";
 import { PROJECT_HEADING } from "./project";
@@ -132,8 +131,9 @@ const startsFromTemplates = (session: Session) =>
  * Blank last. A template is installed the one way one is (review S4): `create-project`, then
  * `enable-template`, with what enabling asks, Who reviews, the fallback a template's reviews ask
  * for, and its irreversible sentence. Made from a template, its cases page opens; Blank, its
- * settings, if the reader configures it; a template refused leaves the project made and opens its
- * settings with why. The server alone checks what was typed.
+ * settings, if the reader configures it. Both steps hold the dialog; a template refused keeps it
+ * open on why, the project made and said so, and its act then installs only. The server alone
+ * checks what was typed.
  */
 function CreateProject({ onClose }: { onClose: () => void }) {
   const session = useSession();
@@ -148,46 +148,50 @@ function CreateProject({ onClose }: { onClose: () => void }) {
   const templates = useQuery({ ...templateList(), enabled: offersTemplates }).data?.items ?? [];
   const known = useQuery({ ...roleList, enabled: offersTemplates }).data?.items.map((r) => r.name);
   const [more, setMore] = useState(false);
+  // The project once made, while its template still waits to be installed: sending again then
+  // installs only, so a refused install never makes a second project (review R2-S1).
+  const [made, setMade] = useState<Project>();
+  const done = () => {
+    form.reset();
+    setMade(undefined);
+  };
   const form = useForm({
     // An empty slug follows the name; Blank starts from nothing; no fallback is chosen for them.
     defaultValues: { name: "", slug: "", template: "", fallback: "" },
-    onSubmit: ({ value }) =>
-      round
-        .send((key) =>
+    onSubmit: async ({ value }) => {
+      const project =
+        made ??
+        (await round.send((key) =>
           create.mutateAsync({ name: value.name, slug: shownSlug(value) || undefined }, key),
-        )
-        .then(async (project) => {
-          form.reset();
-          // Leaving Settings closes the dialog with the page, so it is not closed first: closing
-          // writes the address, which would take the person back here.
-          if (value.template) {
-            const enabled = await enable
-              .mutateAsync({
-                project_id: project.id,
-                template: value.template,
-                ...(value.fallback ? { fallback_role: value.fallback } : {}),
-              })
-              .then(
-                () => true,
-                (error: unknown) => {
-                  say(
-                    `${project.name} is made, and its template is not enabled: ${error instanceof Error ? error.message : "it was refused."}`,
-                  );
-                  return false;
-                },
-              );
-            if (enabled) {
-              await navigate({
-                to: "/projects/$projectSlug/cases",
-                params: { projectSlug: project.slug },
-              });
-              return;
-            }
-          }
-          if (!managesProject(session, project.id)) return onClose();
-          await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
-          focusShown(document.getElementById(PROJECT_HEADING));
-        }),
+        ));
+      setMade(project);
+      if (value.template) {
+        // Refused, the dialog stays open on its reason, the project made and said so.
+        const installed = await enable
+          .mutateAsync({
+            project_id: project.id,
+            template: value.template,
+            ...(value.fallback ? { fallback_role: value.fallback } : {}),
+          })
+          .then(
+            () => true,
+            () => false,
+          );
+        if (!installed) return;
+        done();
+        // Leaving Settings closes the dialog with the page, so it is not closed first: closing
+        // writes the address, which would take the person back here.
+        await navigate({
+          to: "/projects/$projectSlug/cases",
+          params: { projectSlug: project.slug },
+        });
+        return;
+      }
+      done();
+      if (!managesProject(session, project.id)) return onClose();
+      await navigate({ to: "/settings/projects/$slug", params: { slug: project.slug } });
+      focusShown(document.getElementById(PROJECT_HEADING));
+    },
   });
   const { problems, unshown } = useProblems(create.error, [
     ["name", "new-project-name"],
@@ -205,8 +209,9 @@ function CreateProject({ onClose }: { onClose: () => void }) {
     <DialogForm
       form={form}
       label="New project"
-      act="Create project"
-      pending={create.isPending}
+      act={made ? "Enable template" : "Create project"}
+      // Both steps hold the dialog: nothing but their answer closes it (review R2-S1).
+      pending={create.isPending || enable.isPending}
       error={unshown}
     >
       <form.Field name="name">
@@ -286,7 +291,12 @@ function CreateProject({ onClose }: { onClose: () => void }) {
           <p className="text-muted-foreground">
             {operations["enable-template"].confirmation.replace("{template}", chosen.name)}
           </p>
-          {enable.error && <ErrorMessage error={enable.error} />}
+          {made && enable.error && (
+            <>
+              <p role="status">{made.name} is made. Its template is not enabled yet.</p>
+              <ErrorMessage error={enable.error} />
+            </>
+          )}
         </div>
       )}
       {/* The address is filled in from the name, so it waits under More, as a new definition's does; a problem with it opens it. */}

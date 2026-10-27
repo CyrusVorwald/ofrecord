@@ -378,6 +378,63 @@ export const StartFrom: Story = {
   },
 };
 
+let creates = 0;
+let enables = 0;
+/**
+ * A template the server refuses to install: the dialog stays open on its reason, saying the
+ * project is made, and its act then installs only, so no second project is made (review R2-S1).
+ */
+export const EnableRefused: Story = {
+  beforeEach: () => {
+    creates = 0;
+    enables = 0;
+    mockApi([
+      [
+        /GET \/api\/v1\/templates/,
+        () =>
+          json(200, {
+            items: [
+              template("purchase-request", "Purchase request", "Sentinel buy what you need."),
+            ],
+          }),
+      ],
+      [
+        /POST \/api\/v1\/projects$/,
+        () => {
+          creates++;
+          return json(
+            201,
+            project("0190a000-0000-7000-8000-00000000a399", "Housing grants", "housing-grants"),
+          );
+        },
+      ],
+      [
+        /POST \/api\/v1\/projects\/[^/]+\/enable-template$/,
+        () => {
+          enables++;
+          return json(422, failure("refused", "Sentinel that template cannot be installed."));
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New project" }));
+    const form = within(await screen.findByRole("form", { name: "New project" }));
+    await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Housing grants");
+    await userEvent.click(await form.findByRole("radio", { name: /^Purchase request/ }));
+    await userEvent.click(form.getByRole("button", { name: "Create project" }));
+    await expect(
+      await form.findByText("Sentinel that template cannot be installed."),
+    ).toBeVisible();
+    await expect(
+      form.getByText("Housing grants is made. Its template is not enabled yet."),
+    ).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "Enable template" }));
+    await waitFor(() => expect(enables).toBe(2));
+    await expect(creates).toBe(1);
+  },
+};
+
 /** Offline, the page says why Create project is disabled, and the button names it. */
 export const Offline: Story = {
   beforeEach: offline,

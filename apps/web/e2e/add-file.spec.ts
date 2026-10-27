@@ -34,6 +34,7 @@ test("a requester drops a PDF on the documents of a new case: one press, added a
     if (/\/add-evidence$/.test(response.url())) answeredAt = Date.now();
   });
 
+  await page.goto("/work");
   await page.goto(`/projects/purchasing/cases/${started.caseId}?requirement=documents`);
   const detail = page.getByRole("region", { name: "Quote" });
   const before = await explanation();
@@ -82,6 +83,11 @@ test("a requester drops a PDF on the documents of a new case: one press, added a
   expect(during.map(({ request }) => request.url())).toEqual([]);
   expect(await axe(page)).toEqual([]);
 
+  // Adding left no history entry behind: one Back leaves the case, and Forward returns (R2-B2).
+  await page.goBack();
+  await expect(page).toHaveURL(/\/work(\?|$)/);
+  await page.goForward();
+  await expect(link).toBeVisible();
   await link.click();
   const viewer = page.getByRole("region", { name });
   await expect(viewer.getByRole("img", { name: "Page 1" }).locator("img").first()).toBeVisible();
