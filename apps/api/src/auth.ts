@@ -12,6 +12,7 @@ import {
   type Service,
   type SignIn,
 } from "@ofrecord/service";
+import { seal as sealed, unseal as unsealed } from "@ofrecord/service/sealed";
 import type { Context, Env, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
@@ -95,32 +96,20 @@ export function setSessionCookie(c: Context, token: string, publicUrl: string) {
   });
 }
 
-/** Seals `value` through the KMS port for one `purpose`, as a cookie's value. */
-export async function sealFor(ports: Ports, purpose: string, value: unknown): Promise<string> {
-  const bytes = await ports.kms.encrypt({
-    plaintext: new TextEncoder().encode(JSON.stringify(value)),
-    context: { purpose },
-  });
-  return Buffer.from(bytes).toString("base64url");
-}
+/** Seals `value` through the KMS port for one `purpose`, as a cookie's value (`sealed.ts`). */
+export const sealFor = (
+  ports: Pick<Ports, "kms">,
+  purpose: string,
+  value: unknown,
+): Promise<string> => sealed(ports.kms, value, { purpose });
 
 /** What `sealFor` sealed for `purpose`, read as `schema`; null for anything else. */
-export async function unsealFor<T>(
-  ports: Ports,
+export const unsealFor = <T>(
+  ports: Pick<Ports, "kms">,
   purpose: string,
-  sealed: string,
+  text: string,
   schema: z.ZodType<T>,
-): Promise<T | null> {
-  try {
-    const bytes = await ports.kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-      context: { purpose },
-    });
-    return schema.parse(JSON.parse(new TextDecoder().decode(bytes)));
-  } catch {
-    return null;
-  }
-}
+): Promise<T | null> => unsealed(ports.kms, schema, text, { purpose }).catch(() => null);
 
 /** Seals the values a sign-in in progress carries; exported so a test can mint an expired one. */
 export const seal = (ports: Ports, pending: Pending) => sealFor(ports, "sign-in", pending);
