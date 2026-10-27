@@ -33,10 +33,11 @@ import { closeCardsAsSystem } from "./queue.ts";
 /** How long a sign-in's state works: the time to choose a workspace or an account at Slack. */
 const STATE_MINUTES = 10;
 /**
- * What a workspace's bot token is sealed bound to: its purpose and the workspace's natural key, its
- * Organization, platform, and tenant (`chat_workspaces_live_unique`), so a sealed token copied to
- * another workspace's row, or another Organization's, does not open (static review N-seal). Not the
- * row's id, which a return racing another for the same workspace may change.
+ * What a workspace's bot token is sealed bound to: its purpose, the workspace's natural key, its
+ * platform and tenant (`chat_workspaces_live_unique`, one live row per pair), and its Organization,
+ * so a sealed token copied to another workspace's row, or to a row another Organization holds for
+ * the same tenant once this one is removed, does not open (static review N-seal). Not the row's
+ * id, which a return racing another for the same workspace may change.
  */
 const tokenContext = (w: Pick<WorkspaceRow, "organization_id" | "platform" | "tenant_id">) => ({
   purpose: "chat-workspace-token",
