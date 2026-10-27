@@ -38,7 +38,7 @@
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({": 18,
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({": 16,
     "apps/web/src/components/cases/views-bar.tsx: export function ViewsBar({": 19,
-    "apps/web/src/components/process/editor.tsx: function ProcessEditor({ project, slug, restore }: EditProcessProps) {": 25,
+    "apps/web/src/components/process/editor.tsx: function ProcessEditor({ project, slug, restore }: EditProcessProps) {": 24,
     "apps/web/src/components/process/part-card.tsx: export function PartCard<S extends Part>({": 16,
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(": 18,
     "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 19,
@@ -54,8 +54,8 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"criterion 2: every entry, Evidence item, and Policy version is in the PDF\", () => {": 17,
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {": 20,
     "packages/service/src/cases/start-case.ts: async function resolveRecord(": 31,
-    "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {": 19,
-    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27
+    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27,
+    "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {": 19
   },
   "pluginSuppressions": [],
   "complexityOff": {
