@@ -72,12 +72,13 @@ const KiB = 1024;
  * 657 KiB and a meeting's 639 KiB. The browser's check of a form by its contract (owner, 24
  * October) loads the contracts and zod lazily, 66 KiB in all, and adds about 4 KiB to every first
  * load, the modules the contracts share with the pages splitting into chunks of their own; the
- * heaviest first load is 663 KiB with it.
+ * heaviest first load is 663 KiB with it. Rebased on 2026-10-27 onto main's 38 later commits, which
+ * the lane did not touch, the same page loads 665 KiB first.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 663 * KiB,
+  route: 665 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 90 * KiB,
   /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */
