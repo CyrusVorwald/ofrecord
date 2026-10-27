@@ -11,7 +11,7 @@ import { DialogForm } from "@/components/form-dialog";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { emailsOf } from "@/lib/members";
-import { useSession } from "@/lib/session";
+import { type Session, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useWrite } from "@/lib/writes";
@@ -39,6 +39,83 @@ function invitedText(items: Invited, role: string, project: string | undefined):
 }
 
 /**
+ * What the reader may grant, as the server checks it (review S7): who manages members anywhere and
+ * any role; a project's administrator in their projects, roles with no organization power. And
+ * the meanings several offered roles share, which tell them apart from nothing, so are said only
+ * where they differ (review S8).
+ */
+function grantable(session: Session, roles: Role[], projects: Project[]) {
+  const managesAll = session.permissions.organization.includes("org.members.manage");
+  const open = projects.filter((p) => !p.archived_at && administersPlace(session, p.id));
+  const offered = managesAll ? roles : roles.filter((r) => !organizationOnly(r.permissions));
+  const places: [string, string][] = [
+    ...open.map((p): [string, string] => [p.id, p.name]),
+    ...(managesAll ? [[ACROSS, "Across the organization"] as [string, string]] : []),
+  ];
+  const meanings = offered.map((r) => roleSummary(r.permissions));
+  const shared = new Set(meanings.filter((m, _, all) => all.indexOf(m) !== all.lastIndexOf(m)));
+  return { open, offered, places, managesAll, shared };
+}
+
+/** The name of the place a grant is in, none across the organization. */
+const placeName = (acrossOnly: boolean, open: Project[], place: string | undefined) =>
+  acrossOnly ? undefined : open.find((p) => p.id === place)?.name;
+
+/** Every address Send would send: the chips and what is still typed. */
+const addressesOf = (value: { emails: string[]; typing: string }) => [
+  ...value.emails,
+  ...emailsOf(value.typing).filter((e) => !value.emails.includes(e)),
+];
+
+/**
+ * What a key in To does: a comma, a semicolon, a space, or Enter with an address typed makes its
+ * chip (Cmd or Ctrl with Enter also sends the form); Backspace in the empty field takes the last
+ * chip off; anything else types.
+ */
+function chipKey(
+  event: KeyboardEvent<HTMLInputElement>,
+  chips: number,
+): "commit" | "pop" | undefined {
+  const text = event.currentTarget.value.trim();
+  if (text && ([",", ";", " "].includes(event.key) || event.key === "Enter")) {
+    if (!(event.key === "Enter" && (event.metaKey || event.ctrlKey))) event.preventDefault();
+    return "commit";
+  }
+  if (event.key === "Backspace" && !text && chips > 0) {
+    event.preventDefault();
+    return "pop";
+  }
+  return undefined;
+}
+
+/**
+ * The refusals of a send, each kept with its address, so taking another chip off never moves it
+ * (review N2); each chip's remove button by the address's place in the send, which a refusal is
+ * named at; and the chips refused now, in order.
+ */
+function refusalsOf(
+  id: string,
+  sent: string[],
+  chips: string[],
+  problems: Record<string, string | undefined>,
+) {
+  const refusals = new Map(
+    sent.flatMap((email, at) => {
+      const problem = problems[`emails.${at}`];
+      return problem ? [[email, problem] as const] : [];
+    }),
+  );
+  const chipProblem = (email: string) => refusals.get(email);
+  const chipControl = (email: string, at: number) =>
+    sent.includes(email) ? `${id}-email-${sent.indexOf(email)}` : `${id}-chip-${at}`;
+  const refused = chips.flatMap((email) => {
+    const problem = chipProblem(email);
+    return problem ? [{ email, problem }] : [];
+  });
+  return { chipProblem, chipControl, refused };
+}
+
+/**
  * Invite people (admin walkthrough 2.2 to 2.5, 2.9), as Linear's and Notion's invite dialogs: To,
  * a chip per address (a comma, a space, Enter or a pasted list makes them); the role as a list
  * with each one's meaning, none chosen for the reader; the project only where there is more than
@@ -60,23 +137,8 @@ export function InviteForm({
   const id = useId();
   const session = useSession();
   const invite = useWrite("invite-members", { invalidates: keys.administration() });
-  // What the reader may grant, as the server checks it (review S7): who manages members anywhere
-  // and any role; a project's administrator in their projects, roles with no organization power.
-  const managesAll = session.permissions.organization.includes("org.members.manage");
-  const open = projects.filter((p) => !p.archived_at && administersPlace(session, p.id));
-  const offered = managesAll ? roles : roles.filter((r) => !organizationOnly(r.permissions));
-  const places: [string, string][] = [
-    ...open.map((p): [string, string] => [p.id, p.name]),
-    ...(managesAll ? [[ACROSS, "Across the organization"] as [string, string]] : []),
-  ];
+  const { open, offered, places, shared } = grantable(session, roles, projects);
   const asks = places.length > 1;
-  // A meaning several roles share tells them apart from nothing, so it is said only where it
-  // differs (review S8).
-  const shared = new Set(
-    offered
-      .map((r) => roleSummary(r.permissions))
-      .filter((m, _, all) => all.indexOf(m) !== all.lastIndexOf(m)),
-  );
   // More than 15 invitations at once asks first: each is an email sent (FB-4; review S9).
   const [bulk, setBulk] = useState<{ value: Values; count: number }>();
   const form = useForm({
@@ -98,8 +160,7 @@ export function InviteForm({
   const roleId = useStore(form.store, (s) => s.values.role_id);
   const chosen = roles.find((r) => r.id === roleId);
   const acrossOnly = chosen !== undefined && organizationOnly(chosen.permissions);
-  const all = [...chips, ...emailsOf(typing).filter((e) => !chips.includes(e))];
-  const single = all.length <= 1;
+  const single = addressesOf({ emails: chips, typing }).length <= 1;
   const { problems, unshown } = useProblems(invite.error, [
     ...sent.map((_, i): [string, string] => [`emails.${i}`, `${id}-email-${i}`]),
     ["emails", `${id}-email`],
@@ -107,17 +168,7 @@ export function InviteForm({
     ["grants.0.role_id", `${id}-role`],
     ["grants.0.project_id", `${id}-where`],
   ]);
-  // Each refusal kept with its address, so taking another chip off never moves it (review N2).
-  const refusals = new Map(
-    sent.flatMap((email, at) => {
-      const problem = problems[`emails.${at}`];
-      return problem ? [[email, problem] as const] : [];
-    }),
-  );
-  const chipProblem = (email: string) => refusals.get(email);
-  /** A chip's remove button: by the address's place in the send, which a refusal is named at. */
-  const chipControl = (email: string, at: number) =>
-    sent.includes(email) ? `${id}-email-${sent.indexOf(email)}` : `${id}-chip-${at}`;
+  const { chipProblem, chipControl, refused } = refusalsOf(id, sent, chips, problems);
 
   const commit = (text: string) => {
     const added = emailsOf(text).filter((e) => !form.getFieldValue("emails").includes(e));
@@ -134,16 +185,9 @@ export function InviteForm({
   // Text left typed stays text until Send reads it: making chips on blur would move what the
   // pointer is on its way to, as the field grows (interaction standard ST-1).
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    const text = event.currentTarget.value;
-    if ([",", ";", " "].includes(event.key) || (event.key === "Enter" && text.trim())) {
-      if (!text.trim()) return;
-      // Enter with an address typed makes its chip; Enter with none sends the form.
-      if (!(event.key === "Enter" && (event.metaKey || event.ctrlKey))) event.preventDefault();
-      commit(text);
-    } else if (event.key === "Backspace" && !text && chips.length) {
-      event.preventDefault();
-      form.setFieldValue("emails", chips.slice(0, -1));
-    }
+    const act = chipKey(event, chips.length);
+    if (act === "commit") commit(event.currentTarget.value);
+    if (act === "pop") form.setFieldValue("emails", chips.slice(0, -1));
   };
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
     const text = event.clipboardData.getData("text");
@@ -152,11 +196,6 @@ export function InviteForm({
     commit(`${event.currentTarget.value} ${text}`);
   };
 
-  /** Every address Send would send: the chips and what is still typed. */
-  const addressesOf = (value: Values) => [
-    ...value.emails,
-    ...emailsOf(value.typing).filter((e) => !value.emails.includes(e)),
-  ];
   function ask(value: Values) {
     const count = addressesOf(value).length;
     if (count > 15) {
@@ -189,10 +228,6 @@ export function InviteForm({
   }
 
   const fieldProblem = problems.emails;
-  const refused = chips.flatMap((email) => {
-    const problem = chipProblem(email);
-    return problem ? [{ email, problem }] : [];
-  });
   return (
     <DialogForm
       form={form}
@@ -368,7 +403,7 @@ export function InviteForm({
       )}
       <ConfirmDialog
         open={bulk !== undefined}
-        title={`Invite ${bulk?.count ?? 0} people${chosen ? ` as ${grantLine(chosen.name, acrossOnly ? undefined : open.find((p) => p.id === bulk?.value.place)?.name)}` : ""}?`}
+        title={`Invite ${bulk?.count ?? 0} people${chosen ? ` as ${grantLine(chosen.name, placeName(acrossOnly, open, bulk?.value.place))}` : ""}?`}
         text="Each is emailed an invitation."
         action={`Invite ${bulk?.count ?? 0} people`}
         destructive={false}

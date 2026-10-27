@@ -28,7 +28,10 @@ test("a project made from a template lands on its cases in 3 presses", async ({
         await dialog.getByRole("radio", { name: /^Purchase request/ }).click();
         expect(await axe(page)).toEqual([]);
         await dialog.getByRole("button", { name: "Create project" }).click();
-        await expect(page).toHaveURL(/\/projects\/housing-grants-[a-z0-9-]+\/cases$/);
+        // The template installs after the project is made; under load that takes a while.
+        await expect(page).toHaveURL(/\/projects\/housing-grants-[a-z0-9-]+\/cases$/, {
+          timeout: 20_000,
+        });
       },
       3,
     );

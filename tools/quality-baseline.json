@@ -54,8 +54,8 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"criterion 2: every entry, Evidence item, and Policy version is in the PDF\", () => {": 17,
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {": 20,
     "packages/service/src/cases/start-case.ts: async function resolveRecord(": 31,
-    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27,
-    "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {": 19
+    "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {": 19,
+    "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {": 27
   },
   "pluginSuppressions": [],
   "complexityOff": {

@@ -237,3 +237,116 @@ test("a member's page opens from their row and changes a role there", async ({
     expect(await axe(page)).toEqual([]);
   });
 });
+
+test("by keys alone: inviting one person and changing a role", async ({ page, signedIn }) => {
+  test.skip(phone(page), "A phone has no keys to press.");
+  const admin = await signedIn("admin");
+  const email = `${marker()}@example.com`;
+  try {
+    await page.goto("/settings/members");
+    await expect(rows(page).first()).toBeVisible();
+    await expectPresses(
+      page,
+      async () => {
+        await page.locator("#main").focus();
+        await page.keyboard.press("c");
+        const form = page.getByRole("form", { name: "Invite people" });
+        await expect(form.getByRole("textbox", { name: "Email addresses" })).toBeFocused();
+        await page.keyboard.type(email);
+        // To Name, then into the roles, where an arrow picks the next, Approver.
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("ArrowDown");
+        await expect(form.getByRole("radio", { name: /^Approver/ })).toBeChecked();
+        // Into the places, where Space picks the first, Purchasing.
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Space");
+        await page.keyboard.press("ControlOrMeta+Enter");
+        await expect(toast(page, /^Invited .+ as Approver in Purchasing$/)).toBeVisible();
+      },
+      7,
+    );
+  } finally {
+    await removeIfLeft(admin, [email]);
+  }
+  await withPat(page, admin, async (pat, row) => {
+    const chip = row.getByRole("button", { name: "Requester in Purchasing. Change role" });
+    await chip.focus();
+    await expectPresses(
+      page,
+      async () => {
+        await page.keyboard.press("Enter");
+        // The popover opens on the role held; Home reaches the first, Approver.
+        await expect(page.getByRole("menuitemradio", { name: /^Requester/ })).toBeFocused();
+        await page.keyboard.press("Home");
+        await page.keyboard.press("Enter");
+        await expect(toast(page, `${pat.name} is now Approver in Purchasing`)).toBeVisible();
+      },
+      3,
+    );
+    await expect(
+      row.getByRole("button", { name: "Approver in Purchasing. Change role" }),
+    ).toBeFocused();
+  });
+});
+
+test("changing your own administration away asks first", async ({ page, signedIn }) => {
+  await signedIn("admin");
+  await page.goto("/settings/members?q=admin%40example.com");
+  const row = rows(page).filter({ hasText: "admin@example.com" });
+  await row.getByRole("button", { name: "Admin across the organization. Change role" }).click();
+  await page.getByRole("menuitemradio", { name: /^Viewer/ }).click();
+  const asked = page.getByRole("alertdialog");
+  await expect(asked).toContainText("you cannot change it back yourself");
+  await expect(asked.getByRole("button", { name: "Cancel" })).toBeFocused();
+  expect(await axe(page)).toEqual([]);
+  // The shared administrator stays one.
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(row).toContainText("Admin · Organization");
+});
+
+test("on a phone, Back closes a role's sheet and stays on Members", async ({ page, signedIn }) => {
+  test.skip(!phone(page), "The sheet is a phone's.");
+  const admin = await signedIn("admin");
+  await withPat(page, admin, async (_pat, row) => {
+    const url = page.url();
+    await row.getByRole("button", { name: "Requester in Purchasing. Change role" }).click();
+    await expect(page.getByRole("dialog", { name: "Role in Purchasing" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("dialog", { name: "Role in Purchasing" })).toHaveCount(0);
+    expect(page.url()).toBe(url);
+  });
+});
+
+test("dark mode: Members, a role's popover, the invite with a refused address, a member's page and New project pass axe", async ({
+  page,
+  signedIn,
+}) => {
+  const admin = await signedIn("admin");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await withPat(page, admin, async (pat, row) => {
+    await expect(row).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await row.getByRole("button", { name: "Requester in Purchasing. Change role" }).click();
+    await expect(page.getByRole("menuitemradio", { name: /^Requester/ })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await page.goto("/settings/members?invite=true");
+    const form = page.getByRole("form", { name: "Invite people" });
+    await form.getByRole("textbox", { name: "Email addresses" }).fill("admin@example.com");
+    await form.getByRole("radio", { name: /^Viewer/ }).click();
+    await form.getByRole("radio", { name: "Purchasing" }).click();
+    await form.getByRole("button", { name: "Send invite" }).click();
+    await expect(form.getByText(/is already a member/)).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.goto(`/settings/members?q=${encodeURIComponent(pat.email)}`);
+    await rows(page).first().getByRole("link", { name: pat.name }).click();
+    await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.goto("/settings/projects");
+    await page.getByRole("button", { name: "New project" }).click();
+    await expect(page.getByRole("group", { name: "Start from" })).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+  });
+});
