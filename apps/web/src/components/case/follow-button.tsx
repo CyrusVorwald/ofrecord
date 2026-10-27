@@ -6,6 +6,7 @@ import { useState } from "react";
 import { KeyTip } from "@/components/key-tip";
 import { type Action, bind } from "@/lib/actions";
 import { keys } from "@/lib/keys";
+import { announce } from "@/lib/title";
 import { useUndoableWrite } from "@/lib/writes";
 
 /** Follow or unfollow the case shown: Linear's ⇧S subscribes to an issue. */
@@ -40,7 +41,11 @@ export function useFollow(detail: CaseDetail) {
     const want = !following;
     setAsked({ want, was: detail.following });
     const write = want ? follow : unfollow;
-    if (!say) return write.mutate(body);
+    if (!say) {
+      // The button's name flips silently, so its new state is said politely (review N3).
+      announce(want ? `Following Case ${number}` : `Unfollowed Case ${number}`);
+      return write.mutate(body);
+    }
     write.sendSaying(body, {
       title: want ? `Following Case ${number}` : `Unfollowed Case ${number}`,
       revert: (send) => {

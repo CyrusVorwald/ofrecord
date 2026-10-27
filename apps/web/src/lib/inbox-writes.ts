@@ -10,6 +10,7 @@ import {
   unreadIn,
 } from "./inbox";
 import { keys } from "./keys";
+import { say } from "./toasts";
 import type { StoreEdits } from "./writes";
 import { useUndoableWrite, useWrite } from "./writes";
 
@@ -181,6 +182,8 @@ export function useInboxWrites({
     },
   });
 
+  const undoDone = useWrite("undo-inbox-done", reads);
+
   const keysOf = (rows: InboxRow[]) => rows.map((row) => row.id);
   return {
     /** Reads `rows` up to the newest notice each shows, so one that arrives after stays new. */
@@ -227,6 +230,25 @@ export function useInboxWrites({
       if (!rows.length) return;
       nudge(queryClient, -unreadIn(rows));
       snooze.mutate({ group_keys: keysOf(rows), until: until.toISOString() });
+    },
+    /**
+     * A decision made from the pane, which the server confirmed and which marked `row` Done once
+     * nothing on its case still waited on the reader: the Inbox's own toast says so, and its Undo
+     * brings the row back, read, never the decision (review S3). Undo marks Done through just
+     * before the oldest notice the row showed, so it shows them all again.
+     */
+    decidedDone: (row: InboxRow) => {
+      const oldest = [row.main, ...row.others].map((n) => n.created_at).sort()[0];
+      if (!oldest) return;
+      const through = new Date(Date.parse(oldest) - 1).toISOString();
+      const before = new Map<string, unknown>([[row.id, row]]);
+      say(`Done for ${subjectOf(before, [row.id])}`, {
+        undo: () =>
+          undoDone
+            .mutateAsync({ groups: [{ group_key: row.id, done_through: through }] })
+            .then(() => onUndone?.([row.id]))
+            .catch(() => false),
+      });
     },
     unsnooze: (rows: InboxRow[]) => {
       if (!rows.length) return;

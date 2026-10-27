@@ -64,12 +64,20 @@ let announcing: ReturnType<typeof setTimeout> | undefined;
  * the page has drawn and set it. Emptied first, so the same title said twice is heard twice.
  */
 export function announceArrival() {
+  announce(() => document.title);
+}
+
+/**
+ * Says `words` politely in the shell's live region, for a change that shows no toast: a button
+ * whose name flips, Follow to Unfollow (review N3).
+ */
+export function announce(words: string | (() => string)) {
   const region = document.getElementById(ROUTE_ANNOUNCER);
   if (!region) return;
   region.textContent = "";
-  // After the new page's effects, which set the title, have run; a later navigation replaces it.
+  // After the new page's effects, which set the title, have run; a later one replaces it.
   clearTimeout(announcing);
   announcing = setTimeout(() => {
-    region.textContent = document.title;
+    region.textContent = typeof words === "string" ? words : words();
   }, ANNOUNCE_MS);
 }

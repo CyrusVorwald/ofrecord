@@ -2,6 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, onlyInboxOn, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
+import { expectPresses } from "./support/presses.ts";
 import { addFile } from "./support/purchase.ts";
 import { chooseInboxRow, inboxRow, noticeRow } from "./support/work.ts";
 
@@ -87,7 +88,7 @@ test("a returned case stays in My work under Waiting on the requester, its deadl
   await expect(inboxRow(page, atApproval.caseNumber)).toHaveCount(1);
 });
 
-test("deciding in the Inbox's pane marks the row Done, and never says the ask still waits", async ({
+test("deciding in the Inbox's pane marks the row Done in one press, says so with Undo, and never says the ask still waits", async ({
   page,
   atApproval,
 }, testInfo) => {
@@ -98,12 +99,29 @@ test("deciding in the Inbox's pane marks the row Done, and never says the ask st
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
   // Its dry run has answered, as the decision's confirmation under it says.
   await expect(approve).toHaveAccessibleDescription(/\S/);
-  await approve.click();
   // Once the server confirms it, the pane no longer says the ask waits, and the row is Done
-  // (daily walkthrough D-12): it leaves the list as Done's does, with no word that it still waits.
-  await expect(pane.getByText("Approval waits on you.")).toHaveCount(0, { timeout: 15_000 });
+  // (daily walkthrough D-12): it leaves the list as Done's does, said in the Inbox's own toast
+  // with no word that it still waits (review S3). One press: the decision.
+  const said = toast(page, `Done for Case ${atApproval.caseNumber}`);
+  await expectPresses(
+    page,
+    async () => {
+      await approve.click();
+      await expect(pane.getByText("Approval waits on you.")).toHaveCount(0, { timeout: 15_000 });
+      await expect(said).toBeVisible();
+    },
+    1,
+  );
   await expect(row).toHaveCount(0);
   await expect(toast(page, /still waits on you/)).toHaveCount(0);
+  // Undo brings the row back, read; the decision stands, since a decision is no soft write.
+  await said.getByRole("button", { name: "Undo" }).click();
+  await expect(toast(page, `Undone: Done for Case ${atApproval.caseNumber}`)).toBeVisible();
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
+  const ada = api(atApproval.approver.ctx);
+  const me = (await ada.get<{ actor: { id: string } }>("/api/v1/whoami")).actor.id;
+  const after = await ada.get<CaseDetail>(`/api/v1/cases/${atApproval.caseId}`);
+  expect(after.evaluation.requirements.filter((r) => r.waitingOn.includes(me))).toEqual([]);
 });
 
 test("My work groups by what the checks found, the quote's concern first, and never says ready", async ({
