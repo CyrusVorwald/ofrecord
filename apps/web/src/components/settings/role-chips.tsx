@@ -27,10 +27,10 @@ const UNDO_GRANT = "Undo of the grant a moment before.";
 export const addRoleId = (memberId: string) => `add-role-${memberId}`;
 
 /** A grant's chip, by id, which focus returns to once its popover closes or its role changed. */
-export const chipId = (grantId: string) => `role-chip-${grantId}`;
+const chipId = (grantId: string) => `role-chip-${grantId}`;
 
 /** A grant as a chip says it: "Approver · Purchasing", "Admin · Organization". */
-export const chipLabel = (role: string, project: string | undefined) =>
+const chipLabel = (role: string, project: string | undefined) =>
   `${role} · ${project ?? "Organization"}`;
 
 /** A grant as a sentence says it: "Approver in Purchasing", "Admin across the organization". */
@@ -41,7 +41,7 @@ export const grantLine = (role: string, project: string | undefined) =>
  * Whether the reader changes grants in a place: who manages members across the organization
  * anywhere, a project's administrator in their project, as the server checks it.
  */
-export const administers = (session: Session, projectId: string | null) =>
+const administers = (session: Session, projectId: string | null) =>
   session.permissions.organization.includes("org.members.manage") ||
   (projectId !== null &&
     (session.permissions.organization.includes("project.manage") ||

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
@@ -60,6 +60,25 @@ async function invitedRequester(admin: SignedIn, run: string) {
     grants: [{ role_id: requester?.id, project_id: purchasing?.id }],
   });
   return { email, name: `Pat ${run}` };
+}
+
+/**
+ * Runs `task` on Members filtered to a member invited for the test as Requester in Purchasing,
+ * with their row, and removes them after.
+ */
+async function withPat(
+  page: Page,
+  admin: SignedIn,
+  task: (pat: { email: string; name: string }, row: Locator) => Promise<void>,
+) {
+  const run = marker();
+  const pat = await invitedRequester(admin, run);
+  try {
+    await page.goto(`/settings/members?q=${run}`);
+    await task(pat, rows(page).filter({ hasText: pat.email }));
+  } finally {
+    await removeIfLeft(admin, [pat.email]);
+  }
 }
 
 test("inviting one person takes 4 presses, and the table never moves", async ({
@@ -134,11 +153,7 @@ test("a role changes in 2 presses, waits for the server, and Undo changes it bac
   signedIn,
 }) => {
   const admin = await signedIn("admin");
-  const run = marker();
-  const pat = await invitedRequester(admin, run);
-  try {
-    await page.goto(`/settings/members?q=${run}`);
-    const row = rows(page).filter({ hasText: pat.email });
+  await withPat(page, admin, async (pat, row) => {
     const chip = row.getByRole("button", { name: "Requester in Purchasing. Change role" });
     await expect(chip).toBeVisible();
     const was = await boxOf(chip);
@@ -158,9 +173,7 @@ test("a role changes in 2 presses, waits for the server, and Undo changes it bac
     expect(await axe(page)).toEqual([]);
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(row).toContainText("Requester · Purchasing");
-  } finally {
-    await removeIfLeft(admin, [pat.email]);
-  }
+  });
 });
 
 test("removing someone takes 3 presses and says first what it changes", async ({
@@ -168,11 +181,7 @@ test("removing someone takes 3 presses and says first what it changes", async ({
   signedIn,
 }) => {
   const admin = await signedIn("admin");
-  const run = marker();
-  const pat = await invitedRequester(admin, run);
-  try {
-    await page.goto(`/settings/members?q=${run}`);
-    const row = rows(page).filter({ hasText: pat.email });
+  await withPat(page, admin, async (pat, row) => {
     await expect(row).toBeVisible();
     await expectPresses(
       page,
@@ -188,9 +197,7 @@ test("removing someone takes 3 presses and says first what it changes", async ({
       3,
     );
     await expect(page.getByRole("heading", { name: /^Removed \d+$/ })).toBeFocused();
-  } finally {
-    await removeIfLeft(admin, [pat.email]);
-  }
+  });
 });
 
 test("removing an active member names the open cases waiting on them before it acts", async ({
@@ -219,11 +226,8 @@ test("a member's page opens from their row and changes a role there", async ({
   signedIn,
 }) => {
   const admin = await signedIn("admin");
-  const run = marker();
-  const pat = await invitedRequester(admin, run);
-  try {
-    await page.goto(`/settings/members?q=${run}`);
-    await rows(page).filter({ hasText: pat.email }).getByRole("link", { name: pat.name }).click();
+  await withPat(page, admin, async (pat, row) => {
+    await row.getByRole("link", { name: pat.name }).click();
     await expect(page.getByRole("heading", { level: 1, name: pat.name })).toBeVisible();
     await page.getByRole("button", { name: "Requester in Purchasing. Change role" }).click();
     await page.getByRole("menuitemradio", { name: /^Approver/ }).click();
@@ -231,7 +235,5 @@ test("a member's page opens from their row and changes a role there", async ({
       page.getByRole("button", { name: "Approver in Purchasing. Change role" }),
     ).toBeVisible();
     expect(await axe(page)).toEqual([]);
-  } finally {
-    await removeIfLeft(admin, [pat.email]);
-  }
+  });
 });

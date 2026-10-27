@@ -28,7 +28,7 @@ export interface InviteAgain {
 const ACROSS = "organization";
 
 /** What the toast says once the invitations are sent: who, as what, where, and who was invited again. */
-export function invitedText(items: Invited, role: string, project: string | undefined): string {
+function invitedText(items: Invited, role: string, project: string | undefined): string {
   const n = items.length;
   const again = items.filter((i) => i.outcome !== "invited").length;
   const who = n === 1 ? (items[0]?.member.display_name ?? "1 person") : `${n} people`;
