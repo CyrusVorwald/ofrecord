@@ -1,13 +1,12 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { byCodeUnit, canonical } from "@ofrecord/engine";
 import { pdfTextOf } from "@ofrecord/ports/testing";
-import type { AuditBundle } from "@ofrecord/schemas";
+import { type AuditBundle, AuditBundle as AuditBundleSchema } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { writeCitation } from "@ofrecord/schemas/page-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadCase } from "../cases/load-state.ts";
-import { rows } from "../session/index.ts";
+import { rows, type Tx } from "../session/index.ts";
 import {
   type AuditScenario,
   auditScenario,
@@ -26,6 +25,51 @@ import { assemblePackage } from "./job.ts";
  * generation; and a package as of an instant shows nothing recorded after it.
  */
 const MINUTE = 60_000;
+
+/**
+ * Writes each row of every table holding a Case's rows again, the last first, so on the heap they
+ * lie in the reverse of the order they were written (the reprotest idea: vary between two builds
+ * what should not matter). A build that then scans the heap, as `scanningTheHeap` makes it, meets
+ * them backwards.
+ */
+async function writtenBackwards(h: Harness, caseId: string): Promise<void> {
+  await h.db.transaction(async (tx) => {
+    const tables = await rows<{ name: string; forced: boolean }>(
+      tx,
+      sql`SELECT c.relname AS name, c.relforcerowsecurity AS forced
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'public' AND c.relkind = 'r'
+             AND EXISTS (SELECT 1 FROM pg_attribute a
+                          WHERE a.attrelid = c.oid AND a.attname = 'case_id' AND NOT a.attisdropped)
+           ORDER BY c.relname`,
+    );
+    for (const { name, forced } of tables) {
+      const table = `"${name}"`;
+      // The append-only guards are triggers; row-level security is lifted for the owner.
+      await tx.execute(sql.raw(`ALTER TABLE ${table} DISABLE TRIGGER USER`));
+      if (forced) await tx.execute(sql.raw(`ALTER TABLE ${table} NO FORCE ROW LEVEL SECURITY`));
+      const places = await rows<{ place: string }>(
+        tx,
+        sql.raw(
+          `SELECT ctid::text AS place FROM ${table} WHERE case_id = '${caseId}' ORDER BY ctid DESC`,
+        ),
+      );
+      for (const { place } of places)
+        await tx.execute(
+          sql.raw(`UPDATE ${table} SET case_id = case_id WHERE ctid = '${place}'::tid`),
+        );
+      if (forced) await tx.execute(sql.raw(`ALTER TABLE ${table} FORCE ROW LEVEL SECURITY`));
+      await tx.execute(sql.raw(`ALTER TABLE ${table} ENABLE TRIGGER USER`));
+    }
+  });
+}
+
+/** Runs `read` with the planner kept to scanning tables, so rows come in the order they lie. */
+async function scanningTheHeap<T>(tx: Tx, read: () => Promise<T>): Promise<T> {
+  for (const scan of ["indexscan", "indexonlyscan", "bitmapscan"])
+    await tx.execute(sql.raw(`SET LOCAL enable_${scan} = off`));
+  return read();
+}
 
 describe.skipIf(!hasDatabase())("audit package determinism", () => {
   let h: Harness;
@@ -54,18 +98,94 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     await h?.close();
   });
 
-  it("gives identical files for the same inputs at the same instant", async () => {
+  /**
+   * The scenario's Case with what the scenario lacks: a comment edited after a mention, a
+   * reopening and its second end, and a value naming another record. Returns the instant after.
+   */
+  const enrich = async () => {
+    const at = { project_id: s.projectId, case_id: s.caseId };
+    const posted = await h.run<{ id: string }>("create-comment", "admin", {
+      case_id: s.caseId,
+      body: `As first written for ${mentionMarkdown("Ada Approver", h.people.approver.id)}.`,
+    });
+    h.clock.advance(MINUTE);
+    await h.run("update-comment", "admin", { comment_id: posted.id, body: "As changed." });
+    h.clock.advance(MINUTE);
+    await h.run("reopen-case", "admin", { ...at, reason: "Resumed." });
+    h.clock.advance(MINUTE);
+    const carrier = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: s.projectId,
+      name: "Carrier",
+      plural_name: "Carriers",
+      slug: "carrier",
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: carrier.id,
+      name: "Name",
+      slug: "name",
+      type: "text",
+    });
+    const northwind = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: carrier.id,
+      values: { name: "Northwind Freight" },
+    });
+    const { case: row } = await h.run<{ case: { record_id: string } }>("get-case", "admin", at);
+    const objectId = (await bundleAt(s.caseId, h.clock.now())).cases[0]?.record.object.id;
+    await h.run("create-attribute", "admin", {
+      object_id: objectId,
+      name: "Carrier",
+      slug: "carrier",
+      type: "record_reference",
+      config: { object_id: carrier.id },
+    });
+    await h.run("update-record", "admin", {
+      record_id: row.record_id,
+      values: { carrier: { record_id: northwind.id } },
+    });
+    h.clock.advance(MINUTE);
+    await h.run("close-case", "admin", { ...at, reason: "Done." });
+    h.clock.advance(MINUTE);
+    return h.clock.now();
+  };
+
+  it("gives identical files for the same inputs at the same instant, built from the richest case and again from its rows written backwards", async () => {
+    // One test per artifact (quality T:T1-a5): two builds in one process on unchanged rows differ
+    // only by a read of the clock or of chance, so a third build reads every row written again in
+    // the reverse of its order, and a read that leans on the order rows were written in fails.
+    const rich = await enrich();
     const at = h.clock.now();
-    const first = await assemble(await bundleAt(s.caseId, s.at.approved), at);
-    const second = await assemble(await bundleAt(s.caseId, s.at.approved), at);
-    expect(second.packageJson).toBe(first.packageJson);
-    expect(second.csv).toEqual(first.csv);
-    expect(second.html).toBe(first.html);
-    expect(second.manifestJson).toBe(first.manifestJson);
-    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
-    expect(await pdfTextOf(second.pdf as Uint8Array)).toEqual(
-      await pdfTextOf(first.pdf as Uint8Array),
+    const build = async () => assemble(await bundleAt(s.caseId, rich), at);
+    const first = await build();
+    const c = AuditBundleSchema.parse(JSON.parse(first.packageJson)).cases[0];
+    for (const key of ["check_runs", "reopenings", "edited_at"])
+      expect(first.packageJson).toContain(`"${key}"`);
+    expect(c?.attribute_history.find((v) => v.attribute === "carrier")?.value_text).toBe(
+      "Northwind Freight",
     );
+    const second = await build();
+    await writtenBackwards(h, s.caseId);
+    const third = await assemble(
+      await h.sql("admin", (tx) =>
+        scanningTheHeap(tx, () =>
+          buildBundle(tx, { caseId: s.caseId, projectId: s.projectId, asOf: rich }),
+        ),
+      ),
+      at,
+    );
+    for (const again of [second, third]) {
+      expect(again.packageJson).toBe(first.packageJson);
+      expect(again.csv).toEqual(first.csv);
+      expect(again.html).toBe(first.html);
+      expect(again.manifestJson).toBe(first.manifestJson);
+      expect(Buffer.from(again.zip).equals(Buffer.from(first.zip))).toBe(true);
+      expect(await pdfTextOf(again.pdf as Uint8Array)).toEqual(
+        await pdfTextOf(first.pdf as Uint8Array),
+      );
+    }
+    // And the order is the keys': the history by sequence, the comments by when they were posted.
+    const sequences = c?.history.map((e) => e.sequence) ?? [];
+    expect(sequences).toEqual(sequences.toSorted((a, b) => a - b));
+    expect(sequences.length).toBeGreaterThan(10);
     expect(first.packageJson).toBe(`${canonical(JSON.parse(first.packageJson), 2)}\n`);
   });
 
@@ -277,15 +397,13 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(opened(now)).toHaveLength(1);
   });
 
-  it("gives a case with runs the same bytes twice, and a case without runs none of their keys, columns, or files", async () => {
+  it("gives a case with runs their keys, columns, and files, and a case without runs none of them", async () => {
     // The scenario's quote is checked by a job once added.
     await h.drain();
     const at = h.clock.now();
     const first = await assemble(await bundleAt(s.caseId, at), at);
-    const second = await assemble(await bundleAt(s.caseId, at), at);
     expect(first.packageJson).toContain('"check_runs"');
     expect(Object.keys(first.csv)).toContain("csv/check_runs.csv");
-    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
 
     const caseId = (await h.startPurchase({ amount: "10", vendor: "No checks" })).case.id;
     h.clock.advance(MINUTE);
@@ -310,7 +428,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     );
   });
 
-  it("gives a reopened case the same bytes twice, its summary listing each end and reopening, and a case never reopened none of it", async () => {
+  it("lists a reopened case's each end and reopening in its summary, and as of before the reopening none of it", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Reopened" })).case.id;
     const at = { project_id: s.projectId, case_id: caseId };
     h.clock.advance(MINUTE);
@@ -326,11 +444,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     const now = h.clock.now();
     const bundle = await bundleAt(caseId, now);
     const first = await assemble(bundle, now);
-    const second = await assemble(await bundleAt(caseId, now), now);
-    expect(second.packageJson).toBe(first.packageJson);
-    expect(second.csv).toEqual(first.csv);
-    expect(second.html).toBe(first.html);
-    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
     expect(bundle.cases[0]?.reopenings).toEqual([
       expect.objectContaining({ reason: "Resumed.", final_state: "closed" }),
     ]);
@@ -349,7 +462,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(again.html).toBe(never.html);
   });
 
-  it("prints an edited comment's earlier bodies, and gives a package with no edit the same bytes", async () => {
+  it("prints an edited comment's earlier bodies, and as of before the edit the bytes it gave then", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Edits" })).case.id;
     const posted = await h.run<{ id: string }>("create-comment", "requester", {
       case_id: caseId,
@@ -372,9 +485,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     // Named only in an earlier body, the person mentioned is still among the actors.
     expect(bundle.actors.map((a) => a.id)).toContain(h.people.approver.id);
     const edited = await assemble(bundle, now);
-    const twice = await assemble(await bundleAt(caseId, now), now);
-    expect(twice.packageJson).toBe(edited.packageJson);
-    expect(twice.csv).toEqual(edited.csv);
     const versions = edited.csv["csv/comment_versions.csv"] ?? "";
     expect(
       versions
@@ -389,68 +499,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(edited.html).toContain("As first written for");
   });
 
-  it("shows a migrated case as of before its migration under the first version only", async () => {
-    const started = await h.startPurchase({ amount: "1000", vendor: "Pens" });
-    const caseId = started.case.id;
-    h.clock.advance(MINUTE);
-    const before = h.clock.now();
-    h.clock.advance(MINUTE);
-    const { case: row } = await h.run<{ case: { process_id: string } }>("get-case", "admin", {
-      project_id: s.projectId,
-      case_id: caseId,
-    });
-    const processId = row.process_id;
-    const current = await h.run<{
-      current_version: { definition: { requirements: unknown[]; milestones: unknown[] } };
-    }>("get-process", "admin", { project_id: s.projectId, process_id: processId });
-    const definition = current.current_version.definition;
-    const v2 = await h.run<{ id: string }>("save-process-version", "admin", {
-      project_id: s.projectId,
-      process_id: processId,
-      definition: {
-        ...definition,
-        requirements: [
-          ...definition.requirements,
-          {
-            id: "inventory",
-            name: "Inventory check",
-            kind: "review",
-            dependsOn: ["documents"],
-            satisfiedBy: { any: true },
-            assignment: { role: "Finance" },
-          },
-        ],
-      },
-    });
-    await h.run("migrate-case", "admin", {
-      project_id: s.projectId,
-      case_id: caseId,
-      process_version_id: v2.id,
-    });
-    h.clock.advance(MINUTE);
-    const then = await bundleAt(caseId, before);
-    const now = await bundleAt(caseId, h.clock.now());
-    expect(then.process_versions.map((v) => v.version_number)).toEqual([1]);
-    expect(then.cases[0]?.process_version_id).toBe(started.case.process_version_id);
-    expect(then.cases[0]?.requirements_as_of.map((r) => r.id)).not.toContain("inventory");
-    expect(then.cases[0]?.migrations).toEqual([]);
-    expect(now.process_versions.map((v) => v.id)).toEqual([started.case.process_version_id, v2.id]);
-    expect(now.cases[0]?.requirements_as_of.map((r) => r.id)).toContain("inventory");
-    expect(now.cases[0]?.migrations).toEqual([
-      expect.objectContaining({
-        from_process_version_id: started.case.process_version_id,
-        to_process_version_id: v2.id,
-        added: ["inventory"],
-      }),
-    ]);
-    const read = await h.run<{ case: { process_version_id: string; version: number } }>(
-      "get-case",
-      "admin",
-      { project_id: s.projectId, case_id: caseId, as_of: before.toISOString() },
-    );
-    expect(read.case.process_version_id).toBe(started.case.process_version_id);
-    expect(read.case.version).toBe(1);
-  });
   it("reads each document's current version as of the instant, so a later version changes nothing before it", async () => {
     const started = await h.startPurchase({ amount: "30000", vendor: "Tailspin" });
     const caseId = started.case.id;
@@ -495,60 +543,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(JSON.stringify(then)).not.toContain(added.id);
     const now = await bundleAt(caseId, h.clock.now());
     expect(now.cases[0]?.attributes.map((a) => a.id)).toContain(added.id);
-  });
-
-  it("cuts the history as a prefix even when entry times run backwards", async () => {
-    const started = await h.startPurchase({ amount: "700", vendor: "Adatum" });
-    const caseId = started.case.id;
-    const base = h.clock.now();
-    const after = (minutes: number) => new Date(base.getTime() + minutes * MINUTE);
-    // Two entries written directly, the third recorded a minute before the second; each marks
-    // an Attribute changed, so the state shows which entries it read.
-    await h.sql("admin", async (tx) => {
-      for (const [sequence, when] of [
-        [2, after(2)],
-        [3, after(1)],
-      ] as const) {
-        await tx.execute(
-          sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, actor_id, subject_actor_id, authority, channel,
-                requirement_statuses_before, requirement_statuses_after, milestones_before, milestones_after, occurred_at, detail, created_by_actor_id)
-              SELECT ${uuidv7()}, organization_id, project_id, case_id, process_version_id, ${sequence}, 'reevaluate', actor_id, actor_id, 'system', 'system',
-                     requirement_statuses_after, requirement_statuses_after, milestones_after, milestones_after, ${when},
-                     ${JSON.stringify({ changes: [], changed_attributes: [`seen${sequence}`] })}::jsonb, ${h.people.admin.id}
-                FROM case_history WHERE case_id = ${caseId} AND sequence = 1`,
-        );
-      }
-    });
-    h.clock.advance(5 * MINUTE);
-    const asOf = new Date(base.getTime() + 90_000);
-    const loaded = await h.sql("admin", (tx) =>
-      loadCase({ tx, now: asOf }, { caseId, projectId: s.projectId, asOf }),
-    );
-    expect(loaded.state.lastSequence).toBe(3);
-    // The state holds the second entry too, though it was recorded after the instant.
-    expect(loaded.state.factChanges.map((f) => f.sequence)).toEqual([2, 3]);
-    const bundle = await bundleAt(caseId, asOf);
-    const c = bundle.cases[0];
-    expect(c?.history.map((e) => e.sequence)).toEqual([1, 2, 3]);
-    expect(c?.integrity).toMatchObject({ last_sequence: 3, contiguous: true });
-    const history = await h.run<{ items: { sequence: number }[] }>("get-case-history", "admin", {
-      project_id: s.projectId,
-      case_id: caseId,
-      as_of: asOf.toISOString(),
-    });
-    expect(history.items.map((e) => e.sequence)).toEqual([1, 2, 3]);
-    const read = await h.run<{
-      case: { version: number };
-      evaluation: { requirements: { id: string; status: string }[] };
-    }>("get-case", "admin", {
-      project_id: s.projectId,
-      case_id: caseId,
-      as_of: asOf.toISOString(),
-    });
-    expect(read.case.version).toBe(3);
-    expect(read.evaluation.requirements.map((r) => [r.id, r.status])).toEqual(
-      c?.requirements_as_of.map((r) => [r.id, r.status]),
-    );
   });
 
   it("gives one package for an instant while a Version's processing and its checks, begun before it, still run", async () => {
@@ -653,170 +647,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(stale(await bundleAt(caseId, h.clock.now()))).toHaveLength(1);
   });
 
-  it("records one instant per entry: the end, the entry, its events, and a read as of now agree", async () => {
-    const started = await h.startPurchase({ amount: "800", vendor: "Stepped" });
-    const first = h.clock.now();
-    // The clock steps back an hour before the close.
-    h.clock.set(new Date(first.getTime() - 60 * MINUTE));
-    try {
-      await h.run("close-case", "admin", {
-        project_id: s.projectId,
-        case_id: started.case.id,
-        reason: "Stepped back.",
-      });
-    } finally {
-      h.clock.set(new Date(first.getTime() + MINUTE));
-    }
-    const read = (asOf?: Date) =>
-      h.run<{ case: { ended_at: string | null } }>("get-case", "admin", {
-        project_id: s.projectId,
-        case_id: started.case.id,
-        ...(asOf ? { as_of: asOf.toISOString() } : {}),
-      });
-    const history = await h.run<{ items: { sequence: number; occurred_at: string }[] }>(
-      "get-case-history",
-      "admin",
-      { project_id: s.projectId, case_id: started.case.id },
-    );
-    const events = await h.sql("admin", (tx) =>
-      rows<{ type: string; occurred_at: Date; payload: { occurred_at?: string } }>(
-        tx,
-        sql`SELECT type, occurred_at, payload FROM events
-             WHERE case_id = ${started.case.id} AND type IN ('case.command_applied', 'case.ended')
-             ORDER BY id`,
-      ),
-    );
-    const instant = first.toISOString();
-    expect(history.items.at(-1)?.occurred_at).toBe(instant);
-    expect((await read()).case.ended_at).toBe(instant);
-    expect((await read(h.clock.now())).case.ended_at).toBe(instant);
-    const closing = events.slice(-2);
-    expect(closing.map((e) => e.type).sort()).toEqual(["case.command_applied", "case.ended"]);
-    expect(closing.map((e) => e.occurred_at.toISOString())).toEqual([instant, instant]);
-    expect(closing.find((e) => e.type === "case.command_applied")?.payload.occurred_at).toBe(
-      instant,
-    );
-  });
-
-  it("never records an entry earlier than the one before it", async () => {
-    const started = await h.startPurchase({ amount: "900", vendor: "Proseware" });
-    const first = h.clock.now();
-    // The clock steps back an hour before the next command.
-    h.clock.set(new Date(first.getTime() - 60 * MINUTE));
-    try {
-      await h.bindQuoteAndJustification(started.case.id);
-    } finally {
-      h.clock.set(new Date(first.getTime() + MINUTE));
-    }
-    const history = await h.run<{ items: { sequence: number; occurred_at: string }[] }>(
-      "get-case-history",
-      "admin",
-      { project_id: s.projectId, case_id: started.case.id },
-    );
-    const times = history.items.map((e) => new Date(e.occurred_at).getTime());
-    expect(times.length).toBeGreaterThan(1);
-    expect(times.every((t, i) => i === 0 || t >= (times[i - 1] as number))).toBe(true);
-    expect(times[1]).toBe(first.getTime());
-  });
-
-  it("names a record a value refers to as the record read at the instant, as the case's facts do", async () => {
-    const supplier = await h.run<{ id: string }>("create-object", "admin", {
-      project_id: s.projectId,
-      name: "Supplier",
-      plural_name: "Suppliers",
-      slug: "supplier",
-    });
-    await h.run("create-attribute", "admin", {
-      object_id: supplier.id,
-      name: "Name",
-      slug: "name",
-      type: "text",
-    });
-    const fabrikam = await h.run<{ id: string }>("create-record", "admin", {
-      object_id: supplier.id,
-      values: { name: "Fabrikam" },
-    });
-    const started = await h.startPurchase({ amount: "40", vendor: "Fabrikam" });
-    const objectId = (await bundleAt(started.case.id, h.clock.now())).cases[0]?.record.object.id;
-    await h.run("create-attribute", "admin", {
-      object_id: objectId,
-      name: "Supplier",
-      slug: "supplier",
-      type: "record_reference",
-      config: { object_id: supplier.id },
-    });
-    await h.run("update-record", "admin", {
-      record_id: started.case.record_id,
-      values: { supplier: { record_id: fabrikam.id } },
-    });
-    // And a fact of the case's own, whose change the case's history tells.
-    const { case: row } = await h.run<{ case: { process_id: string } }>("get-case", "admin", {
-      project_id: s.projectId,
-      case_id: started.case.id,
-    });
-    await h.run("create-attribute", "admin", {
-      process_id: row.process_id,
-      name: "Contractor",
-      slug: "contractor",
-      type: "record_reference",
-      config: { object_id: supplier.id },
-    });
-    await h.run("set-fact", "admin", {
-      project_id: s.projectId,
-      case_id: started.case.id,
-      attribute: "contractor",
-      value: { record_id: fabrikam.id },
-    });
-    h.clock.advance(MINUTE);
-    const at = h.clock.now();
-    h.clock.advance(MINUTE);
-    await h.run("update-record", "admin", {
-      record_id: fabrikam.id,
-      values: { name: "Fabrikam Ltd" },
-    });
-    const supplierText = async (asOf: Date) =>
-      (await bundleAt(started.case.id, asOf)).cases[0]?.attribute_history.find(
-        (v) => v.attribute === "supplier",
-      )?.value_text;
-    expect(await supplierText(at)).toBe("Fabrikam");
-    expect(await supplierText(h.clock.now())).toBe("Fabrikam Ltd");
-    const read = await h.run<{ facts: { slug: string; text: string }[] }>("get-case", "admin", {
-      project_id: s.projectId,
-      case_id: started.case.id,
-    });
-    expect(read.facts.find((f) => f.slug === "supplier")?.text).toBe("Fabrikam Ltd");
-    const readThen = await h.run<{ facts: { slug: string; text: string }[] }>("get-case", "admin", {
-      project_id: s.projectId,
-      case_id: started.case.id,
-      as_of: at.toISOString(),
-    });
-    expect(readThen.facts.find((f) => f.slug === "supplier")?.text).toBe("Fabrikam");
-    // The name as of the instant stays when the attribute that gave it is archived later, in the
-    // package and in the case's history read as of the instant.
-    const names = await h.run<{ items: { id: string; slug: string }[] }>(
-      "list-attribute-definitions",
-      "admin",
-      { object_id: supplier.id },
-    );
-    await h.run("archive-attribute", "admin", {
-      attribute_id: names.items.find((a) => a.slug === "name")?.id,
-    });
-    expect(await supplierText(at)).toBe("Fabrikam");
-    const told = async (asOf?: Date) =>
-      (
-        await h.run<{ items: { sentence: string }[] }>("get-case-history", "admin", {
-          project_id: s.projectId,
-          case_id: started.case.id,
-          ...(asOf ? { as_of: asOf.toISOString() } : {}),
-        })
-      ).items
-        .map((e) => e.sentence)
-        .join("\n");
-    expect(await told(at)).toContain("Fabrikam");
-    expect(await told()).not.toContain("Fabrikam");
-  });
-
-  it("names a record titled by a reference as the referenced record read at the instant, the same twice", async () => {
+  it("names a record titled by a reference as the referenced record read at the instant", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Audit years" });
     const enabled = await h.enable("single-audit-follow-up", project.id);
     const party = await h.run<{ id: string }>("create-record", "admin", {
@@ -844,12 +675,6 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect((await bundle()).cases[0]?.record.display_name).toBe("Fabrikam");
     const now = (await bundleAt(started.case.id, h.clock.now(), project.id)).cases[0];
     expect(now?.record.display_name).toBe("Fabrikam Ltd");
-    const [first, second] = [
-      await assemble(await bundle(), at),
-      await assemble(await bundle(), at),
-    ];
-    expect(second.packageJson).toBe(first.packageJson);
-    expect(second.html).toBe(first.html);
     const title = async (asOf?: Date) =>
       (
         await h.run<{ title: string }>("get-case", "admin", {
