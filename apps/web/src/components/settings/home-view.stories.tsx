@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 import { setSingleKeys, useSingleKeys } from "@/lib/actions";
+import { holdReaderTime, readerFormat } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { THEME_KEY } from "@/lib/theme";
 import { viewList } from "@/lib/views";
@@ -84,14 +85,22 @@ export const Theme: Story = {
   },
 };
 
-/** How times are written: 24-hour until chosen; 12-hour is sent as it is chosen. */
+/**
+ * How times are written: 24-hour until chosen; 12-hour applies at once, before the server answers
+ * (review N5), and is sent as it is chosen. The group is named by its short legend, its sentence
+ * its description (review N4).
+ */
 export const TimeFormat: Story = {
   name: "Time format",
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("radio", { name: "24-hour, 14:05" })).toBeChecked();
+    const group = await canvas.findByRole("group", { name: "Time format" });
+    await expect(group).toHaveAccessibleDescription(/^How times are written\./);
+    await expect(canvas.getByRole("radio", { name: "24-hour, 14:05" })).toBeChecked();
     await userEvent.click(canvas.getByRole("radio", { name: "12-hour, 2:05 pm" }));
+    expect(readerFormat()).toBe("12h");
     await waitFor(() => expect(sent).toEqual([{ time_format: "12h" }]));
     await expect(canvas.getByRole("link", { name: "Profile" })).toBeVisible();
+    holdReaderTime(null, "24h");
   },
 };
 

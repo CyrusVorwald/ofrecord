@@ -3,13 +3,15 @@ import type { Theme, TimeFormat } from "@ofrecord/schemas/lists";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, Select } from "@/components/fields";
 import { RadioChoice } from "@/components/radio-choice";
 import { Section } from "@/components/section";
 import { textLink } from "@/components/tab-link";
 import { setSingleKeys } from "@/lib/actions";
+import type { Input } from "@/lib/api";
+import { heldZone, holdReaderTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
@@ -163,46 +165,99 @@ const themeChoices: [Theme, string][] = [
 ];
 
 /**
+ * One of the reader's own preferences, saved as it is chosen (review N4): shown and `apply`d at
+ * once, sent, and put back to what the server holds if the server refuses it. Only the latest
+ * choice decides: a refusal of an earlier one, overtaken by another still on its way, changes
+ * nothing, so it never goes back to a stale value.
+ */
+function usePreference<T>(
+  stored: T,
+  input: (value: T) => Input<"update-my-preferences">,
+  apply: (value: T) => void = () => {},
+) {
+  const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
+  const [shown, setShown] = useState<{ value: T }>();
+  const latest = useRef(0);
+  const held = useRef(stored);
+  useEffect(() => {
+    held.current = stored;
+  }, [stored]);
+  const choose = (value: T) => {
+    const mine = ++latest.current;
+    setShown({ value });
+    apply(value);
+    save.mutate(input(value), {
+      onError: () => {
+        if (mine !== latest.current) return;
+        setShown(undefined);
+        apply(held.current);
+      },
+    });
+  };
+  return { current: shown ? shown.value : stored, choose, error: save.error };
+}
+
+/**
+ * A choice of one among a few, as a radio group under a short legend, which names the group, with
+ * its longer words as the group's description (review N4).
+ */
+function PreferenceChoices<T extends string>({
+  name,
+  legend,
+  description,
+  choices,
+  pref,
+}: {
+  name: string;
+  legend: string;
+  description: ReactNode;
+  choices: [T, string][];
+  pref: { current: T; choose: (value: T) => void; error: unknown };
+}) {
+  const offline = useOfflineReason();
+  return (
+    <>
+      <fieldset
+        className="flex flex-col gap-1"
+        disabled={!!offline}
+        aria-describedby={`${name}-description`}
+      >
+        <legend className="sr-only">{legend}</legend>
+        <p id={`${name}-description`} className="mb-1 text-sm text-pretty text-muted-foreground">
+          {description}
+        </p>
+        {choices.map(([value, label]) => (
+          <RadioChoice
+            key={value}
+            id={`${name}-${value}`}
+            name={name}
+            label={label}
+            checked={pref.current === value}
+            onChange={() => pref.choose(value)}
+          />
+        ))}
+      </fieldset>
+      {pref.error ? <ErrorMessage error={pref.error} /> : null}
+    </>
+  );
+}
+
+/**
  * The reader's theme (owner, 24 October), as GitHub's Theme mode: their system's light or dark,
  * or always one; drawn at once and saved as it is chosen, kept in this browser so the next page
  * opens in it with no flash. More contrast follows the system's setting with any choice.
  */
 function ThemeSection({ theme }: { theme: Theme }) {
-  const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
-  const [shown, setShown] = useState<Theme>();
-  const offline = useOfflineReason();
-  const current = shown ?? theme;
+  const pref = usePreference(theme, (value) => ({ theme: value }), applyTheme);
   return (
     <Section title="Theme">
-      <fieldset className="flex flex-col gap-1" disabled={!!offline}>
-        <legend className="mb-1 text-sm text-pretty text-muted-foreground">
-          System follows your device's light or dark setting. Your device's more-contrast setting
-          applies to each.
-        </legend>
-        {themeChoices.map(([value, label]) => (
-          <RadioChoice
-            key={value}
-            id={`theme-${value}`}
-            name="theme"
-            label={label}
-            checked={current === value}
-            onChange={() => {
-              setShown(value);
-              applyTheme(value);
-              save.mutate(
-                { theme: value },
-                {
-                  onError: () => {
-                    setShown(undefined);
-                    applyTheme(theme);
-                  },
-                },
-              );
-            }}
-          />
-        ))}
-      </fieldset>
-      {save.error ? <ErrorMessage error={save.error} /> : null}
+      <PreferenceChoices
+        name="theme"
+        legend="Theme"
+        description="System follows your device's light or dark setting. Your device's more-contrast setting applies to each."
+        choices={themeChoices}
+        pref={pref}
+      />
     </Section>
   );
 }
@@ -215,39 +270,32 @@ const formatChoices: [TimeFormat, string][] = [
 
 /**
  * How the reader reads times (daily walkthrough D-14), as Slack's Language and region: on a
- * 24-hour or a 12-hour clock, every time shown after following it; the zone they are shown in is
- * on Profile.
+ * 24-hour or a 12-hour clock, every time shown after following it at once (review N5); the zone
+ * they are shown in is on Profile.
  */
 function TimeSection({ format }: { format: TimeFormat }) {
-  const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
-  const [shown, setShown] = useState<TimeFormat>();
-  const offline = useOfflineReason();
-  const current = shown ?? format;
+  const pref = usePreference(
+    format,
+    (value) => ({ time_format: value }),
+    (value) => holdReaderTime(heldZone(), value),
+  );
   return (
     <Section title="Time">
-      <fieldset className="flex flex-col gap-1" disabled={!!offline}>
-        <legend className="mb-1 text-sm text-pretty text-muted-foreground">
-          How times are written. They show in your own time zone, which you set on{" "}
-          <Link to="/settings/profile" className={textLink}>
-            Profile
-          </Link>
-          .
-        </legend>
-        {formatChoices.map(([value, label]) => (
-          <RadioChoice
-            key={value}
-            id={`time-format-${value}`}
-            name="time-format"
-            label={label}
-            checked={current === value}
-            onChange={() => {
-              setShown(value);
-              save.mutate({ time_format: value }, { onError: () => setShown(undefined) });
-            }}
-          />
-        ))}
-      </fieldset>
-      {save.error ? <ErrorMessage error={save.error} /> : null}
+      <PreferenceChoices
+        name="time-format"
+        legend="Time format"
+        description={
+          <>
+            How times are written. They show in your own time zone, which you set on{" "}
+            <Link to="/settings/profile" className={textLink}>
+              Profile
+            </Link>
+            .
+          </>
+        }
+        choices={formatChoices}
+        pref={pref}
+      />
     </Section>
   );
 }
@@ -259,9 +307,7 @@ function TimeSection({ format }: { format: TimeFormat }) {
  * and goes back if the server refuses it.
  */
 function SingleKeysSection({ on }: { on: boolean }) {
-  const save = useWrite("update-my-preferences", { invalidates: [keys.session()] });
-  const [shown, setShown] = useState<boolean>();
-  const checked = shown ?? on;
+  const pref = usePreference(on, (value) => ({ single_key_shortcuts: value }), setSingleKeys);
   const offline = useOfflineReason();
   return (
     <Section title="Keyboard">
@@ -269,23 +315,11 @@ function SingleKeysSection({ on }: { on: boolean }) {
         id="single-key-shortcuts"
         label="Single-key shortcuts"
         description={`Keys typed alone, such as J, C, and G then I. Off, only keys held with ${apple ? "⌘" : "Ctrl"} act.`}
-        checked={checked}
+        checked={pref.current}
         disabled={!!offline}
-        onChange={(next) => {
-          setShown(next);
-          setSingleKeys(next);
-          save.mutate(
-            { single_key_shortcuts: next },
-            {
-              onError: () => {
-                setShown(undefined);
-                setSingleKeys(on);
-              },
-            },
-          );
-        }}
+        onChange={pref.choose}
       />
-      {save.error ? <ErrorMessage error={save.error} /> : null}
+      {pref.error ? <ErrorMessage error={pref.error} /> : null}
     </Section>
   );
 }

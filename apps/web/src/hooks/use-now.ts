@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useReaderTime } from "./use-reader-time";
 
 /**
  * The time to the minute, shared by every relative time on the page, so "5m" becomes "6m" while it
@@ -31,6 +32,8 @@ function subscribe(listener: () => void) {
 
 /** Now, as of the last whole minute the page ticked; a component reading it renders again each minute. */
 export function useNow(): Date {
+  // A time shown also draws again when the reader's format or zone changes (review N5).
+  useReaderTime();
   const at = useSyncExternalStore(
     subscribe,
     () => now,

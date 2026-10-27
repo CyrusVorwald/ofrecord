@@ -11,6 +11,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps, MouseEvent, ReactElement, ReactNode } from "react";
 import { Overdue } from "@/components/status";
 import { useCalendarZone } from "@/hooks/use-calendar-zone";
+import { useReaderTime } from "@/hooks/use-reader-time";
 import { useNow } from "@/hooks/use-now";
 import { formatAge, formatAgo, formatDateTime, formatShortDate } from "@/lib/format";
 
@@ -331,6 +332,7 @@ export function RelativeTime({
 
 /** The exact time of `at` in a tooltip over `children`, which shows on hover or focus. */
 export function TimeTip({ at, children }: { at: string; children: ReactElement }) {
+  useReaderTime();
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
