@@ -278,37 +278,88 @@ export function measuresOf(
   fates: DraftFate[],
   at: { kindOf: KindOf; window: Window },
 ): Measures {
+  return measuresFrom(measureTally(cases, fates, at));
+}
+
+/**
+ * What the measures are made of, counts and the hours behind each spread, so a reader that reads a
+ * Process's Cases in pages adds each page's tally and computes the measures once (quality service
+ * H-13); `measuresOf` is one page's.
+ */
+export interface MeasureTally {
+  judgements: number;
+  decide: number[];
+  casesJudged: number;
+  returned: number;
+  naming: number;
+  opened: number;
+  citingPage: number;
+  drafts: { sent_as_is: number; edited: number; discarded: number; resolve: number[] };
+}
+
+/** One page's tally of the measures over `w`. */
+export function measureTally(
+  cases: CaseRun[],
+  fates: DraftFate[],
+  at: { kindOf: KindOf; window: Window },
+): MeasureTally {
   const { kindOf, window: w } = at;
   const judged = judgedIn(kindOf, w);
   const judgements = cases.flatMap((c) => c.entries.filter(judged));
   const spans = cases.flatMap((c) => c.spans.filter((s) => judged(s.entry)));
   const casesJudged = cases.filter((c) => c.entries.some(judged));
-  const returned = casesJudged.filter((c) => returnedIn(c, w)).length;
-  const naming = judgements.filter((e) => e.names_document).length;
-  const opened = judgements.filter((e) => e.opened_evidence).length;
-  return {
-    judgements: judgements.length,
-    hours_to_decide: spread(spans.map((s) => hours(s.ms))),
-    cases_judged: casesJudged.length,
-    cases_returned: returned,
-    returned_share: share(returned, casesJudged.length),
-    naming_evidence: naming,
-    opened_evidence: opened,
-    opened_evidence_share: share(opened, naming),
-    citing_page: judgements.filter((e) => e.cites_page).length,
-    drafts: draftsIn(fates, w),
-  };
-}
-
-/** What became of the Drafts resolved in `w`, and the hours from drafted to resolved. */
-function draftsIn(fates: DraftFate[], w: Window) {
   const resolved = fates.filter((f) => within(w, f.resolved_at));
   const count = (outcome: DraftFate["outcome"]) =>
     resolved.filter((f) => f.outcome === outcome).length;
   return {
-    sent_as_is: count("sent_as_is"),
-    edited: count("sent_edited"),
-    discarded: count("discarded"),
-    hours_to_resolve: spread(resolved.map((f) => hours(time(f.resolved_at) - time(f.drafted_at)))),
+    judgements: judgements.length,
+    decide: spans.map((s) => hours(s.ms)),
+    casesJudged: casesJudged.length,
+    returned: casesJudged.filter((c) => returnedIn(c, w)).length,
+    naming: judgements.filter((e) => e.names_document).length,
+    opened: judgements.filter((e) => e.opened_evidence).length,
+    citingPage: judgements.filter((e) => e.cites_page).length,
+    drafts: {
+      sent_as_is: count("sent_as_is"),
+      edited: count("sent_edited"),
+      discarded: count("discarded"),
+      resolve: resolved.map((f) => hours(time(f.resolved_at) - time(f.drafted_at))),
+    },
   };
 }
+
+/** Two tallies as one, as if their Cases were read together. */
+export const addMeasures = (a: MeasureTally, b: MeasureTally): MeasureTally => ({
+  judgements: a.judgements + b.judgements,
+  decide: [...a.decide, ...b.decide],
+  casesJudged: a.casesJudged + b.casesJudged,
+  returned: a.returned + b.returned,
+  naming: a.naming + b.naming,
+  opened: a.opened + b.opened,
+  citingPage: a.citingPage + b.citingPage,
+  drafts: {
+    sent_as_is: a.drafts.sent_as_is + b.drafts.sent_as_is,
+    edited: a.drafts.edited + b.drafts.edited,
+    discarded: a.drafts.discarded + b.drafts.discarded,
+    resolve: [...a.drafts.resolve, ...b.drafts.resolve],
+  },
+});
+
+/** The measures a tally makes. */
+export const measuresFrom = (t: MeasureTally): Measures => ({
+  judgements: t.judgements,
+  hours_to_decide: spread(t.decide),
+  cases_judged: t.casesJudged,
+  cases_returned: t.returned,
+  returned_share: share(t.returned, t.casesJudged),
+  naming_evidence: t.naming,
+  opened_evidence: t.opened,
+  opened_evidence_share: share(t.opened, t.naming),
+  citing_page: t.citingPage,
+  drafts: {
+    sent_as_is: t.drafts.sent_as_is,
+    edited: t.drafts.edited,
+    discarded: t.drafts.discarded,
+    hours_to_resolve: spread(t.drafts.resolve),
+  },
+});

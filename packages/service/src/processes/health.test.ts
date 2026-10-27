@@ -8,6 +8,7 @@ import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { bindQuote } from "../testing/checks.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import { processHealth } from "./health.ts";
 
 type Health = z.output<typeof getProcessHealth.output>;
 
@@ -316,5 +317,26 @@ describe.skipIf(!hasDatabase())("process health", () => {
       ),
     );
     expect(kept).toEqual([{ outcome: "discarded", drafted_via: "mcp:claude-code" }]);
+  });
+
+  it("reads the cases in pages and adds them up to the figures of one read", async () => {
+    // Quality service H-13: health reads a Process's cases a page at a time, never its whole
+    // history at once. One case a page splits every case the tests above made.
+    const now = h.clock.now();
+    const input = {
+      project_id: projectId,
+      process_id: processId,
+      as_of: now,
+      since: new Date(start.getTime() + HOUR),
+    };
+    for (const person of ["admin", "requester"] as const) {
+      const [whole, paged] = await h.sql(person, async (tx) => [
+        await processHealth({ tx, now }, input, 1_000),
+        await processHealth({ tx, now }, input, 1),
+      ]);
+      expect(whole?.totals.cases, person).toBeGreaterThan(1);
+      expect(canonical(paged), person).toBe(canonical(whole));
+      expect(canonical(whole), person).toBe(canonical(await health(person, now, input.since)));
+    }
   });
 });
