@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { isReservedAddress } from "@ofrecord/ports";
 import type { AppManifest, ProcessDefinition } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
@@ -14,6 +14,7 @@ import {
   type Harness,
   hasDatabase,
   type StartedCase,
+  untilWaiting,
 } from "../testing/harness.ts";
 import { RETRY_MINUTES } from "../webhooks/deliveries.ts";
 import { addressRefusal } from "../webhooks/destination.ts";
@@ -632,6 +633,73 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
         )
       ).code,
     ).toBe("not_found");
+  });
+
+  describe("one write at a time per Installation (quality H-3)", () => {
+    /** Holds `write` on the Installation's row in a System transaction until `release` is called. */
+    const holding = (write: (id: string) => SQL, id: string) => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const done = h.sql("system", async (tx) => {
+        await tx.execute(write(id));
+        await released;
+      });
+      return { release, done };
+    };
+    const lockWait = sql`wait_event_type = 'Lock' AND wait_event IN ('tuple', 'transactionid')`;
+
+    it("refuses a version submitted while the App is uninstalled, writing no grants for it", async () => {
+      const installed = await install({ scopes: manifest().scopes.slice(0, 3) }, []);
+      const slug = installed.channel.slice(4);
+      const held = holding(
+        (id) =>
+          sql`UPDATE installations SET uninstalled_at = now(), uninstalled_by_actor_id = ${h.people.admin.id} WHERE id = ${id}`,
+        installed.id,
+      );
+      const submitted = h
+        .run("submit-app-version", "admin", {
+          installation_id: installed.id,
+          manifest: manifest({ slug, name: `App ${slug}`, scopes: manifest().scopes.slice(0, 2) }),
+        })
+        .then(
+          () => null,
+          (e: unknown) => e as { code?: string; message?: string },
+        );
+      await untilWaiting(h, lockWait);
+      held.release();
+      await held.done;
+      expect(await submitted).toMatchObject({
+        code: "conflict",
+        message: `App ${slug} was uninstalled. Install it again.`,
+      });
+    });
+
+    it("keeps a version an App submitted while an approval waited for the row", async () => {
+      const installed = await install({ scopes: manifest().scopes.slice(0, 3) }, []);
+      const slug = installed.channel.slice(4);
+      const app = await asApp(installed);
+      await h.run("submit-app-version", app, {
+        installation_id: installed.id,
+        manifest: manifest({ slug, name: "Version two" }),
+      });
+      // The App's next version lands while the approval of the one before waits for the row.
+      const next = manifest({ slug, name: "Version three" });
+      const held = holding(
+        (id) =>
+          sql`UPDATE installations SET pending_manifest = ${JSON.stringify(next)}::jsonb WHERE id = ${id}`,
+        installed.id,
+      );
+      const approved = h.run<Installed & { name: string }>("update-installation", "admin", {
+        installation_id: installed.id,
+        approve_pending: true,
+      });
+      await untilWaiting(h, lockWait);
+      held.release();
+      await held.done;
+      expect((await approved).name).toBe("Version three");
+    });
   });
 
   it("answers the Case an External reference started, per App", async () => {
