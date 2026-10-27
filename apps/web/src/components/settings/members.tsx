@@ -472,7 +472,7 @@ function MemberWho({ member, you }: { member: Member; you: boolean }) {
  */
 const memberRemoval = (memberId: string) =>
   queryOptions({
-    queryKey: ["member-removal", memberId] as const,
+    queryKey: keys.memberRemoval(memberId),
     queryFn: ({ signal }) => apiFetch("get-member", { member_id: memberId }, { signal }),
     staleTime: 0,
     gcTime: 0,

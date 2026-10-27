@@ -10,6 +10,7 @@ import { PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
 import { formatAgo, formatDate, formatInstant } from "@/lib/format";
+import { keys } from "@/lib/keys";
 import { lastSeenText, memberStatusNames, standingOf } from "@/lib/members";
 import { mayRun, useSession } from "@/lib/session";
 import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
@@ -113,7 +114,7 @@ function MemberSettings({ member }: { member: MemberRow }) {
 /** What was done to them lately, newest first, from the audit log, with the way to the rest. */
 function History({ member }: { member: MemberRow }) {
   const events = useQuery({
-    queryKey: ["member-history", member.actor_id],
+    queryKey: keys.memberHistory(member.actor_id),
     queryFn: ({ signal }) =>
       apiFetch(
         "list-audit-events",
