@@ -26,6 +26,23 @@ const BLOCKED = "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928";
 const ORGANIZER = "1f0c2d3e-4a5b-4c6d-8e7f-90a1b2c3d4e5";
 const REVIEWER_ID = "2a1b0c9d-8e7f-4a6b-9c5d-4e3f2a1b0c9d";
 const HOUR = 3_600_000;
+/** Invited from the Teams client to the client-made meeting, which Graph lists no attendee of. */
+const CLIENT_MADE = "19:meeting_Q2xpZW50TWFkZQ@thread.v2";
+const STRANGER = "7a7a7a7a-0000-4000-8000-000000000007";
+
+/**
+ * `person`'s Microsoft account connected, as finishConnect stores it, Entra's object id `subject`:
+ * what link-meeting proves the organizer or an invitee by (service E-1).
+ */
+const connectMicrosoft = (h: Harness, person: Person, subject: string) =>
+  h.sql(person, (tx) =>
+    tx.execute(
+      sql`INSERT INTO account_connections (id, organization_id, actor_id, provider, purpose, account,
+            token_sealed, scopes, state_nonce, subject, created_by_actor_id)
+          VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${h.people[person].id}, 'microsoft',
+            'context', ${h.people[person].email}, 'sealed', '{}', gen_random_uuid()::text, ${subject}, ${h.people[person].id})`,
+    ),
+  );
 
 const joinUrl = (tenant: string, thread: string) =>
   `https://teams.microsoft.com/l/meetup-join/${encodeURIComponent(thread).replace(/%[0-9A-F]{2}/g, (e) => e.toLowerCase())}/0?context=${encodeURIComponent(JSON.stringify({ Tid: tenant, Oid: ORGANIZER }))}`;
@@ -102,6 +119,26 @@ function platformFor(when: () => Date) {
       meeting(TENANT, "19:meeting_UmVuZXdTb29u@thread.v2", "Budget check-in"),
       meeting(TENANT, "19:meeting_T25lUmVuZXdhbA@thread.v2", "Renewal check"),
       meeting(BLOCKED, "19:meeting_QmxvY2tlZEJ5@thread.v2", "Monitoring visit"),
+      {
+        tenantId: TENANT,
+        organizerId: ORGANIZER,
+        threadId: CLIENT_MADE,
+        meeting: {
+          title: "Made in the Teams client",
+          startsAt: at(-2),
+          endsAt: at(-1),
+          participants: [
+            {
+              platformId: ORGANIZER,
+              name: "Riley Requester",
+              email: "requester@example.com",
+              organizer: true,
+            },
+          ],
+        },
+        invitees: [REVIEWER_ID],
+        transcripts: [],
+      },
       // A guest whose label is a Member's name, the Member labelled otherwise (service E-10).
       meeting(TENANT, "19:meeting_R3Vlc3ROYW1lZA@thread.v2", "Namesake", {
         platformId: "4d4d4d4d-0000-4000-8000-000000000004",
@@ -132,6 +169,7 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     await h.installPurchaseRequest();
     caseId = (await h.submittedPurchase()).id;
     projectId = h.organization.projectId;
+    await connectMicrosoft(h, "requester", ORGANIZER);
   });
   afterAll(async () => {
     await h?.close();
@@ -192,6 +230,8 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     expect(await h.auditDetails("meeting.linked", m.id)).toEqual([
       expect.objectContaining({ platform: "teams", attendees: 3 }),
     ]);
+    // The organizer is proven by their own account: Teams is not asked who was invited.
+    expect(platform.calls.filter((c) => c.startsWith("invited"))).toEqual([]);
   });
 
   it("asks Teams once the meeting ends, every quarter hour, and writes its transcript as the System, speakers mapped to members", async () => {
@@ -532,6 +572,36 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     });
     expect(none.items).toEqual([]);
   });
+  it("links only as the organizer or an invitee, proven by their own Microsoft account (service E-1)", async () => {
+    const url = joinUrl(TENANT, CLIENT_MADE);
+    const linkedRows = () =>
+      h.sql("system", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM meetings WHERE platform_meeting->>'online_meeting_id' = ${`meeting:${TENANT}:${CLIENT_MADE}`}`,
+        ),
+      );
+    // Invited, but with no Microsoft account connected, so nothing proves it.
+    await expect(link("reviewer", url)).rejects.toThrow("Connect your Microsoft account");
+    // Connected, but neither its organizer nor invited: answered as no meeting.
+    await connectMicrosoft(h, "admin", STRANGER);
+    await expect(link("admin", url)).rejects.toSatisfy(refusedWith("teams-meeting-not-found"));
+    expect(await linkedRows()).toEqual([]);
+    // Invited from the Teams client: Teams lists no attendee, but answers the meeting for them.
+    await connectMicrosoft(h, "reviewer", REVIEWER_ID);
+    const m = await link("reviewer", url);
+    expect(platform.calls).toContain(`invited meeting:${TENANT}:${CLIENT_MADE}`);
+    const identity = await h.sql("system", (tx) =>
+      rows<{ actor_id: string; platform_identity: string | null }>(
+        tx,
+        sql`SELECT actor_id, platform_identity FROM meeting_attendees WHERE meeting_id = ${m.id} AND actor_id IS NOT NULL ORDER BY created_at, id`,
+      ),
+    );
+    expect(identity).toContainEqual({
+      actor_id: h.people.reviewer.id,
+      platform_identity: REVIEWER_ID,
+    });
+  });
 });
 
 describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's policy", () => {
@@ -548,6 +618,7 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
     clockNow = () => h.clock.now();
     await h.installPurchaseRequest();
     caseId = (await h.submittedPurchase()).id;
+    await connectMicrosoft(h, "requester", ORGANIZER);
   });
   afterAll(async () => {
     await h?.close();
@@ -617,6 +688,7 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
     await h.installPurchaseRequest();
     const started = await h.submittedPurchase();
     caseId = started.id;
+    await connectMicrosoft(h, "requester", ORGANIZER);
     const number = await h.sql(
       "admin",
       async (tx) =>
