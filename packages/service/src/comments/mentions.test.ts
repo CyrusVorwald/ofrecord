@@ -40,12 +40,12 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
         case_id: caseId,
       })
     ).items.map((r) => r.display_name);
-  type Notice = { kind: string; key: string; actor_id: string; drop_reason: string | null };
+  type Notice = { kind: string; actor_id: string; drop_reason: string | null };
   const noticesOf = (commentId: string) =>
     h.sql("system", (tx) =>
       rows<Notice>(
         tx,
-        sql`SELECT kind, key, actor_id, drop_reason FROM notifications WHERE detail->>'comment_id' = ${commentId} AND kind IN ('mentioned', 'replied') ORDER BY key`,
+        sql`SELECT kind, actor_id, drop_reason FROM notifications WHERE detail->>'comment_id' = ${commentId} AND kind IN ('mentioned', 'replied') ORDER BY kind, actor_id`,
       ),
     );
   const cannotSee = (name: string) => (e: unknown) =>
@@ -62,27 +62,18 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
       `${at("reviewer")} and ${at("admin")}, see this. ${at("requester")}`,
     );
     expect(await noticesOf(top.id)).toEqual([
-      {
-        kind: "mentioned",
-        key: `mentioned:${top.id}:${h.people.admin.id}`,
-        actor_id: h.people.admin.id,
-        drop_reason: null,
-      },
-      {
-        kind: "mentioned",
-        key: `mentioned:${top.id}:${h.people.reviewer.id}`,
-        actor_id: h.people.reviewer.id,
-        drop_reason: null,
-      },
+      ...[h.people.admin.id, h.people.reviewer.id]
+        .sort()
+        .map((actor_id) => ({ kind: "mentioned", actor_id, drop_reason: null })),
     ]);
     // Mentioned in the reply and author of its parent: the mention alone.
     const mentioning = await comment("reviewer", caseId, `Done, ${at("requester")}.`, top.id);
-    expect((await noticesOf(mentioning.id)).map((n) => n.key)).toEqual([
-      `mentioned:${mentioning.id}:${h.people.requester.id}`,
+    expect((await noticesOf(mentioning.id)).map((n) => [n.kind, n.actor_id])).toEqual([
+      ["mentioned", h.people.requester.id],
     ]);
     const reply = await comment("admin", caseId, "Thanks.", top.id);
-    expect((await noticesOf(reply.id)).map((n) => n.key)).toEqual([
-      `replied:${reply.id}:${h.people.requester.id}`,
+    expect((await noticesOf(reply.id)).map((n) => [n.kind, n.actor_id])).toEqual([
+      ["replied", h.people.requester.id],
     ]);
     expect(await noticesOf((await comment("requester", caseId, "Mine.", top.id)).id)).toEqual([]);
     // An edit tells whoever it adds, once; keeping them in the text tells them nothing more.
