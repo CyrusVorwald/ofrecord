@@ -19,4 +19,14 @@ describe("lineDiff", () => {
     expect(lineDiff("Old.", "")).toEqual([{ kind: "removed", text: "Old." }]);
     expect(diffCounts(lineDiff("A\nB", "A\nB"))).toEqual({ added: 0, removed: 0 });
   });
+
+  it("keeps the lines both texts start and end with as they are, aligning only between (review S5)", () => {
+    const long = Array.from({ length: 3000 }, (_, i) => `Line ${i}.`);
+    const edited = [...long.slice(0, 1500), "A new line.", ...long.slice(1500)];
+    const lines = lineDiff(long.join("\n"), edited.join("\n"));
+    expect(lines.filter((l) => l.kind !== "same")).toEqual([
+      { kind: "added", text: "A new line." },
+    ]);
+    expect(lines).toHaveLength(3001);
+  });
 });

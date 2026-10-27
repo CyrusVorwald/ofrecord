@@ -276,6 +276,7 @@ export function CommandPalette({
   if (opening.open !== isOpen)
     setOpening({ open: isOpen, count: opening.count + (isOpen ? 1 : 0) });
   const chosen = useRef<PaletteItem | null>(null);
+  const chose = useRef(false);
   useEffect(() => () => setOpen(false), []);
 
   return (
@@ -285,11 +286,21 @@ export function CommandPalette({
         title="Search or go to"
         open={isOpen}
         onOpenChange={setOpen}
-        onOpenChangeComplete={async () => {
+        // A choice places focus itself, so the dialog does not put it back first: an action that
+        // opens a new card has its field focused, not the control focused before (N5).
+        finalFocus={() => !chose.current}
+        onOpenChangeComplete={async (open: boolean) => {
+          // Read as the popup leaves, after this, so kept until the next opening.
+          chose.current = !open && chosen.current !== null;
           const item = chosen.current;
           chosen.current = null;
           await item?.run();
-          if (item && document.activeElement === document.body) focusShown(null);
+          // Once what the choice drew has taken focus, if it took none, the page's heading does;
+          // a frame on, so a card the choice opened focuses its field first (N5).
+          if (item)
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body) focusShown(null);
+            });
         }}
       >
         <PaletteList

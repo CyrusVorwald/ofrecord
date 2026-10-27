@@ -143,7 +143,7 @@ export const auditKinds = [
   /** A shared View's default filter or display for everyone changed (wave 6). */
   "view.default_changed",
   /**
-   * Which Attribute names an Object's Records changed (wave 7): chosen by an admin, or the rule
+   * Which Attribute names an Object's Records changed (wave 7): chosen by an admin, the first text or record Attribute of an Object that named nothing (`first`), or the rule
    * again once the chosen one was archived; from and to, and how many cases it retitles.
    */
   "object.naming_changed",

@@ -546,7 +546,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       "Quote added: a submission by anyone with the Requester role, asking for the quote, taking a justification if one is added.",
       "Budget review added: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
       "Legal review added: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days, Reject rejects the case.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days; Reject rejects the case.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",

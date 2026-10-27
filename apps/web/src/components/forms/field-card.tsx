@@ -32,6 +32,8 @@ import {
   removeField,
   updateField,
 } from "@/lib/form-draft";
+import { startingCurrency } from "@/lib/format";
+import { useSession } from "@/lib/session";
 import type { Attribute } from "@/lib/tables";
 import { UNNAMED } from "./form-preview";
 
@@ -75,7 +77,18 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
   const field = definition.fields[index] as FormField;
   const marked = problems.fields[index] ?? {};
   const { moves, move } = movesOf(editing, slug, moveField, field.label || UNNAMED);
-  const update = (patch: Partial<FormField>) => change((s) => updateField(s, slug, patch));
+  const zone = useSession().organization.time_zone;
+  const update = (patch: Partial<FormField>) =>
+    change((s) => updateField(s, slug, patch, startingCurrency(zone)));
+  // A Money field saving to a currency attribute takes its currency, the only one it holds (S4).
+  const saveTo = (attribute: string) => {
+    const held = (
+      editing.targets.find((t) => t.slug === attribute)?.config as {
+        currency?: string;
+      } | null
+    )?.currency;
+    update({ attribute, ...(field.type === "currency" && held ? { currency: held } : {}) });
+  };
   const remove = () =>
     removeCard(
       editing,
@@ -180,7 +193,7 @@ export function FieldCard({ slug, editing }: { slug: string; editing: FormEditin
         label="Saves to"
         value={field.attribute ?? ""}
         problem={marked.attribute}
-        onChange={(attribute) => update({ attribute })}
+        onChange={saveTo}
       >
         <NativeSelectOption value="">Only on this form</NativeSelectOption>
         {editing.targets

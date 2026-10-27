@@ -49,6 +49,34 @@ describe("verify", () => {
     ).toEqual(["Every approved case passes Legal review."]);
   });
 
+  it("warns of a step that opens only once a final milestone has ended the case", () => {
+    const late: ProcessDefinition = {
+      ...purchaseRequest,
+      requirements: [
+        ...purchaseRequest.requirements,
+        {
+          id: "manager",
+          name: "Manager approval",
+          kind: "approval",
+          dependsOn: ["approval"],
+          satisfiedBy: { any: true },
+          assignment: { role: "Approver" },
+        },
+      ],
+    };
+    expect(messages(late, "opens-after-end")).toEqual([
+      "Manager approval opens only after the Approved milestone, which ends the case, so it is never asked. Make the Approved milestone require it too.",
+    ]);
+    expect(level(late, "opens-after-end")).toBe("warning");
+    const required = {
+      ...late,
+      milestones: late.milestones.map((m) =>
+        m.id === "approved" ? { ...m, requires: [...m.requires, "manager"] } : m,
+      ),
+    };
+    expect(messages(required, "opens-after-end")).toEqual([]);
+  });
+
   it("passes the purchase request with the ok findings", () => {
     const report = verify(purchaseRequest, references);
     expect(report.blocking).toBe(false);

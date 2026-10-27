@@ -191,7 +191,7 @@ export function definitionChanges(
       if (!same(p.outcomes, q.outcomes)) out.push(`The outcomes of ${r} changed.`);
       if (!same(settingsOf(p), settingsOf(q))) out.push(`Other settings of ${r} changed.`);
     },
-    (q) => `${q.name} added: ${requirementClauses(q, names)}.`,
+    (q) => `${q.name} added: ${requirementClauses(q, names, after.milestones)}.`,
   );
   each(before?.stages, after.stages, [" stage", "stages"], (p, q) => {
     const s = capitalize(theStage(q.name));

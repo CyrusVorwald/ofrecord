@@ -11,6 +11,7 @@ import {
   mintId,
   movedAt,
   movePart,
+  moveRefusal,
   moveRequirement,
   patched,
   removeMilestone,
@@ -104,6 +105,14 @@ const purchase: ProcessDefinition = {
   ],
   impact: { perRequirement: { documents: { onEvidenceSuperseded: "keep" } } },
 };
+/** A bare review named for its id, for the shapes a test builds. */
+const requirement = (id: string): ProcessDefinition["requirements"][number] => ({
+  id,
+  name: `Name of ${id}`,
+  kind: "review",
+  satisfiedBy: { any: true },
+  assignment: { role: "Finance" },
+});
 const ids = (def: ProcessDefinition) => def.requirements.map((r) => r.id);
 
 describe("the process draft", () => {
@@ -189,7 +198,13 @@ describe("the process draft", () => {
       "legal",
       "requirement",
     ]);
-    expect(renewed.milestones[0]?.requires).toEqual(["requirement-2", "budget", "legal"]);
+    // The step added at the foot of Review is required by Reviewed too (review B1).
+    expect(renewed.milestones[0]?.requires).toEqual([
+      "requirement-2",
+      "budget",
+      "legal",
+      "requirement",
+    ]);
     expect(Object.keys(renewed.impact?.perRequirement ?? {})).toEqual(["requirement-2"]);
     expect(renewId(renewed, "requirements", "requirement-2", "documents")).toEqual(edited);
     // A milestone's, in what waits for it and each stage it starts or ends.
@@ -523,5 +538,69 @@ describe("the settings every requirement now edits (AUT-X2)", () => {
     expect(alone.requirements.at(-1)?.dependsOn).toEqual(["approval"]);
     const empty = addRequirement({ ...purchase, requirements: [], stages: [] }, "first", null);
     expect(empty.requirements[0]).not.toHaveProperty("dependsOn");
+  });
+
+  it("make what ends a step's stage, and the case, require a step added after its last (review B1)", () => {
+    const requires = (def: ProcessDefinition, id: string) =>
+      def.milestones.find((m) => m.id === id)?.requires;
+    const decided = addRequirement(purchase, "manager", "decision");
+    expect(decided.requirements.at(-1)?.dependsOn).toEqual(["approval"]);
+    expect(requires(decided, "approved")).toEqual(["approval", "manager"]);
+    const reviewed = addRequirement(purchase, "check", "review");
+    expect(requires(reviewed, "reviewed")).toEqual(["documents", "budget", "legal", "check"]);
+    expect(requires(reviewed, "approved")).toEqual(["approval"]);
+  });
+
+  it("turn at the same time off again to exactly what the step waited for (review S1)", () => {
+    const def: ProcessDefinition = {
+      ...purchase,
+      stages: [],
+      milestones: [],
+      requirements: [
+        { ...requirement("a"), dependsOn: undefined },
+        { ...requirement("b"), dependsOn: ["a"] },
+        { ...requirement("c"), dependsOn: ["a"] },
+        { ...requirement("z"), dependsOn: ["b", "c"] },
+      ].map(({ dependsOn, ...r }) => (dependsOn ? { ...r, dependsOn } : r)),
+    };
+    expect(stepAbove(def, "z")).toEqual({ id: "c", sameTime: false });
+    const on = setSameTime(def, "z", true);
+    expect(on.requirements.at(-1)?.dependsOn).toEqual(["b", "a"]);
+    const off = setSameTime(on, "z", false);
+    expect(off.requirements.at(-1)?.dependsOn).toEqual(["b", "c"]);
+  });
+
+  it("refuse a move that would wait in a circle across stages, and keep what milestones imply (review S2)", () => {
+    const def: ProcessDefinition = {
+      ...purchase,
+      requirements: [
+        requirement("first"),
+        { ...requirement("later"), dependsOn: ["first", "y"] },
+        { ...requirement("y"), dependsOn: ["first"] },
+      ],
+      stages: [
+        { id: "s", name: "S", requirements: ["first", "later"], completesAt: "done" },
+        { id: "t", name: "T", requirements: ["y"], completesAt: "done" },
+      ],
+      milestones: [{ id: "done", name: "Done", requires: ["later"], final: "approved" }],
+    };
+    expect(moveRequirement(def, "later", -1)).toBe(def);
+    expect(moveRefusal(def, "later", -1)).toBe(
+      "Name of later cannot move up: it would then wait, through steps in other stages, for itself.",
+    );
+    expect(moveRefusal(def, "first", 1)).toBe(
+      "Name of first cannot move down: it would then wait, through steps in other stages, for itself.",
+    );
+    expect(moveRefusal(purchase, "budget", -1)).toBeUndefined();
+    // Two steps, the approval moved above the quote: the end still requires the quote.
+    const pair: ProcessDefinition = {
+      ...purchase,
+      stages: [],
+      requirements: [requirement("quote"), { ...requirement("approval"), dependsOn: ["quote"] }],
+      milestones: [{ id: "approved", name: "Approved", requires: ["approval"], final: "approved" }],
+    };
+    const up = moveRequirement(pair, "approval", -1);
+    expect(up.requirements.find((r) => r.id === "quote")?.dependsOn).toEqual(["approval"]);
+    expect(up.milestones[0]?.requires).toEqual(["approval", "quote"]);
   });
 });

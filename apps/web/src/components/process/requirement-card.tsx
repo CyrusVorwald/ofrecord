@@ -20,6 +20,7 @@ import {
   decisionsOf,
   isJudgement,
   kindPatch,
+  moveRefusal,
   moveRequirement,
   removeRequirement,
   satisfactionOf,
@@ -58,6 +59,12 @@ import {
   Setting,
   SignInSetting,
 } from "./requirement-settings";
+
+/** Why Move up or Move down is not offered, where the column would offer it (review S2). */
+const refusedMoves = (definition: Editing["definition"], id: string) => {
+  const said = ([-1, 1] as const).flatMap((d) => moveRefusal(definition, id, d) ?? []);
+  return said.length > 0 && said.map((s) => <p key={s}>{s}</p>);
+};
 
 /** Removes a step, said with Undo, focus going to the next card (AU-2). */
 const removeStep = (editing: Editing, id: string) =>
@@ -147,7 +154,11 @@ function OpenRequirement({
       onName={(name) => update({ name })}
       nameProblem={problems.name}
       sentence={editing.sentenceOf("requirements", id)}
-      notes={partNotes(findings, undefined, renewOf(editing, "requirements", id))}
+      notes={partNotes(
+        findings,
+        refusedMoves(definition, id),
+        renewOf(editing, "requirements", id),
+      )}
       actions={partActions(id, moves, move, remove)}
       className="md:basis-full"
     >
@@ -179,7 +190,12 @@ function OpenRequirement({
       <Setting
         id={fieldId(id, "when-row")}
         title="When it applies"
-        summary={whenSummary(r)}
+        summary={whenSummary(
+          r,
+          editing.findings.find(
+            (f) => f.code === "applicability-explained" && f.requirementIds?.includes(id),
+          )?.message,
+        )}
         opened={!!problems.appliesWhen}
       >
         <Applicability
@@ -754,6 +770,7 @@ function useStepNames(
   const { definition } = editing;
   return {
     parts: { ...byId(definition.requirements), ...byId(definition.milestones) },
+    milestones: byId(definition.milestones),
     stages: byId(definition.stages ?? []),
     policies: bySlug(policies),
     types: bySlug(types),

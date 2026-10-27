@@ -14,7 +14,8 @@ import {
 } from "./step-summaries";
 
 const names: StepNames = {
-  parts: { documents: "Quote", budget: "Budget review" },
+  parts: { documents: "Quote", budget: "Budget review", reviewed: "Reviewed" },
+  milestones: { reviewed: "Reviewed" },
   stages: {},
   policies: { proc: "Procurement policy" },
   types: { quote: "Quote" },
@@ -60,7 +61,18 @@ describe("a folded row's summary (authoring A15)", () => {
       plannableBy: ["Finance"],
       description: "x".repeat(70),
     };
+    // Before the check answers, that a condition decides; then the condition, in the engine's words.
     expect(whenSummary(set)).toBe("Only when its condition holds");
+    expect(
+      whenSummary(
+        set,
+        "Legal review applies when Amount is at least 25,000, under Procurement policy.",
+      ),
+    ).toBe("When Amount is at least 25,000");
+    expect(orderSummary({ ...set, dependsOn: ["reviewed"] }, "Review", names)).toBe(
+      "Review · after the Reviewed milestone",
+    );
+    expect(decidersSummary({ ...set, enforcement: "strict" }, names)).toMatch(/ · strict$/);
     expect(orderSummary(set, "Review", names)).toBe("Review · after Quote and Budget review");
     expect(decidersSummary(set, names)).toBe(
       "2 decisions · not by the submitter · not by whoever decided Budget review · mandatory",

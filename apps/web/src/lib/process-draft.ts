@@ -173,16 +173,20 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
 /**
  * Adds an empty review with the id `id`, in a stage or none, for its card to fill, decided by
  * someone other than the person who submitted the case (docs/process-definition.md, Separation of
- * duties), and run after the last steps of its stage.
+ * duties), and run after the last steps of its stage: the milestone that completes the stage, and
+ * any that ends the case, requiring those steps require it too, so the stage, and the case, end
+ * after it as a step list's run ends after its last step (authoring review B1).
  */
 export function addRequirement(def: Definition, id: string, stageId: string | null): Definition {
   // Added at the foot of its stage, it runs after the steps there, as a step list runs in the
   // order shown (Zapier, Make; authoring A12); "At the same time" runs it beside them instead.
-  const last = stackOf(def)
-    .find((g) => (g.stage?.id ?? null) === stageId)
-    ?.tiers.at(-1);
+  const group = stackOf(def).find((g) => (g.stage?.id ?? null) === stageId);
+  const last = group?.tiers.at(-1);
+  const ends = (m: Milestone) =>
+    (m.id === group?.stage?.completesAt || !!m.final) && m.requires.some((x) => last?.includes(x));
   const added: Definition = {
     ...def,
+    milestones: def.milestones.map((m) => (ends(m) ? { ...m, requires: [...m.requires, id] } : m)),
     requirements: [
       ...def.requirements,
       {
@@ -344,6 +348,48 @@ export function stackOf(def: Definition): { stage: Stage | null; tiers: string[]
  * other; `def` itself when there is no move.
  */
 export function moveRequirement(def: Definition, id: string, delta: -1 | 1): Definition {
+  const moved = movedRequirement(def, id, delta);
+  return moved === def || cycleIn(moved) ? def : moved;
+}
+
+/**
+ * Why a move the column would offer is refused: it would make the step wait, through steps or
+ * milestones of other stages, for itself (authoring review S2); undefined when it is not refused.
+ */
+export function moveRefusal(def: Definition, id: string, delta: -1 | 1): string | undefined {
+  const moved = movedRequirement(def, id, delta);
+  if (moved === def || !cycleIn(moved)) return undefined;
+  const name = def.requirements.find((r) => r.id === id)?.name || "This step";
+  return `${name} cannot move ${delta < 0 ? "up" : "down"}: it would then wait, through steps in other stages, for itself.`;
+}
+
+/**
+ * Whether the definition waits in a circle: a step for what it waits for, a milestone for what it
+ * requires, and a step in a stage for the milestone that stage begins at, across every stage.
+ */
+function cycleIn(def: Definition): boolean {
+  const edges = new Map<string, string[]>();
+  const add = (from: string, to: string) => edges.set(from, [...(edges.get(from) ?? []), to]);
+  for (const r of def.requirements) for (const d of r.dependsOn ?? []) add(`r:${r.id}`, d);
+  for (const m of def.milestones) for (const x of m.requires) add(`m:${m.id}`, `r:${x}`);
+  for (const s of def.stages ?? [])
+    if (s.entersWhen) for (const x of s.requirements) add(`r:${x}`, `m:${s.entersWhen}`);
+  const milestones = new Set(def.milestones.map((m) => m.id));
+  // A step's dependsOn names a step or a milestone by id.
+  const node = (to: string) => (to.includes(":") ? to : milestones.has(to) ? `m:${to}` : `r:${to}`);
+  const state = new Map<string, "open" | "done">();
+  const visit = (n: string): boolean => {
+    if (state.get(n) === "done") return false;
+    if (state.get(n) === "open") return true;
+    state.set(n, "open");
+    const found = (edges.get(n) ?? []).some((to) => visit(node(to)));
+    state.set(n, "done");
+    return found;
+  };
+  return [...edges.keys()].some((n) => visit(n));
+}
+
+function movedRequirement(def: Definition, id: string, delta: -1 | 1): Definition {
   const tiers = stackOf(def).find((g) => g.tiers.flat().includes(id))?.tiers ?? [];
   const at = tiers.findIndex((t) => t.includes(id));
   const tier = tiers[at] ?? [];
@@ -372,7 +418,11 @@ function swapPlaces(def: Definition, a: string, b: string): Definition {
   return { ...def, requirements };
 }
 
-/** `later`, which waits for `first`, now runs before it, as `moveRequirement` says. */
+/**
+ * `later`, which waits for `first`, now runs before it, as `moveRequirement` says; a milestone that
+ * required `later` alone of the two, and so implied `first`, now requires `first` too, so what it
+ * means holds (authoring review S2), and What changes says it.
+ */
 function swapRuns(def: Definition, first: string, later: string): Definition {
   const earlier = waitsOn(def, first);
   const others = waitsOn(def, later).filter((d) => d !== first);
@@ -384,7 +434,12 @@ function swapRuns(def: Definition, first: string, later: string): Definition {
       ? withDependsOn(r, [...new Set(deps.map((d) => (d === later ? first : d)))])
       : r;
   });
-  return { ...def, requirements };
+  const milestones = def.milestones.map((m) =>
+    m.requires.includes(later) && !m.requires.includes(first)
+      ? { ...m, requires: [...m.requires, first] }
+      : m,
+  );
+  return { ...def, requirements, milestones };
 }
 
 const withDependsOn = (r: Requirement, dependsOn: string[]): Requirement => {
@@ -404,12 +459,21 @@ export function stepAbove(def: Definition, id: string) {
 
 /**
  * "At the same time as the one above" (A12): on, the step waits for what the step above waits
- * for, so the two run together; off, it waits for the step above.
+ * for in place of that step, so the two run together; off, it waits for the step above in place of
+ * what that step waits for. Its other waits stay, so off undoes on (authoring review S1).
  */
 export function setSameTime(def: Definition, id: string, on: boolean): Definition {
   const above = stepAbove(def, id);
   if (!above) return def;
-  const dependsOn = on ? waitsOn(def, above.id) : [above.id];
+  const own = waitsOn(def, id);
+  const aboveWaits = waitsOn(def, above.id);
+  const dependsOn = [
+    ...new Set(
+      on
+        ? [...own.filter((d) => d !== above.id), ...aboveWaits]
+        : [...own.filter((d) => !aboveWaits.includes(d)), above.id],
+    ),
+  ];
   return {
     ...def,
     requirements: def.requirements.map((r) => (r.id === id ? withDependsOn(r, dependsOn) : r)),

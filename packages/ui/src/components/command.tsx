@@ -76,11 +76,18 @@ function Command<Item extends CommandEntry>({
 function CommandDialog({
   title,
   children,
+  finalFocus,
   ...props
-}: Omit<ComponentProps<typeof Dialog>, "children"> & { title: string; children: ReactNode }) {
+}: Omit<ComponentProps<typeof Dialog>, "children"> & {
+  title: string;
+  children: ReactNode;
+  /** Where focus goes as it closes, as the popup takes it; by default, back where it was. */
+  finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
+}) {
   return (
     <Dialog {...props}>
       <DialogContent
+        {...(finalFocus === undefined ? {} : { finalFocus })}
         className="top-1/3 flex translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-lg max-md:inset-0 max-md:h-dvh max-md:max-w-none max-md:translate-x-0 max-md:rounded-none max-md:ring-0"
         showCloseButton={false}
       >
