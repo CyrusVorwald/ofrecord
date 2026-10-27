@@ -4,7 +4,8 @@ import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
+import { Component, type ReactNode, Suspense, useId } from "react";
+import { ErrorMessage, Pending } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { Select, selectOptions, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
@@ -100,9 +101,43 @@ export function AwayDialog({
       description="Until you are back, the person you choose decides for you. You can still decide yourself."
       finalFocus={finalFocus}
     >
-      {open && <AwayForm onDone={() => onOpenChange(false)} />}
+      {open && (
+        <AwayBoundary>
+          <Suspense fallback={<Pending error={undefined} what="people who can decide for you" />}>
+            <AwayForm onDone={() => onOpenChange(false)} />
+          </Suspense>
+        </AwayBoundary>
+      )}
     </FormDialog>
   );
+}
+
+/**
+ * A read the form needs that failed, said in the dialog with Try again, instead of the route's
+ * error page taking the screen (review N1).
+ */
+class AwayBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  override state: { error: unknown } = { error: undefined };
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  override render() {
+    if (this.state.error === undefined) return this.props.children;
+    return (
+      <ErrorMessage error={this.state.error}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          touch
+          className="self-start"
+          onClick={() => this.setState({ error: undefined })}
+        >
+          Try again
+        </Button>
+      </ErrorMessage>
+    );
+  }
 }
 
 function AwayForm({ onDone }: { onDone: () => void }) {

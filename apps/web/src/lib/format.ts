@@ -36,9 +36,23 @@ export const pinnedZone = (): string | null =>
  * and their time format, "24h" ("14:05") or "12h" ("2:05 pm"), for every time shown after.
  */
 export const holdReaderTime = (zone: string | null, format: "24h" | "12h"): void => {
+  const cycle = format === "12h" ? "h12" : "h23";
+  if (chosenZone === zone && hourCycle === cycle) return;
   chosenZone = zone;
-  hourCycle = format === "12h" ? "h12" : "h23";
+  hourCycle = cycle;
+  for (const listener of readerListeners) listener();
 };
+
+const readerListeners = new Set<() => void>();
+/** Hears each change of how the reader reads times, so what shows a time draws again (N5). */
+export const onReaderTime = (listener: () => void) => {
+  readerListeners.add(listener);
+  return () => void readerListeners.delete(listener);
+};
+/** How the reader reads times now, as one string that changes with either part. */
+export const readerTimeKey = (): string => `${chosenZone ?? ""}|${hourCycle}`;
+/** The zone the reader chose, as `holdReaderTime` holds it; null, the device's. */
+export const heldZone = (): string | null => chosenZone;
 
 /** The reader's time format, as `holdReaderTime` holds it. */
 export const readerFormat = (): "24h" | "12h" => (hourCycle === "h12" ? "12h" : "24h");

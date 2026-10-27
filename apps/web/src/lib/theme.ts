@@ -36,3 +36,13 @@ export function applyTheme(theme: Theme): void {
     localStorage.setItem(THEME_KEY, theme);
   } catch {}
 }
+
+/**
+ * Forgets the theme kept in this browser, as the person signs out: it is theirs, not the
+ * browser's, so the next person to sign in here does not get it before their own (review N11).
+ */
+export function forgetTheme(): void {
+  try {
+    localStorage.removeItem(THEME_KEY);
+  } catch {}
+}

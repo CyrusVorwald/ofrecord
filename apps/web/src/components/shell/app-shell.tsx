@@ -67,6 +67,7 @@ import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { newCaseOver, newCasePage, useNewCaseOffProject } from "@/lib/new-case";
 import { forgetShell, recall, remember } from "@/lib/remembered";
+import { forgetTheme } from "@/lib/theme";
 import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { ROUTE_ANNOUNCER } from "@/lib/title";
@@ -74,7 +75,8 @@ import { workCount } from "@/lib/work-count";
 import { AwayItems, useAway } from "./away-status";
 
 /** The away dialog's code, loaded only once someone opens it, so no page's first load carries it. */
-const AwayDialog = lazy(() => import("./away-dialog").then((m) => ({ default: m.AwayDialog })));
+const loadAway = () => import("./away-dialog");
+const AwayDialog = lazy(() => loadAway().then((m) => ({ default: m.AwayDialog })));
 
 /** The user menu's control, which the away dialog hands focus back to. */
 const USER_MENU = "user-menu";
@@ -155,7 +157,10 @@ export function AppShell({
           id="sign-out"
           method="post"
           action="/auth/sign-out"
-          onSubmit={() => forgetShell()}
+          onSubmit={() => {
+            forgetShell();
+            forgetTheme();
+          }}
           hidden
         />
         <a
@@ -733,7 +738,8 @@ function UserMenu({
   const away = useAway(session);
   const { setOpenMobile } = useSidebar();
   return (
-    <DropdownMenu>
+    // Away's code is fetched as the menu opens, so its dialog opens at once (review N1).
+    <DropdownMenu onOpenChange={(open) => open && void loadAway()}>
       <DropdownMenuTrigger
         id={USER_MENU}
         render={<SidebarMenuButton className="h-auto py-1.5 max-md:min-h-11" />}
