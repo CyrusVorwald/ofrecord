@@ -29,10 +29,14 @@ test("a mention leads the row before a later reply, which the row names", async 
   });
   await onlyInboxOn(page, atApproval.caseId);
   await page.goto("/inbox");
-  // The mention leads, and the row names the reply after it.
-  await expect(noticeRow(page, atApproval.caseNumber)).toContainText(
-    new RegExp(`Riley Requester mentioned you: .*${atApproval.run}.* · and replied`),
-  );
+  // The mention leads, and the row counts the reply after it, outside the text cut at the line's
+  // end, so a long quoted comment never hides it (review S4).
+  const row = noticeRow(page, atApproval.caseNumber);
+  await expect(row).toContainText(new RegExp(`Riley Requester mentioned you: .*${atApproval.run}`));
+  const since = row.getByText("· 1 reply since");
+  await expect(since).toBeVisible();
+  const [box, edge] = await Promise.all([since.boundingBox(), row.boundingBox()]);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((edge?.x ?? 0) + (edge?.width ?? 0));
 });
 
 test("⇧S on the case unfollows it in 1 press and says so; ⇧S again follows", async ({

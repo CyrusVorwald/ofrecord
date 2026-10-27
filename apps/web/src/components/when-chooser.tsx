@@ -19,7 +19,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { CalendarIcon, CheckIcon, ChevronLeftIcon, ClockIcon } from "lucide-react";
-import { type KeyboardEvent, type ReactElement, useId, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { KeyTip } from "@/components/key-tip";
 import type { ActionKey } from "@/lib/actions";
 import { clockWords, instantOfWall, pinnedZone, wallOf } from "@/lib/format";
@@ -96,9 +103,6 @@ function whenRows({
       ? [{ value: "hint", label: WHEN_HINT, hint: true }]
       : [];
   return [
-    ...(current && !typed.trim()
-      ? [{ value: "current", label: current.label, detail: current.detail, run: current.run }]
-      : []),
     ...lead,
     ...presets.map((o) => ({
       value: o.id,
@@ -106,6 +110,11 @@ function whenRows({
       detail: describe(o.until),
       until: o.until,
     })),
+    // What is in force comes after the presets, so Enter with nothing typed picks the first preset,
+    // as the plan said and Linear's snooze menu does (review N14).
+    ...(current && !typed.trim()
+      ? [{ value: "current", label: current.label, detail: current.detail, run: current.run }]
+      : []),
     { value: "pick", label: "Pick a date…", icon: "calendar" as const },
   ];
 }
@@ -122,6 +131,9 @@ export function WhenList({
   days = false,
   chosen,
   autoFocus = true,
+  fieldId,
+  typed: heldTyped,
+  onTyped,
   onChoose,
   onLeave,
 }: {
@@ -134,13 +146,28 @@ export function WhenList({
   /** The row chosen, marked, where the list stays shown after a choice (a dialog's field). */
   chosen?: string | undefined;
   autoFocus?: boolean;
+  /** The field's id, for a label outside the list (Away's Until). */
+  fieldId?: string | undefined;
+  /** What is typed, held by the layer so Escape keeps it for the next open (CT-2, review N7). */
+  typed?: string | undefined;
+  onTyped?: ((typed: string) => void) | undefined;
   onChoose: (until: Date, row: string) => void;
   /** Escape on the list: the layer closes. */
   onLeave?: (() => void) | undefined;
 }) {
-  const id = useId();
-  const [typed, setTyped] = useState("");
+  const ownId = useId();
+  const id = fieldId ?? ownId;
+  const [ownTyped, setOwnTyped] = useState("");
+  const typed = heldTyped ?? ownTyped;
+  const setTyped = onTyped ?? setOwnTyped;
   const [page, setPage] = useState<"list" | "date">("list");
+  // The list keeps the height it opened with while typing narrows it, so a layer flipped above
+  // its anchor keeps its field still under the caret (ST-1, ST-2; review S8).
+  const list = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState<number>();
+  useLayoutEffect(() => {
+    if (page === "list" && opened === undefined && list.current) setOpened(list.current.offsetHeight);
+  });
   const [day, setDay] = useState<Date>();
   const now = new Date();
   const rows = whenRows({
@@ -177,7 +204,7 @@ export function WhenList({
   const back = () => {
     setPage("list");
     setDay(undefined);
-    requestAnimationFrame(() => document.getElementById(`${id}-field`)?.focus());
+    requestAnimationFrame(() => document.getElementById(fieldId ?? `${id}-field`)?.focus());
   };
   const onDateKey = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
@@ -242,8 +269,8 @@ export function WhenList({
       onValueChange={setTyped}
     >
       <CommandInput
-        id={`${id}-field`}
-        aria-label={words[purpose].field}
+        id={fieldId ?? `${id}-field`}
+        aria-label={fieldId ? undefined : words[purpose].field}
         placeholder={words[purpose].field}
         autoFocus={autoFocus}
         icon={<ClockIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
@@ -255,7 +282,11 @@ export function WhenList({
         }}
       />
       {/* As tall as what it lists, as Linear's menu narrows; the layer moves nothing under it. */}
-      <CommandList className="h-auto max-h-72">
+      <CommandList
+        ref={list}
+        className="h-auto max-h-72"
+        style={opened === undefined ? undefined : { minHeight: opened }}
+      >
         {(group: { value: string; items: WhenRow[] }) => (
           <CommandGroup key={group.value} items={group.items} heading={group.value} quiet>
             <CommandCollection>
@@ -264,7 +295,6 @@ export function WhenList({
                   key={row.value}
                   value={row}
                   disabled={row.hint}
-                  aria-current={chosen === row.value || undefined}
                   onClick={() => run(row)}
                   className={cn(
                     "max-md:min-h-11",
@@ -280,7 +310,12 @@ export function WhenList({
                       {row.detail}
                     </span>
                   )}
-                  {chosen === row.value && <CheckIcon aria-hidden className="shrink-0" />}
+                  {chosen === row.value && (
+                    <>
+                      <CheckIcon aria-hidden className="shrink-0" />
+                      <span className="sr-only">, chosen</span>
+                    </>
+                  )}
                 </CommandItem>
               )}
             </CommandCollection>
@@ -332,23 +367,31 @@ export function WhenChooser({
     ) : (
       control
     );
+  // What is typed outlives the layer: Escape keeps it for the next open, a choice clears it (CT-2).
+  const [typed, setTyped] = useState("");
   const close = () => onOpenChange(false);
+  const chose = () => {
+    setTyped("");
+    close();
+  };
   const list = (
     <WhenList
       purpose={purpose}
       options={options}
+      typed={typed}
+      onTyped={setTyped}
       current={
         current && {
           ...current,
           run: () => {
             current.run();
-            close();
+            chose();
           },
         }
       }
       onChoose={(until) => {
         onChoose(until);
-        close();
+        chose();
       }}
     />
   );

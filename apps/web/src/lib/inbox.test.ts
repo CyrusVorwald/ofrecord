@@ -297,8 +297,12 @@ describe("what an Inbox row says beside its main notice (daily walkthrough D-6, 
     notice({ id: kind, kind, created_at: "2026-10-10T11:00:00.000Z" });
 
   it("names what came after a mention that leads its row", () => {
-    expect(alsoSaid(row(GROUP, { others: [later("replied")] }))).toBe("and replied");
-    expect(alsoSaid(row(GROUP, { others: [later("commented")] }))).toBe("and commented");
+    expect(alsoSaid(row(GROUP, { others: [later("replied")] }))).toBe("1 reply since");
+    expect(alsoSaid(row(GROUP, { others: [later("commented")] }))).toBe("1 comment since");
+    const two = { ...later("replied"), id: "r2" };
+    expect(alsoSaid(row(GROUP, { others: [later("replied"), two, later("commented")] }))).toBe(
+      "2 replies, 1 comment since",
+    );
     // An earlier reply, or a row a mention does not lead, says nothing more.
     const earlier = notice({ id: "r", kind: "replied", created_at: "2026-10-10T09:00:00.000Z" });
     expect(alsoSaid(row(GROUP, { others: [earlier] }))).toBeUndefined();

@@ -128,16 +128,20 @@ type Story = StoryObj<typeof meta>;
 const dialog = () => within(screen.getByRole("dialog", { name: "Away" }));
 
 /**
- * Opens on Until; Rowan, the last delegate, already chosen; the line says what Rowan decides and
- * where, and that Grants stays with Ada. End of this week, then Delegate: every kind, Purchasing
- * alone, through Friday where the reader is.
+ * Opens on Until; Rowan, the last delegate, is suggested, never chosen for Ada (EF-3, review S7).
+ * Use chooses Rowan, and the line says what Rowan decides and where, and that Grants stays with
+ * Ada. A preset, then Delegate: every kind, Purchasing alone, through Friday where the reader is.
  */
 export const Delegates: Story = {
   play: async ({ args, userEvent }) => {
     const shown = await waitFor(dialog);
-    await waitFor(() => expect(shown.getByRole("combobox", { name: "Away until…" })).toHaveFocus());
+    await waitFor(() => expect(shown.getByRole("combobox", { name: "Until" })).toHaveFocus());
     const who = shown.getByRole("combobox", { name: "Who decides for you" });
+    await expect(who).toHaveValue("");
+    await expect(shown.getByText(/^Last time: Rowan Reviewer/)).toBeVisible();
+    await userEvent.click(shown.getByRole("button", { name: "Use Rowan Reviewer" }));
     await expect(who).toHaveValue(people.rowan.id);
+    await expect(shown.queryByText(/^Last time:/)).toBeNull();
     // Sam decides nowhere Ada does, so is not offered.
     await expect(within(who).queryByRole("option", { name: people.sam.name })).toBeNull();
     await expect(
@@ -146,7 +150,7 @@ export const Delegates: Story = {
       ),
     ).toBeVisible();
     await expect(shown.getByText(/cannot decide in .+, which stays with you/)).toBeVisible();
-    await userEvent.click(shown.getByRole("option", { name: /^End of this week/ }));
+    await userEvent.click(shown.getAllByRole("option", { name: /^End of (this|next) week/ })[0] as HTMLElement);
     await expect(shown.getByText(/^Back on /)).toBeVisible();
     await userEvent.click(shown.getByRole("button", { name: "Delegate" }));
     await waitFor(() => expect(sent).toHaveLength(1));
