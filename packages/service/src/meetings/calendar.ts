@@ -47,7 +47,7 @@ const calendarReturn = (publicUrl: string) =>
 async function calendarAllowed(ctx: Ctx): Promise<boolean> {
   if (!ctx.defaults.native_meetings) return false;
   const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
-  return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), undefined).calendar_reading;
+  return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), []).calendar_reading;
 }
 
 const portOf = (ctx: { ports: Ctx["ports"] }, provider: string): CalendarPort | undefined =>

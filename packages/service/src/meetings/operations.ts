@@ -18,7 +18,7 @@ import { jsonb, lockTx } from "../sql.ts";
 import { redactSegment, storedLinesOf } from "./segments.ts";
 import {
   captureUnavailable,
-  type MeetingSettingsInForce,
+  type MeetingSettingsSet,
   meetingDefaults,
   meetingSettingsOf,
   settingsInForce,
@@ -99,9 +99,26 @@ async function casesOf(ctx: Pick<Ctx, "tx">, meetingId: string) {
 
 type SettingsRead = Pick<Ctx, "tx" | "session" | "defaults" | "ports">;
 
-async function inForceFor(ctx: SettingsRead, process: ProcessMeetingSettings | undefined) {
+/** The settings in force under `set` over Cases `cases`, every one's Process counting. */
+const inForceOver = (
+  ctx: SettingsRead,
+  set: MeetingSettingsSet,
+  cases: Awaited<ReturnType<typeof casesOf>>,
+) =>
+  settingsInForce(
+    set,
+    meetingDefaults(ctx.defaults, ctx.ports),
+    cases.map((c) => c.meetings),
+  );
+
+/**
+ * What is in force for a Meeting, over every Case it is about, the strictest Process winning
+ * (service E-5), and those Cases.
+ */
+async function inForceForMeeting(ctx: SettingsRead, meetingId: string) {
+  const cases = await casesOf(ctx, meetingId);
   const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
-  return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), process);
+  return { inForce: inForceOver(ctx, set, cases), cases };
 }
 
 /**
@@ -115,22 +132,15 @@ export async function meetingsWithAiOff(
   meetingIds: readonly string[],
 ): Promise<Set<string>> {
   const off = new Set<string>();
-  for (const id of new Set(meetingIds)) {
-    const cases = await casesOf(ctx, id);
-    const processes = cases.length ? cases.map((c) => c.meetings) : [undefined];
-    for (const process of processes)
-      if ((await inForceFor(ctx, process)).ai === "off") {
-        off.add(id);
-        break;
-      }
-  }
+  const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
+  for (const id of new Set(meetingIds))
+    if (inForceOver(ctx, set, await casesOf(ctx, id)).ai === "off") off.add(id);
   return off;
 }
 
 /** Why a Meeting cannot be captured now, in the product's words; null when it can (`captureUnavailable`). */
 export async function captureOffFor(ctx: SettingsRead, meetingId: string): Promise<string | null> {
-  const cases = await casesOf(ctx, meetingId);
-  const inForce = await inForceFor(ctx, cases[0]?.meetings);
+  const { inForce } = await inForceForMeeting(ctx, meetingId);
   return captureUnavailable(inForce, ctx.ports, ctx.defaults)?.message ?? null;
 }
 
@@ -160,8 +170,7 @@ export const MEETING_AI_OFF =
 
 /** The Meeting as `get-meeting` answers it. */
 export async function shown(ctx: Ctx, row: MeetingRow) {
-  const cases = await casesOf(ctx, row.id);
-  const inForce = await inForceFor(ctx, cases[0]?.meetings);
+  const { inForce, cases } = await inForceForMeeting(ctx, row.id);
   const attendees = await attendeesOf(ctx, row.id);
   const events = await rows<{
     id: string;
@@ -344,8 +353,7 @@ const createMeeting = implement(contracts.createMeeting, {
 async function invite(ctx: Ctx, row: MeetingRow, caseId: string) {
   const others = (await attendeesOf(ctx, row.id)).filter((a) => a.actor_id !== ctx.actor.id);
   if (others.length === 0) return;
-  const cases = await casesOf(ctx, row.id);
-  const notice = (await inForceFor(ctx, cases[0]?.meetings)).notice_text;
+  const notice = (await inForceForMeeting(ctx, row.id)).inForce.notice_text;
   const sent = others.filter((a) => a.kind === "member" && a.actor_id);
   await createNotices(
     ctx.tx,
@@ -502,8 +510,7 @@ async function askToCapture(
   const row = await meetingOf(ctx, input.project_id, input.meeting_id, true);
   await ownAttendance(ctx, row.id);
   const step = captureStep(row, ctx.actor.id, mode);
-  const cases = await casesOf(ctx, row.id);
-  const inForce: MeetingSettingsInForce = await inForceFor(ctx, cases[0]?.meetings);
+  const { inForce, cases } = await inForceForMeeting(ctx, row.id);
   const unavailable = captureUnavailable(inForce, ctx.ports, ctx.defaults);
   if (unavailable) throw refused(unavailable);
   if (step === "reconnect") return tokenFor(ctx, row, inForce.notice_text);
@@ -511,8 +518,7 @@ async function askToCapture(
   const verdict = evaluateGate({
     rules: inForce.capture_rules,
     attendees,
-    process: cases[0]?.process ?? "",
-    processName: cases[0]?.processName ?? "",
+    processes: cases.map((c) => ({ slug: c.process, name: c.processName })),
     title: row.title,
   });
   const asked = gateAnswer(ctx, row, verdict, input.confirmed === true);

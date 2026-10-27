@@ -110,7 +110,7 @@ const listProjectMeetings = implement(contracts.listProjectMeetings, {
 /** The Microsoft tenant whose meetings this Organization may link, or null. */
 async function teamsTenantOf(ctx: Ctx): Promise<string | null> {
   const set = await meetingSettingsOf(ctx.tx, ctx.session.organizationId);
-  return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), undefined).teams_tenant_id;
+  return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), []).teams_tenant_id;
 }
 
 /** A platform's refusal as the product says it. */

@@ -13,10 +13,11 @@ export interface GateInput {
     kind: "member" | "external_participant" | "outside";
     email: string | null;
   }[];
-  /** The slug of the Case's Process, which a rule matches. */
-  process: string;
-  /** Its name as authored, which a finding says. */
-  processName: string;
+  /**
+   * The Process of each Case the Meeting is about, its slug, which a rule matches, and its name as
+   * authored, which a finding says: a rule matches any of them (service E-5).
+   */
+  processes: readonly { slug: string; name: string }[];
   title: string;
 }
 
@@ -59,8 +60,10 @@ function finding(rule: CaptureRule, input: GateInput): string | null {
     const n = input.attendees.filter((a) => domainOf(a.email) === when.domain).length;
     return n ? `${count(n, "person", "people")} from ${when.domain} invited.` : null;
   }
-  if ("process" in when)
-    return input.process === when.process ? `The case's process is ${input.processName}.` : null;
+  if ("process" in when) {
+    const named = input.processes.find((p) => p.slug === when.process);
+    return named ? `The case's process is ${named.name}.` : null;
+  }
   const lower = when.title_contains.toLowerCase();
   return input.title.toLowerCase().includes(lower)
     ? `The meeting's title has ${when.title_contains} in it.`
