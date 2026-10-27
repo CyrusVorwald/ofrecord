@@ -208,8 +208,10 @@ const issues = [
  */
 export const Invalid: Story = {
   args: { schema: purchase },
-  beforeEach: startAnswers(() =>
-    json(400, failure("invalid", "3 fields need changes.", { issues })),
+  // The dry run beside the browser's refusal finds the same, as the server would.
+  beforeEach: startAnswers(
+    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
+    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Urgent" }));
@@ -238,8 +240,9 @@ export const Invalid: Story = {
 export const OneProblem: Story = {
   name: "One problem",
   args: { schema: purchase },
-  beforeEach: startAnswers(() =>
-    json(400, failure("invalid", "Vendor is required.", { issues: issues.slice(1, 2) })),
+  beforeEach: startAnswers(
+    () => json(400, failure("invalid", "Vendor is required.", { issues: issues.slice(1, 2) })),
+    () => json(400, failure("invalid", "Vendor is required.", { issues: issues.slice(1, 2) })),
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole("textbox", { name: "Amount" }), "10");
@@ -389,8 +392,9 @@ export const ReadAgain: Story = {
   name: "Read again",
   args: { schema: purchase },
   render: (args) => <ReadAgainForm {...args} />,
-  beforeEach: startAnswers(() =>
-    json(400, failure("invalid", "3 fields need changes.", { issues })),
+  beforeEach: startAnswers(
+    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
+    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
   ),
   play: async ({ canvas, userEvent }) => {
     const reason = canvas.getByRole("textbox", { name: "Reason for the purchase" });
