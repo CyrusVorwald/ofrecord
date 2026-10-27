@@ -4,7 +4,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { newestEventSequence } from "../events.ts";
-import { createNotice, noticeKey } from "../notifications/index.ts";
+import { createNotice, createNotices, noticeKey } from "../notifications/index.ts";
+import { asSystem } from "../permissions.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
@@ -15,7 +16,7 @@ import {
   type Person,
   untilWaiting,
 } from "../testing/harness.ts";
-import { readCaseGroup } from "./state.ts";
+import { doneCaseGroup, readCaseGroup } from "./state.ts";
 
 /**
  * The inbox (ADR 0012; docs/api-surface.md, Inbox): a person's notices one row per case, their own
@@ -398,6 +399,77 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     const back = await rowFor("reviewer", c.id);
     expect(back?.unread).toBe(true);
     expect(back?.main.kind).toBe("mentioned");
+  });
+
+  it("never deadlocks a decision that writes a Return against a comment that mentions both people (review R2 lock order)", async () => {
+    const isDeadlock = (e: unknown) => {
+      const text = `${(e as { code?: string })?.code ?? ""} ${String((e as Error)?.message ?? e)} ${String((e as { cause?: { code?: string } })?.cause?.code ?? "")}`;
+      return /40P01|deadlock/i.test(text);
+    };
+    for (let round = 0; round < 8; round++) {
+      const c = await h.purchaseToApproval({ vendor: `Crossing ${round}` });
+      // The approver returns the case, which tells the requester and marks the approver's own
+      // row, while the reviewer mentions both on it.
+      const results = await Promise.allSettled([
+        h.decide("approver", c.case.id, "approval", "Return", { rationale: "A second quote." }),
+        comment("reviewer", c.case.id, `${at("approver")} and ${at("requester")}, see the quote.`),
+      ]);
+      const deadlocked = results.filter((r) => r.status === "rejected" && isDeadlock(r.reason));
+      expect(deadlocked).toEqual([]);
+      expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    }
+  });
+
+  it("takes a case before its inbox groups, so a decision's own notice and a comment that mentions both people never wait on each other in turn (review R2 lock order)", async () => {
+    // Who decides sorts first and whom their notice tells second, the order in which a comment
+    // that names both would lock their groups were the groups locked as notices are written.
+    const [p, q] = (["approver", "requester", "reviewer", "admin"] as const)
+      .map((name) => ({ name, id: h.people[name].id }))
+      .sort((x, y) => (x.id < y.id ? -1 : 1)) as [
+      { name: Person; id: string },
+      { name: Person; id: string },
+    ];
+    for (let round = 0; round < 3; round++) {
+      const c = await h.submittedPurchase({ vendor: `Interleaved ${round}` });
+      const said = await comment("admin", c.id, `Round ${round}.`);
+      const noticeOf = (kind: "replied" | "mentioned", to: string, by: string) => ({
+        kind,
+        key: noticeKey.of(kind, `${said.id}-${round}-${kind}-${to}`, to),
+        actorId: to,
+        projectId: h.organization.projectId,
+        caseId: c.id,
+        assignmentId: null,
+        detail: { comment_id: said.id, by_actor_id: by },
+      });
+      const written = Promise.withResolvers<void>();
+      const go = Promise.withResolvers<void>();
+      // A decision: the case held from its start, a notice to someone, then its decider's row.
+      const decision = h.inContext(p.name, async (ctx) => {
+        await asSystem(ctx.tx, scopeOf(ctx), (inner) =>
+          inner.execute(sql`SELECT 1 FROM cases WHERE id = ${c.id} FOR NO KEY UPDATE`),
+        );
+        await createNotices(ctx.tx, scopeOf(ctx), [noticeOf("replied", q.id, p.id)]);
+        written.resolve();
+        await go.promise;
+        await doneCaseGroup(ctx.tx, scopeOf(ctx), c.id, false);
+      });
+      await written.promise;
+      // A comment naming both, meanwhile: it waits on the case, never on a group.
+      const mention = h.inContext("admin", (ctx) =>
+        createNotices(ctx.tx, scopeOf(ctx), [
+          noticeOf("mentioned", p.id, h.people.admin.id),
+          noticeOf("mentioned", q.id, h.people.admin.id),
+        ]),
+      );
+      await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+      go.resolve();
+      const results = await Promise.allSettled([decision, mention]);
+      expect(
+        results.flatMap((r) =>
+          r.status === "rejected" ? [String(r.reason?.cause?.code ?? r.reason)] : [],
+        ),
+      ).toEqual([]);
+    }
   });
 
   it("follows and unfollows a case, which the case's read says", async () => {

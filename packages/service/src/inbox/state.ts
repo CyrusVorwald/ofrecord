@@ -1,10 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { InboxGroupState } from "@ofrecord/schemas/contracts/inbox";
 import { sql } from "drizzle-orm";
+import { asSystem } from "../permissions.ts";
 import { writeEvents } from "../registry/context.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb, lockTx, lockTxShared, textArray } from "../sql.ts";
+import { jsonb, lockTx, lockTxShared, textArray, uuidArray } from "../sql.ts";
 import { type GroupRow, groupKeyOf, inboxGroups } from "./groups.ts";
 import { urgent } from "./rank.ts";
 
@@ -110,17 +111,31 @@ export const inboxChanged = (me: string, keys: readonly string[]) => ({
 });
 
 /**
+ * The one order every transaction takes the locks an Inbox's marks depend on (wave 7, daily review
+ * R2): first the cases, by id (a command holds its case's row from `loadCase`, `FOR NO KEY UPDATE`;
+ * a notice that asks something of someone holds it `FOR SHARE`, here); then the Member's inbox, and
+ * then its groups by key (`lockGroups`). No inbox write then takes a case's row, so two
+ * transactions never wait on each other's locks in turn: a decision that writes a Return and marks
+ * its decider's row, and a comment that mentions both, take the case first, one after the other.
+ * Answers once the cases are held, as the System, since the writer of a notice may not change the
+ * case.
+ */
+export async function holdCases(tx: Tx, scope: Scope, caseIds: readonly string[]): Promise<void> {
+  const ids = [...new Set(caseIds)].sort();
+  if (ids.length === 0) return;
+  await asSystem(tx, scope, (inner) =>
+    inner.execute(sql`SELECT 1 FROM cases WHERE id = ANY(${uuidArray(ids)}) ORDER BY id FOR SHARE`),
+  );
+}
+
+/**
  * Writes of one group of a Member's inbox take turns, so each reads the marks the last one stored;
  * writes of different groups do not wait on each other. A write of named groups holds the Member's
  * inbox shared and each group, in a fixed order, alone; a write of every group holds the inbox
  * alone. A decision reads its case's group early in its command, so three decisions of one person
  * on three cases, as a bulk decide sends them, no longer wait on each other's whole command.
  */
-export async function lockGroups(
-  tx: Tx,
-  me: string,
-  keys: readonly string[] | null,
-): Promise<void> {
+async function lockGroups(tx: Tx, me: string, keys: readonly string[] | null): Promise<void> {
   if (keys === null) return void (await lockTx(tx, "inbox", me));
   await lockTxShared(tx, "inbox", me);
   for (const key of [...new Set(keys)].sort()) await lockTx(tx, "inbox-group", `${me}:${key}`);
