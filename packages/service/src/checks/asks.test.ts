@@ -4,9 +4,10 @@ import type { CaseDetail, HeldCheck, ReturnedAsks, StoredReturnAsk } from "@ofre
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
-import { purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
+import { addFile, purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
 import { createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
 import { RESUBMIT_QUESTIONS, SUGGEST_QUESTIONS } from "./asks.ts";
+import { CHECK_RUNS_PER_MINUTE } from "./operations.ts";
 
 /**
  * Return asks (docs/assisted-submission.md, Return asks; A10): the reviewer's reason suggests asks
@@ -59,6 +60,22 @@ describe.skipIf(!hasDatabase())("return asks", () => {
   afterAll(async () => {
     await h?.close();
   });
+
+  /** The shared Process's current definition. */
+  const definitionNow = () =>
+    h.sql("admin", async (tx) => {
+      const [v] = await rows<{ definition: Record<string, unknown> }>(
+        tx,
+        sql`SELECT v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id WHERE p.id = ${processId}`,
+      );
+      return v?.definition;
+    });
+  const saveDefinition = (definition: Record<string, unknown> | undefined) =>
+    h.run("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: processId,
+      definition,
+    });
 
   const suggest = (caseId: string, rationale?: string, extra: Record<string, unknown> = {}) =>
     h.run<{
@@ -146,15 +163,7 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     });
   /** A newer Version of the case's quote, holding `text`, added in its place. */
   const newQuote = async (caseId: string, text: string) => {
-    const documentId = await quoteOf(caseId);
-    const { versionIds } = await h.seedDocument({
-      name: "Quote",
-      typeSlug: "quote",
-      projectId,
-      documentId,
-      text,
-    });
-    await bindQuote(caseId, versionIds.at(-1));
+    await addFile(h, caseId, { text, documentId: await quoteOf(caseId), projectId });
   };
   /** A newer Version of the case's quote in a format no text Rendition reads, added in its place. */
   const unreadQuote = async (caseId: string) => {
@@ -618,12 +627,14 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     expect(announced).toEqual([]);
   });
 
-  it("limits a reviewer's suggestions apart, 120 runs a minute", async () => {
+  it("limits a reviewer's suggestions apart, to the runs a minute an Actor may ask", async () => {
     model();
     const c = (await h.purchaseToApproval()).case;
     h.clock.advance(61_000);
-    // Eight candidates a suggestion: 15 of them are 120 runs.
-    for (let i = 0; i < 15; i++) await suggest(c.id, `The quote is wrong ${i}.`);
+    // Each suggestion asks one run a candidate, so this many fill the minute (service J-10).
+    const { candidates } = await suggest(c.id, "The quote is wrong.");
+    const fits = Math.floor(CHECK_RUNS_PER_MINUTE / candidates.length);
+    for (let i = 1; i < fits; i++) await suggest(c.id, `The quote is wrong ${i}.`);
     expect(
       (await failure(suggest(c.id, "The quote is wrong again."))).details.refusal,
     ).toMatchObject({ code: "checks-limited" });
@@ -650,20 +661,14 @@ describe.skipIf(!hasDatabase())("return asks", () => {
   });
 
   describe("under require", () => {
+    // Each nested block sets the Process its own way and puts it back after, so the cases outside
+    // it read the same Process in any order (service J-10).
+    let saved: Record<string, unknown> | undefined;
     beforeAll(async () => {
-      const current = await h.sql("admin", async (tx) => {
-        const [v] = await rows<{ definition: Record<string, unknown> }>(
-          tx,
-          sql`SELECT v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id WHERE p.id = ${processId}`,
-        );
-        return v?.definition;
-      });
-      await h.run("save-process-version", "admin", {
-        project_id: projectId,
-        process_id: processId,
-        definition: { ...current, returnAsks: { setting: "require" } },
-      });
+      saved = await definitionNow();
+      await saveDefinition({ ...saved, returnAsks: { setting: "require" } });
     });
+    afterAll(() => saveDefinition(saved));
 
     it("holds the resubmit on an ask still to do, and takes a reason for each", async () => {
       const caseId = await returned();
@@ -779,21 +784,13 @@ describe.skipIf(!hasDatabase())("return asks", () => {
   });
 
   describe("without returnAsks", () => {
+    let saved: Record<string, unknown> | undefined;
     beforeAll(async () => {
-      const current = await h.sql("admin", async (tx) => {
-        const [v] = await rows<{ definition: Record<string, unknown> }>(
-          tx,
-          sql`SELECT v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id WHERE p.id = ${processId}`,
-        );
-        return v?.definition;
-      });
-      const { returnAsks: _asks, ...rest } = current ?? {};
-      await h.run("save-process-version", "admin", {
-        project_id: projectId,
-        process_id: processId,
-        definition: rest,
-      });
+      saved = await definitionNow();
+      const { returnAsks: _asks, ...rest } = saved ?? {};
+      await saveDefinition(rest);
     });
+    afterAll(() => saveDefinition(saved));
 
     it("returns as in Phase 1, and refuses asks and suggestions", async () => {
       model();
