@@ -288,9 +288,18 @@ export function fakeGraph(options: FakeGraphOptions) {
   }
 
   /** Whether `userId` organized the meeting or is among its recorded attendees. */
-  const invitedTo = (m: RecordedMeeting, userId: string) =>
-    m.organizerId === userId ||
-    JSON.stringify(m.onlineMeeting.participants ?? {}).includes(`"id":"${userId}"`);
+  /** Graph's own reading: the organizer, or an attendee by `identity.user.id`, nothing nested elsewhere. */
+  const invitedTo = (m: RecordedMeeting, userId: string) => {
+    type Person = { identity?: { user?: { id?: string } } };
+    const participants = (m.onlineMeeting.participants ?? {}) as {
+      organizer?: Person;
+      attendees?: Person[];
+    };
+    const ids = [participants.organizer, ...(participants.attendees ?? [])].map(
+      (p) => p?.identity?.user?.id,
+    );
+    return m.organizerId === userId || ids.includes(userId);
+  };
 
   /** `users/{organizer}/onlineMeetings...` as the tenant's app reads it. */
   function onlineMeetings(tenant: string, request: Request, parts: string[]): Response {
