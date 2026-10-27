@@ -335,7 +335,7 @@ async function changeNaming(
     title_attribute_id: string | null;
   },
   attributeId: string | null,
-  why: "chosen" | "archived",
+  why: "chosen" | "archived" | "first",
 ) {
   const now = ctx.clock.now();
   await ctx.tx.execute(
@@ -413,20 +413,33 @@ const createAttribute = implement(contracts.createAttribute, {
 
 /**
  * The first text or record Attribute an Object gets names its Records, saved as the choice
- * (wave 7, authoring A35), as Notion's and Airtable's tables have a title from the first: the rule
- * already named Records by it, so no case is retitled; it is now said, not inferred.
+ * (wave 7, authoring A35), as Notion's and Airtable's tables have a title from the first: only for
+ * an Object that names nothing yet, no choice saved and no other text or record Attribute of any
+ * kind the rule could name by (authoring review S3), and through `changeNaming`, so the choice in
+ * force is closed, each case is titled again, and the audit log says it.
  */
 async function nameByFirst(ctx: OperationContext, objectId: string, attributeId: string) {
-  const first = await one<{ project_id: string | null }>(
+  const object = await one<{
+    id: string;
+    project_id: string | null;
+    name: string;
+    title_attribute_id: string | null;
+  }>(
     ctx.tx,
-    sql`SELECT o.project_id FROM objects o
-         WHERE o.id = ${objectId} AND o.title_attribute_id IS NULL
-           AND (SELECT a.id FROM attributes a WHERE a.object_id = o.id AND a.archived_at IS NULL
-                  AND NOT a.is_multi_value AND a.type IN ('text', 'record_reference')
-                ORDER BY a.id LIMIT 1) = ${attributeId}`,
+    sql`SELECT id, project_id, name, title_attribute_id FROM objects WHERE id = ${objectId} FOR UPDATE`,
   );
-  if (first)
-    await openNaming(ctx, { id: objectId, project_id: first.project_id }, attributeId, ctx.now);
+  if (!object || object.title_attribute_id) return;
+  const fits = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM attributes WHERE id = ${attributeId} AND NOT is_multi_value
+         AND type IN ('text', 'record_reference')`,
+  );
+  const other = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM attributes WHERE object_id = ${objectId} AND id <> ${attributeId}
+         AND archived_at IS NULL AND type IN ('text', 'record_reference') LIMIT 1`,
+  );
+  if (fits && !other) await changeNaming(ctx, object, attributeId, "first");
 }
 
 /** Where a new Attribute belongs: its Object's or Process's Project, and the Object either names. */

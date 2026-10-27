@@ -1,7 +1,7 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { TriangleAlertIcon } from "lucide-react";
+import { CircleXIcon, TriangleAlertIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
@@ -555,9 +555,20 @@ function ReportCount({
         focusShown(heading);
       }}
     >
-      {/* On a phone the count alone, with its mark, so the header's actions fit 390 px. */}
-      <TriangleAlertIcon aria-hidden className="md:hidden" />
-      <span className="md:hidden">{blocking + warnings}</span>
+      {/* On a phone each count alone with its mark, blocking apart from warnings, so the
+          header's actions fit 390 px and a blocking finding is never read as a warning (N6). */}
+      {blocking > 0 && (
+        <span className="flex items-center gap-1 text-destructive md:hidden">
+          <CircleXIcon aria-hidden />
+          {blocking}
+        </span>
+      )}
+      {warnings > 0 && (
+        <span className="flex items-center gap-1 md:hidden">
+          <TriangleAlertIcon aria-hidden />
+          {warnings}
+        </span>
+      )}
       <span className="max-md:hidden">{words}</span>
     </Button>
   );
@@ -596,6 +607,24 @@ const SaveNotes = ({ confirmation, why }: { confirmation: string; why: string | 
   </>
 );
 
+/**
+ * Publish from the palette too, so the keyboard reaches it with no walk to the header (N5;
+ * interaction checklist 10); offered only while it may publish, and says why not otherwise.
+ */
+const publishAction = (
+  next: number,
+  why: string | null,
+  held: (boolean | undefined)[],
+  run: () => void,
+) => ({
+  id: "publish",
+  label: `Publish version ${next}`,
+  kind: "command" as const,
+  enabled: why === null && !held.some(Boolean),
+  ...(why ? { disabledReason: why } : {}),
+  run,
+});
+
 function Editor<K extends Kind>({
   crumbs,
   name,
@@ -633,11 +662,13 @@ function Editor<K extends Kind>({
       focusOn("discard-cancel");
     },
   };
+  const publish = publishAction(next, why, [disabled, save.isPending], onSave);
   useActions([
     ...inGroup(
       "Edit",
       (draft.changed ? [...adds, discard] : adds).map((a) => ({ ...a, kind: "focus" })),
     ),
+    ...inGroup("Edit", [publish]),
     // The draft's own undo and redo, over the toasts' Undo, which on this page is the same (AU-2).
     ...inGroup("Edit", [
       ...(draft.undo

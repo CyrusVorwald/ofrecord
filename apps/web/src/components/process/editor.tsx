@@ -274,6 +274,12 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       }
       adds={[
         { id: "add-requirement", label: "Add step", run: () => add(null) },
+        // A step to each stage from the palette, as its button there adds one (N5).
+        ...(definition.stages ?? []).map((st) => ({
+          id: `add-requirement-${st.id}`,
+          label: `Add step to ${st.name || unnamed.stages}`,
+          run: () => add(st.id),
+        })),
         ...(definition.milestones.length > 0
           ? [{ id: "add-stage", label: "Add stage", run: () => addOne("stages") }]
           : []),

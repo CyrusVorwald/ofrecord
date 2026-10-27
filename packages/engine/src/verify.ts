@@ -647,12 +647,23 @@ function endingFindings(n: Normalized, edges: ReturnType<typeof graph>): Finding
       .filter((r) => !covered.has(r.id))
       .map((r) => ({ milestone: m, requirement: r, enforcement: r.enforcement }));
   });
+  // A step whose waits take in all a final milestone requires opens once the case has ended.
+  const late = requirements.flatMap((r) => {
+    const before = ancestors(edges, requirementNode(r.id));
+    const ended = finals.find(
+      (m) =>
+        before.has(milestoneNode(m.id)) ||
+        (m.requires.length > 0 && m.requires.every((id) => before.has(requirementNode(id)))),
+    );
+    return ended ? [{ milestone: ended, requirement: r }] : [];
+  });
   const holding = approved.length
     ? mandatory.filter((r) => !bypasses.some((b) => b.requirement === r))
     : [];
   return [
     ...(finals.length === 0 && !rejects ? [findings.noFinal()] : []),
     ...bypasses.map(findings.mandatoryBypass),
+    ...late.map(findings.opensAfterEnd),
     ...holding.map((r) => findings.mandatoryHolds(r.name, r.id)),
   ];
 }

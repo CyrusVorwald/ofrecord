@@ -373,7 +373,7 @@ export const Phone: Story = {
 
 /**
  * Which attribute names each record (wave 7): a select of the object's text and record
- * attributes of one value, the first of them chosen until another is; a choice sends `update-object` with its id.
+ * attributes of one value, "Choose an attribute" while none is, with what the rule names by; a choice sends `update-object` with its id.
  */
 export const RecordNaming: Story = {
   name: "Record naming",
@@ -389,13 +389,16 @@ export const RecordNaming: Story = {
   play: async ({ canvas, userEvent }) => {
     sent.length = 0;
     const naming = canvas.getByRole("combobox", { name: "Each record is named by" });
-    // Named by its first text attribute from the start, as Attio's objects are: no rule to choose.
-    await expect(naming).toHaveValue(rows[1]?.id);
+    // With none chosen, a choice to make, the rule said beside it; the first can be chosen too.
+    await expect(naming).toHaveValue("");
     await expect(
       within(naming)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Sentinel vendor", "Sentinel name"]);
+    ).toEqual(["Choose an attribute", "Sentinel vendor", "Sentinel name"]);
+    await expect(
+      canvas.getByText(/^Until one is chosen, each record is named by its Sentinel vendor/),
+    ).toBeVisible();
     await userEvent.selectOptions(naming, "Sentinel name");
     await waitFor(() => expect(sent).toEqual([{ title_attribute_id: rows[3]?.id }]));
   },

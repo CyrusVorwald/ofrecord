@@ -27,10 +27,33 @@ function commonTails(a: string[], b: string[]): number[][] {
 /** A text's lines; an empty text has none. */
 const linesOf = (text: string) => (text === "" ? [] : text.split("\n"));
 
-/** The lines of `before` and `after`, matched by the longest common subsequence. */
+/**
+ * The lines of `before` and `after`, matched by the longest common subsequence. The lines both
+ * start and end with are kept as they are first, so an edit of a few lines in a long text aligns
+ * only what lies between them (authoring review S5).
+ */
 export function lineDiff(before: string, after: string): DiffLine[] {
   const a = linesOf(before);
   const b = linesOf(after);
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (
+    tail < a.length - head &&
+    tail < b.length - head &&
+    a[a.length - 1 - tail] === b[b.length - 1 - tail]
+  )
+    tail++;
+  const same = (lines: string[]) => lines.map((text) => ({ kind: "same" as const, text }));
+  return [
+    ...same(a.slice(0, head)),
+    ...alignedDiff(a.slice(head, a.length - tail), b.slice(head, b.length - tail)),
+    ...same(a.slice(a.length - tail)),
+  ];
+}
+
+/** The lines of `a` and `b`, aligned by the longest common subsequence, unless too long to. */
+function alignedDiff(a: string[], b: string[]): DiffLine[] {
   if (a.length * b.length > ALIGNED_MAX * ALIGNED_MAX)
     return [
       ...a.map((text) => ({ kind: "removed" as const, text })),

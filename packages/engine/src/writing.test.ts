@@ -261,6 +261,7 @@ describe("how the engine writes", () => {
       }),
       findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "mandatory" }),
       findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "strict" }),
+      findings.opensAfterEnd({ milestone: m, requirement: r }),
       findings.noFinal(),
       findings.neverSatisfies(r.name, "r"),
       findings.nonHumanJudgement(r.name, "r", "approval"),
@@ -387,6 +388,7 @@ describe("how the engine writes", () => {
       ["never-applies", "blocking", ["r"], [], []],
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
+      ["opens-after-end", "warning", ["r"], ["m"], []],
       ["no-final", "blocking", [], [], []],
       ["never-satisfies", "blocking", ["r"], [], []],
       ["non-human-judgement", "blocking", ["r"], [], []],
@@ -532,7 +534,7 @@ describe("how the engine writes", () => {
         legal:
           "Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
         approval:
-          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days, Reject rejects the case.",
+          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days; Reject rejects the case.",
       },
       stages: {
         review:
@@ -752,7 +754,7 @@ describe("how the engine writes", () => {
       "Quote added: a submission by anyone with the Requester role, asking for the quote, taking a justification if one is added.",
       "Budget review added: a review by anyone with the Finance role, after Quote, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
       "Legal review added: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days, Reject rejects the case.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote, due within 10 business days; Reject rejects the case.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",
@@ -2815,7 +2817,7 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, strict, Accept Version stops the case.",
+      "Legal review: a review by anyone with the Legal role, after Quote, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, strict; Accept Version blocks the Reviewed milestone until overridden.",
       "Legal review is now strict.",
       "The outcomes of Legal review changed.",
       "Legal review is no longer strict.",

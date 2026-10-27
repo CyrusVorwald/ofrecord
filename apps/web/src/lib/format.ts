@@ -183,11 +183,28 @@ export const stageStatusLabels: Record<StageEvaluation["status"], string> = {
   ended: "Ended",
 };
 
+/** The currency of the country a working calendar's zone is in, where it is plain; else none. */
+const zoneCurrencies: [RegExp, string][] = [
+  [/^Europe\/(London|Belfast|Guernsey|Jersey|Isle_of_Man)$/, "GBP"],
+  [
+    /^Europe\/(Dublin|Paris|Berlin|Madrid|Rome|Amsterdam|Brussels|Vienna|Lisbon|Helsinki|Athens|Luxembourg|Bratislava|Ljubljana|Tallinn|Riga|Vilnius|Malta|Zagreb)$|^Asia\/Nicosia$/,
+    "EUR",
+  ],
+  [/^America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Whitehorse)$/, "CAD"],
+  [/^Australia\//, "AUD"],
+  [/^Pacific\/Auckland$/, "NZD"],
+  [/^Asia\/Tokyo$/, "JPY"],
+  [/^Asia\/(Kolkata|Calcutta)$/, "INR"],
+];
+
 /**
- * The currency a new currency attribute or form field starts with (authoring A18): a real value
- * to change, not a placeholder that reads as one; the organization names none of its own yet.
+ * The currency a new currency attribute or form field starts with (authoring A18, review S4): a
+ * real value to change, not a placeholder that reads as one. The organization keeps no currency of
+ * its own, so it is guessed from its working calendar's zone, US dollars wherever that says nothing
+ * plainer; a field saving to a currency attribute takes that attribute's instead.
  */
-export const STARTING_CURRENCY = "USD";
+export const startingCurrency = (timeZone: string | null | undefined): string =>
+  zoneCurrencies.find(([zone]) => zone.test(timeZone ?? ""))?.[1] ?? "USD";
 
 /** Each attribute type as the type picker and an attribute's row name it. */
 export const attributeTypeLabels: Record<AttributeTypeName, string> = {

@@ -270,6 +270,27 @@ export const SavesTo: Story = {
   },
 };
 
+/** A Money field saving to a currency attribute takes that attribute's currency (review S4). */
+export const MoneyTakesItsAttributesCurrency: Story = {
+  parameters: {
+    queries: [
+      ...formQueries(),
+      [
+        attributeList({ object_id: OBJECT_ID }).queryKey,
+        page([attributeRow(1, "grant", "currency", { currency: "EUR" })]),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await addField(canvas, "Money");
+    await userEvent.keyboard("Grant");
+    const card = within(canvas.getByRole("group", { name: "Grant" }));
+    await expect(card.getByRole("textbox", { name: "Currency" })).toHaveValue("USD");
+    await userEvent.selectOptions(card.getByRole("combobox", { name: "Saves to" }), "grant");
+    await expect(card.getByRole("textbox", { name: "Currency" })).toHaveValue("EUR");
+  },
+};
+
 /** A record field saves to a record attribute, and the preview chooses from that attribute's object. */
 export const RecordField: Story = {
   parameters: {
@@ -572,5 +593,21 @@ export const DiscardFromThePalette: Story = {
         }),
       ).toHaveFocus(),
     );
+  },
+};
+
+/** A field of each kind from the palette, focus on its label as Add field's menu leaves it (N5). */
+export const AddFromThePalette: Story = {
+  decorators: [inPalette],
+  play: async ({ canvas, userEvent }) => {
+    // As the editor opens, focus on its name.
+    canvas.getByRole("heading", { level: 1 }).focus();
+    await openPalette(userEvent);
+    await userEvent.keyboard("Add money field");
+    await screen.findByRole("option", { name: /^Add money field/ });
+    await userEvent.keyboard("{Enter}");
+    const card = within(await canvas.findByRole("group", { name: "Unnamed field" }));
+    await waitFor(() => expect(card.getByRole("textbox", { name: "Label" })).toHaveFocus());
+    await expect(card.getByRole("combobox", { name: "Type" })).toHaveDisplayValue("Money");
   },
 };

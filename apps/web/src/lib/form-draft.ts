@@ -1,7 +1,7 @@
 import type { FormField, FormSchema } from "@ofrecord/schemas";
 import { slugOf } from "@ofrecord/schemas/slug";
 import { ApiError } from "./api";
-import { STARTING_CURRENCY } from "./format";
+import { startingCurrency } from "./format";
 
 // A form's draft, changed only by these functions, so a schema loaded and saved unchanged is what
 // was read (docs/client-architecture.md, Forms). A field is found by its slug: a saved field's never
@@ -74,6 +74,8 @@ export const addField = (
   schema: FormSchema,
   slug: string,
   kind: FieldKind = fieldKinds[0],
+  /** What a Money field starts in: the organization's, as `startingCurrency` guesses it. */
+  currency?: string,
 ): FormSchema => ({
   ...schema,
   fields: [
@@ -81,6 +83,7 @@ export const addField = (
     patchedField(
       { slug, label: "", type: "text" },
       { type: kind.type, ...("multiline" in kind ? { multiline: true } : {}) },
+      currency,
     ),
   ],
 });
@@ -92,13 +95,17 @@ const emptied = (value: unknown) => value === undefined || value === "" || value
  * `field` with `patch` over it: an optional value emptied is deleted, and a new type drops the
  * fields the old one kept and the attribute it saved to, which no longer takes its values.
  */
-function patchedField(field: Field, patch: Partial<Field>): Field {
+function patchedField(
+  field: Field,
+  patch: Partial<Field>,
+  currency = startingCurrency(null),
+): Field {
   const out: Record<string, unknown> = { ...field, ...patch };
   if (patch.type && patch.type !== field.type) {
     delete out.attribute;
     const own = ownTo[field.type];
     if (own && own !== ownTo[patch.type]) delete out[own];
-    if (patch.type === "currency" && !out.currency) out.currency = STARTING_CURRENCY;
+    if (patch.type === "currency" && !out.currency) out.currency = currency;
     if (patch.type !== "text") delete out.multiline;
   }
   for (const [key, value] of Object.entries(out)) if (emptied(value)) delete out[key];
@@ -109,9 +116,10 @@ export const updateField = (
   schema: FormSchema,
   slug: string,
   patch: Partial<Field>,
+  currency?: string,
 ): FormSchema => ({
   ...schema,
-  fields: schema.fields.map((f) => (f.slug === slug ? patchedField(f, patch) : f)),
+  fields: schema.fields.map((f) => (f.slug === slug ? patchedField(f, patch, currency) : f)),
 });
 
 export function moveField(schema: FormSchema, slug: string, delta: -1 | 1): FormSchema {

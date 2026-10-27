@@ -158,6 +158,17 @@ export const findings = {
       i.requirement.id,
       i.milestone.id,
     ),
+  /**
+   * A step that waits for everything a final milestone requires, so the case has ended before it
+   * opens (wave 7, authoring review B1): saveable, since its conditions may skip the milestone, but said.
+   */
+  opensAfterEnd: (i: { milestone: Named; requirement: Named }) =>
+    warning(
+      "opens-after-end",
+      `${i.requirement.name} opens only after ${theMilestone(i.milestone.name)}, which ends the case, so it is never asked. Make ${theMilestone(i.milestone.name)} require it too.`,
+      i.requirement.id,
+      i.milestone.id,
+    ),
   noFinal: () => blocking("no-final", "No milestone or outcome ends the case."),
   neverSatisfies: (requirement: string, id: string) =>
     blocking("never-satisfies", `${requirement} has no outcome that satisfies it.`, id),

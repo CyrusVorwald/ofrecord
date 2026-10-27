@@ -8,9 +8,13 @@ import type { Requirement } from "@ofrecord/schemas";
 const and = new Intl.ListFormat("en", { type: "conjunction" });
 const list = (names: string[]) => and.format(names);
 
-/** Names by id: the process's steps and milestones, its stages, its policies, document types and forms. */
+/**
+ * Names by id: the process's steps and milestones (`milestones` naming those that are), its
+ * stages, its policies, document types and forms.
+ */
 export interface StepNames {
   parts: Record<string, string>;
+  milestones: Record<string, string>;
   stages: Record<string, string>;
   policies: Record<string, string>;
   types: Record<string, string>;
@@ -20,13 +24,26 @@ export interface StepNames {
 const named = (map: Record<string, string>, ids: readonly string[]) =>
   ids.map((id) => map[id] || id);
 
-/** When it applies: "Always", or that a condition decides. */
-export const whenSummary = (r: Requirement) =>
-  r.appliesWhen ? "Only when its condition holds" : "Always";
+/**
+ * When it applies: "Always", or its condition as the engine writes it in `explained`, the check's
+ * "Legal review applies when Amount is at least 25,000, under Procurement policy." (review S6);
+ * until the check has answered, that a condition decides.
+ */
+export function whenSummary(r: Requirement, explained?: string) {
+  if (!r.appliesWhen) return "Always";
+  const lead = `${r.name} applies `;
+  const clause = explained?.startsWith(lead)
+    ? explained.slice(lead.length).replace(/(, under .*)?\.$/, "")
+    : undefined;
+  return clause ? clause.replace(/^when/, "When") : "Only when its condition holds";
+}
 
 /** Its stage and what it waits for: "Review · after Quote", or "No stage · at the start". */
 export const orderSummary = (r: Requirement, stage: string | undefined, names: StepNames) => {
-  const waits = named(names.parts, r.dependsOn ?? []);
+  // A milestone said as the engine says one, "the Reviewed milestone" (review S6).
+  const waits = (r.dependsOn ?? []).map((id) =>
+    id in names.milestones ? `the ${names.milestones[id]} milestone` : names.parts[id] || id,
+  );
   return `${stage ?? "No stage"} · ${waits.length ? `after ${list(waits)}` : "at the start"}`;
 };
 
@@ -39,7 +56,7 @@ export function decidersSummary(r: Requirement, names: StepNames) {
     decisions,
     r.distinctFromSubmitter && "not by the submitter",
     r.distinctFrom?.length && `not by whoever decided ${list(named(names.parts, r.distinctFrom))}`,
-    r.enforcement === "mandatory" && "mandatory",
+    r.enforcement !== "standard" && r.enforcement,
   ]
     .filter(Boolean)
     .join(" · ");

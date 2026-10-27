@@ -1,5 +1,6 @@
 import type {
   DefinitionSentences,
+  Milestone,
   ProcessDefinition,
   Requirement,
   RuleTable,
@@ -213,23 +214,41 @@ function documentWords(r: Requirement, names: SentenceNames) {
   };
 }
 
-/** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
 /**
- * The outcomes of its own that end the case, said last, so the sentence says what a decider can do
- * beyond completing it (wave 7, authoring A21): "Reject rejects the case", "Withdraw stops the case".
+ * The outcomes of its own that do more than complete it, said last, so the sentence says what a
+ * decider can do (wave 7, authoring A21): "Reject rejects the case"; a veto holds what requires the
+ * step and leaves the case open, "Withdraw blocks the Approved milestone until overridden".
  */
-function endingWords(r: Requirement): string | undefined {
+function endingWords(
+  r: Requirement,
+  names: SentenceNames,
+  milestones: readonly Milestone[],
+): string | undefined {
+  const blocked = milestones.filter((m) => m.requires.includes(r.id)).map((m) => m.id);
   const ending = (r.outcomes ?? []).flatMap((o) =>
     o.effect === "rejects"
       ? [`${o.name} rejects the case`]
       : o.effect === "vetoes"
-        ? [`${o.name} stops the case`]
+        ? [
+            blocked.length
+              ? `${o.name} blocks ${joinNames(blocked.map(names.milestone))} until overridden`
+              : `${o.name} vetoes it until overridden`,
+          ]
         : [],
   );
   return ending.length ? joinNames(ending) : undefined;
 }
 
-export function requirementClauses(r: Requirement, names: SentenceNames): string {
+/**
+ * What a requirement is, after its name: "an approval by anyone with the Approver role, after
+ * Budget review"; then, after a semicolon, what its outcomes do beyond completing it, read against
+ * `milestones`, its definition's.
+ */
+export function requirementClauses(
+  r: Requirement,
+  names: SentenceNames,
+  milestones: readonly Milestone[] = [],
+): string {
   const who = askedWords(r, names.attributes);
   const several =
     "all" in r.satisfiedBy || ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > 1);
@@ -241,7 +260,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
       ? [count(r.requires.evidence.min, "piece of evidence", "pieces of evidence")]
       : []),
   ];
-  return [
+  const clauses = [
     who ? `${withArticle(r.kind)} by ${who}` : `${withArticle(r.kind)}, with no one asked`,
     several && `needing ${decisionsNeeded(r)}`,
     r.dependsOn?.length && `after ${parts(names, r.dependsOn)}`,
@@ -257,10 +276,11 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),
     r.requireAccessCode && "with an access code",
-    endingWords(r),
   ]
     .filter(Boolean)
     .join(", ");
+  const ending = endingWords(r, names, milestones);
+  return ending ? `${clauses}; ${ending}` : clauses;
 }
 
 /**
@@ -275,7 +295,10 @@ export function definitionSentences(
   const { milestone } = names;
   return {
     requirements: Object.fromEntries(
-      d.requirements.map((r) => [r.id, `${r.name}: ${requirementClauses(r, names)}.`]),
+      d.requirements.map((r) => [
+        r.id,
+        `${r.name}: ${requirementClauses(r, names, d.milestones)}.`,
+      ]),
     ),
     stages: Object.fromEntries(
       (d.stages ?? []).map((s) => [

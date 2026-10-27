@@ -16,8 +16,17 @@ import {
 } from "@/components/version-editor";
 import { apiFetch } from "@/lib/api";
 import { focusShown, useFocusOn } from "@/lib/focus";
-import { addField, type FieldKind, problemsOfForm, savedSchema, standIn } from "@/lib/form-draft";
+import {
+  addField,
+  type FieldKind,
+  fieldKinds,
+  problemsOfForm,
+  savedSchema,
+  standIn,
+} from "@/lib/form-draft";
+import { startingCurrency } from "@/lib/format";
 import { keys } from "@/lib/keys";
+import { useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { AddFieldMenu, FieldCard, type FormEditing } from "./field-card";
@@ -121,9 +130,13 @@ function FormEditor({
     await navigate({ to: "/projects/$projectSlug/forms/$formSlug", params });
     focusShown(document.getElementById("form-heading"));
   };
+  const zone = useSession().organization.time_zone;
   const add = (kind?: FieldKind) => {
     const id = standIn(schema, saved);
-    change((s) => addField(s, id, kind), { said: "Added a field", redoFocus: cardFocus(id) });
+    change((s) => addField(s, id, kind, startingCurrency(zone)), {
+      said: "Added a field",
+      redoFocus: cardFocus(id),
+    });
     open(id);
   };
   const send = () => {
@@ -183,7 +196,12 @@ function FormEditor({
           {message}
         </p>
       ))}
-      adds={[{ id: "add-field", label: "Add field", run: () => add() }]}
+      // A field of each kind from the palette, its kind first as Add field's menu asks (N5).
+      adds={fieldKinds.map((kind) => ({
+        id: `add-field-${kind.key}`,
+        label: `Add ${kind.label.toLowerCase()} field`,
+        run: () => add(kind),
+      }))}
       cards={schema.fields.map((f) => ({
         id: f.slug,
         label: f.label || UNNAMED,

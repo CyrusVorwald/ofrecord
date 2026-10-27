@@ -25,7 +25,7 @@ import { InlineConfirm } from "@/components/inline-confirm";
 import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { underscoreSlug } from "@/lib/form-draft";
-import { attributeTypeLabels, STARTING_CURRENCY } from "@/lib/format";
+import { attributeTypeLabels, startingCurrency } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { namingAttribute } from "@/lib/record-display";
 import { useSession } from "@/lib/session";
@@ -349,7 +349,8 @@ function RecordNaming({
 }) {
   const id = useId();
   const eligible = attributes.filter(
-    (a) => (a.type === "text" || a.type === "record_reference") && !a.is_multi_value,
+    (a) =>
+      (a.type === "text" || a.type === "record_reference") && !a.is_multi_value && !a.archived_at,
   );
   const nameOf = (attributeId: string | null | undefined) =>
     attributes.find((a) => a.id === attributeId)?.name;
@@ -372,6 +373,11 @@ function RecordNaming({
     }),
   });
   const current = attributes.find((a) => a.id === namingId);
+  // What the rule names records by while none is chosen: the first text or record attribute, of
+  // one value or several (display-name.ts).
+  const ruled = attributes.find(
+    (a) => (a.type === "text" || a.type === "record_reference") && !a.archived_at,
+  );
   if (!editable || eligible.length === 0)
     return current ? (
       <p className="text-muted-foreground">Each record is named by its {current.name}.</p>
@@ -386,14 +392,19 @@ function RecordNaming({
           id={id}
           size="sm"
           className="w-48"
-          // The attribute that names records, chosen or, by the rule, the first; never a riddle
-          // of "the first, now X" (authoring A35).
-          value={object.title_attribute_id ?? eligible[0]?.id ?? ""}
+          // The attribute chosen; with none chosen, a choice to make, so any of them can be saved,
+          // the first among them too (authoring A35, review N7).
+          value={object.title_attribute_id ?? ""}
           disabled={naming.isPending}
           onChange={(event) =>
             naming.mutate({ object_id: object.id, title_attribute_id: event.target.value })
           }
         >
+          {!object.title_attribute_id && (
+            <NativeSelectOption value="" disabled>
+              Choose an attribute
+            </NativeSelectOption>
+          )}
           {eligible.map((a) => (
             <NativeSelectOption key={a.id} value={a.id}>
               {a.name}
@@ -401,6 +412,12 @@ function RecordNaming({
           ))}
         </NativeSelect>
       </div>
+      {!object.title_attribute_id && ruled && (
+        <p className="text-muted-foreground">
+          Until one is chosen, each record is named by its {ruled.name}, its first text or record
+          attribute.
+        </p>
+      )}
       {naming.error && <ErrorMessage error={naming.error} />}
     </div>
   );
@@ -635,6 +652,7 @@ function TypeFields({
   const options = optionsOf(draft.config);
   const optionsId = fieldId(id, "options");
   const blank = options.findIndex((_, i) => problems[`config.options.${i}.label`]);
+  const zone = useSession().organization.time_zone;
   return (
     <>
       {!a && (
@@ -644,7 +662,7 @@ function TypeFields({
           // A currency starts filled with the one an amount is most often in, a real value to change,
           // never a placeholder that reads as one (authoring A18).
           onChange={(type) =>
-            set({ type, config: type === "currency" ? { currency: STARTING_CURRENCY } : {} })
+            set({ type, config: type === "currency" ? { currency: startingCurrency(zone) } : {} })
           }
           problem={problems.type}
         />

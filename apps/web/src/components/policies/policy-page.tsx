@@ -3,6 +3,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
@@ -132,7 +133,13 @@ function VersionRowChanges({
         v.version_number > version.version_number && v.effective_from === version.effective_from,
     )
     .sort((a, b) => a.version_number - b.version_number)[0];
-  const counts = before ? diffCounts(lineDiff(before.text, version.text)) : undefined;
+  // Counted once per pair of texts, not on every render of the list (review S5); the diff itself
+  // is drawn only while its row is open, as the closed panel holds nothing.
+  const was = before?.text;
+  const counts = useMemo(
+    () => (was === undefined ? undefined : diffCounts(lineDiff(was, version.text))),
+    [was, version.text],
+  );
   return (
     <div className="flex flex-col gap-1">
       {replaced && (

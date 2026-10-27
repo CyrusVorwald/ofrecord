@@ -12,6 +12,7 @@ import {
   formatTime,
   groupAmount,
   readerZone,
+  startingCurrency,
   utcDay,
 } from "./format";
 
@@ -144,5 +145,15 @@ describe("groupAmount", () => {
     expect(groupAmount("-1234567")).toBe("-1,234,567");
     expect(groupAmount("12.5")).toBe("12.5");
     expect(groupAmount("1,050.00")).toBe("1,050.00");
+  });
+});
+
+describe("the currency a new amount starts in (review S4)", () => {
+  it("guesses it from the working calendar's zone, US dollars where that says nothing plainer", () => {
+    expect(startingCurrency("America/New_York")).toBe("USD");
+    expect(startingCurrency("Europe/London")).toBe("GBP");
+    expect(startingCurrency("Europe/Paris")).toBe("EUR");
+    expect(startingCurrency("America/Toronto")).toBe("CAD");
+    expect(startingCurrency(null)).toBe("USD");
   });
 });

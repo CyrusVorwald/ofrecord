@@ -349,6 +349,32 @@ describe.skipIf(!hasDatabase())("form operations", () => {
         message: "Amount is a different type, so this field cannot save to it.",
       },
     ]);
+    // A currency field takes its attribute's currency: another is refused at the field's currency.
+    const amount = (current.schema.fields as { attribute?: string; currency?: string }[]).find(
+      (f) => f.attribute === "amount",
+    );
+    const held = amount?.currency ?? "USD";
+    const other = held === "EUR" ? "GBP" : "EUR";
+    const euros = {
+      slug: "cost",
+      label: "Cost",
+      type: "currency",
+      currency: other,
+      attribute: "amount",
+    };
+    const wrong = await h
+      .run("save-form-version", "admin", {
+        form_id: formId,
+        schema: { ...current.schema, fields: [...current.schema.fields, euros] },
+      })
+      .catch((e: unknown) => e);
+    const issues = isServiceError(wrong, "invalid") ? wrong.details.issues : [];
+    expect(issues).toEqual([
+      {
+        path: ["schema", "fields", current.schema.fields.length, "currency"],
+        message: `Amount holds amounts in ${held}, so Cost must be in ${held} too.`,
+      },
+    ]);
     // Its own fields, each of its attribute's type, save.
     await h.run("save-form-version", "admin", { form_id: formId, schema: current.schema });
     // A form no process takes in is not checked: its fields save nowhere yet.

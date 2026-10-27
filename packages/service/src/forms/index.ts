@@ -251,11 +251,40 @@ const createForm = implement(contracts.createForm, {
   },
 });
 
+type Target = { name: string; type: string; currency: string | null };
+
+/** What is wrong with where `field` saves on the object `object`, at the field's key, if anything. */
+function fieldTargetProblem(
+  field: FormSchema["fields"][number],
+  object: string,
+  attributes: Record<string, Target> | null,
+): { at: string; message: string }[] {
+  const { attribute, type, currency, label } = field;
+  if (!attribute) return [];
+  const a = attributes?.[attribute];
+  if (!a) return [{ at: "attribute", message: `${object} has no attribute ${attribute}.` }];
+  if (a.type !== type)
+    return [
+      {
+        at: "attribute",
+        message: `${a.name} is a different type, so this field cannot save to it.`,
+      },
+    ];
+  if (type !== "currency" || !a.currency || currency === a.currency) return [];
+  return [
+    {
+      at: "currency",
+      message: `${a.name} holds amounts in ${a.currency}, so ${label || "this field"} must be in ${a.currency} too.`,
+    },
+  ];
+}
+
 /**
  * Refuses a field that saves to a slug no attribute of the object of a process taking the form in
  * has, or has as another type, as `start-case` would refuse every case that fills it: each open process whose current version names the
  * form's slug as its intake where the form is the one that slug finds. An archived attribute is
- * one `start-case` names as archived.
+ * one `start-case` names as archived. A currency field saving to a currency attribute is in that
+ * attribute's currency, which refuses an amount in any other (authoring review S4).
  */
 async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, schema: FormSchema) {
   const taking = takingProcesses(form);
@@ -266,25 +295,21 @@ async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, sc
   );
   const objects = await rows<{
     name: string;
-    attributes: Record<string, { name: string; type: string }> | null;
+    attributes: Record<string, Target> | null;
   }>(
     tx,
-    sql`SELECT o.name, (SELECT json_object_agg(a.slug, json_build_object('name', a.name, 'type', a.type)) FROM attributes a WHERE a.object_id = o.id) AS attributes
+    sql`SELECT o.name, (SELECT json_object_agg(a.slug, json_build_object('name', a.name, 'type', a.type, 'currency', a.config->>'currency')) FROM attributes a WHERE a.object_id = o.id) AS attributes
           FROM objects o
          WHERE o.id IN (${taking})
          ORDER BY o.name`,
   );
-  const issues = schema.fields.flatMap(({ attribute, type }, i) => {
-    const messages = objects.flatMap(({ name, attributes }) => {
-      const a = attribute ? attributes?.[attribute] : undefined;
-      if (attribute && !a) return [`${name} has no attribute ${attribute}.`];
-      return !a || a.type === type
-        ? []
-        : [`${a.name} is a different type, so this field cannot save to it.`];
-    });
+  const issues = schema.fields.flatMap((field, i) => {
+    const messages = objects.flatMap(({ name, attributes }) =>
+      fieldTargetProblem(field, name, attributes),
+    );
     return messages
       .slice(0, 1)
-      .map((message) => ({ path: ["schema", "fields", i, "attribute"], message }));
+      .map(({ at, message }) => ({ path: ["schema", "fields", i, at], message }));
   });
   if (issues.length) throw invalidFields(issues);
 }

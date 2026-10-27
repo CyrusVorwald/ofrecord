@@ -28,7 +28,7 @@ const effectLabels: Record<Outcome["effect"], string> = {
   satisfies: "Completes the step",
   returns: "Sends it back",
   rejects: "Rejects the case",
-  vetoes: "Stops the case",
+  vetoes: "Blocks it until overridden",
   satisfies_with_condition: "Completes it, with a condition",
 };
 
@@ -221,17 +221,18 @@ function OutcomesTable({
                         id={fieldId(id, `${at}.returns`)}
                         label={`What ${o.name || `outcome ${i + 1}`} sends back`}
                         labelHidden
-                        describedBy={o.returns?.length ? undefined : `${row}-returns-default`}
+                        describedBy={`${row}-returns-default`}
                         problem={problems[`${at}.returns`]}
                         options={others.map((x) => ({ value: x.id, label: x.name }))}
                         value={o.returns ?? []}
                         onChange={(returns) => change(i, { returns })}
                       />
-                      {!o.returns?.length && (
-                        <p id={`${row}-returns-default`} className="text-xs text-muted-foreground">
-                          {waitsFor}
-                        </p>
-                      )}
+                      {/* Always there, so choosing moves nothing under it (review N3). */}
+                      <p id={`${row}-returns-default`} className="text-xs text-muted-foreground">
+                        {o.returns?.length
+                          ? `Sends back to ${o.returns.map((r) => others.find((x) => x.id === r)?.name || r).join(", ")}`
+                          : waitsFor}
+                      </p>
                     </>
                   )}
                 </div>

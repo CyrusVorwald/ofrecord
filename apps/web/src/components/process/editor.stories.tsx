@@ -375,6 +375,33 @@ export const CountAtPublish: Story = {
   },
 };
 
+/** On a phone a blocking finding is counted apart from the warnings, in its own colour (N6). */
+export const CountAtPublishBlocking: Story = {
+  globals: { viewport: { value: "phone" } },
+  beforeEach: api(
+    [
+      [
+        checking,
+        () =>
+          json(
+            200,
+            answer({
+              findings: [{ ...warn(1), code: "blocking-1", level: "blocking" }, warn(2), warn(3)],
+            }),
+          ),
+      ],
+    ],
+    { draft: changed },
+  ),
+  play: async ({ canvas }) => {
+    const count = await canvas.findByRole("button", {
+      name: "1 blocking, 2 warnings: go to the verification report",
+    });
+    await expect(within(count).getByText("1", { exact: true })).toHaveClass("text-destructive");
+    await expect(within(count).getByText("2", { exact: true })).toBeVisible();
+  },
+};
+
 /** At 1440 the report is beside the stack, so Publish has no count beside it. */
 export const NoCountBesideTheReport: Story = {
   globals: { viewport: { value: "wide" } },

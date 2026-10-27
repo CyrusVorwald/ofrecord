@@ -1422,11 +1422,46 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         )
       ).items.find((o) => o.id === object.id)?.title_attribute_id;
     await attribute("Capacity", "number");
-    await attribute("Aliases", "text", { is_multi_value: true });
     expect(await naming()).toBeNull();
     const name = await attribute("Depot name", "text");
     expect(await naming()).toBe(name.id);
     await attribute("Code", "text");
     expect(await naming()).toBe(name.id);
+    // Said in the audit log as any change of naming is (review S3).
+    const logged = await h.sql("admin", (tx) =>
+      rows<{ detail: { why: string } }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'object.naming_changed' AND subject_id = ${object.id}`,
+      ),
+    );
+    expect(logged.map((l) => l.detail.why)).toEqual(["first"]);
+  });
+
+  it("leaves an object the rule already names by an attribute of several values as it is (review S3)", async () => {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Store",
+      plural_name: "Stores",
+      slug: "aliased-store",
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: object.id,
+      name: "Aliases",
+      slug: "aliases",
+      type: "text",
+      is_multi_value: true,
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: object.id,
+      name: "Store name",
+      slug: "store_name",
+      type: "text",
+    });
+    const objects = await h.run<{ items: { id: string; title_attribute_id: string | null }[] }>(
+      "list-objects",
+      "admin",
+      { project_id: h.organization.projectId },
+    );
+    expect(objects.items.find((o) => o.id === object.id)?.title_attribute_id).toBeNull();
   });
 });
