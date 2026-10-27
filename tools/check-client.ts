@@ -78,7 +78,9 @@ const KiB = 1024;
  * every first load reads, `@ofrecord/schemas/operations`): +0.8 KiB, the rebased branch on main
  * a4daf89c measured 668.1 KiB, so 669. Splitting that table out of the first load is the sweep's
  * (end-of-wave list).
- * 2026-10-27, records-lists: MEASURE
+ * 2026-10-27, records-lists (the list exports' two operations in that table, the toast that
+ * follows a build, the selection bar's export): the rebased branch on main 6246b42b5 measured
+ * 670 KiB rounded up, about 2 KiB over admin-members' 668.1, so 670.
  */
 export const budget = {
   goal: 365 * KiB,
