@@ -62,7 +62,7 @@ describe("notification settings", () => {
     expect(browserTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 
-  it("reports the browser's zone once for a member whose zone is unknown, and reads the session again", async () => {
+  it("reports the device's zone for a member who has not chosen one, and reads the session again (review S6)", async () => {
     const stored = {
       mentioned: "daily",
       replied: "daily",
@@ -73,22 +73,29 @@ describe("notification settings", () => {
       always_at_once: ["assigned"],
       time_zone: browserTimeZone(),
       summary_hour: 8,
+      time_zone_chosen: false,
     };
     const send = vi.spyOn(window, "fetch").mockResolvedValue(json(200, stored));
     const client = new QueryClient();
     const again = vi.spyOn(client, "invalidateQueries");
-    const reader = session();
-    await reportTimeZone(client, reader);
+    const base = session();
+    const member = base.member as NonNullable<typeof base.member>;
+    const reader = (m: Partial<typeof member>) => ({ ...base, member: { ...member, ...m } });
+    const elsewhere = browserTimeZone() === "Asia/Tokyo" ? "Europe/Oslo" : "Asia/Tokyo";
+    await reportTimeZone(client, reader({ time_zone: browserTimeZone() ?? null }));
+    await reportTimeZone(client, { ...base, member: null });
+    await reportTimeZone(client, reader({ time_zone: elsewhere, time_zone_chosen: true }));
     expect(send).not.toHaveBeenCalled();
-    await reportTimeZone(client, { ...reader, member: null });
-    expect(send).not.toHaveBeenCalled();
-    const unknown = { ...reader, member: { ...(reader.member as object), time_zone: null } };
-    await reportTimeZone(client, unknown as typeof reader);
-    expect(send).toHaveBeenCalledTimes(1);
+    await reportTimeZone(client, reader({ time_zone: null }));
+    await reportTimeZone(client, reader({ time_zone: elsewhere }));
+    expect(send).toHaveBeenCalledTimes(2);
     const [path, init] = send.mock.calls[0] ?? [];
     expect([init?.method, String(path)]).toEqual(["PATCH", "/api/v1/notification-preferences"]);
-    expect(JSON.parse(String(init?.body))).toEqual({ time_zone: browserTimeZone() });
-    expect(again.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
+    expect(JSON.parse(String(init?.body))).toEqual({
+      time_zone: browserTimeZone(),
+      time_zone_chosen: false,
+    });
+    expect(again.mock.calls.slice(0, 2).map(([filter]) => filter?.queryKey)).toEqual([
       keys.session(),
       keys.notificationPreferences(),
     ]);

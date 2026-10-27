@@ -344,6 +344,8 @@ export const NotificationPreferences = z
     ),
     /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */
     time_zone: z.string().nullable(),
+    /** Whether they chose it, so every time shown follows it, rather than their device (wave 7). */
+    time_zone_chosen: since(z.boolean(), "2026-10-21"),
     /** The hour of the caller's day the daily summary comes at. */
     summary_hour: z.int(),
   })
@@ -382,6 +384,8 @@ export const updateNotificationPreferences = contract({
       checks_ceiling_raised: mode.optional(),
       view_matched: mode.optional(),
       time_zone: timeZone.optional(),
+      /** Sent with `time_zone` when the person chose it; omitted, it is the device's (wave 7). */
+      time_zone_chosen: since(z.boolean().optional(), "2026-10-21"),
     },
     {
       error: (issue) => (issue.code === "unrecognized_keys" ? ALWAYS_AT_ONCE_REASON : undefined),

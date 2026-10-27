@@ -1,6 +1,6 @@
 import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
 import type { Input, Output } from "./api";
-import { clockWords } from "./format";
+import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
 import { addMonths } from "./when";
 
 // The Inbox (docs/client-architecture.md, The Inbox), as Linear's is beside My issues: what
@@ -258,12 +258,15 @@ const at = (base: Date, days: number, hour: number) => {
  * 18:00 while that is an hour away or more, tomorrow at 9:00, next Monday at 9:00, and a month on
  * at 9:00.
  */
-export function snoozeOptions(now: Date): SnoozeOption[] {
+export function snoozeOptions(now: Date, zone: string | null = pinnedZone()): SnoozeOption[] {
   const hour = 3_600_000;
-  const evening = at(now, 0, 18);
-  const monday = at(now, (8 - now.getDay()) % 7 || 7, 9);
+  // Days and hours on the wall clock of the zone times are shown in (review S6).
+  const wall = wallOf(now, zone);
+  const back = (d: Date) => instantOfWall(d, zone);
+  const evening = back(at(wall, 0, 18));
+  const monday = back(at(wall, (8 - wall.getDay()) % 7 || 7, 9));
   // A month on, the day held to the month's last, so 31 January gives February (review N7).
-  const month = addMonths(now, 1);
+  const month = addMonths(wall, 1);
   month.setHours(9, 0, 0, 0);
   return [
     { id: "hour", label: "An hour from now", until: new Date(now.getTime() + hour) },
@@ -271,9 +274,9 @@ export function snoozeOptions(now: Date): SnoozeOption[] {
     ...(evening.getTime() - now.getTime() >= hour
       ? [{ id: "evening", label: "This evening", until: evening }]
       : []),
-    { id: "tomorrow", label: "Tomorrow", until: at(now, 1, 9) },
+    { id: "tomorrow", label: "Tomorrow", until: back(at(wall, 1, 9)) },
     { id: "next-week", label: "Next week", until: monday },
-    { id: "month", label: "A month from now", until: month },
+    { id: "month", label: "A month from now", until: back(month) },
   ];
 }
 
@@ -286,10 +289,11 @@ const snoozeDay = new Intl.DateTimeFormat("en-GB", {
  * When a snooze ends, as its choice shows it: "Mon 12 Oct, 09:00", or the time alone today, in the
  * device's clock the choice was made in, the time in the reader's time format (wave 7, D-14).
  */
-export function formatSnooze(until: Date, now: Date = new Date()): string {
-  const today = until.toDateString() === now.toDateString();
-  const time = clockWords(until.getHours(), until.getMinutes());
-  return today ? time : `${snoozeDay.format(until).replace(",", "")}, ${time}`;
+export function formatSnooze(until: Date, now: Date = new Date(), zone = pinnedZone()): string {
+  const wall = wallOf(until, zone);
+  const today = wall.toDateString() === wallOf(now, zone).toDateString();
+  const time = clockWords(wall.getHours(), wall.getMinutes());
+  return today ? time : `${snoozeDay.format(wall).replace(",", "")}, ${time}`;
 }
 
 /** How many groups `rows` would add to the unread count were each read (`-`) or unread (`+`). */
