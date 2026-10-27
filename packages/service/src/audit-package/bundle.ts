@@ -1,4 +1,10 @@
-import { byCodeUnit, caseLabel, evaluate, explanationWithDue } from "@ofrecord/engine";
+import {
+  byCodeUnit,
+  caseLabel,
+  evaluate,
+  explanationWithDue,
+  sentenceActorIds,
+} from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
@@ -408,8 +414,7 @@ function actorIdsNamed(parts: {
     ...parts.history.flatMap((h) => [h.actor_id, h.on_behalf_of_actor_id]),
     ...parts.details.flatMap(({ detail }) => [
       ...detail.changes.map((c) => c.by),
-      ...(detail.reassignment?.actor_ids ?? []),
-      ...(detail.reminded?.actor_ids ?? []),
+      ...sentenceActorIds(detail),
     ]),
     ...parts.decisions.flatMap((d) => [d.actor_id, d.on_behalf_of_actor_id]),
     ...parts.evidence.map((e) => e.created_by_actor_id),

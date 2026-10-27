@@ -398,6 +398,14 @@ function changeClauses(
 }
 
 /**
+ * The Actors an entry's detail names that its sentence names too: whom a reassignment asks and
+ * whom a remind reminded. A reader resolves their names from these (quality K-7).
+ */
+export function sentenceActorIds(detail: HistoryEntryPublic["detail"]): string[] {
+  return [...(detail.reassignment?.actor_ids ?? []), ...(detail.reminded?.actor_ids ?? [])];
+}
+
+/**
  * "Ana Ruiz chose Approve on Legal review by email. The case ended as approved.", calling the
  * reader, when given, "you". The instant is shown beside it, not in it.
  */

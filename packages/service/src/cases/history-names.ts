@@ -6,6 +6,7 @@ import {
   historyLabels,
   type historyNameFields,
   historySentence,
+  sentenceActorIds,
 } from "@ofrecord/engine";
 import {
   CONFLICT_CHANGES_LIMIT,
@@ -157,8 +158,7 @@ async function sentenceNames(
       tx,
       present([
         ...entries.flatMap((e) => [e.actor_id, e.on_behalf_of_actor_id]),
-        ...details.flatMap((d) => d.reassignment?.actor_ids ?? []),
-        ...details.flatMap((d) => d.reminded?.actor_ids ?? []),
+        ...details.flatMap(sentenceActorIds),
       ]),
     ));
   const decisions = present(entries.map((e) => e.decision_id));

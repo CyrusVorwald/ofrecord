@@ -12,6 +12,7 @@ import {
   historyNameFields,
   historySentence,
   historyStateSentence,
+  sentenceActorIds,
 } from "./history-sentence.ts";
 
 const historyNames: HistoryNames = {
@@ -635,5 +636,19 @@ describe("historyStateSentence", () => {
         milestones_after: [],
       }),
     ).toBe("Nothing open. Lost the custom milestone.");
+  });
+});
+
+describe("sentenceActorIds", () => {
+  it("names whom a reassignment asks and whom a remind reminded, never who changed a value", () => {
+    const detail = {
+      changes: [{ by: "kim" }],
+      reassignment: { actor_ids: ["sam", "lee"] },
+      reminded: { actor_ids: ["ana"] },
+    } as unknown as HistoryEntryPublic["detail"];
+    expect(sentenceActorIds(detail)).toEqual(["sam", "lee", "ana"]);
+    expect(sentenceActorIds({ changes: [] } as unknown as HistoryEntryPublic["detail"])).toEqual(
+      [],
+    );
   });
 });
