@@ -356,6 +356,7 @@ async function hold(
       : (await deps.rehearse(op, caller, input)).body
   ) as { confirmation?: string; difference?: { sentences: string[] } } | undefined;
   const subject = { kind: "operation" as const, detail: { operation: op.name } };
+  const byModel = new Set(modelTextPaths(op, input, caller.turn));
   return runInContext(deps, caller, { auditSubject: subject, asRequest: true }, async (ctx) => {
     const row = await insertDraft(ctx, {
       operation: op.name,
@@ -367,9 +368,7 @@ async function hold(
       changes: answer?.difference?.sentences ?? [],
       provenance: freeTextPaths(op.input, input).map((field) => {
         const end = String(valueAt(input, field) ?? "").length;
-        const by: Span["by"] = modelTextPaths(op, input, caller.turn).includes(field)
-          ? "model"
-          : "person";
+        const by: Span["by"] = byModel.has(field) ? "model" : "person";
         return { field, spans: [{ start: 0, end, by }] };
       }),
     });
