@@ -312,34 +312,11 @@ const standingOf = (c: AuditCase): string =>
         c.requirements_as_of.filter((r) => isWorkable(r.status)).map((r) => r.name),
       );
 
-/** Each `list-cases` field as the case list's filter names it; a Party's term names its own Object. */
-const filterLabels: Record<string, string> = {
-  process_id: "Process",
-  final_state: "State",
-  assignee_actor_id: "Waiting on",
-  overdue: "Overdue",
-  delivery_failed: "Delivery failed",
-  no_one_able: "No one can act",
-  started_by: "Started by",
-  following: "Following",
-  stage_id: "Stage",
-  requirement_id: "Requirement",
-  milestone_id: "Milestone",
-  record_id: "Record",
-  started_from: "Started from",
-  started_until: "Started until",
-  q: "Search",
-};
-
 /**
- * The lines every cover ends with: how a filter chose the Cases, each term as the case list names
- * it, else `unfiltered` if given; then `as_of` and the generation.
+ * The lines every cover ends with: how a filter chose the Cases, each term in the case list's words, else `unfiltered` if given; then `as_of` and the generation.
  */
 function coverEnd(bundle: AuditBundle, meta: PackageMeta, unfiltered?: string): [string, string][] {
-  const chosen =
-    bundle.filter.list_cases
-      ?.map((t) => e([filterLabels[t.field], t.text].filter(Boolean).join(": ")))
-      .join("<br>") || unfiltered;
+  const chosen = bundle.filter.list_cases?.map((t) => e(t.text)).join("<br>") || unfiltered;
   const judged = bundle.filter.chosen_at;
   return [
     ...(chosen ? [["Chosen", chosen] as [string, string]] : []),
