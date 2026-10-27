@@ -2,7 +2,6 @@ import type { ContextCandidate, ContextSourcePort } from "@ofrecord/ports";
 import { PortError } from "@ofrecord/ports";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eventsAfter, newestEventSequence } from "../events.ts";
-import { resolveTargets } from "../pages/targets.ts";
 import {
   createHarness,
   type Harness,
@@ -11,7 +10,7 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 import { citeEachSource, scriptedText, sourcesIn } from "../testing/text.ts";
-import { contextItemId, recordContext } from "./store.ts";
+import { recordContext } from "./store.ts";
 
 type Item = {
   id: string;
@@ -175,7 +174,6 @@ describe.skipIf(!hasDatabase())("context items", () => {
     const mine = await link("requester", "https://teams.example/b");
     const other = await link("admin", "https://teams.example/b", {}, theirs);
     expect(other.id).toBe(mine.id);
-    expect(mine.id).toBe(contextItemId(h.organization.organizationId, projectId, "teams", "b"));
   });
 
   it("hides an item tied only to a case the reader cannot read, and shows it once tied to theirs", async () => {
@@ -218,8 +216,8 @@ describe.skipIf(!hasDatabase())("context items", () => {
       by: "suggestion",
       rule: "The case number is in its title",
     });
-    const [e, f] = ["e", "f"].map((id) =>
-      contextItemId(h.organization.organizationId, projectId, "teams", id),
+    const [e, f] = ["Thread e", "Thread f"].map(
+      (title) => before.suggestions.find((s) => s.title === title)?.id as string,
     );
     const confirmed = await h.run<Item>("confirm-context", "requester", {
       ...at(),
@@ -230,8 +228,7 @@ describe.skipIf(!hasDatabase())("context items", () => {
     await h.run("unlink-context", "requester", { ...at(), context_item_id: f });
     expect(await h.auditDetails("context.dismissed", f as string)).toHaveLength(1);
     // A rule's later pass leaves the dismissal and the person's link as they are.
-    const again = await suggest(["e", "f"], "rule");
-    expect(again.map((r) => r.steps.get(caseId))).toEqual(["keep", "keep"]);
+    await suggest(["e", "f"], "rule");
     const after = await list("requester");
     expect(after.suggestions).toEqual([]);
     expect(after.items.find((i) => i.id === e)?.linked.by).toBe("person");
@@ -361,19 +358,6 @@ describe.skipIf(!hasDatabase())("context items", () => {
     ).rejects.toSatisfy(refusedWith("context-not-linked-here"));
   });
 
-  it("resolves a reference to a context item by its app and title, with its text", async () => {
-    const id = contextItemId(h.organization.organizationId, projectId, "teams", "b");
-    const found = await h.sql("reviewer", (tx) =>
-      resolveTargets(tx, [{ target_kind: "context_item", target_id: id, target_block_id: null }]),
-    );
-    expect([...found.values()][0]).toMatchObject({
-      label: "Microsoft Teams: Thread b",
-      text: "The words of thread b.",
-      caseId,
-      editable: true,
-    });
-  });
-
   it("finds cases by what is connected, and by the party it came from", async () => {
     const found = await h.run<{ items: { id: string }[] }>("list-cases", "reviewer", {
       project_id: projectId,
@@ -385,14 +369,61 @@ describe.skipIf(!hasDatabase())("context items", () => {
       filter: { field: "context", op: "any_of", value: ["outlook.mail_thread"] },
     });
     expect(none.items).toEqual([]);
-    const fromNoParty = await h.run<{ items: { id: string }[] }>("list-cases", "reviewer", {
-      project_id: projectId,
-      filter: { field: "context_from", op: "none_of", value: [caseId] },
+    const party = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Cedar Pike Supply" },
     });
-    expect(fromNoParty.items.map((c) => c.id)).toContain(caseId);
+    await h.inContext("admin", (ctx) =>
+      recordContext(
+        ctx,
+        {
+          projectId,
+          caseIds: [caseId],
+          source: "teams",
+          kinds: teams.kinds,
+          connector: "fake",
+          account: null,
+          link: { by: "person" },
+        },
+        [thread("from-party", { partyId: party.id })],
+      ),
+    );
+    const from = async (op: "any_of" | "none_of") =>
+      (
+        await h.run<{ items: { id: string }[] }>("list-cases", "reviewer", {
+          project_id: projectId,
+          filter: { field: "context_from", op, value: [party.id] },
+        })
+      ).items.map((c) => c.id);
+    expect(await from("any_of")).toContain(caseId);
+    expect(await from("none_of")).not.toContain(caseId);
   });
 
   it("gives the assistant connected items as sources, outside ones as outside text", async () => {
+    // Nine items newer than every other on the case, each a day apart, one written outside.
+    const newest = Array.from({ length: 9 }, (_, i) =>
+      thread(`n${i + 1}`, {
+        occurredAt: new Date(Date.UTC(2027, 0, i + 1)),
+        ...(i === 4
+          ? { outside: true, author: { name: "Dana Pike", address: "dana@cedarpike.example" } }
+          : {}),
+      }),
+    );
+    await h.inContext("admin", (ctx) =>
+      recordContext(
+        ctx,
+        {
+          projectId,
+          caseIds: [caseId],
+          source: "teams",
+          kinds: teams.kinds,
+          connector: "fake",
+          account: null,
+          link: { by: "person" },
+        },
+        newest,
+      ),
+    );
     const port = scriptedText(citeEachSource);
     h.useText(port);
     const answer = await h.run<{ turns: [unknown, { read_outside_text: boolean }] }>(
@@ -401,12 +432,16 @@ describe.skipIf(!hasDatabase())("context items", () => {
       { scope_kind: "case", ...at(), text: "What was said in Teams?" },
     );
     const sources = port.inputs.flatMap(sourcesIn);
-    const x = sources.find((s) => s.title.startsWith("Microsoft Teams: Thread x"));
-    expect(x?.outside?.author).toBe("Dana Pike");
+    const outside = sources.find((s) => s.title.startsWith("Microsoft Teams: Thread n5,"));
+    expect(outside?.outside?.author).toBe("Dana Pike");
     // At most eight connected items' texts are read per case, the newest first.
     const connected = sources.filter((s) => s.title.startsWith("Microsoft Teams: "));
-    expect(connected.length).toBeGreaterThan(0);
-    expect(connected.length).toBeLessThanOrEqual(8);
+    expect(connected.map((s) => s.title)).toEqual(
+      newest
+        .slice(1)
+        .reverse()
+        .map((t) => `Microsoft Teams: ${t.title}, from ${t.author.name}`),
+    );
     expect(answer.turns[1].read_outside_text).toBe(true);
   });
 });

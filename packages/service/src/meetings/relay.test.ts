@@ -155,6 +155,10 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     const again = fakeSocket();
     expect(await relay().connect(token, id, again.socket)).toBeNull();
     expect(again.record.closed?.code).toBe(CLOSE.token);
+    // A connection that carries no token at all is refused the same way.
+    const none = fakeSocket();
+    expect(await relay().connect("", id, none.socket)).toBeNull();
+    expect(none.record.closed?.code).toBe(CLOSE.token);
   });
 
   it("says where each channel resumes, sends interim text and finals, and stores only finals, and only when written", async () => {

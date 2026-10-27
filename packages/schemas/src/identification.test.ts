@@ -38,6 +38,9 @@ describe("identification", () => {
     expect(identificationText("chat_same_tenant", "https://login.microsoftonline.com/t/v2.0")).toBe(
       "Teams, signed in to the organization's Microsoft Entra tenant",
     );
+    expect(identificationText("chat_connected", null, "slack")).toBe(
+      "Slack, with an account connected by signing in to OfRecord",
+    );
     expect(identificationText("email_link", null)).toBe("Emailed link, single use");
   });
 
