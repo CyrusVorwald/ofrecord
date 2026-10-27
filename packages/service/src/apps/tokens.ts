@@ -113,14 +113,16 @@ async function assertionRefusal(
     throw error;
   }
   const seconds = Math.floor(now.getTime() / 1000);
-  const { exp, iat, jti } = claims as { exp: number; iat: number; jti: string };
+  // jose checks only that jti is present; its type is checked here.
+  const { exp, iat, jti } = claims as { exp: number; iat: number; jti: unknown };
   if (iat > seconds + LEEWAY_SECONDS) return "The assertion says it was made in the future.";
   if (
     exp > seconds + ASSERTION_SECONDS + LEEWAY_SECONDS ||
     exp - iat > ASSERTION_SECONDS + LEEWAY_SECONDS
   )
     return "An assertion lives at most 10 minutes.";
-  if (jti.length < 8 || jti.length > 200) return claimRefusals.jti as string;
+  if (typeof jti !== "string" || jti.length < 8 || jti.length > 200)
+    return claimRefusals.jti as string;
   return { jti };
 }
 
