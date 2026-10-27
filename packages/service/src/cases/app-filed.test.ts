@@ -1,9 +1,11 @@
+import { htmlText } from "@ofrecord/ports/testing";
 import type { AppManifest, HistoryEntryPublic } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildBundle } from "../audit-package/bundle.ts";
 import { rows } from "../session/index.ts";
+import { packageOf, parseCsv } from "../testing/audit-scenario.ts";
 import {
   createHarness,
   failure,
@@ -98,6 +100,16 @@ describe.skipIf(!hasDatabase())("a case an App files", () => {
       }),
     );
     expect(bundle.cases[0]?.started_by_actor_id).toBe(requester);
+    // The package's CSV and HTML name the Member too (quality K-6).
+    const { files } = await packageOf(h, "generate-audit-package", "admin", {
+      project_id: h.organization.projectId,
+      case_id: started.case.id,
+    });
+    const [header = [], row = []] = parseCsv(new TextDecoder().decode(files.get("csv/cases.csv")));
+    expect(row[header.indexOf("started_by_name")]).toBe("Riley Requester");
+    expect(htmlText(new TextDecoder().decode(files.get("package.html"))).join("\n")).toMatch(
+      /Started\n[^\n]* by Riley Requester/,
+    );
     // The Member reads the Case filed for them.
     await h.run("get-case", "requester", {
       project_id: h.organization.projectId,
