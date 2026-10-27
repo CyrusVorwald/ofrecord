@@ -1,6 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor } from "storybook/test";
+import { ROUTE_ANNOUNCER } from "@/lib/title";
 import { json } from "@/testing/fixtures";
 import { mockApi, storyCase } from "@/testing/stories";
 import { FollowButton, useFollow } from "./follow-button";
@@ -17,6 +18,8 @@ function OnTheCase({ detail }: { detail: CaseDetail }) {
     <div className="flex items-center justify-between gap-4 p-4">
       <FollowButton follow={follow} />
       <FollowButton follow={follow} text />
+      {/* The shell's polite live region, as the app shell holds it. */}
+      <p id={ROUTE_ANNOUNCER} aria-live="polite" className="sr-only" />
     </div>
   );
 }
@@ -54,8 +57,12 @@ export const Following: Story = {
     await userEvent.click(icon as HTMLElement);
     await waitFor(() => expect(canvas.getAllByRole("button", { name: "Follow" })).toHaveLength(2));
     await waitFor(() => expect(sent).toEqual(["unfollow"]));
-    // Seen where it was made, a press says nothing in a toast (interaction standard FB-1).
+    // Seen where it was made, a press says nothing in a toast (interaction standard FB-1), and
+    // a screen reader hears it politely (review N3).
     await expect(screen.queryByRole("dialog", { name: /^Unfollowed/ })).toBeNull();
+    await waitFor(() =>
+      expect(document.getElementById(ROUTE_ANNOUNCER)).toHaveTextContent(/^Unfollowed Case \d+$/),
+    );
   },
 };
 
