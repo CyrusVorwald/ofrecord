@@ -73,12 +73,11 @@ const KiB = 1024;
  * October) loads the contracts and zod lazily, 66 KiB in all, and adds about 4 KiB to every first
  * load, the modules the contracts share with the pages splitting into chunks of their own; the
  * heaviest first load is 663 KiB with it. Rebased on 2026-10-27 onto main's 38 later commits, which
- * the lane did not touch, the same page loads 665 KiB first. Measured again on 2026-10-27 on main
- * ea6602ef with the manifest, main's page under a case loads 667.3 KiB, over the 665 then
- * recorded; the admin walkthrough's Members (wave 7) adds three operations to the table every
- * first load reads (`@ofrecord/schemas/operations`: invite-members, change-role, get-member), and
- * the same page then loads 668.2 KiB, so 669. Splitting the operations table out of the first
- * load is the sweep's (end-of-wave list).
+ * the lane did not touch, the same page loads 665 KiB first; main ea6602ef measured 667.3 KiB.
+ * 2026-10-27, admin-members (Members' invite-members, change-role and get-member in the table
+ * every first load reads, `@ofrecord/schemas/operations`): +0.8 KiB, the rebased branch on main
+ * a4daf89c measured 668.1 KiB, so 669. Splitting that table out of the first load is the sweep's
+ * (end-of-wave list).
  */
 export const budget = {
   goal: 365 * KiB,
