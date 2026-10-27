@@ -1,6 +1,8 @@
 import type { KmsPort } from "@ofrecord/ports";
+import { seal, unseal } from "@ofrecord/service/sealed";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
 import type { ParticipantDone, Typed } from "./email-pages.ts";
 
 /**
@@ -27,6 +29,8 @@ const COOKIE = "ofrecord_email_flash";
 const MOST = 3800;
 
 const contextOf = (linkId: string) => ({ purpose: "email-flash", link: linkId });
+/** A kept flash is the page's own, sealed for this link alone: read as it was written. */
+const Kept = z.custom<Flash>((v) => typeof v === "object" && v !== null);
 
 /**
  * Keeps `flash` for the link's next page. False when it does not fit a cookie, as a long reason may
@@ -39,12 +43,7 @@ export async function keepFlash(
   at: { secret: string; linkId: string; secure: boolean },
   flash: Flash,
 ): Promise<boolean> {
-  const sealed = Buffer.from(
-    await kms.encrypt({
-      plaintext: new TextEncoder().encode(JSON.stringify(flash)),
-      context: contextOf(at.linkId),
-    }),
-  ).toString("base64url");
+  const sealed = await seal(kms, flash, contextOf(at.linkId));
   if (sealed.length > MOST) return false;
   setCookie(c, COOKIE, sealed, {
     path: `/email/${at.secret}`,
@@ -65,21 +64,14 @@ export async function takeFlash(
   const sealed = getCookie(c, COOKIE);
   if (!sealed) return undefined;
   deleteCookie(c, COOKIE, { path: `/email/${at.secret}` });
-  try {
-    const bytes = await kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-      context: contextOf(at.linkId),
-    });
-    return JSON.parse(new TextDecoder().decode(bytes)) as Flash;
-  } catch {
-    return undefined;
-  }
+  return unseal(kms, Kept, sealed, contextOf(at.linkId)).catch(() => undefined);
 }
 
 const CODE_COOKIE = "ofrecord_email_code";
 const codeContext = (linkId: string) => ({ purpose: "email-access-code", link: linkId });
 /** How long a browser's proof of the code lasts: the cookie's age and the sealed expiry alike. */
 const PROOF_SECONDS = 1800;
+const Proof = z.object({ proof: z.string(), expires: z.number() });
 
 /**
  * Keeps the proof that this browser entered an External Participant's access code (wave 7): the
@@ -94,14 +86,8 @@ export async function keepCodeProof(
   at: { secret: string; linkId: string; secure: boolean },
   proof: string,
 ): Promise<void> {
-  const sealed = Buffer.from(
-    await kms.encrypt({
-      plaintext: new TextEncoder().encode(
-        JSON.stringify({ proof, expires: Date.now() + PROOF_SECONDS * 1000 }),
-      ),
-      context: codeContext(at.linkId),
-    }),
-  ).toString("base64url");
+  const value = { proof, expires: Date.now() + PROOF_SECONDS * 1000 };
+  const sealed = await seal(kms, value, codeContext(at.linkId));
   setCookie(c, CODE_COOKIE, sealed, {
     path: `/email/${at.secret}`,
     httpOnly: true,
@@ -119,19 +105,6 @@ export async function codeProof(
 ): Promise<string | undefined> {
   const sealed = getCookie(c, CODE_COOKIE);
   if (!sealed) return undefined;
-  try {
-    const bytes = await kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-      context: codeContext(linkId),
-    });
-    const { proof, expires } = JSON.parse(new TextDecoder().decode(bytes)) as {
-      proof?: unknown;
-      expires?: unknown;
-    };
-    return typeof proof === "string" && typeof expires === "number" && expires > Date.now()
-      ? proof
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  const held = await unseal(kms, Proof, sealed, codeContext(linkId)).catch(() => undefined);
+  return held && held.expires > Date.now() ? held.proof : undefined;
 }
