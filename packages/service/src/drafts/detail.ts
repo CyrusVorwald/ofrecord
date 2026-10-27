@@ -5,7 +5,7 @@ import { changesSince } from "../cases/history-names.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { recordsByIds } from "../records/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
-import { type DraftRow, effectiveInput, standingOf, statusOf, summaryOf } from "./store.ts";
+import { type DraftRow, draftCaseStanding, effectiveInput, statusOf, summaryOf } from "./store.ts";
 import { audienceOf } from "./subject.ts";
 
 /**
@@ -114,7 +114,7 @@ export async function detailOf(
   row: DraftRow,
   optional: (key: string) => boolean,
 ): Promise<Detail> {
-  const standing = await standingOf(ctx.tx, row);
+  const standing = await draftCaseStanding(ctx.tx, row);
   const status = statusOf(row, standing);
   let staleChanges: string[] | null = null;
   if (status === "stale" && row.case_id && row.base_version !== null) {

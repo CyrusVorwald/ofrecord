@@ -113,7 +113,7 @@ async function recordSubjects(tx: Tx, drafts: readonly (Acting & { id: string })
 
 /**
  * What each Draft acts on, by Draft id: its Case, else the Record its input names, else nothing
- * named. Two statements for any number of Drafts, as `standingsOf` reads their Cases.
+ * named. Two statements for any number of Drafts, as `draftCaseStandings` reads their Cases.
  */
 export async function subjectsOf(
   tx: Tx,

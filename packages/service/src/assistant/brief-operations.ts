@@ -10,7 +10,7 @@ import type { Outline, PageDoc, PageKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/assistant";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { type DraftRow, standingsOf, statusOf, supersedeDrafts } from "../drafts/store.ts";
+import { type DraftRow, draftCaseStandings, statusOf, supersedeDrafts } from "../drafts/store.ts";
 import { caseNotFound, invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { MEETING_AI_OFF, meetingsWithAiOff } from "../meetings/operations.ts";
@@ -297,7 +297,7 @@ async function shownBrief(tx: Tx, row: BriefRow): Promise<NonNullable<Brief>> {
                    confirmation, status FROM drafts WHERE id = ANY(${uuidArray(ids)})`,
       )
     : [];
-  const stood = await standingsOf(tx, drafts);
+  const stood = await draftCaseStandings(tx, drafts);
   const status = (d: DraftRow) => statusOf(d, stood.get(d.id) ?? { version: null, settled: null });
   const byId = new Map(drafts.map((d) => [d.id, d]));
   const page = row.draft_id ? byId.get(row.draft_id) : undefined;
