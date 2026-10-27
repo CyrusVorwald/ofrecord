@@ -725,9 +725,9 @@ export const adminOperations = [
   inviteMember,
   inviteMembers,
   getMember,
-  changeRole,
   removeMember,
   listRoleGrants,
   grantRole,
   revokeRole,
+  changeRole,
 ];

@@ -16,6 +16,7 @@ const op = (name: string) => {
 describe("what no App holds", () => {
   const never = [
     "invite-member",
+    "invite-members",
     "remove-member",
     "grant-role",
     "revoke-role",
@@ -33,6 +34,7 @@ describe("what no App holds", () => {
     "connect-chat-identity",
     "disconnect-chat-identity",
     "allow-oauth-client",
+    "change-role",
     "revoke-oauth-client",
     "update-organization-settings",
     "update-project-audit-watch",

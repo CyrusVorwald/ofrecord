@@ -163,6 +163,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  inviteOutcomes:
+    "What inviting one address of a batch did, answered by invite-members and derived from the member's standing as it is invited; nothing stores it.",
   authorities:
     "Written by the engine and read back as history; the column is free text the engine alone fills.",
   signInProviders:
