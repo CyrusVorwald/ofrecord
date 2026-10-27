@@ -19,9 +19,34 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
   const reviewer = await person("reviewer");
   const project = await projectWithTemplate(admin.ctx, `Away ${run}`);
   try {
-    await grantRole(admin.ctx, "requester@example.com", "Approver", project.id);
+    // A person of each width's own, so the desktop and phone runs, side by side, never end each
+    // other's delegations: Riley at desktop, Avery on a phone.
+    const me = phone(page)
+      ? { user: "admin", email: "admin@example.com", name: "Avery Admin" }
+      : { user: "requester", email: "requester@example.com", name: "Riley Requester" };
+    await grantRole(admin.ctx, me.email, "Approver", project.id);
     await grantRole(admin.ctx, "reviewer@example.com", "Finance", project.id);
-    const riley = await signedIn("requester");
+    const riley = await signedIn(me.user);
+    // Nothing left in force from an earlier run.
+    type Row = { id: string; project_id: string; from_actor_id: string; standing: string };
+    const mine = await api(riley.ctx).get<{ actor: { id: string } }>("/api/v1/whoami");
+    const rows: Row[] = [];
+    for (let cursor: string | null = ""; cursor !== null; ) {
+      const got: { items: Row[]; next_cursor: string | null } = await api(riley.ctx).get(
+        `/api/v1/delegations?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      );
+      rows.push(...got.items);
+      cursor = got.next_cursor;
+    }
+    for (const d of rows)
+      if (
+        d.from_actor_id === mine.actor.id &&
+        (d.standing === "in_force" || d.standing === "scheduled")
+      )
+        await api(riley.ctx).post(
+          `/api/v1/projects/${d.project_id}/delegations/${d.id}/revoke`,
+          {},
+        );
     // Rowan covered for Riley before: the dialog suggests Rowan again (the last delegate).
     const rowan = await api(reviewer.ctx).get<{ actor: { id: string } }>("/api/v1/whoami");
     const before = await api(riley.ctx).post<{ id: string }>(
@@ -36,7 +61,7 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
 
     await page.goto("/work");
     await openSidebar(page);
-    const menu = page.getByRole("button", { name: /Riley Requester/ });
+    const menu = page.getByRole("button", { name: new RegExp(me.name) });
     await expectPresses(
       page,
       async () => {
@@ -68,18 +93,22 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
       "/api/v1/inbox?kinds=delegated",
     );
     expect(told.items.map((r) => r.main.reason)).toContainEqual(
-      expect.stringMatching(/^Riley Requester is away until .+\. You decide their /),
+      expect.stringMatching(new RegExp(`^${me.name} is away until .+\\. You decide their `)),
     );
 
     // I'm back, then Undo: the delegation stands again and Rowan is never told it ended, since
     // the news waits out the Undo window and Undo withdraws it (review B1).
-    const ended = async () =>
+    const backWords = `${me.name} is back. Their decisions return to them.`;
+    const backNews = async () =>
       (
-        await api(reviewer.ctx).get<{ items: { main: { reason: string } }[] }>(
+        await api(reviewer.ctx).get<{ items: { id: string; main: { reason: string } }[] }>(
           "/api/v1/inbox?kinds=delegation_ended",
         )
-      ).items.map((r) => r.main.reason);
-    const backWords = "Riley Requester is back. Their decisions return to them.";
+      ).items
+        .filter((r) => r.main.reason === backWords)
+        .map((r) => r.id);
+    const toldBefore = new Set(await backNews());
+    const ended = async () => (await backNews()).filter((id) => !toldBefore.has(id));
     await menu.click();
     await page.getByRole("menuitem", { name: "I'm back" }).click();
     const said = toast(page, "You are back. Your delegations ended.");
@@ -87,12 +116,13 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
     await said.getByRole("button", { name: "Undo" }).click();
     await openSidebar(page);
     await expect(menu).toContainText("Away until");
-    expect(await ended()).not.toContain(backWords);
+    // Once Undo's delegation is made again, the held news is withdrawn and never listed.
+    await expect.poll(ended).toEqual([]);
 
     await menu.click();
     await page.getByRole("menuitem", { name: "I'm back" }).click();
     await expect(toast(page, "You are back. Your delegations ended.")).toBeVisible();
-    await expect.poll(ended).toContain(backWords);
+    await expect.poll(async () => (await ended()).length).toBe(1);
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }
