@@ -710,6 +710,7 @@ function UserMenu({ session, offline }: { session: Session; offline: boolean }) 
   const [awayOpen, setAwayOpen] = useState(false);
   // Loaded once first asked for, then kept, so it closes as any dialog does.
   const [asked, setAsked] = useState(false);
+  const { setOpenMobile } = useSidebar();
   return (
     <>
       {asked && (
@@ -745,6 +746,8 @@ function UserMenu({ session, offline }: { session: Session; offline: boolean }) 
             session={session}
             offline={offline}
             onAway={() => {
+              // On a phone the sidebar's sheet steps aside for the dialog (D-10).
+              setOpenMobile(false);
               setAsked(true);
               setAwayOpen(true);
             }}

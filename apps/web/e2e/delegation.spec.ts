@@ -66,9 +66,10 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       await signedIn("reviewer");
       await onlyWorkOn(page, driven.caseId);
       await page.goto("/work");
-      const row = page.getByRole("listitem").filter({ hasText: "Approval" });
-      await expect(row.getByText("For Ada Approver")).toBeVisible();
-      await row.getByRole("link").click();
+      // Under its delegator's heading (daily walkthrough D-5).
+      const theirs = page.getByRole("list", { name: /^For Ada Approver/ });
+      await expect(theirs).toBeVisible();
+      await theirs.getByRole("listitem").filter({ hasText: "Approval" }).getByRole("link").click();
     });
 
     await test.step("a misspelled on_behalf_of is refused, never recorded as Rowan's own approval", async () => {

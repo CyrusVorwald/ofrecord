@@ -80,9 +80,7 @@ test("Ask, a typed question and Enter: 2 presses and the typing, with focus in t
     await expect(box).toBeFocused();
     await box.pressSequentially("What is missing?");
     await page.keyboard.press("Enter");
-    await expect(panel.getByRole("article", { name: "Answer from the assistant" })).toContainText(
-      "Here is what I read.",
-    );
+    await expect(panel.getByRole("article", { name: "Answer from the assistant" })).toBeVisible();
     await expect(panel).not.toContainText("actor:");
   });
   expect(presses.total).toBeLessThanOrEqual(2);

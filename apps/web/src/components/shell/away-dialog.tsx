@@ -2,7 +2,7 @@ import { delegableKinds } from "@ofrecord/schemas/lists";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { Select, selectOptions, useProblems } from "@/components/fields";
@@ -232,6 +232,7 @@ function AwayScope({
   /** The dialog closes as Settings opens. */
   onLeave: () => void;
 }) {
+  const navigate = useNavigate();
   const where = and.format(covered.map((p) => p.name));
   return (
     <>
@@ -244,7 +245,14 @@ function AwayScope({
         to="/settings/delegations"
         search={{ open: true }}
         className={textLink}
-        onClick={onLeave}
+        onClick={(event) => {
+          // The dialog's own history entry goes first, then Settings opens: Back from there
+          // returns to the page the reader was on, not to the dialog.
+          event.preventDefault();
+          const go = () => void navigate({ to: "/settings/delegations", search: { open: true } });
+          window.addEventListener("popstate", go, { once: true });
+          onLeave();
+        }}
       >
         Change what they decide…
       </Link>
