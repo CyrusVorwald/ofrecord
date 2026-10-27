@@ -112,15 +112,15 @@ export function timeZones(current: string | null): string[] {
 }
 
 /**
- * Reports the browser's time zone once, for a Member whose zone is not yet known, so the daily
- * summary comes at 08:00 their time; a soft write of their own, and a failure leaves it for the
- * next load.
+ * Reports the device's time zone once, for a Member who has not chosen one on Profile and whose
+ * stored zone is unknown or another device's, so the daily summary comes at 08:00 where they are
+ * (review S6); a soft write of their own, and a failure leaves it for the next load.
  */
 export async function reportTimeZone(queryClient: QueryClient, session: Session): Promise<void> {
   const zone = browserTimeZone();
-  if (!session.member || session.member.time_zone !== null || !zone) return;
+  if (!session.member || !zone || !reportable(session.member, zone)) return;
   try {
-    await apiFetch("update-notification-preferences", { time_zone: zone });
+    await apiFetch("update-notification-preferences", { time_zone: zone, time_zone_chosen: false });
   } catch {
     return;
   }
@@ -130,10 +130,14 @@ export async function reportTimeZone(queryClient: QueryClient, session: Session)
   ]);
 }
 
+const reportable = (member: NonNullable<Session["member"]>, device: string): boolean =>
+  !member.time_zone_chosen && member.time_zone !== device;
+
 /** Runs `reportTimeZone` once for the session shown. */
 export function useReportTimeZone(queryClient: QueryClient, session: Session): void {
-  const unknown = session.member !== null && session.member.time_zone === null;
+  const device = browserTimeZone();
+  const due = session.member !== null && device !== undefined && reportable(session.member, device);
   useEffect(() => {
-    if (unknown) void reportTimeZone(queryClient, session);
-  }, [queryClient, unknown, session]);
+    if (due) void reportTimeZone(queryClient, session);
+  }, [queryClient, due, session]);
 }

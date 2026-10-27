@@ -11,7 +11,7 @@ import { useDelegateDirectory } from "@/components/settings/delegate-form";
 import { textLink } from "@/components/tab-link";
 import { WhenList } from "@/components/when-chooser";
 import { cannotDelegateTo, delegationReads, zonedMidnight } from "@/lib/delegations";
-import { readerZone } from "@/lib/format";
+import { instantOfWall, pinnedZone, readerZone, wallOf } from "@/lib/format";
 import type { SnoozeOption } from "@/lib/inbox";
 import { mayRun, useSession } from "@/lib/session";
 import { delegationList, projectList } from "@/lib/tables";
@@ -22,44 +22,59 @@ import { useRoundKey, useWrite } from "@/lib/writes";
 // delegation asks only for whom: until when, and who decides for you, with every project and every
 // kind of decision by default. The full Delegate form stays in Settings for anything finer.
 
-/** A day, "YYYY-MM-DD", as the device's clock names it. */
-const dayOf = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** The day `instant` falls on in `zone`, "YYYY-MM-DD". */
+const dayOf = (instant: Date, zone: string | null) => {
+  const d = wallOf(instant, zone);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 /** The day after `day`, "YYYY-MM-DD". */
 const nextDay = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
 
-/** Noon of the day `days` from `now`, a day as the list holds one. */
-const noonIn = (now: Date, days: number) => {
-  const d = new Date(now);
+/** Noon in `zone` of the day `days` after `wall`'s, a day as the list holds one. */
+const noonIn = (wall: Date, days: number, zone: string | null) => {
+  const d = new Date(wall);
   d.setDate(d.getDate() + days);
   d.setHours(12, 0, 0, 0);
-  return d;
+  return instantOfWall(d, zone);
 };
 
 /**
- * Away's presets, each the last day away: the end of this working week (Friday, or next week's on
- * a weekend), and the end of next week.
+ * Away's presets, each the last day away, on the days of the zone times are shown in (review S6):
+ * the end of this working week and of the next; on a weekend the week ahead is "next week", as
+ * Things and Todoist call it (review N8).
  */
-function awayOptions(now: Date): SnoozeOption[] {
+function awayOptions(now: Date, zone: string | null = pinnedZone()): SnoozeOption[] {
+  const wall = wallOf(now, zone);
   // Days to Friday: today on a Friday, the coming one on a weekend.
-  const friday = (5 - now.getDay() + 7) % 7;
+  const friday = (5 - wall.getDay() + 7) % 7;
+  const weekend = wall.getDay() === 0 || wall.getDay() === 6;
   return [
-    { id: "week", label: "End of this week", until: noonIn(now, friday) },
-    { id: "next-week", label: "End of next week", until: noonIn(now, friday + 7) },
+    {
+      id: "week",
+      label: weekend ? "End of next week" : "End of this week",
+      until: noonIn(wall, friday, zone),
+    },
+    {
+      id: "next-week",
+      label: weekend ? "End of the week after" : "End of next week",
+      until: noonIn(wall, friday + 7, zone),
+    },
   ];
 }
 
-const lastDayWords = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-});
 /** "Through Fri 30 Oct": the last day away, at a row's end. */
-const through = (until: Date) => `Through ${lastDayWords.format(until).replace(",", "")}`;
+const through = (until: Date) =>
+  `Through ${new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: readerZone() })
+    .format(until)
+    .replace(",", "")}`;
 
-const longDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+/** "30 October", in the reader's zone. */
+const longDay = (instant: Date) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: readerZone() }).format(
+    instant,
+  );
 
 /**
  * The user menu's Away…: a dialog (a sheet on a phone) that sets the reader away by delegating
@@ -136,7 +151,7 @@ function AwayForm({ onDone }: { onDone: () => void }) {
       to_actor_id: value.to,
       requirement_kinds: [...delegableKinds],
       // Through the last day away, to the midnight that ends it where the reader is.
-      ends_at: value.until ? zonedMidnight(nextDay(dayOf(value.until)), zone) : "",
+      ends_at: value.until ? zonedMidnight(nextDay(dayOf(value.until, pinnedZone())), zone) : "",
       time_zone: zone,
     };
     const ids = covered.map((p) => p.id);
@@ -146,7 +161,7 @@ function AwayForm({ onDone }: { onDone: () => void }) {
         : one.mutateAsync({ project_id: ids[0] ?? "", ...common }, key).then(() => undefined),
     );
     return sent.then(() => {
-      const until = value.until ? longDay.format(value.until) : "";
+      const until = value.until ? longDay(value.until) : "";
       say(`Away until ${until}. ${name ?? "Your delegate"} decides for you.`);
       onDone();
     });
@@ -177,7 +192,7 @@ function AwayForm({ onDone }: { onDone: () => void }) {
         </div>
         <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite">
           {values.until
-            ? `Back on ${longDay.format(new Date(values.until.getTime() + 86_400_000))}.`
+            ? `Back on ${longDay(new Date(values.until.getTime() + 86_400_000))}.`
             : ""}
         </p>
         <FieldProblem id={`${id}-until`} problem={problems.ends_at} />

@@ -3,7 +3,7 @@
 // time, `Date` setters for days and months so a daylight-saving change never shifts the hour, and
 // no guess at anything it does not know.
 
-import { clockWords } from "./format";
+import { clockWords, instantOfWall, pinnedZone, wallOf } from "./format";
 
 /** What a typed time chose: when, and how its choice reads ("In 2 minutes", "Friday at 14:00"). */
 export interface When {
@@ -172,7 +172,8 @@ function dateOf(text: string, now: Date): When | undefined {
 
 /**
  * The end of a working day or week: "eod" and "end of day" are 17:00 today, or tomorrow once
- * past; "end of week" Friday at 17:00, "end of next week" the Friday after.
+ * past; "end of week" Friday at 17:00, "end of next week" the Friday after; once the week's
+ * working days are over, both are the coming Friday.
  */
 function endOf(text: string, now: Date): When | undefined {
   if (text === "eod" || text === "end of day" || text === "end of the day") {
@@ -183,10 +184,14 @@ function endOf(text: string, now: Date): When | undefined {
   }
   const week = /^end of (this |the |next )?week$/.exec(text);
   if (!week) return undefined;
-  const friday = (5 - now.getDay() + 7) % 7;
-  const next = week[1] === "next ";
-  const until = at(now, friday + (next ? 7 : 0), 17);
-  return { until, label: next ? "End of next week" : "End of this week" };
+  const friday = at(now, (5 - now.getDay() + 7) % 7, 17);
+  // Once this week's working days are over (Friday after 17:00, or a weekend), the coming Friday
+  // is next week's end, whichever was asked (review N8).
+  const over = friday <= now || now.getDay() === 6 || now.getDay() === 0;
+  if (over) return { until: friday <= now ? at(now, 7, 17) : friday, label: "End of next week" };
+  return week[1] === "next "
+    ? { until: at(now, (5 - now.getDay() + 7) % 7 + 7, 17), label: "End of next week" }
+    : { until: friday, label: "End of this week" };
 }
 
 /** A time alone, "5pm", "at 9", "noon": today's, or tomorrow's once it has passed. */
@@ -230,10 +235,12 @@ const parsed = (text: string, now: Date): When | undefined =>
  * "5pm", "23 Oct 9:30". Undefined for anything else, and for a time not after now or more than a
  * year on; it never guesses.
  */
-export function parseWhen(text: string, now: Date): When | undefined {
+export function parseWhen(text: string, now: Date, zone: string | null = pinnedZone()): When | undefined {
   const typed = text.trim().toLowerCase().replace(/\s+/g, " ");
   if (!typed) return undefined;
-  const found = parsed(typed, now);
-  if (!found || found.until <= now || found.until > latestWhen(now)) return undefined;
-  return found;
+  // Worked out on the wall clock of the zone every time is shown in, then read back (review S6).
+  const wall = wallOf(now, zone);
+  const found = parsed(typed, wall);
+  if (!found || found.until <= wall || found.until > latestWhen(wall)) return undefined;
+  return { ...found, until: instantOfWall(found.until, zone) };
 }

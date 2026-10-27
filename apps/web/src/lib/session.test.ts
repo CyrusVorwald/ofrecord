@@ -102,6 +102,7 @@ describe("the session", () => {
       home_view: null,
       single_key_shortcuts: true,
       time_format: "24h" as const,
+      time_zone_chosen: false,
       theme: "system" as const,
     };
     expect([

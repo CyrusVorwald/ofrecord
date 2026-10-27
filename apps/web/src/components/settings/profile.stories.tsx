@@ -19,6 +19,7 @@ const defaults: Preferences = {
   always_at_once: ["assigned"],
   time_zone: "Europe/London",
   summary_hour: 8,
+  time_zone_chosen: false,
 };
 const queries = (preferences: Preferences) => [
   [keys.notificationPreferences(), preferences],
@@ -104,7 +105,7 @@ export const ChangeTimeZone: Story = {
     await userEvent.type(field, "tokyo");
     await userEvent.click(await list.findByRole("option", { name: /Asia\/Tokyo/ }));
     await waitFor(() =>
-      expect(sent).toEqual([{ path: "preferences", body: { time_zone: "Asia/Tokyo" } }]),
+      expect(sent).toEqual([{ path: "preferences", body: { time_zone: "Asia/Tokyo", time_zone_chosen: true } }]),
     );
   },
 };

@@ -111,6 +111,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
         "delegation_ended",
       ],
       time_zone: null,
+      time_zone_chosen: false,
       summary_hour: 8,
     });
     const { commentId } = await mention("reviewer", "Held");
@@ -140,8 +141,19 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect(await settings("approver")).toEqual(after);
     // Another person's settings are their own.
     expect((await settings("reviewer")).mentioned).toBe("daily");
-    const whoami = await h.run<{ member: { time_zone: string | null } }>("whoami", "approver", {});
-    expect(whoami.member.time_zone).toBe("Europe/London");
+    type Zone = { member: { time_zone: string | null; time_zone_chosen: boolean } };
+    const zoneOf = async () => (await h.run<Zone>("whoami", "approver", {})).member;
+    // Reported by the browser, it is not a choice; set on Profile, it is (review S6).
+    expect(await zoneOf()).toEqual(
+      expect.objectContaining({ time_zone: "Europe/London", time_zone_chosen: false }),
+    );
+    await set("approver", { time_zone: "Europe/London", time_zone_chosen: true });
+    expect(await zoneOf()).toEqual(
+      expect.objectContaining({ time_zone: "Europe/London", time_zone_chosen: true }),
+    );
+    expect((await settings("approver")).time_zone_chosen).toBe(true);
+    await set("approver", { time_zone: "Europe/London" });
+    expect((await zoneOf()).time_zone_chosen).toBe(false);
     const { commentId } = await mention("approver", "AtOnce");
     h.clock.advance(5 * 60_000);
     await h.drain();

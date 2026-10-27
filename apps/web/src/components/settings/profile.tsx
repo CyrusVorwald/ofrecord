@@ -64,7 +64,7 @@ export function ProfilePage() {
         </div>
       </Section>
       <Section title="Time zone">
-        <TimeZone preferences={preferences} onChoose={(time_zone) => zone.mutate({ time_zone })} />
+        <TimeZone preferences={preferences} onChoose={(time_zone, chosen) => zone.mutate({ time_zone, time_zone_chosen: chosen })} />
         {zone.error && <ErrorMessage error={zone.error} />}
       </Section>
       <Section title="Sessions">
@@ -138,7 +138,7 @@ function TimeZone({
   onChoose,
 }: {
   preferences: Preferences;
-  onChoose: (zone: string) => void;
+  onChoose: (zone: string, chosen: boolean) => void;
 }) {
   const offline = useOfflineReason();
   const zone = preferences.time_zone;
@@ -146,8 +146,10 @@ function TimeZone({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-pretty text-muted-foreground">
-        Times show in this zone, and your daily summary comes at {two(preferences.summary_hour)}:00
-        in it.
+        {preferences.time_zone_chosen
+          ? "Times show in the zone you chose, on every device"
+          : "Times follow the zone of the device you are on"}
+        , and your daily summary comes at {two(preferences.summary_hour)}:00 in this one.
         {zone === null && " Your browser has not reported your time zone yet."}
       </p>
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
@@ -156,18 +158,18 @@ function TimeZone({
           label="Time zone"
           value={zone ?? "UTC"}
           disabled={offline !== undefined}
-          onChange={onChoose}
+          onChange={(chosen) => onChoose(chosen, true)}
           className="md:max-w-sm"
         />
-        {device && device !== zone && (
+        {device && (device !== zone || preferences.time_zone_chosen) && (
           <Button
             type="button"
             variant="outline"
             touch
             aria-disabled={offline !== undefined || undefined}
-            onClick={() => offline === undefined && onChoose(device)}
+            onClick={() => offline === undefined && onChoose(device, false)}
           >
-            Use {device}
+            Follow this device ({device})
           </Button>
         )}
       </div>

@@ -11,26 +11,86 @@ import type { AttributeTypeName, ChecksCeiling, caseStates } from "@ofrecord/sch
 let chosenZone: string | null = null;
 let hourCycle: "h23" | "h12" = "h23";
 
+/** The device's own IANA zone. */
+export const deviceZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
 /**
  * The reader's IANA time zone, which every instant the app shows is said in, as GitHub's
  * relative-time element and Linear say theirs: the page's `data-time-zone` where a story or a test
- * pins one, as GitHub reads the nearest `time-zone` attribute; else the zone the reader chose in
- * Preferences (wave 7, D-14); else the browser's own.
+ * pins one, as GitHub reads the nearest `time-zone` attribute; else the zone the reader chose on
+ * Profile (wave 7, D-14; one the browser reported is not a choice, review S6); else the device's.
  */
-export const readerZone = (): string =>
-  (typeof document === "undefined" ? undefined : document.documentElement.dataset.timeZone) ||
-  chosenZone ||
-  Intl.DateTimeFormat().resolvedOptions().timeZone ||
-  "UTC";
+export const readerZone = (): string => pinnedZone() ?? deviceZone();
 
 /**
- * Holds what `whoami` says of how the reader reads times: their chosen zone (null, the browser's)
+ * The zone a page or the reader pinned, or null when times follow the device's own clock, whose
+ * local fields then need no converting.
+ */
+export const pinnedZone = (): string | null =>
+  (typeof document === "undefined" ? undefined : document.documentElement.dataset.timeZone) ||
+  chosenZone ||
+  null;
+
+/**
+ * Holds what `whoami` says of how the reader reads times: the zone they chose (null, the device's)
  * and their time format, "24h" ("14:05") or "12h" ("2:05 pm"), for every time shown after.
  */
 export const holdReaderTime = (zone: string | null, format: "24h" | "12h"): void => {
   chosenZone = zone;
   hourCycle = format === "12h" ? "h12" : "h23";
 };
+
+/** The reader's time format, as `holdReaderTime` holds it. */
+export const readerFormat = (): "24h" | "12h" => (hourCycle === "h12" ? "12h" : "24h");
+
+const wallParts = (instant: Date, timeZone: string) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    })
+      .formatToParts(instant)
+      .map((p) => [p.type, Number(p.value)]),
+  ) as Record<string, number>;
+  return parts;
+};
+
+/**
+ * The wall clock of `timeZone` at `instant`, as a Date whose local fields read it (review S6): the
+ * When chooser works out "tomorrow 9am" on it, in the zone every time is shown in.
+ */
+export function wallOf(instant: Date, timeZone: string | null): Date {
+  if (timeZone === null) return new Date(instant);
+  const p = wallParts(instant, timeZone);
+  return new Date(p.year ?? 0, (p.month ?? 1) - 1, p.day, p.hour, p.minute, p.second, instant.getMilliseconds());
+}
+
+/** The instant whose wall clock in `timeZone` (null, the device's) reads what `wall`'s local fields read. */
+export function instantOfWall(wall: Date, timeZone: string | null): Date {
+  if (timeZone === null) return new Date(wall);
+  const asUtc = Date.UTC(
+    wall.getFullYear(),
+    wall.getMonth(),
+    wall.getDate(),
+    wall.getHours(),
+    wall.getMinutes(),
+    wall.getSeconds(),
+    wall.getMilliseconds(),
+  );
+  const offset = (t: number) => {
+    const p = wallParts(new Date(t), timeZone);
+    return Date.UTC(p.year ?? 0, (p.month ?? 1) - 1, p.day, p.hour, p.minute, p.second) - (t - (t % 1000));
+  };
+  let guess = asUtc - offset(asUtc);
+  guess = asUtc - offset(guess);
+  return new Date(guess);
+}
 
 /** A time of day by its hour and minute as the reader reads times: "09:00", or "9:00 am". */
 export function clockWords(h: number, m: number): string {

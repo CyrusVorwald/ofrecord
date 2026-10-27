@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   alsoSaid,
   anchorOf,
@@ -192,6 +192,13 @@ describe("what a row is about", () => {
 });
 
 describe("snooze choices", () => {
+  // On the device's own clock: no page pins a zone (review S6).
+  beforeEach(() => {
+    delete document.documentElement.dataset.timeZone;
+  });
+  afterEach(() => {
+    document.documentElement.dataset.timeZone = "UTC";
+  });
   it("offers this evening only while 18:00 is an hour away, and next Monday at 9:00", () => {
     const morning = new Date(2026, 9, 8, 10, 0); // a Thursday
     const ids = snoozeOptions(morning).map((o) => o.id);

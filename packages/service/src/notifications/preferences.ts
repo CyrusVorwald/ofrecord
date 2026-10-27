@@ -81,9 +81,9 @@ async function preferencesOf(ctx: OperationContext): Promise<contracts.Notificat
     ctx.tx,
     sql`SELECT kind, mode FROM notification_preferences WHERE actor_id = ${ctx.actor.id}`,
   );
-  const member = await one<{ time_zone: string | null }>(
+  const member = await one<{ time_zone: string | null; time_zone_chosen: boolean }>(
     ctx.tx,
-    sql`SELECT time_zone FROM members WHERE actor_id = ${ctx.actor.id}`,
+    sql`SELECT time_zone, time_zone_chosen FROM members WHERE actor_id = ${ctx.actor.id}`,
   );
   const modes = { ...DEFAULT_MODES };
   for (const p of stored) modes[p.kind] = p.mode;
@@ -91,6 +91,7 @@ async function preferencesOf(ctx: OperationContext): Promise<contracts.Notificat
     ...modes,
     always_at_once: [...atOnceNoticeKinds],
     time_zone: member?.time_zone ?? null,
+    time_zone_chosen: member?.time_zone_chosen ?? false,
     summary_hour: SUMMARY_HOUR,
   };
 }
@@ -123,7 +124,9 @@ const updateNotificationPreferences = implement(contracts.updateNotificationPref
     }
     if (input.time_zone) {
       await ctx.tx.execute(
-        sql`UPDATE members SET time_zone = ${canonicalZone(input.time_zone)} WHERE actor_id = ${me}`,
+        // Chosen on Profile, every time shown follows it; reported by the browser, times follow the
+        // device (wave 7, review S6).
+        sql`UPDATE members SET time_zone = ${canonicalZone(input.time_zone)}, time_zone_chosen = ${input.time_zone_chosen ?? false} WHERE actor_id = ${me}`,
       );
     }
     return preferencesOf(ctx);

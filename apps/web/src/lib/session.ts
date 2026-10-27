@@ -14,9 +14,11 @@ export const sessionOptions = queryOptions({
   queryFn: async ({ signal }) => {
     const session = await apiFetch("whoami", {}, { signal });
     holdCalendarZone(session.organization.time_zone);
-    // How the reader reads times, and their theme, before anything is drawn (wave 7, D-14).
+    // How the reader reads times, and their theme, before anything is drawn (wave 7, D-14). A stored
+    // zone overrides the device's only when they chose it on Profile (review S6).
     if (session.member) {
-      holdReaderTime(session.member.time_zone, session.member.time_format);
+      const m = session.member;
+      holdReaderTime(m.time_zone_chosen ? m.time_zone : null, m.time_format);
       applyTheme(session.member.theme);
     }
     return session;

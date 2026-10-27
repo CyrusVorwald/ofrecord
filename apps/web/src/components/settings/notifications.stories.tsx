@@ -26,6 +26,7 @@ const defaults: Preferences = {
   ],
   time_zone: "Europe/London",
   summary_hour: 8,
+  time_zone_chosen: false,
 };
 const queries = (preferences: Preferences, reader = session()) => [
   [keys.notificationPreferences(), preferences],

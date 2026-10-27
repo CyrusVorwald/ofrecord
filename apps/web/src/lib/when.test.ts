@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { snoozeOptions } from "./inbox";
+import { formatSnooze, snoozeOptions } from "./inbox";
 import { addMonths, parseWhen } from "./when";
 
 // A typed snooze or reminder time, read in the reader's own zone (review of p2-inbox, typed times).
+
+// These read times on the device's own clock, the zone the process is put in: no page pins one.
+beforeEach(() => {
+  delete document.documentElement.dataset.timeZone;
+});
+afterEach(() => {
+  document.documentElement.dataset.timeZone = "UTC";
+});
 
 /** Runs the block's tests with the process in `zone`, as a reader there. */
 function inZone(zone: string) {
@@ -96,6 +104,12 @@ describe("parseWhen", () => {
     });
     expect(when("end of week")).toEqual({ at: "2026-10-23 17:00", label: "End of this week" });
     expect(when("end of next week")?.at).toBe("2026-10-30 17:00");
+    // Once the week's working days are over, the coming Friday is next week's end (review N8).
+    const lateFriday = { at: "2026-10-30 17:00", label: "End of next week" };
+    expect(when("end of week", local("2026-10-23 18:00"))).toEqual(lateFriday);
+    expect(when("end of next week", local("2026-10-23 18:00"))).toEqual(lateFriday);
+    expect(when("end of week", local("2026-10-24 10:00"))).toEqual(lateFriday);
+    expect(when("end of next week", local("2026-10-25 10:00"))).toEqual(lateFriday);
     // Next Friday is next week's, Monday to Sunday: from Thursday the 22nd, the 30th.
     expect(when("next friday")).toEqual({ at: "2026-10-30 09:00", label: "Next Friday" });
     expect(when("next monday at 10")?.at).toBe("2026-10-26 10:00");
@@ -162,5 +176,29 @@ describe("parseWhen across a change of the clocks", () => {
         "2026-10-27 10:00",
       );
     });
+  });
+});
+
+describe("the reader's zone, not the device's (review S6)", () => {
+  inZone("Europe/London");
+  // Thursday 10:00 in London is 18:00 in Tokyo.
+  const now = () => local("2026-10-22 10:00");
+
+  it("reads a typed time on the wall clock of the zone times are shown in", () => {
+    const found = parseWhen("tomorrow 9am", now(), "Asia/Tokyo");
+    expect(found?.until.toISOString()).toBe("2026-10-23T00:00:00.000Z");
+    expect(parseWhen("in 2 hours", now(), "Asia/Tokyo")?.until.getTime()).toBe(
+      now().getTime() + 2 * 3_600_000,
+    );
+  });
+
+  it("offers presets, and says when one ends, in that zone", () => {
+    const tomorrow = snoozeOptions(now(), "Asia/Tokyo").find((o) => o.id === "tomorrow");
+    expect(tomorrow?.until.toISOString()).toBe("2026-10-23T00:00:00.000Z");
+    // Past Tokyo's 18:00 evening by then, so This evening is not offered.
+    expect(snoozeOptions(now(), "Asia/Tokyo").some((o) => o.id === "evening")).toBe(false);
+    expect(formatSnooze(new Date("2026-10-23T00:00:00.000Z"), now(), "Asia/Tokyo")).toBe(
+      "Fri 23 Oct, 09:00",
+    );
   });
 });

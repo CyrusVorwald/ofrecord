@@ -22,7 +22,7 @@ import { CalendarIcon, CheckIcon, ChevronLeftIcon, ClockIcon } from "lucide-reac
 import { type KeyboardEvent, type ReactElement, useId, useState } from "react";
 import { KeyTip } from "@/components/key-tip";
 import type { ActionKey } from "@/lib/actions";
-import { clockWords } from "@/lib/format";
+import { clockWords, instantOfWall, pinnedZone, wallOf } from "@/lib/format";
 import { formatSnooze, type SnoozeOption, snoozeOptions } from "@/lib/inbox";
 import { latestWhen, parseWhen } from "@/lib/when";
 
@@ -156,21 +156,23 @@ export function WhenList({
     if (row.run) return row.run();
     if (row.until) onChoose(row.until, row.value);
   };
-  const latest = latestWhen(now);
-  const today = new Date(now);
+  // The calendar's days are the wall days of the zone times are shown in (review S6).
+  const zone = pinnedZone();
+  const wall = wallOf(now, zone);
+  const latest = latestWhen(wall);
+  const today = new Date(wall);
   today.setHours(0, 0, 0, 0);
+  const onDay = (picked: Date, h: number, m: number) => {
+    const at = new Date(picked);
+    at.setHours(h, m, 0, 0);
+    return instantOfWall(at, zone);
+  };
   const pickDay = (picked: Date) => {
     if (!days) return setDay(picked);
-    const at = new Date(picked);
-    at.setHours(12, 0, 0, 0);
-    onChoose(at, "date");
+    onChoose(onDay(picked, 12, 0), "date");
   };
   const times = day
-    ? DAY_TIMES.map(([h, m]) => {
-        const at = new Date(day);
-        at.setHours(h, m, 0, 0);
-        return at;
-      }).filter((at) => at > now)
+    ? DAY_TIMES.map(([h, m]) => ({ at: onDay(day, h, m), h, m })).filter(({ at }) => at > now)
     : [];
   const back = () => {
     setPage("list");
@@ -212,7 +214,7 @@ export function WhenList({
                 That day has no time left. Choose another day.
               </p>
             )}
-            {times.map((at) => (
+            {times.map(({ at, h, m }) => (
               <Button
                 key={at.getTime()}
                 variant="outline"
@@ -221,7 +223,7 @@ export function WhenList({
                 className="tabular-nums"
                 onClick={() => onChoose(at, "date")}
               >
-                {clockWords(at.getHours(), at.getMinutes())}
+                {clockWords(h, m)}
               </Button>
             ))}
             {!day && (

@@ -81,6 +81,7 @@ const preferences = {
   always_at_once: [],
   time_zone: null,
   summary_hour: 8,
+  time_zone_chosen: false,
 };
 
 const pressUndoKey = () => {

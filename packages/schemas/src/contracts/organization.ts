@@ -189,8 +189,10 @@ const WhoamiOutput = z
       .object({
         id: z.string(),
         email: z.string(),
-        /** The IANA time zone their browser reported; null until one has. */
+        /** The IANA time zone their browser reported, or they chose; null until one has. */
         time_zone: z.string().nullable(),
+        /** Whether they chose it on Profile, so times show in it, not the device's (wave 7, S6). */
+        time_zone_chosen: since(z.boolean(), "2026-10-21"),
         /** Their own home view as chosen; null, the Organization's default (wave 7). */
         home_view: since(HomeView.nullable(), "2026-10-21"),
         /**
