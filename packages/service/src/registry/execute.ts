@@ -229,6 +229,8 @@ async function claimFor(
     now: executor.clock.now(),
   });
   if (typeof claimed === "string") return { id: claimed };
+  // A request whose answer is never kept runs again, with nothing claimed (`storedAnswer`).
+  if ("idempotency" in claimed) return {};
   if (claimed.status >= 400) throw fromStored(claimed.body);
   const syncId = claimed.syncId ?? (await newestEventSequence(executor.db, caller.session));
   return { replay: { status: claimed.status, body: claimed.body, replayed: true, syncId } };
@@ -267,7 +269,11 @@ async function run(
         syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
         if (
           claim !== undefined &&
-          !(await completeKey(ctx.tx, claim, { status, body: answer, syncId }))
+          !(await completeKey(ctx.tx, claim, {
+            status,
+            body: op.storedAnswer ? op.storedAnswer(answer) : answer,
+            syncId,
+          }))
         )
           throw inFlight();
       },

@@ -301,6 +301,16 @@ const notices: Record<string, NoticeContent> = {
       url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fsettings%2Fexports",
     },
   },
+  "export_ready-case-list": {
+    kind: "export_ready",
+    ...addressed,
+    what: "case_list",
+    said: "Overdue (12,340 cases)",
+    until: new Date("2026-10-28T21:00:00Z"),
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fexports%2F0190a000-0000-7000-8000-0000000e0001",
+    },
+  },
   "checks_ceiling_raised-from-off": ceiling({ from: "off", to: "advise" }),
   mentioned: comment("mentioned", [
     "@Ada Approver can you check the quote (https://example.com/q) before Friday?",

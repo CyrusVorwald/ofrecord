@@ -373,6 +373,12 @@ export const exportList = queryOptions({
       : false,
 });
 export type ExportRow = Output<"list-exports">["items"][number];
+/** One export, as its requester reads their list's export (wave 7, RL-1). */
+export const exportRow = (id: string) =>
+  queryOptions({
+    queryKey: keys.lists("export", { export_id: id }),
+    queryFn: ({ signal }) => apiFetch("get-export", { export_id: id }, { signal }),
+  });
 /** How people sign in, from the deployment profile (wave 7, SA-14). */
 export const signInSettings = queryOptions({
   queryKey: keys.lists("sign-in-settings"),

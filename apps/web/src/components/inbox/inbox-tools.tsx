@@ -53,6 +53,7 @@ const kindWords: Record<InboxNoticeKind, string> = {
   commented: "Comments",
   decided: "Decisions",
   job_failed: "Failures",
+  export_ready: "Exports",
   checks_ceiling_raised: "Check ceiling",
   view_matched: "Subscribed views",
   no_one_able: "No one can act",

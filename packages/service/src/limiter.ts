@@ -1,3 +1,4 @@
+import { LIST_EXPORTS_PER_MINUTE } from "@ofrecord/schemas/contracts/exports";
 import { ServiceError } from "./errors.ts";
 import type { OperationContext } from "./registry/definition.ts";
 
@@ -167,4 +168,22 @@ export function limitDryRuns(actorId: string, now: Date) {
       "Changes are being checked faster than OfRecord checks them. Try again in a minute.",
     );
   dryRuns.count(actorId, now);
+}
+
+/**
+ * Each person's list exports (wave 7, review N7): each reads the whole list and builds its file, so
+ * a person at work asks for a few a minute, and a loop of them is slowed before it costs the
+ * database more than a page of reads would. Counted in the process, as the dry runs and every
+ * other limiter here are (second review N10): exact in the one process a deployment runs today,
+ * and a per-process count would at worst allow ten a minute per process. It moves to Postgres
+ * with the others (runtime R1-8), not alone: a table of its own would be the one shared limiter.
+ */
+const listExports = windowLimiter(LIST_EXPORTS_PER_MINUTE, 60_000);
+export function limitListExports(ctx: Pick<OperationContext, "actor" | "now">) {
+  if (listExports.slowed(ctx.actor.id, ctx.now))
+    throw new ServiceError(
+      "unavailable",
+      "Lists are being exported faster than OfRecord builds them. Try again in a minute.",
+    );
+  listExports.count(ctx.actor.id, ctx.now);
 }

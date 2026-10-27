@@ -137,6 +137,7 @@ export function FilterBar({
   go,
   display,
   fields,
+  menu,
 }: {
   projectId: string;
   search: CasesSearch;
@@ -145,6 +146,8 @@ export function FilterBar({
   go: (next: CasesSearch, options?: { replace?: boolean }) => void;
   display: DisplayProps;
   fields: ListField[];
+  /** The list's own menu, at the toolbar's end beside Display (wave 7, RL-1). */
+  menu?: ReactNode;
 }) {
   const reader = useSession().actor.id;
   const { items: processRows } = useSuspenseQuery(processList(projectId)).data;
@@ -155,15 +158,6 @@ export function FilterBar({
   const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
-  /** Me, then each enabled member but the reader, and the one chosen, as a person filter's values. */
-  const people = (key: "assignee_actor_id" | "started_by", chosen: string | undefined) => [
-    { key, label: "Me", patch: { [key]: "me" } },
-    ...actors
-      .filter(
-        (a) => a.kind === "member" && (a.id === chosen || (!a.disabled_at && a.id !== reader)),
-      )
-      .map((a) => ({ key, label: a.display_name, patch: { [key]: a.id } })),
-  ];
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
     go(rest);
@@ -193,10 +187,12 @@ export function FilterBar({
         name: filterNames.assignee_actor_id,
         // One value at a time: a person, or no one.
         items: [
-          ...people("assignee_actor_id", search.assignee_actor_id).map((o) => ({
-            ...o,
-            patch: { ...o.patch, no_one_able: undefined },
-          })),
+          ...personOptions(actors, reader, "assignee_actor_id", search.assignee_actor_id).map(
+            (o) => ({
+              ...o,
+              patch: { ...o.patch, no_one_able: undefined },
+            }),
+          ),
           {
             key: "no_one_able",
             label: "No one",
@@ -207,7 +203,7 @@ export function FilterBar({
       {
         key: "started_by",
         name: filterNames.started_by,
-        items: people("started_by", search.started_by),
+        items: personOptions(actors, reader, "started_by", search.started_by),
       },
       {
         key: "following",
@@ -284,8 +280,9 @@ export function FilterBar({
     clear();
     focusFilter();
   };
+  // useActions keeps whatever it is given each render, so the list needs no memo (web.md, E-16).
   useActions(
-    useMemo(() => {
+    (() => {
       const [processes, states] = options as [Group, Group];
       const choose = (
         label: string,
@@ -336,7 +333,7 @@ export function FilterBar({
           run: () => display.onChange({ sort: o.sort, direction: o.direction }),
         })),
       ]);
-    }, [options, search, go, display, changed, clear]),
+    })(),
   );
   const [showing, setShowing] = useState(false);
   useActions([
@@ -507,6 +504,7 @@ export function FilterBar({
         onAdvanced={() => setAdvanced(true)}
         onOpenChange={setChoosing}
       />
+      {menu}
     </div>
   );
 }
@@ -523,8 +521,14 @@ function useAdvancedFields(
     parties: { id: string; title: string | null }[];
   },
 ): ListField[] {
-  const used = tree ? conditionsOf(tree).map((c) => c.field) : [];
+  // The fields the filter names, as one key, so the memo reads them again only when they change.
+  const usedKey = tree
+    ? conditionsOf(tree)
+        .map((c) => c.field)
+        .join()
+    : "";
   return useMemo(() => {
+    const used = usedKey.split(",");
     const named = (key: string, extra: Partial<ListField> = {}): ListField => ({
       ...(builtInField("cases", key) as QueryField),
       ...extra,
@@ -547,7 +551,24 @@ function useAdvancedFields(
       (f) => used.includes(f.key) && !base.some((b) => b.key === f.key),
     );
     return [...base, ...extra];
-  }, [fields, known.processes, known.parties, used.join()]);
+  }, [fields, known.processes, known.parties, usedKey]);
+}
+
+/** Me, then each enabled member but the reader, and the one chosen, as a person filter's values. */
+function personOptions(
+  actors: readonly { id: string; kind: string; display_name: string; disabled_at: string | null }[],
+  reader: string,
+  key: "assignee_actor_id" | "started_by",
+  chosen: string | undefined,
+) {
+  return [
+    { key, label: "Me", patch: { [key]: "me" } },
+    ...actors
+      .filter(
+        (a) => a.kind === "member" && (a.id === chosen || (!a.disabled_at && a.id !== reader)),
+      )
+      .map((a) => ({ key, label: a.display_name, patch: { [key]: a.id } })),
+  ];
 }
 
 const partyOption = (r: { id: string; title: string | null }): Option => ({

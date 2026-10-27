@@ -37,6 +37,9 @@ export const auditKinds = [
   "member.joined",
   /** The members exported as CSV, with how many and the search and status the table had (wave 7). */
   "members.exported",
+  /** A case list or a records list exported as CSV, with how many and what it was filtered by (wave 7, RL-1). */
+  "cases.exported",
+  "records.exported",
   /** A member's own name changed, with the name before and after (wave 7, SA-13). */
   "profile.renamed",
   /** A member ended their other sessions, with how many (wave 7, SA-13). */

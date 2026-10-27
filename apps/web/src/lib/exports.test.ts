@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportCounts, exportStanding, exportTitle, sizeText } from "./exports";
+import { exportCounts, exportKindNames, exportStanding, exportTitle, sizeText } from "./exports";
 import type { ExportRow } from "./tables";
 
 const row = (over: Partial<ExportRow>): ExportRow => ({
@@ -16,6 +16,7 @@ const row = (over: Partial<ExportRow>): ExportRow => ({
   ready_at: "2026-10-21T12:01:00Z",
   expires_at: "2026-10-28T12:01:00Z",
   requested_by_actor_id: "a1",
+  filename: null,
   created_at: "2026-10-21T12:00:00Z",
   ...over,
 });
@@ -53,5 +54,41 @@ describe("an export's row (SET-X6)", () => {
       "It failed.",
     );
     expect(exportCounts(row({}))).toBe("2 cases in 1 audit package, 4 members, 90 audit events");
+  });
+
+  it("names a list's export by its list and counts its rows in its own noun (second review S2)", () => {
+    const cases = row({
+      kind: "case_list",
+      filters: { list_name: "Overdue", noun: { one: "case", many: "cases" } },
+      counts: { cases: 12_340 },
+    });
+    expect(exportTitle(cases)).toBe("Case list: Overdue");
+    expect(exportCounts(cases)).toBe("12,340 cases");
+    expect(exportTitle(row({ kind: "case_list", filters: { list_name: "Cases" } }))).toBe(
+      "Case list",
+    );
+    const parties = row({
+      kind: "record_list",
+      filters: {
+        list_name: "Parties",
+        object_plural: "Parties",
+        noun: { one: "party", many: "parties" },
+      },
+      counts: { records: 8_000 },
+    });
+    expect(exportTitle(parties)).toBe("Parties");
+    expect(exportCounts(parties)).toBe("8,000 parties");
+    expect(
+      exportTitle(
+        row({ kind: "record_list", filters: { list_name: "Active", object_plural: "Vendors" } }),
+      ),
+    ).toBe("Vendors: Active");
+    expect(exportCounts(row({ kind: "record_list", counts: { records: 1 } }))).toBe("1 record");
+    expect(Object.values(exportKindNames)).toEqual([
+      "Organization export",
+      "Audit log export",
+      "Case list export",
+      "Records export",
+    ]);
   });
 });

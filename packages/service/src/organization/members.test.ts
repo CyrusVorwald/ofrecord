@@ -1,6 +1,7 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rows } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 import { csvField } from "./members-export.ts";
 import { nameFromEmail } from "./writes.ts";
@@ -144,6 +145,19 @@ describe.skipIf(!hasDatabase())("the members table", () => {
       actor_id: h.people.admin.id,
     });
     await fails(h.run("export-members", "requester", {}), "not_permitted");
+  });
+
+  it("export-members keeps no file for a replay of its key, which runs it again (second review S5)", async () => {
+    const key = uuidv7();
+    type Answer = { csv: string; count: number };
+    const first = await h.runFull<Answer>("export-members", "admin", {}, { idempotencyKey: key });
+    const kept = await h.sql("admin", (tx) =>
+      one<{ response: unknown }>(tx, sql`SELECT response FROM idempotency_keys WHERE key = ${key}`),
+    );
+    expect(JSON.stringify(kept?.response ?? null)).not.toContain("jane.doe@example.com");
+    const again = await h.runFull<Answer>("export-members", "admin", {}, { idempotencyKey: key });
+    expect(again.replayed).toBe(false);
+    expect(again.body.csv).toBe(first.body.csv);
   });
 
   it("export-members leads every field a spreadsheet would read as a formula with a quote", async () => {

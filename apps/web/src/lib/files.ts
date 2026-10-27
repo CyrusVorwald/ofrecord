@@ -26,13 +26,29 @@ const failure = (status: number, code: "network" | "unreadable", message: string
 /** A read that answers a signed link: a version's, or a ready audit package's. */
 export type LinkRead = (signal?: AbortSignal) => Promise<{ download_url: string | null }>;
 
+/** A ready audit package's signed link, read at each press. */
+export const packageLink =
+  (row: { project_id: string; id: string }): LinkRead =>
+  (signal) =>
+    apiFetch(
+      "get-audit-package",
+      { project_id: row.project_id, audit_package_id: row.id },
+      signal ? { signal } : {},
+    );
+
+/** A ready export's signed link, asked for at each press, which records the download. */
+export const exportLink =
+  (id: string): LinkRead =>
+  (signal) =>
+    apiFetch("download-export", { export_id: id }, signal ? { signal } : {});
+
 export const versionLink =
   (id: string): LinkRead =>
   (signal) =>
     apiFetch("get-document-version", { document_version_id: id }, signal ? { signal } : {});
 
 /** The signed link, read now, if it is one the app may open: its own origin or https. */
-async function freshLink(read: LinkRead, signal?: AbortSignal) {
+export async function freshLink(read: LinkRead, signal?: AbortSignal) {
   const { download_url } = await read(signal);
   const link = download_url === null ? null : new URL(download_url, window.location.href);
   if (link && (link.origin === window.location.origin || link.protocol === "https:"))
@@ -72,11 +88,17 @@ export function useDownload() {
     // Offline, the read fails at once and says so, rather than waiting to download unannounced.
     networkMode: "always",
     mutationFn: (read: LinkRead) => freshLink(read),
-    onSuccess: (href) => {
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = "";
-      link.click();
-    },
+    onSuccess: (href) => saveHref(href),
   });
+}
+
+/** Saves the file a link names, as the browser saves a download. */
+export function saveHref(href: string, name = "") {
+  const link = document.createElement("a");
+  link.href = href;
+  link.download = name;
+  // In the document while it is pressed, which older Firefox needs to start the download.
+  document.body.append(link);
+  link.click();
+  link.remove();
 }

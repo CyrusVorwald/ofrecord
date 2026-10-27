@@ -49,6 +49,9 @@ export const fileReferences: readonly TableName[] = [
   "exports",
 ];
 
+/** An export of a case list or a records list, which its requester asks for (wave 7). */
+const LIST_EXPORT = "kind IN ('case_list', 'record_list')";
+
 /**
  * A reference that shows its File to fewer than those who read its row: an export's file to its
  * requester alone, since an auditor who reads the list of exports does not read every case in one
@@ -920,9 +923,14 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   exports: {
     select: read(`(${CREATED} OR ${holds("org.audit.read")}) AND (${HOME})`),
-    insert: write(`${holds("org.audit.read")} AND ${CREATED} AND (${HOME})`),
+    // A list export is asked for by anyone who reads the list, in their own name (wave 7, RL-1);
+    // whether they read it is the operation's, which reads it as them.
+    insert: write(`(${holds("org.audit.read")} OR ${LIST_EXPORT}) AND ${CREATED} AND (${HOME})`),
     // Moved on by the System alone, or by its requester's own request; no other auditor's session.
-    update: both(`(${CREATED} OR ${SYSTEM_ACTOR}) AND ${holds("org.audit.read")} AND (${HOME})`),
+    // A list export only by the System, which builds, fails, and expires it (second review N6).
+    update: both(
+      `((${SYSTEM_ACTOR}) AND (${holds("org.audit.read")} OR ${LIST_EXPORT}) OR ${CREATED} AND NOT (${LIST_EXPORT}) AND ${holds("org.audit.read")}) AND (${HOME})`,
+    ),
   },
   /** An export: written by the records functions alone, read by records officers and auditors. */
   hold_exports: {

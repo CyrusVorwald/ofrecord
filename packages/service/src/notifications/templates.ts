@@ -189,7 +189,9 @@ export interface InvitationNotice extends Addressed {
  */
 export interface ExportNotice extends Addressed {
   kind: "export_ready";
-  what: "organization" | "audit_log";
+  what: "organization" | "audit_log" | "case_list" | "record_list";
+  /** A list export's name and count, as its requester chose the list: "Overdue (12,340 cases)". */
+  said?: string | undefined;
   until: Date;
   link: { url: string };
 }
@@ -557,21 +559,33 @@ function invitationParts(c: InvitationNotice, footer: string[]): NoticeParts {
 }
 
 /** An export's parts: what is ready, until when, and the way to it through sign-in. */
-const exportParts = (c: ExportNotice, footer: string[]): NoticeParts => ({
-  subject:
-    c.what === "organization"
-      ? `Your export of ${c.organizationName} is ready`
-      : `Your audit log export of ${c.organizationName} is ready`,
-  lead: [
-    c.what === "organization"
-      ? `Your export of everything ${c.organizationName} holds is ready.`
-      : "The audit log you asked for is ready as CSV.",
-    `Sign in to download it until ${formatDate(c.until)}. Then its file is removed.`,
-  ],
-  facts: [],
-  action: { label: "Open exports", url: c.link.url },
-  footer,
-});
+function exportParts(c: ExportNotice, footer: string[]): NoticeParts {
+  const until = `Sign in to download it until ${formatDate(c.until)}. Then its file is removed.`;
+  // A list's export names the list and its count, never a case's or a record's own words (RL-1).
+  if (c.what === "case_list" || c.what === "record_list")
+    return {
+      subject: `Your export of ${c.said ?? "a list"} is ready`,
+      lead: [`The list you exported, ${c.said ?? "as you asked"}, is ready as CSV.`, until],
+      facts: [],
+      action: { label: "Download", url: c.link.url },
+      footer,
+    };
+  return {
+    subject:
+      c.what === "organization"
+        ? `Your export of ${c.organizationName} is ready`
+        : `Your audit log export of ${c.organizationName} is ready`,
+    lead: [
+      c.what === "organization"
+        ? `Your export of everything ${c.organizationName} holds is ready.`
+        : "The audit log you asked for is ready as CSV.",
+      until,
+    ],
+    facts: [],
+    action: { label: "Open exports", url: c.link.url },
+    footer,
+  };
+}
 
 /**
  * A decision's parts: the engine's sentence for it, as the inbox words its row ("Rowan Reviewer

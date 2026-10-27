@@ -68,6 +68,7 @@ export const live = (attributes: readonly AttributeDef[]) =>
 
 /** The plan's input as the job holds it. */
 export const planInput = (job: JobRow) => ({
+  header: job.columns,
   mapping: job.mapping,
   rows: job.rows,
   lines: job.line_numbers,

@@ -1,13 +1,16 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CaseRow } from "@/components/cases/case-row";
-import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
 import { Pending } from "@/components/error-message";
+import { ListMenu } from "@/components/list-menu";
 import { Section } from "@/components/section";
 import { ShowMore } from "@/components/show-more";
 import { PinViewMenu } from "@/components/views/pinned-views";
 import { defaultColumns } from "@/lib/case-list";
+import { watchPackage } from "@/lib/package-toast";
 import { useStoredRows } from "@/lib/replica";
+import { mayRun, useSession } from "@/lib/session";
 import { recordCases } from "@/lib/tables";
+import { useWrite } from "@/lib/writes";
 
 /** The case row's parts beside a record: all but its age, which the narrow column has no room for. */
 const sideColumns = defaultColumns.filter((c) => c !== "updated");
@@ -66,14 +69,9 @@ export function RecordCases({
                     </li>
                   ))}
                 </ul>
-                <div className="px-4 pt-3 pb-1 empty:hidden">
-                  <CasesAuditPackage
-                    projectId={project.id}
-                    filter={{ party_record_id: recordId }}
-                  />
-                </div>
-                <div className="px-2 empty:hidden">
+                <div className="flex items-center gap-1 px-2 empty:hidden">
                   <PinViewMenu project={project} page={{ record_id: recordId }} />
+                  <ProjectCasesMenu project={project} recordId={recordId} name={name} />
                 </div>
               </div>
             );
@@ -82,5 +80,44 @@ export function RecordCases({
         </div>
       )}
     </Section>
+  );
+}
+
+/**
+ * The menu of a record's cases in one project (wave 7, RL-12): the audit package of those cases,
+ * for whoever may generate one there, followed in a toast as the case list's is.
+ */
+function ProjectCasesMenu({
+  project,
+  recordId,
+  name,
+}: {
+  project: { id: string; name: string };
+  recordId: string;
+  name: string;
+}) {
+  const may = mayRun(useSession(), "generate-cases-audit-package", project.id);
+  const queryClient = useQueryClient();
+  const generate = useWrite("generate-cases-audit-package", { invalidates: [] });
+  if (!may) return null;
+  return (
+    <ListMenu
+      label={`Actions for the cases in ${project.name}`}
+      group={name}
+      items={[
+        {
+          id: `cases-audit-package-${project.id}`,
+          label: "Audit package for these cases",
+          paletteLabel: `Audit package for ${name}'s cases in ${project.name}`,
+          keywords: ["evidence", "auditor", "export"],
+          pending: "Asking…",
+          sends: true,
+          run: () =>
+            generate
+              .mutateAsync({ project_id: project.id, filter: { party_record_id: recordId } })
+              .then((row) => watchPackage(queryClient, row)),
+        },
+      ]}
+    />
   );
 }

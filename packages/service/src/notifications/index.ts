@@ -952,10 +952,28 @@ async function organizationContent(
   if (notice.kind === "meeting_invited")
     return meetingInvitationContent(ctx, notice, recipient, addressed);
   if (notice.kind === "export_ready") {
-    // Through sign-in to the exports page, never the file: only the requester's session downloads it.
-    const url = signInLink(ctx.publicUrl, recipient, "/settings/exports");
-    const { what, until } = notice.detail as { what: ExportNotice["what"]; until: string };
-    return { kind: notice.kind, ...addressed, what, until: new Date(until), link: { url } };
+    // Through sign-in, never the file: only the requester's session downloads it. A list's export
+    // opens its own download, which a requester without the exports page reads (wave 7, RL-1).
+    const { what, until, said, export_id } = notice.detail as {
+      what: ExportNotice["what"];
+      until: string;
+      said?: string;
+      export_id: string;
+    };
+    const list = what === "case_list" || what === "record_list";
+    const url = signInLink(
+      ctx.publicUrl,
+      recipient,
+      list ? `/exports/${export_id}` : "/settings/exports",
+    );
+    return {
+      kind: notice.kind,
+      ...addressed,
+      what,
+      ...(said ? { said } : {}),
+      until: new Date(until),
+      link: { url },
+    };
   }
   if (notice.kind === "checks_ceiling_raised") {
     const { from, to } = notice.detail as Pick<CeilingNotice, "from" | "to">;

@@ -1798,6 +1798,40 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       );
       expect(bySystem.rowCount).toBe(1);
     });
+
+    it("lets anyone ask for a list's export in their own name, never an organization's, read only their own, and the System alone move it on", async () => {
+      const member = await memberWith([], fx.A);
+      const other = await memberWith([], fx.A);
+      const row = (kind: string, by: string) => ({
+        id: uuidv7(),
+        organization_id: fx.A.id,
+        kind,
+        filters: {},
+        as_of: new Date().toISOString(),
+        created_by_actor_id: by,
+      });
+      const mine = row("case_list", member.actorId);
+      expect(await as(member).insert("exports", mine)).toBeNull();
+      expect(
+        await as(member).insert("exports", row("organization", member.actorId)),
+      ).not.toBeNull();
+      expect(await as(member).insert("exports", row("record_list", other.actorId))).not.toBeNull();
+      expect(await as(member).ids("exports")).toEqual([mine.id]);
+      expect(await as(other).ids("exports")).not.toContain(mine.id);
+      // The System alone moves a list's export on: neither another member nor its requester,
+      // whose session no code needs to change it (second review N6).
+      for (const who of [other, member]) {
+        const moved = await as(who).query("UPDATE exports SET status = 'building' WHERE id = $1", [
+          mine.id,
+        ]);
+        expect(moved.rowCount).toBe(0);
+      }
+      const bySystem = await as(fx.A.system).query(
+        "UPDATE exports SET status = 'building' WHERE id = $1",
+        [mine.id],
+      );
+      expect(bySystem.rowCount).toBe(1);
+    });
   });
 
   describe("pending uploads", () => {

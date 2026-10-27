@@ -1,0 +1,55 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { ListMenu } from "@/components/list-menu";
+import type { Input } from "@/lib/api";
+import { deliverExport } from "@/lib/list-export";
+import { useWrite } from "@/lib/writes";
+
+/** The records list's own read as its export takes it: the same filter, search, order and columns. */
+function recordExportInput(
+  input: Input<"list-records">,
+  columns: readonly string[],
+  listName: string,
+): Input<"export-records"> {
+  const { limit: _paged, cursor: _at, cases: _cases, ...list } = input;
+  return { ...list, columns: [...columns], list_name: listName };
+}
+
+/**
+ * A records list's menu (wave 7, RL-1): Export CSV of the list as shown, its name, then each
+ * column the table shows, as Attio's view menu exports a view.
+ */
+export function RecordListMenu({
+  names,
+  input,
+  columns,
+  listName,
+}: {
+  names: { one: string; many: string };
+  input: Input<"list-records">;
+  /** The Attribute columns shown, by key, in the table's order. */
+  columns: readonly string[];
+  listName: string;
+}) {
+  const exportRecords = useWrite("export-records", { invalidates: [] });
+  const queryClient = useQueryClient();
+  return (
+    <ListMenu
+      label={`${names.many} list actions`}
+      group={names.many}
+      items={[
+        {
+          id: "export-records",
+          label: "Export CSV",
+          paletteLabel: `Export ${names.many.toLowerCase()} as CSV`,
+          keywords: ["csv", "spreadsheet", "download"],
+          pending: "Exporting…",
+          sends: true,
+          run: () =>
+            exportRecords
+              .mutateAsync(recordExportInput(input, columns, listName))
+              .then(deliverExport(queryClient, names)),
+        },
+      ]}
+    />
+  );
+}

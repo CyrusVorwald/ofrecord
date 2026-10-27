@@ -2,12 +2,12 @@ import { emailStateText } from "@ofrecord/schemas/email-addresses";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type FormEvent, useId, useState } from "react";
+import { useForm } from "@tanstack/react-form";
+import { useId, useRef, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
-import { CommandButton } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { TextField, useProblems } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow, RowContent, RowReason, RowTitle } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
 import { Section } from "@/components/section";
@@ -18,7 +18,7 @@ import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { useActorNames } from "@/lib/tables";
-import { useWrite } from "@/lib/writes";
+import { useRoundKey, useWrite } from "@/lib/writes";
 
 type Person = NonNullable<Output<"get-records-by-ids">["items"][number]["people"]>[number];
 
@@ -40,8 +40,8 @@ const invalidates = [keys.lists("records"), keys.lists("cases"), keys.lists("act
  * A Party's people (docs/client-architecture.md, Objects and records): each External Participant
  * invited, the name over their email, who invited them and when, and when they last acted, counted
  * in the heading; a disabled one after them, muted with who disabled them. Invite, in the heading,
- * opens a form in place; Disable and Enable are in each row's menu and confirm in place, since each
- * reaches past the app.
+ * opens a dialog over the page, which never moves (wave 7, CT-3); Disable and Enable are in each
+ * row's menu and ask first in a dialog, since each reaches past the app (FB-4).
  */
 export function RecordPeople({
   recordId,
@@ -65,41 +65,52 @@ export function RecordPeople({
         ])
       : [],
   );
-  const close = (focus: string) => {
-    setInviting(false);
-    focusOn(focus);
-  };
+  // The person just invited, whose row takes focus as the dialog closes; else Invite does.
+  const invited = useRef<string | null>(null);
   return (
     <Section
       id="people"
       title={`People ${people.filter((p) => !p.disabled_at).length}`}
       actions={
-        mayInvite &&
-        (inviting ? (
-          <span aria-hidden className="h-7 max-md:h-11" />
-        ) : (
-          <Button
-            id={INVITE}
-            variant="ghost"
+        mayInvite && (
+          <FormDialog
+            open={inviting}
+            onOpenChange={(next) => {
+              if (next) invited.current = null;
+              setInviting(next);
+            }}
+            title="Invite someone"
+            description={INVITE_LINE}
             size="sm"
-            touch
-            aria-keyshortcuts={INVITE_KEY.aria}
-            onClick={open}
+            finalFocus={() =>
+              (invited.current && document.getElementById(rowId(invited.current))) ||
+              document.getElementById(INVITE)
+            }
+            trigger={
+              <Button
+                id={INVITE}
+                variant="ghost"
+                size="sm"
+                touch
+                aria-keyshortcuts={INVITE_KEY.aria}
+              >
+                Invite
+              </Button>
+            }
           >
-            Invite
-          </Button>
-        ))
+            <InviteForm
+              recordId={recordId}
+              onDone={(actorId) => {
+                invited.current = actorId;
+                setInviting(false);
+              }}
+            />
+          </FormDialog>
+        )
       }
     >
-      {inviting && (
-        <InviteForm
-          recordId={recordId}
-          onDone={(actorId) => close(rowId(actorId))}
-          onCancel={() => close(INVITE)}
-        />
-      )}
       {people.length === 0 ? (
-        !inviting && <p className="text-muted-foreground">No one is invited.</p>
+        <p className="text-muted-foreground">No one is invited.</p>
       ) : (
         <ListGroup name="People" layout="plain">
           {people.map((person) => (
@@ -191,7 +202,7 @@ function PersonRow({
             ].join(" · ")}
           </RowReason>
         </RowContent>
-        {may && !confirming && (
+        {may && (
           <ActionsMenu
             label={`${act} ${person.display_name}`}
             className={onRow}
@@ -201,103 +212,83 @@ function PersonRow({
           />
         )}
       </ListRow>
-      {confirming && confirmation && (
-        <div className="px-3 pb-2.5">
-          <InlineConfirm
-            text={confirmation}
-            action={act}
-            destructive={!disabled}
-            pending={write.isPending}
-            error={write.error}
-            onConfirm={() =>
-              (disabled
-                ? enable.mutateAsync({
-                    record_id: recordId,
-                    email: person.email,
-                    display_name: person.display_name,
-                  })
-                : disable.mutateAsync({ actor_id: person.actor_id })
-              ).then(settle, () => {})
-            }
-            onCancel={settle}
-          />
-        </div>
+      {confirmation && (
+        <ConfirmDialog
+          open={confirming}
+          title={`${act} ${person.display_name}?`}
+          text={confirmation}
+          action={act}
+          destructive={!disabled}
+          pending={write.isPending}
+          error={write.error}
+          finalFocus={() => document.getElementById(rowId(person.actor_id))}
+          onConfirm={() =>
+            (disabled
+              ? enable.mutateAsync({
+                  record_id: recordId,
+                  email: person.email,
+                  display_name: person.display_name,
+                })
+              : disable.mutateAsync({ actor_id: person.actor_id })
+            ).then(settle, () => {})
+          }
+          onCancel={settle}
+        />
       )}
     </RowMenu>
   );
 }
 
 /**
- * Invites a person for the party by name and email, side by side from 640 px, with what they may
- * do said once; the server checks what was typed, and an address another person holds shows at
- * Email in the server's words.
+ * Invites a person for the party by name and email, held by TanStack Form; the server checks what
+ * was typed, and an address another person holds shows at Email in the server's words.
  */
-function InviteForm({
-  recordId,
-  onDone,
-  onCancel,
-}: {
-  recordId: string;
-  onDone: (actorId: string) => void;
-  onCancel: () => void;
-}) {
+function InviteForm({ recordId, onDone }: { recordId: string; onDone: (actorId: string) => void }) {
   const id = useId();
   const invite = useWrite("invite-external-participant", { invalidates });
+  const round = useRoundKey();
+  const form = useForm({
+    defaultValues: { display_name: "", email: "" },
+    onSubmit: ({ value }) =>
+      round
+        .send((key) => invite.mutateAsync({ record_id: recordId, ...value }, key))
+        .then((made) => {
+          form.reset();
+          onDone(made.actor_id);
+        }),
+  });
   const { problems, unshown } = useProblems(invite.error, [
-    ["display_name", `${id}-name`],
+    ["display_name", `${id}-display_name`],
     ["email", `${id}-email`],
   ]);
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    invite.mutate(
-      {
-        record_id: recordId,
-        display_name: String(data.get("display_name") ?? ""),
-        email: String(data.get("email") ?? ""),
-      },
-      { onSuccess: (invited) => onDone(invited.actor_id) },
-    );
-  };
   return (
-    <form
-      noValidate
-      onSubmit={submit}
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-      aria-label="Invite someone"
-      aria-describedby={`${id}-line`}
-      className="flex flex-col gap-3"
+    <DialogForm
+      form={form}
+      label="Invite someone"
+      act="Invite"
+      pending={invite.isPending}
+      error={unshown}
     >
-      <p id={`${id}-line`} className="text-pretty text-muted-foreground">
-        {INVITE_LINE}
-      </p>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <TextField
-          id={`${id}-name`}
-          name="display_name"
-          label="Name"
-          problem={problems.display_name}
-          aria-required
-          autoFocus
-        />
-        <TextField
-          id={`${id}-email`}
-          name="email"
-          label="Email"
-          type="email"
-          problem={problems.email}
-          aria-required
-        />
-      </div>
-      <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={invite.isPending}>
-          Invite
-        </CommandButton>
-        <Button variant="ghost" touch onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      {unshown && <ErrorMessage error={unshown} />}
-    </form>
+      {(
+        [
+          ["display_name", "Name", "text"],
+          ["email", "Email", "email"],
+        ] as const
+      ).map(([name, label, type]) => (
+        <form.Field key={name} name={name}>
+          {(field) => (
+            <TextField
+              id={`${id}-${name}`}
+              label={label}
+              type={type}
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+              problem={problems[name]}
+              aria-required
+            />
+          )}
+        </form.Field>
+      ))}
+    </DialogForm>
   );
 }

@@ -701,3 +701,28 @@ export const ContextMenuOnARow: Story = {
     await expect(row).toHaveFocus();
   },
 };
+
+let exportedPicked: readonly string[] = [];
+
+/**
+ * The selection bar offers Export CSV where attention is after picking (second review N9): the
+ * cases picked, sent once, with what it does in its tip.
+ */
+export const ExportPicked: Story = {
+  name: "Export the cases picked",
+  globals: wide,
+  args: {
+    onExport: async (ids: readonly string[]) => {
+      exportedPicked = ids;
+    },
+  },
+  beforeEach: () => {
+    exportedPicked = [];
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Case 14" }));
+    const bar = within(canvas.getByRole("region", { name: "Selected rows" }));
+    await userEvent.click(bar.getByRole("button", { name: "Export CSV" }));
+    await waitFor(() => expect(exportedPicked).toEqual([args.rows[0]?.id]));
+  },
+};

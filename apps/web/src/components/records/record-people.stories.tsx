@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
+import { expectStill, layerShown } from "@/testing/stability";
 import {
   administrator,
   directoryQuery,
@@ -132,32 +133,34 @@ export const OneDisabled: Story = {
     ).toBeVisible();
     await userEvent.click(row.getByRole("button", { name: "Enable Owen Pruitt" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Enable" }));
+    const asked = await layerShown("alertdialog");
     await expect(
-      row.getByText(operations["invite-external-participant"].confirmation),
+      asked.getByText(operations["invite-external-participant"].confirmation),
     ).toBeVisible();
-    await expect(row.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await waitFor(() => expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus());
   },
 };
 
 /**
- * Invite opens the form in place: what they may do said once, Name then Email, and Invite; after
- * the server answers, the form closes.
+ * Invite opens a dialog over the page, which never moves (CT-3): what they may do said once, Name
+ * then Email, and Invite; after the server answers, it closes.
  */
 export const Form: Story = {
   name: "The invite form",
   beforeEach: () =>
     mockApi([[/POST .*\/participants$/, (_r, body) => json(201, { ...theo, ...body })]]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Invite" }));
-    const form = within(canvas.getByRole("form", { name: "Invite someone" }));
-    await expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus();
-    await expect(canvas.getByRole("form", { name: "Invite someone" })).toHaveAccessibleDescription(
+    await expectStill(canvas.getByRole("button", { name: "Invite" }), "press");
+    const form = await layerShown("dialog", "Invite someone");
+    const dialog = within(document.body).getByRole("dialog", { name: "Invite someone" });
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await expect(dialog).toHaveAccessibleDescription(
       "They get an email each time a case asks them for something, and see only what it asks. They never sign in or pay for a seat.",
     );
     await userEvent.type(form.getByRole("textbox", { name: "Name" }), "Theo Marsh");
     await userEvent.type(form.getByRole("textbox", { name: "Email" }), "theo@ferncliff.example");
     await userEvent.click(form.getByRole("button", { name: "Invite" }));
-    await waitFor(() => expect(canvas.queryByRole("form")).toBeNull());
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };
 
@@ -180,11 +183,12 @@ export const Taken: Story = {
           ),
       ],
     ]),
-  play: async ({ canvas, userEvent }) => {
-    const email = canvas.getByRole("textbox", { name: "Email" });
-    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Rowan");
+  play: async ({ userEvent }) => {
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    const email = dialog.getByRole("textbox", { name: "Email" });
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Rowan");
     await userEvent.type(email, "reviewer@example.com");
-    await userEvent.click(canvas.getByRole("button", { name: "Invite" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Invite" }));
     await waitFor(() => expect(email).toHaveFocus());
     await expect(email).toHaveAttribute("aria-invalid", "true");
     await expect(email).toHaveAccessibleDescription(
@@ -194,9 +198,9 @@ export const Taken: Story = {
 };
 
 /**
- * Disable confirms in place with the sentence the row carries, what it would close, Cancel
- * focused, and is no Undo: once the server answers, the row reads disabled and nothing offers to
- * take it back.
+ * Disable asks first in a dialog with the sentence the row carries, what it would close, Cancel
+ * focused, and is no Undo: once the server answers, it closes, focus is back on the row, and
+ * nothing offers to take it back.
  */
 export const Confirmation: Story = {
   name: "The disable confirmation",
@@ -211,14 +215,15 @@ export const Confirmation: Story = {
     const row = within(canvas.getAllByRole("listitem")[0] as HTMLElement);
     await userEvent.click(row.getByRole("button", { name: "Disable Dana Reyes" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Disable" }));
+    const asked = await layerShown("alertdialog");
     await expect(
-      row.getByText(
+      asked.getByText(
         "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
       ),
     ).toBeVisible();
-    await expect(row.getByRole("button", { name: "Cancel" })).toHaveFocus();
-    await userEvent.click(row.getByRole("button", { name: "Disable" }));
-    await waitFor(() => expect(row.queryByRole("button", { name: "Cancel" })).toBeNull());
+    await waitFor(() => expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await userEvent.click(asked.getByRole("button", { name: "Disable" }));
+    await waitFor(() => expect(within(document.body).queryByRole("alertdialog")).toBeNull());
     await expect(canvas.queryByRole("button", { name: /Undo/ })).toBeNull();
     await expect(within(document.body).queryByRole("status")).toBeNull();
   },

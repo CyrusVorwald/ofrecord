@@ -6,9 +6,9 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { CaseList, type ListPlaces } from "@/components/cases/case-list";
-import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
+import { CaseListMenu, useCaseExport } from "@/components/cases/case-list-menu";
 import type { DisplayProps } from "@/components/cases/display-menu";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
@@ -117,6 +117,9 @@ function CasesPage() {
     placeholderData: keepPreviousData,
   });
   const { data, error, isPlaceholderData } = query;
+  // The cases picked in the list, which its menu exports in place of the whole list (RL-1).
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const exportCases = useCaseExport(input, view.name);
   const { mayStart, mayEnable } = useStart();
   const navigateTo = useNavigate();
   useActions(
@@ -226,6 +229,18 @@ function CasesPage() {
               go={go}
               display={displayProps}
               fields={fields}
+              menu={
+                <CaseListMenu
+                  projectId={project.id}
+                  input={input}
+                  listName={view.name}
+                  packageFilter={rows.length > 0 ? filter : undefined}
+                  total={settledTotal(isPlaceholderData, first?.total)}
+                  picked={picked}
+                  asOf={search.as_of}
+                  onAsOf={(as_of) => go(as_of ? { ...search, as_of } : unlinkedAsOf(search))}
+                />
+              }
             />
           </QueryWhenContext>
           {search.as_of && (
@@ -243,15 +258,6 @@ function CasesPage() {
           aria-busy={isPlaceholderData || undefined}
           className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
         >
-          {rows.length > 0 && filter && (
-            <div className="border-b px-4 py-2 empty:hidden">
-              <CasesAuditPackage
-                key={JSON.stringify(filter)}
-                projectId={project.id}
-                filter={filter}
-              />
-            </div>
-          )}
           {rows.length > 0 ? (
             <>
               <CaseList
@@ -263,6 +269,8 @@ function CasesPage() {
                 places={placesOf(data.pages)}
                 columnNames={Object.fromEntries(fields.map((f) => [f.key, f.name]))}
                 more={isPlaceholderData ? undefined : query}
+                onPicked={setPicked}
+                onExport={exportCases}
               />
               <HiddenByFilters
                 count={hidesRows}
@@ -398,8 +406,6 @@ function useDisplay(
     display,
     differs: own.differs || linked,
     fields,
-    asOf: search.as_of,
-    onAsOf: (as_of) => go(as_of ? { ...search, as_of } : unlinkedAsOf(search)),
     onChange: (change) => {
       own.change({ ...display, ...change });
       if (linked) go(unlinked(), { replace: true });
@@ -434,6 +440,10 @@ function AsOf({ at, note, onNow }: { at: string; note: string | undefined; onNow
     </p>
   );
 }
+
+/** The list's count once read, which a list still showing the one before has not. */
+const settledTotal = (placeholder: boolean, total: number | null | undefined) =>
+  placeholder ? undefined : (total ?? undefined);
 
 /** A first page's count less the rows that have left the list since it was read. */
 const counted = (total: number | null | undefined, left: number) =>

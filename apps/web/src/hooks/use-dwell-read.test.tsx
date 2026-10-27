@@ -27,6 +27,7 @@ const row = (over: Partial<InboxRow> = {}): InboxRow => ({
     requirement: null,
     assignment_id: null,
     outcome: null,
+    export: null,
   },
   others: [],
   unread: true,

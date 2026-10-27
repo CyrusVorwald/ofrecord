@@ -1,21 +1,24 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
+import { Field, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
 import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
+import { AnchoredForm } from "@/components/anchored-form";
 import { ErrorMessage } from "@/components/error-message";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { countedFieldsOf, FieldMenu, joined } from "@/components/query/field-menu";
 import { SearchField } from "@/components/search-field";
 import { tabLink } from "@/components/tab-link";
 import { useViewFollows } from "@/lib/follows";
+import { uuidv7 } from "@/lib/ids";
 import { useRecordQueryFields } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { views } from "@/lib/tables";
 import { useRecordValueCounts } from "@/lib/value-counts";
-import { namedView, useViewWrites } from "@/lib/views";
+import { useViewWrites } from "@/lib/views";
 
 /** A Records View's list: the Object's Records its filter keeps. */
 export interface RecordListState {
@@ -66,17 +69,14 @@ export function RecordViewsBar({
   const saved = useQuery(recordViews(projectId, objectId)).data?.items ?? [];
   const { fields, fieldOf } = useRecordQueryFields(objectId, true, titleAttributeId);
   const writes = useViewWrites(projectId, session);
-  const [naming, setNaming] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const countOf = useRecordValueCounts(objectId, state.filter, countedFieldsOf(fields), choosing);
   const current = saved.find((v) => v.id === state.viewId) ?? null;
   const changed = !same(state.filter, current?.definition.filter);
   const open = (view: ViewRow | null) =>
     onChange({ viewId: view?.id ?? null, filter: view?.definition.filter });
-  const save = (event: FormEvent<HTMLFormElement>) => {
-    const named = namedView(event);
-    if (!named) return;
-    const { name, id } = named;
+  const saveAs = (name: string) => {
+    const id = uuidv7();
     writes.create.mutate({
       project_id: projectId,
       id,
@@ -89,7 +89,6 @@ export function RecordViewsBar({
       },
     });
     onChange({ ...state, viewId: id });
-    setNaming(false);
   };
   return (
     <div className="flex flex-col gap-2">
@@ -116,47 +115,24 @@ export function RecordViewsBar({
         {current && !changed && <FavouriteToggle projectId={projectId} view={current} />}
         {changed && (
           <div className="ml-auto flex items-center gap-1">
-            {naming ? (
-              <form onSubmit={save} className="flex items-center gap-2">
-                <Input
-                  name="name"
-                  aria-label="Name of the view"
-                  placeholder="Name of the view"
-                  required
-                  autoFocus
-                  className="h-11 w-44 md:h-7"
-                />
-                <Button type="submit" size="sm" touch>
-                  Save view
-                </Button>
-                <Button variant="ghost" size="sm" touch onClick={() => setNaming(false)}>
-                  Cancel
-                </Button>
-              </form>
-            ) : (
-              <>
-                {current?.may_change && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    touch
-                    onClick={() =>
-                      writes.update.mutate({
-                        project_id: projectId,
-                        view_id: current.id,
-                        expected_updated_at: current.updated_at,
-                        definition: { ...current.definition, filter: state.filter ?? { and: [] } },
-                      })
-                    }
-                  >
-                    Save changes
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" touch onClick={() => setNaming(true)}>
-                  Save as new view
-                </Button>
-              </>
+            {current?.may_change && (
+              <Button
+                variant="ghost"
+                size="sm"
+                touch
+                onClick={() =>
+                  writes.update.mutate({
+                    project_id: projectId,
+                    view_id: current.id,
+                    expected_updated_at: current.updated_at,
+                    definition: savedDefinition(current.definition, state.filter),
+                  })
+                }
+              >
+                Save changes
+              </Button>
             )}
+            <SaveAsNewView onSave={saveAs} />
           </div>
         )}
       </div>
@@ -205,5 +181,67 @@ function FavouriteToggle({ projectId, view }: { projectId: string; view: ViewRow
     >
       {follows.favourite ? "Remove from favorites" : "Add to favorites"}
     </Button>
+  );
+}
+
+/**
+ * A View's definition with the filter shown, or none when the reader cleared it, so the list reads
+ * the same as the View it was saved as and is no longer changed (review B1).
+ */
+function savedDefinition(definition: ViewRow["definition"], filter: QueryFilter | undefined) {
+  const { filter: _was, ...rest } = definition;
+  return filter ? { ...rest, filter } : rest;
+}
+
+/**
+ * Save as new view: the name asked beside its control, a sheet on a phone, so Escape cancels and
+ * nothing in the bar is cut off (wave 7, inline-reveal phase 3); a name left empty is said at the
+ * field, the one problem the browser knows before sending (IN-4).
+ */
+function SaveAsNewView({ onSave }: { onSave: (name: string) => void }) {
+  const [naming, setNaming] = useState(false);
+  const [unnamed, setUnnamed] = useState(false);
+  const nameId = useId();
+  const nameField = useRef<HTMLInputElement>(null);
+  const save = () => {
+    const name = nameField.current?.value.trim();
+    if (!name) {
+      setUnnamed(true);
+      return nameField.current?.focus();
+    }
+    onSave(name);
+    setNaming(false);
+  };
+  return (
+    <AnchoredForm
+      open={naming}
+      onOpenChange={(open) => {
+        setUnnamed(false);
+        setNaming(open);
+      }}
+      trigger={
+        <Button variant="ghost" size="sm" touch>
+          Save as new view
+        </Button>
+      }
+      title="Save as new view"
+      act="Save view"
+      pending={false}
+      form={{ handleSubmit: save }}
+    >
+      <Field>
+        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+        <Input
+          ref={nameField}
+          id={nameId}
+          name="name"
+          className="max-md:h-11"
+          aria-invalid={unnamed || undefined}
+          aria-describedby={unnamed ? `${nameId}-problem` : undefined}
+          onChange={() => setUnnamed(false)}
+        />
+        {unnamed && <FieldError id={`${nameId}-problem`}>Name the view to save it.</FieldError>}
+      </Field>
+    </AnchoredForm>
   );
 }

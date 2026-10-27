@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { csvFile } from "../audit-package/csv.ts";
 import { readSheet, SheetProblem } from "./csv.ts";
 
 describe("reading a CSV file to import", () => {
@@ -71,5 +72,26 @@ describe("reading a CSV file to import", () => {
     expect(problem(`Name\n${"a\n".repeat(5001)}`)).toBe(
       "A file to import has at most 5,000 rows. This one has 5,001. Split it and import each part.",
     );
+  });
+});
+
+describe("a list exported, then imported", () => {
+  it("reads back every value exactly as it was written, guarded or not (review S3)", () => {
+    const values = [
+      "=SUM(A1)",
+      "'=SUM(A1)",
+      "''+1",
+      "+1 555 0100",
+      "-dash",
+      "@mention",
+      "\tTab",
+      "\rReturn",
+      "＝full width",
+      "plain",
+      "'plain",
+      "a=b",
+    ];
+    const file = csvFile([{ name: "Value", value: (v: string) => v }], values);
+    expect(readSheet(file).rows.map((r) => r[0])).toEqual(values);
   });
 });

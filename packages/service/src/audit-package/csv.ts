@@ -13,8 +13,16 @@ export type CsvValue = string | number | boolean | null | undefined | readonly s
 
 export const CSV_BOM = String.fromCharCode(0xfeff);
 
-/** First characters a spreadsheet treats as the start of a formula, with their full-width forms. */
-const formulaStart = /^[=+\-@\t\r＝＋－＠]/;
+/**
+ * Text a spreadsheet would run: a first character that starts a formula, with its full-width forms,
+ * or the same after apostrophes, so that a value already led by one keeps it and stripping one
+ * apostrophe (`unguarded`, the import's) gives back exactly the value written (review S3).
+ */
+const formulaStart = /^'*[=+\-@\t\r＝＋－＠]/;
+
+/** A guarded cell as read back: less the one apostrophe `csvCell` put before it. */
+export const unguarded = (cell: string) =>
+  cell.startsWith("'") && formulaStart.test(cell.slice(1)) ? cell.slice(1) : cell;
 const needsQuotes = /[",\r\n]/;
 
 function text(value: string): string {
@@ -34,16 +42,22 @@ export function csvCell(value: CsvValue): string {
 }
 
 /** One column of a CSV file: its header and how a row's cell is read. */
-interface CsvColumn<T> {
+export interface CsvColumn<T> {
   name: string;
   value: (row: T) => CsvValue;
 }
 
+/** A file's start: the BOM and the header row, CRLF-terminated. */
+export const csvHead = <T>(columns: readonly CsvColumn<T>[]) =>
+  `${CSV_BOM}${columns.map((c) => text(c.name)).join(",")}\r\n`;
+
+/** Rows of a file after its head, each CRLF-terminated, in column order. */
+export const csvLines = <T>(columns: readonly CsvColumn<T>[], rows: readonly T[]) =>
+  rows.map((row) => `${columns.map((c) => csvCell(c.value(row))).join(",")}\r\n`).join("");
+
 /** A whole file: the BOM, the header row, then one CRLF-terminated row per record, in column order. */
 export function csvFile<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]): string {
-  const lines = [columns.map((c) => text(c.name)).join(",")];
-  for (const row of rows) lines.push(columns.map((c) => csvCell(c.value(row))).join(","));
-  return `${CSV_BOM}${lines.join("\r\n")}\r\n`;
+  return csvHead(columns) + csvLines(columns, rows);
 }
 
 /** A row of a per-Case file: the Case and one of its items. */

@@ -134,6 +134,8 @@ interface Scoped {
 
 /** An import as planning reads it: its cells, their spreadsheet rows, its mapping, and its review. */
 export interface PlanInput {
+  /** The file's header row, which pairs an amount's column with its currency's. */
+  header?: readonly string[];
   mapping: readonly (string | null)[];
   rows: readonly string[][];
   lines: readonly number[];
@@ -146,19 +148,51 @@ const columnOf = (mapping: readonly (string | null)[], issue: Issue) => {
   return n === -1 ? null : n;
 };
 
+/** A name as a header and an Attribute's are compared: its letters and digits, lowercase. */
+const folded = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Each currency column's partner, by the amount's column: an unmapped column headed "<Attribute
+ * name> currency", as a list's export writes a currency (second review S4), whose cell gives the
+ * amount its code when its own cell names none.
+ */
+function currencyColumns(mapped: readonly (AttributeDef | null)[], header: readonly string[]) {
+  const pairs = new Map<number, number>();
+  mapped.forEach((a, n) => {
+    if (a?.type !== "currency" || a.is_multi_value) return;
+    const partner = header.findIndex(
+      (name, k) => mapped[k] === null && folded(name) === folded(`${a.name} currency`),
+    );
+    if (partner !== -1) pairs.set(n, partner);
+  });
+  return pairs;
+}
+
+/** An amount's Attribute as its row reads it: its code from the partner column's cell, if any. */
+function withCurrency(a: AttributeDef, cells: readonly string[], partner: number | undefined) {
+  const code = partner === undefined ? "" : (cells[partner] ?? "").trim().toUpperCase();
+  return code ? { ...a, config: { ...a.config, currency: code } } : a;
+}
+
 /** A row's values read from its cells, and the problems with the cells that could not be read. */
 function readRow(
   mapped: readonly (AttributeDef | null)[],
   cells: readonly string[],
   found: CellLookups,
   overrides: PlanInput["overrides"],
+  currencies: ReadonlyMap<number, number> = new Map(),
 ) {
   const values: Record<string, unknown> = {};
   const problems: PlannedRow["problems"] = [];
   mapped.forEach((a, n) => {
     if (!a) return;
     const cell = cells[n] ?? "";
-    const read = cellValue(a, cell, found, overrides[String(n)]?.[cell.trim()]);
+    const read = cellValue(
+      withCurrency(a, cells, currencies.get(n)),
+      cell,
+      found,
+      overrides[String(n)]?.[cell.trim()],
+    );
     if ("value" in read) values[a.slug] = read.value;
     else if ("problem" in read) problems.push({ column: n, message: read.problem });
   });
@@ -238,7 +272,8 @@ export async function planRows(
   const { mapping } = job;
   const mapped = mappedOf(attributes, mapping);
   const found = await lookups(scope.tx, mapped, job.rows);
-  const read = job.rows.map((row) => readRow(mapped, row, found, job.overrides));
+  const currencies = currencyColumns(mapped, job.header ?? []);
+  const read = job.rows.map((row) => readRow(mapped, row, found, job.overrides, currencies));
   const match = matchAttribute(mapped.filter((a): a is AttributeDef => a !== null));
   // Every unique Attribute's holders now, so a row that would clash is skipped, not refused.
   const unique = mapped.filter((a): a is AttributeDef => !!a?.is_unique && !a.is_multi_value);

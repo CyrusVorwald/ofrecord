@@ -116,7 +116,8 @@ test("an administrator fixes a value the file names that the attribute lacks, in
     const values = page.getByRole("region", { name: "Values" });
     await expect(values.getByText("2 rows")).toBeVisible();
     await values.getByRole("button", { name: "Choose" }).first().click();
-    const form = values.getByRole("form", { name: "What Bronze imports as" });
+    // Chosen in a popover beside Choose, over the page (wave 7, CT-2).
+    const form = page.getByRole("form", { name: "What Bronze imports as" });
     await form.getByRole("combobox").selectOption("silver");
     expect(await axe(page)).toEqual([]);
     await form.getByRole("button", { name: "Import as this" }).click();

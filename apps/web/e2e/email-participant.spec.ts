@@ -73,9 +73,11 @@ test("an external participant adds her reports and submits from her emailed page
         const people = avery.getByRole("region", { name: /^People/ });
         await expect(people).toContainText("No one is invited.", { timeout: 30_000 });
         await people.getByRole("button", { name: "Invite" }).click();
-        await people.getByRole("textbox", { name: "Name" }).fill("Dana Reyes");
-        await people.getByRole("textbox", { name: "Email" }).fill(dana);
-        await people.getByRole("button", { name: "Invite" }).click();
+        // Invite opens a dialog over the page (wave 7, CT-3).
+        const invite = avery.getByRole("dialog", { name: "Invite someone" });
+        await invite.getByRole("textbox", { name: "Name" }).fill("Dana Reyes");
+        await invite.getByRole("textbox", { name: "Email" }).fill(dana);
+        await invite.getByRole("button", { name: "Invite" }).click();
         await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana} · Invited`);
         await expect(people.getByRole("listitem")).toContainText(/by Avery Admin$/);
       });

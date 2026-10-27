@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
-import { enumSince } from "../api-versions.ts";
+import { enumSince, since } from "../api-versions.ts";
 import { instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { AssignmentListItem } from "./assignments.ts";
+import { exportKinds } from "./exports.ts";
 
 /**
  * The inbox (ADR 0012; docs/api-surface.md, Inbox): what happened that involves the caller, as
@@ -49,6 +50,7 @@ export const InboxNotice = z
     kind: enumSince(z.enum(inboxNoticeKinds), {
       no_one_able: "2026-10-21",
       self_reminder: "2026-10-21",
+      export_ready: "2026-10-21",
     }),
     created_at: z.string(),
     /** Newer than the caller's read mark of its group. */
@@ -70,6 +72,11 @@ export const InboxNotice = z
     assignment_id: z.string().nullable(),
     /** The outcome a decision notice tells of, as its process names it ("Approve"); else null. */
     outcome: z.string().nullable(),
+    /**
+     * The export a ready notice is about, which its row downloads, and its kind, which its row is
+     * titled by (wave 7, RL-1; second review S3); else null.
+     */
+    export: since(z.object({ id: z.string(), kind: z.enum(exportKinds) }).nullable(), "2026-10-21"),
   })
   .meta({ id: "InboxNotice" });
 export type InboxNotice = z.infer<typeof InboxNotice>;
@@ -139,6 +146,7 @@ export const listInbox = contract({
         enumSince(z.enum(inboxNoticeKinds), {
           no_one_able: "2026-10-21",
           self_reminder: "2026-10-21",
+          export_ready: "2026-10-21",
         }),
       )
       .optional(),

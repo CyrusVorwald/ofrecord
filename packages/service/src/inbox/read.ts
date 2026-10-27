@@ -1,6 +1,7 @@
 import { asks, humanizeKey, inboxReason } from "@ofrecord/engine";
 import type { InboxNoticeKind } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
+import { exportKinds } from "@ofrecord/schemas/contracts/exports";
 import type { InboxAskStanding, InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -252,6 +253,20 @@ function requirementOf(n: NoticeRow, page: Page): { id: string; name: string } |
   return { id, name };
 }
 
+/** What a reason line names: why no one can act, what was exported, or the notice's own `what`. */
+function whatOf(n: NoticeRow, page: Page, requirement: { id: string } | null) {
+  if (n.kind === "no_one_able")
+    return page.requirements.causes.get(`${n.case_id}:${requirement?.id}`);
+  return text(n.kind === "export_ready" ? n.detail.said : n.detail.what);
+}
+
+/** The export a ready notice is about, and its kind; null for any other notice. */
+function exportOf(n: NoticeRow): InboxNotice["export"] {
+  const id = text(n.detail.export_id);
+  const kind = exportKinds.find((k) => k === n.detail.what);
+  return n.kind === "export_ready" && id && kind ? { id, kind } : null;
+}
+
 /** One notice as the inbox shows it, with the engine's reason line. */
 function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
   const actor = n.by_actor_id ? page.actors.get(n.by_actor_id) : undefined;
@@ -277,10 +292,7 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
         : undefined,
       escalated: n.detail.escalated === true,
       fallback: n.detail.fallback === true,
-      what:
-        n.kind === "no_one_able"
-          ? page.requirements.causes.get(`${n.case_id}:${requirement?.id}`)
-          : text(n.detail.what),
+      what: whatOf(n, page, requirement),
       ceiling: text(n.detail.to),
       status: text(n.detail.status),
       manual: n.kind === "reminder" && typeof n.detail.by_actor_id === "string",
@@ -290,6 +302,7 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
     requirement,
     assignment_id: n.assignment_id,
     outcome,
+    export: exportOf(n),
   };
 }
 

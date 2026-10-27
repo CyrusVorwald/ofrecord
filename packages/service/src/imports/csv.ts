@@ -1,4 +1,5 @@
 import { IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS } from "@ofrecord/schemas/contracts/imports";
+import { unguarded } from "../audit-package/csv.ts";
 
 /**
  * A spreadsheet's text read as CSV (RFC 4180, wave 7, OR-7): fields split by commas, a field in
@@ -93,9 +94,6 @@ function delimiterOf(text: string): string {
   const first = text.slice(0, text.search(/\r|\n|$/));
   return first.includes(";") && !first.includes(",") ? ";" : ",";
 }
-
-/** A cell as written, less the apostrophe an export puts before a formula's first character. */
-const unguarded = (cell: string) => (/^'[=+\-@]/.test(cell) ? cell.slice(1) : cell);
 
 /** The header and the rows of a CSV file, or a `SheetProblem` saying why it cannot be imported. */
 export function readSheet(text: string): Sheet {

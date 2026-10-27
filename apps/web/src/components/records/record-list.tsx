@@ -1,10 +1,10 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
-import { Dialog, DialogContent, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UploadIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Pending } from "@/components/error-message";
+import { FormDialog } from "@/components/form-dialog";
 import { type Crumb, PageHeader } from "@/components/shell/page-header";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -13,6 +13,7 @@ import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
 import { focusShown } from "@/lib/focus";
 import {
+  columnKey,
   namingAttribute,
   type RecordDisplay,
   recordDefinition,
@@ -25,6 +26,7 @@ import { attributeList, type DataObject, type Project, processList, records } fr
 import { unsentList } from "@/lib/unsent";
 import { RecordDisplayMenu, type RecordDisplayProps } from "./record-display-menu";
 import { RecordForm } from "./record-form";
+import { RecordListMenu } from "./record-list-menu";
 import { linksOf, RecordTable, type ShownCase } from "./record-table";
 import { type RecordListState, RecordViewsBar, recordViews } from "./record-views";
 
@@ -173,35 +175,39 @@ export function RecordList({
             onChange: setSearch,
             label: `Search ${object.plural_name.toLowerCase()}`,
           }}
-          actions={<RecordDisplayMenu {...shape.menu} />}
+          actions={
+            <>
+              <RecordDisplayMenu {...shape.menu} />
+              <RecordListMenu
+                names={names}
+                input={read.input}
+                columns={shownColumns(display, shape.attributes).map(columnKey)}
+                listName={viewName ?? object.plural_name}
+              />
+            </>
+          }
         />
         {/*
          * New record opens over the list, which never moves (wave 7, CT-3): a dialog near the top
          * from 768 px, a sheet from the bottom on a phone; Escape or Cancel closes it with focus back
          * on New, and what was typed is kept for the next.
          */}
-        <Dialog
+        <FormDialog
           open={mayCreate && creating}
-          onOpenChange={(opened) => {
-            if (!opened) setCreating(false);
-          }}
+          onOpenChange={setCreating}
+          title={`New ${object.name.toLowerCase()}`}
+          size="md"
+          finalFocus={() => document.getElementById(NEW)}
         >
-          <DialogContent
-            initialFocus={false}
-            finalFocus={() => document.getElementById(NEW)}
-            className="max-h-svh max-w-full overflow-y-auto sm:max-w-full md:top-24 md:max-h-3/4 md:max-w-lg md:translate-y-0 max-md:top-auto max-md:bottom-0 max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none"
-          >
-            <DialogTitle>New {object.name.toLowerCase()}</DialogTitle>
-            <RecordForm
-              object={object}
-              projectSlug={project.slug}
-              onDone={(created) => {
-                if (created) return void open(created);
-                setCreating(false);
-              }}
-            />
-          </DialogContent>
-        </Dialog>
+          <RecordForm
+            object={object}
+            projectSlug={project.slug}
+            onDone={(created) => {
+              if (created) return void open(created);
+              setCreating(false);
+            }}
+          />
+        </FormDialog>
         {list}
       </div>
     </>

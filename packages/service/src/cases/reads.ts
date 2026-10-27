@@ -559,52 +559,64 @@ function totalsOf(
 
 const listCases = implement(contracts.listCases, {
   scope: "project",
-  async handler(ctx, input) {
-    const asOf = input.as_of ?? null;
-    const { where, env, catalog } = await caseListWhere(ctx, input.project_id, input, asOf);
-    const display = caseListDisplay(input, env, catalog, contracts.listCases.name);
-    const groupColumns = sql`, ${display.group?.key ?? sql`NULL`} AS group_key, ${display.subGroup?.key ?? sql`NULL`} AS sub_group_key`;
-    const found = await pagedRowsBy<
-      ListedRow & { group_key: string | null; sub_group_key: string | null }
-    >(
-      ctx.tx,
-      input,
-      display.sort,
-      (p) =>
-        sql`${caseListRows(ctx, sql`${p.keys}${groupColumns}`, display.joins, env)} WHERE ${where} AND ${p.after} ${p.tail}`,
-    );
-    const counts = input.cursor === undefined ? await groupCounts(ctx, where, env, display) : null;
-    const total = counts ? counts.total : null;
-    const items = await caseListItems(
-      ctx,
-      found.items.map(({ group_key: _g, sub_group_key: _s, ...row }) => row),
-      env.at,
-    );
-    const keysBy = (key: "group_key" | "sub_group_key") =>
-      Object.fromEntries(found.items.map((row) => [row.id, row[key] ?? ""]));
-    const columns = input.columns?.length
-      ? Object.fromEntries(await columnValues(ctx, found.items, input.columns, catalog, asOf))
-      : null;
-    return {
-      ...found,
-      total,
-      coverage: total === null ? null : coverageOf("cases", total, asOf, env.timeZone),
-      ...(counts ? totalsOf(input, counts) : { group_totals: null, sub_group_totals: null }),
-      group_keys: display.group ? keysBy("group_key") : null,
-      sub_group_keys: display.subGroup ? keysBy("sub_group_key") : null,
-      // A Case is a row in each of its groups: each row's group, in the page's order.
-      placements: display.many
-        ? found.items.map((row) => ({
-            id: row.id,
-            group_key: row.group_key ?? "",
-            sub_group_key: row.sub_group_key ?? "",
-          }))
-        : null,
-      column_values: columns,
-      items,
-    };
-  },
+  handler: (ctx, input) => readCaseList(ctx, input),
 });
+
+/**
+ * The case list as `list-cases` answers it, and, for a list's export of a selection (wave 7,
+ * RL-1), only the cases `only` names among those it would answer.
+ */
+export async function readCaseList(
+  ctx: OperationContext,
+  input: z.output<typeof contracts.listCases.input>,
+  only?: readonly string[],
+): Promise<z.input<typeof contracts.listCases.output>> {
+  const asOf = input.as_of ?? null;
+  const listed = await caseListWhere(ctx, input.project_id, input, asOf);
+  const { env, catalog } = listed;
+  const where = only ? sql`${listed.where} AND c.id = ANY(${uuidArray([...only])})` : listed.where;
+  const display = caseListDisplay(input, env, catalog, contracts.listCases.name);
+  const groupColumns = sql`, ${display.group?.key ?? sql`NULL`} AS group_key, ${display.subGroup?.key ?? sql`NULL`} AS sub_group_key`;
+  const found = await pagedRowsBy<
+    ListedRow & { group_key: string | null; sub_group_key: string | null }
+  >(
+    ctx.tx,
+    input,
+    display.sort,
+    (p) =>
+      sql`${caseListRows(ctx, sql`${p.keys}${groupColumns}`, display.joins, env)} WHERE ${where} AND ${p.after} ${p.tail}`,
+  );
+  const counts = input.cursor === undefined ? await groupCounts(ctx, where, env, display) : null;
+  const total = counts ? counts.total : null;
+  const items = await caseListItems(
+    ctx,
+    found.items.map(({ group_key: _g, sub_group_key: _s, ...row }) => row),
+    env.at,
+  );
+  const keysBy = (key: "group_key" | "sub_group_key") =>
+    Object.fromEntries(found.items.map((row) => [row.id, row[key] ?? ""]));
+  const columns = input.columns?.length
+    ? Object.fromEntries(await columnValues(ctx, found.items, input.columns, catalog, asOf))
+    : null;
+  return {
+    ...found,
+    total,
+    coverage: total === null ? null : coverageOf("cases", total, asOf, env.timeZone),
+    ...(counts ? totalsOf(input, counts) : { group_totals: null, sub_group_totals: null }),
+    group_keys: display.group ? keysBy("group_key") : null,
+    sub_group_keys: display.subGroup ? keysBy("sub_group_key") : null,
+    // A Case is a row in each of its groups: each row's group, in the page's order.
+    placements: display.many
+      ? found.items.map((row) => ({
+          id: row.id,
+          group_key: row.group_key ?? "",
+          sub_group_key: row.sub_group_key ?? "",
+        }))
+      : null,
+    column_values: columns,
+    items,
+  };
+}
 
 const getCase = implement(contracts.getCase, {
   scope: "project",

@@ -3,7 +3,7 @@ import { type APIRequestContext, expect } from "@playwright/test";
 import type { Page } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
 import { pollOptions } from "./poll.ts";
-import { grantRole, projectId as projectOf, projectWithTemplate } from "./projects.ts";
+import { cleanUp, grantRole, projectId as projectOf, projectWithTemplate } from "./projects.ts";
 
 export interface DrivenCase {
   projectId: string;
@@ -281,4 +281,21 @@ export function poolProject(admin: APIRequestContext, run: string): Promise<stri
     return slug;
   })();
   return pool;
+}
+
+/**
+ * A project of the test's own with the purchase request template and two requests started in it
+ * by `ctx`, the run's marker in each, and the clean-up that removes them and the project.
+ */
+export async function projectWithTwoCases(ctx: APIRequestContext, name: string, run: string) {
+  const { slug } = await projectWithTemplate(ctx, `${name} ${run}`);
+  const started = [
+    await startPurchase({ requester: ctx, marker: run, projectSlug: slug }),
+    await startPurchase({ requester: ctx, marker: `${run}-b`, projectSlug: slug }),
+  ];
+  const removeAll = async () => {
+    for (const c of started) await cleanUp(ctx, c.casePath);
+    await cleanUp(ctx, undefined, slug);
+  };
+  return { slug, started, removeAll };
 }

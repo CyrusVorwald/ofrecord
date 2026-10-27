@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSidebar, openValueHistory, toast } from "./support/page.ts";
+import { axe, openSidebar, openValueHistory, phone, toast } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -212,5 +212,52 @@ test("an as_of the API would refuse reads the record as it is now", async ({ pag
     }
   } finally {
     await cleanUp(requester.ctx, started?.casePath);
+  }
+});
+
+test("a saved records View whose filter changed is saved again in place (review B1)", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "A phone's filter chips are in its filter sheet.");
+  const admin = await signedIn("admin");
+  const run = marker();
+  const { id: projectId, slug } = await projectWithTemplate(admin.ctx, `Views ${run}`);
+  try {
+    const calls = api(admin.ctx);
+    const objects = await calls.get<{ items: { id: string; slug: string }[] }>(
+      `/api/v1/objects?project_id=${projectId}`,
+    );
+    const party = objects.items.find((o) => o.slug === "party");
+    const name = (
+      await calls.get<{ items: { id: string; slug: string }[] }>(
+        `/api/v1/attributes?object_id=${party?.id}`,
+      )
+    ).items.find((a) => a.slug === "name");
+    await calls.post(`/api/v1/projects/${projectId}/views`, {
+      name: `Brindle ${run}`,
+      target: "records",
+      object_id: party?.id,
+      definition: {
+        sort: "created",
+        direction: "asc",
+        group: "none",
+        columns: [],
+        filter: { field: `attribute:${name?.id}`, op: "contains", value: "Brindle" },
+      },
+    });
+    await page.goto(`/projects/${slug}/objects/party`);
+    await page
+      .getByRole("navigation", { name: "Record views" })
+      .getByRole("button", { name: `Brindle ${run}` })
+      .click();
+    await page.getByRole("button", { name: "Clear Name", exact: true }).click();
+    const save = page.getByRole("button", { name: "Save changes" });
+    await expect(save).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save as new view" })).toBeVisible();
+    await save.click();
+    await expect(save).toHaveCount(0);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
   }
 });

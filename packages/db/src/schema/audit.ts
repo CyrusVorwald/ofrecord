@@ -16,11 +16,12 @@ import { constraints, createdByActorId, organizationId } from "./tenancy.ts";
 
 export const auditPackageFormats = ["pdf", "json", "csv"] as const;
 export const auditPackageStatuses = ["queued", "ready", "failed"] as const;
-export const exportKinds = ["organization", "audit_log"] as const;
+export const exportKinds = ["organization", "audit_log", "case_list", "record_list"] as const;
 export const exportStatuses = ["queued", "building", "ready", "failed", "expired"] as const;
 
 /**
- * One export of the organization or of its audit log (wave 7, SET-X6 and SA-3; docs/security.md,
+ * One export of the organization, of its audit log, or of a case list or a records list too long to
+ * answer at once (wave 7, SET-X6, SA-3 and RL-1; docs/security.md,
  * Retention): asked for by a person who reads it, built by the worker, ready with its File, size,
  * and SHA-256 until it expires, when its bytes go and the row stays; or failed with a reason. The
  * request, its filters, and its instant never change.
@@ -43,6 +44,13 @@ export const exportsTable = pgTable(
     sizeBytes: bigint("size_bytes", { mode: "number" }),
     readyAt: timestamptz("ready_at"),
     expiresAt: timestamptz("expires_at"),
+    /** The file's name once built: a list export's names its project, its list, and the day. */
+    filename: text("filename"),
+    /**
+     * What a list export's file was read with, once built (wave 7, second review S1): the projects
+     * whose rows it holds, `{ project_ids, all_cases? }`, which its requester must still read.
+     */
+    readScope: jsonb("read_scope"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -56,6 +64,7 @@ export const exportsTable = pgTable(
       c.oneOf(t.status, exportStatuses),
       c.check("filters", sql`jsonb_typeof(${t.filters}) = 'object'`),
       c.check("left_out", sql`jsonb_typeof(${t.leftOut}) = 'array'`),
+      c.check("read_scope", sql`${t.readScope} is null or jsonb_typeof(${t.readScope}) = 'object'`),
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
       c.check(
         "ready",
@@ -68,6 +77,12 @@ export const exportsTable = pgTable(
       uniqueIndex("exports_one_organization_unique")
         .on(t.organizationId)
         .where(sql`${t.kind} = 'organization' and ${t.status} in ('queued', 'building')`),
+      // One list export in the background at a time per person (wave 7, RL-1).
+      uniqueIndex("exports_one_list_per_requester_unique")
+        .on(t.organizationId, t.createdByActorId)
+        .where(
+          sql`${t.kind} in ('case_list', 'record_list') and ${t.status} in ('queued', 'building')`,
+        ),
     ];
   },
 );

@@ -19,6 +19,7 @@ import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requir
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
+import { ExportDownload } from "@/components/export-download";
 import { KeyTip } from "@/components/key-tip";
 import {
   DueCell,
@@ -148,6 +149,7 @@ function NoticePane({ row, controls }: { row: InboxRow; controls: PaneControls }
       <InboxPaneHeader row={row} controls={controls} crumbs={[{ label: "Notice" }]} />
       <div className="flex max-w-2xl flex-col gap-4 px-6 py-6 text-sm">
         <p className="text-base">{row.main.reason}</p>
+        {row.main.export && <ExportDownload exportId={row.main.export.id} />}
         {row.main.kind === "checks_ceiling_raised" && (
           <Link to="/settings/organization" className={textLink}>
             Organization settings

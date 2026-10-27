@@ -139,9 +139,11 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
       await expect(
         cases.getByRole("link").filter({ hasText: new RegExp(`^Case ${n}\\D`) }),
       ).toBeVisible();
-    await cases.getByRole("button", { name: "Audit package for these cases" }).click();
-    const download = cases.getByRole("button", { name: /^Download the package as of/ });
-    await expect(download).toBeVisible({ timeout: READY_MS });
+    // From the project's menu in Cases, followed in a toast (wave 7, RL-12).
+    await cases.getByRole("button", { name: /^Actions for the cases in / }).click();
+    await page.getByRole("menuitem", { name: "Audit package for these cases" }).click();
+    await expect(page.getByText("Audit package ready")).toBeVisible({ timeout: READY_MS });
+    const download = page.getByRole("button", { name: "Download" });
     const saved = page.waitForEvent("download");
     await download.click();
     expect((await saved).suggestedFilename()).toMatch(/\.zip$/);
@@ -458,14 +460,16 @@ test("the subrecipient's person sends returned reports again from her phone, the
       await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana}`);
       await people.getByRole("button", { name: "Disable Dana Reyes" }).click();
       await page.getByRole("menuitem", { name: "Disable" }).click();
+      // It asks first in a dialog over the page (wave 7, FB-4).
+      const confirm = page.getByRole("alertdialog");
       await expect(
-        people.getByText(
+        confirm.getByText(
           "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
         ),
       ).toBeVisible();
       expect(await axe(page)).toEqual([]);
-      await people.getByRole("button", { name: "Cancel" }).click();
-      await expect(people.getByRole("button", { name: "Cancel" })).toBeHidden();
+      await confirm.getByRole("button", { name: "Cancel" }).click();
+      await expect(confirm).toBeHidden();
 
       // Her new link: the reason, the ask, her two files (the one sent back struck), then the
       // report for the whole quarter.
@@ -498,8 +502,9 @@ test("the subrecipient's person sends returned reports again from her phone, the
     await expect(page).toHaveURL(
       new RegExp(`/objects/party/records/${marrow.id}\\?invite=true#people$`),
     );
+    // The invite opens as the page does, a dialog over it (wave 7, CT-3).
     await expect(
-      page.getByRole("region", { name: /^People/ }).getByRole("textbox", { name: "Email" }),
+      page.getByRole("dialog", { name: "Invite someone" }).getByRole("textbox", { name: "Email" }),
     ).toBeVisible();
     expect(await axe(page)).toEqual([]);
   } finally {

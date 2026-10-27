@@ -314,6 +314,12 @@ interface Implementation<
    * costly work, such as a model's turn, that its transaction only stores (`whileBusy`).
    */
   retryWhenBusy?: boolean;
+  /**
+   * What an `Idempotency-Key` keeps of the answer, where the answer itself may not be kept: a list's
+   * export answers its file, which must never wait in `idempotency_keys` (wave 7, review S2), so it
+   * keeps `RUN_AGAIN` and a replay runs the request again. Absent, the whole answer is kept.
+   */
+  storedAnswer?: (answer: z.output<C["output"]>) => unknown;
   handler(
     ctx: OperationContext,
     input: z.output<C["input"]>,

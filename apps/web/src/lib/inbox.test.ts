@@ -38,6 +38,7 @@ const notice = (over: Partial<InboxNotice> = {}): InboxNotice => ({
   requirement: null,
   assignment_id: null,
   outcome: null,
+  export: null,
   ...over,
 });
 

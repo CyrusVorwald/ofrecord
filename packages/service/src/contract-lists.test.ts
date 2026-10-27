@@ -40,6 +40,8 @@ const bindings: Record<string, () => void> = {
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
   exportKinds: same(schemas.exportKinds, stored.exportKinds),
+  // The kinds a person exports from a list they read, which policies.ts's LIST_EXPORT names.
+  listExportKinds: within(schemas.listExportKinds, stored.exportKinds),
   exportStatuses: same(schemas.exportStatuses, stored.exportStatuses),
   chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
   identificationMethods: same(schemas.identificationMethods, stored.identificationMethods),

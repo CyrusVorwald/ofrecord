@@ -79,6 +79,31 @@ export function say(
   return id;
 }
 
+/**
+ * Says `title` in a toast that stays while something is built for the reader elsewhere, as an
+ * audit package is (wave 7, RL-12), and changes as the work does: `update` names where it stands
+ * and, once done, what to do with it ("Download"); it then stays until dismissed, since the reader
+ * may be away from the screen. It survives leaving the page within the app, as every toast does.
+ */
+export function sayWhile(title: string, onClose?: () => void) {
+  const id: string = toast.add({
+    title,
+    timeout: 0,
+    onClose: () => {
+      open.delete(id);
+      onClose?.();
+    },
+  });
+  open.add(id);
+  return {
+    update: (next: string, action?: { label: string; run: () => void }) =>
+      toast.update(id, {
+        title: next,
+        ...(action ? { actionProps: { children: action.label, onClick: action.run } } : {}),
+      }),
+  };
+}
+
 /** Closes a toast `say` opened, Undo and all, as one whose change the server refused. */
 export const unsay = (id: string) => toast.close(id);
 

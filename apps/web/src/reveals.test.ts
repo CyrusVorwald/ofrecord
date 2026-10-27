@@ -15,8 +15,6 @@ import { describe, expect, it } from "vitest";
 const INLINE_CONFIRM: readonly string[] = [
   "components/case/send-again.tsx",
   "components/case/your-draft.tsx",
-  "components/objects/attribute-list.tsx",
-  "components/records/record-people.tsx",
   "components/version-editor.tsx",
 ];
 

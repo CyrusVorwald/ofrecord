@@ -301,7 +301,10 @@ export const Values: Story = {
       values.getByText("Tier has no option Bronze. Its options are Gold, Silver."),
     ).toBeVisible();
     await userEvent.click(values.getAllByRole("button", { name: "Choose" })[0] as HTMLElement);
-    const form = within(values.getByRole("form", { name: "What Bronze imports as" }));
+    // Chosen beside Choose, in a popover, not a form inserted under the row (CT-2).
+    const form = within(
+      await within(document.body).findByRole("form", { name: "What Bronze imports as" }),
+    );
     await userEvent.selectOptions(form.getByRole("combobox"), "silver");
     await userEvent.click(form.getByRole("button", { name: "Import as this" }));
     await expect(await values.findByText("Imports as Silver")).toBeVisible();

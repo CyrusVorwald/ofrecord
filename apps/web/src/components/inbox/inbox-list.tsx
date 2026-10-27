@@ -12,6 +12,7 @@ import {
   CircleCheckIcon,
   CircleDotIcon,
   ClockIcon,
+  DownloadIcon,
   LayersIcon,
   type LucideIcon,
   MessageSquareIcon,
@@ -22,6 +23,7 @@ import {
   UserRoundXIcon,
 } from "lucide-react";
 import { CaseNumber, caseLabel } from "@/components/case-number";
+import { ExportDownload } from "@/components/export-download";
 import {
   ListGroup,
   ListRow,
@@ -40,6 +42,7 @@ import { CaseStateGlyph } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Action } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
+import { exportKindNames } from "@/lib/exports";
 import {
   formatSnooze,
   type InboxNotice,
@@ -69,6 +72,7 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
   commented: MessageSquareIcon,
   decided: CircleCheckIcon,
   job_failed: TriangleAlertIcon,
+  export_ready: DownloadIcon,
   checks_ceiling_raised: ShieldCheckIcon,
   view_matched: LayersIcon,
   no_one_able: UserRoundXIcon,
@@ -177,11 +181,11 @@ export function InboxList({
                     : "Notice"
               }
               actions={actionsOf(row)}
-              render={<li data-active={props["data-active"]} className="flex flex-col" />}
+              render={<li data-active={props["data-active"]} className="relative flex flex-col" />}
             >
               <ListRow
                 run={runOf(row.id)}
-                className="gap-3"
+                className={cn("gap-3", row.main.export && "pr-14")}
                 render={
                   <Link
                     {...linkOf(row)}
@@ -197,6 +201,14 @@ export function InboxList({
                 </ItemMedia>
                 <InboxRowLines row={row} project={project} />
               </ListRow>
+              {/* An export ready downloads from its row, beside the row's own link (RL-1). */}
+              {row.main.export && (
+                // Above the row's link, which is positioned too and would take the press; centred
+                // by flex, not a transform, which a button's own pressed nudge would replace.
+                <div className="absolute inset-y-0 right-3 z-10 flex items-center">
+                  <ExportDownload exportId={row.main.export.id} compact />
+                </div>
+              )}
             </RowMenu>
           );
         })}
@@ -264,6 +276,10 @@ function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | 
   );
 }
 
-/** What a notice about no case is about, its row's title. */
+/** What a notice about no case is about, its row's title: an export's by its kind. */
 const noticeTitle = (notice: InboxNotice) =>
-  notice.kind === "checks_ceiling_raised" ? "Check ceiling" : "OfRecord";
+  notice.kind === "checks_ceiling_raised"
+    ? "Check ceiling"
+    : notice.export
+      ? exportKindNames[notice.export.kind]
+      : "OfRecord";

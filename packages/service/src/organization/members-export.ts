@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { notFound } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
+import { RUN_AGAIN } from "../registry/idempotency.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { memberColumns, record } from "./admin.ts";
@@ -66,10 +67,12 @@ export async function exportedMembers(
 /**
  * The members as CSV (wave 7, SA-2), as Linear's Export CSV: those the table shows, filtered as it
  * is. The export itself is in the audit log, with who made it and what it held (FLOWS.md, Export
- * data).
+ * data). The file is never kept for a replay of its key, which runs it again (second review S5),
+ * so no member's name or email waits in the idempotency store.
  */
 const exportMembers = implement(contracts.exportMembers, {
   scope: "organization",
+  storedAnswer: () => RUN_AGAIN,
   async handler(ctx, input) {
     const { csv, count } = await exportedMembers(ctx.tx, ctx.now, input);
     await audit(ctx.tx, scopeOf(ctx), {
