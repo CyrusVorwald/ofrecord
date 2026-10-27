@@ -64,15 +64,10 @@ import { draftOperations } from "./drafts/operations.ts";
 import { accessCodeGate, accessCodeOperations, tryAccessCode } from "./email/access-codes.ts";
 import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
 import { emailCantDo, emailComment, emailStepAside } from "./email/comment.ts";
-import {
-  emailEvidenceUrl,
-  emailLanding,
-  emailOpened,
-  emailRejectedLink,
-  emailUsedLink,
-  participantView,
-} from "./email/landing.ts";
+import { emailEvidenceUrl, emailLanding, emailOpened } from "./email/landing.ts";
+import { participantView } from "./email/participant.ts";
 import { type EmailSubmitInput, emailSubmit } from "./email/submit.ts";
+import { emailRejectedLink, emailUsedLink } from "./email/used-link.ts";
 import { definesOn, eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { exportOperations } from "./exports/operations.ts";
 import { formOperations } from "./forms/index.ts";
@@ -145,14 +140,9 @@ export { type CaseHeading, startedSentence } from "./cases/summary.ts";
 export { commentHtml } from "./comments/html.ts";
 export { fileSizeText, fileTooLarge } from "./documents/files.ts";
 export type { AccessGate } from "./email/access-codes.ts";
-export type {
-  Blocked,
-  LandingComment,
-  LandingView,
-  ParticipantView,
-  RejectedLinkView,
-  UsedLinkView,
-} from "./email/landing.ts";
+export type { Blocked, LandingComment, LandingView } from "./email/landing.ts";
+export type { ParticipantView } from "./email/participant.ts";
+export type { RejectedLinkView, UsedLinkView } from "./email/used-link.ts";
 export {
   busyDatabase,
   isServiceError,
