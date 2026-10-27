@@ -14,10 +14,13 @@ const link = (tenantId: string, thread: string) => ({
   organizerId: organizer,
   joinUrl: `https://teams.microsoft.com/l/meetup-join/${encodeURIComponent(thread)}/0`,
 });
+/** Invited from the Teams client to the transcribed meeting, so Graph lists no attendee for them. */
+const invitee = "5e5e5e5e-0000-4000-8000-000000000005";
 const meeting = (tenantId: string, threadId: string, transcribed: boolean) => ({
   tenantId,
   organizerId: organizer,
   threadId,
+  ...(transcribed ? { invitees: [invitee] } : {}),
   ...(transcribed
     ? {
         summary: {
@@ -68,6 +71,7 @@ meetingPlatformContract("memory platform", () => {
       unknown: link(tenant, "19:meeting_z@thread.v2"),
       unconsented: link(unconsented, "19:meeting_a@thread.v2"),
     },
+    people: { invitee, stranger: "6f6f6f6f-0000-4000-8000-000000000006" },
     deliverTo: "https://ofrecord.test/platforms/teams/notifications/o",
     challenge: () => ({
       request: memoryPlatformPost("", "?challenge=c-1"),

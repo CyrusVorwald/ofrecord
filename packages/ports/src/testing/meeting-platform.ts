@@ -31,6 +31,8 @@ export interface MeetingPlatformFixture {
     /** A meeting in a tenant that never consented to the app. */
     unconsented: PlatformJoinLink;
   };
+  /** Of the transcribed meeting: one invited to it, and one who was not, by platform id. */
+  people: { invitee: string; stranger: string };
   /** An address that answers the platform's challenge, for a subscription to name. */
   deliverTo: string;
   /**
@@ -85,6 +87,16 @@ export function meetingPlatformContract(
         expect(m.participants.filter((p) => p.organizer)).toHaveLength(1);
         expect(await refusal(f.port.resolve(f.meetings.unknown))).toBe("not_found");
         expect(await refusal(f.port.resolve(f.meetings.unconsented))).toBe("not_consented");
+      }),
+    );
+
+    it(
+      "says the organizer and an invitee were invited, and a stranger was not (service E-1)",
+      withFixture(async (f) => {
+        const ref = await resolved(f, f.meetings.transcribed);
+        expect(await f.port.invited(ref, ref.organizerId)).toBe(true);
+        expect(await f.port.invited(ref, f.people.invitee)).toBe(true);
+        expect(await f.port.invited(ref, f.people.stranger)).toBe(false);
       }),
     );
 

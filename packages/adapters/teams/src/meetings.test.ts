@@ -115,6 +115,11 @@ meetingPlatformContract("graph meetings on the recording", () => ({
     },
     unconsented: { ...fake.graph.joinUrl("transcribed"), tenantId: UNCONSENTED },
   },
+  // The recording's attendee of the transcribed meeting, and an object id in no meeting.
+  people: {
+    invitee: "2a1b0c9d-8e7f-4a6b-9c5d-4e3f2a1b0c9d",
+    stranger: "0f0f0f0f-0000-4000-8000-000000000404",
+  },
   deliverTo: `${receiver.origin}/notify`,
   // Graph's own challenge: a validationToken query, echoed as plain text.
   challenge: () => ({
