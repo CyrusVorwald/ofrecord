@@ -32,7 +32,7 @@ import { type SettingChange, settingsOf, verifiedChecks } from "../checks/accura
 import type { Figures } from "../checks/score.ts";
 import { archiveDefinition, lockNamed, renameDefinition } from "../definitions/lifecycle.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
-import { invalid, invalidFields, notFound, refused, slugTaken } from "../errors.ts";
+import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion, makeForm } from "../forms/index.ts";
 import { limitEngineReads } from "../limiter.ts";
@@ -587,18 +587,6 @@ const enableTemplate = implement(contracts.enableTemplate, {
     return installTemplate(ctx, input.project_id, withFallback(template, input.fallback_role));
   },
 });
-
-/**
- * Enables a template in a Project as `enable-template` does with no fallback role, so the
- * template's own default applies, for `create-project`'s `template` (wave 7, admin walkthrough
- * 5.2); an unknown name is refused at `template`.
- */
-export async function enableTemplateIn(ctx: OperationContext, projectId: string, name: string) {
-  const template = templates[name];
-  if (!template)
-    throw invalidFields([{ path: ["template"], message: "There is no template by that name." }]);
-  return installTemplate(ctx, projectId, template);
-}
 
 /**
  * What a template's process asks before it is enabled (wave 7, AU-12): each requirement in the

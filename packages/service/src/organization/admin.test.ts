@@ -12,6 +12,7 @@ import {
   hasDatabase,
   noticeIdOf,
   type Person,
+  roleIds,
 } from "../testing/harness.ts";
 
 interface Member {
@@ -127,9 +128,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     h = await createHarness();
     await h.installPurchaseRequest();
     projectId = h.organization.projectId;
-    for (const r of (await h.run<Page<{ id: string; name: string }>>("list-roles", "admin", {}))
-      .items)
-      roles[r.name] = r.id;
+    Object.assign(roles, await roleIds(h));
     const scope = { organizationId: h.organization.organizationId, actorId: h.people.admin.id };
     // A role that manages a project and reads none of its cases.
     roles.Membership = await h.sql("admin", (tx) =>
@@ -175,9 +174,17 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     const first = await grant("reviewer", approver, "Viewer", projectId);
     expect(first.status).toBe(200);
     const granted = first.body as Grant;
-    expect(granted).toMatchObject({ member_id: approver, project_id: projectId, revoked_at: null });
-    // An identical grant in force is answered as it is.
-    expect((await grant("reviewer", approver, "Viewer", projectId)).body).toEqual(granted);
+    expect(granted).toMatchObject({
+      member_id: approver,
+      project_id: projectId,
+      revoked_at: null,
+      added: true,
+    });
+    // An identical grant in force is answered as it is, and says this grant added none.
+    expect((await grant("reviewer", approver, "Viewer", projectId)).body).toEqual({
+      ...granted,
+      added: false,
+    });
     expect((await auditOf("role.granted", granted.id)).map((a) => a.detail)).toEqual([
       { member_id: approver, role_id: roles.Viewer, project_id: projectId },
     ]);
@@ -222,7 +229,10 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       [1, 2, 3].map(() => grant("admin", requester, "Viewer", facilities)),
     );
     expect(new Set(grants.map((g) => (g.body as Grant).id)).size).toBe(1);
-    const [only] = grants.map((g) => g.body as Grant);
+    const [only] = grants.map(({ body }) => {
+      const { added: _, ...row } = body as Grant & { added: boolean };
+      return row;
+    });
     const listed = await h.run<Page<Grant>>("list-role-grants", "admin", {
       member_id: requester,
       project_id: facilities,

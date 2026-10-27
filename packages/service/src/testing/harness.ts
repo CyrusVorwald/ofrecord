@@ -295,6 +295,12 @@ export const isNotFound = (e: unknown) => isServiceError(e, "not_found");
 export const isNotPermitted = (e: unknown) => isServiceError(e, "not_permitted");
 
 /** Expects `promise` to fail with a service error or refusal of `code`, and `message` if given. */
+/** Each Role of the harness's Organization by name to its id, as the administration tests name them. */
+export async function roleIds(h: Harness): Promise<Record<string, string>> {
+  const page = await h.run<{ items: { id: string; name: string }[] }>("list-roles", "admin", {});
+  return Object.fromEntries(page.items.map((r) => [r.name, r.id]));
+}
+
 export const fails = (promise: Promise<unknown>, code: string, message?: string) =>
   expect(promise).rejects.toSatisfy(
     (e) =>

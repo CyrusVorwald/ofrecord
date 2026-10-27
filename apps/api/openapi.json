@@ -20374,6 +20374,48 @@
         ],
         "type": "object"
       },
+      "RoleGrantWritten": {
+        "properties": {
+          "added": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "member_id",
+          "role_id",
+          "project_id",
+          "created_at",
+          "revoked_at",
+          "added"
+        ],
+        "type": "object"
+      },
       "RoleRow": {
         "properties": {
           "created_at": {
@@ -53513,7 +53555,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Creates a project; its slug comes from its name unless given. A taken slug answers 409. With a template, the same transaction enables it as enable-template does, which takes managing definitions across the organization.",
+        "description": "Creates a project; its slug comes from its name unless given. A taken slug answers 409.",
         "operationId": "create-project",
         "parameters": [
           {
@@ -53559,11 +53601,6 @@
                     "maxLength": 100,
                     "pattern": "^[a-z][a-z0-9_-]*$",
                     "type": "string"
-                  },
-                  "template": {
-                    "minLength": 1,
-                    "type": "string",
-                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "required": [
@@ -89502,7 +89539,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/RoleGrantRow"
+                      "$ref": "#/components/schemas/RoleGrantWritten"
                     },
                     {
                       "properties": {
@@ -89646,7 +89683,7 @@
     },
     "/api/v1/role-grants/{role_grant_id}/change": {
       "post": {
-        "description": "Changes a role grant to another role in the same place: the grant is revoked and the new role granted at the same instant, recorded once, and who the open cases ask changes ten seconds later, so changing it back inside that window re-routes nothing. The same role answers the grant as it is; a member who already holds the new role there keeps that grant. Refused when it would leave no active member who can manage members.",
+        "description": "Changes a role grant to another role in the same place: the grant is revoked and the new role granted at the same instant, recorded once, and who the open cases ask changes ten seconds later, so changing it back inside that window re-routes nothing. The same role answers the grant as it is; a member who already holds the new role there keeps that grant. `added` says whether the change made the grant it answers. Refused when it would leave no active member who can manage members.",
         "operationId": "change-role",
         "parameters": [
           {
@@ -89718,7 +89755,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/RoleGrantRow"
+                      "$ref": "#/components/schemas/RoleGrantWritten"
                     },
                     {
                       "properties": {
@@ -89855,6 +89892,7 @@
         ],
         "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Change this role.",
+        "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "last-administrator"

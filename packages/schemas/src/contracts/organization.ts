@@ -104,6 +104,15 @@ export const RoleGrantRow = z
   })
   .meta({ id: "RoleGrantRow" });
 
+/**
+ * A grant as a write that gives one answers it (wave 7, admin walkthrough review B1): `added` says
+ * whether this write made it, false when the member already held that role there, so an Undo never
+ * takes back a grant the write did not create.
+ */
+export const RoleGrantWritten = RoleGrantRow.extend({
+  added: since(z.boolean(), "2026-10-21"),
+}).meta({ id: "RoleGrantWritten" });
+
 /** One grant a write asks for: a Role, in one Project or, with null, across the Organization. */
 const GrantInput = z.strictObject({
   role_id: idOf("Choose a role."),
@@ -360,11 +369,6 @@ export const createProject = contract({
   input: z.strictObject({
     name: named(),
     slug: slug.optional(),
-    /**
-     * The template to start from (wave 7, admin walkthrough 5.2), enabled in the same transaction
-     * as enable-template enables it; left out, the project starts empty.
-     */
-    template: since(z.string().min(1, "Choose a template."), "2026-10-21").optional(),
   }),
   output: ProjectRow,
   status: 201,
@@ -373,7 +377,7 @@ export const createProject = contract({
   archived: "allowed",
   confirmation: "Create the project {name}.",
   description:
-    "Creates a project; its slug comes from its name unless given. A taken slug answers 409. With a template, the same transaction enables it as enable-template does, which takes managing definitions across the organization.",
+    "Creates a project; its slug comes from its name unless given. A taken slug answers 409.",
 });
 
 export const updateProject = contract({
@@ -629,7 +633,7 @@ export const grantRole = contract({
     /** Why, kept in the audit entry (wave 7, SA-1). */
     reason: since(recordedReason, "2026-10-21"),
   }),
-  output: RoleGrantRow,
+  output: RoleGrantWritten,
   permissions: ["project.manage"],
   // Who may act is administration, not a record of the project.
   archived: "allowed",
@@ -684,13 +688,14 @@ export const changeRole = contract({
     /** Why, kept in the audit entry. */
     reason: recordedReason,
   }),
-  output: RoleGrantRow,
+  output: RoleGrantWritten,
   permissions: ["project.manage"],
   archived: "allowed",
   confirmation: "Change this role.",
   errors: ["last-administrator"],
+  destructive: true,
   description:
-    "Changes a role grant to another role in the same place: the grant is revoked and the new role granted at the same instant, recorded once, and who the open cases ask changes ten seconds later, so changing it back inside that window re-routes nothing. The same role answers the grant as it is; a member who already holds the new role there keeps that grant. Refused when it would leave no active member who can manage members.",
+    "Changes a role grant to another role in the same place: the grant is revoked and the new role granted at the same instant, recorded once, and who the open cases ask changes ten seconds later, so changing it back inside that window re-routes nothing. The same role answers the grant as it is; a member who already holds the new role there keeps that grant. `added` says whether the change made the grant it answers. Refused when it would leave no active member who can manage members.",
 });
 
 /** What `export-members` keeps, as the members table searches and filters. */
