@@ -38,15 +38,20 @@ const month = (name: string) => {
  * is not read, since its order of day and month is unknown.
  */
 function parseDate(text: string): Parsed | null {
-  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
-  if (iso) return day(iso[1] as string, Number(iso[2]), iso[3] as string);
-  const dayFirst = /\b(\d{1,2}) ([a-z]{3,9})\.?,? (\d{4})\b/i.exec(text);
-  if (dayFirst && month(dayFirst[2] as string))
-    return day(dayFirst[3] as string, month(dayFirst[2] as string), dayFirst[1] as string);
-  const monthFirst = /\b([a-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/i.exec(text);
-  if (monthFirst && month(monthFirst[1] as string))
-    return day(monthFirst[3] as string, month(monthFirst[1] as string), monthFirst[2] as string);
-  return null;
+  const found = [
+    { match: /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text), y: 1, m: 2, d: 3 },
+    { match: /\b(\d{1,2}) ([a-z]{3,9})\.?,? (\d{4})\b/i.exec(text), y: 3, m: 2, d: 1 },
+    { match: /\b([a-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/i.exec(text), y: 3, m: 1, d: 2 },
+  ].flatMap(({ match, y, m, d }) => {
+    if (!match) return [];
+    const word = match[m] as string;
+    const number = /^\d+$/.test(word) ? Number(word) : month(word);
+    return number
+      ? [{ at: match.index, y: match[y] as string, m: number, d: match[d] as string }]
+      : [];
+  });
+  const first = found.sort((a, b) => a.at - b.at)[0];
+  return first ? day(first.y, first.m, first.d) : null;
 }
 
 /**
@@ -98,6 +103,23 @@ export function expectedValue(type: string, value: unknown): string | null {
   return at === undefined ? null : String(at / DAY_MS);
 }
 
+/**
+ * A number as a plain decimal string, never in exponent form: `1e-7` is `0.0000001` and `1e21` is
+ * `1000000000000000000000`, from the shortest digits that read back as the number (service C-8).
+ */
+function plainDecimal(n: number): string {
+  const [digits = "", power = "0"] = String(n).split("e");
+  const exponent = Number(power);
+  if (exponent === 0) return digits;
+  const sign = digits.startsWith("-") ? "-" : "";
+  const [whole = "", fraction = ""] = digits.replace("-", "").split(".");
+  const all = whole + fraction;
+  const point = whole.length + exponent;
+  if (point <= 0) return `${sign}0.${"0".repeat(-point)}${all}`;
+  if (point >= all.length) return `${sign}${all}${"0".repeat(point - all.length)}`;
+  return `${sign}${all.slice(0, point)}.${all.slice(point)}`;
+}
+
 /** A decimal string as an integer of `scale` decimal places. */
 const scaled = (text: string, scale: number): bigint => {
   const [whole = "", fraction = ""] = text.split(".");
@@ -112,7 +134,7 @@ export function compareValues(found: string, expected: string, op: Op, within = 
   // A text compares equal only, as its normal form; no order between names.
   if (decimal(found) === null || decimal(expected) === null)
     return op === "=" && found === expected;
-  const texts = [found, expected, String(within)];
+  const texts = [found, expected, plainDecimal(within)];
   const scale = Math.max(...texts.map((t) => t.split(".")[1]?.length ?? 0));
   const [f, e, w] = texts.map((t) => scaled(t, scale)) as [bigint, bigint, bigint];
   switch (op) {
