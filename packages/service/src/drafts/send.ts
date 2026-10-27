@@ -15,12 +15,12 @@ import type {
 } from "../registry/definition.ts";
 import {
   type DraftRow,
+  draftCaseStanding,
   effectiveInput,
   isEdited,
   readDraft,
   recordEvent,
   sendingCaller,
-  standingOf,
 } from "./store.ts";
 
 /**
@@ -78,7 +78,7 @@ async function ready(
       "conflict",
       "This draft changed since the page showed it. Review it again.",
     );
-  const { version, settled } = await standingOf(ctx.tx, row);
+  const { version, settled } = await draftCaseStanding(ctx.tx, row);
   // Nothing is left to act on: the person is told what changed and may only discard (X-S7).
   if (settled) {
     const loaded = row.case_id ? await loadCase(ctx, { caseId: row.case_id }) : null;

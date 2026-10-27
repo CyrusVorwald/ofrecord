@@ -23,10 +23,10 @@ import { type Act, channelKindOf, decide, decidedBy, effectRecord, whySentence }
 import {
   asDrafted,
   type DraftRow,
+  draftCaseStanding,
   findRetry,
   inputHashOf,
   insertDraft,
-  standingOf,
 } from "./store.ts";
 import { namedConfirmation } from "./target.ts";
 import {
@@ -346,7 +346,7 @@ async function hold(
       now,
     });
     return found && isRetryOf(found, input)
-      ? asDrafted(found, deps.publicUrl, await standingOf(tx, found))
+      ? asDrafted(found, deps.publicUrl, await draftCaseStanding(tx, found))
       : null;
   });
   if (retry) return retry;
@@ -372,7 +372,7 @@ async function hold(
         return { field, spans: [{ start: 0, end, by }] };
       }),
     });
-    return asDrafted(row, deps.publicUrl, await standingOf(ctx.tx, row));
+    return asDrafted(row, deps.publicUrl, await draftCaseStanding(ctx.tx, row));
   });
 }
 

@@ -121,25 +121,25 @@ export const isEdited = (row: Pick<DraftRow, "input" | "amended_input">) =>
  * waits for it (wave 5 static review A9, exploratory X-S7). Null fields for a Draft about no Case
  * or one the reader cannot see.
  */
-export interface Standing {
+export interface DraftCaseStanding {
   version: number | null;
   settled: "ended" | "decided" | null;
 }
 
-const NO_CASE: Standing = { version: null, settled: null };
+const NO_CASE: DraftCaseStanding = { version: null, settled: null };
 
 /** The commands a Case's end leaves with nothing to act on. */
 const commandNames = new Set<string>(
   contracts.filter((c) => c.kind === "command").map((c) => c.name),
 );
 
-/** Each Draft's Standing, read in one statement, by Draft id. */
-export async function standingsOf(
+/** Each Draft's standing on its Case, read in one statement, by Draft id. */
+export async function draftCaseStandings(
   tx: Tx,
   drafts: readonly Pick<DraftRow, "id" | "case_id" | "operation" | "input">[],
-): Promise<Map<string, Standing>> {
+): Promise<Map<string, DraftCaseStanding>> {
   const asked = drafts.filter((d) => d.case_id !== null);
-  const out = new Map<string, Standing>(drafts.map((d) => [d.id, NO_CASE]));
+  const out = new Map<string, DraftCaseStanding>(drafts.map((d) => [d.id, NO_CASE]));
   if (asked.length === 0) return out;
   const found = await rows<{ id: string; version: number; ended: boolean; waits: boolean | null }>(
     tx,
@@ -176,11 +176,11 @@ export async function standingsOf(
   return out;
 }
 
-/** One Draft's Standing. */
-export const standingOf = async (
+/** One Draft's standing on its Case. */
+export const draftCaseStanding = async (
   tx: Tx,
   draft: Pick<DraftRow, "id" | "case_id" | "operation" | "input">,
-): Promise<Standing> => (await standingsOf(tx, [draft])).get(draft.id) ?? NO_CASE;
+): Promise<DraftCaseStanding> => (await draftCaseStandings(tx, [draft])).get(draft.id) ?? NO_CASE;
 
 /**
  * A Draft's status as every read gives it: superseded once its act can no longer be taken, stale
@@ -188,7 +188,7 @@ export const standingOf = async (
  */
 export const statusOf = (
   row: Pick<DraftRow, "status" | "base_version">,
-  standing: Standing,
+  standing: DraftCaseStanding,
 ): DraftStatus => {
   if (row.status !== "open") return row.status;
   if (standing.settled) return "superseded";
@@ -223,7 +223,11 @@ async function draftersOf(tx: Tx, channels: readonly string[]): Promise<Map<stri
 }
 
 /** The answer a held write gives, and a retry of it (ADR 0017, section 8). */
-export function asDrafted(row: DraftRow, publicUrl: string, standing: Standing): Drafted["draft"] {
+export function asDrafted(
+  row: DraftRow,
+  publicUrl: string,
+  standing: DraftCaseStanding,
+): Drafted["draft"] {
   return {
     id: row.id,
     operation: row.operation,
@@ -246,9 +250,9 @@ type Summary = OutputOf<typeof listDrafts>["items"][number];
 export async function summariesOf(
   ctx: Pick<OperationContext, "tx" | "publicUrl">,
   drafts: readonly DraftRow[],
-  given?: Map<string, Standing>,
+  given?: Map<string, DraftCaseStanding>,
 ): Promise<Summary[]> {
-  const standings = given ?? (await standingsOf(ctx.tx, drafts));
+  const standings = given ?? (await draftCaseStandings(ctx.tx, drafts));
   const subjects = await subjectsOf(ctx.tx, drafts);
   const by = await draftersOf(
     ctx.tx,
@@ -269,7 +273,7 @@ export async function summariesOf(
 export async function summaryOf(
   ctx: Pick<OperationContext, "tx" | "publicUrl">,
   row: DraftRow,
-  standing?: Standing,
+  standing?: DraftCaseStanding,
 ): Promise<Summary> {
   const [summary] = await summariesOf(ctx, [row], standing && new Map([[row.id, standing]]));
   return summary as Summary;
@@ -279,7 +283,7 @@ export async function summaryOf(
 function summaryFrom(
   ctx: Pick<OperationContext, "publicUrl">,
   row: DraftRow,
-  standing: Standing,
+  standing: DraftCaseStanding,
   subject: Summary["subject"],
   by: string,
 ): Summary {
