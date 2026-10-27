@@ -50,6 +50,15 @@ async function calendarAllowed(ctx: Ctx): Promise<boolean> {
   return settingsInForce(set, meetingDefaults(ctx.defaults, ctx.ports), []).calendar_reading;
 }
 
+/** The refusal where the Organization, or the deployment, lets no one connect a calendar. */
+const calendarOff = (defaults: Ctx["defaults"]) =>
+  refused({
+    code: "calendar-off",
+    message: defaults.native_meetings
+      ? "Your organization does not let people connect a calendar."
+      : "Connecting a calendar to OfRecord is paused.",
+  });
+
 const portOf = (ctx: { ports: Ctx["ports"] }, provider: string): CalendarPort | undefined =>
   ctx.ports.calendars?.[provider];
 
@@ -84,13 +93,7 @@ const listCalendarConnections = implement(contracts.listCalendarConnections, {
 const connectCalendar = implement(contracts.connectCalendar, {
   scope: "organization",
   async handler(ctx, input) {
-    if (!(await calendarAllowed(ctx)))
-      throw refused({
-        code: "calendar-off",
-        message: ctx.defaults.native_meetings
-          ? "Your organization does not let people connect a calendar."
-          : "Connecting a calendar to OfRecord is paused.",
-      });
+    if (!(await calendarAllowed(ctx))) throw calendarOff(ctx.defaults);
     const port = portOf(ctx, input.provider);
     if (!port)
       throw refused({
@@ -190,13 +193,7 @@ async function caseNames(ctx: Ctx, input: { project_id: string; case_id: string 
 const listCalendarEvents = implement(contracts.listCalendarEvents, {
   scope: "project",
   async handler(ctx, input) {
-    if (!(await calendarAllowed(ctx)))
-      throw refused({
-        code: "calendar-off",
-        message: ctx.defaults.native_meetings
-          ? "Your organization does not let people connect a calendar."
-          : "Connecting a calendar to OfRecord is paused.",
-      });
+    if (!(await calendarAllowed(ctx))) throw calendarOff(ctx.defaults);
     const { found, byHash } = await caseNames(ctx, input);
     const from = ctx.now;
     const to = new Date(from.getTime() + CALENDAR_DAYS_AHEAD * 86_400_000);
