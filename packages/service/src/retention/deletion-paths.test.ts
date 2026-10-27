@@ -118,11 +118,6 @@ const register: Record<string, Path> = {
     verdict: "not material",
     why: "Bytes never confirmed as a File (an abandoned upload), or a duplicate of bytes another File keeps.",
   },
-  "documents/operations.ts": {
-    sites: 1,
-    verdict: "not material",
-    why: "Bytes stored by a transaction that rolled back.",
-  },
   "context/attachments.ts": {
     sites: 1,
     verdict: "not material",
