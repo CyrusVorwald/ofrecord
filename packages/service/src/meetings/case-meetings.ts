@@ -367,8 +367,6 @@ const savePersonalNotes = implement(contracts.savePersonalNotes, {
 // ---------------------------------------------------------------------------------------------
 // A platform's own summary
 
-const products: Record<string, string> = { teams: "Microsoft Teams" };
-
 const listPlatformSummaries = implement(contracts.listPlatformSummaries, {
   scope: "project",
   async handler(ctx, input) {
@@ -388,7 +386,7 @@ const listPlatformSummaries = implement(contracts.listPlatformSummaries, {
       items: found.map((s) => ({
         id: s.id,
         platform: s.platform,
-        product: s.product || (products[s.platform] ?? s.platform),
+        product: s.product,
         label: `Written by ${s.product}. Not reviewed in OfRecord.`,
         notes: s.content.notes as never,
         action_items: s.content.action_items as never,
