@@ -7,7 +7,7 @@ import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { caseIn } from "../cases/rows.ts";
 import { liveConnections } from "../connections/grants.ts";
-import { CONTEXT_PURPOSE } from "../context/access.ts";
+import { CONTEXT_PURPOSE, checkAccountNeeded, connectable } from "../context/access.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { runAs } from "../registry/context.ts";
@@ -206,23 +206,30 @@ async function proveLink(
     const account = (await liveConnections(ctx.tx, ctx.actor.id, CONTEXT_PURPOSE)).find(
       (c) => c.provider === "microsoft",
     );
-    return { already, subject: account?.subject?.toLowerCase() ?? null };
+    return {
+      already,
+      subject: account?.subject?.toLowerCase() ?? null,
+      // An Entra object id is unique per tenant; a connection from another tenant proves nothing.
+      otherTenant:
+        account?.tenant_id != null && account.tenant_id.toLowerCase() !== tenant?.toLowerCase(),
+    };
   });
   if (read.already) return { already: read.already };
   if (!read.subject)
-    throw refused({
-      code: "context-account-needed",
-      message:
-        "Connect your Microsoft account in Settings, Connected accounts, so OfRecord can check you organized or were invited to this meeting.",
-    });
+    throw checkAccountNeeded(
+      "microsoft",
+      connectable(deps.ports, "microsoft"),
+      "organized or were invited to this meeting",
+    );
   const meeting = await port
     .resolve({ tenantId: link.tenantId, organizerId: link.organizerId, joinUrl: link.pasted })
     .catch(platformRefusal);
   const subject = read.subject;
   const invited =
-    meeting.organizerId.toLowerCase() === subject ||
-    meeting.participants.some((p) => p.platformId.toLowerCase() === subject) ||
-    (await port.invited(meeting, subject).catch(platformRefusal));
+    !read.otherTenant &&
+    (meeting.organizerId.toLowerCase() === subject ||
+      meeting.participants.some((p) => p.platformId.toLowerCase() === subject) ||
+      (await port.invited(meeting, subject).catch(platformRefusal)));
   if (!invited)
     throw refused({
       code: "teams-meeting-not-found",

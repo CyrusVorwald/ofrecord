@@ -1,6 +1,7 @@
 import type { PlatformEventKind } from "@ofrecord/ports";
 import {
   memoryCalendarFixture,
+  memoryContextSearch,
   memoryPlatformFixture,
   memoryPlatformPost,
 } from "@ofrecord/ports/testing";
@@ -34,13 +35,22 @@ const STRANGER = "7a7a7a7a-0000-4000-8000-000000000007";
  * `person`'s Microsoft account connected, as finishConnect stores it, Entra's object id `subject`:
  * what link-meeting proves the organizer or an invitee by (service E-1).
  */
-const connectMicrosoft = (h: Harness, person: Person, subject: string) =>
+const connectMicrosoft = (h: Harness, person: Person, subject: string, tenant = TENANT) =>
   h.sql(person, (tx) =>
     tx.execute(
       sql`INSERT INTO account_connections (id, organization_id, actor_id, provider, purpose, account,
-            token_sealed, scopes, state_nonce, subject, created_by_actor_id)
+            token_sealed, scopes, state_nonce, subject, tenant_id, created_by_actor_id)
           VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${h.people[person].id}, 'microsoft',
-            'context', ${h.people[person].email}, 'sealed', '{}', gen_random_uuid()::text, ${subject}, ${h.people[person].id})`,
+            'context', ${h.people[person].email}, 'sealed', '{}', gen_random_uuid()::text, ${subject}, ${tenant}, ${h.people[person].id})`,
+    ),
+  );
+
+/** Ends the person's Microsoft connections, as a disconnect does. */
+const endMicrosoft = (h: Harness, person: Person) =>
+  h.sql(person, (tx) =>
+    tx.execute(
+      sql`UPDATE account_connections SET revoked_at = now(), token_sealed = NULL
+           WHERE actor_id = ${h.people[person].id} AND revoked_at IS NULL`,
     ),
   );
 
@@ -170,6 +180,7 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     caseId = (await h.submittedPurchase()).id;
     projectId = h.organization.projectId;
     await connectMicrosoft(h, "requester", ORGANIZER);
+    await h.claimMicrosoftTenant(TENANT);
   });
   afterAll(async () => {
     await h?.close();
@@ -195,9 +206,8 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
 
   it("links a Teams meeting in the organization's own tenant alone, once per case, its invited members its attendees", async () => {
     await expect(
-      link("requester", joinUrl(TENANT, "19:meeting_UmlzayBSZXZpZXc@thread.v2")),
-    ).rejects.toSatisfy(refusedWith("teams-other-tenant"));
-    await h.claimMicrosoftTenant(TENANT);
+      link("requester", joinUrl(BLOCKED, "19:meeting_UmlzayBSZXZpZXc@thread.v2")),
+    ).rejects.toThrow("This meeting belongs to another Microsoft tenant");
     await expect(link("requester", "https://teams.microsoft.com/meet/123?p=x")).rejects.toThrow(
       "That is a short Teams link.",
     );
@@ -423,6 +433,8 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
 
   it("queues one ask of Teams for a run of notices that a transcript is made (service E-3)", async () => {
     const thread = "19:meeting_T25lUmVuZXdhbA@thread.v2";
+    // Linked by the renewal case when it ran first; a link already on the case answers it.
+    await link("requester", joinUrl(TENANT, thread));
     const notify = () =>
       h.service.meetingPlatforms.teamsNotification(
         h.organization.organizationId,
@@ -582,7 +594,23 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
         ),
       );
     // Invited, but with no Microsoft account connected, so nothing proves it.
-    await expect(link("reviewer", url)).rejects.toSatisfy(refusedWith("context-account-needed"));
+    // Where no Microsoft account can be connected, it says to ask an administrator.
+    await expect(link("reviewer", url)).rejects.toThrow(
+      "OfRecord is not set up to connect a Microsoft 365 account here, so it cannot check you organized or were invited to this meeting. Ask an administrator.",
+    );
+    h.deps.ports.contextSearch = { microsoft: memoryContextSearch([], { covers: ["outlook"] }) };
+    try {
+      await expect(link("reviewer", url)).rejects.toSatisfy(refusedWith("context-account-needed"));
+      await expect(link("reviewer", url)).rejects.toThrow(
+        "Connect your Microsoft 365 account in Settings, Connected accounts, so OfRecord can check you organized or were invited to this meeting.",
+      );
+    } finally {
+      delete h.deps.ports.contextSearch;
+    }
+    // An invitee's id, but from another tenant's sign-in: it proves nothing.
+    await connectMicrosoft(h, "reviewer", REVIEWER_ID, BLOCKED);
+    await expect(link("reviewer", url)).rejects.toSatisfy(refusedWith("teams-meeting-not-found"));
+    await endMicrosoft(h, "reviewer");
     // Connected, but neither its organizer nor invited: answered as no meeting.
     await connectMicrosoft(h, "admin", STRANGER);
     await expect(link("admin", url)).rejects.toSatisfy(refusedWith("teams-meeting-not-found"));
@@ -618,7 +646,7 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
     clockNow = () => h.clock.now();
     await h.installPurchaseRequest();
     caseId = (await h.submittedPurchase()).id;
-    await connectMicrosoft(h, "requester", ORGANIZER);
+    await connectMicrosoft(h, "requester", ORGANIZER, BLOCKED);
   });
   afterAll(async () => {
     await h?.close();
@@ -626,6 +654,13 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
 
   it("never subscribes, says a tenant's policy blocks transcripts plainly, and gives up a day after the end", async () => {
     const projectId = h.organization.projectId;
+    await expect(
+      h.run("link-meeting", "requester", {
+        project_id: projectId,
+        case_id: caseId,
+        join_url: joinUrl(BLOCKED, "19:meeting_QmxvY2tlZEJ5@thread.v2"),
+      }),
+    ).rejects.toThrow("Your organization has not named its Microsoft tenant yet.");
     await h.claimMicrosoftTenant(BLOCKED);
     const blocked = await h.run<Meeting>("link-meeting", "requester", {
       project_id: projectId,
@@ -648,7 +683,10 @@ describe.skipIf(!hasDatabase())("a Teams meeting in a boundary, and a tenant's p
       ).status,
     ).toBe(404);
 
+    // The organization moves to another tenant, and its organizer signs in from there.
     await h.claimMicrosoftTenant(TENANT);
+    await endMicrosoft(h, "requester");
+    await connectMicrosoft(h, "requester", ORGANIZER);
     const silent = await h.run<Meeting>("link-meeting", "requester", {
       project_id: projectId,
       case_id: caseId,
@@ -804,6 +842,18 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
     expect(listed.unreachable).toEqual([]);
   });
 
+  /** The requester's calendar connected, whichever case ran first. */
+  const calendarConnected = async () => {
+    const list = await h.run<{ items: { account: string | null }[] }>(
+      "list-calendar-connections",
+      "requester",
+      {},
+    );
+    if (list.items.some((c) => c.account)) return;
+    const { url, state } = await connect("requester");
+    await h.service.calendar.finish(h.caller("requester"), { code: calendar.signIn(url), state });
+  };
+
   const listEvents = () =>
     h.run<{ items: unknown[]; unreachable: string[] }>("list-calendar-events", "requester", {
       project_id: h.organization.projectId,
@@ -811,6 +861,7 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
     });
 
   it("reads each calendar with no transaction open while the provider answers (service E-8)", async () => {
+    await calendarConnected();
     const original = calendar.port.events;
     let release = () => {};
     const latch = new Promise<void>((r) => {
@@ -845,6 +896,7 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
   });
 
   it("fails on a fault reading a calendar, rather than saying it is unreachable (service E-11)", async () => {
+    await calendarConnected();
     const original = calendar.port.events;
     calendar.port.events = async () => {
       throw new TypeError("A bug in the adapter.");

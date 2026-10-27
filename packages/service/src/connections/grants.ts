@@ -88,6 +88,8 @@ export interface ConnectionRow {
   account: string;
   /** The account's own id at the provider (Entra's object id), where it signs one. */
   subject: string | null;
+  /** The provider's tenant the account signed in from (Entra's), where it names one. */
+  tenant_id: string | null;
   token_sealed: string;
   scopes: string[];
   created_at: Date;
@@ -101,7 +103,7 @@ export const liveConnections = (
 ): Promise<ConnectionRow[]> =>
   rows<ConnectionRow>(
     tx,
-    sql`SELECT id, organization_id, provider, account, subject, token_sealed, scopes, created_at FROM account_connections
+    sql`SELECT id, organization_id, provider, account, subject, tenant_id, token_sealed, scopes, created_at FROM account_connections
          WHERE actor_id = ${actorId} AND purpose = ${purpose} AND revoked_at IS NULL ORDER BY provider`,
   );
 
