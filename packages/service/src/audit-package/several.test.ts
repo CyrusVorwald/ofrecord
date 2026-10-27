@@ -108,6 +108,13 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     const ids = mine.map((c) => c.id);
     expect(bundle.cases.map((c) => c.id)).toEqual(ids);
     expect(bundle.filter).toEqual({ case_ids: ids });
+    const placed = await h.sql("admin", (tx) =>
+      rows<{ case_id: string; position: number }>(
+        tx,
+        sql`SELECT case_id, position FROM audit_package_cases WHERE audit_package_id = ${asked.id} ORDER BY position`,
+      ),
+    );
+    expect(placed).toEqual(ids.map((case_id, position) => ({ case_id, position })));
     expect(unresolvedIds(bundle)).toEqual([]);
     expect(text(files.get("csv/cases.csv")).trim().split("\r\n")).toHaveLength(3);
 
