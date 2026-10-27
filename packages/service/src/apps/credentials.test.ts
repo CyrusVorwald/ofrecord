@@ -240,7 +240,7 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
     expect(replays?.n).toBe(10);
   });
 
-  it("refuses an assertion for another client, with no jti, unsigned, or signed with a shared secret", async () => {
+  it("refuses an assertion for another client, with no jti or one not a string, unsigned, or signed with a shared secret", async () => {
     const { pair, claims, ask } = await keyed();
     const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
     expect(
@@ -253,6 +253,14 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
       await ask(assertion(pair.privateKey, { ...claims, jti: randomUUID(), sub: "app_other" })),
     ).toMatchObject({ description: "The assertion names another client." });
     expect(await ask(assertion(pair.privateKey, { ...claims, jti: undefined }))).toMatchObject({
+      description: "The assertion needs a jti, used once.",
+    });
+    expect(await ask(assertion(pair.privateKey, { ...claims, jti: 12345678 }))).toMatchObject({
+      description: "The assertion needs a jti, used once.",
+    });
+    expect(
+      await ask(assertion(pair.privateKey, { ...claims, jti: { id: "12345678" } })),
+    ).toMatchObject({
       description: "The assertion needs a jti, used once.",
     });
     const body = (alg: string) =>
