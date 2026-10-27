@@ -7,13 +7,14 @@ import { useId } from "react";
 import { FieldProblem } from "@/components/field-problem";
 import { Select, selectOptions, useProblems } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
+import { useDelegateDirectory } from "@/components/settings/delegate-form";
 import { textLink } from "@/components/tab-link";
 import { WhenList } from "@/components/when-chooser";
 import { cannotDelegateTo, delegationReads, zonedMidnight } from "@/lib/delegations";
 import { readerZone } from "@/lib/format";
 import type { SnoozeOption } from "@/lib/inbox";
 import { mayRun, useSession } from "@/lib/session";
-import { delegationList, grantList, memberList, projectList, roleList } from "@/lib/tables";
+import { delegationList, projectList } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useRoundKey, useWrite } from "@/lib/writes";
 
@@ -41,7 +42,7 @@ const noonIn = (now: Date, days: number) => {
  * Away's presets, each the last day away: the end of this working week (Friday, or next week's on
  * a weekend), and the end of next week.
  */
-export function awayOptions(now: Date): SnoozeOption[] {
+function awayOptions(now: Date): SnoozeOption[] {
   // Days to Friday: today on a Friday, the coming one on a weekend.
   const friday = (5 - now.getDay() + 7) % 7;
   return [
@@ -91,11 +92,7 @@ export function AwayDialog({
 function AwayForm({ onDone }: { onDone: () => void }) {
   const id = useId();
   const session = useSession();
-  const directory = {
-    members: useSuspenseQuery(memberList).data.items,
-    grants: useSuspenseQuery(grantList).data.items,
-    roles: useSuspenseQuery(roleList).data.items,
-  };
+  const directory = useDelegateDirectory();
   const projects = useSuspenseQuery(projectList).data.items.filter(
     (p) => !p.archived_at && mayRun(session, "delegate", p.id),
   );

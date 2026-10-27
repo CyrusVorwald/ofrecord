@@ -12,6 +12,15 @@ import { useRoundKey, useWrite } from "@/lib/writes";
 
 type Kind = (typeof delegableKinds)[number];
 
+/** The members, their grants, and the roles, by which who may decide where is known (`cannotDelegateTo`). */
+export function useDelegateDirectory() {
+  return {
+    members: useSuspenseQuery(memberList).data.items,
+    grants: useSuspenseQuery(grantList).data.items,
+    roles: useSuspenseQuery(roleList).data.items,
+  };
+}
+
 /** The reader's own time zone, as their browser reports it, in which they name their days. */
 const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -36,11 +45,7 @@ export function DelegateForm({
 }) {
   const id = useId();
   const session = useSession();
-  const directory = {
-    members: useSuspenseQuery(memberList).data.items,
-    grants: useSuspenseQuery(grantList).data.items,
-    roles: useSuspenseQuery(roleList).data.items,
-  };
+  const directory = useDelegateDirectory();
   const active = directory.members.filter((m) => m.status === "active");
   const [noProject, setNoProject] = useState(false);
   const one = useWrite("delegate", { invalidates: delegationReads });

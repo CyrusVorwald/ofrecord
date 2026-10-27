@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import { expectStill, openSheet } from "@/testing/stability";
+import { expectStill } from "@/testing/stability";
 import { WHEN_HINT, WhenChooser } from "./when-chooser";
 
 // One When chooser for Snooze, Remind me and Away (wave 7, daily walkthrough D-3 and D-4): typed
@@ -79,6 +79,23 @@ export const Presets: Story = {
   },
 };
 
+/** On a phone, the same list is a sheet at the foot of the screen (CT-7), its field focused. */
+export const Phone: Story = {
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Snooze" }));
+    const sheet = await screen.findByRole("dialog", { name: "Snooze until" });
+    await waitFor(() =>
+      expect(Math.round(sheet.getBoundingClientRect().bottom)).toBe(window.innerHeight),
+    );
+    await waitFor(() =>
+      expect(within(sheet).getByRole("combobox", { name: "Snooze until…" })).toHaveFocus(),
+    );
+    await userEvent.keyboard("{Escape}");
+    await closed();
+  },
+};
+
 /**
  * A typed time leads the list with what it reads as and when, Linear's command input: Enter takes
  * it. The list keeps its height as the text changes.
@@ -116,10 +133,13 @@ export const Unread: Story = {
   },
 };
 
-/** Typing a preset's word narrows the list to it, as Linear's menu filters. */
+/**
+ * Typing a preset's word narrows the list to it, as Linear's menu filters; Escape closes it and
+ * focus is back on the control that opened it (KB-4).
+ */
 export const Filtered: Story = {
   play: async ({ canvas }) => {
-    await open(canvas);
+    const { control } = await open(canvas);
     await userEvent.keyboard("next");
     await waitFor(() =>
       expect(
@@ -128,6 +148,7 @@ export const Filtered: Story = {
     );
     await userEvent.keyboard("{Escape}");
     await closed();
+    await waitFor(() => expect(control).toHaveFocus());
   },
 };
 
@@ -162,30 +183,5 @@ export const PickADate: Story = {
     await expect(args.onChoose).toHaveBeenCalledWith(day);
     await closed();
     await waitFor(() => expect(control).toHaveFocus());
-  },
-};
-
-/** Escape closes it and focus is back on the control that opened it (KB-4). */
-export const Escape: Story = {
-  play: async ({ canvas }) => {
-    const { control } = await open(canvas);
-    await userEvent.keyboard("{Escape}");
-    await closed();
-    await waitFor(() => expect(control).toHaveFocus());
-  },
-};
-
-/** On a phone, the same list is a sheet at the foot of the screen (CT-7). */
-export const Phone: Story = {
-  globals: { viewport: { value: "phone" } },
-  play: async ({ canvas }) => {
-    const sheet = await openSheet(
-      canvas.getByRole("button", { name: "Snooze" }),
-      "dialog",
-      "Snooze until",
-    );
-    await expect(sheet).toContainElement(screen.getByRole("combobox", { name: "Snooze until…" }));
-    await userEvent.keyboard("{Escape}");
-    await closed();
   },
 };

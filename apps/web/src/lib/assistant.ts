@@ -1,6 +1,6 @@
 import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
@@ -346,14 +346,16 @@ export function useTurnStream(kept: string, settled: () => Promise<unknown>) {
     return settle(response ? await read(response, asked) : { kind: "dropped" }, asked, signal);
   };
 
-  // A turn this browser was following when the page closed is come back to on reopening.
+  // A turn this tab was following when the pane closed is come back to on reopening.
+  const comeBackTo = useEffectEvent((name: string) => {
+    const was = readKept(name);
+    if (!was) return;
+    const signal = begin(was.asked);
+    turn.current = { id: was.turnId, lastId: 0 };
+    void settle({ kind: "dropped" }, was.asked, signal);
+  });
   useEffect(() => {
-    const was = readKept(kept);
-    if (was) {
-      const signal = begin(was.asked);
-      turn.current = { id: was.turnId, lastId: 0 };
-      void settle({ kind: "dropped" }, was.asked, signal);
-    }
+    comeBackTo(kept);
     // Leaving drops the connection; the turn runs on, and a return comes back to it.
     return () => reading.current?.abort();
   }, [kept]);

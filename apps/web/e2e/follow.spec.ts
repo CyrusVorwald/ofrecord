@@ -14,27 +14,25 @@ test("a mention leads the row before a later reply, which the row names", async 
   person,
   atApproval,
 }) => {
-  const requester = await person("requester");
+  const riley = api((await person("requester")).ctx);
   const note = `Can you confirm the courier quote ${atApproval.run}?`;
-  await api(requester.ctx).post("/api/v1/comments", {
-    case_id: atApproval.caseId,
-    body: `@[Ada Approver](actor:${atApproval.approver.actorId}) ${note}`,
-  });
-  const ada = await api(atApproval.approver.ctx).post<{ id: string }>("/api/v1/comments", {
+  const ada = `@[Ada Approver](actor:${atApproval.approver.actorId})`;
+  await riley.post("/api/v1/comments", { case_id: atApproval.caseId, body: `${ada} ${note}` });
+  const answered = await api(atApproval.approver.ctx).post<{ id: string }>("/api/v1/comments", {
     case_id: atApproval.caseId,
     body: `Checking ${atApproval.run}.`,
   });
-  await api(requester.ctx).post("/api/v1/comments", {
+  await riley.post("/api/v1/comments", {
     case_id: atApproval.caseId,
-    parent_comment_id: ada.id,
+    parent_comment_id: answered.id,
     body: `Thanks ${atApproval.run}.`,
   });
   await onlyInboxOn(page, atApproval.caseId);
   await page.goto("/inbox");
-  const row = noticeRow(page, atApproval.caseNumber);
-  await expect(row).toContainText("Riley Requester mentioned you:");
-  await expect(row).toContainText(note);
-  await expect(row).toContainText("· and replied");
+  // The mention leads, and the row names the reply after it.
+  await expect(noticeRow(page, atApproval.caseNumber)).toContainText(
+    new RegExp(`Riley Requester mentioned you: .*${atApproval.run}.* · and replied`),
+  );
 });
 
 test("⇧S on the case unfollows it in 1 press and says so; ⇧S again follows", async ({
