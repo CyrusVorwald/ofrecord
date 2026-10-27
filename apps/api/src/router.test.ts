@@ -13,6 +13,10 @@ import { honoPath } from "./router.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /** Every entry appears in the router and the document, and no route exists outside the registry (docs/api-surface.md). */
+/** The query a write's route documents: `dry_run` where the operation takes one (api-surface.md, Dry runs). */
+const dryRunQuery = (op: { kind: string; dryRun?: true }) =>
+  op.kind === "command" || op.dryRun ? ["dry_run"] : [];
+
 describe("registry binding", async () => {
   const profile = await loadProfile({ name: "dev", env: {} });
   // The file's own database, though nothing here queries, so the pool never connects.
@@ -102,7 +106,7 @@ describe("registry binding", async () => {
         expect(
           inQuery.map((q) => q.name),
           op.name,
-        ).toEqual(op.kind === "command" || op.dryRun ? ["dry_run"] : []);
+        ).toEqual(dryRunQuery(op));
       }
       const success = entry.responses[String(op.status ?? 200)];
       expect(success, `${op.name} answers ${op.status ?? 200}`).toBeTruthy();

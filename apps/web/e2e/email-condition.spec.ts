@@ -51,7 +51,7 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
 
     const { link, secretPath } = await test.step("find the reviewer's email in Mailpit", () =>
       emailedLink(inbox, reviewerAddress, run, "reviewer"));
-    const form = page.locator(`form[action="${secretPath}/decide#problems"]`);
+    const form = page.locator("form#decision");
     const conditioned = decideBar(page).getByRole("button", {
       name: "Approve until closed",
       exact: true,
