@@ -78,6 +78,8 @@ test("a delegation planned ahead waits, and one in force today sets the reader a
     await expect(page.getByText(/Away until .*\. Rowan Reviewer decides for you\./)).toBeVisible();
     await page.getByRole("menuitem", { name: "I'm back" }).click();
     await expect(page.getByText("You are back. Your delegations ended.")).toBeVisible();
+    // On a phone the sheet stepped aside so the toast's Undo is in reach; open it again to look.
+    await openSidebar(page);
     await expect(menu).not.toContainText("Away until");
   } finally {
     // The one planned ahead would start in a later run's days; it ends with the test.
