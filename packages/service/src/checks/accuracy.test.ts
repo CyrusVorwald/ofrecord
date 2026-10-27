@@ -16,7 +16,7 @@ import {
   type Person,
 } from "../testing/harness.ts";
 import { statementsOf } from "../testing/statements.ts";
-import { trackRecords } from "./accuracy.ts";
+import { provingChecks, trackRecords } from "./accuracy.ts";
 import { type Row, runColumns, runsFrom } from "./views.ts";
 
 type Accuracy = z.output<typeof getCheckAccuracy.output>;
@@ -382,5 +382,24 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
         h.sql("admin", (tx) => trackRecords({ tx, session }, shown, h.clock.now())),
       );
     expect(await count(distinct)).toBe(await count(distinct.slice(0, 1)));
+  });
+  it("counts a deciding Check as proving though another planned entry of it does not decide (service C-4)", async () => {
+    const caseId = await submitted(SIGNED);
+    const deciding = yesNoCheck("decides-later", [{ field: "vendor" }], { setting: "decide" });
+    const entry = (check: typeof deciding) => ({
+      check,
+      attachedTo: "requirement" as const,
+      caseId,
+      projectId,
+      processId,
+    });
+    const proving = await h.sql("admin", (tx) =>
+      provingChecks(
+        { tx, session: h.organization, now: h.clock.now() },
+        [entry(deciding), entry({ ...deciding, setting: "advise" })],
+        model.describe(),
+      ),
+    );
+    expect(proving.has("decides-later")).toBe(true);
   });
 });
