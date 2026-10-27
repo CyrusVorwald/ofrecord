@@ -196,7 +196,7 @@ export const Export: Story = {
         /POST \/api\/v1\/exports\/[^/]+\/download$/,
         () => {
           downloaded++;
-          return json(200, { download_url: "data:text/csv,When" });
+          return json(200, { download_url: "/files/audit-log.zip" });
         },
       ],
       [/GET \/api\/v1\/audit-events/, () => json(200, page(events))],

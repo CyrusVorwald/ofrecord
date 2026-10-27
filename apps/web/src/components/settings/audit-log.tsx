@@ -23,6 +23,7 @@ import {
   onWhat,
   whoActed,
 } from "@/lib/audit-log";
+import { useDownload } from "@/lib/files";
 import { formatAgo, formatInstant } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
@@ -296,23 +297,17 @@ function EventRow({
 function useExportCsv(filter: ReturnType<typeof auditFilter>) {
   const write = useWrite("export-audit-log", { invalidates: [keys.lists("exports")] });
   const download = useWrite("download-export", { invalidates: [] });
+  const save = useDownload();
   const [waiting, setWaiting] = useState<string>();
   const exports = useQuery({ ...exportList, enabled: waiting !== undefined });
   const ready = exports.data?.items.find((e) => e.id === waiting && e.status === "ready");
   useEffect(() => {
     if (!ready) return;
     setWaiting(undefined);
-    download.mutateAsync({ export_id: ready.id }).then(
-      ({ download_url }) => {
-        // A link pressed, as a download is, so the page stays where it is.
-        const link = document.createElement("a");
-        link.href = download_url;
-        link.download = "";
-        link.click();
-      },
-      () => {},
-    );
-  }, [ready, download.mutateAsync]);
+    // The one way the app saves a signed link's file (`useDownload`, lib/files.ts), which checks
+    // the link is one the app may open; the link is the download's own write, recorded.
+    save.mutate(() => download.mutateAsync({ export_id: ready.id }));
+  }, [ready, save.mutate, download.mutateAsync]);
   const start = () =>
     write
       .mutateAsync(filter)
@@ -323,5 +318,5 @@ function useExportCsv(filter: ReturnType<typeof auditFilter>) {
         );
       })
       .catch(() => {});
-  return { start, pending: write.isPending, error: write.error ?? download.error };
+  return { start, pending: write.isPending, error: write.error ?? download.error ?? save.error };
 }

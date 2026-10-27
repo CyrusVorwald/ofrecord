@@ -1,5 +1,7 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { formatAgo } from "@/lib/format";
-import type { Member } from "@/lib/tables";
+import { administers, type Session } from "@/lib/session";
+import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
 
 // The members table (wave 7, SA-2), as Linear's Members: search by name or email, a status
 // filter, groups by status, and each member's standing, joined, and last seen in words.
@@ -102,3 +104,24 @@ export const emailsOf = (text: string): string[] => [
       .filter(Boolean),
   ),
 ];
+
+/**
+ * What Members and a member's page read before they show, for a reader who administers anyone: the
+ * members, the roles, the grants and the projects. Here, not with the page, so a route's loader
+ * brings no page into the first load.
+ */
+export async function loadMembers({
+  queryClient,
+  session,
+}: {
+  queryClient: QueryClient;
+  session: Session;
+}): Promise<void> {
+  if (!administers(session)) return;
+  await Promise.all([
+    queryClient.ensureQueryData(memberList),
+    queryClient.ensureQueryData(roleList),
+    queryClient.ensureQueryData(grantList),
+    queryClient.ensureQueryData(projectList),
+  ]);
+}

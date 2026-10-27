@@ -1,14 +1,14 @@
 import { emailStateText } from "@ofrecord/schemas/email-addresses";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
-import { type QueryClient, queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon, PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { ErrorMessage, RouteLoadError } from "@/components/error-message";
+import { ErrorMessage } from "@/components/error-message";
 import { type FinalFocus, FormDialog } from "@/components/form-dialog";
 import { GroupHeading, ListGroup, ListRow } from "@/components/list-rows";
 import { FilterChips, FilterMenu, type ListFilter } from "@/components/list-tools";
@@ -28,7 +28,7 @@ import {
   membersShown,
   standingOf,
 } from "@/lib/members";
-import { administers, mayGrant, mayRun, type Session, useSession } from "@/lib/session";
+import { mayGrant, mayRun, useSession } from "@/lib/session";
 import {
   grantList,
   installationList,
@@ -65,33 +65,6 @@ const col = {
   seen: "md:w-28 md:shrink-0",
   menu: "md:w-8 md:shrink-0",
 };
-
-/**
- * What Members and a member's page read before they show, for a reader who administers anyone: the
- * members, the roles, the grants and the projects.
- */
-export async function loadMembers({
-  queryClient,
-  session,
-}: {
-  queryClient: QueryClient;
-  session: Session;
-}): Promise<void> {
-  if (!administers(session)) return;
-  await Promise.all([
-    queryClient.ensureQueryData(memberList),
-    queryClient.ensureQueryData(roleList),
-    queryClient.ensureQueryData(grantList),
-    queryClient.ensureQueryData(projectList),
-  ]);
-}
-
-/** A failed read of Members or a member's page, in the section's frame. */
-export const MembersLoadError = ({ error, what }: { error: unknown; what: string }) => (
-  <SettingsLayout section="Members">
-    <RouteLoadError what={what} error={error} className="p-0 md:p-0" />
-  </SettingsLayout>
-);
 
 /**
  * The organization's members as Linear's Members table (docs/client-architecture.md, Settings;
