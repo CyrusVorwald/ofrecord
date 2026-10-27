@@ -78,7 +78,7 @@ export async function putReserved(
  * past `limit` with `over()`, which ends the upload. A write waits for storage to take the chunk,
  * so the bytes are made as fast as they are stored.
  */
-export function archiveSink(limit: number, over: () => Error) {
+function archiveSink(limit: number, over: () => Error) {
   const hash = createHash("sha256");
   let size = 0;
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
