@@ -211,7 +211,7 @@ async function proveLink(
   if (read.already) return { already: read.already };
   if (!read.subject)
     throw refused({
-      code: "teams-meeting-not-found",
+      code: "context-account-needed",
       message:
         "Connect your Microsoft account in Settings, Connected accounts, so OfRecord can check you organized or were invited to this meeting.",
     });

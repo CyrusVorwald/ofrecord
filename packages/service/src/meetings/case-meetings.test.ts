@@ -582,7 +582,7 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
         ),
       );
     // Invited, but with no Microsoft account connected, so nothing proves it.
-    await expect(link("reviewer", url)).rejects.toThrow("Connect your Microsoft account");
+    await expect(link("reviewer", url)).rejects.toSatisfy(refusedWith("context-account-needed"));
     // Connected, but neither its organizer nor invited: answered as no meeting.
     await connectMicrosoft(h, "admin", STRANGER);
     await expect(link("admin", url)).rejects.toSatisfy(refusedWith("teams-meeting-not-found"));
