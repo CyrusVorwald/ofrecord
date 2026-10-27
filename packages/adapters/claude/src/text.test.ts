@@ -101,6 +101,8 @@ const replies: Record<string, unknown> = {
     usage: { ...usage, inference_geo: "global" },
   },
   paused: message([], "pause_turn"),
+  /** Asked to call no tool, the model answers in text, citing nothing. */
+  untooled: message([{ type: "text", text: "Nothing is read yet." }], "end_turn"),
 };
 
 const requests: SentRequest[] = [];
@@ -128,11 +130,23 @@ const server = createServer(async (req, res) => {
   if (scenario === "status") return void res.writeHead(500).end(`{"error":"${KEY}"}`);
   if (scenario === "throttled")
     return void res.writeHead(429, { "retry-after": "20" }).end(`{"error":"${KEY}"}`);
-  // With nothing read yet, the model asks for a tool first, as it would.
-  const fresh = JSON.parse(requests.at(-1)?.body || "{}").messages?.length === 1;
-  const reply = scenario === "answer" && fresh ? replies.tool : replies[scenario];
+  const reply = replyTo(scenario, JSON.parse(requests.at(-1)?.body || "{}"));
   res.writeHead(200, { "content-type": "text/event-stream" }).end(sse(reply ?? replies.answer));
 });
+
+/**
+ * The scenario's message. With nothing read yet, the model asks for a tool first, as it would,
+ * unless the request forbids a call, which the Messages API holds it to.
+ */
+function replyTo(
+  scenario: string,
+  body: { messages?: unknown[]; tool_choice?: { type?: string } },
+): unknown {
+  const asks = scenario === "tool" || scenario === "answer";
+  if (asks && body.tool_choice?.type === "none") return replies.untooled;
+  if (scenario === "answer" && body.messages?.length === 1) return replies.tool;
+  return replies[scenario];
+}
 
 /** A message as the Messages API streams it: its start, each block's start, deltas, and stop, then its stop. */
 function sse(message: unknown): string {
