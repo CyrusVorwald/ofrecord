@@ -18,6 +18,7 @@
     "@ofrecord/ports": "workspace:*",
     "@ofrecord/schemas": "workspace:*",
     "drizzle-orm": "catalog:",
+    "jose": "catalog:",
     "pg": "catalog:",
     "zod": "catalog:"
   },

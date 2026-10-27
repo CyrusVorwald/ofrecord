@@ -1,7 +1,7 @@
-import { createPublicKey, verify } from "node:crypto";
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
+import { errors, importJWK, type JWTPayload, jwtVerify } from "jose";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { databaseCode } from "../errors.ts";
@@ -68,82 +68,61 @@ const refuse = (error: Refusal["error"], description: string): Refusal => ({
   description,
 });
 
-const decodeJson = (part: string): Record<string, unknown> | null => {
-  try {
-    const value = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
-    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
-  } catch {
-    return null;
-  }
+/** jose's word for the claim a check failed on, as the refusal sentence says it. */
+const claimRefusals: Record<string, string> = {
+  iss: "The assertion names another client.",
+  sub: "The assertion names another client.",
+  aud: "The assertion is for another audience.",
+  exp: "The assertion has expired.",
+  nbf: "The assertion is not valid yet.",
+  iat: "The assertion needs an iat, the time it was made.",
+  jti: "The assertion needs a jti, used once.",
 };
 
 /**
- * A client assertion's claims once its signature verifies under the Installation's key: ES256 for
- * a P-256 key, RS256 for an RSA one, and nothing else, so `none` and a swapped algorithm fail.
+ * Why a client assertion does not hold, or its `jti`: verified by jose (RFC 7523; RFC 8725 asks for
+ * a maintained library) under the Installation's key, ES256 for a P-256 key and RS256 for an RSA
+ * one and nothing else, so `none` and a swapped algorithm fail; for this client, here, now. jose
+ * checks `iat` only against a maximum age from now, so two rules stay here: it was not made in the
+ * future, and it lives at most 10 minutes from when it was made (static review B10; RFC 7523,
+ * section 3, lets a server refuse an assertion issued too far in the past).
  */
-function verifiedClaims(
+async function assertionRefusal(
   assertion: string,
   key: Record<string, string>,
-): Record<string, unknown> | null {
-  const parts = assertion.split(".");
-  if (parts.length !== 3) return null;
-  const [head, body, signature] = parts as [string, string, string];
-  const header = decodeJson(head);
-  const publicKey = createPublicKey({ key: key as never, format: "jwk" });
-  const alg = publicKey.asymmetricKeyType === "ec" ? "ES256" : "RS256";
-  if (!header || header.alg !== alg) return null;
-  const ok = verify(
-    "sha256",
-    Buffer.from(`${head}.${body}`),
-    alg === "ES256" ? { key: publicKey, dsaEncoding: "ieee-p1363" } : publicKey,
-    Buffer.from(signature, "base64url"),
-  );
-  return ok ? decodeJson(body) : null;
-}
-
-/** Why an assertion's claims do not hold, or null with its `jti`: for this client, here, now, once. */
-function claimsRefusal(
-  claims: Record<string, unknown>,
   clientId: string,
   audience: readonly string[],
   now: Date,
-): string | { jti: string } {
+): Promise<string | { jti: string }> {
+  const alg = key.kty === "EC" ? "ES256" : "RS256";
+  let claims: JWTPayload;
+  try {
+    ({ payload: claims } = await jwtVerify(assertion, await importJWK(key, alg), {
+      algorithms: [alg],
+      issuer: clientId,
+      subject: clientId,
+      audience: [...audience],
+      clockTolerance: LEEWAY_SECONDS,
+      requiredClaims: ["exp", "jti", "iat"],
+      currentDate: now,
+    }));
+  } catch (error) {
+    if (error instanceof errors.JWTClaimValidationFailed || error instanceof errors.JWTExpired)
+      return claimRefusals[error.claim] ?? "The assertion's signature does not verify.";
+    if (error instanceof errors.JOSEError) return "The assertion's signature does not verify.";
+    throw error;
+  }
   const seconds = Math.floor(now.getTime() / 1000);
-  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (claims.iss !== clientId || claims.sub !== clientId)
-    return "The assertion names another client.";
-  if (!aud.some((a) => typeof a === "string" && audience.includes(a)))
-    return "The assertion is for another audience.";
-  if (typeof claims.exp !== "number" || claims.exp <= seconds - LEEWAY_SECONDS)
-    return "The assertion has expired.";
-  if (claims.exp > seconds + ASSERTION_SECONDS + LEEWAY_SECONDS)
-    return "An assertion lives at most 10 minutes.";
+  const { exp, iat, jti } = claims as { exp: number; iat: number; jti: string };
+  if (iat > seconds + LEEWAY_SECONDS) return "The assertion says it was made in the future.";
   if (
-    claims.nbf !== undefined &&
-    (typeof claims.nbf !== "number" || claims.nbf > seconds + LEEWAY_SECONDS)
+    exp > seconds + ASSERTION_SECONDS + LEEWAY_SECONDS ||
+    exp - iat > ASSERTION_SECONDS + LEEWAY_SECONDS
   )
-    return "The assertion is not valid yet.";
-  if (typeof claims.jti !== "string" || claims.jti.length < 8 || claims.jti.length > 200)
-    return "The assertion needs a jti, used once.";
-  return { jti: claims.jti };
-}
-
-/**
- * Why an assertion's `iat` does not hold, or null: it must say when it was made, not later than now
- * by more than a minute's skew, and it lives at most 10 minutes from then (static review B10; RFC
- * 7523, section 3, lets a server refuse an assertion issued too far in the past).
- */
-function issuedAtRefusal(claims: Record<string, unknown>, now: Date): string | null {
-  const seconds = Math.floor(now.getTime() / 1000);
-  if (typeof claims.iat !== "number") return "The assertion needs an iat, the time it was made.";
-  if (claims.iat > seconds + SKEW_SECONDS) return "The assertion says it was made in the future.";
-  if (typeof claims.exp === "number" && claims.exp - claims.iat > ASSERTION_SECONDS + SKEW_SECONDS)
     return "An assertion lives at most 10 minutes.";
-  return null;
+  if (jti.length < 8 || jti.length > 200) return claimRefusals.jti as string;
+  return { jti };
 }
-
-/** The clock skew an assertion's times are allowed, as GitHub's back-dated `iat` assumes. */
-const SKEW_SECONDS = 60;
 
 /**
  * Failed token requests per client, counted for a minute: past ten, a failed proof is answered
@@ -219,13 +198,14 @@ async function proven(
   }
   if (!installation.public_key)
     return refused("no_public_key", "This app has no public key to check an assertion with.");
-  const claims = verifiedClaims(input.assertion, installation.public_key);
-  const said = claims
-    ? claimsRefusal(claims, input.clientId, input.audience, input.now)
-    : "The assertion's signature does not verify.";
-  if (typeof said === "string") return refused(said, said);
-  const late = issuedAtRefusal(claims as Record<string, unknown>, input.now);
-  return late ? refused(late, late) : said;
+  const said = await assertionRefusal(
+    input.assertion,
+    installation.public_key,
+    input.clientId,
+    input.audience,
+    input.now,
+  );
+  return typeof said === "string" ? refused(said, said) : said;
 }
 
 /** Stores a new token for the Installation; a `jti` already used refuses it. */
