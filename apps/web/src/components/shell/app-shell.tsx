@@ -54,7 +54,7 @@ import {
   SquarePenIcon,
   XIcon,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
@@ -71,8 +71,10 @@ import { mayGrant, mayStartCase, type Session, seesSettings, useSessionEnded } f
 import { objectList, type Project } from "@/lib/tables";
 import { ROUTE_ANNOUNCER } from "@/lib/title";
 import { workCount } from "@/lib/work-count";
-import { AwayDialog } from "./away-dialog";
 import { AwayItems, useAway } from "./away-status";
+
+/** The away dialog's code, loaded only once someone opens it, so no page's first load carries it. */
+const AwayDialog = lazy(() => import("./away-dialog").then((m) => ({ default: m.AwayDialog })));
 
 /** The user menu's control, which the away dialog hands focus back to. */
 const USER_MENU = "user-menu";
@@ -706,13 +708,19 @@ function UserMenu({ session, offline }: { session: Session; offline: boolean }) 
   // Away, the trigger says so where the email was, as Slack's avatar shows a status (wave 7, SA-6).
   const away = useAway(session);
   const [awayOpen, setAwayOpen] = useState(false);
+  // Loaded once first asked for, then kept, so it closes as any dialog does.
+  const [asked, setAsked] = useState(false);
   return (
     <>
-      <AwayDialog
-        open={awayOpen}
-        onOpenChange={setAwayOpen}
-        finalFocus={() => document.getElementById(USER_MENU)}
-      />
+      {asked && (
+        <Suspense fallback={null}>
+          <AwayDialog
+            open={awayOpen}
+            onOpenChange={setAwayOpen}
+            finalFocus={() => document.getElementById(USER_MENU)}
+          />
+        </Suspense>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           id={USER_MENU}
@@ -733,7 +741,14 @@ function UserMenu({ session, offline }: { session: Session; offline: boolean }) 
           <ChevronsUpDownIcon className="ml-auto text-muted-foreground" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="min-w-56">
-          <AwayItems session={session} offline={offline} onAway={() => setAwayOpen(true)} />
+          <AwayItems
+            session={session}
+            offline={offline}
+            onAway={() => {
+              setAsked(true);
+              setAwayOpen(true);
+            }}
+          />
           <DropdownMenuItem
             render={<button type="submit" form="sign-out" />}
             nativeButton
