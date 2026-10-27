@@ -251,11 +251,14 @@ async function waitingMeeting(worker: WorkerView, meetingId: string) {
 /**
  * Asks Graph for a waiting meeting's transcript and writes what it answered; asks again in a
  * quarter hour while Teams may still make one (`platformStateAfter`). Slow work holds no lock.
+ * `at` only names the key: each scheduled ask its instant, and every notice one `notified` key, so
+ * a run of notices queues one ask, and a notice while one runs queues one more (service E-3).
  */
 const fetchTranscript = defineJobKind({
   name: TEAMS_TRANSCRIPT_JOB,
   payload: z.object({ meeting_id: z.string(), at: z.string() }),
   key: (p) => `${TEAMS_TRANSCRIPT_JOB}:${p.meeting_id}:${p.at}`,
+  keyMode: "waiting",
   maxAttempts: 5,
   leaseSeconds: 120,
   async perform(job, worker) {
@@ -310,6 +313,14 @@ const subscribeMeeting = defineJobKind({
     const waiting = await waitingMeeting(worker, job.payload.meeting_id);
     if (!waiting) return;
     const { port, m } = waiting;
+    // A meeting already watched keeps its one subscription (service E-3).
+    const live = await worker.transaction((ctx) =>
+      one(
+        ctx.tx,
+        sql`SELECT 1 FROM platform_subscriptions WHERE meeting_id = ${m.id} AND ended_at IS NULL`,
+      ),
+    );
+    if (live) return;
     const secret = randomBytes(32).toString("base64url");
     const now = worker.deps.clock.now();
     const made = await port.subscribe(refOf(m.platform_meeting), {
@@ -451,18 +462,24 @@ async function onEvent(ctx: Ctx, item: PlatformEvent): Promise<"refused" | "unkn
     return "refused";
   }
   if (s.ended_at || s.platform_state !== "waiting") return "taken";
-  const now = ctx.now.toISOString();
   switch (item.kind) {
     case "renew_soon":
       await renewSubscription.enqueue(ctx.tx, scopeOf(ctx), { subscription: s.id });
       return "taken";
+    // Graph removed it: end ours, so its renewal stops, and subscribe again (service E-3).
     case "ended":
+      await ctx.tx.execute(
+        sql`UPDATE platform_subscriptions SET ended_at = ${ctx.now} WHERE id = ${s.id}`,
+      );
       await subscribeMeeting.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id });
       return "taken";
     // A transcript made, or posts missed: either way the System asks the platform itself.
     case "transcript_ready":
     case "missed":
-      await fetchTranscript.enqueue(ctx.tx, scopeOf(ctx), { meeting_id: s.meeting_id, at: now });
+      await fetchTranscript.enqueue(ctx.tx, scopeOf(ctx), {
+        meeting_id: s.meeting_id,
+        at: "notified",
+      });
   }
   return "taken";
 }
