@@ -56,7 +56,7 @@ import { type Template, templates } from "../templates/index.ts";
 import { clearVersionDraft } from "../unsent/index.ts";
 import { refuseStaleBase, restoredFrom } from "../versions.ts";
 import { getProcessHealth } from "./health.ts";
-import { lockAttributes, resolveReferences, retiredParts } from "./references.ts";
+import { lockAttributes, namedEmails, resolveReferences, retiredParts } from "./references.ts";
 import { replayProcess, tryProcess } from "./try.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
@@ -105,7 +105,8 @@ async function check(
   const checks = await verifiedChecks(ctx, scope, definition, before);
   const holders = await roleHolders(ctx.tx, scope.projectId);
   const references = {
-    ...(await resolveReferences(ctx.tx, scope)),
+    // Only the Members the definition names, the one use verify makes of them (quality service H-12).
+    ...(await resolveReferences(ctx.tx, { ...scope, named: namedEmails(definition) })),
     checks: checks.environment,
     ...(scope.processId ? { retiredParts: await retiredParts(ctx.tx, scope.processId, base) } : {}),
     // Who could decide each review and approval, counted against today's members (AU-8).
@@ -864,7 +865,12 @@ const compareProcessVersions = implement(contracts.compareProcessVersions, {
     const to = await versionOf(input.to_version_id);
     const references = await resolveReferences(
       ctx.tx,
-      { projectId: process.project_id, objectId: process.object_id, processId: process.id },
+      {
+        projectId: process.project_id,
+        objectId: process.object_id,
+        processId: process.id,
+        named: namedEmails(from, to),
+      },
       true,
     );
     return { changes: definitionChanges(from, to, references) };

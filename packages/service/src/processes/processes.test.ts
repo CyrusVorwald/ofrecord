@@ -856,6 +856,9 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(await unknown(budget({ assignment: { members: ["invited@example.org"] } }))).toEqual([
       "Budget review refers to invited@example.org, which does not exist.",
     ]);
+    // Only the Members a definition names are read, matched without regard to case (quality H-12).
+    const named = h.people.reviewer.email.toUpperCase();
+    expect(await unknown(budget({ assignment: { members: [named] } }))).toEqual([]);
     expect(await unknown(budget({ requires: { documents: [{ type: "retired" }] } }))).toEqual([
       "Budget review refers to retired, which does not exist.",
     ]);
