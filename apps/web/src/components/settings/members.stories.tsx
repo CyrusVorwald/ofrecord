@@ -767,7 +767,7 @@ const removing = (sentence: string) =>
       }),
   ] as Route;
 const PREVIEW =
-  "Sentinel remove Rowan Reviewer. They can no longer sign in, and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role.";
+  "Sentinel Rowan Reviewer can no longer sign in, and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role.";
 
 /**
  * Remove asks first with what it changes, read as it opens (admin walkthrough 3.5); Cancel has

@@ -117,8 +117,8 @@ export function disableConfirmation(name: string, cases: number, unasked: number
 /**
  * Remove's confirmation (wave 7, admin walkthrough 3.5), as disable's is, from what removing the
  * member would change: the open cases waiting on them and how many would then wait on no one, then
- * the webhooks and chat accounts it turns off. "Remove Riley Requester. They can no longer sign in,
- * and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role."
+ * the webhooks and chat accounts it turns off, under the question that names them: "Riley Requester
+ * can no longer sign in, and 1 of the 3 open cases waiting on them waits on no one until someone else holds the role."
  */
 export function removeConfirmation(
   name: string,
@@ -128,7 +128,7 @@ export function removeConfirmation(
     turnedOff(counts.webhooks, "webhook", "stops", "stop"),
     chatOff(counts.chat_accounts),
   ];
-  return `Remove ${name}. They can no longer sign in, and ${waitingOnThem(counts.open_cases, counts.unasked_cases)}.${off.join("")}`;
+  return `${name} can no longer sign in, and ${waitingOnThem(counts.open_cases, counts.unasked_cases)}.${off.join("")}`;
 }
 
 /** What removing a member does to the open cases waiting on them, as disable's sentence words it. */

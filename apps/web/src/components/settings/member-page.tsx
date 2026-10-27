@@ -9,7 +9,7 @@ import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { apiFetch } from "@/lib/api";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatAgo, formatDate, formatInstant } from "@/lib/format";
 import { lastSeenText, memberStatusNames, standingOf } from "@/lib/members";
 import { mayRun, useSession } from "@/lib/session";
 import { grantList, type Member, memberList, projectList, roleList } from "@/lib/tables";
@@ -85,7 +85,7 @@ function MemberSettings({ member }: { member: MemberRow }) {
         <p className="text-sm text-destructive">{emailStateText[member.email_state]}</p>
       )}
       <Facts facts={facts} />
-      <Section title="Roles">
+      <Section title="Roles" className="group/row">
         <RoleChips
           member={member}
           you={you}
@@ -132,9 +132,13 @@ function History({ member }: { member: MemberRow }) {
         <ol aria-label="History" className="flex flex-col gap-1 text-sm">
           {items.map((e) => (
             <li key={e.id} className="flex flex-wrap gap-x-3">
-              <span className="w-40 shrink-0 text-muted-foreground tabular-nums">
-                {formatDateTime(e.occurred_at)}
-              </span>
+              <time
+                dateTime={e.occurred_at}
+                title={formatInstant(e.occurred_at)}
+                className="w-28 shrink-0 text-muted-foreground tabular-nums"
+              >
+                {formatAgo(e.occurred_at)}
+              </time>
               <span className="min-w-0 flex-1">{e.text}</span>
             </li>
           ))}
