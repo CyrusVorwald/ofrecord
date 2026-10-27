@@ -6,9 +6,17 @@ import { type SQL, sql } from "drizzle-orm";
 import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
 import { caseIn } from "../cases/rows.ts";
+import { liveConnections } from "../connections/grants.ts";
+import { CONTEXT_PURPOSE } from "../context/access.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
-import { implement, type OperationContext } from "../registry/definition.ts";
+import { runAs } from "../registry/context.ts";
+import {
+  type CallerContext,
+  implement,
+  type OperationContext,
+  type ServiceDeps,
+} from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
@@ -156,18 +164,35 @@ async function linkAttendees(ctx: Ctx, meeting: PlatformMeeting) {
   return out;
 }
 
-const linkMeeting = implement(contracts.linkMeeting, {
-  scope: "project",
-  async handler(ctx, input) {
-    const port = ctx.ports.meetingPlatforms?.teams;
-    if (!port)
-      throw refused({
-        code: "platform-unavailable",
-        message: "This deployment does not read Microsoft Teams.",
-      });
-    const link = teamsJoinLink(input.join_url);
-    if ("problem" in link)
-      throw invalid(link.problem, [{ path: ["join_url"], message: link.problem }]);
+/** What link-meeting proved before its transaction: the meeting already linked, or the one to link. */
+type Linking =
+  | { already: string }
+  | { meeting: PlatformMeeting; hash: string; cloud: string; subject: string };
+
+/**
+ * Only the meeting's organizer or someone invited to it links it, proven by the caller's own
+ * Microsoft account, its Entra object id, never by an email or a name (service E-1): the organizer,
+ * a participant Teams lists, or one Teams answers the meeting for under their own path, which
+ * covers a meeting made in the Teams or Outlook client whose attendees Graph does not list. The
+ * caller with no Microsoft account connected is asked to connect it; anyone else is answered as if
+ * there were no meeting, which hides whether one exists, as Graph does.
+ */
+async function proveLink(
+  deps: ServiceDeps,
+  caller: CallerContext,
+  input: { project_id: string; case_id: string; join_url: string },
+): Promise<Linking> {
+  const port = deps.ports.meetingPlatforms?.teams;
+  if (!port)
+    throw refused({
+      code: "platform-unavailable",
+      message: "This deployment does not read Microsoft Teams.",
+    });
+  const link = teamsJoinLink(input.join_url);
+  if ("problem" in link)
+    throw invalid(link.problem, [{ path: ["join_url"], message: link.problem }]);
+  const hash = sha256Hex(link.joinUrl);
+  const read = await runAs(deps, caller, "link-meeting", async (ctx) => {
     const tenant = await teamsTenantOf(ctx);
     if (link.tenantId !== tenant)
       throw refused({
@@ -177,18 +202,59 @@ const linkMeeting = implement(contracts.linkMeeting, {
           : "Your organization has not named its Microsoft tenant yet. An administrator sets it in Settings, Meetings.",
       });
     await caseIn(ctx.tx, input);
-    const hash = sha256Hex(link.joinUrl);
-    const [already] = await rows<{ id: string }>(
+    const already = await linkedOn(ctx, input.case_id, hash);
+    const account = (await liveConnections(ctx.tx, ctx.actor.id, CONTEXT_PURPOSE)).find(
+      (c) => c.provider === "microsoft",
+    );
+    return { already, subject: account?.subject?.toLowerCase() ?? null };
+  });
+  if (read.already) return { already: read.already };
+  if (!read.subject)
+    throw refused({
+      code: "teams-meeting-not-found",
+      message:
+        "Connect your Microsoft account in Settings, Connected accounts, so OfRecord can check you organized or were invited to this meeting.",
+    });
+  const meeting = await port
+    .resolve({ tenantId: link.tenantId, organizerId: link.organizerId, joinUrl: link.pasted })
+    .catch(platformRefusal);
+  const subject = read.subject;
+  const invited =
+    meeting.organizerId.toLowerCase() === subject ||
+    meeting.participants.some((p) => p.platformId.toLowerCase() === subject) ||
+    (await port.invited(meeting, subject).catch(platformRefusal));
+  if (!invited)
+    throw refused({
+      code: "teams-meeting-not-found",
+      message:
+        "OfRecord found no meeting at that link that you organized or were invited to. Copy it again from your invitation.",
+    });
+  return { meeting, hash, cloud: port.describe().cloud, subject };
+}
+
+/** The Meeting at the join link's hash already on the Case, if one is. */
+const linkedOn = async (ctx: Ctx, caseId: string, hash: string) =>
+  (
+    await rows<{ id: string }>(
       ctx.tx,
       sql`SELECT m.id FROM meetings m JOIN meeting_cases mc ON mc.meeting_id = m.id
-           WHERE mc.case_id = ${input.case_id} AND m.platform_meeting->>'join_url_sha256' = ${hash}
+           WHERE mc.case_id = ${caseId} AND m.platform_meeting->>'join_url_sha256' = ${hash}
              AND m.archived_at IS NULL`,
-    );
-    if (already) return shown(ctx, await meetingOf(ctx, input.project_id, already.id));
-    const meeting = await port
-      .resolve({ tenantId: link.tenantId, organizerId: link.organizerId, joinUrl: link.pasted })
-      .catch(platformRefusal);
-    const id = await insertLinked(ctx, input, meeting, hash, port.describe().cloud);
+    )
+  )[0]?.id;
+
+const linkMeeting = implement(contracts.linkMeeting, {
+  scope: "project",
+  prepare: proveLink,
+  async handler(ctx, input, prepared) {
+    const linking = prepared as Linking;
+    await caseIn(ctx.tx, input);
+    if ("already" in linking)
+      return shown(ctx, await meetingOf(ctx, input.project_id, linking.already));
+    // Linked meanwhile by someone else: the meeting already on the case is the answer.
+    const meanwhile = await linkedOn(ctx, input.case_id, linking.hash);
+    if (meanwhile) return shown(ctx, await meetingOf(ctx, input.project_id, meanwhile));
+    const id = await insertLinked(ctx, input, linking);
     const row = await meetingOf(ctx, input.project_id, id);
     changed(ctx, row, { linked: true });
     await followTeamsMeeting(ctx, row);
@@ -200,9 +266,7 @@ const linkMeeting = implement(contracts.linkMeeting, {
 async function insertLinked(
   ctx: Ctx,
   input: { project_id: string; case_id: string },
-  meeting: PlatformMeeting,
-  hash: string,
-  cloud: string,
+  { meeting, hash, cloud, subject }: Exclude<Linking, { already: string }>,
 ): Promise<string> {
   const id = uuidv7();
   const base = sql`${ctx.session.organizationId}, ${input.project_id}`;
@@ -227,14 +291,9 @@ async function insertLinked(
     sql`INSERT INTO meeting_cases (id, organization_id, project_id, meeting_id, case_id, created_by_actor_id)
         VALUES (${uuidv7()}, ${base}, ${id}, ${input.case_id}, ${ctx.actor.id})`,
   );
+  // The caller's platform identity is the one their own account proved (service E-1).
   const me = await attendeeOf(ctx, { actor_id: ctx.actor.id });
-  const mine = meeting.participants.find(
-    (p) => p.email && me.email && p.email.toLowerCase() === me.email.toLowerCase(),
-  );
-  const invited = [
-    { ...me, platformId: mine?.platformId ?? null },
-    ...(await linkAttendees(ctx, meeting)),
-  ];
+  const invited = [{ ...me, platformId: subject }, ...(await linkAttendees(ctx, meeting))];
   for (const a of invited)
     await ctx.tx.execute(
       sql`INSERT INTO meeting_attendees (id, organization_id, project_id, meeting_id, actor_id, name,
