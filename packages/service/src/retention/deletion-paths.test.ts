@@ -124,9 +124,9 @@ const register: Record<string, Path> = {
     why: "Bytes stored by a transaction that rolled back.",
   },
   "context/attachments.ts": {
-    sites: 2,
+    sites: 1,
     verdict: "not material",
-    why: "Bytes stored by a transaction that rolled back, or a duplicate of kept bytes.",
+    why: "A duplicate of kept bytes; bytes nothing kept are removed with the abandoned uploads.",
   },
   "pages/freeze.ts": {
     sites: 1,
