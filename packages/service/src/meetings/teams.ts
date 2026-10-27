@@ -158,13 +158,14 @@ async function speakersOf(ctx: Ctx, m: TeamsMeetingRow) {
 }
 
 /** Who linked the meeting to its Case: the person its brief is made for. */
-const linkerOf = async (ctx: Ctx, meetingId: string) =>
-  (
-    await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT created_by_actor_id AS id FROM meetings WHERE id = ${meetingId}`,
-    )
-  )?.id ?? ctx.actor.id;
+const linkerOf = async (ctx: Ctx, meetingId: string) => {
+  const row = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT created_by_actor_id AS id FROM meetings WHERE id = ${meetingId}`,
+  );
+  if (!row) throw new Error(`Meeting ${meetingId} is not in this Organization.`);
+  return row.id;
+};
 
 /** Writes what Graph answered, once: the transcript, the summary apart, and where the meeting stands. */
 async function recordAsked(
