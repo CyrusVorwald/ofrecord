@@ -2,9 +2,11 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { KmsPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { findOrganization, type SignedIn } from "../bootstrap.ts";
 import type { ActingActor, SignIn } from "../registry/definition.ts";
+import { seal, unseal } from "../sealed.ts";
 import { type BoundSession, one, withSession } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { hashSecret, newSecret } from "./secrets.ts";
@@ -26,6 +28,9 @@ interface CreatedSession {
   expiresAt: Date;
 }
 
+/** What a session's ID token is sealed bound to: its own session. */
+const idTokenContext = (sessionId: string) => ({ purpose: "id-token", session_id: sessionId });
+
 export async function createSession(
   db: Db,
   kms: KmsPort,
@@ -41,14 +46,7 @@ export async function createSession(
   const id = uuidv7();
   const token = newSecret();
   const expiresAt = new Date(input.now.getTime() + SESSION_TTL_SECONDS * 1000);
-  const encrypted = input.idToken
-    ? Buffer.from(
-        await kms.encrypt({
-          plaintext: new TextEncoder().encode(input.idToken),
-          context: { session_id: id },
-        }),
-      ).toString("base64url")
-    : null;
+  const encrypted = input.idToken ? await seal(kms, input.idToken, idTokenContext(id)) : null;
   const { session, actor } = input.signedIn;
   const signIn = input.signIn;
   await withSession(db, session, async (tx) => {
@@ -178,11 +176,7 @@ export async function revokeSession(
   });
   if (!encrypted) return { idToken: null };
   try {
-    const plaintext = await kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(encrypted, "base64url")),
-      context: { session_id: resolved.id },
-    });
-    return { idToken: new TextDecoder().decode(plaintext) };
+    return { idToken: await unseal(kms, z.string(), encrypted, idTokenContext(resolved.id)) };
   } catch {
     // The session is already revoked; without the token the provider's session ends on its own.
     return { idToken: null };

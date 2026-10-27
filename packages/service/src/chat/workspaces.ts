@@ -16,6 +16,7 @@ import {
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
+import { seal, unseal, unsealFresh } from "../sealed.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { closeCardsAsSystem } from "./queue.ts";
@@ -31,7 +32,18 @@ import { closeCardsAsSystem } from "./queue.ts";
 
 /** How long a sign-in's state works: the time to choose a workspace or an account at Slack. */
 const STATE_MINUTES = 10;
-const TOKEN_PURPOSE = { purpose: "chat-workspace-token" };
+/**
+ * What a workspace's bot token is sealed bound to: its purpose and the workspace's natural key, its
+ * Organization, platform, and tenant (`chat_workspaces_live_unique`), so a sealed token copied to
+ * another workspace's row, or another Organization's, does not open (static review N-seal). Not the
+ * row's id, which a return racing another for the same workspace may change.
+ */
+const tokenContext = (w: Pick<WorkspaceRow, "organization_id" | "platform" | "tenant_id">) => ({
+  purpose: "chat-workspace-token",
+  organization_id: w.organization_id,
+  platform: w.platform,
+  tenant_id: w.tenant_id,
+});
 const STATE_PURPOSE = { purpose: "chat-oauth-state" };
 
 /**
@@ -72,11 +84,7 @@ export async function sealState(
     nonce,
     expires_at: now.getTime() + STATE_MINUTES * 60_000,
   };
-  const sealed = await kms.encrypt({
-    plaintext: new TextEncoder().encode(JSON.stringify(state)),
-    context: STATE_PURPOSE,
-  });
-  return { state: Buffer.from(sealed).toString("base64url"), nonce };
+  return { state: await seal(kms, state, STATE_PURPOSE), nonce };
 }
 
 /** A state OfRecord sealed, still working, or undefined. */
@@ -85,16 +93,8 @@ export async function unsealState(
   sealed: string,
   now: Date,
 ): Promise<OAuthState | undefined> {
-  try {
-    const plain = await kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-      context: STATE_PURPOSE,
-    });
-    const state = OAuthState.parse(JSON.parse(new TextDecoder().decode(plain)));
-    return state.expires_at > now.getTime() ? state : undefined;
-  } catch {
-    return undefined;
-  }
+  const opened = await unsealFresh(kms, OAuthState, sealed, STATE_PURPOSE, now);
+  return opened.ok ? opened.value : undefined;
 }
 
 /** Where the platform sends the browser back, on the API process. */
@@ -106,6 +106,7 @@ export const oauthReturn = (publicUrl: string, kind: OAuthState["kind"]) =>
 
 interface WorkspaceRow {
   id: string;
+  organization_id: string;
   platform: ChatPlatform;
   tenant_id: string;
   team_id: string | null;
@@ -115,7 +116,7 @@ interface WorkspaceRow {
   created_at: Date;
   created_by_actor_id: string;
 }
-const workspaceColumns = sql`id, platform, tenant_id, team_id, name, token_sealed, scopes, created_at, created_by_actor_id`;
+const workspaceColumns = sql`id, organization_id, platform, tenant_id, team_id, name, token_sealed, scopes, created_at, created_by_actor_id`;
 
 /** The bot scopes a Slack workspace needs for previews of a pasted case link (wave 7, CMP-7). */
 const PREVIEW_SCOPES = ["links:read", "links:write"];
@@ -134,18 +135,13 @@ export const liveWorkspace = (tx: Tx, input: { platform: ChatPlatform; tenantIds
          ORDER BY created_at, id LIMIT 1`,
   );
 
-const sealToken = async (kms: KmsPort, token: string) =>
-  Buffer.from(
-    await kms.encrypt({ plaintext: new TextEncoder().encode(token), context: TOKEN_PURPOSE }),
-  ).toString("base64url");
-
-const openToken = async (kms: KmsPort, sealed: string): Promise<ChatAccess> => ({
-  token: new TextDecoder().decode(
-    await kms.decrypt({
-      ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-      context: TOKEN_PURPOSE,
-    }),
-  ),
+const openToken = async (
+  kms: KmsPort,
+  workspace: Pick<WorkspaceRow, "organization_id" | "platform" | "tenant_id"> & {
+    token_sealed: string;
+  },
+): Promise<ChatAccess> => ({
+  token: await unseal(kms, z.string(), workspace.token_sealed, tokenContext(workspace)),
 });
 
 /**
@@ -162,7 +158,8 @@ export async function accessFor(
   if (platform !== "slack") return {};
   const workspace = await liveWorkspace(tx, { platform, tenantIds: [tenantId] });
   if (!workspace?.token_sealed) return null;
-  return { access: await openToken(kms, workspace.token_sealed), workspaceId: workspace.id };
+  const sealed = { ...workspace, token_sealed: workspace.token_sealed };
+  return { access: await openToken(kms, sealed), workspaceId: workspace.id };
 }
 
 /**
@@ -306,7 +303,15 @@ const addChatWorkspace = implement(contracts.addChatWorkspace, {
       sql`SELECT 1 FROM chat_workspaces WHERE state_nonce = ${nonce}`,
     );
     if (replayed) throw invalid(stateRefused);
-    const sealed = await sealToken(ctx.ports.kms, grant.token);
+    const sealed = await seal(
+      ctx.ports.kms,
+      grant.token,
+      tokenContext({
+        organization_id: ctx.session.organizationId,
+        platform: "slack",
+        tenant_id: grant.tenantId,
+      }),
+    );
     const found = await claimWorkspace(ctx, grant, { sealed, nonce });
     if (!found) throw notFound();
     await audit(ctx.tx, scopeOf(ctx), {
@@ -370,13 +375,15 @@ const revokeWorkspaceToken = defineJobKind({
   async perform(job, worker) {
     const oauth = worker.deps.ports.chat?.slack?.oauth;
     const sealed = await worker.transaction((ctx) =>
-      one<{ token_sealed: string | null }>(
+      one<Pick<WorkspaceRow, "organization_id" | "platform" | "tenant_id" | "token_sealed">>(
         ctx.tx,
-        sql`SELECT token_sealed FROM chat_workspaces WHERE id = ${job.payload.workspace_id} AND revoked_at IS NOT NULL`,
+        sql`SELECT organization_id, platform, tenant_id, token_sealed FROM chat_workspaces
+             WHERE id = ${job.payload.workspace_id} AND revoked_at IS NOT NULL`,
       ),
     );
     if (!sealed?.token_sealed) return;
-    if (oauth) await oauth.revoke(await openToken(worker.deps.ports.kms, sealed.token_sealed));
+    const held = { ...sealed, token_sealed: sealed.token_sealed };
+    if (oauth) await oauth.revoke(await openToken(worker.deps.ports.kms, held));
     await worker.transaction((ctx) =>
       ctx.tx.execute(
         sql`UPDATE chat_workspaces SET token_sealed = NULL WHERE id = ${job.payload.workspace_id}`,

@@ -10,6 +10,7 @@ import { sha256Base64Url } from "../hash.ts";
 import { runAs, runInContext } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
+import { seal, unseal, unsealFresh } from "../sealed.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 
@@ -62,24 +63,6 @@ const ConnectState = z.object({
   scopes: z.array(z.string()).optional(),
 });
 type ConnectState = z.infer<typeof ConnectState>;
-
-/** A value sealed through the KMS port under `context`, as text. */
-export async function seal(kms: KmsPort, value: unknown, context: Record<string, string>) {
-  const sealed = await kms.encrypt({
-    plaintext: new TextEncoder().encode(JSON.stringify(value)),
-    context,
-  });
-  return Buffer.from(sealed).toString("base64url");
-}
-
-/** What `seal` sealed, under the same context; refused by the KMS port otherwise. */
-export async function unseal(kms: KmsPort, sealed: string, context: Record<string, string>) {
-  const plain = await kms.decrypt({
-    ciphertext: new Uint8Array(Buffer.from(sealed, "base64url")),
-    context,
-  });
-  return JSON.parse(new TextDecoder().decode(plain)) as unknown;
-}
 
 export interface ConnectionRow {
   id: string;
@@ -177,12 +160,16 @@ export async function finishConnect(
 ): Promise<{ provider: string; detail?: string }> {
   const now = deps.clock.now();
   const expired = expiredFor(how.purpose);
-  const state = ConnectState.safeParse(
-    await unseal(deps.ports.kms, input.state, statePurpose(how.purpose)).catch(() => null),
-  ).data;
+  const opened = await unsealFresh(
+    deps.ports.kms,
+    ConnectState,
+    input.state,
+    statePurpose(how.purpose),
+    now,
+  );
+  const state = opened.ok ? opened.value : null;
   if (
     !state ||
-    state.expires_at <= now.getTime() ||
     state.actor_id !== caller.actor.id ||
     state.organization_id !== caller.session.organizationId
   )
@@ -272,7 +259,7 @@ export async function refreshTokenOf(
   actorId: string,
   row: Pick<ConnectionRow, "id" | "organization_id" | "provider" | "token_sealed">,
 ): Promise<string> {
-  return String(await unseal(kms, row.token_sealed, tokenContext(purpose, actorId, row)));
+  return unseal(kms, z.string(), row.token_sealed, tokenContext(purpose, actorId, row));
 }
 
 /** Keeps the refresh token the provider rotated to. */

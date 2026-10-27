@@ -4,7 +4,6 @@ import { isPortError } from "@ofrecord/ports";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { seal, unseal } from "../connections/grants.ts";
 import { databaseConstraint, invalid, refused } from "../errors.ts";
 import { sha256Base64Url } from "../hash.ts";
 import { meetingSettingsOf } from "../meetings/settings.ts";
@@ -15,6 +14,7 @@ import {
   type OperationContext,
   type ServiceDeps,
 } from "../registry/definition.ts";
+import { seal, unsealFresh } from "../sealed.ts";
 import { one } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
@@ -60,12 +60,10 @@ function portOf(ports: ServiceDeps["ports"]) {
 
 /** The sealed state the caller started, or a refusal when it is not theirs or has lapsed. */
 async function stateOf(deps: ServiceDeps, caller: CallerContext, sealed: string): Promise<State> {
-  const state = State.safeParse(
-    await unseal(deps.ports.kms, sealed, PURPOSE).catch(() => null),
-  ).data;
+  const opened = await unsealFresh(deps.ports.kms, State, sealed, PURPOSE, deps.clock.now());
+  const state = opened.ok ? opened.value : null;
   if (
     !state ||
-    state.expires_at <= deps.clock.now().getTime() ||
     state.actor_id !== caller.actor.id ||
     state.organization_id !== caller.session.organizationId
   )

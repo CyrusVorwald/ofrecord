@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 import { recordingChat } from "../testing/recording-chat.ts";
+import { accessFor } from "./workspaces.ts";
 
 /**
  * Approving from Slack through the same chat core as Teams (ADR 0014, section 4): an administrator
@@ -133,7 +134,11 @@ describeDb("approval cards in Slack", () => {
         sql`SELECT token_sealed FROM chat_workspaces WHERE id = ${row.id}`,
       ),
     );
+    // Kept sealed: the stored value is not the token, and opens to it only through the KMS port.
     expect(stored[0]?.token_sealed).not.toContain(BOT_TOKEN);
+    expect(
+      (await h.sql("system", (tx) => accessFor(tx, h.deps.ports.kms, "slack", TEAM)))?.access,
+    ).toEqual({ token: BOT_TOKEN });
     expect(await h.auditDetails("chat_workspace.added", row.id)).toEqual([
       expect.objectContaining({ platform: "slack", tenant_id: TEAM, name: "Kettle Basin" }),
     ]);
@@ -415,5 +420,41 @@ describeDb("approval cards in Slack", () => {
       h.run("remove-chat-workspace", "admin", { chat_workspace_id: workspace.id }),
       "not_found",
     );
+  });
+});
+
+describeDb("a Slack workspace's sealed token", () => {
+  let h: Harness;
+  const stand = slackOAuth();
+  beforeAll(async () => {
+    h = await createHarness({ chat: { slack: recordingChat("slack", stand.oauth) } });
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  const add = async (code: string) => {
+    const url = await h.service.chat.slackAuthorizeUrl(h.caller("admin"), "install");
+    const state = new URL(url).searchParams.get("state") ?? "";
+    return h.run<{ id: string }>("add-chat-workspace", "admin", { platform: "slack", code, state });
+  };
+  const tokenOf = (tenantId: string) =>
+    h.sql("system", (tx) => accessFor(tx, h.deps.ports.kms, "slack", tenantId));
+
+  it("a workspace's token opens only for its own Organization and tenant", async () => {
+    const kettle = await add("c");
+    const other = await add("other");
+    expect((await tokenOf(TEAM))?.access?.token).toBe(BOT_TOKEN);
+    expect((await tokenOf("T0OTHER001"))?.access?.token).toBe("xoxb-other");
+    // Each row's sealed token copied onto the other's row does not open there.
+    await h.sql("system", (tx) =>
+      tx.execute(
+        sql`UPDATE chat_workspaces w SET token_sealed = o.token_sealed
+              FROM chat_workspaces o
+             WHERE (w.id, o.id) IN ((${kettle.id}::uuid, ${other.id}::uuid), (${other.id}::uuid, ${kettle.id}::uuid))`,
+      ),
+    );
+    await expect(tokenOf(TEAM)).rejects.toThrow();
+    await expect(tokenOf("T0OTHER001")).rejects.toThrow();
   });
 });
