@@ -934,6 +934,7 @@ export const People: Story = {
           ...body,
           created_at: at,
           revoked_at: null,
+          added: true,
         });
       },
     ],
