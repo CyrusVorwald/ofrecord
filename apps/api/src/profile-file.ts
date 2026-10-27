@@ -519,11 +519,17 @@ function chatProblems(file: {
 /**
  * What is wrong with a file's context connectors and search (wave 6): the fixture is the dev
  * shape's alone; Outlook mail, Teams messages, and Microsoft search (slice K2) read Graph in the
- * profile's Teams cloud, so they need one, and the local fake's only in dev.
+ * profile's Teams cloud, so they need one, and the local fake's only in dev. Teams meetings need
+ * one of them too, since only a person's connected Microsoft account proves they may link a
+ * meeting (service E-1).
  */
 function contextProblems(file: {
   shape: Shape;
-  adapters: { context_sources: readonly string[]; context_search: readonly string[] };
+  adapters: {
+    context_sources: readonly string[];
+    context_search: readonly string[];
+    meeting_platforms: readonly string[];
+  };
   meeting_platforms: { teams?: { cloud: string } | undefined };
   chat: { teams?: ChatPlace | undefined };
 }): [(string | number)[], string][] {
@@ -533,6 +539,13 @@ function contextProblems(file: {
   const wants =
     file.adapters.context_sources.some((s) => s === "outlook" || s === "teams") ||
     file.adapters.context_search.includes("microsoft");
+  if (!wants && file.adapters.meeting_platforms.includes("teams"))
+    return [
+      [
+        ["adapters", "meeting_platforms"],
+        "links Teams meetings, which needs a Microsoft account connected: name outlook or teams in context_sources, or microsoft in context_search.",
+      ],
+    ];
   if (!wants) return [];
   const teams = file.meeting_platforms.teams ?? file.chat.teams;
   if (!teams)

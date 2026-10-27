@@ -66,6 +66,22 @@ describe("Microsoft 365 context (wave 6, slice K2)", () => {
       parseProfileFile(JSON.stringify(file({ context_sources: ["outlook"] })), "dev.json"),
     ).not.toThrow();
   });
+
+  it("refuses Teams meetings with no Microsoft account a person could connect to prove they may link one (service E-1)", async () => {
+    const dev = await readDev();
+    const file = (over: Record<string, unknown>) => ({
+      ...dev,
+      adapters: { ...dev.adapters, meeting_platforms: ["teams"], ...over },
+    });
+    const parse = (over: Record<string, unknown>) => () =>
+      parseProfileFile(JSON.stringify(file(over)), "dev.json");
+    expect(parse({ context_sources: ["fixture"], context_search: [] })).toThrow(
+      "links Teams meetings, which needs a Microsoft account connected",
+    );
+    expect(parse({ context_sources: ["teams"], context_search: [] })).not.toThrow();
+    expect(parse({ context_sources: [], context_search: ["microsoft"] })).not.toThrow();
+    expect(parse({ meeting_platforms: [], context_sources: [], context_search: [] })).not.toThrow();
+  });
 });
 
 describe("profile loader", () => {
@@ -345,7 +361,11 @@ describe("profile loader", () => {
     );
     expect(
       problems("saas", {
-        adapters: { meeting_platforms: ["teams"], calendars: ["microsoft", "google"] },
+        adapters: {
+          meeting_platforms: ["teams"],
+          calendars: ["microsoft", "google"],
+          context_sources: ["outlook"],
+        },
         meeting_platforms: { teams: { cloud: "commercial" } },
       }),
     ).toBe("");
