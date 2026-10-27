@@ -86,7 +86,6 @@ const emitsNothing: Record<string, string> = {
     "It records runs and changes no case; the decision that uses its asks emits.",
   "job:reproject-open-cases":
     "It queues a `reevaluate-case` job for each open case, and each emits what it changed.",
-  "job:send-notification": "A notice goes by email; it changes no row a client holds.",
   "job:renew-expiring-link":
     "A new link goes by email as a resent notice, which no inbox lists; it changes no row a client holds (wave 7, ET-8).",
   "operation:update-my-preferences":

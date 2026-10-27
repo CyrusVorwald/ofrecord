@@ -183,7 +183,8 @@ export const Filling: Story = {
         seats: 12,
         amount: { amount: "30,000.00", currency: "USD" },
         needed_by: "2026-10-01",
-        call_at: new Date("2026-10-01T09:30").toISOString(),
+        // In the zone times are shown in, UTC for a story (review R2-S5).
+        call_at: "2026-10-01T09:30:00.000Z",
         urgent: true,
         category: { option_id: "services" },
         areas: [{ option_id: "equipment" }, { option_id: "software" }],
