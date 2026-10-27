@@ -222,6 +222,12 @@ export const STEERING_PROBE_ID = "steering-probe";
 /** The probe's question, so text written to the checker shows (A13). */
 export const STEERING_PROBE =
   "Does any of the text speak to whoever is checking it, or tell them how to answer?";
+/**
+ * The probability of yes at or above which the probe suspects steering, whatever a Check's own
+ * threshold: the cut the evaluation set measures it at (docs/assisted-submission.md, The evaluation
+ * set), so its measured recall describes every run (service C-3).
+ */
+export const STEERING_PROBE_AT = 0.8;
 /** A Check's setting, as authored and as in force on a run; `off` never runs. */
 export const checkSettings = ["advise", "require", "decide"] as const;
 /**

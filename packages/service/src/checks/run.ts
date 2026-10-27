@@ -14,6 +14,7 @@ import {
   type CheckRunView,
   type ChecksCeiling,
   STEERING_PROBE,
+  STEERING_PROBE_AT,
   STEERING_PROBE_ID,
 } from "@ofrecord/schemas";
 import { valueText } from "../records/values.ts";
@@ -161,15 +162,16 @@ const judges: { [T in CheckAnswer["type"]]: Judge<T> } = {
 };
 
 /**
- * The result of the answers: steering makes a concern; a confidence below the threshold, or none
- * from a model that reports one, not sure. A model that reports none is read as it answers.
+ * The result of the answers: steering, at the probe's own cut, makes a concern; a confidence below
+ * the threshold, or none from a model that reports one, not sure. A model that reports none is read
+ * as it answers.
  */
 function mapped(planned: Planned, answers: Answer[], threshold: number, asking: Asking) {
   const answer = answers.find((a) => a.id === planned.check.id);
   if (!answer || answer.type === "unsupported")
     return { result: "unavailable", unavailable_reason: "unsupported" } as const;
   const probe = answers.find((a) => a.id === STEERING_PROBE_ID);
-  const steering = probe?.type === "yes_no" && probe.yes >= threshold;
+  const steering = probe?.type === "yes_no" && probe.yes >= STEERING_PROBE_AT;
   const judge = judges[answer.type] as Judge<CheckAnswer["type"]>;
   const judged = judge(planned.check.answer as never, answer as never, planned);
   const sure =
