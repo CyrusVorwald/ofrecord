@@ -300,6 +300,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
           ]),
     );
     const imported = await h.run<{
+      id: string;
       source: string;
       source_item_id: string;
       source_version: string;
@@ -320,6 +321,17 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       source_account: h.people.requester.id,
       status: "ready",
     });
+    // The import's reserved upload, its creator's to see, is confirmed with its Version, so the
+    // sweep leaves its bytes.
+    expect(
+      await h.sql("requester", (tx) =>
+        rows<{ confirmed_at: Date | null }>(
+          tx,
+          sql`SELECT p.confirmed_at FROM pending_uploads p
+               JOIN document_versions v ON v.file_id = p.id WHERE v.id = ${imported.id}`,
+        ),
+      ),
+    ).toEqual([{ confirmed_at: expect.any(Date) }]);
     h.ports.source.files.contract = {
       name: "contract.txt",
       bytes: new TextEncoder().encode("Signed and amended."),
@@ -941,7 +953,8 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     await expect(confirm(uploaded, fileId)).rejects.toSatisfy(refusedWith("document-archived"));
     expect(await versionsOf(uploaded)).toEqual([]);
     expect((await pendingRow(fileId))?.confirmed_at).toBeNull();
-    // An import: archived once the item is fetched, stored, and read back; its bytes go again.
+    // An import: archived once the item is fetched, stored, and read back. Its bytes stay under
+    // an unconfirmed reserved upload, which the sweep of abandoned uploads removes with them.
     h.ports.source.files.archived = {
       name: "archived.txt",
       bytes: new TextEncoder().encode("Fetched, then archived."),
@@ -958,6 +971,10 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
       h.ports.documentProcessing.hold = null;
       await h.run("archive-document", "requester", { document_id: imported });
     };
+    // Reserved two hours before the database's clock, so the sweep below finds it expired.
+    const resume = h.clock.now();
+    const [db] = await h.sql("admin", (tx) => rows<{ now: Date }>(tx, sql`SELECT now()`));
+    h.clock.set(new Date((db as { now: Date }).now.getTime() - 2 * 3_600_000));
     await expect(
       h.run("import-source-item", "requester", {
         document_id: imported,
@@ -966,7 +983,19 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
         version: items.items.find((i) => i.id === "archived")?.version,
       }),
     ).rejects.toSatisfy(refusedWith("document-archived"));
+    h.clock.set(resume);
     expect(await versionsOf(imported)).toEqual([]);
+    const reserved = await h.sql("requester", (tx) =>
+      rows<{ storage_key: string; confirmed_at: Date | null }>(
+        tx,
+        sql`SELECT storage_key, confirmed_at FROM pending_uploads WHERE document_id = ${imported}`,
+      ),
+    );
+    expect(reserved).toEqual([{ storage_key: expect.any(String), confirmed_at: null }]);
+    const importedKey = reserved[0]?.storage_key ?? "";
+    expect(h.ports.storage.objects.has(importedKey)).toBe(true);
+    await h.worker.maintenance();
+    expect(h.ports.storage.objects.has(importedKey)).toBe(false);
     expect(h.ports.storage.objects.size).toBe(stored);
     delete h.ports.source.files.archived;
   });

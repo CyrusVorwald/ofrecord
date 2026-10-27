@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { ExtractedText } from "@ofrecord/ports";
 import type { DocumentRow, DocumentTypeRow, DocumentVersionRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/documents";
-import { fileName } from "@ofrecord/schemas/limits";
+import { fileName, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
@@ -15,7 +15,6 @@ import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { orgOrProject, uuidArray } from "../sql.ts";
 import { nextVersionNumber } from "../versions.ts";
 import {
-  fileKey,
   type PendingRead,
   pendingReadColumns,
   pendingUpload,
@@ -24,6 +23,7 @@ import {
   readStoredFile,
   recordFile,
   requireNotArchived,
+  reservePendingUpload,
   reserveUpload,
   signedFile,
   UNKNOWN_CONTENT_TYPE,
@@ -469,29 +469,54 @@ const listSourceItems = implement(contracts.listSourceItems, {
 /**
  * The item is fetched, stored, and read back in `prepare`, so no network call or read holds the
  * transaction; the transaction locks the Document, checks it again, and records the File and the
- * Version, whose bytes go if it rolls back. The local source reads a file whole rather than
- * streaming it, and refuses one over the upload maximum, so a fetch holds at most that much.
+ * Version. Before its bytes are stored, the item is reserved as an upload in a short transaction
+ * that also checks the Document, as a mail's attachments are (docs/documents.md, Processing): the
+ * Version's transaction confirms it, and bytes no commit keeps are removed with the abandoned
+ * uploads whatever ends the request, a refusal, a crash, or a rehearsal's rollback. The local
+ * source reads a file whole rather than streaming it, and refuses one over the upload maximum, so
+ * a fetch holds at most that much.
  */
 const importSourceItem = implement(contracts.importSourceItem, {
   scope: "handler",
   async prepare(deps, caller, input) {
     const source = sourceNamed(deps, input.provider);
-    await runAs(deps, caller, contracts.importSourceItem.name, (ctx) =>
-      documentForVersion(ctx, input.document_id),
-    );
     const fetched = await source
       .fetch({ account: caller.actor.id, itemId: input.item_id, version: input.version })
       .catch((error: unknown) => {
         throw translateSource(error);
       });
-    const fileId = uuidv7();
-    const key = fileKey(caller.session.organizationId, fileId);
-    const read = await putAndReadBack(deps.ports, key, fetched.body, fetched.contentType, true);
-    return { ...read, fileId, key, name: fetched.name, version: fetched.version };
+    const reserved = await runAs(deps, caller, contracts.importSourceItem.name, async (ctx) => {
+      const document = await documentForVersion(ctx, input.document_id);
+      return reservePendingUpload(ctx, {
+        documentId: document.id,
+        projectId: document.project_id,
+        contentType: fetched.contentType,
+        // The most the bytes may hold: the size is known only once they are stored.
+        sizeBytes: MAX_UPLOAD_BYTES,
+        originalName: fetched.name,
+      });
+    }).catch(async (error: unknown) => {
+      await fetched.body.cancel().catch(() => {});
+      throw error;
+    });
+    const read = await putAndReadBack(
+      deps.ports,
+      reserved.key,
+      fetched.body,
+      fetched.contentType,
+      true,
+    );
+    return {
+      ...read,
+      fileId: reserved.id,
+      key: reserved.key,
+      name: fetched.name,
+      version: fetched.version,
+    };
   },
   async handler(ctx, input, item) {
-    ctx.onRollback(() => ctx.ports.storage.delete(item.key));
     const document = await documentForVersion(ctx, input.document_id, true);
+    await pendingUpload(ctx, { fileId: item.fileId, documentId: document.id }, { confirm: true });
     const fileId = await recordFile(ctx, { ...item, originalName: item.name });
     // Where a provider sends no notifications, the item is polled for changes while it is bound.
     await scheduleSourceCheck(ctx.tx, scopeOf(ctx));
