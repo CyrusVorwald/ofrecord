@@ -187,6 +187,7 @@ export const Export: Story = {
                 ready_at: "2026-10-21T12:03:00.000Z",
                 expires_at: "2026-10-28T12:03:00.000Z",
                 requested_by_actor_id: "0190a000-0000-7000-8000-0000000000aa",
+                filename: null,
                 created_at: "2026-10-21T12:00:00.000Z",
               },
             ]),
