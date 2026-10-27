@@ -265,11 +265,7 @@ export async function gateway(
   if (ownSessionOnly(op)) throw notPermitted("Only you can do this, in OfRecord.");
   if (caller.app && op.name === OWN_VERSION) return {};
   if (caller.dryRun) return refusedDryRun(deps, op, caller, input);
-  const kind = channelKindOf(caller.channel);
-  const { act, policy } = await withSession(deps.db, caller.session, async (tx) => ({
-    act: await actOf(tx, deps, op, caller, input),
-    policy: await policyFor(tx, kind),
-  }));
+  const { kind, act, policy } = await actAndPolicy(deps, op, caller, input);
   // An App never decides a judgement: its review or approval goes on to the engine, whose
   // authority check refuses it in its own words (ADR 0014, section 1), as it refuses any other.
   if (kind === "app" && act.tier === 4) return {};
@@ -278,6 +274,21 @@ export async function gateway(
   if (decision.effect === "draft")
     return { drafted: { draft: await hold(deps, op, caller, input, decision) } };
   return { permission: { rule: decision.rule, matched: decision.matched } };
+}
+
+/** The act a call would be, its channel's kind, and the policy that decides it. */
+async function actAndPolicy(
+  deps: GatewayDeps,
+  op: Operation,
+  caller: CallerContext,
+  input: Record<string, unknown>,
+) {
+  const kind = channelKindOf(caller.channel);
+  return withSession(deps.db, caller.session, async (tx) => ({
+    kind,
+    act: await actOf(tx, deps, op, caller, input),
+    policy: await policyFor(tx, kind),
+  }));
 }
 
 /**
@@ -290,11 +301,7 @@ async function refusedDryRun(
   caller: CallerContext,
   input: Record<string, unknown>,
 ): Promise<Gated> {
-  const kind = channelKindOf(caller.channel);
-  const { act, policy } = await withSession(deps.db, caller.session, async (tx) => ({
-    act: await actOf(tx, deps, op, caller, input),
-    policy: await policyFor(tx, kind),
-  }));
+  const { kind, act, policy } = await actAndPolicy(deps, op, caller, input);
   if (kind === "app" && act.tier === 4) return {};
   const decision = decide(act, policy.rules, policy.modes);
   if (decision.effect === "deny") return refuse(deps, caller, op, decision);

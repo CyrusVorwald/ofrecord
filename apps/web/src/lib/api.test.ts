@@ -273,7 +273,7 @@ describe("the browser's check, against the server", () => {
 
   it("says the form changed when the server takes what the browser refused, and sends it next time", async () => {
     // A fresh answer each time: the dry run's, then the write's.
-    const fetch = vi.fn(async () => json(200, grants));
+    const fetch = vi.fn(async (_url: string) => json(200, grants));
     vi.stubGlobal("fetch", fetch);
     const problems = [{ path: ["name"], message: "An older copy refused this." }];
     const refused = (await apiFetch("create-project", { name: "Grants" }, { problems }).catch(

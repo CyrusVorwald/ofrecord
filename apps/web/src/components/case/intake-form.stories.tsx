@@ -200,6 +200,9 @@ const issues = [
   { path: ["intake_values", "reason"], message: "Reason for the purchase is required." },
 ];
 
+/** The server's answer to the purchase form sent empty: its three problems. */
+const threeProblems = () => json(400, failure("invalid", "3 fields need changes.", { issues }));
+
 /**
  * Each problem at its field, at once, found in the browser by the form's own check, and no
  * summary: focus on the first reads its problem out, and no count by the button goes stale. Nothing
@@ -209,10 +212,7 @@ const issues = [
 export const Invalid: Story = {
   args: { schema: purchase },
   // The dry run beside the browser's refusal finds the same, as the server would.
-  beforeEach: startAnswers(
-    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
-    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
-  ),
+  beforeEach: startAnswers(threeProblems, threeProblems),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Urgent" }));
     await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
@@ -392,10 +392,7 @@ export const ReadAgain: Story = {
   name: "Read again",
   args: { schema: purchase },
   render: (args) => <ReadAgainForm {...args} />,
-  beforeEach: startAnswers(
-    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
-    () => json(400, failure("invalid", "3 fields need changes.", { issues })),
-  ),
+  beforeEach: startAnswers(threeProblems, threeProblems),
   play: async ({ canvas, userEvent }) => {
     const reason = canvas.getByRole("textbox", { name: "Reason for the purchase" });
     await waitFor(() => expect(canvas.getByRole("textbox", { name: "Amount" })).toHaveFocus());
