@@ -106,6 +106,9 @@ describe.skipIf(!hasDatabase())("reminders in the inbox", () => {
       expect(["Budget review", "Legal review"]).toContain(item.assignment.requirement_name);
       expect(item.standing).toEqual({ state: "waiting_on_you", sentence: null });
     }
+    // The soonest due first, those with no deadline last (daily walkthrough D-13).
+    const dues = items.map((i) => i.assignment.due_at ?? "9999");
+    expect(dues).toEqual([...dues].sort());
     // Once decided, its standing says it no longer waits on them.
     const first = items.find((i) => i.assignment.requirement_id === "budget")?.assignment;
     if (!first) throw new Error("no reminder");

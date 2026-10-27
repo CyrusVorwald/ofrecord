@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alsoSaid,
   anchorOf,
   formatSnooze,
   type InboxNotice,
@@ -13,6 +14,7 @@ import {
   orderInbox,
   owedOf,
   remindersSummary,
+  remindersTitle,
   remindersWords,
   requirementOf,
   snapshotRead,
@@ -280,5 +282,26 @@ describe("the folded reminders (IW-2)", () => {
     });
     expect(remindersWords({ count: 2, still: 0 }).still).toBe("None still waits on you");
     expect(remindersWords({ count: 2, still: undefined }).still).toBeUndefined();
+  });
+});
+
+describe("what an Inbox row says beside its main notice (daily walkthrough D-6, D-13)", () => {
+  const later = (kind: InboxNotice["kind"]) =>
+    notice({ id: kind, kind, created_at: "2026-10-10T11:00:00.000Z" });
+
+  it("names what came after a mention that leads its row", () => {
+    expect(alsoSaid(row(GROUP, { others: [later("replied")] }))).toBe("and replied");
+    expect(alsoSaid(row(GROUP, { others: [later("commented")] }))).toBe("and commented");
+    // An earlier reply, or a row a mention does not lead, says nothing more.
+    const earlier = notice({ id: "r", kind: "replied", created_at: "2026-10-10T09:00:00.000Z" });
+    expect(alsoSaid(row(GROUP, { others: [earlier] }))).toBeUndefined();
+    expect(alsoSaid(row(GROUP, { main: later("replied") }))).toBeUndefined();
+  });
+
+  it("titles the folded reminders Other reminders while a case's own row reminds too", () => {
+    const folded = row("reminders:a1", { case: null, main: notice({ kind: "reminder" }) });
+    expect(remindersTitle([folded, row(GROUP)])).toBe("Reminders");
+    const own = row(GROUP, { others: [notice({ id: "d", kind: "due_soon" })] });
+    expect(remindersTitle([folded, own])).toBe("Other reminders");
   });
 });

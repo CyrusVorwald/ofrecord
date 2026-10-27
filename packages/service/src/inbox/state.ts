@@ -182,3 +182,32 @@ export async function readCaseGroup(
     read_through: later(g.marks.read_through, options.through ?? scope.now),
   }));
 }
+
+/** What someone said to the reader, which deciding does not answer: kept in the Inbox. */
+const addressed = ["mentioned", "replied", "returned"];
+
+/**
+ * Marks the Member's group of a case Done through its newest notice, as deciding what it asked
+ * does (wave 7, daily walkthrough D-12): Linear marks an issue's notifications read once you act
+ * on it, and a row that says "Approval was assigned to you · No longer waiting on you" is noise.
+ * A group that holds an unread mention, reply, or Return is only read: someone asked the reader
+ * something a decision may not answer. A later notice reopens a Done group with only itself.
+ */
+export async function doneCaseGroup(tx: Tx, scope: Scope, caseId: string): Promise<void> {
+  const key = `case:${caseId}`;
+  const asked = await rows<{ id: string }>(
+    tx,
+    sql`SELECT n.id FROM notifications n
+          LEFT JOIN inbox_states s ON s.actor_id = n.actor_id AND s.group_key = ${key}
+         WHERE n.actor_id = ${scope.actorId} AND n.case_id = ${caseId} AND n.kind = ANY(${textArray(addressed)})
+           AND ${groupKeyOf} = ${key}
+           AND n.created_at > COALESCE(s.read_through, '-infinity') AND n.created_at > COALESCE(s.done_through, '-infinity')
+         LIMIT 1`,
+  );
+  if (asked.length > 0) return readCaseGroup(tx, scope, caseId, { sparing: false });
+  await writeStates(tx, scope, [key], (g) => ({
+    ...g.marks,
+    read_through: later(g.marks.read_through, g.newest),
+    done_through: later(g.marks.done_through, g.newest),
+  }));
+}

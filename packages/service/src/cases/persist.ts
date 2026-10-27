@@ -9,7 +9,7 @@ import type { Held } from "../checks/hold.ts";
 import { checksOfType } from "../checks/sources.ts";
 import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
-import { readCaseGroup } from "../inbox/state.ts";
+import { doneCaseGroup } from "../inbox/state.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
 import { continueReminders, scheduleReminders } from "../jobs/kinds/reminder.ts";
 import { enqueueAll } from "../jobs/queue.ts";
@@ -214,14 +214,13 @@ const decidedRequirement = (out: Result, requirementId: string) =>
 
 /**
  * Tells the Case's followers of the Decision, in their inbox, and marks the decider's own group of
- * the Case read: they have just acted on it (ADR 0012). An External Participant has no inbox, and
- * acts under the System's session, which may write no row of theirs (2).
+ * the Case Done: they have just acted on what it asked (ADR 0012; wave 7, daily walkthrough D-12).
+ * An External Participant has no inbox, and acts under the System's session, which may write no
+ * row of theirs (2).
  */
 async function noticeDecision(w: Writer, out: Result, kind: ActorKind): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
-  if (kind !== "external_participant") {
-    await readCaseGroup(w.tx, w.scope, w.caseId, { sparing: false });
-  }
+  if (kind !== "external_participant") await doneCaseGroup(w.tx, w.scope, w.caseId);
   await noticeDecided(w.tx, w.scope, {
     projectId: w.projectId,
     caseId: w.caseId,

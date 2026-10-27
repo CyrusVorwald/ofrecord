@@ -167,6 +167,31 @@ export function remindersSummary(row: InboxRow, standings: InboxStandings) {
   return { count: asks.size, still: read.length > 0 ? still : undefined };
 }
 
+/** The kinds that remind of a case in its own row: a reminder sent by hand, a deadline near, one's own. */
+const ownReminders: readonly string[] = ["reminder", "due_soon", "self_reminder"];
+
+/**
+ * The folded row's title: "Other reminders" while a case's own row also holds a reminder, so two
+ * rows for one case read as deliberate, else "Reminders" (wave 7, daily walkthrough D-13).
+ */
+export const remindersTitle = (rows: readonly InboxRow[]) =>
+  rows.some((row) => row.case && noticesOf(row).some((n) => ownReminders.includes(n.kind)))
+    ? "Other reminders"
+    : "Reminders";
+
+/**
+ * What else came after a mention that leads its row, which the mention outranks (wave 7, daily
+ * walkthrough D-6): "and replied" for a later reply, "and commented" for a later comment; none
+ * otherwise.
+ */
+export function alsoSaid(row: Pick<InboxRow, "main" | "others">): string | undefined {
+  if (row.main.kind !== "mentioned") return undefined;
+  const later = row.others.filter((n) => n.created_at > row.main.created_at);
+  if (later.some((n) => n.kind === "replied")) return "and replied";
+  if (later.some((n) => n.kind === "commented")) return "and commented";
+  return undefined;
+}
+
 /** "6 reminders", and "4 still wait on you" once known. */
 export function remindersWords(summary: { count: number; still: number | undefined }) {
   const count = summary.count === 1 ? "1 reminder" : `${summary.count} reminders`;

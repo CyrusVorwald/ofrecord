@@ -215,7 +215,7 @@ export const listInboxReminders = contract({
   output: z.object({ items: z.array(InboxReminder) }),
   permissions: [],
   description:
-    "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), newest first and one per assignment, at most 50: each with its assignment as My work lists it and where its ask stands now.",
+    "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), one per assignment, the soonest due first and those with no deadline last, at most 50: each with its assignment as My work lists it and where its ask stands now.",
 });
 
 export const getInboxCount = contract({

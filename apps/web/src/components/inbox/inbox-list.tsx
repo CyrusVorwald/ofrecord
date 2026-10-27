@@ -44,11 +44,13 @@ import type { Action } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { exportKindNames } from "@/lib/exports";
 import {
+  alsoSaid,
   formatSnooze,
   type InboxNotice,
   type InboxRow,
   isReminders,
   remindersSummary,
+  remindersTitle,
   remindersWords,
   standingWords,
 } from "@/lib/inbox";
@@ -164,6 +166,7 @@ export function InboxList({
   onMore: () => void;
 }) {
   if (rows.length === 0 && !more?.hasNextPage) return null;
+  const folded = remindersTitle(rows);
   return (
     <section aria-label="Notices" className="pb-2">
       <ListGroup name="Notices" titled={false} layout="inset">
@@ -177,7 +180,7 @@ export function InboxList({
                 row.case
                   ? caseLabel(row.case.number, project)
                   : isReminders(row)
-                    ? "Reminders"
+                    ? folded
                     : "Notice"
               }
               actions={actionsOf(row)}
@@ -199,7 +202,7 @@ export function InboxList({
                 <ItemMedia>
                   <NoticeMark notice={row.main} />
                 </ItemMedia>
-                <InboxRowLines row={row} project={project} />
+                <InboxRowLines row={row} project={project} foldedTitle={folded} />
               </ListRow>
               {/* An export ready downloads from its row, beside the row's own link (RL-1). */}
               {row.main.export && (
@@ -222,12 +225,21 @@ export function InboxList({
  * A row's lines: what it is about and why it is here, and until when it is snoozed; at their ends
  * the case's state over how long ago.
  */
-function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | undefined }) {
+function InboxRowLines({
+  row,
+  project,
+  foldedTitle,
+}: {
+  row: InboxRow;
+  project: ProjectKey | undefined;
+  foldedTitle: string;
+}) {
   const read = !row.unread;
   const standings = useStandings();
   const folded = isReminders(row);
   const said = folded ? remindersWords(remindersSummary(row, standings)) : undefined;
   const now = said ? said.still : standingWords(row.main, standings);
+  const also = alsoSaid(row);
   return (
     <>
       <RowContent>
@@ -246,13 +258,14 @@ function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | 
               </>
             ) : (
               <span className="min-w-0 truncate">
-                {folded ? "Reminders" : noticeTitle(row.main)}
+                {folded ? foldedTitle : noticeTitle(row.main)}
               </span>
             )}
           </span>
         </RowTitle>
         <RowReason>
           {said ? said.count : row.main.reason}
+          {also && <span> · {also}</span>}
           {now && (
             <>
               <span aria-hidden> · </span>

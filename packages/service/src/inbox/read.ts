@@ -395,7 +395,7 @@ const REMINDERS_SHOWN = 50;
 /**
  * The caller's automatic reminders the Inbox folds into one row (wave 7, IW-2), as
  * `list-inbox-reminders` answers them: those since the group's Done mark, else, once every one is
- * Done, all of them, as the row the pane keeps showing; newest first, one per assignment, each with
+ * Done, all of them, as the row the pane keeps showing; the soonest due first, one per assignment, each with
  * its assignment as My work lists it and where its ask stands now.
  */
 export async function inboxReminders(ctx: OperationContext) {
@@ -428,7 +428,7 @@ export async function inboxReminders(ctx: OperationContext) {
     ctx,
     kept.map((n) => n.id),
   );
-  return kept.flatMap((n) => {
+  const items = kept.flatMap((n) => {
     const assignment = n.assignment_id ? assignments.get(n.assignment_id) : undefined;
     return assignment
       ? [
@@ -441,4 +441,11 @@ export async function inboxReminders(ctx: OperationContext) {
         ]
       : [];
   });
+  // The soonest due first, those with no deadline last, newest first among equals (wave 7, daily
+  // walkthrough D-13), as the pane is read to pick what to do next.
+  const due = (i: (typeof items)[number]) =>
+    i.assignment.due_at === null
+      ? Number.POSITIVE_INFINITY
+      : new Date(i.assignment.due_at).getTime();
+  return items.sort((a, b) => due(a) - due(b));
 }

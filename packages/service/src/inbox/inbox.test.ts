@@ -272,10 +272,17 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     expect(mentioned[0]?.total).toBe(keys(mentioned).length);
   });
 
-  it("reads the decider's row of a case once they decide, and a viewing of the case but a Return", async () => {
+  it("marks the decider's row of a case Done once they decide, and a viewing of the case reads it but a Return", async () => {
     const at = await h.purchaseToApproval({ vendor: "Coupled" });
-    // The reviewer decided Legal review last: their row of the case is read.
-    expect((await rowFor("reviewer", at.case.id))?.unread).toBe(false);
+    // The reviewer decided Legal review last: their row of the case is Done, so it leaves their
+    // Inbox rather than saying the ask was theirs (daily walkthrough D-12).
+    expect(await rowFor("reviewer", at.case.id)).toBeUndefined();
+    // A later word on the case brings it back with only that.
+    h.clock.advance(1_000);
+    await comment("requester", at.case.id, "Thanks for the quick review.");
+    const back = await rowFor("reviewer", at.case.id);
+    expect(back?.main.kind).toBe("commented");
+    expect(back?.others).toEqual([]);
     // Viewing the case reads the approver's row.
     expect((await rowFor("approver", at.case.id))?.unread).toBe(true);
     const view = { project_id: h.organization.projectId, case_id: at.case.id };
@@ -301,6 +308,15 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
       excerpt: "A second quote.",
       reason: `${h.people.approver.displayName} returned it to you from Approval: A second quote.`,
     });
+  });
+
+  it("only reads the decider's row when someone asked them something a decision may not answer", async () => {
+    const c = await h.submittedPurchase({ vendor: "Asked" });
+    await comment("requester", c.id, `${at("reviewer")} is the quote fine?`);
+    await h.decide("reviewer", c.id, "budget", "Approve");
+    const row = await rowFor("reviewer", c.id);
+    expect(row?.unread).toBe(false);
+    expect([row?.main.kind, ...(row?.others ?? []).map((n) => n.kind)]).toContain("mentioned");
   });
 
   it("follows and unfollows a case, which the case's read says", async () => {
