@@ -83,6 +83,10 @@ export const keys = {
     keys.session(),
     keys.lists("projects"),
   ],
+  /** What removing a member would change (`get-member`), read afresh as each removal is asked. */
+  memberRemoval: (memberId: string) => ["member-removal", memberId] as const,
+  /** What was done to a member lately, from the audit log, on their page. */
+  memberHistory: (actorId: string) => ["member-history", actorId] as const,
   /** What the deployment serves (`get-meta`), which does not change while the page is open. */
   meta: () => ["meta"] as const,
   /** The reader's conversations with the assistant about one scope, and one with its turns (wave 6). */
