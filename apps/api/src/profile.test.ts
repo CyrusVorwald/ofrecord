@@ -82,6 +82,50 @@ describe("Microsoft 365 context (wave 6, slice K2)", () => {
     expect(parse({ context_sources: [], context_search: ["microsoft"] })).not.toThrow();
     expect(parse({ meeting_platforms: [], context_sources: [], context_search: [] })).not.toThrow();
   });
+
+  /** The problems a SaaS profile built from dev's answers, its adapters as `over` sets them. */
+  const saasProblems = async (over: Record<string, unknown>) => {
+    const dev = await readDev();
+    const { chat: _chat, ...devFile } = dev;
+    try {
+      parseProfileFile(
+        JSON.stringify({
+          ...devFile,
+          profile: "saas",
+          shape: "saas",
+          adapters: {
+            ...dev.adapters,
+            model_decisions: "none",
+            audit_filings: "none",
+            chat: [],
+            transcription: "none",
+            meeting_platforms: [],
+            calendars: [],
+            context_sources: [],
+            context_search: [],
+            ...over,
+          },
+        }),
+        "saas.json",
+      );
+      return "";
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+
+  it("refuses the context fixture outside the dev shape", async () => {
+    expect(await saasProblems({ context_sources: ["fixture"] })).toContain(
+      "names fixture, which only the dev shape serves.",
+    );
+    expect(await saasProblems({})).toBe("");
+  });
+
+  it("reports every context problem a profile has, not only the first", async () => {
+    const both = await saasProblems({ context_sources: ["fixture"], meeting_platforms: ["teams"] });
+    expect(both).toContain("names fixture, which only the dev shape serves.");
+    expect(both).toContain("links Teams meetings, which needs a Microsoft account connected");
+  });
 });
 
 describe("profile loader", () => {
