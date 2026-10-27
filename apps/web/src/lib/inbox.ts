@@ -187,9 +187,13 @@ export const remindersTitle = (rows: readonly InboxRow[]) =>
 export function alsoSaid(row: Pick<InboxRow, "main" | "others">): string | undefined {
   if (row.main.kind !== "mentioned") return undefined;
   const later = row.others.filter((n) => n.created_at > row.main.created_at);
-  if (later.some((n) => n.kind === "replied")) return "and replied";
-  if (later.some((n) => n.kind === "commented")) return "and commented";
-  return undefined;
+  const count = (kind: InboxNoticeKind, one: string, many: string) => {
+    const n = later.filter((x) => x.kind === kind).length;
+    return n === 0 ? [] : [`${n} ${n === 1 ? one : many}`];
+  };
+  // What came after, counted, not who said it: "and replied" read as the mentioner (review S4).
+  const parts = [...count("replied", "reply", "replies"), ...count("commented", "comment", "comments")];
+  return parts.length ? `${parts.join(", ")} since` : undefined;
 }
 
 /** "6 reminders", and "4 still wait on you" once known. */

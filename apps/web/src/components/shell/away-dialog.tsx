@@ -1,4 +1,5 @@
 import { delegableKinds } from "@ofrecord/schemas/lists";
+import { Button } from "@ofrecord/ui/components/button";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
@@ -129,7 +130,9 @@ function AwayForm({ onDone }: { onDone: () => void }) {
     defaultValues: {
       until: null as Date | null,
       row: "",
-      to: last?.to_actor_id ?? "",
+      // Never chosen for them: who gets authority is the person's own choice each time (EF-3,
+      // owner ruling on review S7); the last delegate is a suggestion, one press away.
+      to: "",
     },
     onSubmit: ({ value }) => send(value),
   });
@@ -176,8 +179,9 @@ function AwayForm({ onDone }: { onDone: () => void }) {
     >
       <Field data-invalid={problems.ends_at ? true : undefined}>
         <FieldLabel htmlFor={`${id}-until`}>Until</FieldLabel>
-        <div id={`${id}-until`} className="overflow-hidden rounded-lg border">
+        <div className="overflow-hidden rounded-lg border">
           <WhenList
+            fieldId={`${id}-until`}
             purpose="away"
             days
             options={awayOptions(new Date())}
@@ -223,7 +227,47 @@ function AwayForm({ onDone }: { onDone: () => void }) {
           </Select>
         )}
       </form.Field>
+      <LastTime
+        name={people.find((m) => m.actor_id === last?.to_actor_id)?.display_name}
+        shown={!values.to}
+        onUse={() => last && form.setFieldValue("to", last.to_actor_id)}
+      />
     </DialogForm>
+  );
+}
+
+/**
+ * "Last time: Ada Approver · Use": the person last delegated to, offered while the field is empty,
+ * as EF-3 offers a value read from before. Its line keeps its height once used, so nothing moves.
+ */
+function LastTime({
+  name,
+  shown,
+  onUse,
+}: {
+  name: string | undefined;
+  shown: boolean;
+  onUse: () => void;
+}) {
+  if (!name) return null;
+  return (
+    <p className="-mt-2 flex min-h-11 items-center gap-1 text-sm text-muted-foreground">
+      {shown && (
+        <>
+          Last time: {name} ·
+          <Button
+            type="button"
+            variant="link"
+            touch
+            className="h-auto px-1"
+            onClick={onUse}
+            aria-label={`Use ${name}`}
+          >
+            Use
+          </Button>
+        </>
+      )}
+    </p>
   );
 }
 

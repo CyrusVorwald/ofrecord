@@ -267,16 +267,19 @@ function InboxRowLines({
             )}
           </span>
         </RowTitle>
-        <RowReason>
-          {said ? said.count : row.main.reason}
-          {also && <span> · {also}</span>}
-          {now && (
-            <>
-              <span aria-hidden> · </span>
-              <span className="sr-only"> Now: </span>
-              {now}
-            </>
-          )}
+        <RowReason className="flex">
+          <span className="min-w-0 truncate">
+            {said ? said.count : row.main.reason}
+            {now && (
+              <>
+                <span aria-hidden> · </span>
+                <span className="sr-only"> Now: </span>
+                {now}
+              </>
+            )}
+          </span>
+          {/* Outside the text that is cut, so a long quoted comment never hides it (review S4). */}
+          {also && <span className="shrink-0 whitespace-pre"> · {also}</span>}
         </RowReason>
         {row.snoozed_until && (
           <RowReason>

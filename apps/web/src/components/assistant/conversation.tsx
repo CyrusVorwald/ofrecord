@@ -242,14 +242,19 @@ function Ask({
         rows={2}
         autoFocus={autoFocus}
         description={
-          <span className="max-md:hidden">Enter to ask, Shift with Enter for a new line.</span>
+          <span className="[@media(pointer:coarse)_and_(hover:none)]:hidden">
+            Enter to ask, Shift with Enter for a new line.
+          </span>
         }
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
           // Enter asks, as Linear's agent composer and every chat box; Shift with Enter adds a
           // line, and Enter that ends an input method's word is the method's (daily walkthrough
-          // D-18).
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          // D-18): Safari ends a composition with isComposing false and keyCode 229 (review S9).
+          // On a touch screen with no keyboard, Enter adds a line and Ask sends, as Slack's
+          // phone app does.
+          if (event.key !== "Enter" || event.shiftKey || touchOnly()) return;
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           void submit(event);
         }}
       />
@@ -274,3 +279,7 @@ function Ask({
     </form>
   );
 }
+
+/** A touch screen with no mouse or keyboard to hover with: a phone or a tablet on its own. */
+const touchOnly = () =>
+  typeof window !== "undefined" && window.matchMedia("(pointer: coarse) and (hover: none)").matches;

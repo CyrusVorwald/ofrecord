@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
 import type { Turn } from "@/lib/assistant";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
@@ -234,6 +234,17 @@ export const EnterAsks: Story = {
     const box = await canvas.findByRole("textbox");
     await expect(box).toHaveAccessibleDescription("Enter to ask, Shift with Enter for a new line.");
     await userEvent.type(box, "What is missing?{Shift>}{Enter}{/Shift}And why?");
+    await expect(askedText).toBeUndefined();
+    // The Enter that ends an input method's word, as Safari sends it, is the method's (review S9).
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
+    // On a touch screen alone, Enter adds a line and Ask sends.
+    const media = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...media.call(window, query),
+      matches: query.includes("pointer: coarse"),
+    })) as typeof window.matchMedia;
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 13 });
+    window.matchMedia = media;
     await expect(askedText).toBeUndefined();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(askedText).toBe("What is missing?\nAnd why?"));
