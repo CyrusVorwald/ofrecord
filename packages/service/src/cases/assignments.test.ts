@@ -10,6 +10,7 @@ import { isServiceError } from "../errors.ts";
 import { runInContext } from "../registry/context.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
+import { packageZip } from "../testing/audit-scenario.ts";
 import {
   createHarness,
   type Harness,
@@ -109,7 +110,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
       pdfRenderer: h.ports.staticPdf,
     });
-    return { zip: Buffer.from(assembled.zip), bundle };
+    return { zip: Buffer.from(await packageZip(assembled, at)), bundle };
   };
 
   beforeAll(async () => {

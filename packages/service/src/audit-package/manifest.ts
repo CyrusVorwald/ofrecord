@@ -5,6 +5,7 @@ import {
   type AuditPackageFormat,
 } from "@ofrecord/schemas";
 import { sha256Hex } from "../hash.ts";
+import type { PackageFile } from "./files.ts";
 import type { ZipEntry } from "./zip.ts";
 
 /**
@@ -32,15 +33,15 @@ const PACKAGE_PDF_PATH = "package.pdf";
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 /**
- * The package's files other than the manifest: `package.json`, the HTML the PDF is rendered from and
- * the PDF when asked, then `csv/*` sorted, then the cited files under `files/`, sorted.
+ * The package's files in hand other than the manifest: `package.json`, the HTML the PDF is rendered
+ * from and the PDF when asked, then `csv/*` sorted. The cited files under `files/` follow them,
+ * streamed in from storage (`addCitedFiles`).
  */
 export function packageFiles(input: {
   packageJson: string;
   html?: string | null;
   pdf: Uint8Array | null;
   csv: Record<string, string>;
-  evidence?: readonly ZipEntry[];
   /** The sealing key's public half, first, when the package is sealed. */
   signingKeyPem?: string | null;
   /** The authority's timestamp of the package hash, after `package.json`, when one was made. */
@@ -56,7 +57,6 @@ export function packageFiles(input: {
     ...(input.html ? [{ path: PACKAGE_HTML_PATH, data: utf8(input.html) }] : []),
     ...(input.pdf ? [{ path: PACKAGE_PDF_PATH, data: input.pdf }] : []),
     ...csv,
-    ...(input.evidence ?? []),
   ];
 }
 
@@ -67,9 +67,8 @@ export function buildManifest(input: {
   generatedAt: string;
   generatedBy: { actor_id: string; display_name: string };
   packageHash: string;
-  files: ZipEntry[];
+  files: AuditManifest["files"];
   includeFileContent: boolean;
-  filesLeftOut: AuditManifest["files_left_out"];
   signing: {
     keyId: string;
     keysAt: string | null;
@@ -89,8 +88,7 @@ export function buildManifest(input: {
     generated_at: input.generatedAt,
     generated_by: input.generatedBy,
     package_hash: input.packageHash,
-    files: listedFiles(input.files),
-    files_left_out: input.filesLeftOut,
+    files: input.files,
     signing: input.signing
       ? {
           key_id: input.signing.keyId,
@@ -106,13 +104,22 @@ export function buildManifest(input: {
   };
 }
 
-/** Each file as the manifest lists it, and the PDF's cover with it. */
-export function listedFiles(files: ZipEntry[]): AuditManifest["files"] {
-  return files.map((f) => ({
-    path: f.path,
-    sha256: sha256Hex(f.data),
-    size_bytes: f.data.byteLength,
-  }));
+/**
+ * Each file as the manifest lists it, and the PDF's cover with it: the files in hand hashed, then
+ * the cited files by their File rows, whose bytes are checked as they stream in (quality B-3).
+ */
+export function listedFiles(
+  files: readonly ZipEntry[],
+  cited: readonly PackageFile[] = [],
+): AuditManifest["files"] {
+  return [
+    ...files.map((f) => ({
+      path: f.path,
+      sha256: sha256Hex(f.data),
+      size_bytes: f.data.byteLength,
+    })),
+    ...cited.map((f) => ({ path: f.path, sha256: f.sha256, size_bytes: f.sizeBytes })),
+  ];
 }
 
 /**

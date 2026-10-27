@@ -37,7 +37,6 @@ import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
 import { namesRecorded } from "./bundle.ts";
 import { type CertificateLine, type CertificatePerson, certificateOf } from "./certificate.ts";
-import { PACKAGE_FILE_LIMIT_TEXT } from "./files.ts";
 import { type BundleIndex, bundleIndex } from "./lookup.ts";
 
 /**
@@ -66,8 +65,6 @@ interface PackageMeta {
     /** The authority's timestamp of the package hash; null where the profile names none. */
     timestamp?: { authority: string; at: string } | null;
   } | null;
-  /** Cited files left out at the package's limit of file bytes. */
-  filesLeftOut?: readonly { sha256: string; size_bytes: number }[];
 }
 
 type Sentences = ReadonlyMap<string, { sentence: string; state: string }>;
@@ -81,14 +78,11 @@ const numbered = "<h2><!--n-->";
 const day = (iso: string | null): string =>
   iso ? formatDate(new Date(`${iso.slice(0, 10)}T00:00:00Z`)) : "";
 
-/** Whether the package holds a cited Version's bytes, and where, or why not. */
+/** Whether the package holds a cited Version's bytes, and where. */
 function fileIncluded(d: NonNullable<AuditEvidence["document"]>): string {
-  if (d.bytes_path) return `Yes, ${code(d.bytes_path)}`;
-  return e(
-    d.bytes_left_out === "over_limit"
-      ? `No. The package reached its limit of ${PACKAGE_FILE_LIMIT_TEXT} of files before this one.`
-      : "No. The package was asked for without files.",
-  );
+  return d.bytes_path
+    ? `Yes, ${code(d.bytes_path)}`
+    : e("No. The package was asked for without files.");
 }
 
 /** Every channel's name, a channel the list adds failing the typecheck until it is named. */
@@ -925,7 +919,6 @@ ${table(
   ),
 )}
 <p class="muted">The package hash is the SHA-256 of package.json. package.html and package.pdf are this document; their hashes are in manifest.json. Each file under files/ is the bytes of a version cited as evidence, named by its SHA-256.</p>
-${leftOutHtml(meta)}
 ${cases
   .map(
     ({ integrity, display_name: name }) =>
@@ -938,15 +931,6 @@ ${cases
   .join("\n")}
 ${howToCheck(meta.checkAt, meta.seal ?? null, meta.packageHash)}
 </section>`;
-}
-
-/** The cited files the package's limit left out, when it left any out. */
-function leftOutHtml(meta: PackageMeta): string {
-  const left = meta.filesLeftOut ?? [];
-  if (left.length === 0) return "";
-  return `<p>${e(
-    `${left.length === 1 ? "One cited file is" : `${left.length} cited files are`} not in this package: it reached its limit of ${PACKAGE_FILE_LIMIT_TEXT} of files. Each is listed in manifest.json and in the evidence section by its SHA-256; read it in OfRecord, or ask for a package of fewer cases.`,
-  )}</p>`;
 }
 
 /**

@@ -1,8 +1,10 @@
+import { randomBytes } from "node:crypto";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "../hash.ts";
-import { packageFilePath, planPackageFiles, readPackageFiles } from "./files.ts";
-import { validZipPath } from "./zip.ts";
+import { zipEntries } from "../testing/zip-entries.ts";
+import { addCitedFiles, type PackageFile, packageFilePath, planPackageFiles } from "./files.ts";
+import { validZipPath, zipWriter } from "./zip.ts";
 
 const hash = (n: number) => String(n).repeat(64).slice(0, 64);
 
@@ -35,39 +37,31 @@ const documentsOf = (b: AuditBundle) =>
   b.cases.flatMap((c) => c.evidence.flatMap((x) => (x.document ? [x.document] : [])));
 
 describe("evidence files in a package", () => {
-  it("takes each distinct file once, in evidence order, until the limit, and leaves out every later one", () => {
+  it("takes each distinct file once, however large, sorted by path", () => {
+    // Quality B-3: no limit of file bytes, so nothing cited is left out.
+    const GiB = 1024 * 1024 * 1024;
     const bundle = bundleCiting([
       [
+        { sha: 2, size: GiB },
         { sha: 1, size: 40 },
-        { sha: 2, size: 50 },
-        { sha: 1, size: 40 },
+        { sha: 2, size: GiB },
       ],
-      [
-        { sha: 3, size: 20 },
-        { sha: 4, size: 5 },
-      ],
+      [{ sha: 3, size: 2 * GiB }],
     ]);
-    const plan = planPackageFiles(bundle, { include: true, limitBytes: 100 });
-    // 1 and 2 fit (90); 3 would pass 100, so it and 4, which would fit, are both left out.
-    expect(plan.files.map((f) => f.sha256)).toEqual([hash(1), hash(2)]);
-    expect(plan.leftOut).toEqual([
-      { sha256: hash(3), size_bytes: 20 },
-      { sha256: hash(4), size_bytes: 5 },
-    ]);
+    const plan = planPackageFiles(bundle, { include: true });
+    expect(plan.files.map((f) => f.sha256)).toEqual([hash(1), hash(2), hash(3)]);
     expect(documentsOf(plan.bundle).map((d) => [d.bytes_included, d.bytes_left_out])).toEqual([
       [true, null],
       [true, null],
       [true, null],
-      [false, "over_limit"],
-      [false, "over_limit"],
+      [true, null],
     ]);
-    expect(documentsOf(plan.bundle)[0]?.bytes_path).toBe(`files/${hash(1)}-Doc 1.txt`);
+    expect(documentsOf(plan.bundle)[1]?.bytes_path).toBe(`files/${hash(1)}-Doc 1.txt`);
   });
 
   it("holds none when asked for none", () => {
     const plan = planPackageFiles(bundleCiting([[{ sha: 1, size: 1 }]]), { include: false });
     expect(plan.files).toEqual([]);
-    expect(plan.leftOut).toEqual([]);
     expect(documentsOf(plan.bundle)[0]).toMatchObject({
       bytes_included: false,
       bytes_path: null,
@@ -97,23 +91,68 @@ describe("evidence files in a package", () => {
     );
   });
 
-  it("refuses bytes that are missing or not the ones recorded", async () => {
-    const bytes = new TextEncoder().encode("the quote");
-    const file = {
-      fileId: "f1",
-      sha256: sha256Hex(bytes),
-      sizeBytes: bytes.byteLength,
-      path: "files/x",
-      contentType: "text/plain",
+  /** A cited file of these bytes, and a ZIP written to memory that streams it in from a storage of them. */
+  const cite = (data: Uint8Array, path: string, contentType: string) => ({
+    fileId: path,
+    sha256: sha256Hex(data),
+    sizeBytes: data.byteLength,
+    path,
+    contentType,
+  });
+  const zipOf = async (files: { file: PackageFile; stored: Uint8Array | null }[]) => {
+    const chunks: Uint8Array[] = [];
+    const zip = zipWriter(async (c) => void chunks.push(c), { modifiedAt: new Date(0) });
+    const storage = {
+      read: async (key: string) => {
+        const data = files.find((f) => f.file.fileId === key)?.stored;
+        return data ? new Blob([data]).stream() : null;
+      },
     };
-    const storage = (data: Uint8Array | null) => ({
-      read: async () => (data ? new Blob([data]).stream() : null),
-    });
-    const [entry] = await readPackageFiles(storage(bytes), [file], (id) => `org/${id}`);
-    expect(Buffer.from(entry?.data ?? []).toString()).toBe("the quote");
-    await expect(readPackageFiles(storage(null), [file], (id) => id)).rejects.toThrow(/missing/);
-    await expect(
-      readPackageFiles(storage(new TextEncoder().encode("changed")), [file], (id) => id),
-    ).rejects.toThrow(/do not match/);
+    await addCitedFiles(
+      zip,
+      storage,
+      files.map((f) => f.file),
+      (id) => id,
+    );
+    await zip.finish();
+    return zipEntries(Buffer.concat(chunks));
+  };
+
+  it("deflates a PDF and text, and stores a JPEG untried and bytes the trial finds do not shrink", async () => {
+    const pdf = new Uint8Array(Buffer.from("%PDF-1.7 stream ".repeat(10_000)));
+    const text = new Uint8Array(Buffer.from("Quote for 40 chairs. ".repeat(10_000)));
+    const jpeg = new Uint8Array(randomBytes(200 * 1024));
+    const noise = new Uint8Array(randomBytes(200 * 1024));
+    const files = [
+      cite(pdf, "files/a-quote.pdf", "application/pdf"),
+      cite(text, "files/b-note.txt", "text/plain"),
+      cite(jpeg, "files/c-photo", "image/jpeg"),
+      cite(noise, "files/d-scan.bin", "application/octet-stream"),
+    ];
+    const entries = await zipOf(
+      files.map((file, i) => ({ file, stored: [pdf, text, jpeg, noise][i] ?? null })),
+    );
+    expect(entries.map((e) => [e.path, e.method])).toEqual([
+      ["files/a-quote.pdf", 8],
+      ["files/b-note.txt", 8],
+      ["files/c-photo", 0],
+      ["files/d-scan.bin", 0],
+    ]);
+    expect(entries.map((e) => sha256Hex(e.data))).toEqual(files.map((f) => f.sha256));
+  });
+
+  it("refuses bytes that are missing or not the ones recorded, deflated or stored", async () => {
+    // Covering: main refused these too, reading each file whole first.
+    const text = new TextEncoder().encode("the quote ".repeat(100));
+    const noise = new Uint8Array(randomBytes(1024));
+    const changed = (data: Uint8Array) => new Uint8Array(data.map((b, i) => (i === 0 ? b ^ 1 : b)));
+    const deflated = cite(text, "files/x.txt", "text/plain");
+    const stored = cite(noise, "files/y.bin", "application/octet-stream");
+    await expect(zipOf([{ file: deflated, stored: null }])).rejects.toThrow(/missing/);
+    await expect(zipOf([{ file: deflated, stored: changed(text) }])).rejects.toThrow(
+      /do not match/,
+    );
+    await expect(zipOf([{ file: stored, stored: changed(noise) }])).rejects.toThrow(/do not match/);
+    expect((await zipOf([{ file: deflated, stored: text }]))[0]?.data).toEqual(text);
   });
 });

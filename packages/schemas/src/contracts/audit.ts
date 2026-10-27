@@ -168,7 +168,7 @@ export const generateAuditPackage = contract({
     formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
     /**
      * Whether the bytes of every Document Version cited as Evidence go in the package (default
-     * true), up to its limit of file bytes (docs/audit-package.md, Files).
+     * true), each distinct file once (docs/audit-package.md, Files).
      */
     include_file_content: z.boolean().optional(),
   }),
@@ -206,7 +206,7 @@ export const generateCasesAuditPackage = contract({
         formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
         /**
          * Whether the bytes of every Document Version cited as Evidence go in the package (default
-         * true), up to its limit of file bytes (docs/audit-package.md, Files).
+         * true), each distinct file once (docs/audit-package.md, Files).
          */
         include_file_content: z.boolean().optional(),
       })

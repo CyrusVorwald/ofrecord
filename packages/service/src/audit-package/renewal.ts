@@ -16,7 +16,7 @@ import { textArray } from "../sql.ts";
 import { readAll } from "./files.ts";
 import { type ArchiveStamp, renewArchive } from "./seal.ts";
 import { putReserved, storeReserved } from "./stored.ts";
-import { readZipEntry } from "./zip.ts";
+import { leadingEntry } from "./zip.ts";
 
 /**
  * Archive timestamps, renewed (PAdES B-LTA; docs/audit-package.md, The seal): a package is kept for
@@ -102,8 +102,9 @@ async function renew(worker: WorkerView, payload: { audit_package_id: string; se
   const { latest } = read;
   const stored = await read.storage.read(latest.storage_key);
   if (!stored) throw new Error("The stored PDF to renew is missing.");
-  const bytes = await readAll(stored);
-  const pdf = latest.sequence === 0 ? readZipEntry(bytes, "package.pdf") : bytes;
+  // The package's own PDF is read from the front of its ZIP, the files after it never downloaded.
+  const pdf =
+    latest.sequence === 0 ? await leadingEntry(stored, "package.pdf") : await readAll(stored);
   if (!pdf) throw new Error("The package holds no PDF to renew.");
   const renewed = await renewArchive(
     pdf,

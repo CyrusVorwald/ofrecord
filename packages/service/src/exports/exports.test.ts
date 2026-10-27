@@ -289,12 +289,22 @@ describe.skipIf(!hasDatabase())("organization export", () => {
       const { headroom, keys = [] } = options;
       let sum = 0;
       storage().put = async (key, body, type) => {
-        if (body instanceof Uint8Array && type === "application/zip") {
-          keys.push(key);
-          sum += body.byteLength;
-          if (headroom !== undefined) exportLimits.bytes = sum + headroom;
-        }
-        return put(key, body, type);
+        // A package's ZIP is reserved in its Project, the export's in none; both are streamed.
+        const [reserved] = await h.sql("system", (tx) =>
+          rows<{ project_id: string | null }>(
+            tx,
+            sql`SELECT project_id FROM pending_uploads WHERE storage_key = ${key}`,
+          ),
+        );
+        if (type !== "application/zip" || !reserved?.project_id) return put(key, body, type);
+        const bytes =
+          body instanceof Uint8Array
+            ? body
+            : new Uint8Array(await new Response(body).arrayBuffer());
+        keys.push(key);
+        sum += bytes.byteLength;
+        if (headroom !== undefined) exportLimits.bytes = sum + headroom;
+        return put(key, bytes, type);
       };
       try {
         await run();

@@ -3,13 +3,15 @@ import { once } from "node:events";
 import { crc32, createDeflateRaw, deflateRawSync, inflateRawSync } from "node:zlib";
 
 /**
- * A bounded ZIP writer for the Audit package (ADR 0007: in-house, following yazl's layout). Every
- * entry is a regular file written in the order given: a local file header with the CRC and sizes
- * known up front (no data descriptors), the data deflated at level 6 unless it is already compressed
- * or storing is no larger (`bodyOf`),
- * UTF-8 names flagged by bit 11, no extra fields, no comments. One timestamp, `modifiedAt` in UTC,
- * goes on every entry, so the same entries always give the same bytes. No ZIP64: more than 65,535
- * entries or an archive past 4 GiB is refused.
+ * A bounded ZIP writer for the Audit package and the exports (ADR 0007: in-house, following yazl's
+ * layout). Every entry is a regular file written in the order given. Bytes in hand and a stream
+ * whose CRC and size are known before it is written carry them in their local header; a stream
+ * deflated as it is made carries them after its data, in a data descriptor (general purpose bit 3),
+ * as yazl writes a stream. Data is deflated at level 6 unless it is already compressed or a trial
+ * says deflate saves too little (`bodyOf`, `deflateSaves`). UTF-8 names flagged by bit 11, no extra
+ * fields, no comments. One timestamp, `modifiedAt` in UTC, goes on every entry, so the same entries
+ * always give the same bytes. No ZIP64: more than 65,535 entries or an archive past 4 GiB is
+ * refused (`ZipTooLarge`).
  */
 export interface ZipEntry {
   path: string;
@@ -29,25 +31,35 @@ const COMPRESSED_TYPES =
 const COMPRESSED_SUFFIXES =
   /\.(jpe?g|png|webp|gif|heic|heif|avif|mp3|m4a|aac|ogg|opus|mp4|m4v|mov|webm|zip|gz|tgz|zst|7z|docx|xlsx|pptx|odt|ods|odp|epub)$/i;
 /** How much of an entry of unknown kind is deflated to judge it, and the saving that earns the rest. */
-const TRIAL_BYTES = 64 * 1024;
+export const TRIAL_BYTES = 64 * 1024;
 const TRIAL_SAVING = 0.05;
 
+/** Whether an entry's kind is known to be compressed, so it is stored untried. */
+export const storedUntried = (path: string, contentType: string | undefined): boolean =>
+  COMPRESSED_TYPES.test(contentType ?? "") || COMPRESSED_SUFFIXES.test(path);
+
 /**
- * The entry's bytes as written: stored when its kind is known to be compressed, or when deflating
- * its first 64 KiB saves under 5 percent, which costs about 3 ms where deflating 16 MiB of a JPEG
- * scan to save nothing held the event loop a third of a second; else deflated at level 6, and still
- * stored if that is no smaller. A function of the bytes and the name alone, so the same entries
- * always give the same archive.
+ * Whether deflating `sample`, an entry's first 64 KiB or all of a shorter one, saves 5 percent or
+ * more: about 3 ms, where deflating 16 MiB of a JPEG scan to save nothing held the event loop a
+ * third of a second. A streamed entry is deflated when it does and stored when it does not.
+ */
+export function deflateSaves(sample: Uint8Array): boolean {
+  if (sample.byteLength === 0) return false;
+  const trial = deflateRawSync(sample, { level: 6 });
+  return trial.byteLength <= sample.byteLength * (1 - TRIAL_SAVING);
+}
+
+/**
+ * Bytes in hand as written: stored when their kind is known to be compressed, or when deflating
+ * their first 64 KiB saves under 5 percent; else deflated at level 6, and still stored if that is
+ * no smaller. A function of the bytes and the name alone, so the same entries always give the same
+ * archive.
  */
 function bodyOf(entry: ZipEntry): Uint8Array {
   const data = entry.data;
   if (data.byteLength === 0) return data;
-  if (COMPRESSED_TYPES.test(entry.contentType ?? "") || COMPRESSED_SUFFIXES.test(entry.path))
-    return data;
-  if (data.byteLength > TRIAL_BYTES) {
-    const trial = deflateRawSync(data.subarray(0, TRIAL_BYTES), { level: 6 });
-    if (trial.byteLength > TRIAL_BYTES * (1 - TRIAL_SAVING)) return data;
-  }
+  if (storedUntried(entry.path, entry.contentType)) return data;
+  if (data.byteLength > TRIAL_BYTES && !deflateSaves(data.subarray(0, TRIAL_BYTES))) return data;
   const deflated = deflateRawSync(data, { level: 6 });
   return deflated.byteLength < data.byteLength ? deflated : data;
 }
@@ -121,7 +133,16 @@ function checkPath(path: string, seen: Set<string>): void {
     throw new RangeError(`A ZIP without ZIP64 holds at most ${MAX_ENTRIES} entries.`);
 }
 
-const tooLarge = () => new RangeError("A ZIP without ZIP64 must stay under 4 GiB.");
+/** An archive that would pass what a ZIP without ZIP64 holds: 4 GiB. */
+export class ZipTooLarge extends RangeError {
+  constructor() {
+    super("A ZIP without ZIP64 must stay under 4 GiB.");
+  }
+}
+/** The most bytes an archive without ZIP64 holds. */
+export const MAX_ZIP_BYTES = MAX_32;
+
+const tooLarge = () => new ZipTooLarge();
 
 /** Refuses entries no ZIP without ZIP64 holds, before any work: too many, a bad or repeated path, or 4 GiB. */
 function checkEntries(entries: readonly ZipEntry[]): void {
@@ -365,38 +386,88 @@ export function zipWriter(
   };
 }
 
-/**
- * One entry of a ZIP `writeZip` wrote, by its path, read back from the central directory: what a
- * package's renewal reads its PDF from (renewal.ts); null when it holds no such entry. Checks the
- * CRC, so a stored package that changed is never renewed.
- */
-export function readZipEntry(zip: Uint8Array, path: string): Uint8Array | null {
-  const buf = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
-  const end = buf.byteLength - END_SIZE;
-  if (end < 0 || buf.readUInt32LE(end) !== END_OF_CENTRAL_DIRECTORY) return null;
-  const count = buf.readUInt16LE(end + 10);
-  const wanted = Buffer.from(path, "utf8");
-  for (let i = 0, at = buf.readUInt32LE(end + 16); i < count; i++) {
-    if (buf.readUInt32LE(at) !== CENTRAL_DIRECTORY_HEADER) return null;
-    const nameLength = buf.readUInt16LE(at + 28);
-    const name = buf.subarray(at + 46, at + 46 + nameLength);
-    if (name.equals(wanted)) return entryAt(buf, at);
-    at += CENTRAL_HEADER_SIZE + nameLength;
-  }
-  return null;
+/** The ZIP `zipWriter` writes, as its callers add to it. */
+export type ZipWriter = ReturnType<typeof zipWriter>;
+
+/** The size, CRC-32 and SHA-256 of a stream, read through: what `addStored` needs before it writes. */
+export async function measure(
+  source: AsyncIterable<Uint8Array>,
+): Promise<{ size: number; crc: number; sha256: string }> {
+  const read = measured(source);
+  for await (const _ of read.passing);
+  return { size: read.seen.size, crc: read.seen.crc, sha256: read.digest() };
 }
 
-/** The data of the entry whose central record starts at `at`, inflated and its CRC checked. */
-function entryAt(buf: Buffer, at: number): Uint8Array {
-  const method = buf.readUInt16LE(at + 10);
-  const crc = buf.readUInt32LE(at + 16);
-  const compressed = buf.readUInt32LE(at + 20);
-  const local = buf.readUInt32LE(at + 42);
-  if (buf.readUInt32LE(local) !== LOCAL_FILE_HEADER) throw new Error("The ZIP does not parse.");
-  const start =
-    local + LOCAL_HEADER_SIZE + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-  const body = buf.subarray(start, start + compressed);
-  const data = method === DEFLATE ? inflateRawSync(body) : body;
-  if (crc32(data) !== crc) throw new Error("The ZIP entry does not match its CRC.");
-  return new Uint8Array(data);
+/** Up to the first `limit` bytes of a stream, which is then cancelled. */
+export async function leadingBytes(
+  source: ReadableStream<Uint8Array>,
+  limit: number,
+): Promise<Uint8Array> {
+  const reader = source.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < limit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  return Buffer.concat(chunks).subarray(0, limit);
+}
+
+/**
+ * One entry of a ZIP, by its path, read from the front through the local headers before it, the
+ * stream cancelled once it is read: what a package's renewal reads its PDF from (renewal.ts), so
+ * the files after the PDF are never downloaded (quality B-3). Every entry before `package.pdf` is
+ * written in hand, its CRC and sizes in its local header; a described entry ends the search, as
+ * only streamed files, after the PDF, are described. Null when no such entry comes first. Checks
+ * the CRC, so a stored package that changed is never renewed.
+ */
+export async function leadingEntry(
+  source: ReadableStream<Uint8Array>,
+  path: string,
+): Promise<Uint8Array | null> {
+  const reader = source.getReader();
+  const chunks: Buffer[] = [];
+  let held = 0;
+  /** The next `n` bytes, or null when the stream ends first. */
+  const take = async (n: number): Promise<Buffer | null> => {
+    while (held < n) {
+      const { done, value } = await reader.read();
+      if (done) return null;
+      chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+      held += value.byteLength;
+    }
+    const all = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks);
+    chunks.length = 0;
+    if (all.byteLength > n) chunks.push(all.subarray(n));
+    held -= n;
+    return all.subarray(0, n);
+  };
+  const wanted = Buffer.from(path, "utf8");
+  try {
+    for (;;) {
+      const header = await take(LOCAL_HEADER_SIZE);
+      if (header?.readUInt32LE(0) !== LOCAL_FILE_HEADER) return null;
+      const flags = header.readUInt16LE(6);
+      const method = header.readUInt16LE(8);
+      const crc = header.readUInt32LE(14);
+      const compressed = header.readUInt32LE(18);
+      const nameLength = header.readUInt16LE(26);
+      const named = await take(nameLength + header.readUInt16LE(28));
+      if (!named || flags & DESCRIBED) return null;
+      const body = await take(compressed);
+      if (!body) throw new Error("The ZIP does not parse.");
+      if (!named.subarray(0, nameLength).equals(wanted)) continue;
+      const data = method === DEFLATE ? inflateRawSync(body) : body;
+      if (crc32(data) !== crc) throw new Error("The ZIP entry does not match its CRC.");
+      return new Uint8Array(data);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
 }

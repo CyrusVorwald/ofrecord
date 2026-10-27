@@ -22,7 +22,7 @@ import { exactlyOne, one, rows } from "../session/index.ts";
 import { integerArray, uuidArray } from "../sql.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
 import { bundleCsvFiles } from "./csv.ts";
-import { planPackageFiles, readPackageFiles } from "./files.ts";
+import { addCitedFiles, type PackageFile, planPackageFiles } from "./files.ts";
 import {
   packageDocumentTitle,
   packageFooterHtml,
@@ -41,8 +41,8 @@ import {
 } from "./manifest.ts";
 import { recordArchive } from "./renewal.ts";
 import { type ArchiveStamp, type PackageSealer, packageSealer } from "./seal.ts";
-import { putReserved, storeReserved } from "./stored.ts";
-import { writeZip, type ZipEntry } from "./zip.ts";
+import { putStreamed, storeReserved } from "./stored.ts";
+import { MAX_ZIP_BYTES, type ZipEntry, ZipTooLarge, type ZipWriter, zipWriter } from "./zip.ts";
 
 /**
  * Generating an Audit package is a job in the worker (docs/audit-package.md; ADR 0004): it reads the
@@ -58,6 +58,15 @@ export const AUDIT_PACKAGE_JOB = "generate-audit-package";
 export const AUDIT_PACKAGE_FAILED_REASON = `The package could not be generated. ${ERROR_IN_AUDIT_LOG}`;
 export const AUDIT_PACKAGE_REVOKED_REASON =
   "The person who asked for this package may no longer generate one.";
+/** What a package past what a ZIP without ZIP64 holds says, failed at once (quality B-3). */
+export const AUDIT_PACKAGE_TOO_LARGE_REASON =
+  "The package's files pass 4 GiB. Ask for fewer cases, or leave the file contents out.";
+
+/**
+ * The most bytes one package's ZIP holds: what a ZIP without ZIP64 holds. In one object so a test
+ * can lower it and see the package refused, rather than build 4 GiB.
+ */
+export const packageLimits = { bytes: MAX_ZIP_BYTES - 1 };
 
 /** The page size every Audit package PDF uses. */
 const PDF_FORMAT = "Letter" as const;
@@ -71,7 +80,10 @@ interface AssembledPackage {
   manifestJson: string;
   /** `manifest.sig`, when sealed. */
   signature: Uint8Array | null;
-  zip: Uint8Array;
+  /** The ZIP's entries in hand, in order: the manifest, its signature, and the files it lists. */
+  entries: ZipEntry[];
+  /** The cited files that follow them, streamed in from storage (`writePackageZip`). */
+  cited: readonly PackageFile[];
   /** The archive timestamp the PDF ends with (B-LTA), which its renewals follow. */
   archive: ArchiveStamp | null;
 }
@@ -111,10 +123,10 @@ export async function assemblePackage(input: {
   /** The address of this deployment's public check of a package hash, which its steps name. */
   checkAt?: string | undefined;
   /**
-   * The cited files, read and planned with `planPackageFiles` (whose bundle this is); none when
-   * absent, as a package asked for without file content.
+   * The cited files as `planPackageFiles` planned them (whose bundle this is), listed by their File
+   * rows; none when absent, as a package asked for without file content.
    */
-  evidence?: { entries: ZipEntry[]; leftOut: AuditManifest["files_left_out"]; include: boolean };
+  evidence?: { files: readonly PackageFile[]; include: boolean };
   /** Seals the PDF and signs the manifest; none leaves the package unsealed, as tests may. */
   sealer?: PackageSealer;
 }): Promise<AssembledPackage> {
@@ -124,14 +136,14 @@ export async function assemblePackage(input: {
   const index = bundleIndex(bundle);
   const sentences = timelineSentences(bundle, index);
   const csv = input.formats.includes("csv") ? bundleCsvFiles(bundle, sentences, index) : {};
-  const evidence = input.evidence?.entries ?? [];
+  const cited = input.evidence?.files ?? [];
   const signingKeyPem = input.sealer?.publicKeyPem ?? null;
   // The authority's stamp of the package hash, before the PDF, which prints its time.
   const { timestamp, tsr } = await stampOf(input.sealer, packageJson);
   const seal = sealOf(input.sealer, timestamp);
   // The PDF lists the files made before it but the timestamp, which is signed anew each time, so
   // the same package prints the same; the manifest lists it.
-  const before = packageFiles({ packageJson, pdf: null, csv, evidence, signingKeyPem });
+  const before = packageFiles({ packageJson, pdf: null, csv, signingKeyPem });
   let html: string | null = null;
   let pdf: Uint8Array | null = null;
   let archive: ArchiveStamp | null = null;
@@ -140,12 +152,11 @@ export async function assemblePackage(input: {
       generatedAt: input.generatedAt.toISOString(),
       generatedBy: input.generatedBy.display_name,
       packageHash,
-      files: listedFiles(before),
+      files: listedFiles(before, cited),
       index,
       sentences,
       checkAt: input.checkAt ?? null,
       seal,
-      filesLeftOut: input.evidence?.leftOut ?? [],
     });
     pdf = await input.pdfRenderer.render(html, {
       format: PDF_FORMAT,
@@ -162,7 +173,7 @@ export async function assemblePackage(input: {
       archive = sealed.archive;
     }
   }
-  const files = packageFiles({ packageJson, html, pdf, csv, evidence, signingKeyPem, tsr });
+  const files = packageFiles({ packageJson, html, pdf, csv, signingKeyPem, tsr });
   const manifest = buildManifest({
     caseIds: bundle.filter.case_ids,
     asOf: bundle.as_of,
@@ -170,19 +181,46 @@ export async function assemblePackage(input: {
     generatedAt: input.generatedAt.toISOString(),
     generatedBy: input.generatedBy,
     packageHash,
-    files,
+    files: listedFiles(files, cited),
     includeFileContent: input.evidence?.include ?? false,
-    filesLeftOut: input.evidence?.leftOut ?? [],
     signing: seal,
   });
   const manifestJson = `${canonical(manifest, 2)}\n`;
   const signature = input.sealer
     ? await input.sealer.signManifest(new TextEncoder().encode(manifestJson))
     : null;
-  const zip = writeZip(zipEntries(manifestJson, files, signature), {
-    modifiedAt: input.generatedAt,
-  });
-  return { packageJson, csv, html, pdf, manifest, manifestJson, signature, zip, archive };
+  const entries = zipEntries(manifestJson, files, signature);
+  return {
+    packageJson,
+    csv,
+    html,
+    pdf,
+    manifest,
+    manifestJson,
+    signature,
+    entries,
+    cited,
+    archive,
+  };
+}
+
+/**
+ * Writes a package's ZIP to `write` as it is made, every entry timed at `modifiedAt`: the entries in
+ * hand, then the cited files, which `addCited` streams in (quality B-3). The same package gives the
+ * same bytes.
+ */
+export async function writePackageZip(
+  write: (chunk: Uint8Array) => Promise<void>,
+  assembled: Pick<AssembledPackage, "entries" | "cited">,
+  modifiedAt: Date,
+  addCited: (zip: ZipWriter) => Promise<void> = async () => {
+    if (assembled.cited.length) throw new Error("The package's cited files have no reader.");
+  },
+): Promise<void> {
+  const zip = zipWriter(write, { modifiedAt });
+  for (const entry of assembled.entries) await zip.add(entry);
+  await addCited(zip);
+  await zip.finish();
 }
 
 /**
@@ -357,16 +395,15 @@ async function generateAuditPackageJob(
       plan.files.map((f) => f.fileId),
     ),
   );
-  // Read after every Case's locks are released, outside any transaction.
-  const entries = await readPackageFiles(read.storage, plan.files, (fileId) => {
+  const keyOf = (fileId: string) => {
     const key = keys.get(fileId);
     if (!key) throw new Error(`File ${fileId} is not recorded.`);
     return key;
-  });
+  };
   const assembled = await assembleSealed(
     {
       bundle,
-      evidence: { entries, leftOut: plan.leftOut, include: row.include_file_content },
+      evidence: { files: plan.files, include: row.include_file_content },
       formats: row.formats,
       generatedAt: read.now,
       generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
@@ -381,17 +418,37 @@ async function generateAuditPackageJob(
   const packageHash = assembled.manifest.package_hash;
   const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
-  // The bytes' place is reserved in a commit of its own before they are stored (putReserved).
-  const reserved = await putReserved(worker.transaction, read.storage, assembled.zip, {
-    projectId: row.project_id,
-    contentType: "application/zip",
-  });
+  // The ZIP goes to storage as it is made, in a place reserved in a commit of its own, its cited
+  // files read from storage after every Case's locks are released, outside any transaction.
+  let streamed: Awaited<ReturnType<typeof putStreamed>>;
+  try {
+    streamed = await putStreamed(
+      worker.transaction,
+      read.storage,
+      {
+        projectId: row.project_id,
+        contentType: "application/zip",
+        limit: packageLimits.bytes,
+        over: () => new ZipTooLarge(),
+      },
+      (write) =>
+        writePackageZip(write, assembled, read.now, (zip) =>
+          addCitedFiles(zip, read.storage, assembled.cited, keyOf),
+        ),
+    );
+  } catch (error) {
+    if (!(error instanceof ZipTooLarge)) throw error;
+    // No attempt would fit it: failed at once, with what to ask for instead.
+    await worker.transaction((ctx) => markFailed(ctx, id, AUDIT_PACKAGE_TOO_LARGE_REASON));
+    return;
+  }
+  const { reserved, stored: zipped } = streamed;
 
   await worker.transaction(async (ctx) => {
     const again = await loadForUpdate(ctx, id);
     // Another run finished it while this one rendered; the sweep removes these bytes.
     if (again?.status !== "queued") return;
-    const stored = await storeReserved(ctx, reserved, assembled.zip, {
+    const stored = await storeReserved(ctx, reserved, zipped, {
       originalName: packageFileName(stem, row.as_of),
     });
     await ctx.tx.execute(

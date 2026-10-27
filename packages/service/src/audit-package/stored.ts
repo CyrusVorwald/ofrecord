@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { recordFile, reservePendingUpload } from "../documents/files.ts";
 import { sha256Hex } from "../hash.ts";
@@ -70,4 +71,64 @@ export async function putReserved(
   const reserved = await reserveStored(transaction, { ...input, sizeBytes: body.byteLength });
   await storage.put(reserved.key, body, reserved.contentType);
   return reserved;
+}
+
+/**
+ * Bytes on their way to storage as they are made: hashed and counted as they pass, and refused
+ * past `limit` with `over()`, which ends the upload. A write waits for storage to take the chunk,
+ * so the bytes are made as fast as they are stored.
+ */
+export function archiveSink(limit: number, over: () => Error) {
+  const hash = createHash("sha256");
+  let size = 0;
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  return {
+    readable,
+    async write(chunk: Uint8Array) {
+      size += chunk.byteLength;
+      if (size > limit) throw over();
+      hash.update(chunk);
+      await writer.write(chunk);
+    },
+    close: () => writer.close(),
+    abort: (reason: unknown) => writer.abort(reason).catch(() => undefined),
+    stored: () => ({ sha256: hash.digest("hex"), size }),
+  };
+}
+
+/**
+ * Streams bytes to storage as `make` writes them (runtime audit R2-6, quality B-3), in a place
+ * reserved first in a commit of its own, its size unknown: an export's ZIP or a package's. Past
+ * `limit` the write throws `over()`. When `make` or the upload fails, the upload ends unfinished,
+ * whatever storage kept of it is left unconfirmed for the sweep, and the error is thrown again.
+ * Answers the place, the bytes' SHA-256 and size for `storeReserved`, and what `make` answered.
+ */
+export async function putStreamed<T>(
+  transaction: OwnTransaction,
+  storage: OperationContext["ports"]["storage"],
+  input: { projectId: string | null; contentType: string; limit: number; over: () => Error },
+  make: (write: (chunk: Uint8Array) => Promise<void>) => Promise<T>,
+): Promise<{ reserved: Reserved; stored: { sha256: string; size: number }; made: T }> {
+  const reserved = await reserveStored(transaction, {
+    projectId: input.projectId,
+    contentType: input.contentType,
+    sizeBytes: 0,
+  });
+  const sink = archiveSink(input.limit, input.over);
+  const upload = storage.put(reserved.key, sink.readable, reserved.contentType).then(
+    () => null,
+    (error: unknown) => error ?? new Error("The bytes could not be stored."),
+  );
+  try {
+    const made = await make(sink.write);
+    await sink.close();
+    const failed = await upload;
+    if (failed) throw failed;
+    return { reserved, stored: sink.stored(), made };
+  } catch (error) {
+    await sink.abort(error);
+    await upload;
+    throw error;
+  }
 }

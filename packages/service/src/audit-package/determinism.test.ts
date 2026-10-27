@@ -10,6 +10,7 @@ import { rows, type Tx } from "../session/index.ts";
 import {
   type AuditScenario,
   auditScenario,
+  packageZip,
   readZip,
   storedPackage,
   unsealed,
@@ -79,14 +80,16 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     h.sql("admin", (tx) => buildBundle(tx, { caseId, projectId, asOf }));
   const stale = (b: AuditBundle) =>
     b.cases[0]?.requirements_as_of.find((r) => r.id === "documents")?.evidence.stale;
-  const assemble = (bundle: AuditBundle, generatedAt: Date) =>
-    assemblePackage({
+  const assemble = async (bundle: AuditBundle, generatedAt: Date) => {
+    const assembled = await assemblePackage({
       bundle,
       formats: ["json", "pdf", "csv"],
       generatedAt,
       generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
       pdfRenderer: h.ports.staticPdf,
     });
+    return { ...assembled, zip: await packageZip(assembled, generatedAt) };
+  };
 
   type Assembled = Awaited<ReturnType<typeof assemble>>;
 
@@ -762,14 +765,16 @@ describe.skipIf(!hasDatabase())("audit package determinism with an External Part
     const at = h.clock.now();
     const bundle = () =>
       h.sql("admin", (tx) => buildBundle(tx, { caseId: c.id, projectId: f.projectId, asOf: at }));
-    const assemble = async () =>
-      assemblePackage({
+    const assemble = async () => {
+      const assembled = await assemblePackage({
         bundle: await bundle(),
         formats: ["json", "pdf", "csv"],
         generatedAt: at,
         generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
         pdfRenderer: h.ports.staticPdf,
       });
+      return { ...assembled, zip: await packageZip(assembled, at) };
+    };
     const [first, second] = [await assemble(), await assemble()];
     expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
     const actor = (await bundle()).actors.find((a) => a.kind === "external_participant");
