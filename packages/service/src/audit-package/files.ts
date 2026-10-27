@@ -41,16 +41,23 @@ export interface PackageFilePlan {
 const UNSAFE = /[\u0000-\u001f\u007f/\\:*?"<>|]/g;
 const MAX_NAME = 100;
 
+/** Trailing dots and spaces, which Windows strips from a name it extracts. */
+const TRAILING = /[. ]+$/;
+
 /**
  * `files/<sha256>-<name>`: the original name with unsafe characters as `_`, at most 100 characters,
- * keeping its extension, so the path is a valid ZIP path and opens on any system.
+ * keeping its extension, so the path is a valid ZIP path and opens on any system. Characters are
+ * counted and cut whole, never a surrogate pair apart, and the name never ends in a dot or a space,
+ * so the name extracted on any system is the manifest's path (quality B-5).
  */
 export function packageFilePath(sha256: string, originalName: string): string {
-  let name = originalName.replace(UNSAFE, "_").trim() || "file";
-  if (name.length > MAX_NAME) {
+  let name = originalName.replace(UNSAFE, "_").trim().replace(TRAILING, "") || "file";
+  const chars = Array.from(name);
+  if (chars.length > MAX_NAME) {
     const dot = name.lastIndexOf(".");
     const ext = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : "";
-    name = name.slice(0, MAX_NAME - ext.length) + ext;
+    const stem = chars.slice(0, MAX_NAME - Array.from(ext).length).join("");
+    name = (stem.replace(TRAILING, "") || "file") + ext;
   }
   return `files/${sha256}-${name}`;
 }
