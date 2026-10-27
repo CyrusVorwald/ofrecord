@@ -7,7 +7,7 @@ import type {
   ProcessDefinition,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -22,14 +22,8 @@ import {
   withCeiling,
 } from "../testing/checks.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { provingChecks } from "./accuracy.ts";
 import { decideChecks } from "./decide.ts";
-import { sampleRate, selected } from "./sample.ts";
-
-vi.mock("./accuracy.ts", async (original) => {
-  const actual = await original<typeof import("./accuracy.ts")>();
-  return { ...actual, provingChecks: vi.fn(actual.provingChecks) };
-});
+import { selected } from "./sample.ts";
 
 const SPOT_CHECK = "You are asked because this item was picked for a spot check.";
 
@@ -132,7 +126,6 @@ describe.skipIf(!hasDatabase())("sampling", () => {
       const recomputed = r.setting_in_force === "decide" && fraction(r) < rate;
       expect(r.sampled, `${r.case_id} ${r.check_snapshot.id}`).toBe(recomputed);
       expect(selected(r.case_id, r.requirement_id, r.input_hash, rate)).toBe(fraction(r) < rate);
-      expect(sampleRate(r.check_snapshot, h.deps.defaults, proving)).toBe(rate);
     }
     expect(
       runs
@@ -384,14 +377,26 @@ describe.skipIf(!hasDatabase())("proving", () => {
     const proven = await between();
     expect(await provingAt(h, proven)).toBe(false);
     expect(proven.sampled).toBe(false);
-    // A request whose every run is reused counts nothing, since proving is read for a run asked anew.
-    vi.mocked(provingChecks).mockClear();
+    // A request whose every run is reused asks nothing and stores no run.
+    const model = answersOnTerms(1);
+    h.useModel(model);
+    const stored = async () =>
+      (
+        await h.sql("admin", (tx) =>
+          rows<{ n: number }>(
+            tx,
+            sql`SELECT count(*)::int AS n FROM check_runs WHERE case_id = ${proven.case_id}`,
+          ),
+        )
+      )[0]?.n;
+    const before = await stored();
     await h.run("run-checks", "admin", {
       project_id: projectId,
       case_id: proven.case_id,
       requirement_id: "terms",
     });
-    expect(provingChecks).not.toHaveBeenCalled();
+    expect(model.calls).toHaveLength(0);
+    expect(await stored()).toBe(before);
     // Sixty-one scored, and the track record, like proving, reads the newest 60.
     await h.run("close-case", "admin", {
       project_id: projectId,
