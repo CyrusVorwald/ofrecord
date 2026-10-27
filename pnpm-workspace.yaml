@@ -104,10 +104,10 @@ catalog:
   shadcn: 4.21.0
   "@tailwindcss/node": 4.3.3
   "@tailwindcss/oxide": 4.3.3
-  storybook: 10.6.0
-  "@storybook/react-vite": 10.6.0
-  "@storybook/addon-vitest": 10.6.0
-  "@storybook/addon-a11y": 10.6.0
+  storybook: 10.6.2
+  "@storybook/react-vite": 10.6.2
+  "@storybook/addon-vitest": 10.6.2
+  "@storybook/addon-a11y": 10.6.2
   "@vitest/browser": 4.1.11
   "@vitest/browser-playwright": 4.1.11
   playwright: 1.63.0
