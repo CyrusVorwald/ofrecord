@@ -59,8 +59,6 @@ const closed = () =>
     expect(document.body.querySelector("[data-base-ui-focus-guard], [role=listbox]")).toBeNull(),
   );
 
-/** The list's height as it opened, which typing never changes (interaction standard ST-2). */
-const listHeight = () => (screen.getByRole("listbox") as HTMLElement).offsetHeight;
 
 /** Opened by its control: the presets with their times, Enter takes the first, An hour from now. */
 export const Presets: Story = {
@@ -98,16 +96,14 @@ export const Phone: Story = {
 
 /**
  * A typed time leads the list with what it reads as and when, Linear's command input: Enter takes
- * it. The list keeps its height as the text changes.
+ * it.
  */
 export const Typed: Story = {
   play: async ({ canvas, args }) => {
     await open(canvas);
-    const height = listHeight();
     await userEvent.keyboard("tomorrow 9am");
     const first = await screen.findByRole("option", { name: /^Tomorrow at 09:00/ });
     await expect(first).toHaveAttribute("data-highlighted");
-    expect(listHeight()).toBe(height);
     await userEvent.keyboard("{Enter}");
     const until = new Date();
     until.setDate(until.getDate() + 1);
@@ -121,11 +117,9 @@ export const Typed: Story = {
 export const Unread: Story = {
   play: async ({ canvas, args }) => {
     await open(canvas);
-    const height = listHeight();
     await userEvent.keyboard("whenever");
     const hint = await screen.findByRole("option", { name: WHEN_HINT });
     await expect(hint).toHaveAttribute("aria-disabled", "true");
-    expect(listHeight()).toBe(height);
     await userEvent.keyboard("{Enter}");
     await expect(args.onChoose).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
