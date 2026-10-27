@@ -56,6 +56,15 @@ const LAYER = "ofrecordLayer";
  * Back closes an open dialog (interaction standard CT-4, CT-7): opening pushes a history entry on
  * the same address, Back pops it and closes the dialog, and closing it any other way takes the
  * entry back off.
+ *
+ * The rule the cleanup rests on: the router's navigations never carry the layer's mark (each push
+ * or replace starts from a fresh state), so a current entry that still holds this layer's mark, on
+ * the address it was pushed on, is the layer's own entry, and one step back lands on the page it
+ * opened from. Unmounted there (a re-read that re-keys its row), it steps back as a close does;
+ * once the address moved, it only takes the mark off. So a layer must never be unmounted and
+ * navigated away from in the same tick: a navigation sent before the browser has taken the step
+ * back could be undone by it. Close it first, or navigate from a layer that stays mounted until the
+ * route changes, as the creates that open a page do.
  */
 export function useBackCloses(open: boolean, close: () => void) {
   const id = useId();
