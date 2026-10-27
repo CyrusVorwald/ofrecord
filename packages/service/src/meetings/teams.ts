@@ -136,15 +136,15 @@ async function askGraph(port: MeetingPlatformPort, ref: PlatformMeetingRef): Pro
   }
 }
 
-/** Each speaker's name as Teams gives it, to the Member attendee Teams knows by that name. */
+/**
+ * Each speaker's name as Teams gives it, to the Member attendee whose platform identity is the
+ * participant Teams names by it. A name alone proves no one (service E-10): a label with no proven
+ * participant keeps the platform's label and no Actor.
+ */
 async function speakersOf(ctx: Ctx, m: TeamsMeetingRow) {
-  const attendees = await rows<{
-    actor_id: string;
-    platform_identity: string | null;
-    name: string;
-  }>(
+  const attendees = await rows<{ actor_id: string; platform_identity: string | null }>(
     ctx.tx,
-    sql`SELECT actor_id, platform_identity, name FROM meeting_attendees
+    sql`SELECT actor_id, platform_identity FROM meeting_attendees
          WHERE meeting_id = ${m.id} AND actor_id IS NOT NULL`,
   );
   const byIdentity = new Map(attendees.map((a) => [a.platform_identity, a.actor_id]));
@@ -153,7 +153,6 @@ async function speakersOf(ctx: Ctx, m: TeamsMeetingRow) {
     const actor = byIdentity.get(p.platform_id);
     if (p.name && actor) speakers.set(p.name, actor);
   }
-  for (const a of attendees) if (!speakers.has(a.name)) speakers.set(a.name, a.actor_id);
   return speakers;
 }
 
