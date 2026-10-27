@@ -132,13 +132,21 @@ test("deciding in the Inbox's pane with a question to the reader unread keeps th
   person,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  const row = await chooseInboxRow(page, atApproval);
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  // Read by dwelling on it, the row then hears a question while the pane is open.
+  const ada = api(atApproval.approver.ctx);
+  const unread = async () =>
+    (await ada.get<{ items: { id: string; unread: boolean }[] }>("/api/v1/inbox")).items.find(
+      (r) => r.id === `case:${atApproval.caseId}`,
+    )?.unread;
+  await expect.poll(unread).toBe(false);
   const requester = await person("requester");
   await api(requester.ctx).post("/api/v1/comments", {
     case_id: atApproval.caseId,
     body: `@[Ada Approver](actor:${atApproval.approver.actorId}) is this the only quote?`,
   });
-  const row = await chooseInboxRow(page, atApproval);
-  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  await expect.poll(unread, { timeout: 15_000 }).toBe(true);
   const approve = pane.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toHaveAccessibleDescription(/\S/);
   await approve.click();
