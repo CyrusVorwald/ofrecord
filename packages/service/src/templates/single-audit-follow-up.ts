@@ -1,20 +1,17 @@
 import type { ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schemas";
+import { advises, formOf, objectOf, type TemplateAttribute, yesNo } from "./build.ts";
 import type { Template } from "./index.ts";
 import {
   accept,
-  advises,
   correctiveAction,
   entityType,
   financeDirector,
-  formOf,
   ids,
   installs,
-  objectOf,
   procedures,
+  review,
   subrecipient,
-  type TemplateAttribute,
-  work,
-  yesNo,
+  whoReviews,
 } from "./subrecipient.ts";
 
 /**
@@ -69,7 +66,7 @@ const auditRequired: RuleTable = {
 };
 
 const audit: Requirement[] = [
-  work({
+  review({
     id: "audit-obtained",
     name: "Single audit obtained",
     description:
@@ -83,7 +80,7 @@ const audit: Requirement[] = [
     escalation: { afterHours: 30 * 24, to: financeDirector },
     outcomes: accept,
   }),
-  work({
+  review({
     id: "exemption",
     name: "Audit exemption confirmed",
     appliesWhen: {
@@ -97,7 +94,7 @@ const audit: Requirement[] = [
     cites: ["cfr-200-501", "cfr-200-332-g"],
     outcomes: accept,
   }),
-  work({
+  review({
     id: "for-profit-terms",
     name: "Compliance terms for a for-profit",
     appliesWhen: { all: [{ attribute: "entity_type", is: ["for-profit"] }] },
@@ -107,7 +104,7 @@ const audit: Requirement[] = [
     cites: ["cfr-200-501-i", "cfr-200-332-g"],
     outcomes: accept,
   }),
-  work({
+  review({
     id: "audit-review",
     name: "Audit review",
     description:
@@ -122,7 +119,7 @@ const audit: Requirement[] = [
 ];
 
 const resolution: Requirement[] = [
-  work({
+  review({
     id: "management-decision",
     name: "Management decision",
     kind: "approval",
@@ -147,7 +144,7 @@ const resolution: Requirement[] = [
       { name: "Return", effect: "returns", returns: ["audit-review"] },
     ],
   }),
-  work({
+  review({
     id: "records-adjusted",
     name: "Records adjustment considered",
     kind: "acknowledgement",
@@ -315,8 +312,7 @@ export const auditYearSlugs = [
 export const singleAuditFollowUpTemplate = {
   name: "single-audit-follow-up",
   title: "Single audit follow-up",
-  whoReviews:
-    "Whoever starts a case cannot review it, so give the Grants manager role to a second person before the first case. An office of one turns this off as an organization owner, on the record.",
+  whoReviews,
   description,
   object: objectOf("Audit year", "Audit years", "audit-year", facts),
   ...installs(definition, ["Grants manager", "Finance director"]),

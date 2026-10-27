@@ -21,7 +21,7 @@ import { builtinRoles } from "./permissions.ts";
 import { insertAttribute } from "./records/index.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { smallintArray } from "./sql.ts";
-import { options } from "./templates/subrecipient.ts";
+import { options } from "./templates/build.ts";
 
 /**
  * Creating an Organization and provisioning Members are not registry operations: the first happens
