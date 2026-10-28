@@ -72,7 +72,7 @@ export function evidenceItemSelect(
 }
 
 /** One row with its file and version as text and its standing among the Case's. */
-export const standingOf = (
+export const shownEvidenceItem = (
   { replaces_version_number, ...item }: EvidenceItemRow,
   standing: ReturnType<typeof evidenceStanding>,
   actors: Readonly<Record<string, string>>,
@@ -103,7 +103,7 @@ export function asShown(
 ): z.input<typeof EvidenceItem>[] {
   const standing = evidenceStanding(state);
   return items.map((item) => ({
-    ...standingOf(item, standing, state.names.actors),
+    ...shownEvidenceItem(item, standing, state.names.actors),
     checks: checks?.of(item) ?? [],
   }));
 }

@@ -81,7 +81,7 @@ import {
   type EvidenceItemRow,
   evidenceItemSelect,
   evidenceItems,
-  standingOf,
+  shownEvidenceItem,
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
 import { columnValues } from "./list-columns.ts";
@@ -739,7 +739,7 @@ const getEvidence = implement(contracts.getEvidence, {
     ctx.require("project.read", loaded.row.project_id);
     const checks = await caseChecks(ctx, loaded, null);
     return {
-      ...standingOf(item, evidenceStanding(loaded.state), loaded.state.names.actors),
+      ...shownEvidenceItem(item, evidenceStanding(loaded.state), loaded.state.names.actors),
       checks: checks.of(item),
     };
   },
