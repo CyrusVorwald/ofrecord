@@ -172,7 +172,9 @@ export function FilterBar({
   const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
-  const roles = useAskedRoles(projectId, search, search.waiting_on_role);
+  // Read once the person reaches for Filter, before the menu opens (review N9).
+  const [reaching, setReaching] = useState(false);
+  const roles = useAskedRoles(projectId, search, reaching || choosing, search.waiting_on_role);
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
@@ -430,6 +432,8 @@ export function FilterBar({
                 variant="ghost"
                 size="sm"
                 className="text-muted-foreground"
+                onPointerEnter={() => setReaching(true)}
+                onFocus={() => setReaching(true)}
               />
             }
           >
@@ -627,16 +631,24 @@ function personOptions(
 /**
  * The Roles whose pools the list's cases wait on, by name, each once, as Waiting on's values after
  * the people (wave 7, RL-4; review N9): read from the list's own grouping by whom a case waits on,
- * its other filters kept, so a pool of an older process version with open cases is offered too;
- * with the one chosen, which names its chip.
+ * its other filters kept but its search, so a pool of an older process version with open cases is
+ * offered too; read as the person reaches for Filter, with the one chosen, which names its chip.
  */
-function useAskedRoles(projectId: string, search: CasesSearch, chosen: string | undefined) {
+function useAskedRoles(
+  projectId: string,
+  search: CasesSearch,
+  enabled: boolean,
+  chosen: string | undefined,
+) {
   const {
     assignee_actor_id: _person,
     waiting_on_role: _role,
     no_one_able: _noOne,
+    q: _search,
     ...others
   } = search;
+  // The list's other filters without its search, which the roles need not follow and which
+  // would make the read as slow as a search across the project.
   const input = listInput(
     projectId,
     { ...others, limit: 1 },
@@ -645,8 +657,8 @@ function useAskedRoles(projectId: string, search: CasesSearch, chosen: string | 
   const totals = useQuery({
     queryKey: keys.waitingOnRoles(input as Record<string, unknown>),
     queryFn: ({ signal }) => apiFetch("list-cases", input, { signal }),
-    // Read with the list, not when the menu opens, so the roles are in it before a person types:
-    // a match arriving late would leave the highlight on another (one grouped read of one row).
+    enabled,
+    staleTime: 60_000,
   }).data?.group_totals;
   return useMemo(() => {
     const named = new Set<string>();
