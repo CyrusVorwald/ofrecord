@@ -81,11 +81,15 @@ const KiB = 1024;
  * 2026-10-27, records-lists (the list exports' two operations in that table, the toast that
  * follows a build, the selection bar's export): the rebased branch on main 37d97506e measured
  * 670 KiB rounded up, about 2 KiB over admin-members' 668.1, so 670.
+ * 2026-10-27, daily-work (the reader's theme and time format applied before drawing and redrawn
+ * when they change, the zones the When chooser counts in, the told delegate's notice kinds, the
+ * away dialog's loading frame; the dialog and the chooser's calendar load lazily): about +6 KiB,
+ * the rebased branch on main ab8145e4c measured 676 KiB rounded up, so 676.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 670 * KiB,
+  route: 676 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 90 * KiB,
   /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */
