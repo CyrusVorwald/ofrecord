@@ -60,6 +60,21 @@ const claimantOf = (a: RequirementAnalysis, analysis: CaseAnalysis): string | un
     : undefined;
 
 /**
+ * Whom each Requirement asks before its escalation, by id, as `asking` reads it: the reassignment
+ * in force, else its policy's eligible Actors. An escalation's Assignment tells those it adds beyond
+ * these, and an overdue notice goes to these (docs/api-surface.md, Notices).
+ */
+export function askedBeforeEscalation(state: CaseState, now: Date): Map<string, string[]> {
+  const analysis = analyze(state, now);
+  return new Map(
+    analysis.order.map((id) => {
+      const a = analysis.requirements.get(id) as RequirementAnalysis;
+      return [id, a.reassignment?.actorIds ?? state.eligibility[id] ?? []];
+    }),
+  );
+}
+
+/**
  * What each active Requirement asks of `actor`, who reads it, and its deadline, as a list of their
  * assignments shows them, from one analysis: `ask` as `askSentence` words it, the deadline as the
  * evaluation's `dueSentence` and, for a deadline that is a day, the day it names (`dueOn`), whether

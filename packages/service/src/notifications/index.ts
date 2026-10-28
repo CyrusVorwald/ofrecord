@@ -3,6 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
 import {
   accessCode,
+  askedBeforeEscalation,
   type CaseState,
   cantDo,
   commentNotice,
@@ -354,6 +355,7 @@ export async function noticeOpenedAssignments(
     sendAfterOf?: (requirementId: string) => Date | undefined;
   },
 ): Promise<number> {
+  const beforeEscalation = askedBeforeEscalation(input.state, scope.now);
   const notices = input.opened.flatMap((o) => {
     const requirement = input.after.requirements.find((r) => r.id === o.requirementId);
     const returned = input.returning?.requirementIds.includes(o.requirementId) === true;
@@ -365,7 +367,9 @@ export async function noticeOpenedAssignments(
     const detail = input.asideBy
       ? { aside_by_actor_id: input.asideBy }
       : openedDetail(kind, o.via, input.returning);
-    const own = input.state.eligibility[o.requirementId] ?? [];
+    // Whom the Requirement asks before its escalation, as the engine reads it: the reassignment
+    // in force, else the policy; the escalation's Assignment tells those it added.
+    const own = beforeEscalation.get(o.requirementId) ?? [];
     // An escalation's or a fallback's Assignment tells those it added; the policy's those it asks.
     const added = o.via === "escalated" || o.via === "fallback";
     return recipientsOf(o.assigneeActorId, requirement)
@@ -409,7 +413,8 @@ export async function noticeOverdue(
   const requirement = evaluate(loaded.state, ctx.now).requirements.find(
     (r) => r.id === input.requirementId,
   );
-  const own = new Set(loaded.state.eligibility[input.requirementId]);
+  // Whom it asks before its escalation: the reassignment in force, else the policy.
+  const own = new Set(askedBeforeEscalation(loaded.state, ctx.now).get(input.requirementId));
   const told = new Set<string>();
   const notices: NoticeInput[] = [];
   for (const a of input.assignments) {
