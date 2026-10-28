@@ -258,7 +258,7 @@ export function useRoundKey() {
 }
 
 /** Whether the component that sent a write is still shown, read when the write settles. */
-function useShown() {
+export function useShown() {
   const shown = useRef(true);
   useEffect(() => {
     shown.current = true;

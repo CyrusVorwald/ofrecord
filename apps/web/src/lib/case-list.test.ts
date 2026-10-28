@@ -11,6 +11,7 @@ import {
   listDefaults,
   listInput,
   openView,
+  outsideInput,
   packageFilter,
   sameList,
   searchEverywhere,
@@ -381,5 +382,30 @@ describe("searchEverywhere (RL-19)", () => {
     ).toEqual({ q: "desk", as_of: "2026-10-01T00:00:00.000Z" });
     expect(searchEverywhere({ final_state: "active" }, { final_state: "active" })).toBeUndefined();
     expect(searchEverywhere({ q: "desk" }, {})).toBeUndefined();
+  });
+});
+
+describe("outsideInput (RL-19; review S5, N13)", () => {
+  it("carries only the search, the instant and All's finished cases, never a grouping, columns or order", () => {
+    expect(
+      outsideInput(
+        "p",
+        { q: "Case 4", as_of: "2026-10-01T00:00:00.000Z", group: "final_state", sort: "due" },
+        { final_state: "active" },
+        "none",
+      ),
+    ).toEqual({
+      project_id: "p",
+      q: "4",
+      as_of: "2026-10-01T00:00:00.000Z",
+      filter: { field: "state", op: "any_of", value: ["active"] },
+      limit: 1,
+    });
+    expect(outsideInput("p", { q: "desk" }, { overdue: true }, "all")).toEqual({
+      project_id: "p",
+      q: "desk",
+      limit: 1,
+    });
+    expect(outsideInput("p", { q: "desk" }, {}, "all")).toBeUndefined();
   });
 });

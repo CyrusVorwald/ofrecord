@@ -1157,6 +1157,12 @@ export const operations = {
     pathFields: ["project_id", "view_id"],
     permissions: ["project.read"],
   },
+  "get-view-reach": {
+    method: "GET",
+    path: "/projects/{project_id}/views/{view_id}/reach",
+    pathFields: ["project_id", "view_id"],
+    permissions: ["project.read"],
+  },
   "create-view": {
     method: "POST",
     path: "/projects/{project_id}/views",

@@ -16,6 +16,7 @@ import { nowEnv } from "../cases/reads.ts";
 import { idTaken, invalid, notFound, notPermitted, ServiceError } from "../errors.ts";
 import { idKey, pagedRowsBy, textKey } from "../pagination.ts";
 import { checkedFilter, queryCatalog } from "../query/index.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
@@ -402,4 +403,35 @@ const deleteView = implement(contracts.deleteView, {
   },
 });
 
-export const viewOperations = [listViews, getView, createView, updateView, deleteView];
+/**
+ * Whom a View reaches beyond its owner: the other people who favour or subscribe to it, each once,
+ * and the pages it is pinned on (review B1). Their rows are other readers', so they are counted as
+ * the System; only whoever may change the View, keeping it as it is shared or private, asks.
+ */
+const getViewReach = implement(contracts.getViewReach, {
+  scope: "project",
+  async handler(ctx, input) {
+    const view = await changeableView(ctx, input.project_id, input.view_id, (v) => v.is_shared);
+    return asSystem(ctx.tx, scopeOf(ctx), async (sys) => {
+      const counted = await one<{ people: number; pages: number }>(
+        sys,
+        sql`SELECT
+              (SELECT count(DISTINCT actor_id)::int FROM (
+                 SELECT actor_id FROM view_favourites WHERE view_id = ${view.id}
+                 UNION SELECT actor_id FROM view_subscriptions WHERE view_id = ${view.id}
+               ) followers WHERE actor_id <> ${view.owner_actor_id}::uuid) AS people,
+              (SELECT count(*)::int FROM view_tabs WHERE view_id = ${view.id}) AS pages`,
+      );
+      return { people: counted?.people ?? 0, pages: counted?.pages ?? 0 };
+    });
+  },
+});
+
+export const viewOperations = [
+  listViews,
+  getView,
+  getViewReach,
+  createView,
+  updateView,
+  deleteView,
+];

@@ -237,3 +237,39 @@ export async function tabTo(page: Page, matches: () => Promise<boolean>) {
   }
   throw new Error("Tab never reached the control.");
 }
+
+/**
+ * The current saved View's acts: its menu beside its tab on a desktop, or the list's own "…" on a
+ * phone, a sheet whose first section is the View's (records-lists part 3, review S9).
+ */
+export async function viewActs(page: Page, view: string) {
+  if (phone(page)) {
+    await page.getByRole("button", { name: "Case list actions" }).click();
+    return page.getByRole("dialog", { name: view });
+  }
+  await page
+    .getByRole("navigation", { name: "Views" })
+    .getByRole("button", { name: `Actions for ${view}` })
+    .click();
+  return page.getByRole("menu");
+}
+
+/** One of a View's acts as `viewActs` opened it: an act, a choice of Visible to, or a check. */
+export const viewItem = (
+  page: Page,
+  scope: Locator,
+  kind: "act" | "choice" | "check",
+  name: string,
+) =>
+  scope.getByRole(
+    phone(page)
+      ? kind === "choice"
+        ? "radio"
+        : "button"
+      : kind === "act"
+        ? "menuitem"
+        : kind === "choice"
+          ? "menuitemradio"
+          : "menuitemcheckbox",
+    { name, exact: true },
+  );

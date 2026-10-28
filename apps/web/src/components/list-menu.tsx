@@ -5,10 +5,18 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@ofrecord/ui/components/sheet";
 import { Spinner } from "@ofrecord/ui/components/spinner";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { MoreHorizontalIcon } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { CheckIcon, MoreHorizontalIcon } from "lucide-react";
+import { type ComponentProps, type ReactNode, type RefObject, useRef, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { inGroup, useActions } from "@/lib/actions";
@@ -44,8 +52,8 @@ export interface ListMenuItem {
 /**
  * A list's own acts behind one "…" at the end of its toolbar, beside Display (wave 7, RL-1 and
  * RL-12), as Attio's view menu holds "Export view as CSV" and Linear's holds its list's acts: Export
- * CSV, the audit package, the list as of a date. On a phone it is the shared menu's popover, as every
- * menu is today; a sheet there (CT-7) is the quality sweep's change to the shared menu. Each item is
+ * CSV, the audit package, the list as of a date. On a phone it is a sheet from the bottom (CT-7),
+ * which leads with the current View's acts where the list passes them (review S9). Each item is
  * an action of the registry, so the palette and `?` list it; from the palette, the item is pressed
  * in the opened menu, so what it says shows in one place.
  */
@@ -54,6 +62,7 @@ export function ListMenu({
   group,
   items,
   triggerRef,
+  lead,
 }: {
   /** The control's name, "Case list actions". */
   label: string;
@@ -62,8 +71,14 @@ export function ListMenu({
   items: ListMenuItem[];
   /** The "…" itself, which a form an item opens is anchored to. */
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  /**
+   * On a phone, a section before the list's own acts: the current View's (review S9), so the
+   * toolbar has one "…". Its acts are the palette's already, so they are not listed again.
+   */
+  lead?: LeadSection | undefined;
 }) {
   const online = useOnline();
+  const phone = useIsMobile();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ id: string; error: unknown } | null>(null);
@@ -122,6 +137,63 @@ export function ListMenu({
       })),
     ),
   );
+  const entries = items.map((item) => (
+    <MenuEntry
+      key={item.id}
+      item={item}
+      reason={reasonOf(item)}
+      out={pending === item.id}
+      waiting={pending !== null && pending !== item.id}
+      error={refused?.id === item.id ? refused.error : undefined}
+      onPress={() => press(item)}
+      sheet={phone}
+    />
+  ));
+  if (phone)
+    // On a phone a menu is a sheet from the bottom (CT-7), its lead section first.
+    return (
+      <Sheet
+        open={open}
+        onOpenChange={(next: boolean) => {
+          shown.current = next;
+          if (next) setRefused(null);
+          setOpen(next);
+        }}
+      >
+        <SheetTrigger
+          render={
+            <Button
+              ref={trigger}
+              variant="ghost"
+              size="icon-sm"
+              touch
+              aria-label={label}
+              className="text-muted-foreground"
+            />
+          }
+        >
+          <MoreHorizontalIcon aria-hidden />
+        </SheetTrigger>
+        <SheetContent side="bottom" className="max-h-svh overflow-y-auto pb-4">
+          <SheetHeader>
+            <SheetTitle>{lead?.title ?? label}</SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col px-2">
+            {lead && (
+              <LeadEntries
+                items={lead.items}
+                onDone={(item) => {
+                  opening.current = item.opens === true;
+                  if (!item.keepsOpen) setOpen(false);
+                }}
+              />
+            )}
+            {lead && <hr className="my-2" />}
+            {entries}
+          </div>
+        </SheetContent>
+      </Sheet>
+    );
   return (
     <DropdownMenu
       open={open}
@@ -155,17 +227,7 @@ export function ListMenu({
         className="w-64"
         finalFocus={() => !opening.current}
       >
-        {items.map((item) => (
-          <MenuEntry
-            key={item.id}
-            item={item}
-            reason={reasonOf(item)}
-            out={pending === item.id}
-            waiting={pending !== null && pending !== item.id}
-            error={refused?.id === item.id ? refused.error : undefined}
-            onPress={() => press(item)}
-          />
-        ))}
+        {entries}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -182,6 +244,7 @@ function MenuEntry({
   waiting,
   error,
   onPress,
+  sheet,
 }: {
   item: ListMenuItem;
   reason: string | undefined;
@@ -189,8 +252,21 @@ function MenuEntry({
   waiting: boolean;
   error: unknown;
   onPress: () => void;
+  /** In the phone's sheet, a row of its own rather than a menu's item. */
+  sheet: boolean;
 }) {
   const note = reason ?? item.detail;
+  if (sheet)
+    return (
+      <SheetEntry
+        item={item}
+        disabled={reason !== undefined || waiting}
+        out={out}
+        note={note}
+        error={error}
+        onPress={onPress}
+      />
+    );
   return (
     <DropdownMenuItem
       disabled={reason !== undefined || waiting}
@@ -210,4 +286,133 @@ function MenuEntry({
       {error !== undefined && <ErrorMessage error={error} />}
     </DropdownMenuItem>
   );
+}
+
+/** One of the list's acts as a row of the phone's sheet: as `MenuEntry`, without a menu. */
+function SheetEntry({
+  item,
+  disabled,
+  out,
+  note,
+  error,
+  onPress,
+}: {
+  item: ListMenuItem;
+  disabled: boolean;
+  out: boolean;
+  note: string | undefined;
+  error: unknown;
+  onPress: () => void;
+}) {
+  return (
+    <div className="flex flex-col">
+      <SheetRow
+        disabled={disabled}
+        aria-busy={out || undefined}
+        onClick={onPress}
+        label={
+          <span className="flex items-center gap-1.5">
+            {out && <Spinner aria-hidden />}
+            {out ? (item.pending ?? item.label) : item.label}
+          </span>
+        }
+        note={note}
+      />
+      {error !== undefined && (
+        <div className="px-3">
+          <ErrorMessage error={error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One act or choice of a phone sheet's lead section, as the current View's menu has (S9). */
+export interface LeadItem {
+  id: string;
+  label: string;
+  /** A choice of a group, shown under the group's label with whether it holds. */
+  group?: string | undefined;
+  checked?: boolean | undefined;
+  radio?: boolean | undefined;
+  detail?: string | undefined;
+  disabledReason?: string | undefined;
+  destructive?: boolean | undefined;
+  /** It opens a form or a question, which keeps focus as the sheet closes. */
+  opens?: boolean | undefined;
+  /** A choice that waits for the server keeps the sheet open, saying so on itself. */
+  keepsOpen?: boolean | undefined;
+  run: () => void;
+}
+
+export interface LeadSection {
+  title: string;
+  items: LeadItem[];
+}
+
+/** A sheet's row: one press, 44 px, its words and what it does under them. */
+function SheetRow({
+  label,
+  note,
+  className,
+  ...button
+}: { label: ReactNode; note?: string | undefined } & ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex min-h-11 w-full flex-col items-start justify-center rounded-md px-3 py-1.5 text-left text-base outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
+        className,
+      )}
+      aria-description={note}
+      {...button}
+    >
+      {label}
+      {/* The note describes the row, so its name stays its label. */}
+      {note && (
+        <span aria-hidden className="text-sm text-muted-foreground">
+          {note}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** The lead section's rows: acts, then each group's choices under its label, marked when they hold. */
+function LeadEntries({ items, onDone }: { items: LeadItem[]; onDone: (item: LeadItem) => void }) {
+  const groups = [...new Set(items.map((i) => i.group))];
+  return groups.map((group) => {
+    const rows = items.filter((i) => i.group === group);
+    const radios = rows.some((i) => i.radio);
+    return (
+      <div
+        key={group ?? "acts"}
+        {...(group ? { role: radios ? "radiogroup" : "group", "aria-label": group } : {})}
+        className="flex flex-col"
+      >
+        {group && <p className="px-3 pt-2 text-xs text-muted-foreground">{group}</p>}
+        {rows.map((item) => (
+          <SheetRow
+            key={item.id}
+            role={item.radio ? "radio" : undefined}
+            aria-checked={item.radio ? item.checked : undefined}
+            aria-pressed={!item.radio && item.checked !== undefined ? item.checked : undefined}
+            disabled={item.disabledReason !== undefined}
+            className={item.destructive ? "text-destructive" : undefined}
+            onClick={() => {
+              item.run();
+              onDone(item);
+            }}
+            label={
+              <span className="flex w-full items-center gap-2">
+                <span className="flex-1">{item.label}</span>
+                {item.checked && <CheckIcon aria-hidden className="size-4" />}
+              </span>
+            }
+            note={item.disabledReason ?? item.detail}
+          />
+        ))}
+      </div>
+    );
+  });
 }

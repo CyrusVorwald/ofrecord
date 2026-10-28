@@ -313,4 +313,64 @@ describe("writeEach with a store edit (RL-2)", () => {
     expect(sent.map((s) => s.ok)).toEqual([true, false]);
     await vi.waitFor(() => expect(following(2)).toBe(false));
   });
+
+  it("shows another's change to a painted case once the write has settled (review S11)", async () => {
+    hold(
+      queryClient,
+      list,
+      "case",
+      rowsOf.map((row) => ({ id: row.id, data: row })),
+      "10",
+    );
+    let release: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    serve(async (n) => {
+      await answered;
+      return json(200, { case_id: caseId(n), following: true });
+    });
+    const one = rowsOf[0] as (typeof rowsOf)[number];
+    const sending = writeEach(
+      queryClient,
+      [one],
+      "follow-case",
+      (r) => ({ project_id: r.project_id, case_id: r.id }),
+      [],
+      {
+        store: {
+          model: "case",
+          edit: (edits, input) =>
+            edits.update(input.case_id, (row) => ({
+              ...row,
+              summary: { ...row.summary, following: true },
+            })),
+        },
+      },
+    );
+    // Someone renames the case while the follow is out; its own echo comes with it.
+    replicaOf(queryClient).store.apply({
+      rows: [
+        {
+          model: "case",
+          id: one.id,
+          data: {
+            ...one,
+            title: "Renamed elsewhere",
+            summary: { ...one.summary, following: true },
+          },
+        },
+      ],
+      tombstones: [],
+      sync_id: "11",
+    });
+    release();
+    await sending;
+    const held = () =>
+      replicaOf(queryClient).store.collections.case.get(one.id)?.data as
+        | { title: string; summary: { following: boolean } }
+        | undefined;
+    await vi.waitFor(() => expect(held()?.title).toBe("Renamed elsewhere"));
+    expect(held()?.summary.following).toBe(true);
+  });
 });

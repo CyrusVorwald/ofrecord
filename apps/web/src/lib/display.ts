@@ -1,6 +1,6 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { QueryFilter } from "@ofrecord/schemas/query";
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import {
   type CasesSearch,
@@ -141,31 +141,35 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
  */
 export function useRememberedFilter(projectId: string, view: View) {
   const key = viewKeyOf(view);
+  const scope = `view-preference:${projectId}:${key}`;
+  // A filter remembered or forgotten and still being sent is the one that holds, whatever a read
+  // answered meanwhile brings back (RL-8a, review N2): TanStack's pattern of showing a mutation's
+  // own variables while it is pending, with no state of our own.
+  const sending = useMutationState({
+    filters: { status: "pending", predicate: (m) => m.options.scope?.id === scope },
+    select: (m) => (m.state.variables as { input?: { filter?: QueryFilter | null } }).input?.filter,
+  }).filter((filter) => filter !== undefined);
   const held = usePreference(projectId, key)?.filter ?? null;
-  // Forgotten in this tab stays forgotten, whatever a read answered meanwhile brings back, until a
-  // filter is remembered again (RL-8a: saving a new View forgets the one it was saved from).
-  const remembered = forgotten.has(`${projectId}:${key}`) ? null : held;
+  const remembered = sending.length ? (sending.at(-1) ?? null) : held;
+  const queryClient = useQueryClient();
   const store = useStore(projectId, key);
   const online = useOnline();
   // In the order the reader chose them (the sweep's A-2, for this one write).
   const save = useWrite("set-view-preference", {
     invalidates: [keys.viewPreferences(projectId)],
-    scope: `view-preference:${projectId}:${key}`,
+    scope,
   });
   return {
     remembered,
     remember(filter: QueryFilter | null) {
-      if (filter === null) forgotten.add(`${projectId}:${key}`);
-      else forgotten.delete(`${projectId}:${key}`);
+      // A read already on its way would answer what was remembered before.
+      void queryClient.cancelQueries({ queryKey: keys.viewPreferences(projectId) });
       store({ filter });
       if (online) save.mutate({ project_id: projectId, view_key: key, filter });
     },
     error: save.error,
   };
 }
-
-/** The lists whose remembered filter this tab forgot, by Project and list, until it remembers one. */
-const forgotten = new Set<string>();
 
 /**
  * The reader's Insights reading of a list (wave 6): their own over the View's default for everyone

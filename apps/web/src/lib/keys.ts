@@ -126,6 +126,8 @@ export const keys = {
   favouriteViews: () => ["view-favourites"] as const,
   /** The Views of a Project the reader subscribes to (wave 6). */
   viewSubscriptions: (projectId: string) => ["view-subscriptions", projectId] as const,
+  /** Whom a View reaches beyond its owner, which making it private or deleting it takes. */
+  viewReach: (projectId: string, viewId: string) => ["view-reach", projectId, viewId] as const,
   chatIdentities: () => ["chat-identities"] as const,
   chatWorkspaces: () => ["chat-workspaces"] as const,
   /** The reader's case briefs on a case, under the case so its changes reach them (wave 6, E). */

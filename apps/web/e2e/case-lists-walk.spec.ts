@@ -3,7 +3,7 @@ import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
 import { startPurchase } from "./support/purchase.ts";
-import { boxOf, expectStill } from "./support/stability.ts";
+import { boxOf, expectInPlace, expectStill } from "./support/stability.ts";
 
 // Wave 7, records-lists part 3, the walkthrough's tasks 1 to 4 against the running app: a bulk act
 // said at the press, a text filter typed into at once, a grouping change that never says something
@@ -219,8 +219,16 @@ test("a View is saved shared in one form, its menu beside its tab, and the View 
     "true",
   );
   expect(await axe(page)).toEqual([]);
+  // A shared View is deleted only once asked, and comes back by no Undo (review S2).
   await page.getByRole("menuitem", { name: "Delete view" }).click();
+  const asked = page.getByRole("alertdialog", { name: `Delete ${name}?` });
+  await expect(asked).toContainText("Everyone in Purchasing loses it.");
+  await expect(tab).toHaveCount(1);
+  await asked.getByRole("button", { name: "Delete view" }).click();
   await expect(tab).toHaveCount(0);
+  await expect(
+    toast(page, `View ${name} deleted`).getByRole("button", { name: "Undo" }),
+  ).toHaveCount(0);
 });
 
 test("a colleague's private View, by its link, shows its filters and says so, never Changed (RL-8c)", async ({
@@ -250,10 +258,18 @@ test("a colleague's private View, by its link, shows its filters and says so, ne
   expect(made.ok()).toBe(true);
   const view = (await made.json()) as { id: string };
   await signedIn("approver");
+  // Nothing about the View itself is read: no request names it, and its name is shown nowhere.
+  const named: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(view.id) && new URL(request.url()).pathname.startsWith("/api/"))
+      named.push(request.url());
+  });
   await page.goto(`${list}?view=${view.id}&overdue=true`);
   await expect(
-    page.getByText("This view is private or was deleted. Showing its filters."),
+    page.getByText("This view is private or was deleted. Showing the filters its link carries."),
   ).toBeVisible();
+  await expect(page.getByText(`Private ${run}`)).toHaveCount(0);
+  expect(named).toEqual([]);
   await expect(page.getByRole("button", { name: "Save as my view" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset" })).toHaveCount(0);
   if (!phone(page)) await expect(views(page).getByRole("img", { name: "Changed" })).toHaveCount(0);
@@ -262,4 +278,100 @@ test("a colleague's private View, by its link, shows its filters and says so, ne
     headers: { "content-type": "application/json" },
   });
   expect(deleted.ok()).toBe(true);
+});
+
+/** Creates a View of `person`'s, private unless shared, named for the run; answers its id. */
+async function makeView(
+  ctx: import("@playwright/test").APIRequestContext,
+  name: string,
+  shared = false,
+) {
+  const projects = (await (await ctx.get("/api/v1/projects?limit=200")).json()) as {
+    items: { id: string; slug: string }[];
+  };
+  const projectId = projects.items.find((p) => p.slug === "purchasing")?.id as string;
+  const made = await ctx.post(`/api/v1/projects/${projectId}/views`, {
+    data: {
+      name,
+      is_shared: shared,
+      definition: {
+        filter: { field: "overdue", op: "is", value: true },
+        sort: "updated",
+        direction: "desc",
+        group: "none",
+        columns: ["number", "stage", "open_requirements", "waiting_on", "updated"],
+        finished: "all",
+      },
+    },
+  });
+  expect(made.ok()).toBe(true);
+  const { id } = (await made.json()) as { id: string };
+  return {
+    projectId,
+    id,
+    remove: () =>
+      ctx.delete(`/api/v1/projects/${projectId}/views/${id}`, {
+        headers: { "content-type": "application/json" },
+      }),
+  };
+}
+
+test("changing between two saved tabs moves no tab (review B2)", async ({ page, signedIn }) => {
+  test.skip(phone(page), "The desktop's tabs.");
+  const run = marker();
+  const { ctx } = await signedIn("reviewer");
+  // Named to sort first, so both are among the reader's first tabs.
+  const a = await makeView(ctx, `0 A ${run}`);
+  const b = await makeView(ctx, `0 B ${run}`);
+  try {
+    await page.goto(`${list}?view=${a.id}`);
+    const tabA = views(page).getByRole("link", { name: new RegExp(`^0 A ${run}`) });
+    const tabB = views(page).getByRole("link", { name: new RegExp(`^0 B ${run}`) });
+    await expect(tabA).toHaveAttribute("aria-current", "page");
+    const was = await boxOf(tabB);
+    await tabB.click();
+    await expect(tabB).toHaveAttribute("aria-current", "page");
+    await expectInPlace(tabB, was, "the tab pressed");
+    // And back from a built-in View: the saved tabs keep their places too.
+    await views(page).getByRole("link", { name: "Active" }).click();
+    await expectInPlace(tabB, was, "a saved tab, from a built-in View");
+  } finally {
+    await a.remove();
+    await b.remove();
+  }
+});
+
+test("making a followed shared View private asks first, naming whom it takes from, with no Undo (review B1)", async ({
+  page,
+  signedIn,
+  person,
+}) => {
+  test.skip(phone(page), "The desktop's View menu; the phone's sheet has the same items.");
+  const run = marker();
+  const { ctx } = await signedIn("reviewer");
+  const name = `Followed ${run}`;
+  const view = await makeView(ctx, name, true);
+  try {
+    const approver = await person("approver");
+    const followed = await approver.ctx.post(
+      `/api/v1/projects/${view.projectId}/view-subscriptions`,
+      { data: { view_id: view.id } },
+    );
+    expect(followed.ok()).toBe(true);
+    await page.goto(`${list}?view=${view.id}`);
+    await views(page)
+      .getByRole("button", { name: `Actions for ${name}` })
+      .click();
+    await page.getByRole("menuitemradio", { name: "Only me" }).click();
+    const asked = page.getByRole("alertdialog", { name: `Make ${name} private?` });
+    await expect(asked).toContainText("1 person loses their favorite or subscription.");
+    await expect(asked.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await asked.getByRole("button", { name: "Make private" }).click();
+    await expect(toast(page, `Made ${name} private`)).toBeVisible();
+    await expect(
+      toast(page, `Made ${name} private`).getByRole("button", { name: "Undo" }),
+    ).toHaveCount(0);
+  } finally {
+    await view.remove();
+  }
 });

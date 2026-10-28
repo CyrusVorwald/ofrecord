@@ -55,7 +55,7 @@ import {
   ConditionEditor,
   Counted,
   countWords,
-  focusValue,
+  useValueFocus,
 } from "@/components/query/condition-editor";
 import { fieldGroups, joined } from "@/components/query/field-menu";
 import { SearchField } from "@/components/search-field";
@@ -191,6 +191,7 @@ export function FilterBar({
   const [editing, setEditing] = useState<ListField | null>(null);
   const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
+  const valueFocus = useValueFocus();
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
   // Read once the person reaches for Filter, before the menu opens (review N9).
   const [reaching, setReaching] = useState(false);
@@ -541,7 +542,7 @@ export function FilterBar({
         {/* An Attribute's condition, edited beside the Filter control that offered it. */}
         <Popover open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
           <PopoverContent
-            initialFocus={focusValue}
+            initialFocus={valueFocus.initialFocus}
             anchor={filterButton}
             align="start"
             aria-label="Filter"
@@ -549,6 +550,7 @@ export function FilterBar({
           >
             {editing && (
               <ConditionEditor
+                formRef={valueFocus.form}
                 field={editing}
                 onApply={(condition) => {
                   setEditing(null);

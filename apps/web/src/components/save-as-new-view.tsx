@@ -104,16 +104,14 @@ export function SaveAsNewView({
     >
       <form.Field name="name">
         {(field) => (
-          <TextField
+          <ViewName
             id={nameId}
-            name="name"
-            label="Name"
             value={field.state.value}
-            onChange={(event) => {
+            unnamed={unnamed}
+            onChange={(name) => {
               setUnnamed(false);
-              field.handleChange(event.target.value);
+              field.handleChange(name);
             }}
-            problem={unnamed ? "Name the view to save it." : undefined}
           />
         )}
       </form.Field>
@@ -142,5 +140,30 @@ export function SaveAsNewView({
         </form.Field>
       )}
     </AnchoredForm>
+  );
+}
+
+/** A View's name field, which says at itself when it is left empty: the save form's and Rename's. */
+export function ViewName({
+  id,
+  value,
+  unnamed,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  /** Sent empty, which the field says. */
+  unnamed: boolean;
+  onChange: (name: string) => void;
+}) {
+  return (
+    <TextField
+      id={id}
+      name="name"
+      label="Name"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      problem={unnamed ? "Name the view to save it." : undefined}
+    />
   );
 }

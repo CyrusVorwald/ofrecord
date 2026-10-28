@@ -52,9 +52,12 @@ const leavesOf = {
     all: (n: number) => `You follow none of these ${n}.`,
   },
   read: {
-    some: (cases: string) =>
-      `${cases} ${cases.startsWith("Cases") ? "have" : "has"} no comments you have not read.`,
-    all: (n: number) => `All ${n} have no comments you have not read.`,
+    some: (cases: string) => `You have read everything on ${cases}.`,
+    all: (n: number) => `You have read everything on all ${n}.`,
+  },
+  remind: {
+    some: (cases: string) => `You cannot remind anyone on ${cases}.`,
+    all: (n: number) => `You cannot remind anyone on these ${n}.`,
   },
 } satisfies Record<string, Leaves>;
 
@@ -153,21 +156,21 @@ export function CaseSelection({
       label: `Follow ${counted(follow)}`,
       keywords: ["follow", "subscribe", "inbox"],
       ...of(follow, leavesOf.follow),
-      run: running(() => acts.follow(follow.ok, true)),
+      run: () => acts.follow(follow.ok, true),
     }),
     barAction({
       id: "bulk-unfollow",
       label: `Unfollow ${counted(unfollow)}`,
       keywords: ["unfollow", "unsubscribe", "inbox"],
       ...of(unfollow, leavesOf.unfollow),
-      run: running(() => acts.follow(unfollow.ok, false)),
+      run: () => acts.follow(unfollow.ok, false),
     }),
     barAction({
       id: "bulk-read",
       label: `Mark ${counted(read)} as read`,
       keywords: ["read", "comments", "unread"],
       ...of(read, leavesOf.read),
-      run: running(() => acts.markRead(read.ok)),
+      run: () => acts.markRead(read.ok),
     }),
     barAction({
       id: "bulk-remind",
@@ -175,7 +178,7 @@ export function CaseSelection({
       keywords: ["remind", "nudge", "chase"],
       kind: "focus",
       opens: true,
-      ...of(remind),
+      ...of(remind, leavesOf.remind),
       run: () =>
         acts.remind(
           // Each requirement of each case someone else can act on, each its own line.

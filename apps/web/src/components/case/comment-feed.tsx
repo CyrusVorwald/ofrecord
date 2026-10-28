@@ -15,13 +15,13 @@ import { RelativeTime, TimeTip } from "@/components/list-rows";
 import { caseOptions } from "@/lib/case";
 import { earlierVersionOf, resolvedLine } from "@/lib/comment-threads";
 import { useMayComment } from "@/lib/comments";
+import { copyLink } from "@/lib/copy-link";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
 import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
 import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
 import { type FeedItem, folded, timeline } from "@/lib/timeline";
-import { say } from "@/lib/toasts";
 import { useHeldWrite, useWrite } from "@/lib/writes";
 import { CommentBody } from "./comment-body";
 import {
@@ -393,10 +393,7 @@ function CommentRow({
     if ("case_id" in place.subject) url.searchParams.set("tab", "history");
     url.hash = rowId(comment.id);
     setCopyProblem(undefined);
-    navigator.clipboard.writeText(url.toString()).then(
-      () => say("Link copied"),
-      () => setCopyProblem("The link could not be copied."),
-    );
+    void copyLink(url.toString(), "Link copied", setCopyProblem);
   };
   const endEdit = () => {
     onEditEnd();

@@ -16,9 +16,14 @@ export const hiddenCount = (unfiltered: number | undefined, shown: number | unde
  * How many rows a counted list holds, read one row to a page so only its count is read; unknown
  * while `input` is undefined or the read is on its way.
  */
-export function useListCount<N extends Counted>(operation: N, input: Input<N> | undefined) {
+export function useListCount<N extends Counted>(
+  operation: N,
+  input: Input<N> | undefined,
+  options: { enabled?: boolean; staleTime?: number } = {},
+) {
   return (
     useQuery({
+      ...(options.staleTime ? { staleTime: options.staleTime } : {}),
       queryKey: keys.unfilteredCount(operation, input ?? {}),
       queryFn: async ({ signal }) => {
         const page = await apiFetch(operation, { ...(input as object), limit: 1 } as Input<N>, {
@@ -26,7 +31,7 @@ export function useListCount<N extends Counted>(operation: N, input: Input<N> | 
         });
         return (page as { total: number | null }).total;
       },
-      enabled: input !== undefined,
+      enabled: input !== undefined && options.enabled !== false,
     }).data ?? undefined
   );
 }

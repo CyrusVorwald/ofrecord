@@ -15,7 +15,7 @@ import { useState } from "react";
 import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
-import { ConditionEditor, focusValue } from "./condition-editor";
+import { ConditionEditor, useValueFocus } from "./condition-editor";
 
 /**
  * The filter's conditions as chips (docs/client-architecture.md, Filters), as Linear's filter bar
@@ -83,6 +83,7 @@ function ConditionChip({
   onChange: (condition: QueryCondition | null) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const valueFocus = useValueFocus();
   const when = useQueryWhen();
   const optionLabel = (v: string) =>
     field.options?.find((o) => o.id === v)?.label ?? label?.(v) ?? v;
@@ -101,12 +102,13 @@ function ConditionChip({
           }
         />
         <PopoverContent
-          initialFocus={focusValue}
+          initialFocus={valueFocus.initialFocus}
           align="start"
           aria-label={`Filter by ${field.name}`}
           className="w-auto"
         >
           <ConditionEditor
+            formRef={valueFocus.form}
             field={field}
             initial={condition}
             onApply={(next) => {

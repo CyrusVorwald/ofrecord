@@ -9,8 +9,8 @@ import {
   readAfter,
   sendCommand,
 } from "./command";
+import { copyText } from "./copy-link";
 import { uuidv7 } from "./ids";
-import { say } from "./toasts";
 import { applyEdit, type StoreEdit, sendWrite } from "./writes";
 
 // Acting on many rows at once (docs/client-architecture.md, Selection and bulk actions): one
@@ -317,6 +317,8 @@ export function answered<T extends { id: string }>(
 /** Copies the addresses of the rows selected, one a line, on this origin. */
 export async function copyLinks(hrefs: string[]) {
   const links = hrefs.map((href) => new URL(href, window.location.origin).href);
-  await navigator.clipboard.writeText(links.join("\n"));
-  say(`Copied ${links.length} ${links.length === 1 ? "link" : "links"}.`);
+  await copyText(
+    links.join("\n"),
+    `Copied ${links.length} ${links.length === 1 ? "link" : "links"}.`,
+  );
 }

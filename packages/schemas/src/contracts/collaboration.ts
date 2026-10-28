@@ -438,6 +438,35 @@ export const getView = contract({
   description: "One view.",
 });
 
+/**
+ * Whom a View reaches beyond its owner (wave 7, records-lists part 3, review B1): what making it
+ * private or deleting it takes from other people, which the confirmation names before either.
+ */
+export const ViewReach = z
+  .object({
+    /** The other people who keep it among their favourites or subscribe to it, each once. */
+    people: z.int(),
+    /** The pages it is pinned on as a tab: a Process's or a Record's. */
+    pages: z.int(),
+  })
+  .meta({ id: "ViewReach" });
+export type ViewReach = z.infer<typeof ViewReach>;
+
+export const getViewReach = contract({
+  name: "get-view-reach",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/projects/{project_id}/views/{view_id}/reach",
+  input: z.strictObject({ project_id: rowId, view_id: rowId }),
+  output: ViewReach,
+  permissions: ["project.read"],
+  description:
+    "How many other people keep a view among their favourites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them. Only for whoever may change the view.",
+});
+
 export const createView = contract({
   name: "create-view",
   group: "collaboration",
@@ -887,6 +916,7 @@ export const collaborationContracts = [
   updateNotificationPreferences,
   listViews,
   getView,
+  getViewReach,
   createView,
   updateView,
   deleteView,

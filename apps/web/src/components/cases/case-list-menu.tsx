@@ -4,7 +4,7 @@ import { Input } from "@ofrecord/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
-import { ListMenu, type ListMenuItem } from "@/components/list-menu";
+import { type LeadSection, ListMenu, type ListMenuItem } from "@/components/list-menu";
 import type { Input as OperationInput } from "@/lib/api";
 import { inputOfInstant, instantOfInput } from "@/lib/format";
 import { deliverExport } from "@/lib/list-export";
@@ -78,6 +78,7 @@ export function CaseListMenu({
   onAsOf,
   total,
   picked = [],
+  lead,
 }: {
   projectId: string;
   input: ListInput;
@@ -91,6 +92,8 @@ export function CaseListMenu({
   total?: number | undefined;
   /** The cases picked, which Export CSV exports in place of the whole list, as Linear's does. */
   picked?: readonly string[];
+  /** On a phone, the current View's acts, first (review S9). */
+  lead?: LeadSection | undefined;
 }) {
   const session = useSession();
   const queryClient = useQueryClient();
@@ -149,7 +152,13 @@ export function CaseListMenu({
   ];
   return (
     <>
-      <ListMenu label="Case list actions" group="Cases" items={items} triggerRef={trigger} />
+      <ListMenu
+        label="Case list actions"
+        group="Cases"
+        items={items}
+        triggerRef={trigger}
+        lead={lead}
+      />
       <AsOfForm
         open={asking}
         onOpenChange={setAsking}
