@@ -17,23 +17,31 @@ import { createNotices, type NoticeInput, noticeKey } from "./index.ts";
 /** The notice kinds whose recipient takes part in the Case: they were asked, mentioned, or replied to. */
 const takingPart = ["assigned", "reassigned", "returned", "overdue", "mentioned", "replied"];
 
-/** Who takes part in a Case, as a table `p` of `actor_id`; read as the System Actor, it is everyone. */
-const partOf = (caseId: SQL): SQL =>
-  sql`(SELECT x.actor_id FROM case_participants x WHERE x.case_id = ${caseId}
-       UNION SELECT f.author_actor_id FROM comments f WHERE f.case_id = ${caseId}
-       UNION SELECT n.actor_id FROM notifications n WHERE n.case_id = ${caseId} AND n.kind = ANY(${textArray(takingPart)}))`;
+/**
+ * Who follows which Case, the one rule both ends read, as a table of `(case_id, actor_id)` for one
+ * Case or one Actor: those taking part, less an Unfollow, and every explicit Follow. The filter is
+ * written into each arm, so neither end leans on the planner to push it through the union. Read as
+ * the System Actor it is everyone; read as an Actor, their own rows as row-level security shows.
+ */
+function caseFollowing(by: { caseId: SQL } | { actorId: string }): SQL {
+  const of = (caseColumn: SQL, actorColumn: SQL) =>
+    "caseId" in by ? sql`${caseColumn} = ${by.caseId}` : sql`${actorColumn} = ${by.actorId}`;
+  return sql`(SELECT p.case_id, p.actor_id FROM (
+         SELECT x.case_id, x.actor_id FROM case_participants x WHERE ${of(sql`x.case_id`, sql`x.actor_id`)}
+         UNION SELECT f.case_id, f.author_actor_id FROM comments f
+                WHERE f.case_id IS NOT NULL AND ${of(sql`f.case_id`, sql`f.author_actor_id`)}
+         UNION SELECT n.case_id, n.actor_id FROM notifications n
+                WHERE n.kind = ANY(${textArray(takingPart)}) AND ${of(sql`n.case_id`, sql`n.actor_id`)}) p
+        WHERE NOT EXISTS (SELECT 1 FROM case_follows u WHERE u.case_id = p.case_id AND u.actor_id = p.actor_id AND NOT u.following)
+       UNION SELECT f.case_id, f.actor_id FROM case_follows f WHERE f.following AND ${of(sql`f.case_id`, sql`f.actor_id`)})`;
+}
 
 /**
  * The Cases the Actor follows, as a subquery of `case_id`. Read as the session's Actor, whose own
  * participant rows, notices, and Follows row-level security shows.
  */
 export const followedCases = (actorId: string): SQL =>
-  sql`(SELECT p.case_id FROM (
-         SELECT x.case_id FROM case_participants x WHERE x.actor_id = ${actorId}
-         UNION SELECT f.case_id FROM comments f WHERE f.author_actor_id = ${actorId} AND f.case_id IS NOT NULL
-         UNION SELECT n.case_id FROM notifications n WHERE n.actor_id = ${actorId} AND n.kind = ANY(${textArray(takingPart)})) p
-        WHERE NOT EXISTS (SELECT 1 FROM case_follows u WHERE u.case_id = p.case_id AND u.actor_id = ${actorId} AND NOT u.following)
-       UNION SELECT f.case_id FROM case_follows f WHERE f.actor_id = ${actorId} AND f.following)`;
+  sql`(SELECT c.case_id FROM ${caseFollowing({ actorId })} c)`;
 
 /** Whether the Actor follows the Case, by the same rule. */
 const follows = (actorId: string, caseId: SQL): SQL =>
@@ -62,10 +70,7 @@ async function followersOf(
     rows<{ actor_id: string }>(
       inner,
       sql`SELECT r.actor_id FROM ${caseReaders(caseId)}
-           WHERE r.actor_id IN (
-                   SELECT p.actor_id FROM ${partOf(sql`${caseId}::uuid`)} p
-                    WHERE NOT EXISTS (SELECT 1 FROM case_follows u WHERE u.case_id = ${caseId} AND u.actor_id = p.actor_id AND NOT u.following)
-                   UNION SELECT f.actor_id FROM case_follows f WHERE f.case_id = ${caseId} AND f.following)
+           WHERE r.actor_id IN (SELECT c.actor_id FROM ${caseFollowing({ caseId: sql`${caseId}::uuid` })} c)
            ORDER BY r.actor_id`,
     ),
   );
