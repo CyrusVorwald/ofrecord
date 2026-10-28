@@ -250,6 +250,21 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     expect((await rowFor("reviewer", c.id))?.moved_to_inbox_at).toBe(woken);
   });
 
+  it("keeps a row's snooze, and the place an unsnooze gave it, when the row is read", async () => {
+    const c = await h.submittedPurchase({ vendor: "Read while snoozed" });
+    const key = keyOf(c.id);
+    const until = new Date(h.clock.now().getTime() + 3_600_000).toISOString();
+    await write("snooze-inbox", "reviewer", { group_keys: [key], until });
+    await write("mark-inbox-read", "reviewer", { group_keys: [key] });
+    expect(await rowFor("reviewer", c.id)).toBeUndefined();
+    expect((await rowFor("reviewer", c.id, { snoozed: "only" }))?.snoozed_until).toBe(until);
+    h.clock.advance(60_000);
+    const back = h.clock.now().toISOString();
+    await write("unsnooze-inbox", "reviewer", { group_keys: [key] });
+    await write("mark-inbox-unread", "reviewer", { group_keys: [key] });
+    expect((await rowFor("reviewer", c.id))?.moved_to_inbox_at).toBe(back);
+  });
+
   it("filters by kind, by who caused a notice, by process, and pages in either order", async () => {
     const c = await h.submittedPurchase({ vendor: "Filtered" });
     await comment("admin", c.id, `${at("reviewer")} please look.`);
