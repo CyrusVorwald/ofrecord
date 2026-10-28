@@ -84,6 +84,7 @@ export const refusalCodes = [
   "page-merge-conflict",
   "page-no-writer",
   "page-writer-held",
+  "permission-rule-changed",
   "platform-unavailable",
   "policy-archived",
   "policy-changed",

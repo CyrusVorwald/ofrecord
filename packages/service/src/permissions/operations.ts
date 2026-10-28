@@ -31,11 +31,11 @@ import {
   requirementKindOf,
   tierReasons,
 } from "../drafts/tiers.ts";
-import { invalid, notFound } from "../errors.ts";
+import { invalid, notFound, refused } from "../errors.ts";
 import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, type Tx } from "../session/index.ts";
-import { jsonb, textArray } from "../sql.ts";
+import { jsonb, lockTx, textArray } from "../sql.ts";
 
 /**
  * Permission rules and modes (ADR 0013, section 9): saved as versions at their layer, checked
@@ -166,19 +166,35 @@ async function decideWith(
 
 const effectWords = { act: "act", draft: "a draft", deny: "a refusal" } as const;
 
-/** The rule a save changes, none for a new one; not found, or an App's grant, is refused. */
-async function savedBefore(ctx: OperationContext, ruleId: string | undefined) {
+/**
+ * The rule a save changes, none for a new one, read under the rule's lock, so two saves of it take
+ * turns (runtime R1-6). Not found, an App's grant, a removed rule, or one saved since `base`, the
+ * version its editor opened, is refused: a save never brings back a removed rule or replaces
+ * another's unseen.
+ */
+async function savedBefore(ctx: OperationContext, ruleId: string | undefined, base?: number) {
   if (!ruleId) return null;
+  await lockTx(ctx.tx, "permission_rule", ruleId);
   const previous = await newestOf(ctx.tx, ruleId);
   if (!previous) throw notFound("That rule was not found.");
   refuseInstallationRule(previous);
+  const changed = (message: string) =>
+    refused({
+      code: "permission-rule-changed",
+      message: `${message} Your changes were not saved.`,
+    });
+  if (previous.removed) throw changed(`${previous.name} was removed.`);
+  if (base !== undefined && base !== previous.version)
+    throw changed(
+      `Version ${previous.version} of ${previous.name} was saved after the version you edited.`,
+    );
   return previous;
 }
 
 const savePermissionRule = implement(contracts.savePermissionRule, {
   scope: "handler",
   async handler(ctx, input) {
-    const previous = await savedBefore(ctx, input.rule_id);
+    const previous = await savedBefore(ctx, input.rule_id, input.base_version);
     const place = placeFor(ctx, input, previous ? previous.owner_actor_id : undefined);
     const unknown = input.operations.find(
       (o) => o !== "*" && !(o.startsWith("group:") ? groups.has(o.slice(6)) : contractOf.has(o)),
@@ -288,6 +304,8 @@ function refuseInstallationRule(rule: RuleRow): void {
 const removePermissionRule = implement(contracts.removePermissionRule, {
   scope: "handler",
   async handler(ctx, input) {
+    // The save's lock, so a removal and a save of one rule take turns (runtime R1-6).
+    await lockTx(ctx.tx, "permission_rule", input.rule_id);
     const previous = await mustNewest(ctx.tx, input.rule_id);
     if (previous.removed) return asRule(previous);
     refuseInstallationRule(previous);
