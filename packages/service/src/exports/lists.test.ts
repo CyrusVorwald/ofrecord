@@ -463,6 +463,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       id: string;
       counts: Record<string, number>;
       rows: { problems: unknown[] }[];
+      possible_duplicates: unknown;
       columns: { name: string; attribute: string | null; currency_of: string | null }[];
     }>("create-import", "admin", {
       object_id: award.id,
@@ -479,8 +480,22 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       ["Created", null, null],
     ]);
     expect(job.rows).toHaveLength(1);
-    expect(job.rows[0]?.problems).toEqual([]);
-    await h.run("apply-import", "admin", { import_id: job.id, expected: job.counts });
+    // The file's row is the list's own record, met by its name (records-lists RL-5c): updating it
+    // reads the amounts back onto it.
+    expect(job.possible_duplicates).toMatchObject({ count: 1, names: ["Bridge repair"] });
+    const update = (id: string, mapping: (string | null)[]) =>
+      h.run<{ counts: Record<string, number>; rows: { problems: { message: string }[] }[] }>(
+        "map-import",
+        "admin",
+        { import_id: id, mapping, on_match: "update" },
+      );
+    const planned = await update(
+      job.id,
+      job.columns.map((c) => c.attribute),
+    );
+    expect(planned.rows[0]?.problems).toEqual([]);
+    expect(planned.counts).toMatchObject({ update: 1 });
+    await h.run("apply-import", "admin", { import_id: job.id, expected: planned.counts });
     const back = await h.run<{ items: { values: Record<string, unknown> }[] }>(
       "list-records",
       "admin",
@@ -497,9 +512,14 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       .map((r) => r?.join(","))
       .join("\r\n");
     const refused = await h.run<{
-      rows: { problems: { message: string }[] }[];
+      id: string;
+      columns: { attribute: string | null }[];
     }>("create-import", "admin", { object_id: award.id, file_name: "edited.csv", text: edited });
-    expect(refused.rows[0]?.problems.map((p) => p.message)).toEqual([
+    const replanned = await update(
+      refused.id,
+      refused.columns.map((c) => c.attribute),
+    );
+    expect(replanned.rows[0]?.problems.map((p) => p.message)).toEqual([
       expect.stringContaining("USD"),
     ]);
   });
