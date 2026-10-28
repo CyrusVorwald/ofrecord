@@ -16,7 +16,7 @@ import { bindChat } from "./chat.ts";
 import type { ClockState } from "./clock.ts";
 import { compress } from "./compress.ts";
 import { bindDeliveryReports, DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
-import { bindDevClock, DEV_CLOCK_PATH } from "./dev-clock.ts";
+import { bindDevClock } from "./dev-clock.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
 import { bindMcp } from "./mcp/http.ts";
@@ -36,25 +36,12 @@ import {
 import { API_BASE, bindRegistry } from "./router.ts";
 import { signOutTarget } from "./sign-out.ts";
 import { bindSignUp } from "./sign-up.ts";
+import { TEAMS_TAB_PATH } from "./teams-app.ts";
 import { bindVerify, VERIFY_PATH } from "./verify.ts";
+import { WEB_APP_PATHS } from "./web-app.ts";
 
-/** One lower-case segment; the API, health check, and web app own the rest. */
+/** One lower-case segment; the paths the app binds and the web app's own files are refused. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
-export const reservedPaths = [
-  "/api",
-  "/healthz",
-  "/readyz",
-  DEV_CLOCK_PATH,
-  "/auth",
-  "/email",
-  "/assets",
-  "/chat",
-  "/hooks",
-  "/mcp",
-  "/oauth",
-  "/.well-known",
-  VERIFY_PATH,
-];
 
 export interface AppOptions {
   profile: Profile;
@@ -76,6 +63,11 @@ export interface App {
   app: OpenAPIHono;
   service: Service;
   hub: EventHub;
+  /**
+   * The first path segment of everything the process serves itself, routes and adapter surfaces,
+   * which the web app never sends to sign-in.
+   */
+  serverPaths: readonly string[];
   /**
    * The process has begun to stop: `/readyz` answers 503 `draining` from now on, for a load
    * balancer that health-checks it to stop sending new requests (quality api A-5).
@@ -100,11 +92,6 @@ export function createApp(options: AppOptions): App {
   });
   let draining = false;
 
-  for (const surface of profile.http) {
-    if (!surfacePath.test(surface.path) || reservedPaths.includes(surface.path)) {
-      throw new Error(`Adapter surface path ${surface.path} is not allowed.`);
-    }
-  }
   // A request id of this process's own making: one a client sends is never adopted, so log lines
   // keyed on it cannot collide.
   app.use(requestId({ headerName: "" }));
@@ -213,10 +200,6 @@ export function createApp(options: AppOptions): App {
     return errorResponse(c, failure);
   });
 
-  // Surfaces an adapter serves itself, such as the local storage adapter's signed URLs. They sit
-  // outside /api so every API route still comes from the registry, and never on a reserved path.
-  for (const surface of profile.http) app.all(`${surface.path}/*`, (c) => surface.fetch(c.req.raw));
-
   // Liveness: the process answers. The web app's online probe asks it, so it touches nothing else.
   app.get("/healthz", (c) =>
     c.json({ ok: true, profile: profile.name, at: clock.now().toISOString() }),
@@ -314,10 +297,25 @@ export function createApp(options: AppOptions): App {
     });
   });
 
+  // Surfaces an adapter serves itself, such as the local storage adapter's signed URLs, outside
+  // /api, on no path the app binds: read from the routes bound above, so the list never drifts from
+  // them (quality api A-18), and on none of the web app's own.
+  const bound = firstSegments(app.routes);
+  for (const surface of profile.http) {
+    // The Teams tab's page is the web app's too, though it goes to no sign-in from there.
+    const webApp = [...WEB_APP_PATHS, TEAMS_TAB_PATH];
+    const taken = bound.includes(surface.path) || webApp.includes(surface.path);
+    if (!surfacePath.test(surface.path) || taken) {
+      throw new Error(`Adapter surface path ${surface.path} is not allowed.`);
+    }
+    app.all(`${surface.path}/*`, (c) => surface.fetch(c.req.raw));
+  }
+
   return {
     app,
     service,
     hub,
+    serverPaths: [...bound, ...profile.http.map((surface) => surface.path)],
     drain: () => {
       draining = true;
     },
@@ -327,6 +325,12 @@ export function createApp(options: AppOptions): App {
       await hub.close();
     },
   };
+}
+
+/** The first segment of each path a route or middleware binds, such as `/api` or `/platforms`. */
+function firstSegments(routes: readonly { path: string }[]): string[] {
+  const segments = routes.map((r) => /^\/[^/*:]+/.exec(r.path)?.[0]).filter((s) => s !== undefined);
+  return [...new Set(segments)];
 }
 
 /**

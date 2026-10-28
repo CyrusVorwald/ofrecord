@@ -3,7 +3,7 @@ import { z } from "zod";
 import { type ProcessClock, parseShift } from "./clock.ts";
 
 /** The dev profile's clock control (docs/deployment-profiles.md, Clock). */
-export const DEV_CLOCK_PATH = "/dev-clock";
+const DEV_CLOCK_PATH = "/dev-clock";
 
 /**
  * Reads and shifts the dev profile's clock, so deadlines, reminders, and expiries fall due without

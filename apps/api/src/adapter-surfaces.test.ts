@@ -81,7 +81,24 @@ describe("an adapter's surface through the app", () => {
     const surface = profile.http[0];
     if (!surface) throw new Error("expected a surface");
     const db = testDb(profile.databaseUrl);
-    for (const path of ["/api", "/api/v1/files", "/healthz", "/", "storage", "/Storage"] as const) {
+    // Every path the app binds is refused, read from its routes: `/platforms`, `/calendar`,
+    // `/accounts` and `/microsoft` were missing from the hand-kept list (A-18). `/assets` and the
+    // Teams tab's `/teams` are the web app's.
+    for (const path of [
+      "/api",
+      "/api/v1/files",
+      "/healthz",
+      "/platforms",
+      "/calendar",
+      "/accounts",
+      "/microsoft",
+      "/mcp",
+      "/assets",
+      "/teams",
+      "/",
+      "storage",
+      "/Storage",
+    ] as const) {
       expect(() =>
         createApp({
           profile: { ...profile, http: [{ ...surface, path: path as `/${string}` }] },
@@ -89,5 +106,10 @@ describe("an adapter's surface through the app", () => {
         }),
       ).toThrow(/not allowed/);
     }
+    // What the web app never sends to sign-in: every path the app binds, and the surface's own.
+    const { serverPaths } = createApp({ profile, db });
+    expect(serverPaths).toEqual(
+      expect.arrayContaining(["/api", "/auth", "/platforms", "/calendar", surface.path]),
+    );
   });
 });
