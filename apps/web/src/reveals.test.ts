@@ -11,12 +11,8 @@ import { describe, expect, it } from "vitest";
  * start.
  */
 
-/** The confirmation in place, `components/inline-confirm.tsx`, still used by these files of open lanes. */
-const INLINE_CONFIRM: readonly string[] = [
-  "components/case/send-again.tsx",
-  "components/case/your-draft.tsx",
-  "components/version-editor.tsx",
-];
+/** The confirmation in place, `components/inline-confirm.tsx`, deleted with its last caller. */
+const INLINE_CONFIRM: readonly string[] = [];
 
 /**
  * A hand-set `aria-expanded` on a button: the mark of a form or a panel opened in the page. A
@@ -30,7 +26,6 @@ const HAND_SET_EXPANDED: Readonly<Record<string, number>> = {
   "components/records/value-history.tsx": 1,
   "components/settings/audit-log.tsx": 1,
   "components/settings/roles.tsx": 1,
-  "components/version-editor.tsx": 1,
 };
 
 const sources = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" })
@@ -51,7 +46,7 @@ describe("layers, not reveals", () => {
     expect(sources.length).toBeGreaterThan(100);
   });
 
-  it("confirms in place only where an open lane still does, and nowhere new", () => {
+  it("confirms in place nowhere", () => {
     const using = sources.filter(([, s]) => importsInlineConfirm(s)).map(([path]) => path);
     expect(using.sort()).toEqual([...INLINE_CONFIRM].sort());
   });

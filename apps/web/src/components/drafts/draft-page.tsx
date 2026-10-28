@@ -7,6 +7,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { PageEditor } from "@/components/pages/page-editor";
 import { Section } from "@/components/section";
@@ -476,9 +477,7 @@ function Actions({
   onSend?: () => void;
 }) {
   const id = useId();
-  const [discarding, setDiscarding] = useState(false);
   const home = subjectHome(draft);
-  if (discarding) return <DiscardForm draft={draft} onCancel={() => setDiscarding(false)} />;
   const sends = !discardOnly && !refused;
   return (
     // Held at the foot of the column while a long draft scrolls, as the act stays at hand (CP-10).
@@ -502,9 +501,7 @@ function Actions({
           </CommandButton>
         )}
         {sends && <SendKeyHint className="max-md:hidden" />}
-        <Button variant={sends ? "ghost" : "outline"} touch onClick={() => setDiscarding(true)}>
-          Discard
-        </Button>
+        <DiscardDraft draft={draft} primary={sends} />
         {home && (
           <Link {...home.props} className={`${textLink} ml-auto text-sm`}>
             {draft.subject?.kind === "record" ? "Open the record" : "Open the case"}
@@ -522,54 +519,33 @@ function Actions({
 }
 
 /** Discard, with an optional reason the drafter is told, confirmed in place. */
-function DiscardForm({ draft, onCancel }: { draft: DraftDetail; onCancel: () => void }) {
-  const id = useId();
-  const [reason, setReason] = useState("");
+function DiscardDraft({ draft, primary }: { draft: DraftDetail; primary: boolean }) {
+  const [open, setOpen] = useState(false);
   const discard = useWrite("discard-draft", {
     invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
   });
   return (
-    <form
-      aria-label="Discard draft"
-      className="flex flex-col gap-2 text-sm"
-      onSubmit={(event) => {
-        event.preventDefault();
-        discard.mutate({
-          draft_id: draft.id,
-          ...(reason.trim() ? { reason: reason.trim() } : {}),
-        });
-      }}
-      onKeyDown={(event) => event.key === "Escape" && onCancel()}
-    >
-      <label htmlFor={`${id}-reason`} className="font-medium">
-        Why, if you want to say{" "}
-        <span className="font-normal text-muted-foreground">(optional)</span>
-      </label>
-      <Textarea
-        id={`${id}-reason`}
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-        className="text-foreground"
-      />
-      <p className="text-muted-foreground">
-        {draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told, so it
-        can do better next time.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <CommandButton
-          type="submit"
-          variant="destructive"
-          size="sm"
-          pending={discard.isPending}
-          touch
-        >
+    <ConfirmDialog
+      open={open}
+      onOpen={() => setOpen(true)}
+      trigger={
+        <Button variant={primary ? "ghost" : "outline"} touch>
           Discard
-        </CommandButton>
-        <Button variant="ghost" size="sm" autoFocus touch onClick={onCancel}>
-          Cancel
         </Button>
-      </div>
-      {discard.error && <ErrorMessage error={discard.error} />}
-    </form>
+      }
+      title="Discard this draft?"
+      text={`${draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told, so it can do better next time.`}
+      action="Discard"
+      reason="Why, if you want to say (optional)"
+      pending={discard.isPending}
+      error={discard.error}
+      onConfirm={(reason) =>
+        discard.mutate(
+          { draft_id: draft.id, ...(reason ? { reason } : {}) },
+          { onSuccess: () => setOpen(false) },
+        )
+      }
+      onCancel={() => setOpen(false)}
+    />
   );
 }

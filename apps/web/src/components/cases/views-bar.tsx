@@ -9,15 +9,15 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
-import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { SaveAsNewView } from "@/components/save-as-new-view";
 import { tabLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
@@ -35,11 +35,12 @@ import {
 } from "@/lib/case-list";
 import { useFocusOn } from "@/lib/focus";
 import { useViewFollows } from "@/lib/follows";
+import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
 import { useShownBuiltInViews } from "@/lib/shown-views";
 import { say } from "@/lib/toasts";
-import { namedView, pendingRow, useViewRows, useViewWrites, viewList } from "@/lib/views";
+import { pendingRow, useViewRows, useViewWrites, viewList } from "@/lib/views";
 
 /** How many saved Views show as tabs; the rest, and the current one's neighbours, are under More views. */
 const SAVED_TABS = 3;
@@ -124,10 +125,8 @@ export function ViewsBar({
     setMode("idle");
   };
 
-  const saveAsNew = (event: FormEvent<HTMLFormElement>) => {
-    const named = namedView(event);
-    if (!named) return;
-    const { name, id } = named;
+  const saveAsNew = (name: string) => {
+    const id = uuidv7();
     const before = search;
     const { process_id, definition } = viewOf(search, display);
     clear();
@@ -280,48 +279,40 @@ export function ViewsBar({
                 You are offline. Saving a view needs a connection.
               </p>
             )}
-            {mode === "naming" ? (
-              <form onSubmit={saveAsNew} className="flex items-center gap-2">
-                <Input
-                  name="name"
-                  aria-label="Name of the view"
-                  placeholder="Name of the view"
-                  required
-                  autoFocus
-                  className="h-11 w-48 md:h-7 md:w-44"
+            {actions.map((action) =>
+              action.id === "save-new" ? (
+                <SaveAsNewView
+                  key={action.id}
+                  open={mode === "naming"}
+                  onOpenChange={(next) => {
+                    if (next) clear();
+                    setMode(next ? "naming" : "idle");
+                  }}
+                  onSave={saveAsNew}
+                  triggerProps={sendable(action) ? {} : unsent}
                 />
-                <Button type="submit" size="sm" touch {...unsent}>
-                  Save view
+              ) : (
+                <Button
+                  key={action.id}
+                  variant="ghost"
+                  size="sm"
+                  onClick={action.run}
+                  touch
+                  className={action.id === "reset" ? "text-muted-foreground" : undefined}
+                  {...(sendable(action) ? {} : unsent)}
+                >
+                  {action.label}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setMode("idle")} touch>
-                  Cancel
-                </Button>
-              </form>
-            ) : (
-              <>
-                {actions.map((action) => (
-                  <Button
-                    key={action.id}
-                    variant="ghost"
-                    size="sm"
-                    onClick={action.run}
-                    touch
-                    className={action.id === "reset" ? "text-muted-foreground" : undefined}
-                    {...(sendable(action) ? {} : unsent)}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-                {row && (
-                  <ViewMenu
-                    projectId={projectId}
-                    view={row}
-                    onShare={(is_shared) => update(row, { is_shared })}
-                    onDelete={() => remove(row)}
-                    unsent={unsent}
-                  />
-                )}
-              </>
+              ),
+            )}
+            {row && (
+              <ViewMenu
+                projectId={projectId}
+                view={row}
+                onShare={(is_shared) => update(row, { is_shared })}
+                onDelete={() => remove(row)}
+                unsent={unsent}
+              />
             )}
           </div>
         )}

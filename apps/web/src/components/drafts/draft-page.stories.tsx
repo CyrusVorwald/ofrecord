@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { type DraftDetail, draftOptions } from "@/lib/act-drafts";
 import { keys } from "@/lib/keys";
 import { failure, json } from "@/testing/fixtures";
@@ -515,11 +515,17 @@ export const Discard: Story = {
   beforeEach: api(draft({ status: "discarded", discard_reason: "The vendor is wrong." })),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Discard" }));
-    const form = within(canvas.getByRole("form", { name: "Discard draft" }));
-    await expect(
-      form.getByText("Claude Code is told, so it can do better next time."),
-    ).toBeVisible();
-    await userEvent.type(form.getByRole("textbox"), "The vendor is wrong.");
+    // Asked first in a dialog, Cancel focused, since the drafter is told.
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard this draft?" });
+    const form = within(dialog);
+    await waitFor(() => expect(form.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await waitFor(() =>
+      expect(form.getByText("Claude Code is told, so it can do better next time.")).toBeVisible(),
+    );
+    await userEvent.type(
+      form.getByRole("textbox", { name: "Why, if you want to say (optional)" }),
+      "The vendor is wrong.",
+    );
     await userEvent.click(form.getByRole("button", { name: "Discard" }));
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({

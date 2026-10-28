@@ -605,6 +605,8 @@ const onEscape =
   (event: KeyboardEvent) => {
     const { target } = event;
     if (!(target instanceof HTMLElement) || event.key !== "Escape") return;
+    // A layer's keys reach here through React's tree from its portal: its Escape is its own.
+    if (!(event.currentTarget as Node).contains(target)) return;
     if (target.isContentEditable || target.matches("input, textarea")) return;
     if (!onClose) return close(event);
     event.preventDefault();

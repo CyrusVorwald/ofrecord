@@ -175,10 +175,12 @@ export const AccessCodeTask: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    const field = canvas.getByRole("textbox", { name: "Access code" });
-    await expect(field).toHaveFocus();
+    // Set code's popover, open on arrival beside its button.
+    const layer = within(await screen.findByRole("dialog", { name: /^Access code for / }));
+    const field = layer.getByRole("textbox", { name: "Access code" });
+    await waitFor(() => expect(field).toHaveFocus());
     await expect(canvas.queryByRole("button", { name: "Acknowledge" })).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Set code" })).toBeEnabled();
+    await expect(layer.getByRole("button", { name: "Set code" })).toBeEnabled();
   },
 };
 
@@ -695,7 +697,7 @@ const deliveryFailed = (
 });
 
 /**
- * Send again, opened: confirmed in place with the address it goes to, which a reader may correct
+ * Send again, opened: a dialog with the address it goes to, which a reader may correct
  * first for someone invited for a party (DocuSign's correct and resend); sent, it says so.
  */
 export const DeliveryFailedSendAgain: Story = {
@@ -716,17 +718,17 @@ export const DeliveryFailedSendAgain: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
-    // Reassign stays beside the open confirmation, the other way out.
-    await expect(canvas.getByRole("button", { name: "Reassign" })).toBeVisible();
-    const email = canvas.getByLabelText("Email");
+    const dialog = within(await sendAgain());
+    // Reassign stays beside Cancel in the dialog, the other way out.
+    await expect(dialog.getByRole("button", { name: "Reassign" })).toBeVisible();
+    const email = dialog.getByLabelText("Email");
     await expect(email).toHaveValue("ada@example.com");
     await userEvent.clear(email);
     await userEvent.type(email, "ada@example.org");
     await expect(
-      canvas.getByText("Send the notice again, with a new link, to ada@example.org."),
+      dialog.getByText("Send the notice again, with a new link, to ada@example.org."),
     ).toBeVisible();
-    const group = canvas.getByRole("group", { name: "Send again" });
-    await userEvent.click(within(group).getByRole("button", { name: "Send again" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Send again" }));
     await expect(
       await canvas.findByText("Sent again to ada@example.org, with a new link."),
     ).toBeVisible();
@@ -742,12 +744,20 @@ async function openWaiting(
   reason: string,
 ) {
   await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
-  await expect(canvas.getByText(reason)).toBeVisible();
-  const group = canvas.getByRole("group", { name: "Send again" });
-  const act = within(group).getByRole("button", { name: "Send again" });
+  const dialog = within(await sendAgain());
+  await expect(dialog.getByText(reason)).toBeVisible();
+  const act = dialog.getByRole("button", { name: "Send again" });
   await expect(act).toHaveAttribute("aria-disabled", "true");
-  await expect(within(group).getByRole("button", { name: "Reassign" })).toBeVisible();
+  await expect(act).toHaveAccessibleDescription(reason);
+  await expect(dialog.getByRole("button", { name: "Reassign" })).toBeVisible();
   return act;
+}
+
+/** Send again's dialog, once it has opened over the page. */
+async function sendAgain() {
+  const dialog = await screen.findByRole("dialog", { name: "Send again" });
+  await waitFor(() => expect(dialog).toBeVisible());
+  return dialog;
 }
 
 /**
@@ -763,9 +773,9 @@ export const DeliveryFailedStillBounces: Story = {
       context,
       "This address still bounces. Correct it to send again. It replaces their address.",
     );
-    const { canvas, userEvent } = context;
-    await userEvent.clear(canvas.getByLabelText("Email"));
-    await userEvent.type(canvas.getByLabelText("Email"), "ada@example.org");
+    const { userEvent } = context;
+    await userEvent.clear(screen.getByLabelText("Email"));
+    await userEvent.type(screen.getByLabelText("Email"), "ada@example.org");
     await expect(act).toHaveAttribute("aria-disabled", "false");
   },
 };
@@ -979,8 +989,6 @@ export const DeliveryFailedAcknowledge: Story = {
       within(layer).getByRole("textbox", { name: "Reason" }),
     ).toHaveAccessibleDescription("Optional.");
     await userEvent.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(document.body.querySelector("[data-base-ui-focus-guard], [role=dialog]")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Acknowledge" })).toBeNull());
   },
 };

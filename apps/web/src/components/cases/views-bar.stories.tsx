@@ -1,7 +1,8 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { OFFLINE_REASON } from "@/components/command-button";
 import { Toaster } from "@/components/toaster";
 import {
   DELIVERY_FAILED_VIEW,
@@ -81,6 +82,13 @@ const meta = {
 } satisfies Meta<typeof ViewsBar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** Save as new view's popover, once it has opened beside its button. */
+const naming = async () => {
+  const layer = await screen.findByRole("dialog", { name: "Save as new view" });
+  await waitFor(() => expect(layer).toBeVisible());
+  return within(layer);
+};
 
 type Canvas = Parameters<NonNullable<Story["play"]>>[0]["canvas"];
 const tabs = (canvas: Canvas) => within(canvas.getByRole("navigation", { name: "Views" }));
@@ -328,10 +336,8 @@ export const SavingANewView: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
-    await userEvent.type(
-      canvas.getByRole("textbox", { name: "Name of the view" }),
-      "Sentinel late ones",
-    );
+    const named = await naming();
+    await userEvent.type(named.getByRole("textbox", { name: "Name" }), "Sentinel late ones");
     // Every View the bar reads as current from the press on: never All, even for a render.
     const nav = canvas.getByRole("navigation", { name: "Views" });
     const currents: (string | null | undefined)[] = [];
@@ -339,7 +345,7 @@ export const SavingANewView: Story = {
       currents.push(nav.querySelector("[aria-current=page]")?.textContent),
     );
     watch.observe(nav, { subtree: true, childList: true, attributes: true });
-    await userEvent.click(canvas.getByRole("button", { name: "Save view" }));
+    await userEvent.click(named.getByRole("button", { name: "Save view" }));
     const tab = await tabs(canvas).findByRole("link", { name: "Sentinel late ones" });
     await expect(tab).toHaveAttribute("aria-current", "page");
     watch.disconnect();
@@ -366,11 +372,9 @@ export const SaveFails: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
-    await userEvent.type(
-      canvas.getByRole("textbox", { name: "Name of the view" }),
-      "Sentinel late ones",
-    );
-    await userEvent.click(canvas.getByRole("button", { name: "Save view" }));
+    const named = await naming();
+    await userEvent.type(named.getByRole("textbox", { name: "Name" }), "Sentinel late ones");
+    await userEvent.click(named.getByRole("button", { name: "Save view" }));
     await expect(await canvas.findByText("Sentinel you may not save views here.")).toBeVisible();
     // A refusal is the reader's to act on, so it gives no reference to report.
     await expect(canvas.queryByText("req-1")).toBeNull();
@@ -503,16 +507,21 @@ export const Offline: Story = {
   beforeEach: () => () => online(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Name of the view" }), "Sentinel");
+    const named = await naming();
+    await userEvent.type(named.getByRole("textbox", { name: "Name" }), "Sentinel");
     online = offline();
     window.dispatchEvent(new Event("offline"));
     const reason = "You are offline. Saving a view needs a connection.";
     await expect(await canvas.findByText(reason)).toBeVisible();
-    await expect(canvas.getByRole("textbox", { name: "Name of the view" })).toHaveValue("Sentinel");
-    await expect(canvas.getByRole("button", { name: "Save view" })).toHaveAccessibleDescription(
-      reason,
+    await expect(named.getByRole("textbox", { name: "Name" })).toHaveValue("Sentinel");
+    // The popover's act says it in the layers' own sentence, as every layer's does.
+    await expect(named.getByRole("button", { name: "Save view" })).toHaveAccessibleDescription(
+      OFFLINE_REASON,
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(named.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Save as new view" })).toBeNull(),
+    );
     for (const name of ["Save changes", "Save as new view", "Actions for Sentinel my open cases"]) {
       await expect(canvas.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
     }

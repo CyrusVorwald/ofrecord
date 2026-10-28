@@ -731,9 +731,13 @@ export const DiscardOpen: Story = {
   beforeEach: api([], { draft: changed }),
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Discard changes" }));
-    const confirm = within(canvas.getByRole("group", { name: "Discard changes" }));
-    await expect(confirm.getByText("Discard your changes to Purchase request.")).toBeVisible();
-    await expect(confirm.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    // Asked in a dialog over the editor, which nothing under it moves for.
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard changes?" });
+    const confirm = within(dialog);
+    await waitFor(() =>
+      expect(confirm.getByText("Your changes to Purchase request will be lost.")).toBeVisible(),
+    );
+    await waitFor(() => expect(confirm.getByRole("button", { name: "Cancel" })).toHaveFocus());
   },
 };
 
@@ -949,12 +953,17 @@ export const RestoreAsksFirst: Story = {
   },
   beforeEach: api([], { draft: { ...purchaseDefinition, description: "Sentinel kept draft." } }),
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText(
-        "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
-      ),
-    ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Replace draft" }));
+    const question = within(
+      await screen.findByRole("alertdialog", { name: "Replace your draft?" }),
+    );
+    await waitFor(() =>
+      expect(
+        question.getByText(
+          "Your draft will be replaced with version 1. Its unsaved changes will be lost.",
+        ),
+      ).toBeVisible(),
+    );
+    await userEvent.click(question.getByRole("button", { name: "Replace draft" }));
     await expect(await canvas.findByText("Restored from version 1.")).toBeVisible();
   },
 };

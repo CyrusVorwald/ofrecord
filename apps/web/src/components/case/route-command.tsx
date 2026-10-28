@@ -1,17 +1,14 @@
 import type { CaseRow } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
-import { Button } from "@ofrecord/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
-import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
+import { type ReactNode, type RefObject, useId, useState } from "react";
+import { AnchoredForm } from "@/components/anchored-form";
 import { problemAt, TextareaField } from "@/components/fields";
+import { DialogForm, type FinalFocus, FormDialog } from "@/components/form-dialog";
 import { ApiError, type Input } from "@/lib/api";
-import { awaitsConfirmation, casePreviewOptions, closeAct } from "@/lib/case";
+import { awaitsConfirmation, casePreviewOptions } from "@/lib/case";
 import { type Body, type Result, useCommand } from "@/lib/command";
-import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 
 /** The commands that change a case's route, each sent from this form. */
@@ -92,119 +89,153 @@ function reasonProblem(failed: unknown) {
 type RouteCommandState = ReturnType<typeof useRouteCommand<RouteCommand>>;
 const destructive: RouteCommand[] = ["remove-requirement", "close-case"];
 
+/** The id of a route command's act, which takes focus in a layer with no field (Migrate). */
+export const ROUTE_ACT = "route-command-act";
+
+/** How a route command's layer opens and closes: its open state, Cancel's discard, and its focus. */
+export interface LayerState {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onReset: () => void;
+  finalFocus: FinalFocus;
+  /** Whose history entry Back pops: the address's (the case's `act`) unless the layer's own. */
+  history?: "own" | "address";
+}
+
+/** Where a route command's layer opens: a dialog over the page, or a popover on its control. */
+export type RouteLayer =
+  | { kind: "dialog" }
+  | { kind: "anchored"; anchor: RefObject<HTMLElement | null> };
+
 /**
- * One route command, in place: its fields, the reason, the act with the server's confirmation
- * under it, and Cancel, as Escape does. A conflict says what changed and keeps what was typed;
- * any other failure shows under the act.
+ * One route command in a layer over the page (docs/client-architecture.md, Layers, not reveals):
+ * a `FormDialog`, or an `AnchoredForm` on its control for Reassign. Its fields, the reason, the
+ * server's confirmation in a line held open above the act, which it describes, and the preview's
+ * unattended sentences; then Cancel and the act. A conflict says what changed and keeps what was
+ * typed; any other failure shows above the act. Escape and Back close it and keep what was typed
+ * (`onOpenChange`); Cancel discards it (`onReset`).
  */
-export function RouteCommandForm({
+export function RouteCommandLayer({
   label,
   fields,
   reason,
   command,
-  disabled,
-  returnTo,
-  onCancel: cancel,
+  disabled = false,
+  open,
+  onOpenChange,
+  onReset,
+  layer = { kind: "dialog" },
+  finalFocus,
+  history = "address",
 }: {
   label: string;
   fields?: ReactNode;
   reason?: { value: string; onChange: (value: string) => void; problem: string | undefined };
   command: RouteCommandState;
   disabled?: boolean;
-  /** The id of the control that opens the form. */
-  returnTo: string;
-  /** Closes the form; by default it leaves the address's form. */
-  onCancel?: (() => void) | undefined;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Cancel's discard: the next open starts empty. */
+  onReset: () => void;
+  layer?: RouteLayer;
+  /** Where focus goes as it closes: the control that opens it, else the case's next place. */
+  finalFocus?: FinalFocus | undefined;
+  history?: "own" | "address";
 }) {
   const id = useId();
-  const navigate = useNavigate();
-  const onCancel = cancel ?? (() => void closeAct(navigate));
-  // However the form closes, by Cancel, Escape, Back, or an answer, focus it leaves on the page's
-  // body returns to the control that opens it; an answer then moves it on.
-  useEffect(
-    () => () => {
-      if (document.activeElement === document.body) focusShown(document.getElementById(returnTo));
-    },
-    [returnTo],
-  );
-  const online = useOnline();
   const { confirmation, unattended, error } = command;
   const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;
-  const onKeyDown = (event: KeyboardEvent) => {
-    const target = event.target as HTMLElement;
-    if (event.key !== "Escape" || target.getAttribute("aria-expanded") === "true") return;
-    event.preventDefault();
-    event.stopPropagation();
-    onCancel();
+  const form = { handleSubmit: () => command.send(), reset: onReset };
+  const shown = !conflict && error && !reason?.problem && error.message !== confirmation;
+  const actProps = {
+    id: ROUTE_ACT,
+    disabled,
+    onFocus: command.intent,
+    onPointerEnter: command.intent,
+    "aria-describedby": `${id}-confirm`,
   };
+  const body = (
+    <>
+      {fields}
+      {reason && (
+        <TextareaField
+          id={`${id}-reason`}
+          label="Reason"
+          problem={reason.problem}
+          value={reason.value}
+          onChange={(event) => {
+            reason.onChange(event.target.value);
+            if (reason.problem) command.reset();
+          }}
+          rows={3}
+          aria-required
+          alert
+        />
+      )}
+      {/* Held open, so the line arriving moves nothing (ST-1). */}
+      <div
+        id={`${id}-confirm`}
+        className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
+      >
+        {confirmation}
+        <Unattended sentences={unattended} />
+      </div>
+      <p role="status" className="sr-only">
+        {command.pending ? "Sending" : ""}
+      </p>
+      {conflict && (
+        <Alert role="status">
+          <AlertTitle>{conflict.message}</AlertTitle>
+          <AlertDescription>
+            {conflict.changes?.map((sentence) => (
+              <p key={sentence}>{sentence}</p>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+  // A layer with no field puts focus on its act (Layers, not reveals, invariant 2).
+  const initial = fields || reason ? undefined : ROUTE_ACT;
+  if (layer.kind === "anchored")
+    return (
+      <AnchoredForm
+        open={open}
+        onOpenChange={onOpenChange}
+        anchor={layer.anchor}
+        title={label}
+        form={form}
+        act={label}
+        pending={command.pending}
+        error={shown ? error : null}
+        variant={destructive.includes(command.name) ? "destructive" : "default"}
+        actProps={actProps}
+        wide
+      >
+        {body}
+      </AnchoredForm>
+    );
   return (
-    <div data-act-form className="rounded-lg border p-4">
-      <fieldset onKeyDown={onKeyDown} className="flex min-w-0 flex-col gap-4">
-        <legend className="mb-4 text-sm font-medium">{label}</legend>
-        {fields}
-        {reason && (
-          <TextareaField
-            id={`${id}-reason`}
-            label="Reason"
-            problem={reason.problem}
-            value={reason.value}
-            onChange={(event) => {
-              reason.onChange(event.target.value);
-              if (reason.problem) command.reset();
-            }}
-            rows={3}
-            aria-required
-            alert
-          />
-        )}
-        <div className="flex flex-wrap gap-2 max-md:flex-col">
-          <CommandButton
-            variant={destructive.includes(command.name) ? "destructive" : "default"}
-            pending={command.pending}
-            disabled={disabled}
-            aria-describedby={`${id}-confirm${online ? "" : ` ${id}-offline`}`}
-            onClick={() => void command.send()}
-            onFocus={command.intent}
-            onPointerEnter={command.intent}
-            touch
-          >
-            {label}
-          </CommandButton>
-          <div
-            id={`${id}-confirm`}
-            className="flex min-h-5 w-full flex-col gap-2 text-sm text-pretty text-muted-foreground md:order-last"
-          >
-            {confirmation}
-            <Unattended sentences={unattended} />
-          </div>
-          {!online && (
-            <p id={`${id}-offline`} className="w-full text-sm text-muted-foreground md:order-last">
-              {OFFLINE_REASON}
-            </p>
-          )}
-          <Button variant="ghost" onClick={onCancel} touch>
-            Cancel
-          </Button>
-        </div>
-        <p role="status" className="sr-only">
-          {command.pending ? "Sending" : ""}
-        </p>
-        {conflict ? (
-          <Alert role="status">
-            <AlertTitle>{conflict.message}</AlertTitle>
-            <AlertDescription>
-              {conflict.changes?.map((sentence) => (
-                <p key={sentence}>{sentence}</p>
-              ))}
-            </AlertDescription>
-          </Alert>
-        ) : (
-          error &&
-          !reason?.problem &&
-          error.message !== confirmation && <ErrorMessage error={error} />
-        )}
-      </fieldset>
-    </div>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={label}
+      history={history}
+      finalFocus={finalFocus}
+      initialFocus={initial}
+    >
+      <DialogForm
+        form={form}
+        label={label}
+        act={label}
+        pending={command.pending}
+        error={shown ? error : null}
+        destructive={destructive.includes(command.name)}
+        actProps={actProps}
+      >
+        {body}
+      </DialogForm>
+    </FormDialog>
   );
 }
 

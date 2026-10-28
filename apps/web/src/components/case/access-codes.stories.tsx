@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { failure, json } from "@/testing/fixtures";
 import { caseQueries, mockApi, storyCase } from "@/testing/stories";
 import { AccessCodes } from "./access-codes";
@@ -32,6 +32,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Set code's popover, once it has opened beside its button. */
+const layer = async () => {
+  const found = await screen.findByRole("dialog", { name: "Access code for Dana Reyes" });
+  await waitFor(() => expect(found).toBeVisible());
+  return within(found);
+};
+
 /** None set: who needs one, and Set code for whoever may set it. */
 export const NotSet: Story = {
   play: async ({ canvas }) => {
@@ -56,10 +63,11 @@ export const EmailWaits: Story = {
 export const Generated: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
-    const field = canvas.getByRole("textbox", { name: "Access code" });
+    const open = await layer();
+    const field = open.getByRole("textbox", { name: "Access code" });
     const first = (field as HTMLInputElement).value;
     await expect(first).toMatch(/^[2-9A-HJKMNP-Z]{8}$/);
-    await userEvent.click(canvas.getByRole("button", { name: "Generate" }));
+    await userEvent.click(open.getByRole("button", { name: "Generate" }));
     await expect((field as HTMLInputElement).value).toMatch(/^[2-9A-HJKMNP-Z]{8}$/);
   },
 };
@@ -70,11 +78,12 @@ export const Generated: Story = {
  */
 export const OpenOnArrival: Story = {
   args: { detail: detailWith(code("unset", true, true)), openFirst: true },
-  play: async ({ canvas }) => {
-    const field = canvas.getByRole("textbox", { name: "Access code" });
-    await expect(field).toHaveFocus();
+  play: async () => {
+    const open = await layer();
+    const field = open.getByRole("textbox", { name: "Access code" });
+    await waitFor(() => expect(field).toHaveFocus());
     await expect((field as HTMLInputElement).value).toMatch(/^[2-9A-HJKMNP-Z]{8}$/);
-    await expect(canvas.getByRole("button", { name: "Set code" })).toBeEnabled();
+    await expect(open.getByRole("button", { name: "Set code" })).toBeEnabled();
   },
 };
 
@@ -143,36 +152,38 @@ export const Refused: Story = {
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
-    const field = canvas.getByRole("textbox", { name: "Access code" });
+    const open = await layer();
+    const field = open.getByRole("textbox", { name: "Access code" });
     await expect(field).toHaveAccessibleDescription(
       "A new one is filled in; change it if you like, 6 to 32 letters and digits. Give it to Dana Reyes by phone or in person. OfRecord never emails it.",
     );
     await userEvent.clear(field);
     await userEvent.type(field, "12");
-    await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
+    await userEvent.click(open.getByRole("button", { name: "Set code" }));
     await expect(
-      await canvas.findByText("Use 6 to 32 letters and digits. Spaces and dashes are left out."),
+      await open.findByText("Use 6 to 32 letters and digits. Spaces and dashes are left out."),
     ).toBeVisible();
     await expect(field).toHaveAttribute("aria-invalid", "true");
   },
 };
 
-/** Set: the form closes, the code is gone from the page, and the line says how to give it. */
+/** Set: the popover closes, the code is gone from the page, and the line says how to give it. */
 export const Saved: Story = {
   beforeEach: () => mockApi([[/POST .*\/access-codes\//, () => json(200, code("set"))]]),
   args: { detail: detailWith(code("unset")) },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
-    const field = canvas.getByRole("textbox", { name: "Access code" });
+    const open = await layer();
+    const field = open.getByRole("textbox", { name: "Access code" });
     await userEvent.clear(field);
     await userEvent.type(field, "RIVER42");
-    await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
+    await userEvent.click(open.getByRole("button", { name: "Set code" }));
     await expect(
       await canvas.findByText(
         "Access code set. Give it to Dana Reyes by phone or in person. OfRecord never emails it.",
       ),
     ).toBeVisible();
-    await expect(canvas.queryByRole("textbox")).toBeNull();
-    await expect(canvas.queryByDisplayValue("RIVER42")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    await expect(screen.queryByDisplayValue("RIVER42")).toBeNull();
   },
 };

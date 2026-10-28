@@ -34,7 +34,6 @@ import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
 import { scopeOf } from "@/lib/store";
 import { type Comment, commentList, objectList, packageList, processList } from "@/lib/tables";
-import { AddRequirement } from "./add-requirement";
 import { focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CaseBrief } from "./case-brief";
@@ -346,17 +345,10 @@ export function CaseView({
           >
             <CaseTitle detail={detail} headingId={CASE_HEADING} />
             <Standing detail={detail} />
-            <CaseCommandOpen detail={detail} act={search.act} onAnnounce={setAnnouncement} />
+            <CaseCommand detail={detail} act={search.act} onAnnounce={setAnnouncement} />
             <Facts facts={cells("heading", detail.facts.slice(0, HEADING_FACTS))} />
             {bar("heading")}
-            <CaseTabs
-              detail={detail}
-              tab={tab}
-              adding={search.act === "add"}
-              comments={comments}
-              follow={follow}
-              onAnnounce={setAnnouncement}
-            />
+            <CaseTabs detail={detail} tab={tab} comments={comments} follow={follow} />
           </div>
         </div>
         <div
@@ -755,18 +747,13 @@ function FileCitedBy({ versionId }: { versionId: string | null | undefined }) {
 function CaseTabs({
   detail,
   tab,
-  adding,
   comments,
   follow,
-  onAnnounce,
 }: {
   detail: CaseDetail;
   tab: string;
-  /** The form that adds a requirement is open under the list. */
-  adding: boolean;
   comments: number | undefined;
   follow: ReturnType<typeof useFollow> | undefined;
-  onAnnounce: (lines: string[]) => void;
 }) {
   const navigate = useNavigate();
   return (
@@ -798,7 +785,6 @@ function CaseTabs({
         <h2 className="sr-only">Requirements</h2>
         <div className="flex flex-col gap-4">
           <RequirementList detail={detail} />
-          {adding && <AddRequirement key={detail.case.id} detail={detail} onDone={onAnnounce} />}
         </div>
         <CaseComments detail={detail} count={comments} follow={follow} />
       </TabsContent>
@@ -896,28 +882,5 @@ function CaseComments({
         place={{ subject: { case_id: detail.case.id }, projectId: detail.case.project_id }}
       />
     </Section>
-  );
-}
-
-/** The form of a command on the whole case the address opens, saying what it changed once done. */
-function CaseCommandOpen({
-  detail,
-  act,
-  onAnnounce,
-}: {
-  detail: CaseDetail;
-  act: CaseSearch["act"];
-  onAnnounce: (lines: string[]) => void;
-}) {
-  if (act !== "close" && act !== "migrate" && act !== "reopen-case") return null;
-  return (
-    <CaseCommand
-      key={`${detail.case.id}-${act}`}
-      detail={detail}
-      act={act}
-      onDone={(result) =>
-        onAnnounce(act === "migrate" ? result.difference.sentences : result.evaluation.blockers)
-      }
-    />
   );
 }

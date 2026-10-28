@@ -1,7 +1,5 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import type { FormEvent } from "react";
 import type { Input, Output } from "./api";
-import { uuidv7 } from "./ids";
 import { useStoredRows } from "./replica";
 import type { Session } from "./session";
 import { views } from "./tables";
@@ -156,14 +154,4 @@ export function useViewWrites(
       },
   );
   return { create, update, remove };
-}
-
-/**
- * The name a Save view form holds, trimmed, and an id minted for the View it makes, or null for no
- * name; the form's submit goes no further.
- */
-export function namedView(event: FormEvent<HTMLFormElement>): { name: string; id: string } | null {
-  event.preventDefault();
-  const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
-  return name ? { name, id: uuidv7() } : null;
 }

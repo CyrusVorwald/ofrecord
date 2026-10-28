@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { type Act, type CaseSearch, openAct } from "@/lib/case";
 import { mayRun, useSession } from "@/lib/session";
@@ -107,4 +107,23 @@ export function useActActions(
     destructive: destructive.includes(act),
     run: () => void openAct(navigate, act, requirementId),
   }));
+}
+
+/**
+ * The act a route command's layer holds: the address's while it names one of `acts`, else the one
+ * it last named, so its form stays mounted, closed, and Escape or Back keep what was typed, as a
+ * `FormDialog` keeps it (docs/client-architecture.md, Layers, not reveals). Another act starts a
+ * new form; `next`, after Cancel or an applied command, starts the next one empty. `key` names the
+ * form's round.
+ */
+export function useHeldAct<A extends Act>(act: Act | undefined, acts: readonly A[]) {
+  const [held, setHeld] = useState<{ act: A; round: number } | null>(null);
+  const asked = acts.includes(act as A) ? (act as A) : undefined;
+  if (asked && held?.act !== asked) setHeld({ act: asked, round: (held?.round ?? 0) + 1 });
+  return {
+    held: held?.act,
+    key: held ? `${held.act}-${held.round}` : "",
+    open: asked !== undefined && asked === held?.act,
+    next: () => setHeld((was) => was && { ...was, round: was.round + 1 }),
+  };
 }

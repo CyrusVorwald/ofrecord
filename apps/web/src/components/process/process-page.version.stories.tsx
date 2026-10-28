@@ -1,6 +1,6 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { keys } from "@/lib/keys";
 import { cases, processList, versionList } from "@/lib/tables";
@@ -198,7 +198,7 @@ export const OpenCasesToMigrate: Story = {
   },
 };
 
-/** A row's button opens its form in place, asks for its confirmation, and puts focus on the act. */
+/** A row's button opens its form in a dialog, asks for its confirmation, and puts focus on the act. */
 export const RowOpen: Story = {
   name: "A row open",
   ...migrating([4, 5]),
@@ -207,14 +207,17 @@ export const RowOpen: Story = {
     await userEvent.click(
       canvas.getAllByRole("button", { name: "Migrate to version 2" })[0] as HTMLElement,
     );
-    const form = within(canvas.getByRole("group", { name: "Migrate Case 4" }));
+    const form = within(await screen.findByRole("dialog", { name: "Migrate Case 4" }));
     const act = form.getByRole("button", { name: "Migrate Case 4" });
     await waitFor(() => expect(act).toHaveFocus());
     await waitFor(() =>
       expect(act).toHaveAccessibleDescription("Sentinel moving Case 4 to version 2."),
     );
     await expect(sent[0]).toMatchObject({ process_version_id: versionId(2) });
-    await expect(canvas.getAllByRole("button", { name: "Migrate to version 2" })).toHaveLength(1);
+    // The row's button stays where it was, under the dialog.
+    await expect(
+      canvas.getAllByRole("button", { name: "Migrate to version 2", hidden: true }),
+    ).toHaveLength(2);
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
       expect(canvas.getAllByRole("button", { name: "Migrate to version 2" })[0]).toHaveFocus(),
@@ -238,15 +241,15 @@ export const Refused: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Migrate to version 2" }));
-    const act = canvas.getByRole("button", { name: "Migrate Case 4" });
+    const act = await screen.findByRole("button", { name: "Migrate Case 4" });
     await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
     await userEvent.click(act);
-    const alert = await canvas.findByRole("alert");
+    const alert = await screen.findByRole("alert");
     await expect(alert).toHaveTextContent(
       "Sentinel this case already runs under version 2 or later.",
     );
     await expect(alert).not.toHaveTextContent("Reference");
-    await expect(canvas.getByRole("link", { name: /^Case 4/ })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: /^Case 4/, hidden: true })).toBeVisible();
   },
 };
 
@@ -259,7 +262,7 @@ export const OneOfTwoMoved: Story = {
     await userEvent.click(
       canvas.getAllByRole("button", { name: "Migrate to version 2" })[0] as HTMLElement,
     );
-    const act = canvas.getByRole("button", { name: "Migrate Case 4" });
+    const act = await screen.findByRole("button", { name: "Migrate Case 4" });
     await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
     await userEvent.click(act);
     await waitFor(() =>
@@ -286,7 +289,7 @@ export const EmptyAfterMigration: Story = {
   }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Migrate to version 2" }));
-    const act = canvas.getByRole("button", { name: "Migrate Case 4" });
+    const act = await screen.findByRole("button", { name: "Migrate Case 4" });
     await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
     await userEvent.click(act);
     await waitFor(() =>

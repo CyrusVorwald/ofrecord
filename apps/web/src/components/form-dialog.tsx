@@ -11,6 +11,7 @@ import {
 } from "@ofrecord/ui/components/dialog";
 import { cn } from "@ofrecord/ui/lib/utils";
 import {
+  type ComponentProps,
   createContext,
   type KeyboardEvent,
   type ReactElement,
@@ -147,7 +148,9 @@ function useFocusBack(
  * `finalFocus` (the menu's trigger for a layer opened from a menu item, which is gone). While its
  * form is sending, nothing but the answer closes it, and a stray click from the press that opened
  * it is dropped (`useStrayGuard`). `trigger`, the page's control that opens it, renders where the
- * dialog is placed and says it is open (`aria-expanded`), never moving.
+ * dialog is placed and says it is open (`aria-expanded`), never moving. A layer whose open state
+ * is the address's (`history="address"`, the case's `act`) takes no history entry of its own: the
+ * navigation that opened it pushed the one Back pops.
  */
 export function FormDialog({
   open,
@@ -158,10 +161,13 @@ export function FormDialog({
   finalFocus,
   initialFocus,
   trigger,
+  history = "own",
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Whose history entry Back pops to close it: its own, or the address's that opened it. */
+  history?: "own" | "address";
   /** The control that opens it, a button; absent when a menu item or a key opens it. */
   trigger?: ReactElement | false | undefined;
   title: string;
@@ -177,7 +183,7 @@ export function FormDialog({
     if (!next && busy) return;
     onOpenChange(next);
   };
-  useBackCloses(open, () => change(false));
+  useBackCloses(open && history === "own", () => change(false));
   const stray = useStrayGuard(open);
   const popup = useRef<HTMLDivElement>(null);
   useFocusBack(open, popup, finalFocus);
@@ -307,6 +313,7 @@ export function DialogForm({
   error,
   destructive = false,
   secondary,
+  actProps,
   className,
   children,
 }: {
@@ -317,6 +324,11 @@ export function DialogForm({
   /** The refusal no field shows (`useProblems`'s `unshown`). */
   error?: Error | null | undefined;
   destructive?: boolean;
+  /**
+   * The act's own handlers and description, as a route command asks for its dry run when the act
+   * is focused or pointed at and is described by the confirmation it shows (AnchoredForm's too).
+   */
+  actProps?: Partial<ComponentProps<typeof CommandButton>> & Record<`data-${string}`, string>;
   /** Another way out beside Cancel, such as Use the default. */
   secondary?: ReactNode;
   className?: string;
@@ -348,9 +360,12 @@ export function DialogForm({
             touch
             variant={destructive ? "destructive" : "default"}
             pending={pending}
-            aria-describedby={describedBy}
             aria-keyshortcuts={SUBMIT_KEY.aria}
             title={`${act} (${SUBMIT_KEY.display})`}
+            {...actProps}
+            aria-describedby={
+              [describedBy, actProps?.["aria-describedby"]].filter(Boolean).join(" ") || undefined
+            }
           >
             {act}
           </CommandButton>

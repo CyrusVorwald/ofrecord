@@ -61,6 +61,7 @@ export function AnchoredForm({
   wide = false,
   tall = false,
   anchor,
+  finalFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -71,6 +72,8 @@ export function AnchoredForm({
    * menu's own button, which takes focus back as it closes (wave 7, the list menu's As of).
    */
   anchor?: RefObject<HTMLElement | null>;
+  /** Where focus goes as it closes, when not its control: where its act's answer moves on to. */
+  finalFocus?: FinalFocus | undefined;
   title: string;
   description?: ReactNode;
   form: Submittable;
@@ -147,6 +150,7 @@ export function AnchoredForm({
       onOpenChange={change}
       trigger={trigger}
       anchor={anchor}
+      finalFocus={finalFocus}
       title={title}
       description={description}
       pending={pending}
