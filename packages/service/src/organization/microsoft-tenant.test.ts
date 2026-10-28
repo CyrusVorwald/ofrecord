@@ -1,7 +1,9 @@
 import { memoryTenantConsent } from "@ofrecord/ports/testing";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import type { CallerContext } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
 import {
   createHarness,
   type Harness,
@@ -101,10 +103,28 @@ describe.skipIf(!hasDatabase())("connecting the organization's Microsoft tenant"
     expect((await settings("admin")).meetings.teams_tenant_id).toBeNull();
   });
 
+  it("refuses the claim to an administrator demoted since they started it", async () => {
+    await h.grantRole("approver", "Admin", null);
+    const trip = await connect(h.caller("approver"));
+    await h.revokeGrants("approver", { role: "Admin", projectId: null });
+    await expect(trip.finish()).rejects.toSatisfy(isNotPermitted);
+    expect((await settings("admin")).meetings.teams_tenant_id).toBeNull();
+  });
+
   it("keeps the tenant Entra proved, audited, and its state works once", async () => {
     const trip = await connect(h.caller("admin"));
+    // The sign-in comes back a minute later: the claim is stamped with the operation's clock.
+    h.clock.advance(60_000);
     expect(await trip.finish()).toBe(TENANT);
     expect((await settings("admin")).meetings.teams_tenant_id).toBe(TENANT);
+    const [claimed] = await h.sql("system", (tx) =>
+      rows<{ at: Date }>(
+        tx,
+        sql`SELECT teams_tenant_claimed_at AS at FROM organization_settings
+             WHERE organization_id = ${h.organization.organizationId}`,
+      ),
+    );
+    expect(claimed?.at).toEqual(h.clock.now());
     await expect(trip.finish()).rejects.toSatisfy(isInvalid);
     // Another administrator's state is not this one's.
     await expect(
