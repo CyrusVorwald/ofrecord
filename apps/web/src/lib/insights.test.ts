@@ -190,6 +190,10 @@ describe("insights in the browser", () => {
     // A measure with nothing to read yet is offered only while shown.
     expect(measureChoices("cases").map((c) => c.key)).not.toContain("sampled_disagreed");
     expect(measureChoices("sampled_disagreed").map((c) => c.key)).toContain("sampled_disagreed");
+    // What the deployment never makes is not offered (review N8).
+    const plain = measureChoices("cases", { drafts: false, agents: false }).map((c) => c.key);
+    expect(plain).not.toContain("draft_outcomes");
+    expect(plain).not.toContain("decided_by_agent");
     const slices = choicesOf({ measure: "cases" }, "slice");
     expect(slices.find((c) => c.key === "waiting_on")).toEqual({
       key: "waiting_on",

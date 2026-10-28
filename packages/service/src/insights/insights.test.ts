@@ -169,7 +169,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
     const unsplit = await read("admin", at({ measure: "requirements", segment: "none" }));
     expect(unsplit.segment).toBeNull();
     const timely = await read("admin", at({ measure: "requirements" }));
-    expect(timely.segment).toEqual({ key: "timeliness", name: "Timeliness" });
+    expect(timely.segment).toEqual({ key: "timeliness", name: "On time or late" });
     const budget = timely.groups.find((g) => g.key === "budget");
     expect(budget?.segments.map((s) => s.key)).toEqual(expect.arrayContaining(["overdue"]));
   });
@@ -428,7 +428,7 @@ describe.skipIf(!hasDatabase())("insights", () => {
     expect(
       list.items.every((r) => r.timeliness === "overdue" && r.requirement_name === "Budget review"),
     ).toBe(true);
-    expect(list.filter_words).toContain("Timeliness");
+    expect(list.filter_words).toContain("On time or late");
   });
 
   it("lists what needs a look first: open past due, open by due time, not started, then closed (CL-6)", async () => {

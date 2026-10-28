@@ -59,11 +59,35 @@ const measureGroups: [string, InsightMeasure[]][] = [
   ],
 ];
 
-/** The Measure select's choices, each under its group, the reading's own always among them. */
-export const measureChoices = (shown: InsightMeasure): Choice[] =>
+/**
+ * What the deployment makes (`get-meta`'s features): drafts come from the assistant or an outside
+ * client, and an agent decides only through an outside client (review N8).
+ */
+export interface MadeHere {
+  drafts: boolean;
+  agents: boolean;
+}
+
+/** The measures that read what only a deployment that makes it has. */
+const needs: Partial<Record<InsightMeasure, keyof MadeHere>> = {
+  draft_outcomes: "drafts",
+  decided_by_agent: "agents",
+};
+
+/**
+ * The Measure select's choices, each under its group, the reading's own always among them: a
+ * measure with nothing to read yet, or of what this deployment never makes, is left out.
+ */
+export const measureChoices = (
+  shown: InsightMeasure,
+  made: MadeHere = { drafts: true, agents: true },
+): Choice[] =>
   measureGroups.flatMap(([group, keys]) =>
     keys
-      .filter((key) => key === shown || !measures[key].later)
+      .filter((key) => {
+        const need = needs[key];
+        return key === shown || (!measures[key].later && (need === undefined || made[need]));
+      })
       .map((key) => ({ key, name: measures[key].name, group })),
   );
 

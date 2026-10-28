@@ -10,11 +10,13 @@ import {
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { cn } from "@ofrecord/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { LoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
+import { metaOptions } from "@/lib/assistant";
 import type { Reading } from "@/lib/display";
 import { formatHours } from "@/lib/format";
 import {
@@ -25,6 +27,7 @@ import {
   type Insight,
   type InsightInput,
   isDateSlice,
+  type MadeHere,
   type Mark,
   measureChoices,
   shownSegment,
@@ -162,6 +165,15 @@ export function InsightsPane(props: InsightsPaneProps) {
   );
 }
 
+/** What this deployment makes, as the Measure select offers (review N8). */
+function useMadeHere(): MadeHere {
+  const features = useQuery({ ...metaOptions(), select: (m) => m.features }).data;
+  return {
+    drafts: features ? features.assistant || features.mcp : true,
+    agents: features ? features.mcp : true,
+  };
+}
+
 const same = (a: Mark | null, b: Mark) => a?.group === b.group && a.segment === b.segment;
 
 /**
@@ -214,6 +226,7 @@ function Choices({
   /** The Measure select was opened, by pointer or keys. */
   onMeasureOpen: () => void;
 }) {
+  const made = useMadeHere();
   const m = measures[reading.measure];
   const slices = choicesOf(reading, "slice", attributes);
   const segments = choicesOf(reading, "segment", attributes);
@@ -225,7 +238,7 @@ function Choices({
         label="Measure"
         value={reading.measure}
         title={m.description}
-        choices={measureChoices(reading.measure)}
+        choices={measureChoices(reading.measure, made)}
         onChange={(measure) => onChange({ measure: measure as Reading["measure"] })}
         onOpen={onMeasureOpen}
       />
