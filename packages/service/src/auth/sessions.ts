@@ -64,6 +64,9 @@ export async function createSession(
       channel: input.channel,
       subjectKind: "session",
       subjectId: id,
+      // How the person signed in, kept as long as the audit log is, so the sign-in settings count
+      // the last 30 days after the session itself is gone (runtime R2-16).
+      detail: { methods: signIn?.methods ?? null, context_class: signIn?.contextClass ?? null },
     });
   });
   return { id, token, expiresAt };
