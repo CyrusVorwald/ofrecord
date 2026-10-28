@@ -9,9 +9,6 @@ import type { RegistryDeps, ServiceDeps } from "../registry/definition.ts";
 import { one, type Tx, withSession } from "../session/index.ts";
 import { type CardData, type CardFrame, type CardView, offeredOutcomes, openCard } from "./card.ts";
 
-/** What the chat core runs on: the service's dependencies and its registry. */
-export type ChatDeps = RegistryDeps;
-
 /** A card's copy as the core reads it. */
 export interface CardRow {
   id: string;
@@ -128,7 +125,7 @@ export async function addressedAsSystem(
 }
 
 /** The emailed page's view, read as the person on the platform's channel. */
-const viewFor = (deps: ChatDeps, addressed: Addressed, basis: ChatIdentityBasis) =>
+const viewFor = (deps: RegistryDeps, addressed: Addressed, basis: ChatIdentityBasis) =>
   landingFor(deps, addressed.target, {
     returnTo: new URL(addressed.frame.caseUrl).pathname,
     // A same-tenant Entra account counts as signed in; a connected one as an emailed link does.
@@ -143,7 +140,7 @@ const viewFor = (deps: ChatDeps, addressed: Addressed, basis: ChatIdentityBasis)
  * version the card shows. A dry run the engine refuses leaves that Outcome off the card.
  */
 async function cardContent(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   addressed: Addressed,
   basis: ChatIdentityBasis,
 ): Promise<{ view: CardView; confirmations: Record<string, string> }> {
@@ -180,7 +177,7 @@ async function cardContent(
  * review C-5), as Salesforce re-reads an approval before acting on a press.
  */
 export async function offeredNow(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   addressed: Addressed,
   basis: ChatIdentityBasis,
 ): Promise<string[]> {
@@ -189,7 +186,7 @@ export async function offeredNow(
 
 /** An open copy, read now: its content, the version and Evidence it shows, and the card, whose buttons carry both. */
 export async function renderOpen(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   addressed: Addressed,
   input: { basis: ChatIdentityBasis; data: CardData; note?: string },
 ): Promise<{ card: ChatCard; version: number; evidenceIds: string[] }> {

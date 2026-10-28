@@ -69,7 +69,7 @@ export async function execute(
   const deps = gatewayDeps(executor, prepare);
   // A Draft is sent by running its act as the person, through this function (drafts/send.ts).
   if (op.name === "send-draft")
-    return executor.boundary.send(deps, asked, input, (n, c, i) => execute(executor, n, c, i));
+    return executor.boundary.send(deps, asked, input, executor.registryCall);
   // A retry with the same key is answered before anything is decided or rehearsed again (N1).
   const claim = await claimFor(executor, op, asked, input);
   if (claim.replay) return claim.replay;

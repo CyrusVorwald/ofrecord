@@ -30,6 +30,7 @@ import type {
   OperationContext,
   RegistryDeps,
   ServiceDefaults,
+  ServiceDeps,
 } from "../registry/definition.ts";
 import { exactlyOne, rows, type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
@@ -364,7 +365,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const clock = fakeClock(new Date(databaseNow()));
   const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
-  const deps: RegistryDeps = {
+  const given: ServiceDeps = {
     db,
     ports: {
       ...ports.ports,
@@ -405,10 +406,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     observeEvents: (subject, written) => {
       if (written > 0) recordCovered(`${EMITTED}${subject.kind}:${subject.name}`);
     },
-    // A worker a test builds directly runs operations through the service's own registry.
-    registryCall: (name, caller, input) => service.execute(name, caller, input),
   };
-  const service = createService(deps);
+  const service = createService(given);
+  // A worker a test builds directly runs operations through the service's own registry.
+  const deps: RegistryDeps = { ...given, registryCall: service.execute };
   let claimedTenant = false;
   const slug = `org-${randomBytes(3).toString("hex")}`;
   const created = await service.createOrganization({

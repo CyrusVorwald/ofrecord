@@ -12,9 +12,9 @@ import { sql } from "drizzle-orm";
 import { loadCase } from "../cases/load-state.ts";
 import { isServiceError } from "../errors.ts";
 import { systemActorOf } from "../permissions.ts";
+import type { RegistryDeps } from "../registry/definition.ts";
 import { one, rows, withSession } from "../session/index.ts";
 import { sealConnect } from "./identities.ts";
-import type { ChatDeps } from "./view.ts";
 import { accessFor } from "./workspaces.ts";
 
 /**
@@ -62,7 +62,7 @@ interface Known {
 
 /** The account's Member in one Organization, and that Organization's Slack token, read as its System. */
 async function memberIn(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   organizationId: string,
   user: ChatUser,
@@ -89,7 +89,7 @@ async function memberIn(
  * Slack: the one Organization that added the tenant's workspace, found before any session by a
  * function that answers its id alone (review N2), and its Member with this account.
  */
-async function slackAccount(deps: ChatDeps, user: ChatUser) {
+async function slackAccount(deps: RegistryDeps, user: ChatUser) {
   const found = await withSession(deps.db, {}, (tx) =>
     one<{ id: string | null }>(
       tx,
@@ -100,7 +100,7 @@ async function slackAccount(deps: ChatDeps, user: ChatUser) {
 }
 
 /** Teams: every Organization whose Member holds this account, live; the app is the deployment's own. */
-async function teamsAccount(deps: ChatDeps, user: ChatUser) {
+async function teamsAccount(deps: RegistryDeps, user: ChatUser) {
   const found = await withSession(deps.db, {}, (tx) =>
     rows<{ organization_id: string; actor_id: string }>(
       tx,
@@ -112,7 +112,7 @@ async function teamsAccount(deps: ChatDeps, user: ChatUser) {
 
 /** A case as the Member reads it, or none when they cannot: their own session decides. */
 async function readAs(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   who: Known,
   ref: Ref,
 ): Promise<{ number: number; process: string; evaluation: Evaluation } | undefined> {
@@ -214,7 +214,7 @@ function offerCard(
  * privately whether to show more of the first case.
  */
 export async function unfurlLink(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   link: Link,
 ): Promise<{ answer: ChatUnfurl; access?: ChatAccess } | undefined> {
@@ -243,7 +243,7 @@ export async function unfurlLink(
 
 /** Each case the account's Member reads, minimal, and the question about the first where it was posted. */
 async function previewsFor(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   refs: Ref[],
   known: Known[],
   link: Link,
@@ -261,7 +261,7 @@ async function previewsFor(
 }
 
 /** The first of the account's Members who reads the case, with what they read. */
-async function firstReader(deps: ChatDeps, known: Known[], ref: Ref) {
+async function firstReader(deps: RegistryDeps, known: Known[], ref: Ref) {
   for (const who of known) {
     const read = await readAs(deps, who, ref);
     if (read) return { who, read };
@@ -282,7 +282,7 @@ const said = (line: string): ChatCard => ({ summary: line, title: line, blocks: 
  * Answers what the private message then says, or undefined for a press that is not this question.
  */
 export async function choosePreview(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   pressed: Pressed,
 ): Promise<ChatCard | undefined> {

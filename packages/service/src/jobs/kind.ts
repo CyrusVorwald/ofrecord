@@ -89,8 +89,9 @@ export interface WorkerView {
     options?: { snapshot?: boolean },
   ): Promise<T>;
   /**
-   * What the service runs on, for a kind that reads as a person outside the worker's transactions,
-   * with the registry, which a press on an approval card decides through as the person (ADR 0014).
+   * What the service runs on, for a kind that reads as a person outside the worker's transactions.
+   * It carries the registry, through which a press on an approval card decides as the person
+   * (ADR 0014).
    */
   deps: RegistryDeps;
   /**

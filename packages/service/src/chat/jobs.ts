@@ -15,7 +15,7 @@ import { isServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { actorNames } from "../members.ts";
-import type { OperationContext } from "../registry/definition.ts";
+import type { OperationContext, RegistryDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -32,7 +32,6 @@ import { renderCurrent } from "./render.ts";
 import {
   addressedCard,
   type CardRow,
-  type ChatDeps,
   cardById,
   cardColumns,
   offeredNow,
@@ -381,7 +380,7 @@ const chatPostCard = defineJobKind({
  * came meanwhile. A conversation gone, the app removed for the person, or the workspace's token
  * ended: the copy cannot be rewritten, so it is not tried again, and a token ended is recorded.
  */
-async function rewrite(worker: WorkerView, deps: ChatDeps, systemId: string, card: CardRow) {
+async function rewrite(worker: WorkerView, deps: RegistryDeps, systemId: string, card: CardRow) {
   const port = deps.ports.chat?.[card.platform];
   const found = await worker.transaction(async (ctx) => {
     const identity = await identityById(ctx.tx, card.chat_identity_id);

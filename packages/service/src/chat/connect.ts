@@ -1,11 +1,10 @@
 import { approvalCard, chatPlatformNames } from "@ofrecord/engine";
 import type { ChatPlatform } from "@ofrecord/ports";
 import { invalid, notFound } from "../errors.ts";
-import type { CallerContext } from "../registry/definition.ts";
+import type { CallerContext, RegistryDeps } from "../registry/definition.ts";
 import { withSession } from "../session/index.ts";
 import { connectCode, sealConnect, tokenProblems, unsealConnect } from "./identities.ts";
 import { slackAuthorizeUrl } from "./sign-in.ts";
-import type { ChatDeps } from "./view.ts";
 import { liveWorkspace } from "./workspaces.ts";
 
 /**
@@ -24,7 +23,7 @@ export type Confirmed =
   | { kind: "code"; pending: string; platform: ChatPlatform; name: string | null };
 
 /** What a Connect link names, for the page that confirms it: the platform, the account, and the workspace. */
-export async function connecting(deps: ChatDeps, sealed: string, organizationId?: string) {
+export async function connecting(deps: RegistryDeps, sealed: string, organizationId?: string) {
   const opened = await unsealConnect(deps.ports.kms, sealed, deps.clock.now());
   if (!opened.ok)
     return {
@@ -59,7 +58,7 @@ export async function connecting(deps: ChatDeps, sealed: string, organizationId?
  * Teams, the code posted to the account and the pending token the page keeps to send it back with.
  */
 export async function confirmConnect(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   caller: CallerContext,
   sealed: string,
 ): Promise<Confirmed> {
