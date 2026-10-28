@@ -66,6 +66,26 @@ const importScope = (ctx: OperationContext, job: JobRow, now: Date) => ({
   projectId: job.project_id,
 });
 
+/**
+ * A row's values with each address it fills a part of laid over the address the record holds
+ * (records-lists 6.6), so a column of City alone keeps the street.
+ */
+function overAddresses(
+  attributes: readonly AttributeDef[],
+  values: Readonly<Record<string, unknown>>,
+  before: Readonly<Record<string, unknown>>,
+) {
+  const addresses = new Set(attributes.filter((a) => a.type === "location").map((a) => a.slug));
+  return Object.fromEntries(
+    Object.entries(values).map(([slug, value]) => [
+      slug,
+      addresses.has(slug) && before[slug] && typeof before[slug] === "object"
+        ? { ...(before[slug] as object), ...(value as object) }
+        : value,
+    ]),
+  );
+}
+
 /** Writes one planned row: a new Record with its values, or the matched Record's changed values. */
 async function applyRow(
   ctx: OperationContext,
@@ -100,7 +120,7 @@ async function applyRow(
     scope,
     { record_id: recordId },
     attributes,
-    row.values,
+    overAddresses(attributes, row.values, before),
   );
   if (changed.length) {
     at.outcome.before[recordId] = Object.fromEntries(changed.map((s) => [s, before[s] ?? null]));

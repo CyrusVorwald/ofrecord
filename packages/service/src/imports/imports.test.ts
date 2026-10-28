@@ -123,9 +123,11 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
       null,
     ]);
     expect(job.columns[0]?.samples).toEqual(["Acme Corp", "Beta", "Gamma"]);
-    expect(job.attributes.find((a) => a.slug === "site")?.not_importable).toBe(
-      "An address cannot be imported from a spreadsheet yet.",
-    );
+    // An address is filled a part a column (records-lists 6.6).
+    expect(job.attributes.find((a) => a.slug === "site")).toMatchObject({
+      not_importable: "Choose a part of Site, such as City.",
+      parts: expect.arrayContaining([{ key: "site.city", name: "City" }]),
+    });
     expect(job.match_attribute).toBe("code");
     expect(job.counts).toEqual({ create: 1, update: 1, skip: 3 });
     const [acme, beta, gamma, nameless, empty] = job.rows;
@@ -176,7 +178,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     );
     expect((refused as ServiceError).details.issues).toEqual([
       { path: ["mapping", 1], message: "Column 1 already fills Name." },
-      { path: ["mapping", 2], message: "An address cannot be imported from a spreadsheet yet." },
+      { path: ["mapping", 2], message: "Choose a part of Site, such as City." },
       { path: ["mapping", 3], message: "There is no attribute nope on this object." },
     ]);
     const unmatched = await h.run<Job>("map-import", "reviewer", {

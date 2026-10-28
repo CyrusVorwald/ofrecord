@@ -1,4 +1,4 @@
-import { addressParts } from "@ofrecord/schemas/lists";
+import { addressPartNames, addressParts } from "@ofrecord/schemas/lists";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import {
   Field,
@@ -26,15 +26,6 @@ import { RecordChoice } from "@/components/record-choice";
 import { groupAmount, inputOfInstant } from "@/lib/format";
 import type { ValueField } from "@/lib/intake";
 import { actorDirectory } from "@/lib/tables";
-
-const addressLabels: Record<(typeof addressParts)[number], string> = {
-  line1: "Address line 1",
-  line2: "Address line 2",
-  city: "City",
-  region: "State or region",
-  postal_code: "Postal code",
-  country: "Country",
-};
 
 /** The reader's time zone, which a date and time field is filled in. */
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ");
@@ -253,7 +244,7 @@ function Address({ control, value }: { control: ControlProps; value: unknown }) 
             className={index < 2 ? "md:col-span-2" : undefined}
           >
             <FieldLabel htmlFor={id} className="font-normal">
-              {addressLabels[part]}
+              {addressPartNames[part]}
             </FieldLabel>
             <Input
               id={id}

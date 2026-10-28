@@ -1,8 +1,11 @@
 import { z } from "zod";
-import { rowId, slug } from "../inputs.ts";
+import { since } from "../api-versions.ts";
+import { rowId } from "../inputs.ts";
 import { IMPORT_MAX_BYTES } from "../limits.ts";
-import { attributeTypeNames } from "../lists.ts";
+import { addressParts, attributeTypeNames } from "../lists.ts";
+import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { MAX_SLUG_LENGTH } from "../slug.ts";
 
 /**
  * Imports (wave 7, OR-7; docs/api-surface.md, Data, Imports): a spreadsheet read into an Object's
@@ -22,6 +25,24 @@ export const IMPORT_REVIEW_VALUES = 200;
 
 const importStatuses = ["draft", "applied", "undone"] as const;
 const rowOutcomes = ["create", "update", "skip"] as const;
+/**
+ * What a row does whose name matches a record already there, when no unique attribute is mapped
+ * (records-lists RL-5c): left out (the default), made to update that record, or made anyway.
+ */
+export const importOnMatch = ["skip", "update", "create"] as const;
+
+/**
+ * What a column fills: an attribute's key, or one part of an address, `<key>.<part>`, such as
+ * `address.city` (records-lists 6.6), as Attio maps a column to "Name > Full".
+ */
+const mappingKey = z
+  .string()
+  .regex(
+    new RegExp(`^[a-z][a-z0-9_-]*(\\.(${addressParts.join("|")}))?$`),
+    "Choose an attribute, or a part of an address.",
+  )
+  // A key, and a part's name after it.
+  .max(MAX_SLUG_LENGTH + ".postal_code".length);
 
 /** A column of the file: its name in the header row, its first values, and the Attribute it fills. */
 const ImportColumn = z
@@ -36,6 +57,11 @@ const ImportColumn = z
      * whose amounts it gives their code, as a list's export writes them (re-check R3-N3); else null.
      */
     currency_of: z.string().nullable(),
+    /**
+     * Whether the column fills what OfRecord matched it to by its header: an attribute's name or
+     * key, or a common name for it such as "E-mail" or "Phone number" (records-lists RL-5a).
+     */
+    auto_mapped: since(z.boolean(), "2026-10-21"),
   })
   .meta({ id: "ImportColumn" });
 
@@ -47,8 +73,13 @@ const ImportAttribute = z
     type: z.enum(attributeTypeNames),
     is_required: z.boolean(),
     is_unique: z.boolean(),
-    /** Why no column may fill it, such as an address; null when one may. */
+    /** Why no column may fill it; null when one may. */
     not_importable: z.string().nullable(),
+    /**
+     * For an address, the parts a column may fill, `<key>.<part>` with each one's name; empty for
+     * any other type (records-lists 6.6).
+     */
+    parts: since(z.array(z.object({ key: z.string(), name: z.string() })), "2026-10-21"),
   })
   .meta({ id: "ImportAttribute" });
 
@@ -99,6 +130,16 @@ export const ImportJob = z
     attributes: z.array(ImportAttribute),
     /** The unique Attribute rows are matched to existing Records by; null when none is mapped. */
     match_attribute: z.string().nullable(),
+    /** What a row whose name matches a record already there does (records-lists RL-5c). */
+    on_match: since(z.enum(importOnMatch), "2026-10-21"),
+    /**
+     * While no unique attribute is mapped, the rows whose name matches a record the caller reads:
+     * the naming attribute, how many rows, and the first five names; null when none matches.
+     */
+    possible_duplicates: since(
+      z.object({ attribute: z.string(), count: z.int(), names: z.array(z.string()) }).nullable(),
+      "2026-10-21",
+    ),
     /** How many rows will be, or were, created, updated, and skipped. */
     counts: z.object({ create: z.int(), update: z.int(), skip: z.int() }),
     /**
@@ -162,7 +203,7 @@ export const createImport = contract({
   confirmation: "Read the file and match its columns to the attributes.",
   errors: ["project-archived"],
   description:
-    "Reads a CSV file into an import of an object's records: the first row names the columns, each matched to the attribute of that name, and the plan says which rows will create a record, update one matched by a unique attribute, or be skipped and why. Nothing is written to any record until the import is applied. A file that cannot be read answers 400 at text, saying why.",
+    "Reads a CSV file into an import of an object's records: the first row names the columns, each matched to the attribute of that name or a common name for it (E-mail, Phone number, City), and the plan says which rows will create a record, update one matched by a unique attribute, or be skipped and why. Nothing is written to any record until the import is applied. A file that cannot be read answers 400 at text, saying why.",
 });
 
 export const mapImport = contract({
@@ -175,8 +216,13 @@ export const mapImport = contract({
   path: "/imports/{import_id}",
   input: z.strictObject({
     import_id: rowId,
-    /** Each column's attribute key in the file's order, null for a column not imported. */
-    mapping: z.array(slug.nullable()).max(IMPORT_MAX_COLUMNS),
+    /**
+     * Each column's attribute key in the file's order, or `<key>.<part>` for a part of an address,
+     * null for a column not imported.
+     */
+    mapping: z.array(mappingKey.nullable()).max(IMPORT_MAX_COLUMNS),
+    /** What a row whose name matches a record already there does; absent leaves it as it is. */
+    on_match: since(z.enum(importOnMatch).optional(), "2026-10-21"),
   }),
   output: ImportJob,
   permissions: ["project.write"],
@@ -184,7 +230,7 @@ export const mapImport = contract({
   errors: ["project-archived", "import-done"],
   idempotent: true,
   description:
-    "Sets which attribute each column of an import fills and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute, an attribute that is archived or not of the object, or one no column may fill.",
+    "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again. Every problem with the mapping is named in one reply, each at its column (mapping.N): two columns on one attribute or part, an attribute that is archived or not of the object, a whole address, or one no column may fill.",
 });
 
 export const getImport = contract({
@@ -271,7 +317,42 @@ export const reviewImport = contract({
     "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared. Every row holding the value takes it, and the job answers with its plan again.",
 });
 
+/** An import as the object's list of them shows it (records-lists RL-6). */
+const ImportSummary = z
+  .object({
+    id: z.string(),
+    file_name: z.string(),
+    status: z.enum(importStatuses),
+    row_count: z.int(),
+    /** What it did once applied; null while a draft, which is not planned until opened. */
+    counts: z.object({ create: z.int(), update: z.int(), skip: z.int() }).nullable(),
+    created_at: z.string(),
+    created_by_actor_id: z.string(),
+    applied_at: z.string().nullable(),
+    applied_by_actor_id: z.string().nullable(),
+    undo_until: z.string().nullable(),
+    undone_at: z.string().nullable(),
+    undone_by_actor_id: z.string().nullable(),
+  })
+  .meta({ id: "ImportSummary" });
+
+export const listImports = contract({
+  name: "list-imports",
+  group: "data",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/objects/{object_id}/imports",
+  input: z.strictObject({ object_id: rowId, ...pageInput }),
+  output: page(ImportSummary),
+  permissions: ["project.read"],
+  description:
+    "The imports of an object's records, newest first, as an import history lists them: drafts, those applied with what they did and until when they may be undone, and those undone. Each is listed to whoever may read it: its importer, or who may import and reads every record.",
+});
+
 export const importContracts = [
+  listImports,
   createImport,
   mapImport,
   getImport,

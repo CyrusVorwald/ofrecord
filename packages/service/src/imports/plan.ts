@@ -5,8 +5,9 @@ import { asSystem } from "../permissions.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { type AttributeDef, recordIssues, withDefaults } from "../records/values.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { type CellLookups, cellValue, type Override, readsAs, reviewed } from "./cells.ts";
+import { folded, keyOf } from "./columns.ts";
 
 /**
  * What an import will do with each row of its file (wave 7, OR-7), as Attio's import plans before
@@ -28,7 +29,11 @@ export interface PlannedRow {
 export interface Plan {
   match: AttributeDef | null;
   rows: PlannedRow[];
+  /** The rows whose name matches a record the caller reads, while no unique Attribute is mapped. */
+  duplicates: { attribute: string; count: number; names: string[] } | null;
 }
+
+export type OnMatch = "skip" | "update" | "create";
 
 /** The unique Attribute rows are matched by: External id first, then the others mapped, in order made. */
 function matchAttribute(mapped: readonly AttributeDef[]): AttributeDef | null {
@@ -66,7 +71,7 @@ async function lookups(
           sql`SELECT r.id, r.object_id, lower(t.title) AS name FROM records r
                 CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`r.id`, null)} AS title) t
                WHERE r.object_id = ANY(${uuidArray(objects)}) AND r.archived_at IS NULL
-                 AND lower(t.title) = ANY(${names}::text[])`,
+                 AND lower(t.title) = ANY(${textArray(names)})`,
         )
       : [];
   const emails = [...new Set(valuesOf("actor_reference"))];
@@ -74,7 +79,7 @@ async function lookups(
     ? await rows<{ actor_id: string; email: string }>(
         tx,
         sql`SELECT actor_id, lower(email) AS email FROM members
-             WHERE lower(email) = ANY(${emails}::text[]) AND status <> 'removed'`,
+             WHERE lower(email) = ANY(${textArray(emails)}) AND status <> 'removed'`,
       )
     : [];
   return {
@@ -140,16 +145,15 @@ export interface PlanInput {
   rows: readonly string[][];
   lines: readonly number[];
   overrides: Readonly<Record<string, Readonly<Record<string, Override>>>>;
+  /** What a row whose name matches a record already there does; skipped when not said. */
+  onMatch?: OnMatch;
 }
 
 /** The column an issue at `["values", slug]` is about, or null for an Attribute no column fills. */
 const columnOf = (mapping: readonly (string | null)[], issue: Issue) => {
-  const n = mapping.indexOf(String(issue.path[1]));
+  const n = mapping.findIndex((key) => key !== null && keyOf(key).slug === String(issue.path[1]));
   return n === -1 ? null : n;
 };
-
-/** A name as a header and an Attribute's are compared: its letters and digits, lowercase. */
-const folded = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
  * Each currency column's partner, by the amount's column: an unmapped column headed "<Attribute
@@ -198,15 +202,22 @@ function readRow(
   cells: readonly string[],
   found: CellLookups,
   overrides: PlanInput["overrides"],
-  currencies: ReadonlyMap<number, number> = new Map(),
+  at: { currencies?: ReadonlyMap<number, number>; parts?: readonly (string | null)[] } = {},
 ) {
   const values: Record<string, unknown> = {};
   const problems: PlannedRow["problems"] = [];
   mapped.forEach((a, n) => {
     if (!a) return;
     const cell = cells[n] ?? "";
+    // A part of an address (6.6): the row's parts gather into one address, blank parts left out.
+    const part = at.parts?.[n];
+    if (part) {
+      const text = cell.trim();
+      if (text) values[a.slug] = { ...(values[a.slug] as object | undefined), [part]: text };
+      return;
+    }
     const read = cellValue(
-      withCurrency(a, cells, currencies.get(n)),
+      withCurrency(a, cells, at.currencies?.get(n)),
       cell,
       found,
       overrides[String(n)]?.[cell.trim()],
@@ -290,9 +301,11 @@ export async function planRows(
   const { mapping } = job;
   const mapped = mappedOf(attributes, mapping);
   const found = await lookups(scope.tx, mapped, job.rows);
-  const currencies = currencyColumns(mapped, job.header ?? []);
-  const read = job.rows.map((row) => readRow(mapped, row, found, job.overrides, currencies));
+  const at = { currencies: currencyColumns(mapped, job.header ?? []), parts: partsOf(mapping) };
+  const read = job.rows.map((row) => readRow(mapped, row, found, job.overrides, at));
   const match = matchAttribute(mapped.filter((a): a is AttributeDef => a !== null));
+  const naming = match ? null : namedBy(await namingOf(scope.tx, objectId, attributes), mapping);
+  const byName = naming ? await namesHeld(scope.tx, objectId, naming, read) : new Map();
   // Every unique Attribute's holders now, so a row that would clash is skipped, not refused.
   const unique = mapped.filter((a): a is AttributeDef => !!a?.is_unique && !a.is_multi_value);
   const held = new Map<string, Map<string, { id: string; readable: boolean }>>();
@@ -307,10 +320,20 @@ export async function planRows(
       ),
     );
   const seen = new Map<string, Map<string, number>>(unique.map((a) => [a.slug, new Map()]));
+  const duplicates: string[] = [];
+  // A row whose name a record already holds, while no unique Attribute is mapped (RL-5c).
+  const matchByName = (values: Readonly<Record<string, unknown>>) => {
+    const named = naming && byName.get(nameKey(values[naming.slug]));
+    if (!naming || !named) return null;
+    duplicates.push(named.name);
+    return nameMatch(named, job.onMatch ?? "skip", mapping.indexOf(naming.slug));
+  };
   const planned = read.map(({ values, problems }, i): PlannedRow => {
     // Numbered as the spreadsheet numbers it (N1).
     const row = job.lines[i] ?? i + 2;
-    const record_id = matchedRecord(match, values, held);
+    const byNaming = matchByName(values);
+    if (byNaming?.problem) problems.push(byNaming.problem);
+    const record_id = matchedRecord(match, values, held) ?? byNaming?.record_id ?? null;
     // A row with nothing in the columns imported says so, not what it lacks.
     if (Object.keys(values).length === 0 && problems.length === 0)
       problems.push({ column: null, message: "This row has no value in a column being imported." });
@@ -327,7 +350,97 @@ export async function planRows(
       values,
     };
   });
-  return { match, rows: planned };
+  return {
+    match,
+    rows: planned,
+    duplicates:
+      naming && duplicates.length
+        ? {
+            attribute: naming.slug,
+            count: duplicates.length,
+            names: [...new Set(duplicates)].slice(0, 5),
+          }
+        : null,
+  };
+}
+
+/** A name as rows and records are matched by it: on one line, outer spaces trimmed, lowercase. */
+const nameKey = (value: unknown) =>
+  typeof value === "string" ? value.replace(/\s+/g, " ").trim().toLowerCase() : "";
+
+/** The naming Attribute rows are matched by, when a column fills it whole; else null. */
+const namedBy = (naming: AttributeDef | null, mapping: readonly (string | null)[]) =>
+  naming && naming.type === "text" && mapping.includes(naming.slug) ? naming : null;
+
+/**
+ * The records the caller reads whose display name is one a row gives, by that name (records-lists
+ * RL-5c): row security reads only what the caller may, so a record they cannot read is never
+ * matched nor named.
+ */
+async function namesHeld(
+  tx: Tx,
+  objectId: string,
+  naming: AttributeDef,
+  read: readonly { values: Record<string, unknown> }[],
+): Promise<Map<string, { name: string; ids: string[] }>> {
+  const names = [...new Set(read.map((r) => nameKey(r.values[naming.slug])).filter(Boolean))];
+  if (!names.length) return new Map();
+  const found = await rows<{ id: string; title: string }>(
+    tx,
+    sql`SELECT r.id, t.title FROM records r
+          CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`r.id`, null)} AS title) t
+         WHERE r.object_id = ${objectId} AND r.archived_at IS NULL
+           AND lower(t.title) = ANY(${textArray(names)})
+         ORDER BY r.id`,
+  );
+  const held = new Map<string, { name: string; ids: string[] }>();
+  for (const r of found) {
+    const key = nameKey(r.title);
+    const was = held.get(key);
+    held.set(key, { name: was?.name ?? r.title.trim(), ids: [...(was?.ids ?? []), r.id] });
+  }
+  return held;
+}
+
+/** What a row whose name matches does, as the import's `on_match` says. */
+function nameMatch(
+  named: { name: string; ids: string[] },
+  onMatch: OnMatch,
+  column: number,
+): { record_id: string | null; problem: Problems[number] | null } {
+  if (onMatch === "create") return { record_id: null, problem: null };
+  if (onMatch === "skip")
+    return {
+      record_id: null,
+      problem: { column, message: `${named.name} is already here, so this row is skipped.` },
+    };
+  return named.ids.length === 1
+    ? { record_id: named.ids[0] as string, problem: null }
+    : {
+        record_id: null,
+        problem: {
+          column,
+          message: `More than one record is named ${named.name}, so this row cannot tell which to update.`,
+        },
+      };
+}
+
+/** The part of an address each column fills, or null, by the mapping. */
+const partsOf = (mapping: readonly (string | null)[]) =>
+  mapping.map((key) => (key ? keyOf(key).part : null));
+
+/**
+ * The Attribute that names an Object's records (display-name.ts): the one it chose, else its first
+ * text Attribute, not archived, in the order made.
+ */
+export async function namingOf(tx: Tx, objectId: string, attributes: readonly AttributeDef[]) {
+  const chosen = await rows<{ title_attribute_id: string | null }>(
+    tx,
+    sql`SELECT title_attribute_id FROM objects WHERE id = ${objectId}`,
+  );
+  const live = attributes.filter((a) => !a.archived_at);
+  const id = chosen[0]?.title_attribute_id;
+  return (id ? live.find((a) => a.id === id) : live.find((a) => a.type === "text")) ?? null;
 }
 
 /** The record a row's unique value matches, when the caller reads it; else null. */
@@ -343,7 +456,7 @@ function matchedRecord(
 
 const mappedOf = (attributes: readonly AttributeDef[], mapping: readonly (string | null)[]) => {
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
-  return mapping.map((slug) => (slug ? (bySlug.get(slug) ?? null) : null));
+  return mapping.map((key) => (key ? (bySlug.get(keyOf(key).slug) ?? null) : null));
 };
 
 export interface DistinctValue {
@@ -368,10 +481,12 @@ export async function distinctValues(
 ): Promise<{ values: DistinctValue[]; totals: { column: number; distinct: number }[] }> {
   const mapped = mappedOf(attributes, job.mapping);
   const found = await lookups(tx, mapped, job.rows);
+  const parts = partsOf(job.mapping);
   const values: DistinctValue[] = [];
   const totals: { column: number; distinct: number }[] = [];
   mapped.forEach((a, column) => {
-    if (!a) return;
+    // A part of an address is text as it stands, so nothing of it is reviewed.
+    if (!a || parts[column]) return;
     const counts = new Map<string, number>();
     for (const row of job.rows) {
       const raw = (row[column] ?? "").trim();
