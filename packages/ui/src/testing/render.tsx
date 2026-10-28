@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 // The browser tests' one way in: the page styled as the app is, and each test's renders gone after it.
+// globals.css leaves test files out of Tailwind's sources, so a class only a test names never builds:
+// size what a test lays out with an inline style, not a utility class.
 import "../styles/globals.css";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -29,6 +31,11 @@ export async function render(node: ReactNode) {
 export async function press(key: string) {
   const { userEvent } = await import("vitest/browser");
   await act(async () => userEvent.keyboard(key));
+}
+
+/** Moves focus to `element`, as a reader's Tab does, and lets React apply what it changes. */
+export async function focus(element: HTMLElement | null) {
+  await act(async () => element?.focus());
 }
 
 afterEach(() => {
