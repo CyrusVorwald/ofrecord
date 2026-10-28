@@ -25,6 +25,7 @@ import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { nullableReferences } from "./openapi-nulls.ts";
+import { servedDocument } from "./openapi-served.ts";
 import { PERMISSIONS_POLICY, pageHeaders } from "./pages.ts";
 import {
   type Profile,
@@ -273,8 +274,11 @@ export function createApp(options: AppOptions): App {
   });
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
-  app.get(`${API_BASE}/openapi.json`, (c) =>
-    c.json(nullableReferences(openResponseEnums(app.getOpenAPI31Document(documentInfo)))),
+  app.get(
+    `${API_BASE}/openapi.json`,
+    servedDocument(() =>
+      nullableReferences(openResponseEnums(app.getOpenAPI31Document(documentInfo))),
+    ),
   );
   // Anything else under /api answers the error shape; it never falls through to the web app's HTML
   // (docs/api-surface.md): a method no route binds on a known path is 405 with the methods it takes
