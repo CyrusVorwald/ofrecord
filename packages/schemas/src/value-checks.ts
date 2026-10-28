@@ -4,7 +4,7 @@ import type { Issue } from "./envelope.ts";
 import { type FormField, type FormSchema, SelectOptions } from "./form.ts";
 import { currencyCode, instant, isoDate } from "./inputs.ts";
 import { addressParts } from "./lists.ts";
-import { addressOf, isEmailAddress, isPhoneNumber } from "./value-flaws.ts";
+import { addressOf, isEmailAddress, isPhoneNumber, valueFlaw } from "./value-flaws.ts";
 
 /**
  * How a value of each Attribute type is checked before it is stored (docs/data-model.md, Attribute
@@ -329,7 +329,14 @@ export function attributeProblem(
  * its own check refuses, set before the check (an email default that is no address), is left out,
  * so it never blocks a create; the Attributes page marks it (review S1).
  */
-export function withDefaults<A extends CheckedAttribute & { default_value: unknown }>(
+export function withDefaults<
+  A extends {
+    slug: string;
+    type?: string;
+    archived_at: Date | string | null;
+    default_value: unknown;
+  },
+>(
   attributes: readonly A[],
   values: Readonly<Record<string, unknown>>,
   opts: CheckOptions = {},
@@ -337,8 +344,8 @@ export function withDefaults<A extends CheckedAttribute & { default_value: unkno
   const out = { ...values };
   for (const a of attributes) {
     if (a.archived_at || a.default_value == null || out[a.slug] != null) continue;
-    if (checkAttributeValue({ ...a, is_required: false }, a.default_value, opts).ok)
-      out[a.slug] = a.default_value;
+    if (opts.contacts !== "lenient" && a.type && valueFlaw(a.type, a.default_value)) continue;
+    out[a.slug] = a.default_value;
   }
   return out;
 }
