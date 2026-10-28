@@ -114,6 +114,16 @@ export const noticeKey = {
    */
   repaired: (kind: NoticeKind, assignmentId: string, actorId: string, n: number) =>
     `${kind}:${assignmentId}:${actorId}:${n}`,
+  /**
+   * A scheduled reminder or due-soon warning, by its number among the Assignment's, so each is told
+   * once. It has `repaired`'s shape but never meets it: a repair's notices are never reminders
+   * (cases/projections.ts), so the two stay apart.
+   */
+  reminder: (kind: "reminder" | "due_soon", assignmentId: string, actorId: string, n: number) =>
+    `${kind}:${assignmentId}:${actorId}:${n}`,
+  /** That no one can act on a Requirement, by its row and when that began, to each manager told. */
+  unattended: (requirementRowId: string, since: Date, actorId: string) =>
+    `no_one_able:${requirementRowId}:${since.toISOString()}:${actorId}`,
   resent: (linkId: string) => `resent:${linkId}`,
   /**
    * A failed notice sent again (send-again.ts), by its failure and how many sent again already went,
@@ -461,12 +471,12 @@ export async function noticeReminder(
     warning: boolean;
   },
 ): Promise<number> {
-  const kind: NoticeKind = input.warning ? "due_soon" : "reminder";
+  const kind = input.warning ? ("due_soon" as const) : ("reminder" as const);
   const asked = recipientsOf(input.assignment.assignee_actor_id, input.requirement);
   const recipients = await deadlineRecipientsOf(ctx, input.loaded, input.requirement.id, asked);
   const notices = recipients.map((actorId) => ({
     kind,
-    key: `${noticeKey.of(kind, input.assignment.id, actorId)}:${input.number}`,
+    key: noticeKey.reminder(kind, input.assignment.id, actorId, input.number),
     actorId,
     projectId: input.loaded.projectId,
     caseId: input.loaded.row.id,
