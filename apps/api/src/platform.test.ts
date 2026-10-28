@@ -13,13 +13,13 @@ async function appWith(limits: Parameters<typeof createDb>[1] = {}) {
     ...limits,
   });
   const lines: string[] = [];
-  const { app } = createApp({
+  const { app, drain } = createApp({
     profile,
     db,
     accessLog: (line) => lines.push(line),
     readiness: { pool, clock: () => ({ offsetMs: 12, checkedAt: new Date() }) },
   });
-  return { app, pool, lines, profile };
+  return { app, drain, pool, lines, profile };
 }
 
 describe("the access log (X-N3)", () => {
@@ -55,6 +55,19 @@ describe.skipIf(!databaseUrl())("readiness and a busy database (X-S3)", () => {
         waiting: 0,
         clock_offset_ms: 12,
       });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("answers 503 draining once the process begins to stop, while /healthz still answers (A-5)", async () => {
+    const { app, drain, pool } = await appWith();
+    try {
+      drain();
+      const response = await app.request("/readyz");
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ ready: false, draining: true });
+      expect((await app.request("/healthz")).status).toBe(200);
     } finally {
       await pool.end();
     }

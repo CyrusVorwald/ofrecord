@@ -76,7 +76,16 @@ export interface App {
   app: OpenAPIHono;
   service: Service;
   hub: EventHub;
-  /** Ends the notification listener; the caller ends the database pool. */
+  /**
+   * The process has begun to stop: `/readyz` answers 503 `draining` from now on, for a load
+   * balancer that health-checks it to stop sending new requests (quality api A-5).
+   */
+  drain(): void;
+  /**
+   * Ends the long-lived responses: the assistant's running turns (each heard ending with the
+   * restarting error, and kept as stopped), MCP's sessions, and the event streams with their
+   * notification listener. The caller ends the database pool.
+   */
   close(): Promise<void>;
 }
 
@@ -89,6 +98,7 @@ export function createApp(options: AppOptions): App {
     databaseUrl: databaseUrl ?? profile.databaseUrl,
     onError: (error) => console.error("events: listener", error),
   });
+  let draining = false;
 
   for (const surface of profile.http) {
     if (!surfacePath.test(surface.path) || reservedPaths.includes(surface.path)) {
@@ -216,6 +226,8 @@ export function createApp(options: AppOptions): App {
   // whose every client waits behind one lock, which /healthz alone never noticed (X-S3).
   if (readiness)
     app.get("/readyz", async (c) => {
+      // A stopping process says so before anything else: it is not to be sent new work.
+      if (draining) return c.json({ ready: false, draining: true }, 503);
       const pool = await poolReadiness(readiness.pool, READY_DEADLINE_MS);
       const ready = pool.database === "ok";
       const clockNow = readiness.clock();
@@ -263,7 +275,7 @@ export function createApp(options: AppOptions): App {
   bindMeetingPlatforms(app, { service });
   bindVerify(app, { service });
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
-  bindAssistantStream(app, service);
+  const turns = bindAssistantStream(app, service);
   bindOAuth(app, {
     service,
     publicUrl: profile.publicUrl,
@@ -306,7 +318,11 @@ export function createApp(options: AppOptions): App {
     app,
     service,
     hub,
+    drain: () => {
+      draining = true;
+    },
     close: async () => {
+      await turns.close();
       await mcp.close();
       await hub.close();
     },

@@ -213,3 +213,45 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     expect(response.status).toBe(404);
   });
 });
+
+/** Quality api A-4: a shutdown ended every other long response, and left the assistant's open. */
+describe.skipIf(!hasDatabase())("the assistant's turn when the process stops", () => {
+  it("ends a stream open when the app closes with the restarting error", async () => {
+    const t = await testApp();
+    try {
+      await t.harness.installPurchaseRequest();
+      const started = await t.harness.purchaseToApproval({ vendor: "Restarted vendor" });
+      const c = started.case as { id: string; project_id: string };
+      const response = await t.app.request("/api/v1/conversations/ask/stream", {
+        method: "POST",
+        headers: await t.headersFor("approver"),
+        body: JSON.stringify({
+          scope_kind: "case",
+          project_id: c.project_id,
+          case_id: c.id,
+          text: "Still there?",
+        }),
+      });
+      const reader = (response.body as ReadableStream<Uint8Array>)
+        .pipeThrough(new TextDecoderStream())
+        .getReader();
+      let text = "";
+      while (!text.includes("event: turn")) text += (await reader.read()).value ?? "";
+      const closing = t.close();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += value;
+      }
+      await closing;
+      const last = text.trim().split("\n\n").at(-1) ?? "";
+      expect(/^event: (.*)$/m.exec(last)?.[1]).toBe("error");
+      expect(JSON.parse(/^data: (.*)$/m.exec(last)?.[1] ?? "null")).toMatchObject({
+        status: 503,
+        error: { code: "unavailable", message: "OfRecord is restarting. Ask again." },
+      });
+    } finally {
+      await t.close();
+    }
+  });
+});
