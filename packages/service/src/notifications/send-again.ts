@@ -2,7 +2,7 @@ import { formatInstant } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/assignments";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { invalid, notFound, ServiceError } from "../errors.ts";
+import { inFlight, invalid, notFound, ServiceError } from "../errors.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -140,13 +140,20 @@ const resendsGone = async (ctx: OperationContext, failureId: string) =>
     )?.n ?? 0,
   );
 
-/** The id of the notice `key` names, read as the System. */
-const noticeKeyed = async (ctx: OperationContext, key: string): Promise<string> => {
+/**
+ * The notice `key` names, read as the System, and whether it has gone. It is always found: the
+ * insert that met the key waited for the notice's own transaction to commit.
+ */
+const noticeKeyed = async (ctx: OperationContext, key: string) => {
   const found = await asSystem(ctx.tx, scopeOf(ctx), (inner) =>
-    one<{ id: string }>(inner, sql`SELECT id FROM notifications WHERE key = ${key}`),
+    one<{ id: string; gone: boolean }>(
+      inner,
+      sql`SELECT id, (sent_at IS NOT NULL OR dropped_at IS NOT NULL) AS gone
+            FROM notifications WHERE key = ${key}`,
+    ),
   );
-  if (!found) throw new Error(`No notice has the key ${key}.`);
-  return found.id;
+  if (!found) throw inFlight();
+  return found;
 };
 
 const sendNoticeAgain = implement(contracts.sendNoticeAgain, {
@@ -158,19 +165,24 @@ const sendNoticeAgain = implement(contracts.sendNoticeAgain, {
     if (refusal) throw new ServiceError("conflict", refusal);
     const { address, changed } = await addressOf(ctx, f, input.email);
     await clearAddress(ctx, address);
-    const key = noticeKey.sentAgain(f.id, await resendsGone(ctx, f.id));
-    const notificationId = await createNotice(ctx.tx, scopeOf(ctx), {
-      kind: "resent",
-      key,
-      actorId: f.actor_id,
-      projectId: input.project_id,
-      caseId: input.case_id,
-      assignmentId: f.assignment_id,
-      detail: { sent_again: true, delivery_failure_id: f.id },
-    });
-    // Asked again while its notice still waits: that notice is the answer, and nothing more goes.
-    if (!notificationId)
-      return { notification_id: await noticeKeyed(ctx, key), address, address_changed: changed };
+    let notificationId: string | null = null;
+    for (let gone = await resendsGone(ctx, f.id); ; gone++) {
+      const key = noticeKey.sentAgain(f.id, gone);
+      notificationId = await createNotice(ctx.tx, scopeOf(ctx), {
+        kind: "resent",
+        key,
+        actorId: f.actor_id,
+        projectId: input.project_id,
+        caseId: input.case_id,
+        assignmentId: f.assignment_id,
+        detail: { sent_again: true, delivery_failure_id: f.id },
+      });
+      if (notificationId) break;
+      // Asked again while its notice still waits: that notice is the answer, and nothing more
+      // goes. One that went after this request counted them is passed, and the next key sends.
+      const keyed = await noticeKeyed(ctx, key);
+      if (!keyed.gone) return { notification_id: keyed.id, address, address_changed: changed };
+    }
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "notice.sent_again",
       actorId: ctx.actor.id,
