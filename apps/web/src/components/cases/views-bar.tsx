@@ -363,7 +363,7 @@ function useViewActs(
     clear();
     if (shared)
       return confirmed.create.mutateAsync({ ...input, is_shared: true }).then(() => {
-        say(`Saved view ${name}, shared with ${everyoneIn(projectName).toLowerCase()}`);
+        say(`Saved view ${name}, shared with everyone in ${projectName}`);
         if (shown.current) opened();
       });
     writes.create.mutate(input, { onError: () => go(before, { replace: true }) });
@@ -381,7 +381,7 @@ function useViewActs(
         onSuccess: () =>
           say(
             shared
-              ? `Shared ${view.name} with ${everyoneIn(projectName).toLowerCase()}`
+              ? `Shared ${view.name} with everyone in ${projectName}`
               : `Made ${view.name} private`,
             {
               // The opposite write, which waits for the server too.
