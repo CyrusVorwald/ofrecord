@@ -158,6 +158,14 @@ async function seats(ctx: Parameters<typeof api>[0], projectId: string, run: str
   return object;
 }
 
+/** No sideways scroll, the page's name in view, and nothing axe finds (phone-layout's checks). */
+async function expectLaidOut(page: Page) {
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(over, "sideways scroll").toBeLessThanOrEqual(1);
+  await expect(page.getByText("Export", { exact: true }).first()).toBeInViewport();
+  expect(await axe(page)).toEqual([]);
+}
+
 test("a long list is built in the background: Download in its toast, 3 presses, and again from the Inbox in 3", async ({
   page,
   signedIn,
@@ -216,12 +224,19 @@ test("a long list is built in the background: Download in its toast, 3 presses, 
     );
     expect(await axe(page)).toEqual([]);
 
+    // Its own page, as its email leads there: Download, laid out at the width (phone-layout leaves
+    // this page to here, inline-reveal-2 R2-N3), and clean to axe.
+    await page.goto(`/exports/${exportId}`);
+    await expect(page.getByRole("button", { name: /^Download/ })).toBeVisible();
+    await expectLaidOut(page);
+
     // An auditor reads another's export on its page, without its Download (second review N8).
     if (phone(page)) {
       await signedIn("admin");
       await page.goto(`/exports/${exportId}`);
       await expect(page.getByText(/Only the person who asked for it downloads it\./)).toBeVisible();
       await expect(page.getByRole("button", { name: /^Download/ })).toHaveCount(0);
+      await expectLaidOut(page);
     }
   } finally {
     await cleanUp(admin.ctx, undefined, slug);

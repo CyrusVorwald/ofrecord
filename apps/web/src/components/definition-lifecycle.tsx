@@ -268,7 +268,9 @@ function RenameHeading({
   };
   const problem = problems.name;
   return (
-    <div className="flex flex-col gap-1">
+    // The problem beside the field, on the heading's own line, so a refusal moves nothing under it
+    // (review R2-N4).
+    <div className="flex min-w-0 items-center gap-3">
       <label htmlFor="definition-name" className="sr-only">
         Name
       </label>
@@ -290,10 +292,12 @@ function RenameHeading({
         }}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? "definition-name-error" : undefined}
-        className="min-w-0 rounded-sm border-0 bg-transparent p-0 text-lg leading-7 font-semibold tracking-tight outline-none ring-1 ring-ring/50 ring-offset-2 ring-offset-background focus-visible:ring-3"
+        className="min-w-0 flex-1 rounded-sm border-0 bg-transparent p-0 text-lg leading-7 font-semibold tracking-tight outline-none ring-1 ring-ring/50 ring-offset-2 ring-offset-background focus-visible:ring-3"
       />
-      <FieldProblem id="definition-name" problem={problem} />
-      {unshown && <ErrorMessage error={unshown} />}
+      <div className="max-w-1/2 shrink-0 truncate empty:hidden">
+        <FieldProblem id="definition-name" problem={problem} />
+        {unshown && <ErrorMessage error={unshown} />}
+      </div>
     </div>
   );
 }

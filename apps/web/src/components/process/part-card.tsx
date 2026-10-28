@@ -27,6 +27,7 @@ import {
   removeStage,
   updatePart,
 } from "@/lib/process-draft";
+import { HeldLines } from "./held-lines";
 import { ReferencePicker } from "./reference-picker";
 import { FindingsByLevel } from "./report";
 
@@ -74,25 +75,44 @@ type Fields<P> = (
 
 /**
  * The findings about a part after its `notes`, each `message` as the check answered it, by level,
- * then what `after` adds.
+ * then what `after` adds. In the side panel the findings lead the panel instead (`CardFindings`),
+ * held there even while there are none, so one arriving moves nothing.
  */
-export const partNotes = (findings: Finding[], notes?: ReactNode, after?: ReactNode) =>
-  (notes || after || findings.length > 0) && (
-    <>
-      {notes}
-      {findings.length > 0 && <CardFindings findings={findings} />}
-      {after}
-    </>
-  );
+export const partNotes = (findings: Finding[], notes?: ReactNode, after?: ReactNode) => (
+  <>
+    {notes}
+    <CardFindings findings={findings} />
+    {after}
+  </>
+);
+
+const LEADS: Record<Finding["level"], string | undefined> = {
+  blocking: "Blocks saving:",
+  warning: undefined,
+  ok: undefined,
+};
+const RANK: Record<Finding["level"], number> = { blocking: 0, warning: 1, ok: 2 };
 
 /**
  * An open card's findings: at the top of the side panel that holds the card, above its fields, as
- * a peek leads with what is wrong; under its fields anywhere else (a step's check in it).
+ * a peek leads with what is wrong, held to two lines (`HeldLines`, review R2-B1), the whole list a
+ * press away in the rail's report; under its fields anywhere else (a step's check in it).
  */
 function CardFindings({ findings }: { findings: Finding[] }) {
   const top = useContext(FindingsSlot);
-  const list = <FindingsByLevel findings={findings} heading="p" />;
-  return top ? createPortal(list, top) : list;
+  if (!top) return findings.length > 0 && <FindingsByLevel findings={findings} heading="p" />;
+  const lines = [...findings]
+    .sort((a, b) => RANK[a.level] - RANK[b.level])
+    .map((f, i) => ({
+      key: `${i}-${f.message}`,
+      text: f.message,
+      lead: LEADS[f.level],
+      muted: f.level === "ok",
+    }));
+  return createPortal(
+    <HeldLines title="Findings" lines={lines} empty="None." rest="in the rail's report" />,
+    top,
+  );
 }
 
 /**

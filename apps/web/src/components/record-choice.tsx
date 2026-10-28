@@ -5,6 +5,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@ofrecord/ui/components/combobox";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type AriaAttributes, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
@@ -167,8 +168,15 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
             )}
           </ComboboxList>
           {/* One line, whether records show or none do, so it never moves from one element to
-              another, emptied in between, as the list's first answer lands. */}
-          <p role="status" className="px-2.5 pt-1 pb-2 text-xs text-muted-foreground empty:p-0">
+              another, emptied in between, as the list's first answer lands; with none shown it
+              reads as an empty list does, centred at the list's size (review R2-N5). */}
+          <p
+            role="status"
+            className={cn(
+              "text-muted-foreground empty:p-0",
+              items.length === 0 ? "py-2 text-center text-sm" : "px-2.5 pt-1 pb-2 text-xs",
+            )}
+          >
             {saying}
           </p>
           {error && (

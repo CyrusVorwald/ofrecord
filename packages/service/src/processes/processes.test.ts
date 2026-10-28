@@ -424,6 +424,13 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       });
     // With a default, the intake form may stop asking for Amount: Legal review applies by it.
     await setDefault({ amount: "500", currency: "USD" });
+    // A second process on the form, so the refusal must name both (re-check R2-N6, review N3).
+    const copy = await h.run<{ id: string }>("duplicate-process", "admin", {
+      project_id: h.organization.projectId,
+      process_id: installed.process.id,
+      name: "Purchase request copy",
+      slug: "purchase-request-copy",
+    });
     const without = await saveForm(
       current.schema.fields.filter((f) => f.attribute !== "amount"),
       current.id,
@@ -435,9 +442,20 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       "message",
       expect.stringContaining("Legal review"),
     );
+    // Every process it would break is named, not the first found.
+    await expect(cleared).rejects.toHaveProperty(
+      "message",
+      expect.stringMatching(
+        /Purchase request.*Purchase request copy|Purchase request copy.*Purchase request/,
+      ),
+    );
     // Once the form asks for it again, the default clears as before.
     await saveForm(current.schema.fields, without.id);
     await expect(setDefault(null)).resolves.toMatchObject({ default_value: null });
+    await h.run("archive-process", "admin", {
+      project_id: h.organization.projectId,
+      process_id: copy.id,
+    });
   });
 
   it("checks a definition only against an object of its project or of the organization", async () => {
@@ -716,6 +734,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
 
   type Listed = {
     id: string;
+    slug: string;
     current_version_number: number | null;
     intake: string | null;
     open_cases: number;
@@ -742,7 +761,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       intake: "purchase-request",
       open_cases: 0,
     });
-    expect((await processes()).find((p) => p.id !== installed.process.id)).toMatchObject({
+    expect((await processes()).find((p) => p.slug === "other")).toMatchObject({
       current_version_number: null,
       open_cases: 0,
     });

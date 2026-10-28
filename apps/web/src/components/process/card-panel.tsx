@@ -15,9 +15,16 @@ import {
 } from "@ofrecord/ui/components/sheet";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
-import { type ReactElement, type ReactNode, useMemo, useSyncExternalStore } from "react";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { useBackCloses } from "@/components/form-dialog";
 import { type Action, bind, useActions } from "@/lib/actions";
+import { HeldLines } from "./held-lines";
 
 /** Tailwind's `lg`, from which the panel overlays the editor's right side beside the stack. */
 const WIDE = "(width >= 64rem)";
@@ -40,7 +47,38 @@ export const useWide = () =>
 export interface PanelSteps {
   previous: (() => void) | undefined;
   next: (() => void) | undefined;
+  /** Where the open part stands in the stack, from 1, and how many parts there are (Attio's "2 of 8"). */
+  at: number;
+  of: number;
 }
+
+/** What the panel is found by, as an overlay, a sheet, or a phone's screen. */
+const PANEL = "data-card-panel";
+/** The panel's title, where focus rests when a step leaves none on the header's control. */
+const TITLE = "card-panel-title";
+/** Where J and K are typed, not pressed: a field, a list, or a picker. */
+const TYPING =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], [role="listbox"], [role="menu"]';
+
+/**
+ * A step that keeps focus where it was, on the header's control or the panel's title, never in the
+ * next part's field (review R2-S2), as Linear's peek and Attio's overlay step: once the control is
+ * disabled at the stack's end, or focus was elsewhere, the title takes it.
+ */
+const keepingFocus = (go: (() => void) | undefined) =>
+  go &&
+  (() => {
+    go();
+    requestAnimationFrame(() => {
+      const at = document.activeElement;
+      const kept =
+        at instanceof HTMLElement &&
+        at.closest(`[${PANEL}]`) &&
+        !at.closest(TYPING) &&
+        !(at instanceof HTMLButtonElement && at.disabled);
+      if (!kept) document.getElementById(TITLE)?.focus();
+    });
+  });
 
 const PREVIOUS_KEY = bind("k");
 const NEXT_KEY = bind("j");
@@ -82,18 +120,21 @@ export function CardPanel({
 }) {
   const phone = useIsMobile();
   useBackCloses(open && !wide, onClose);
+  const previous = useMemo(() => keepingFocus(steps.previous), [steps.previous]);
+  const next = useMemo(() => keepingFocus(steps.next), [steps.next]);
+  const stepped = { ...steps, previous, next };
   useActions(
     useMemo<Action[]>(
       () =>
         open
           ? [
-              ...(steps.previous
-                ? [stepAction("panel-previous", "Previous part", PREVIOUS_KEY, steps.previous)]
+              ...(previous
+                ? [stepAction("panel-previous", "Previous part", PREVIOUS_KEY, previous)]
                 : []),
-              ...(steps.next ? [stepAction("panel-next", "Next part", NEXT_KEY, steps.next)] : []),
+              ...(next ? [stepAction("panel-next", "Next part", NEXT_KEY, next)] : []),
             ]
           : [],
-      [open, steps.previous, steps.next],
+      [open, previous, next],
     ),
   );
   const closeProps = {
@@ -106,40 +147,35 @@ export function CardPanel({
   const head = (heading: ReactNode, closer: ReactElement) => (
     <>
       <div className="min-w-0 flex-1">{heading}</div>
-      <StepButtons steps={steps} />
+      <StepButtons steps={stepped} />
       {closer}
     </>
   );
   const body = (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-4 pb-6">
-      <div ref={setTop} className="flex flex-col gap-2 empty:hidden" />
-      {/* Not a landmark, as the rail's "What changes" is: this part's lines of it, at a held two
-          lines' height, so a line arriving as the name is typed moves no field under it (A20,
-          ST-1); the rest are a press away in the rail, all of them read out here. */}
-      <div className="flex flex-col gap-1 text-muted-foreground">
-        <h3 className="text-xs font-medium">What changes</h3>
-        <ul
-          aria-label="What changes to this part"
-          className="flex h-10 flex-col overflow-hidden text-sm"
-        >
-          {changes.length === 0 && <li className="truncate">Nothing about it, yet.</li>}
-          {changes.slice(0, changes.length > 2 ? 1 : 2).map((c) => (
-            <li key={c} className="truncate" title={c}>
-              {c}
-            </li>
-          ))}
-          {changes.length > 2 && (
-            <li className="truncate">
-              <span className="sr-only">{changes.slice(1).join(" ")}</span>
-              <span aria-hidden>And {changes.length - 1} more, in the rail's What changes.</span>
-            </li>
-          )}
-        </ul>
-      </div>
+      {/* The open part's findings (`CardFindings`), held as What changes is. */}
+      <div ref={setTop} className="empty:hidden" />
+      <HeldLines
+        title="What changes"
+        lines={changes.map((c) => ({ key: c, text: c, muted: true }))}
+        empty="Nothing about it, yet."
+        rest="in the rail's What changes"
+      />
       <div ref={setSlot} className="flex flex-col gap-4" />
     </div>
   );
+  // A sheet and the phone's screen are dialogs, where the page's keys stop, so J and K are heard
+  // here, outside a field.
+  const stepKeys = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target instanceof Element && event.target.closest(TYPING)) return;
+    const go = event.key === "j" ? next : event.key === "k" ? previous : undefined;
+    if (!go) return;
+    event.preventDefault();
+    go();
+  };
   const focus = {
+    onKeyDown: stepKeys,
     // What the specs find the panel by, as an overlay, a sheet, or a phone's screen.
     "data-card-panel": "",
     initialFocus: () => initialFocus() ?? true,
@@ -147,8 +183,8 @@ export function CardPanel({
     finalFocus: false as const,
   };
   // A card nested in the open one (a step's check) takes its own Escape first.
-  const change = (next: boolean, details: { event?: Event | undefined }) => {
-    if (!next && !details.event?.defaultPrevented) onClose();
+  const change = (shown: boolean, details: { event?: Event | undefined }) => {
+    if (!shown && !details.event?.defaultPrevented) onClose();
   };
   if (wide)
     return open ? (
@@ -165,7 +201,9 @@ export function CardPanel({
       >
         <div className="flex shrink-0 items-center gap-1 border-b px-4 py-2">
           {head(
-            <h2 className="truncate font-medium">{title}</h2>,
+            <h2 id={TITLE} tabIndex={-1} className="truncate font-medium outline-none">
+              {title}
+            </h2>,
             <Button {...closeProps} onClick={onClose}>
               <XIcon aria-hidden />
             </Button>,
@@ -185,7 +223,9 @@ export function CardPanel({
         >
           <DialogHeader className="shrink-0 flex-row items-center gap-1 border-b p-4">
             {head(
-              <DialogTitle className="truncate">{title}</DialogTitle>,
+              <DialogTitle id={TITLE} tabIndex={-1} className="truncate outline-none">
+                {title}
+              </DialogTitle>,
               <DialogClose render={close}>
                 <XIcon aria-hidden />
               </DialogClose>,
@@ -207,7 +247,9 @@ export function CardPanel({
       >
         <SheetHeader className="shrink-0 flex-row items-center gap-1 border-b">
           {head(
-            <SheetTitle className="truncate">{title}</SheetTitle>,
+            <SheetTitle id={TITLE} tabIndex={-1} className="truncate outline-none">
+              {title}
+            </SheetTitle>,
             <SheetClose render={close}>
               <XIcon aria-hidden />
             </SheetClose>,
@@ -219,10 +261,15 @@ export function CardPanel({
   );
 }
 
-/** Previous and Next, each there only while there is a part to go to. */
+/** Where the part stands, then Previous and Next, each there only while there is a part to go to. */
 function StepButtons({ steps }: { steps: PanelSteps }) {
   return (
     <>
+      {steps.of > 1 && (
+        <span className="shrink-0 px-1 text-xs text-muted-foreground tabular-nums">
+          {steps.at} of {steps.of}
+        </span>
+      )}
       <Button
         variant="ghost"
         size="icon-sm"

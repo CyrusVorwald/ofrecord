@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
+import { processIdOf, untilKept } from "./support/drafts.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
+import { axe } from "./support/page.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 /**
  * The phone layout of every page (wave 7, CMP-12; interaction standard PH-1, PH-2, ZM-1): each
@@ -29,7 +32,8 @@ const NOT_HERE: Record<string, string> = {
   "/projects/$projectSlug/cases/$caseId/pages/$pageId": "Needs a page; pages.spec.ts.",
   "/projects/$projectSlug/objects/$objectSlug/imports/$importId":
     "Needs an import; import-records.spec.ts.",
-  "/exports/$exportId": "Needs a list export the reader asked for; list-export.spec.ts asks one.",
+  "/exports/$exportId":
+    "Needs a list export the reader asked for; list-export.spec.ts asks one and checks its page here.",
 };
 
 /** What the seeded organization holds that a pattern's parameters name. */
@@ -195,3 +199,24 @@ for (const [width, height] of [
     expect(failed).toEqual({});
   });
 }
+
+/**
+ * A process page whose reader keeps a draft of it, which the seed has none of: the header's count,
+ * Continue editing, and More fit 390 px (found by the inline-reveal-2 re-check at 448 px).
+ */
+test("a process page with a kept draft fits the phone", async ({ page, signedIn }) => {
+  test.skip(test.info().project.name !== "phone", "The phone's layout.");
+  const admin = await signedIn("admin");
+  const { slug } = await projectWithTemplate(admin.ctx, `Kept draft ${marker()}`);
+  try {
+    await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    await page.getByLabel("Description").first().fill("A draft kept for the phone's header.");
+    await untilKept(admin.ctx, `process_id=${await processIdOf(admin.ctx, slug)}`);
+    await page.goto(`/projects/${slug}/processes/purchase-request`);
+    await expect(page.getByRole("link", { name: "Continue editing" })).toBeVisible();
+    expect(await problems(page)).toEqual([]);
+    expect(await axe(page)).toEqual([]);
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});

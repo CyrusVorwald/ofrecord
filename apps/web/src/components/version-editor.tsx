@@ -98,7 +98,7 @@ export function useAskedRestore(
 }
 
 /** A link the caller draws, given its classes and its text. */
-export type LinkRender = (props: { className: string; children: string }) => ReactNode;
+export type LinkRender = (props: { className: string; children: ReactNode }) => ReactNode;
 
 /** Ctrl or Cmd with Z undoes the draft's newest change, and with Shift too does it again (AU-2). */
 const UNDO_KEY = bind("z", { mod: true });
@@ -930,11 +930,17 @@ export function useEditEntry({
     editable &&
     link({
       className: buttonVariants({ variant: "outline", touch: true }),
-      children: keepsDraft(kept.data?.items)
-        ? "Continue editing"
-        : kind && kind !== "policy"
-          ? "Edit"
-          : label,
+      // "Continue" alone on a phone, so the header's actions fit 390 px (the re-check's main bug 2);
+      // its name says the whole of it.
+      children: keepsDraft(kept.data?.items) ? (
+        <>
+          Continue<span className="max-md:sr-only"> editing</span>
+        </>
+      ) : kind && kind !== "policy" ? (
+        "Edit"
+      ) : (
+        label
+      ),
     })
   );
 }

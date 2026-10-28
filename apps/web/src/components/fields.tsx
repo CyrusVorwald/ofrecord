@@ -212,7 +212,10 @@ export function useProblems(error: Error | null, fields: [path: string, id: stri
 
 /**
  * The ids of `fields` whose control changed since `error` arrived: a press or a key in it, heard
- * on the document, so every form's fields clear their problem as they are edited.
+ * on the document, so every form's fields clear their problem as they are edited. Heard as the
+ * event bubbles, after React's own `onChange` has taken the value, and set a moment later: set in
+ * the capture phase, its render ran first and put a controlled field's old value back, so the
+ * first key after a refusal was lost.
  */
 function useChangedSince(error: Error | null, fields: [path: string, id: string][]) {
   const [changed, setChanged] = useState({ error, ids: new Set<string>() });
@@ -223,17 +226,19 @@ function useChangedSince(error: Error | null, fields: [path: string, id: string]
     const hear = (event: Event) => {
       const id = (event.target as HTMLElement | null)?.id;
       if (!id || !watched.has(id)) return;
-      setChanged((was) =>
-        was.error === error && was.ids.has(id)
-          ? was
-          : { error, ids: new Set([...(was.error === error ? was.ids : []), id]) },
+      queueMicrotask(() =>
+        setChanged((was) =>
+          was.error === error && was.ids.has(id)
+            ? was
+            : { error, ids: new Set([...(was.error === error ? was.ids : []), id]) },
+        ),
       );
     };
-    document.addEventListener("input", hear, true);
-    document.addEventListener("change", hear, true);
+    document.addEventListener("input", hear);
+    document.addEventListener("change", hear);
     return () => {
-      document.removeEventListener("input", hear, true);
-      document.removeEventListener("change", hear, true);
+      document.removeEventListener("input", hear);
+      document.removeEventListener("change", hear);
     };
   }, [error, ids]);
   return changed.error === error ? changed.ids : new Set<string>();
