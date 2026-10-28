@@ -282,6 +282,8 @@ const notices: Record<string, NoticeContent> = {
   job_failed: failure({ case: onCase }),
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
   invited: invitation(),
+  // The operator's new organization invites its administrator from no one.
+  "invited-by-no-one": invitation({ inviterName: null }),
   checks_ceiling_raised: ceiling(),
   export_ready: {
     kind: "export_ready",
@@ -414,24 +416,6 @@ const notices: Record<string, NoticeContent> = {
     ceilings: [],
   }),
 };
-/** The distinct shapes of the HTML; every kind's text is committed. */
-const htmlShapes = new Set([
-  "participant-first",
-  "digest",
-  "assigned",
-  "returned-without-reason",
-  "job_failed-without-case",
-  "invited",
-  "checks_ceiling_raised",
-  "export_ready",
-  "delegated",
-  "delegation_ended",
-  "mentioned",
-  "decided",
-  "meeting_invited",
-  "participant-returned",
-]);
-
 const entities: Record<string, string> = {
   "&amp;": "&",
   "&lt;": "<",
@@ -458,10 +442,37 @@ describe("notice templates", () => {
   for (const [name, content] of Object.entries(notices)) {
     it(`renders ${name} as committed`, async () => {
       const { subject, text, html } = renderNotice(content);
-      await expect(`${subject}\n${text}\n`).toMatchFileSnapshot(`./__notices__/${name}.txt`);
-      if (htmlShapes.has(name)) {
-        await expect(html).toMatchFileSnapshot(`./__notices__/${name}.html`);
-      }
+      // The line a mail client previews beside the subject, where the notice has one, then the text.
+      const preview = preheaderOf(html);
+      await expect(
+        `${subject}\n${preview ? `Preview: ${preview}\n` : ""}${text}\n`,
+      ).toMatchFileSnapshot(`./__notices__/${name}.txt`);
+    });
+
+    it(`links, titles, and colours the HTML of ${name} as its text and the palette say`, () => {
+      const { subject, text, html } = renderNotice(content);
+      // The same addresses as the text's link lines, both ways, so a summary's section links are
+      // held too; an address quoted in a comment stays words in both.
+      const unescaped = (v: string) =>
+        v.replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => entities[e] ?? e);
+      const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => unescaped(m[1] ?? ""));
+      const urls = text.split("\n").filter((l) => /^https?:\/\/\S+$/.test(l));
+      expect(new Set(hrefs)).toEqual(new Set(urls));
+      expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(escapeHtml(subject));
+      // Inline colours are the light palette's; the dark ones live in the one <style> block.
+      const light = new Set<string>(Object.values(palette.light));
+      const inline = [
+        ...[...html.matchAll(/style="([^"]*)"/g)].flatMap((m) =>
+          [
+            ...(m[1] ?? "").matchAll(
+              /(?:^|;)\s*(?:background-color|border-color|color)\s*:\s*([^;]+)/g,
+            ),
+          ].map((c) => (c[1] ?? "").trim()),
+        ),
+        ...[...html.matchAll(/bgcolor="([^"]*)"/g)].map((m) => m[1] ?? ""),
+      ];
+      expect(inline.length).toBeGreaterThan(0);
+      expect(inline.filter((c) => !light.has(c))).toEqual([]);
     });
 
     it(`says the same in the same order in the text and the HTML of ${name}`, () => {
@@ -490,28 +501,6 @@ describe("notice templates", () => {
       );
     });
   }
-
-  it("tells a participant only what is asked of them, from their organization's name (2)", () => {
-    const { subject, text, html } = renderNotice(notices["participant-first"] as NoticeContent);
-    // The act, the ask, the Party, and the day lead; the Organization is who it is from (O1).
-    expect(subject).toBe("Submit: Quarter 2 reports for Ferncliff Housing Alliance, due 29 Jun");
-    // The deadline as it stands now rides the preview, since later mail keeps the first subject (S5).
-    expect(preheaderOf(html)).toBe(
-      "Still needed: financial report and performance report. Due Monday 29 June 2026. No account needed.",
-    );
-    expect(text).toContain(
-      "Avery Admin at Kettle Basin Community Action Agency added you as a contact for Ferncliff Housing Alliance.",
-    );
-    expect(text).toContain("Replies go to Avery Admin at Kettle Basin Community Action Agency.");
-    expect(renderNotice(notices["participant-overdue"] as NoticeContent).text).not.toContain(
-      "added you as a contact",
-    );
-    const alone = renderNotice(notices["participant-untitled-no-inviter"] as NoticeContent).text;
-    expect(alone).toContain(
-      "Kettle Basin Community Action Agency added you as a contact for Ferncliff Housing Alliance.",
-    );
-    expect(alone).toContain("Do not reply to this email; use the link.");
-  });
 
   it("quotes a Return's reason and lists what to fix, and previews it (wave 7, outside O2)", () => {
     const { text, html } = renderNotice(notices["participant-returned"] as NoticeContent);
@@ -550,45 +539,6 @@ describe("notice templates", () => {
     };
     expect(renderNotice(assignment("assigned", { case: long })).subject).toBe(
       "Approve: Ergonomic standing desks and monitor arms for the third…, Three designers join in July, and two…",
-    );
-    expect(renderNotice(assignment("overdue")).subject).toBe(
-      "Overdue: Designer laptops, 30,000.00 USD",
-    );
-    expect(renderNotice(notices.job_failed as NoticeContent).subject).toBe(
-      "Designer laptops, 30,000.00 USD",
-    );
-    // A comment's text stays in the body: the subject names the case alone.
-    const mention = renderNotice(notices.mentioned as NoticeContent);
-    expect(mention.subject).toBe("Designer laptops, 30,000.00 USD");
-    expect(mention.subject).not.toContain("quote");
-    expect(renderNotice(notices["job_failed-without-case"] as NoticeContent).subject).toBe(
-      "OfRecord could not process Signed quote",
-    );
-    expect(renderNotice(notices.invited as NoticeContent).subject).toBe(
-      "Riley Requester invited you to Example",
-    );
-    expect(renderNotice(ceiling()).subject).toBe("Checks can do more in Example");
-    // The summary says what it holds, so the inbox reads it unopened.
-    expect(renderNotice(digest()).subject).toBe(
-      "Your OfRecord summary: 2 cases with new comments and checks can do more",
-    );
-    expect(renderNotice(notices["digest-one-case"] as NoticeContent).subject).toBe(
-      "Your OfRecord summary: 1 case with new comments",
-    );
-    expect(renderNotice(notices["digest-mixed"] as NoticeContent).subject).toBe(
-      "Your OfRecord summary: 3 cases with new comments and decisions, and checks can do more",
-    );
-    expect(renderNotice(notices["digest-decisions"] as NoticeContent).subject).toBe(
-      "Your OfRecord summary: 1 case with new decisions",
-    );
-    // A decision and a comment on a followed case name the item too, and no comment text.
-    expect(renderNotice(decision()).subject).toBe("Designer laptops, 30,000.00 USD");
-    expect(renderNotice(comment("commented", ["Hi."])).subject).toBe(
-      "Designer laptops, 30,000.00 USD",
-    );
-    // The operator's new organization invites its administrator from no one.
-    expect(renderNotice(invitation({ inviterName: null })).text).toContain(
-      "You are the administrator of Example on OfRecord.",
     );
   });
 

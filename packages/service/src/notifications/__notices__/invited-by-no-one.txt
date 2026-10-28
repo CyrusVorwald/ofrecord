@@ -1,0 +1,10 @@
+Join Example on OfRecord
+You are the administrator of Example on OfRecord.
+Sign in with this email address to set it up.
+
+Sign in
+https://ofrecord.example.com/auth/sign-in?organization=example
+
+Do not reply to this email; use the link.
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.
