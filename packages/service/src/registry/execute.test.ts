@@ -169,3 +169,32 @@ describe.skipIf(!hasDatabase())("the registry's check that a handler decided", (
     }
   });
 });
+
+/**
+ * export-records answers an Organization's records of no Project to a caller who may export. Once
+ * it declares `project.export` (wave 7) the check-ran guard covers it, and this path must decide
+ * through a recorded call, `holdsAnywhere`, or it answers 500.
+ */
+describe.skipIf(!hasDatabase())("an organization-wide export under the guard", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  it("answers the file to an administrator exporting records of no project", async () => {
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: h.organization.projectId,
+      name: "Grant",
+      plural_name: "Grants",
+      slug: "grant",
+    });
+    await h.run("create-record", "admin", { object_id: object.id, values: {} });
+    const answer = await h.run<{ delivery: string; count: number }>("export-records", "admin", {
+      object_id: object.id,
+    });
+    expect(answer).toMatchObject({ delivery: "file", count: 1 });
+  });
+});
