@@ -31,7 +31,7 @@ export interface OutboundEmail {
  * take mail (`bounced`), the receiving server or the provider refused it (`blocked`), or the
  * person marked it as spam (`complained`). A temporary failure the provider retries is none.
  */
-const deliveryFailures = ["bounced", "blocked", "complained"] as const;
+export const deliveryFailures = ["bounced", "blocked", "complained"] as const;
 export type DeliveryFailure = (typeof deliveryFailures)[number];
 
 /** What `send` answers: the provider took the message, or refused it at once, which is a report. */

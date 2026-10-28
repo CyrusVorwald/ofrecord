@@ -73,6 +73,7 @@ export {
 export {
   type DeliveryFailure,
   type DeliveryReport,
+  deliveryFailures,
   type EmailAddress,
   type EmailPort,
   type OutboundEmail,

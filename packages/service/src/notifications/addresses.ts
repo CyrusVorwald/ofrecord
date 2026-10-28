@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { emailAddressStates } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
@@ -11,7 +12,7 @@ import { one, type Tx } from "../session/index.ts";
  * a bouncing address; a notice that newly asks the person is still tried, so an address that
  * recovers is heard from.
  */
-export type AddressState = "bounced" | "blocked" | "complained";
+export type AddressState = (typeof emailAddressStates)[number];
 
 /** The kinds a standing failure stops: the ones that chase, which would only fail again. */
 const chasing = new Set(["reminder", "due_soon"]);
