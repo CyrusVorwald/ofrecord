@@ -7,9 +7,11 @@ import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { boundary } from "../drafts/boundary.ts";
 import { isServiceError, notPermitted } from "../errors.ts";
+import type { EffectivePermissions } from "../permissions.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import { recorded } from "./context.ts";
 import { implement, type Operation, type OperationContext } from "./definition.ts";
 import { type Executor, execute } from "./execute.ts";
 import { Registry } from "./index.ts";
@@ -108,6 +110,42 @@ function scopeTypes() {
 describe("a contract's scope", () => {
   it("is named by a read or a write, absent from a command, and own only without a permission", () => {
     expect(scopeTypes().scope).toBe("own");
+  });
+});
+
+describe("the recorded decisions", () => {
+  const none: EffectivePermissions = {
+    organization: new Set(),
+    project: () => new Set(),
+    require: () => {
+      throw notPermitted();
+    },
+    requireOn: () => {
+      throw notPermitted();
+    },
+    projectFilter: () => sql`false`,
+    projects: () => ({}),
+  };
+  const me = "0190d4c8-0000-7000-8000-000000000001";
+
+  it("records nothing when the caller is not the owner, and owns answers false", () => {
+    const permissions = recorded(none, me);
+    expect(permissions.owns("0190d4c8-0000-7000-8000-000000000002")).toBe(false);
+    expect(permissions.decided).toBe(false);
+    expect(permissions.owns(me)).toBe(true);
+    expect(permissions.decided).toBe(true);
+  });
+
+  it("records a holding that answers no, which is a decision too", () => {
+    for (const decide of [
+      (p: ReturnType<typeof recorded>) => p.holds("project.manage", null),
+      (p: ReturnType<typeof recorded>) => p.holds("project.manage", me),
+      (p: ReturnType<typeof recorded>) => p.holdsAnywhere("project.manage"),
+    ]) {
+      const permissions = recorded(none, me);
+      expect(decide(permissions)).toBe(false);
+      expect(permissions.decided).toBe(true);
+    }
   });
 });
 

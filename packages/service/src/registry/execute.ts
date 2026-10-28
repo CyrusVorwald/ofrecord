@@ -331,7 +331,9 @@ async function handled(
  */
 function answered(ctx: OperationContext, op: Operation, answer: unknown): unknown {
   if (needsDecision(op) && !ctx.permissions.decided) {
-    console.error(`registry: ${op.name} ran no permission check`);
+    console.error(
+      `registry: ${op.name} ran no permission check (channel ${ctx.channel}, ${ctx.actor.kind} actor)`,
+    );
     throw new Error(`${op.name} ran no permission check.`);
   }
   return op.output.parse(serialize(answer));
