@@ -1,3 +1,4 @@
+import type { unassignedNoticeKinds } from "@ofrecord/db/schema";
 import {
   accessCode,
   caseLabel,
@@ -51,29 +52,11 @@ export interface Addressed {
 type RequirementKind = (typeof requirementKinds)[number];
 
 export interface AssignmentNotice extends Addressed {
-  kind: Exclude<
-    NoticeKind,
-    | "job_failed"
-    | "invited"
-    | "mentioned"
-    | "replied"
-    | "checks_ceiling_raised"
-    | "digest"
-    | "decided"
-    | "commented"
-    | "meeting_invited"
-    | "view_matched"
-    | "no_one_able"
-    | "export_ready"
-    // Told in the Inbox alone, never emailed (wave 7, IW-7).
-    | "self_reminder"
-    // A participant's receipt and result, which ask nothing (wave 7, outside O21).
-    | "received"
-    | "accepted"
-    // A delegate told of a delegation to them, which asks nothing of one case (wave 7, D-5).
-    | "delegated"
-    | "delegation_ended"
-  >;
+  /**
+   * The kinds that name an Assignment, but a participant's receipt and result, which ask nothing
+   * (wave 7, outside O21).
+   */
+  kind: Exclude<NoticeKind, (typeof unassignedNoticeKinds)[number] | "received" | "accepted">;
   case: NoticeCase;
   requirement: {
     name: string;
@@ -671,25 +654,6 @@ const meetingParts = (c: MeetingInvitationNotice, footer: string[]): NoticeParts
   footer,
 });
 
-/** A notice about a Case that is no Assignment's and quotes no comment. */
-type CaseNotice = DecisionNotice | MeetingInvitationNotice | ViewMatchedNotice | UnattendedNotice;
-const caseKinds: readonly string[] = ["decided", "meeting_invited", "view_matched", "no_one_able"];
-const isCaseNotice = (c: NoticeContent): c is CaseNotice => caseKinds.includes(c.kind);
-
-/** The parts of a notice about a Case that is no Assignment's and quotes no comment. */
-function caseNoticeParts(c: CaseNotice, footer: string[]): NoticeParts {
-  switch (c.kind) {
-    case "decided":
-      return decisionParts(c, footer);
-    case "meeting_invited":
-      return meetingParts(c, footer);
-    case "view_matched":
-      return viewMatchedParts(c, footer);
-    default:
-      return unattendedParts(c, footer);
-  }
-}
-
 /**
  * Every sentence of a notice. A Member's notice about a Case names the item in its subject, its
  * thread kept by the `References` header; no comment, reason, or reply reaches a header.
@@ -735,39 +699,62 @@ function memberParts(
   c: Exclude<NoticeContent, ParticipantNotice | ParticipantResultNotice>,
   footer: string[],
 ): NoticeParts {
-  if (c.kind === "digest") return digestParts(c, footer);
-  if (c.kind === "invited") return invitationParts(c, footer);
-  if (c.kind === "export_ready") return exportParts(c, footer);
-  if (isDelegation(c)) return delegationParts(c, footer);
-  if (c.kind === "checks_ceiling_raised") {
-    return {
-      subject: `Checks can do more in ${c.organizationName}`,
-      lead: ceilingLead(c),
-      facts: [],
-      action: { label: "Open settings", url: c.link.url },
-      footer,
-    };
+  switch (c.kind) {
+    case "digest":
+      return digestParts(c, footer);
+    case "invited":
+      return invitationParts(c, footer);
+    case "export_ready":
+      return exportParts(c, footer);
+    case "delegated":
+    case "delegation_ended":
+      return delegationParts(c, footer);
+    case "checks_ceiling_raised":
+      return {
+        subject: `Checks can do more in ${c.organizationName}`,
+        lead: ceilingLead(c),
+        facts: [],
+        action: { label: "Open settings", url: c.link.url },
+        footer,
+      };
+    case "decided":
+      return decisionParts(c, footer);
+    case "meeting_invited":
+      return meetingParts(c, footer);
+    case "view_matched":
+      return viewMatchedParts(c, footer);
+    case "no_one_able":
+      return unattendedParts(c, footer);
+    case "mentioned":
+    case "replied":
+    case "commented":
+      return {
+        subject: subjectOf(c.case),
+        lead: [commentNotice.lead(c.kind, c.byName, c.case.number)],
+        quote: quoted(c.quote),
+        heading: headingOf(c.case),
+        facts: [],
+        action: { label: "Open the comment", url: c.link.url },
+        footer,
+      };
+    case "job_failed": {
+      const k = c.case;
+      const f = c.failure;
+      const own = "said" in f ? f.said.slice(0, -1) : jobFailure.couldNot(f.what);
+      const heading = k && headingOf(k);
+      return { subject: k ? subjectOf(k) : own, lead: leadOf(c), heading, facts: [], footer };
+    }
+    case "assigned":
+    case "reassigned":
+    case "returned":
+    case "overdue":
+    case "resent":
+    case "reminder":
+    case "due_soon":
+      return assignmentParts(c, headingOf(c.case), footer);
+    default:
+      return c satisfies never;
   }
-  if (isCaseNotice(c)) return caseNoticeParts(c, footer);
-  if ("quote" in c) {
-    return {
-      subject: subjectOf(c.case),
-      lead: [commentNotice.lead(c.kind, c.byName, c.case.number)],
-      quote: quoted(c.quote),
-      heading: headingOf(c.case),
-      facts: [],
-      action: { label: "Open the comment", url: c.link.url },
-      footer,
-    };
-  }
-  const k = c.case;
-  const heading = k && headingOf(k);
-  if (c.kind === "job_failed") {
-    const f = c.failure;
-    const own = "said" in f ? f.said.slice(0, -1) : jobFailure.couldNot(f.what);
-    return { subject: k ? subjectOf(k) : own, lead: leadOf(c), heading, facts: [], footer };
-  }
-  return assignmentParts(c, heading, footer);
 }
 
 /** An open Assignment's notice: what it asks, of which case, by when, and its one button. */

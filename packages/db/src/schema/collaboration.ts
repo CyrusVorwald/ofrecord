@@ -537,6 +537,27 @@ export const notificationDropReasons = [
    */
   "withdrawn",
 ] as const;
+/**
+ * The kinds of notice about no Assignment: of an Organization, a Comment, a decision, a View, a
+ * Meeting, a summary, or a delegation. Every other kind names the Assignment it asks about.
+ */
+export const unassignedNoticeKinds = [
+  "job_failed",
+  "invited",
+  "mentioned",
+  "replied",
+  "checks_ceiling_raised",
+  "digest",
+  "decided",
+  "commented",
+  "view_matched",
+  "meeting_invited",
+  "no_one_able",
+  "export_ready",
+  "self_reminder",
+  "delegated",
+  "delegation_ended",
+] as const satisfies readonly (typeof notificationKinds)[number][];
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;
 /** The kinds a Member may hold for the daily summary or turn off; every other kind is sent at once. */
@@ -635,12 +656,9 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready', 'self_reminder', 'delegated', 'delegation_ended')) = (${t.assignmentId} is null)`,
+        sql`(${c.within(t.kind, unassignedNoticeKinds)}) = (${t.assignmentId} is null)`,
       ),
-      c.check(
-        "held",
-        sql`not ${t.held} or ${t.kind} in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised', 'view_matched')`,
-      ),
+      c.check("held", sql`not ${t.held} or ${c.within(t.kind, heldNoticeKinds)}`),
       c.check(
         "comment",
         sql`${t.kind} not in ('mentioned', 'replied', 'decided', 'commented') or ${t.caseId} is not null`,
