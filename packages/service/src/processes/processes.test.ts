@@ -401,6 +401,44 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     ).rejects.toSatisfy(refusedWith("form-in-use"));
   });
 
+  it("refuses clearing a default a step of a current process counts on, saying so (authoring review S6, follow-up)", async () => {
+    const { items } = await h.run<{ items: { id: string; slug: string }[] }>(
+      "list-attribute-definitions",
+      "admin",
+      { object_id: installed.object_id },
+    );
+    const amount = items.find((a) => a.slug === "amount");
+    const setDefault = (default_value: unknown) =>
+      h.run("update-attribute", "admin", { attribute_id: amount?.id, default_value });
+    const { current_version: current } = await h.run<{
+      current_version: {
+        id: string;
+        schema: { schemaVersion: 1; fields: { attribute?: string }[] };
+      };
+    }>("get-form", "admin", { form_id: installed.form_id });
+    const saveForm = (fields: object[], base: string) =>
+      h.run<{ id: string }>("save-form-version", "admin", {
+        form_id: installed.form_id,
+        schema: { schemaVersion: 1, fields },
+        base_version_id: base,
+      });
+    // With a default, the intake form may stop asking for Amount: Legal review applies by it.
+    await setDefault({ amount: "500", currency: "USD" });
+    const without = await saveForm(
+      current.schema.fields.filter((f) => f.attribute !== "amount"),
+      current.id,
+    );
+    const cleared = setDefault(null);
+    await expect(cleared).rejects.toSatisfy(refusedWith("attribute-in-use"));
+    await expect(cleared).rejects.toHaveProperty(
+      "message",
+      "Purchase request counts on the default of Amount, so it cannot be cleared. Legal review applies when Amount is at least 25,000, but no case starts with Amount: Purchase request does not save an answer to it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
+    );
+    // Once the form asks for it again, the default clears as before.
+    await saveForm(current.schema.fields, without.id);
+    await expect(setDefault(null)).resolves.toMatchObject({ default_value: null });
+  });
+
   it("checks a definition only against an object of its project or of the organization", async () => {
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Object home" });
     const foreign = await h.run<{ id: string }>("create-object", "admin", {

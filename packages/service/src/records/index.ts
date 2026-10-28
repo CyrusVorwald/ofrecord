@@ -41,7 +41,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from "../sql.ts";
 import { clearNewRecord } from "../unsent/index.ts";
-import { archiveRefusal, listAttributeUses } from "./attribute-uses.ts";
+import { archiveRefusal, clearedDefaultRefusal, listAttributeUses } from "./attribute-uses.ts";
 import { displayNameOf, recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
@@ -619,6 +619,11 @@ const updateAttribute = implement(contracts.updateAttribute, {
     };
     const issues = [...definitionIssues(changed), ...fixedConfig(row, changed.config)];
     if (issues.length) throw invalidFields(issues);
+    // A default a step counts on is not cleared silently: the change is refused, saying why.
+    if (row.default_value != null && changed.default_value == null && row.object_id) {
+      const skipped = await clearedDefaultRefusal(ctx, { ...row, object_id: row.object_id });
+      if (skipped) throw refused(skipped);
+    }
     await ctx.tx
       .execute(
         sql`UPDATE attributes SET

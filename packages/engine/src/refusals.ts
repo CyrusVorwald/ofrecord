@@ -367,6 +367,18 @@ export const refusals = {
    */
   formSkipsStep: (process: string, finding: string) =>
     refusal("form-in-use", `${process} takes this form in, so this version is refused. ${finding}`),
+  /**
+   * Clearing an Object Attribute's default that a step of a current process counts on (wave 7,
+   * authoring-fixes review S6, follow-up): the process named with the finding, which names the
+   * step; a process the reader cannot see is counted, never named, and its finding left out.
+   */
+  defaultSkipsStep: (attribute: string, process: string | null, finding: string) =>
+    refusal(
+      "attribute-in-use",
+      process
+        ? `${process} counts on the default of ${attribute}, so it cannot be cleared. ${finding}`
+        : `A process you cannot see counts on the default of ${attribute}, so it cannot be cleared.`,
+    ),
   /** A form a current process still takes in or asks for, each named, refused archiving (AU-4). */
   formInUse: (form: string, processes: string[]) =>
     refusal(
