@@ -306,7 +306,7 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
         finishMicrosoftTenant(options, caller, input),
     },
     /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
-    deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
+    deploymentMeta: () => deploymentMeta(options),
     execute: registryCall,
     /**
      * Records that an outside client read an MCP resource as its person (ADR 0016, section 6): the

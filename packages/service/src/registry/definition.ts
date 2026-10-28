@@ -194,7 +194,7 @@ export interface ServiceDeps {
   /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
   publicUrl: string;
   /** The build this process runs (`OFRECORD_RELEASE`), as `get-meta` and `OfRecord-Release` name it. */
-  release?: string;
+  release: string;
   /** Reads a client's metadata document in place of the network; tests pass one. */
   fetchClientMetadata?: (url: string) => Promise<string>;
   /**
@@ -376,7 +376,7 @@ export interface OperationContext extends CallerContext {
   defaults: ServiceDefaults;
   /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
   publicUrl: string;
-  /** The build this process runs; `development` when none is named. */
+  /** The build this process runs (`ServiceDeps.release`). */
   release: string;
   /** Effective permissions of the acting Actor (permissions.ts), each decision recorded. */
   permissions: CallerPermissions;
