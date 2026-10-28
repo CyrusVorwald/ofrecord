@@ -121,7 +121,11 @@ export async function enqueueAll(
 
 /**
  * A UUIDv7 minted in SQL, as the migrations mint one (DECISIONS.md, "UUIDv7 is a bounded in-house
- * implementation"): the millisecond clock, then random bits. Postgres 16 has no generator.
+ * implementation"): the millisecond clock, then random bits. Postgres 16 has no generator. Unlike
+ * the process's `uuidv7`, which counts within a millisecond, these ids are random within one, and
+ * the cast rounds the millisecond rather than cutting it. So `claim`'s last tie-break, the id,
+ * takes jobs of one fan-out, one priority and one `run_at` in no set order. Nothing reads that
+ * order.
  */
 const NEW_ID = sql.raw(
   "encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid()) PLACING substring(int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3) FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid",
@@ -170,6 +174,12 @@ export async function enqueueSelect(
   // A key held by a job already claimed, which read the world before this change: that job loses
   // its key, and the source is upserted again to queue one behind it. A row merged the first time
   // merges again, a no-op under this transaction's lock on it.
+  //
+  // Upserting again only when a key was freed is safe, where `enqueueAll` upserts unconditionally:
+  // the first upsert's `ON CONFLICT DO UPDATE` locks the claimed job's row even though its `WHERE`
+  // is false, so that job cannot complete between these statements and leave its key held by no
+  // one. A change of that upsert to `DO NOTHING` for claimed rows would lose this lock, and with it
+  // the rebuild queued behind a job that completed meanwhile.
   const freed = await tx.execute(
     sql`UPDATE jobs SET key = NULL
          WHERE organization_id = ${scope.organizationId} AND completed_at IS NULL AND locked_at IS NOT NULL
