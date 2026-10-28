@@ -199,7 +199,7 @@ test("a shared View appears for another member and they cannot change it", async
       (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
     );
     await page.getByRole("button", { name: `Actions for Team ${run}` }).click();
-    await page.getByRole("menuitemcheckbox", { name: "Shared with the project" }).click();
+    await page.getByRole("menuitemradio", { name: "Everyone in Purchasing" }).click();
     expect((await shared).status()).toBe(200);
 
     await other.goto(list);
@@ -222,7 +222,7 @@ test("a shared View appears for another member and they cannot change it", async
 
     // Its owner deletes it, with no question, and the list goes back to Active; the toast's Undo
     // makes it again under its id and opens it, and a reload finds it. Sharing left the menu open,
-    // as a checkbox item does.
+    // as a radio item does.
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     const deleteIt = async () => {

@@ -140,21 +140,32 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
  * change waiting to be sent, so it is not counted as one or asked about on leaving.
  */
 export function useRememberedFilter(projectId: string, view: View) {
-  const remembered = usePreference(projectId, viewKeyOf(view))?.filter ?? null;
-  const store = useStore(projectId, viewKeyOf(view));
+  const key = viewKeyOf(view);
+  const held = usePreference(projectId, key)?.filter ?? null;
+  // Forgotten in this tab stays forgotten, whatever a read answered meanwhile brings back, until a
+  // filter is remembered again (RL-8a: saving a new View forgets the one it was saved from).
+  const remembered = forgotten.has(`${projectId}:${key}`) ? null : held;
+  const store = useStore(projectId, key);
   const online = useOnline();
+  // In the order the reader chose them (the sweep's A-2, for this one write).
   const save = useWrite("set-view-preference", {
     invalidates: [keys.viewPreferences(projectId)],
+    scope: `view-preference:${projectId}:${key}`,
   });
   return {
     remembered,
     remember(filter: QueryFilter | null) {
+      if (filter === null) forgotten.add(`${projectId}:${key}`);
+      else forgotten.delete(`${projectId}:${key}`);
       store({ filter });
-      if (online) save.mutate({ project_id: projectId, view_key: viewKeyOf(view), filter });
+      if (online) save.mutate({ project_id: projectId, view_key: key, filter });
     },
     error: save.error,
   };
 }
+
+/** The lists whose remembered filter this tab forgot, by Project and list, until it remembers one. */
+const forgotten = new Set<string>();
 
 /**
  * The reader's Insights reading of a list (wave 6): their own over the View's default for everyone
