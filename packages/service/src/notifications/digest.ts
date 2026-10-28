@@ -76,9 +76,9 @@ export async function startDigests(
   for (const o of idle) {
     if (signal?.aborted) break;
     const scope = { organizationId: o.id, actorId: o.system_actor_id, now };
-    await withSession(deps.db, scope, (tx) => scheduleDigests(tx, scope, nextDigestSlot(now))).catch(
-      onError,
-    );
+    await withSession(deps.db, scope, (tx) =>
+      scheduleDigests(tx, scope, nextDigestSlot(now)),
+    ).catch(onError);
   }
   return idle.length;
 }
@@ -155,9 +155,7 @@ export const sendDigest = defineJobKind({
  * a retry's wait moves on (queue.ts).
  */
 const slotOf = (payload: { slot?: string | undefined }, now: Date): Date =>
-  payload.slot
-    ? new Date(payload.slot)
-    : new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS);
+  payload.slot ? new Date(payload.slot) : new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS);
 
 export const sendDigests = defineJobKind({
   name: SEND_DIGESTS_JOB,

@@ -404,9 +404,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     );
     expect(failing).toHaveLength(1);
     expect(failing[0]?.last_error).toBeTruthy();
-    expect((await waitingRuns()).map((j) => j.run_at.getTime())).toContain(
-      slot.getTime() + HOUR,
-    );
+    expect((await waitingRuns()).map((j) => j.run_at.getTime())).toContain(slot.getTime() + HOUR);
     // Put right, its next try sends the admin nothing about it, and the job ends.
     await h.sql("system", (tx) =>
       tx.execute(
