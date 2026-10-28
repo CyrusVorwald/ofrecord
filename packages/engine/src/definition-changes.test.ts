@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { definitionChanges } from "./definition-changes.ts";
+import { definitionChanges, definitionChangesByPart } from "./definition-changes.ts";
 import { check, withChecks } from "./fixtures/checks.ts";
 import { references } from "./fixtures/purchase-request.ts";
 
@@ -45,6 +45,25 @@ describe("definitionChanges of a requirement's switches", () => {
     ]);
     expect(definitionChanges(asking, before, references)).toEqual([
       `${name} no longer asks for an access code.`,
+    ]);
+  });
+});
+
+describe("definitionChangesByPart", () => {
+  it("tells each change with the part it is about, the same sentences in the same order", () => {
+    const [first, ...rest] = before.requirements;
+    if (!first) throw new Error("The fixture has a requirement.");
+    const renamed = {
+      ...before,
+      requirements: [{ ...first, name: `${first.name} again` }, ...rest],
+    };
+    const told = definitionChangesByPart(before, renamed, references);
+    expect(told.map((c) => c.sentence)).toEqual(definitionChanges(before, renamed, references));
+    expect(told.map((c) => c.part)).toEqual([first.id]);
+    // The process's own settings belong to no part.
+    const described = { ...before, description: "Another description." };
+    expect(definitionChangesByPart(before, described, references).map((c) => c.part)).toEqual([
+      null,
     ]);
   });
 });

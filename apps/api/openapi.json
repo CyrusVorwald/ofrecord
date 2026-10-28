@@ -76345,6 +76345,16 @@
                         "blocking": {
                           "type": "boolean"
                         },
+                        "change_parts": {
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
+                        },
                         "changes": {
                           "items": {
                             "type": "string"
@@ -76421,6 +76431,7 @@
                         "blocking",
                         "sentences",
                         "changes",
+                        "change_parts",
                         "checks_unavailable",
                         "outcomes",
                         "role_holders",

@@ -85,6 +85,7 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
   const mayLink = mayRun(session, "link-context", at.project_id);
   const meetingActs = useMeetingActs(at.project_id);
   const [adding, setAdding] = useState<Adding | null>(null);
+  const [searchShown, setSearchShown] = useState(false);
   if (!listed) return null;
   const groups = groupBySource(listed.items);
   const close = () => setAdding(null);
@@ -112,12 +113,14 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
         <FormDialog
           open={adding === "search"}
           onOpenChange={(open) => !open && close()}
+          // What it found goes once it has closed, so its closing frame is not left empty.
+          onOpenChangeComplete={(open) => setSearchShown(open)}
           title="Search apps and OfRecord"
           size="lg"
           finalFocus={() => document.getElementById(ADD_CONTEXT)}
         >
           {/* What it finds is held while it is open and gone once it closes. */}
-          {adding === "search" && <ContextSearch at={at} />}
+          {(adding === "search" || searchShown) && <ContextSearch at={at} />}
         </FormDialog>
       )}
       <MeetingDialogs
@@ -394,7 +397,11 @@ function LinkForm({ at, open, onClose }: { at: OnCase; open: boolean; onClose: (
         hideLabel
         placeholder="Paste a link"
         value={url}
-        onChange={(e) => setUrl(e.target.value)}
+        onChange={(e) => {
+          setUrl(e.target.value);
+          // Its problem stands until the link is edited (IN-5).
+          if (link.error) link.reset();
+        }}
         problem={link.error?.message}
         alert
       />

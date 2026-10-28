@@ -104,6 +104,8 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
         });
     }
 
+    // The report is in the rail, under the open card's panel: a press away.
+    await toStack(page);
     const report = page.getByRole("region", { name: "Verification report" });
     const save = page.getByRole("button", { name: "Publish version 1" });
     await expect(report).toContainText(bypass);

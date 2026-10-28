@@ -105,6 +105,7 @@ export const FindingOpens: Story = {
             sentences: sentinelSentences(waiting),
             outcomes: sentinelOutcomes(waiting),
             changes: [],
+            change_parts: [],
             checks_unavailable: null,
             starts_with: null,
             role_holders: {},

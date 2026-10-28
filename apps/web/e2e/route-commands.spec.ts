@@ -186,3 +186,66 @@ test("Back from an open form returns focus to the control that opened it", async
   await expect(close).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Case actions" })).toBeFocused();
 });
+
+/**
+ * Each route command's form keeps what was typed through Escape and through Back (IN-2; review B1),
+ * a requirement's and a case's alike, and closing them leaves no Back that does nothing: after
+ * every round, one Back leaves the case (review S3). On a phone Back is the sheet's own way out.
+ */
+test("a route command's form keeps what was typed through Escape and Back, and one Back then leaves", async ({
+  page,
+  adminAtReviews: driven,
+}) => {
+  test.slow();
+  const casePage = `/projects/purchasing/cases/${driven.caseId}`;
+  await page.goto("/inbox");
+  await page.goto(`${casePage}?requirement=budget`);
+  const menu = page.getByRole("button", { name: "Actions for Budget review" });
+  await menu.click();
+  const items = await page.getByRole("menuitem").allTextContents();
+  await page.keyboard.press("Escape");
+  const reasonOf = async (open: () => Promise<void>, name: string) => {
+    await open();
+    const reason = page.getByRole("dialog", { name }).getByRole("textbox", { name: "Reason" });
+    await expect(reason).toBeVisible();
+    return reason;
+  };
+  const kept = async (open: () => Promise<void>, name: string) => {
+    const typed = `kept for ${name}`;
+    await (await reasonOf(open, name)).fill(typed);
+    await page.keyboard.press("Escape");
+    await expect(await reasonOf(open, name)).toHaveValue(typed);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/act=/);
+    await expect(await reasonOf(open, name)).toHaveValue(typed);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name })).toHaveCount(0);
+  };
+  for (const item of items.filter((i) => i !== "Reassign"))
+    await kept(async () => {
+      await menu.click();
+      await page.getByRole("menuitem", { name: item }).click();
+    }, item);
+
+  // Reassign keeps its choice the same way.
+  const reassign = async () => {
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Reassign" }).click();
+    return page.getByRole("dialog", { name: "Reassign" });
+  };
+  await (await reassign()).getByRole("radio", { name: "These people" }).check();
+  await page.keyboard.press("Escape");
+  await expect((await reassign()).getByRole("radio", { name: "These people" })).toBeChecked();
+  await page.keyboard.press("Escape");
+
+  // A case's form, over the requirement it opened from.
+  await kept(async () => {
+    await page.getByRole("button", { name: "Case actions" }).click();
+    await page.getByRole("menuitem", { name: "Close case" }).click();
+  }, "Close case");
+  await expect(page).toHaveURL(new RegExp(`${driven.caseId}\\?requirement=budget$`));
+
+  // Every round took back its own entry: one Back leaves the case.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/inbox$/);
+});

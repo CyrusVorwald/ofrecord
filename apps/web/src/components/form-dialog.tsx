@@ -37,15 +37,35 @@ const widths = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl" } as c
 /** Where focus goes as a layer closes: the control that opened it unless told otherwise. */
 export type FinalFocus = RefObject<HTMLElement | null> | (() => HTMLElement | null | boolean);
 
+/** The layers a focus return may take focus out of: what still holds focus as one closes. */
+const LAYERS = '[role="dialog"], [role="alertdialog"], [data-slot="popover-content"]';
+
+/**
+ * Whether focus already sits on a live control outside every layer, as when a create's own write
+ * moved it to the new row, or the person has tabbed on since: a late return must not take it back.
+ */
+const focusMovedOn = () => {
+  const at = document.activeElement;
+  return (
+    at instanceof HTMLElement &&
+    at !== document.body &&
+    at.id !== "main" &&
+    at.isConnected &&
+    !at.closest(LAYERS)
+  );
+};
+
 /**
  * Base UI's `finalFocus` for a layer: by default the control that opened it; a function's element,
  * or, when it finds none (the row it named is gone), the page's content, so focus never falls to
- * the body; `false` leaves focus where the layer's own act put it.
+ * the body; `false` leaves focus where the layer's own act put it. Whichever, focus already moved
+ * on to a live control outside the layer stays there (review S6).
  */
-export const finalFocusOf = (focus: FinalFocus | undefined) =>
-  typeof focus === "function"
-    ? () => focus() ?? document.getElementById("main") ?? true
-    : (focus ?? true);
+export const finalFocusOf = (focus: FinalFocus | undefined) => (): HTMLElement | boolean => {
+  if (focusMovedOn()) return false;
+  if (typeof focus === "function") return focus() ?? document.getElementById("main") ?? true;
+  return focus?.current ?? true;
+};
 
 /** Tells the dialog its form is sending, so nothing but the answer closes it. */
 const Busy = createContext<(busy: boolean) => void>(() => {});
@@ -162,10 +182,13 @@ export function FormDialog({
   initialFocus,
   trigger,
   history = "own",
+  onOpenChangeComplete,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Once it has finished opening or closing, its animation done. */
+  onOpenChangeComplete?: ((open: boolean) => void) | undefined;
   /** Whose history entry Back pops to close it: its own, or the address's that opened it. */
   history?: "own" | "address";
   /** The control that opens it, a button; absent when a menu item or a key opens it. */
@@ -188,7 +211,12 @@ export function FormDialog({
   const popup = useRef<HTMLDivElement>(null);
   useFocusBack(open, popup, finalFocus);
   return (
-    <Dialog open={open} onOpenChange={change} disablePointerDismissal={busy}>
+    <Dialog
+      open={open}
+      onOpenChange={change}
+      disablePointerDismissal={busy}
+      {...(onOpenChangeComplete ? { onOpenChangeComplete } : {})}
+    >
       {trigger && <DialogTrigger render={trigger} />}
       <DialogContent
         ref={popup}

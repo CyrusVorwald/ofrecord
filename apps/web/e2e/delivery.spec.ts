@@ -3,10 +3,11 @@ import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { reportBounce } from "./support/notices.ts";
+import { clearBouncedAddress, reportBounce } from "./support/notices.ts";
 import { axe } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
+import type { SignedIn } from "./support/session.ts";
 
 // Nothing is silently undeliverable (docs/api-surface.md, Notices, Delivery failures): the
 // approver's notice bounces, the requester is asked to sort it out in the engine's words, and the
@@ -78,12 +79,19 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   await expect.poll(listed, pollOptions).toBe(false);
 });
 
-test("whoever may reassign is told a member's still-bouncing address waits for their invitation, and offered Reassign, not Send again", async ({
-  page,
+/**
+ * A case whose approval notice to the reviewer bounced, read by the admin once the failure is
+ * listed: the case, and the id of the requirement the failure raised.
+ */
+async function bouncedToAdmin({
   person,
   signedIn,
   origin,
-}) => {
+}: {
+  person: (username: string) => Promise<SignedIn>;
+  signedIn: (username: string) => Promise<SignedIn>;
+  origin: string;
+}) {
   test.skip(!databaseUrl, "DATABASE_URL is needed to report the bounce.");
   test.setTimeout(120_000);
   const reviewer = await person("reviewer");
@@ -97,7 +105,17 @@ test("whoever may reassign is told a member's still-bouncing address waits for t
   const raised = (await detail()).evaluation.requirements.find((r) =>
     r.id.startsWith("delivery-failed-"),
   );
-  await page.goto(`/projects/purchasing/cases/${driven.caseId}?requirement=${raised?.id}`);
+  return { driven, raised: raised?.id };
+}
+
+test("whoever may reassign is told a member's still-bouncing address waits for their invitation, and offered Reassign, not Send again", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  const { driven, raised } = await bouncedToAdmin({ person, signedIn, origin });
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}?requirement=${raised}`);
   // A member's address comes from their invitation; one that still bounces is not sent to again
   // unchanged (AWS's guidance on hard bounces), so the way on is Reassign (wave 5 fix phase, P-D2).
   await expect(
@@ -110,4 +128,40 @@ test("whoever may reassign is told a member's still-bouncing address waits for t
   await expect(page.getByRole("button", { name: "Reassign" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send again" })).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
+});
+
+/**
+ * Send again's dialog (inline-reveal-2, review S4 and S5): Reassign inside it closes the dialog
+ * before it opens Reassign, so Escape then one Back leaves the case, with no step left behind;
+ * a send closes the dialog with focus on the line that says where it went.
+ */
+test("Send again's Reassign leaves no Back behind, and a send puts focus on what it says", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  const { driven, raised } = await bouncedToAdmin({ person, signedIn, origin });
+  // The address is corrected, so the notice may go again now.
+  await clearBouncedAddress(databaseUrl as string, driven.caseId);
+  await page.goto("/inbox");
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}?requirement=${raised}`);
+  const sendAgain = page.getByRole("button", { name: "Send again" });
+  await sendAgain.click();
+  const dialog = page.getByRole("dialog", { name: "Send again" });
+  await dialog.getByRole("button", { name: "Reassign" }).click();
+  await expect(dialog).toHaveCount(0);
+  const reassign = page.getByRole("dialog", { name: "Reassign" });
+  await expect(reassign).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reassign).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/inbox$/);
+
+  await page.goForward();
+  await page.getByRole("button", { name: "Send again" }).click();
+  await dialog.getByRole("button", { name: "Send again" }).click();
+  await expect(dialog).toHaveCount(0);
+  const sent = page.getByRole("status").filter({ hasText: /^Sent again to / });
+  await expect(sent).toBeFocused();
 });

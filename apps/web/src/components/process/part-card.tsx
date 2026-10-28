@@ -2,11 +2,13 @@ import type { Finding, Milestone, ProcessDefinition, Stage } from "@ofrecord/sch
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { FlagIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
+import { createPortal } from "react-dom";
 import {
   type CardStack,
   type Change,
   ClosedCard,
+  FindingsSlot,
   fieldId,
   movesOf,
   OpenCard,
@@ -78,10 +80,20 @@ export const partNotes = (findings: Finding[], notes?: ReactNode, after?: ReactN
   (notes || after || findings.length > 0) && (
     <>
       {notes}
-      {findings.length > 0 && <FindingsByLevel findings={findings} heading="p" />}
+      {findings.length > 0 && <CardFindings findings={findings} />}
       {after}
     </>
   );
+
+/**
+ * An open card's findings: at the top of the side panel that holds the card, above its fields, as
+ * a peek leads with what is wrong; under its fields anywhere else (a step's check in it).
+ */
+function CardFindings({ findings }: { findings: Finding[] }) {
+  const top = useContext(FindingsSlot);
+  const list = <FindingsByLevel findings={findings} heading="p" />;
+  return top ? createPortal(list, top) : list;
+}
 
 /**
  * Give it a new id, for a part whose id an earlier version gave a different part of its kind, which

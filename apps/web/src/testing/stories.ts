@@ -1504,6 +1504,7 @@ export const editorApi =
             sentences: sentinelSentences(body.definition as ProcessDefinition),
             outcomes: sentinelOutcomes(body.definition as ProcessDefinition),
             changes: ["Sentinel the draft changes."],
+            change_parts: [null],
             checks_unavailable: null,
             role_holders: {},
             starts_with: null,

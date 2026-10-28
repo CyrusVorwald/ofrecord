@@ -77,10 +77,14 @@ describe("the case page's search", () => {
   );
 
   it.each(["add", "close", "migrate", "reopen-case"])(
-    "reads the case's %s form without a requirement, and drops the requirement under it",
+    "reads the case's %s form with or without a requirement, and keeps the requirement under it",
     (act) => {
       expect(validateCaseSearch({ act })).toEqual({ act });
-      expect(validateCaseSearch({ requirement: "budget", act })).toEqual({ act });
+      // The page under the form stays as it was (review S2).
+      expect(validateCaseSearch({ requirement: "budget", act })).toEqual({
+        requirement: "budget",
+        act,
+      });
     },
   );
 

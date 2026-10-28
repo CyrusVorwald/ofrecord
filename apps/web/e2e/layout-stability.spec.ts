@@ -67,12 +67,23 @@ async function expectLayerInPlace(
   await expect
     .poll(() => layer.evaluate((el) => el.contains(document.activeElement)), what)
     .toBe(true);
-  expect(await axe(page)).toEqual([]);
+  await expectAxeLightAndDark(page);
   await page.keyboard.press("Escape");
   await expect(layer).toHaveCount(0);
   await expect(control, what).toBeFocused();
   if (below && belowWas)
     await expectInPlace(below, belowWas, `${what}: the first row under it, after Escape`);
+}
+
+/** axe passes on the page as it stands, in light and in dark (DK-1, checklist 42). */
+async function expectAxeLightAndDark(page: Page) {
+  expect(await axe(page)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  try {
+    expect(await axe(page)).toEqual([]);
+  } finally {
+    await page.emulateMedia({ colorScheme: "light" });
+  }
 }
 
 /**
@@ -480,7 +491,7 @@ test("a step of the process editor opens in a side panel and the stack does not 
   await expectInPlace(row, was, "the step's row");
   await expectInPlace(under, underWas, "Add stage, under it");
   await expect(row).toHaveAttribute("aria-current", "true");
-  expect(await axe(page)).toEqual([]);
+  await expectAxeLightAndDark(page);
   await page.keyboard.press("Escape");
   await expect(page.locator("#part-budget-name")).toHaveCount(0);
   await expect(row).toBeFocused();
@@ -493,4 +504,129 @@ test("a step of the process editor opens in a side panel and the stack does not 
     await expect(page.locator("#part-budget-name")).toHaveCount(0);
     await expect(page).toHaveURL(/\/edit$/);
   }
+});
+
+/**
+ * A definition's More › Rename edits the heading where it stands, at its size, and More ›
+ * Duplicate opens a small dialog (inline-reveal-2): neither moves the page's tabs under it.
+ */
+test("a process's Rename edits its heading in place, and Duplicate opens a dialog", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("admin");
+  await page.goto("/projects/purchasing/processes/purchase-request");
+  const more = button("More actions for Purchase request")(page);
+  const heading = page.locator("#process-heading");
+  await expect(heading).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Process" });
+  const tabsWere = await boxOf(tabs);
+  const headingWas = await boxOf(heading);
+  await more.click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const field = page.getByRole("textbox", { name: "Name" });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Purchase request");
+  await expectInPlace(field, headingWas, "the name's field, in the heading's place");
+  await expectInPlace(tabs, tabsWere, "the tabs under it");
+  await page.keyboard.press("Escape");
+  await expect(heading).toBeVisible();
+  await expect(more).toBeFocused();
+  await expectInPlace(tabs, tabsWere, "the tabs, after Escape");
+
+  await expectLayerInPlace(
+    page,
+    more,
+    async () => {
+      await more.click();
+      await page.getByRole("menuitem", { name: "Duplicate" }).click();
+    },
+    page.getByRole("dialog", { name: "Duplicate Purchase request" }),
+    "Duplicate",
+  );
+});
+
+/** Holds `task` to its press budget; with OFRECORD_MEASURE set, prints what it took. */
+const measure = (page: Page) => async (task: string, run: () => Promise<void>) => {
+  const counted = await expectPresses(page, run, budgets.presses[task] ?? 0);
+  if (process.env.OFRECORD_MEASURE) console.log(`presses ${task} ${counted.total}`);
+};
+
+/**
+ * The case's other route commands meet their press budgets (EF-2), each counted as a person does
+ * it: closing a case by keys (Cmd or Ctrl with K, the command's name, Enter, the reason, Cmd or
+ * Ctrl with Enter), and waiving a requirement by pointer; adding one, which leaves the case not to be closed
+ * until it is done, is on a case of its own. Editing a step's name is
+ * "open a step to edit": one press, then typing, which the editor saves as the draft. Held to
+ * budgets.json, which only falls.
+ */
+test("the case's route commands meet their press budgets", async ({
+  page,
+  adminAtReviews: driven,
+}) => {
+  test.skip(phone(page), "Counted on the desktop.");
+  test.slow();
+  const casePage = `/projects/purchasing/cases/${driven.caseId}`;
+  const measured = measure(page);
+
+  await page.goto(`${casePage}?requirement=budget`);
+  await expect(button("Actions for Budget review")(page)).toBeVisible();
+  await measured("waive a requirement, by pointer", async () => {
+    await button("Actions for Budget review")(page).click();
+    await page.getByRole("menuitem", { name: "Waive" }).click();
+    const dialog = page.getByRole("dialog", { name: "Waive" });
+    await dialog.getByRole("textbox", { name: "Reason" }).fill("Covered by the annual budget");
+    const act = dialog.getByRole("button", { name: "Waive" });
+    await act.hover();
+    await expect(act).toHaveAccessibleDescription(/^Waiving Budget review/);
+    await act.click();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  await page.goto(casePage);
+  await expect(button("Case actions")(page)).toBeVisible();
+  await measured("close a case, by keys", async () => {
+    await page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Close case");
+    await expect(page.getByRole("option").first()).toHaveAccessibleName(/^Close case/);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Close case" });
+    await expect(dialog.getByRole("textbox", { name: "Reason" })).toBeFocused();
+    await page.keyboard.type("Bought elsewhere");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(dialog).toHaveCount(0);
+  });
+});
+
+test("adding a requirement meets its press budget", async ({ page, adminAtReviews: driven }) => {
+  test.skip(phone(page), "Counted on the desktop.");
+  const casePage = `/projects/purchasing/cases/${driven.caseId}`;
+  await page.goto(casePage);
+  await expect(button("Case actions")(page)).toBeVisible();
+  const counted = await countPresses(page, async () => {
+    await button("Case actions")(page).click();
+    await page.getByRole("menuitem", { name: "Add requirement" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add requirement" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill(`Insurance check ${marker()}`);
+    // A native select, as a person uses it: a press to open it, then one to choose, which
+    // selectOption makes without a press, so it is added below.
+    for (const [name, option] of [
+      ["Kind", "Acknowledgement"],
+      ["Who is asked", "Legal"],
+    ] as const) {
+      const select = dialog.getByRole("combobox", { name });
+      await select.click();
+      await select.selectOption(option);
+    }
+    await dialog.getByRole("textbox", { name: "Reason" }).fill("The insurer asks for it");
+    const act = dialog.getByRole("button", { name: "Add requirement" });
+    await act.hover();
+    await expect(act).toHaveAccessibleDescription(/^Adding /);
+    await act.click();
+    await expect(dialog).toHaveCount(0);
+  });
+  const total = counted.total + 2;
+  if (process.env.OFRECORD_MEASURE) console.log(`presses add a requirement, by pointer ${total}`);
+  expect(total).toBeLessThanOrEqual(budgets.presses["add a requirement, by pointer"] ?? 0);
 });

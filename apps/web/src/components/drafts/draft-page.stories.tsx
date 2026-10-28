@@ -11,6 +11,7 @@ import {
   preview,
   session,
   withShell,
+  withToaster,
 } from "@/testing/stories";
 import { DraftPage } from "./draft-page";
 
@@ -510,29 +511,39 @@ export const Unsendable: Story = {
   },
 };
 
-/** Discard asks an optional reason, which the drafter is told, and sends it only when given. */
+/** The toast's region, where a discard says it is held. */
+const toasts = () => within(document.body).getByRole("region", { name: "Notifications" });
+
+/**
+ * Discard acts at once (review S7): the page reads as discarded, focus on its heading, and the
+ * write waits under a toast with Undo, so the drafter is told only once the toast closes; closed,
+ * the discard is sent, with no reason asked.
+ */
 export const Discard: Story = {
-  beforeEach: api(draft({ status: "discarded", discard_reason: "The vendor is wrong." })),
+  decorators: [withToaster],
+  beforeEach: api(draft({ status: "discarded" })),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Discard" }));
-    // Asked first in a dialog, Cancel focused, since the drafter is told.
-    const dialog = await screen.findByRole("alertdialog", { name: "Discard this draft?" });
-    const form = within(dialog);
-    await waitFor(() => expect(form.getByRole("button", { name: "Cancel" })).toHaveFocus());
-    await waitFor(() =>
-      expect(form.getByText("Claude Code is told, so it can do better next time.")).toBeVisible(),
-    );
-    await userEvent.type(
-      form.getByRole("textbox", { name: "Why, if you want to say (optional)" }),
-      "The vendor is wrong.",
-    );
-    await userEvent.click(form.getByRole("button", { name: "Discard" }));
-    await waitFor(() =>
-      expect(sent.at(-1)).toEqual({
-        line: `POST /api/v1/drafts/${DRAFT_ID}/discard`,
-        body: { reason: "The vendor is wrong." },
-      }),
-    );
+    await expect(screen.queryByRole("alertdialog")).toBeNull();
+    await expect(canvas.getByRole("status")).toHaveTextContent("You discarded this draft.");
+    await expect(document.getElementById("draft-heading")).toHaveFocus();
+    const toast = await within(toasts()).findByRole("dialog", { name: "Discarded the draft" });
+    await expect(sent).toEqual([]);
+    await userEvent.click(toast.querySelector("[data-slot=toast-close]") as HTMLElement);
+    await waitFor(() => expect(sent.at(-1)?.line).toBe(`POST /api/v1/drafts/${DRAFT_ID}/discard`));
+  },
+};
+
+/** Undo puts the draft back as it was and sends nothing, so the drafter is never told. */
+export const DiscardUndone: Story = {
+  decorators: [withToaster],
+  beforeEach: api(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Discard" }));
+    const toast = await within(toasts()).findByRole("dialog", { name: "Discarded the draft" });
+    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await expect(await canvas.findByRole("button", { name: "Discard" })).toBeVisible();
+    await expect(sent).toEqual([]);
   },
 };
 

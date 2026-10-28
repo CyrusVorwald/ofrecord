@@ -170,6 +170,7 @@ export function FormPage({
   const editable = useSaveRefusal(project, form, "form") === null;
   const lifecycle = useDefinitionLifecycle({
     kind: "form",
+    headingId: "form-heading",
     row: form,
     projectId: project.id,
     editable: useDefines(project, form, "form"),
@@ -188,6 +189,7 @@ export function FormPage({
       crumbs={useDefinitionCrumbs(project, crumb)}
       heading={form.name}
       headingId="form-heading"
+      headingEditor={lifecycle.heading}
       subtitle={
         <>
           <UsedBy project={project} formId={form.id} />

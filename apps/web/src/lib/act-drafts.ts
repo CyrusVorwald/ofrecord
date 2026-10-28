@@ -5,6 +5,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
 import { keys } from "./keys";
 import type { ProjectKey } from "./project-key";
+import { useHeldWrite } from "./writes";
 
 // A Draft the assistant or an outside client prepared for the reader (ADR 0013, section 4;
 // docs/client-architecture.md, Drafts): its reads, and the pure rules its page follows, the label,
@@ -179,3 +180,23 @@ export const shown = (value: unknown): string =>
     : typeof value === "string"
       ? value
       : JSON.stringify(value);
+
+/**
+ * Discards the Draft `draftId` at once with Undo in a toast, as a comment's delete is: the write is
+ * held for the toast and sent once it closes, so Undo sends nothing and the drafter, told by the
+ * discard, hears nothing of an undone one (interaction standard FB-1, FB-4; discard-draft is a soft
+ * write of tier 1, the Draft kept, marked discarded). `onUndo` puts back what the caller changed.
+ */
+export function useDiscardDraft(draftId: string) {
+  const write = useHeldWrite("discard-draft", {
+    invalidates: [keys.lists("drafts"), keys.draft(draftId)],
+    idOf: (input) => input.draft_id,
+  });
+  const state = write.stateOf(draftId);
+  return {
+    hold: (onUndo?: () => void) => write.hold({ draft_id: draftId }, "Discarded the draft", onUndo),
+    /** Held under its toast or on its way: shown as discarded. */
+    discarding: state?.state === "held" || state?.state === "sending",
+    error: state?.state === "failed" ? state.error : undefined,
+  };
+}

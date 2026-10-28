@@ -33,6 +33,8 @@ export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize, offeredOutcomes } from "./definition.ts";
 export {
   definitionChanges,
+  definitionChangesByPart,
+  type PartChange,
   restoredSentence,
   separationTurnedOff,
 } from "./definition-changes.ts";

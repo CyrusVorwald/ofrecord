@@ -913,8 +913,18 @@ describe("how the engine writes", () => {
       ),
       refusals.attributeInUse(name.attribute, [], [name.policy], 2),
       refusals.attributeInUse(name.attribute, [], [], 1),
-      refusals.defaultSkipsStep(name.attribute, name.project, `${r} never applies.`),
-      refusals.defaultSkipsStep(name.attribute, null, `${r} never applies.`),
+      refusals.defaultSkipsStep(name.attribute, [
+        { process: name.project, finding: `${r} never applies.` },
+      ]),
+      refusals.defaultSkipsStep(
+        name.attribute,
+        [
+          { process: name.project, finding: `${r} never applies.` },
+          { process: name.other, finding: `${name.other} never applies.` },
+        ],
+        2,
+      ),
+      refusals.defaultSkipsStep(name.attribute, [], 1),
       refusals.projectArchived(name.project),
       refusals.projectHasOpenCases(name.project, 1),
       refusals.projectHasOpenCases(name.project, 3),
@@ -1111,7 +1121,11 @@ describe("how the engine writes", () => {
       ],
       [
         "attribute-in-use",
-        `A process you cannot see counts on the default of ${name.attribute}, so it cannot be cleared.`,
+        `${name.project} and ${name.other} count on the default of ${name.attribute}, so it cannot be cleared. ${r} never applies. ${name.other} never applies. 2 processes you cannot see count on it too.`,
+      ],
+      [
+        "attribute-in-use",
+        `1 process you cannot see counts on the default of ${name.attribute}, so it cannot be cleared.`,
       ],
       [
         "project-archived",

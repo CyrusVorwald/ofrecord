@@ -6,8 +6,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 export const closed = (page: Page, name: string) =>
   page.getByRole("button", { name: new RegExp(`^${name}(:| requires|$)`) });
 /**
- * Back to the stack: on a phone an open card is a sheet over it (the side panel), which Escape
- * closes; from 1280 px the panel stands beside the stack and nothing needs closing.
+ * Back to the stack and the rail: an open card is a panel over the editor's right side from 1024 px,
+ * a sheet narrower, and the whole screen on a phone; its Close closes each.
  */
 export async function toStack(page: Page) {
   const sheet = page.locator("[data-card-panel]");

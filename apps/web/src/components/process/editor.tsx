@@ -205,16 +205,12 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       : check.current && report?.blocking
         ? "Fix the blocking findings to publish."
         : null;
-  // One roving order over the stack: each stage's heading, then its requirements; then the milestones.
-  const order = [INTAKE_CARD]
-    .concat(
-      stackOf(definition).flatMap((g) => [...(g.stage ? [g.stage.id] : []), ...g.tiers.flat()]),
-    )
-    .concat(
-      definition.milestones.map((m) => m.id),
-      SETTINGS_CARD,
-    );
-  const { stack, checkOpen, panelSlot, panel } = useEditorPanel(definition, order, focusOn);
+  const { stack, checkOpen, panelSlot, panel, over } = useEditorPanel(
+    definition,
+    rovingOrder(definition),
+    focusOn,
+    check.answer,
+  );
   const { open } = stack;
   // A new part takes an id no version of the process held, so no case carries a decision onto it.
   const saved = versions.map((v) => v.definition);
@@ -399,12 +395,10 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
           </div>
         </CardPanelSlot.Provider>
       }
+      panel={over}
+      overlay={<CardPanel {...panel} />}
       rail={
-        // From 1280 px the open card's side panel heads the rail's column, which scrolls on its
-        // own, so the report and What changes stay beside the card being edited (A20); as tall as
-        // the screen, its foot padded by what sits above it, so its last line scrolls into view.
-        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-svh xl:w-104 xl:pb-32 xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain">
-          <CardPanel {...panel} />
+        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:w-80 xl:shrink-0">
           <section aria-labelledby="report-heading" className="flex flex-col gap-1">
             <div className="flex items-baseline gap-2">
               <h2 id="report-heading" tabIndex={-1} className="font-medium outline-none">
@@ -467,6 +461,17 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
   );
 }
 
+/** One roving order over the stack: each stage's heading, then its requirements; then the milestones. */
+const rovingOrder = (definition: ProcessDefinition) =>
+  [INTAKE_CARD]
+    .concat(
+      stackOf(definition).flatMap((g) => [...(g.stage ? [g.stage.id] : []), ...g.tiers.flat()]),
+    )
+    .concat(
+      definition.milestones.map((m) => m.id),
+      SETTINGS_CARD,
+    );
+
 /**
  * The editor's side panel (docs/client-architecture.md, The process editor): one card open at a
  * time, a part's or a document's check's, which opening either closes; a part removed while open
@@ -478,6 +483,7 @@ function useEditorPanel(
   definition: ProcessDefinition,
   order: string[],
   focusOn: (id: string) => void,
+  answer: { changes: string[]; change_parts: (string | null)[] } | undefined,
 ) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [checkId, setCheckId] = useState<string | null>(null);
@@ -497,7 +503,8 @@ function useEditorPanel(
     },
   ];
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const panelSlot = useMemo(() => ({ slot }), [slot]);
+  const [top, setTop] = useState<HTMLElement | null>(null);
+  const panelSlot = useMemo(() => ({ slot, top }), [slot, top]);
   const wide = useWide();
   const shownId = openId !== null && order.includes(openId) ? openId : null;
   useEffect(() => {
@@ -510,9 +517,14 @@ function useEditorPanel(
       focusOn(cardId(docCheck));
     }
   };
+  // The part before and after the open one, in the stack's order (K and J).
+  const at = shownId ? order.indexOf(shownId) : -1;
+  const stepTo = (id: string | undefined) => (id ? () => stack.open(id) : undefined);
   return {
     stack,
     checkOpen,
+    // The overlay over the rail, which the header's count closes to reach the report.
+    over: { open: (shownId !== null || docCheck !== null) && wide, close: onClose },
     panelSlot,
     panel: {
       open: shownId !== null || docCheck !== null,
@@ -520,6 +532,14 @@ function useEditorPanel(
       wide,
       onClose,
       setSlot,
+      setTop,
+      changes: (answer?.changes ?? []).filter(
+        (_, i) => shownId && answer?.change_parts[i] === shownId,
+      ),
+      steps: {
+        previous: at > 0 ? stepTo(order[at - 1]) : undefined,
+        next: at >= 0 ? stepTo(order[at + 1]) : undefined,
+      },
       initialFocus: () => document.getElementById(nameFieldId(shownId ?? docCheck ?? "")),
     },
   };
@@ -539,13 +559,15 @@ function documentCheckShown(definition: ProcessDefinition, checkId: string | nul
 /** The first part of a document check's card id (`checkCardId`), which opens apart from any part. */
 const DOCUMENT_CHECK = "check-documentTypes-";
 
-/** What the side panel holds, by the kind of card open. */
+/** The side panel's title: the open part's name, as Linear's peek and Attio's overlay title the item. */
 function panelTitleOf(definition: ProcessDefinition, id: string): string {
   if (id === INTAKE_CARD) return "Intake";
   if (id === SETTINGS_CARD) return "Process settings";
-  if (definition.requirements.some((r) => r.id === id)) return "Step";
-  if (definition.stages?.some((st) => st.id === id)) return "Stage";
-  return "Milestone";
+  for (const section of ["requirements", "stages", "milestones"] as const) {
+    const part = (definition[section] ?? []).find((p) => p.id === id);
+    if (part) return part.name || unnamed[section];
+  }
+  return unnamed.requirements;
 }
 
 /** What a part's sentence is made of: a stage's all but the steps it holds. */

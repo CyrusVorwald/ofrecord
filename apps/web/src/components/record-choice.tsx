@@ -1,7 +1,6 @@
 import {
   Combobox,
   ComboboxContent,
-  ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
@@ -160,7 +159,6 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
           }}
         />
         <ComboboxContent>
-          <ComboboxEmpty>{items.length === 0 && saying}</ComboboxEmpty>
           <ComboboxList aria-label={field.label}>
             {(c: Choice) => (
               <ComboboxItem key={c.id} value={c} disabled={c.stale} className="max-md:min-h-11">
@@ -168,8 +166,10 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
               </ComboboxItem>
             )}
           </ComboboxList>
+          {/* One line, whether records show or none do, so it never moves from one element to
+              another, emptied in between, as the list's first answer lands. */}
           <p role="status" className="px-2.5 pt-1 pb-2 text-xs text-muted-foreground empty:p-0">
-            {items.length > 0 && saying}
+            {saying}
           </p>
           {error && (
             <div className="px-2.5 pb-2">

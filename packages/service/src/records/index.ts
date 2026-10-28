@@ -620,8 +620,8 @@ const updateAttribute = implement(contracts.updateAttribute, {
     const issues = [...definitionIssues(changed), ...fixedConfig(row, changed.config)];
     if (issues.length) throw invalidFields(issues);
     // A default a step counts on is not cleared silently: the change is refused, saying why.
-    if (row.default_value != null && changed.default_value == null && row.object_id) {
-      const skipped = await clearedDefaultRefusal(ctx, { ...row, object_id: row.object_id });
+    if (row.default_value != null && changed.default_value == null) {
+      const skipped = await clearedDefaultRefusal(ctx, row);
       if (skipped) throw refused(skipped);
     }
     await ctx.tx

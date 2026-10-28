@@ -119,6 +119,7 @@ export const AddStage: Story = {
                 sentences: sentinelSentences(staged),
                 outcomes: sentinelOutcomes(staged),
                 changes: [],
+                change_parts: [],
                 checks_unavailable: null,
                 starts_with: null,
                 role_holders: {},
