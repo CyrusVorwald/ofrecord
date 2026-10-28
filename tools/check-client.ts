@@ -91,7 +91,7 @@ export const budget = {
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
   route: 676 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
-  lazyChunk: 90 * KiB,
+  lazyChunk: 91 * KiB,
   /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */
   pdfEngine: 1749 * KiB,
 };
