@@ -2,7 +2,7 @@ import { noOneCanAct, permissions } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { OutboundEvent } from "../events.ts";
-import { createNotices } from "../notifications/index.ts";
+import { createNotices, noticeKey } from "../notifications/index.ts";
 import { holdersOf } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -65,7 +65,9 @@ export async function writeUnattended(
       },
     })),
   );
-  const started = changed.filter((c) => c.since !== null && !c.was);
+  const started = changed.filter(
+    (c): c is (typeof changed)[number] & { since: Date } => c.since !== null && !c.was,
+  );
   if (started.length) await tellManagers(ctx.tx, scope, input, started);
 }
 
@@ -79,7 +81,7 @@ async function tellManagers(
   tx: Tx,
   scope: Scope,
   input: { caseId: string; projectId: string; evaluation: Evaluation },
-  started: { id: string; requirement_id: string; since: Date | null }[],
+  started: { id: string; requirement_id: string; since: Date }[],
 ): Promise<void> {
   // The active Members who manage the Project's assignments, by id; a Member's Actor is never
   // disabled, since a Member's own status says whether they are active.
@@ -89,7 +91,7 @@ async function tellManagers(
     const name = input.evaluation.requirements.find((r) => r.id === c.requirement_id)?.name;
     return managers.map((actorId) => ({
       kind: "no_one_able" as const,
-      key: `no_one_able:${c.id}:${(c.since as Date).toISOString()}:${actorId}`,
+      key: noticeKey.unattended(c.id, c.since, actorId),
       actorId,
       projectId: input.projectId,
       caseId: input.caseId,
