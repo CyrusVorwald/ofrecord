@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type DeliveryFailureKind, deliveryFailure, evaluate } from "@ofrecord/engine";
-import type { DeliveryReport } from "@ofrecord/ports";
+import { type DeliveryReport, deliveryFailures } from "@ofrecord/ports";
 import type { Requirement } from "@ofrecord/schemas";
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
@@ -195,7 +195,7 @@ export const recordDeliveryFailure = defineJobKind({
   name: RECORD_DELIVERY_FAILURE_JOB,
   payload: z.object({
     notification_id: z.string(),
-    failure: z.enum(["bounced", "blocked", "complained"]),
+    failure: z.enum(deliveryFailures),
     /** A job queued before the field existed was a failure taken as permanent. */
     permanent: z.boolean().default(true),
     said: z.string(),
