@@ -163,11 +163,19 @@ async function decideWith(
 
 const effectWords = { act: "act", draft: "a draft", deny: "a refusal" } as const;
 
+/** The rule a save changes, none for a new one; not found, or an App's grant, is refused. */
+async function savedBefore(ctx: OperationContext, ruleId: string | undefined) {
+  if (!ruleId) return null;
+  const previous = await newestOf(ctx.tx, ruleId);
+  if (!previous) throw notFound("That rule was not found.");
+  refuseInstallationRule(previous);
+  return previous;
+}
+
 const savePermissionRule = implement(contracts.savePermissionRule, {
   scope: "handler",
   async handler(ctx, input) {
-    const previous = input.rule_id ? await newestOf(ctx.tx, input.rule_id) : null;
-    if (input.rule_id && !previous) throw notFound("That rule was not found.");
+    const previous = await savedBefore(ctx, input.rule_id);
     const place = placeFor(ctx, input, previous ? previous.owner_actor_id : undefined);
     const unknown = input.operations.find(
       (o) => o !== "*" && !(o.startsWith("group:") ? groups.has(o.slice(6)) : contractOf.has(o)),
@@ -176,7 +184,6 @@ const savePermissionRule = implement(contracts.savePermissionRule, {
       throw invalid(`${unknown} is not an operation.`, [
         { path: ["operations"], message: `${unknown} is not an operation.` },
       ]);
-    if (previous) refuseInstallationRule(previous);
     if (previous && (previous.layer !== input.layer || previous.project_id !== place.projectId))
       throw invalid("A rule stays at its layer. Save a new one instead.");
     const named = input.operations
