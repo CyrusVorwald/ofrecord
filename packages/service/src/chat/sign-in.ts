@@ -1,8 +1,7 @@
 import type { ChatIdentityRow } from "@ofrecord/schemas";
 import { invalid, notFound } from "../errors.ts";
-import type { CallerContext } from "../registry/definition.ts";
+import type { CallerContext, RegistryDeps } from "../registry/definition.ts";
 import { sealConnect } from "./identities.ts";
-import type { ChatDeps } from "./view.ts";
 import { type OAuthState, oauthReturn, sealState, unsealState } from "./workspaces.ts";
 
 /**
@@ -15,7 +14,7 @@ import { type OAuthState, oauthReturn, sealState, unsealState } from "./workspac
  * connection: the account is the one Slack signed in.
  */
 
-function slackOAuth(deps: ChatDeps) {
+function slackOAuth(deps: RegistryDeps) {
   const oauth = deps.ports.chat?.slack?.oauth;
   if (!oauth) throw notFound("This deployment does not use Slack.");
   return oauth;
@@ -27,7 +26,7 @@ function slackOAuth(deps: ChatDeps) {
  * a token at Slack that OfRecord then refuses.
  */
 export async function slackAuthorizeUrl(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   caller: CallerContext,
   kind: OAuthState["kind"],
   expect?: OAuthState["expect"],
@@ -66,7 +65,7 @@ const sameAccount = (
  * person who opened it (static review C-2; Slack's account-linking guidance).
  */
 export async function slackSignedIn(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   caller: CallerContext,
   input: { code: string; state: string },
 ): Promise<ChatIdentityRow> {

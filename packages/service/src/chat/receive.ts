@@ -10,6 +10,7 @@ import type {
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { systemActorOf } from "../permissions.ts";
+import type { RegistryDeps } from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
 import { connectCard, DECIDE_VERB } from "./card.ts";
 import { identityById, noteHeard, sealConnect } from "./identities.ts";
@@ -17,7 +18,7 @@ import { chatDecide } from "./jobs.ts";
 import { queueCardSync } from "./queue.ts";
 import { renderCurrent } from "./render.ts";
 import { choosePreview } from "./unfurl.ts";
-import { type CardRow, type ChatDeps, cardById } from "./view.ts";
+import { type CardRow, cardById } from "./view.ts";
 
 /**
  * A verified request from a platform (ADR 0014, section 4, core 3). A press is recorded once by
@@ -27,7 +28,7 @@ import { type CardRow, type ChatDeps, cardById } from "./view.ts";
  * with the card that offers to connect the account.
  */
 export async function receiveChat(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   inbound: ChatInbound,
 ): Promise<ChatCard | undefined> {
@@ -42,7 +43,7 @@ export async function receiveChat(
  * first (`processBeforeResponse` false).
  */
 export async function receiveThenDraw(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   inbound: ChatInbound,
 ): Promise<() => Promise<ChatCard | undefined>> {
@@ -61,7 +62,7 @@ export async function receiveThenDraw(
 
 /** The address of a Connect button for the account, heard in its conversation. */
 async function connectUrl(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   user: ChatUser,
   conversation: ChatConversation,
@@ -81,7 +82,7 @@ async function connectUrl(
  * person to add the app again.
  */
 async function welcome(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   inbound: Extract<ChatInbound, { kind: "installed" }>,
 ): Promise<void> {
@@ -130,7 +131,7 @@ type Pressed =
  * platform the request came from and the account pressing is the live identity it was sent to.
  */
 async function pressed(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   inbound: Extract<ChatInbound, { kind: "action" }>,
 ): Promise<Pressed & { systemId?: string }> {
@@ -190,7 +191,7 @@ async function pressed(
 
 /** The card a press is answered with, drawn from what recording it found. */
 async function drawPressed(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   platform: ChatPlatform,
   inbound: Extract<ChatInbound, { kind: "action" }>,
   found: Pressed & { systemId?: string },
@@ -223,7 +224,7 @@ const statusCardless = (): ChatCard => ({
  * leaves a copy pending.
  */
 export async function afterReply(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   inbound: Extract<ChatInbound, { kind: "action" }>,
 ): Promise<void> {
   const organizationId = text(inbound.data.o);

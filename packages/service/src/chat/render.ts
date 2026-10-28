@@ -1,8 +1,9 @@
 import { approvalCard } from "@ofrecord/engine";
 import type { ChatCard } from "@ofrecord/ports";
 import type { ChatIdentityBasis } from "@ofrecord/schemas";
+import type { RegistryDeps } from "../registry/definition.ts";
 import { statusCard } from "./card.ts";
-import { addressedAsSystem, type CardRow, type ChatDeps, renderOpen } from "./view.ts";
+import { addressedAsSystem, type CardRow, renderOpen } from "./view.ts";
 
 /** How a settled copy's line reads: an outcome recorded, a refusal or failure, or no longer needed. */
 const tones = {
@@ -20,7 +21,7 @@ const tones = {
  * gone from sight.
  */
 export async function renderCurrent(
-  deps: ChatDeps,
+  deps: RegistryDeps,
   systemId: string,
   card: CardRow,
   basis: ChatIdentityBasis = "connected",

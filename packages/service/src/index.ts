@@ -259,7 +259,6 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     registryCall: (name, caller, input) => execute(executor, name, caller, input),
   };
   const { registryCall } = executor;
-  const chatDeps = { ...options, registryCall };
   const { db, clock } = options;
   return {
     registry: defaultRegistry,
@@ -464,37 +463,37 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     chat: {
       /** What a verified request from a platform asks, answered with the card it shows from now on, if any. */
       receive: (platform: ChatPlatform, inbound: ChatInbound) =>
-        receiveChat(chatDeps, platform, inbound),
+        receiveChat(executor, platform, inbound),
       /**
        * The same, for an answer the platform takes out of band: recorded when this answers, and
        * drawn by the function it answers with, after the platform was answered.
        */
       receiveThenDraw: (platform: ChatPlatform, inbound: ChatInbound) =>
-        receiveThenDraw(chatDeps, platform, inbound),
+        receiveThenDraw(executor, platform, inbound),
       /**
        * A pasted case link's preview, or the offer to connect, with the workspace's access to
        * answer it with; nothing when there is nothing the person may show (wave 7, CMP-7).
        */
       unfurl: (platform: ChatPlatform, link: Extract<ChatInbound, { kind: "link" }>) =>
-        unfurlLink(chatDeps, platform, link),
+        unfurlLink(executor, platform, link),
       /** After an out-of-band reply arrived: a copy that settled meanwhile is drawn again, last. */
       afterReply: (inbound: Extract<ChatInbound, { kind: "action" }>) =>
-        afterReply(chatDeps, inbound),
+        afterReply(executor, inbound),
       /**
        * What a Connect button's token names, for the page that confirms it, with the workspace the
        * Organization added where one is given, or why it does not work.
        */
       connecting: (token: string, organizationId?: string) =>
-        connecting(chatDeps, token, organizationId),
+        connecting(executor, token, organizationId),
       /** The signed-in person's confirm: where Slack signs them in, or the code posted to Teams. */
       confirmConnect: (caller: CallerContext, token: string) =>
-        confirmConnect(chatDeps, caller, token),
+        confirmConnect(executor, caller, token),
       /** Where to send a person's browser to add Slack to the Organization, or to sign in with Slack. */
       slackAuthorizeUrl: (caller: CallerContext, kind: "install" | "sign-in") =>
-        slackAuthorizeUrl(chatDeps, caller, kind),
+        slackAuthorizeUrl(executor, caller, kind),
       /** A Sign in with Slack's return, which connects the account Slack signed in to the caller. */
       slackSignedIn: (caller: CallerContext, input: { code: string; state: string }) =>
-        slackSignedIn(chatDeps, caller, input),
+        slackSignedIn(executor, caller, input),
     },
     /**
      * OAuth for MCP clients (ADR 0013, section 9; docs/security.md, OAuth): registration, the
