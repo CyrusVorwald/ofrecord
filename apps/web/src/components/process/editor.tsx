@@ -519,7 +519,8 @@ function useEditorPanel(
   };
   // The part before and after the open one, in the stack's order (K and J).
   const at = shownId ? order.indexOf(shownId) : -1;
-  const stepTo = (id: string | undefined) => (id ? () => stack.open(id) : undefined);
+  // A step opens the part without moving focus into its fields (`CardPanel` keeps it, R2-S2).
+  const stepTo = (id: string | undefined) => (id ? () => setOpenId(id) : undefined);
   return {
     stack,
     checkOpen,
@@ -539,6 +540,8 @@ function useEditorPanel(
       steps: {
         previous: at > 0 ? stepTo(order[at - 1]) : undefined,
         next: at >= 0 ? stepTo(order[at + 1]) : undefined,
+        at: at + 1,
+        of: order.length,
       },
       initialFocus: () => document.getElementById(nameFieldId(shownId ?? docCheck ?? "")),
     },

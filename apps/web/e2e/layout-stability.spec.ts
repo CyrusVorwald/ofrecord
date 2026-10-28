@@ -5,6 +5,7 @@ import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
+import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/stability.ts";
 
 /**
@@ -492,6 +493,7 @@ test("a step of the process editor opens in a side panel and the stack does not 
   await expectInPlace(under, underWas, "Add stage, under it");
   await expect(row).toHaveAttribute("aria-current", "true");
   await expectAxeLightAndDark(page);
+
   await page.keyboard.press("Escape");
   await expect(page.locator("#part-budget-name")).toHaveCount(0);
   await expect(row).toBeFocused();
@@ -533,6 +535,20 @@ test("a process's Rename edits its heading in place, and Duplicate opens a dialo
   await expect(heading).toBeVisible();
   await expect(more).toBeFocused();
   await expectInPlace(tabs, tabsWere, "the tabs, after Escape");
+
+  // A refused name says why beside the field, on the heading's line, so the tabs hold (review
+  // R2-N4); the first key typed after it is kept (`useProblems`, the re-check's main bug 1).
+  await more.click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await field.fill("");
+  await field.press("Enter");
+  await expect(page.getByText("Enter a name.", { exact: true })).toBeVisible();
+  await expectInPlace(tabs, tabsWere, "the tabs, under a refused name");
+  await field.pressSequentially("xbc");
+  await expect(field).toHaveValue("xbc");
+  await expect(page.getByText("Enter a name.", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(heading).toHaveText("Purchase request");
 
   await expectLayerInPlace(
     page,
@@ -579,6 +595,8 @@ test("the case's route commands meet their press budgets", async ({
     const act = dialog.getByRole("button", { name: "Waive" });
     await act.hover();
     await expect(act).toHaveAccessibleDescription(/^Waiving Budget review/);
+    // The destructive act hovered, on the dialog's surface, light and dark (review R2-S3).
+    await expectAxeLightAndDark(page);
     await act.click();
     await expect(dialog).toHaveCount(0);
   });
@@ -629,4 +647,60 @@ test("adding a requirement meets its press budget", async ({ page, adminAtReview
   const total = counted.total + 2;
   if (process.env.OFRECORD_MEASURE) console.log(`presses add a requirement, by pointer ${total}`);
   expect(total).toBeLessThanOrEqual(budgets.presses["add a requirement, by pointer"] ?? 0);
+});
+
+/**
+ * In the process editor's panel, a part's name typed long enough to wrap a finding that quotes
+ * it, cleared, and typed again never moves under the caret: the findings and What changes over it
+ * are held to their height (review R2-B1). J and K step from part to part with focus kept on the
+ * panel's header, never typed into a field (R2-S2): over the editor from 1024 px, in the sheet
+ * narrower, and on the phone's screen. In a project of its own, since its draft is kept.
+ */
+test("the editor's panel holds a part's name still as it is typed, and J and K step without typing", async ({
+  page,
+  signedIn,
+}) => {
+  test.slow();
+  const admin = await signedIn("admin");
+  const { slug } = await projectWithTemplate(admin.ctx, `Panel ${marker()}`);
+  try {
+    await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
+    const row = page.locator("#card-budget");
+    await row.click();
+    const name = page.locator("#part-budget-name");
+    await expect(name).toBeFocused();
+    const nameWas = await boxOf(name);
+    const long = "Budget review of every purchase over the threshold, read by Finance first";
+    for (const typed of [long, "", "Budget review"]) {
+      await name.fill(typed);
+      // The check answers 400 ms after the last change; its findings land above the field.
+      await page.waitForTimeout(1500);
+      await expectInPlace(name, nameWas, `the name's field, holding "${typed}"`);
+    }
+
+    const steps = async () => {
+      const panel = page.locator("[data-card-panel]");
+      await panel.getByRole("button", { name: "Next part" }).focus();
+      const before = await page.locator("button[id^=card-]").allTextContents();
+      for (const key of ["j", "j", "k"]) {
+        await page.keyboard.press(key);
+        await expect(panel.getByRole("heading").first()).not.toHaveText("Budget review");
+      }
+      await expect(page.locator("input:focus, textarea:focus")).toHaveCount(0);
+      // No part's name took a key: the stack reads as it did.
+      await expect(page.locator("button[id^=card-]")).toHaveText(before);
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+    };
+    await steps();
+    if (!phone(page)) {
+      // The sheet, below 1024 px.
+      await page.setViewportSize({ width: 900, height: 900 });
+      await row.click();
+      await expect(name).toBeFocused();
+      await steps();
+    }
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
 });

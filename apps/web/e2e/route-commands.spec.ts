@@ -218,6 +218,11 @@ test("a route command's form keeps what was typed through Escape and Back, and o
     await page.goBack();
     await expect(page).not.toHaveURL(/act=/);
     await expect(await reasonOf(open, name)).toHaveValue(typed);
+    // Kept on the server as the reader's unsent words, so a reload opens it with them (R2-S4).
+    await page.reload();
+    await expect(
+      page.getByRole("dialog", { name }).getByRole("textbox", { name: "Reason" }),
+    ).toHaveValue(typed);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name })).toHaveCount(0);
   };
@@ -246,6 +251,24 @@ test("a route command's form keeps what was typed through Escape and Back, and o
   await expect(page).toHaveURL(new RegExp(`${driven.caseId}\\?requirement=budget$`));
 
   // Every round took back its own entry: one Back leaves the case.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/inbox$/);
+});
+
+/**
+ * An applied command takes back the entry its form's opening pushed (review R2-S1): once Waive is
+ * sent, one Back leaves the case, never a step that changes nothing.
+ */
+test("an applied route command leaves no Back behind", async ({ page, adminAtReviews: driven }) => {
+  const casePage = `/projects/purchasing/cases/${driven.caseId}`;
+  await page.goto("/inbox");
+  await page.goto(`${casePage}?requirement=budget`);
+  const waive = await choose(page, "Budget review", "Waive");
+  const act = await confirmWith(waive, "Waive", "Covered elsewhere", /^Waiving Budget review/);
+  await act.click();
+  await expect(waive).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${driven.caseId}\\?requirement=budget$`));
+  await expect(page.getByRole("heading", { level: 2, name: "Budget review" })).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL(/\/inbox$/);
 });

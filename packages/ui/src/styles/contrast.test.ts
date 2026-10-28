@@ -178,16 +178,29 @@ describe.each([
     return Number((selector === ".dark" && at("dark:")) || at("")) / 100;
   };
 
-  it("--destructive over the destructive button's hover tint meets 4.5:1", () => {
-    const prefix = selector === ".dark" ? "dark:hover:bg-destructive/" : "hover:bg-destructive/";
-    const hover = buttonVariants({ variant: "destructive" })
+  // The destructive button's text over its own tint in each state, at rest (focus keeps it, adding
+  // only a ring) and hovered or pressed, on the page and on the raised surfaces a dialog, a popover,
+  // and a card draw it on (review R2-S3).
+  const destructiveTint = (state: "rest" | "hover") => {
+    const prefix = `${selector === ".dark" ? "dark:" : ""}${state === "hover" ? "hover:" : ""}bg-destructive/`;
+    const tint = buttonVariants({ variant: "destructive" })
       .split(" ")
       .find((c) => c.startsWith(prefix));
-    const surface = over(colour("destructive"), page, Number(hover?.slice(prefix.length)) / 100);
-    expect(ratio(over(colour("destructive"), surface), surface)).toBeGreaterThanOrEqual(
-      least(TEXT),
-    );
-  });
+    return Number(tint?.slice(prefix.length)) / 100;
+  };
+  it.each(
+    (["rest", "hover"] as const).flatMap((state) =>
+      ["background", "card", "popover"].map((under) => ({ state, under })),
+    ),
+  )(
+    "--destructive over the destructive button's $state tint on --$under meets 4.5:1",
+    ({ state, under }) => {
+      const surface = over(colour("destructive"), opaque(under), destructiveTint(state));
+      expect(ratio(over(colour("destructive"), surface), surface)).toBeGreaterThanOrEqual(
+        least(TEXT),
+      );
+    },
+  );
 
   it.each(withMore ? [...pairs, ...moreEdges] : pairs)(
     "--$on over --$under meets $min:1",

@@ -301,7 +301,9 @@ export function OpenCard({
       </fieldset>
       {/* Under the fields, so the sentence growing as they change moves none of them (ST-1). */}
       {sentence && <p className="font-medium">{sentence}</p>}
-      {notes && <div className="flex flex-col gap-2 text-muted-foreground">{notes}</div>}
+      {notes && (
+        <div className="flex flex-col gap-2 text-muted-foreground empty:hidden">{notes}</div>
+      )}
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );

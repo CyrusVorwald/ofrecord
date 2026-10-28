@@ -18,6 +18,8 @@ import {
 import type { ApiError } from "@/lib/api";
 import type { CaseSearch } from "@/lib/case";
 import { draftedOutcome } from "@/lib/draft-decision";
+import { focusShown } from "@/lib/focus";
+import { say } from "@/lib/toasts";
 
 /**
  * A decision the reader's outside client or the assistant drafted on this requirement (P-A4;
@@ -71,11 +73,10 @@ export function DraftWaits({ draft }: { draft: DraftSummary }) {
 export function DraftedHeader({ draft }: { draft: DraftDetail }) {
   const navigate = useNavigate();
   const discard = useDiscardDraft(draft.id);
-  const withDraft = (to: string | undefined) =>
+  const leave = () =>
     void navigate({
       to: ".",
-      search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch =>
-        to ? { ...prev, draft: to } : prev,
+      search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch => prev,
     });
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -83,13 +84,27 @@ export function DraftedHeader({ draft }: { draft: DraftDetail }) {
       <span className="min-w-0 flex-1">{draftLabel(draft)}</span>
       {discard.error && <ErrorMessage error={discard.error} />}
       <Button
+        id={DISCARD_DRAFT}
         variant="ghost"
         size="xs"
         touch
         onClick={() => {
-          // Done at once, with Undo: the panel leaves the draft, and Undo brings it back.
-          discard.hold(() => withDraft(draft.id));
-          withDraft(undefined);
+          // Done at once, with Undo: the panel leaves the draft, and Undo brings it back here
+          // alone, on the page it was discarded from (review R2-N2), focus on Discard draft again.
+          const from = `${window.location.pathname}${window.location.search}`;
+          discard.hold(
+            () => {
+              const at = new URL(from, window.location.origin);
+              if (window.location.pathname !== at.pathname) return;
+              at.searchParams.set("draft", draft.id);
+              void navigate({ href: `${at.pathname}${at.search}` }).then(() =>
+                requestAnimationFrame(() => focusShown(document.getElementById(DISCARD_DRAFT))),
+              );
+            },
+            // The panel has left the Draft, so a refusal is said where the reader is.
+            (error) => say(error.message),
+          );
+          leave();
         }}
       >
         Discard draft
@@ -97,6 +112,9 @@ export function DraftedHeader({ draft }: { draft: DraftDetail }) {
     </div>
   );
 }
+
+/** Discard draft, where focus comes back once Undo has brought the Draft back. */
+const DISCARD_DRAFT = "discard-draft";
 
 /**
  * A conflict the server answered a press with: its sentence and what changed, and, for a send of

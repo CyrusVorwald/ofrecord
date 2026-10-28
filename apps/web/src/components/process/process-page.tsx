@@ -252,7 +252,8 @@ export function ProcessPage({
       headingEditor={lifecycle.heading}
       subtitle={<OtherDrafts kind="process" id={process.id} enabled={editable} />}
       actions={
-        <>
+        // Closer on a phone, as the editor's are, so the count, Continue, and More fit 390 px.
+        <div className="flex items-center gap-2 max-md:gap-1">
           <Link
             to="/projects/$projectSlug/cases"
             params={{ projectSlug: project.slug }}
@@ -263,7 +264,7 @@ export function ProcessPage({
           </Link>
           {edit}
           {lifecycle.menu}
-        </>
+        </div>
       }
     >
       {lifecycle.panel}

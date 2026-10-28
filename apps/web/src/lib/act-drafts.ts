@@ -2,7 +2,7 @@ import type { CaseCommandName } from "@ofrecord/schemas";
 import { draftReasonSentences } from "@ofrecord/schemas/lists";
 import { respan } from "@ofrecord/schemas/provenance";
 import { queryOptions } from "@tanstack/react-query";
-import { apiFetch, type Output } from "./api";
+import { ApiError, apiFetch, type Output } from "./api";
 import { keys } from "./keys";
 import type { ProjectKey } from "./project-key";
 import { useHeldWrite } from "./writes";
@@ -194,9 +194,24 @@ export function useDiscardDraft(draftId: string) {
   });
   const state = write.stateOf(draftId);
   return {
-    hold: (onUndo?: () => void) => write.hold({ draft_id: draftId }, "Discarded the draft", onUndo),
+    /**
+     * Discards it under the toast; `onUndo` hears Undo, and `onFail` the refusal once the toast
+     * has closed, said in `NOT_DISCARDED`'s words when it was sent first.
+     */
+    hold: (onUndo?: () => void, onFail?: (error: Error) => void) =>
+      write.hold({ draft_id: draftId }, "Discarded the draft", onUndo, (error) =>
+        onFail?.(notDiscarded(error)),
+      ),
     /** Held under its toast or on its way: shown as discarded. */
     discarding: state?.state === "held" || state?.state === "sending",
-    error: state?.state === "failed" ? state.error : undefined,
+    error: state?.state === "failed" ? notDiscarded(state.error) : undefined,
   };
 }
+
+/**
+ * A discard held under its toast, refused because the Draft was sent meanwhile, in this tab or
+ * another (review R2-N2): said as what happened, not as the server's bare conflict.
+ */
+const NOT_DISCARDED = "The draft was not discarded: it was sent first, here or in another tab.";
+const notDiscarded = (error: Error) =>
+  error instanceof ApiError && error.code === "conflict" ? new Error(NOT_DISCARDED) : error;

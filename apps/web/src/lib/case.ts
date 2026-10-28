@@ -185,23 +185,31 @@ export async function openAct(
 }
 
 /**
- * Closes the open form as Escape, Back, and Cancel do: by taking back the entry `openAct` pushed,
- * so no Back is left that does nothing; a form a link or a reload opened has none, and leaves the
- * address in place of its entry instead.
- */
-export async function dismissAct(navigate: UseNavigateResult<string>) {
-  if (window.history.state?.routeForm) {
-    window.history.back();
-    return;
-  }
-  await navigate({ to: ".", search: ({ act: _act, ...prev }: CaseSearch) => prev, replace: true });
-}
-
-/**
- * Closes the open form once its command is applied, in place of its history entry, so Back does
- * not reopen it, then puts focus on the element `focusId`.
+ * Closes the open form, however it closes, Escape, Back, Cancel, or its command applied: by taking
+ * back the entry `openAct` pushed, once the browser has stepped back, so no Back is left that does
+ * nothing (reviews S3, R2-S1); a form a link or a reload opened has none, and leaves the address in
+ * place of its entry instead. Then puts focus on the element `focusId`.
  */
 export async function closeAct(navigate: UseNavigateResult<string>, focusId?: string) {
-  await navigate({ to: ".", search: ({ act: _act, ...prev }: CaseSearch) => prev, replace: true });
+  if (window.history.state?.routeForm) await stepBack();
+  else
+    await navigate({
+      to: ".",
+      search: ({ act: _act, ...prev }: CaseSearch) => prev,
+      replace: true,
+    });
   if (focusId) focusShown(document.getElementById(focusId));
 }
+
+/** One step back in the tab's history, settled once the router has heard it. */
+const stepBack = () =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      window.removeEventListener("popstate", landed);
+      // The router reads the address on the same event; its render follows in a frame.
+      requestAnimationFrame(() => resolve());
+    };
+    const landed = () => done();
+    window.addEventListener("popstate", landed, { once: true });
+    window.history.back();
+  });

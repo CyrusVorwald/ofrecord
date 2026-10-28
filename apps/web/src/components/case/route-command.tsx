@@ -9,10 +9,11 @@ import { problemAt, TextareaField } from "@/components/fields";
 import { DialogForm, type FinalFocus, FormDialog } from "@/components/form-dialog";
 import { onScreen } from "@/lib/actions";
 import { ApiError, type Input } from "@/lib/api";
-import { type Act, awaitsConfirmation, casePreviewOptions, closeAct, dismissAct } from "@/lib/case";
+import { type Act, awaitsConfirmation, casePreviewOptions, closeAct } from "@/lib/case";
 import { type Body, type Result, useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
+import { useUnsentText } from "@/lib/unsent";
 import { useHeldAct } from "./case-actions";
 
 /** The commands that change a case's route, each sent from this form. */
@@ -278,7 +279,7 @@ export function useRouteLayer<A extends Act>(
     onOpenChange: (shown) => {
       if (shown) return;
       returnTo.current = menuId;
-      void dismissAct(navigate);
+      void closeAct(navigate);
     },
     onReset: next,
     finalFocus: () => (returnTo.current ? document.getElementById(returnTo.current) : false),
@@ -313,29 +314,12 @@ type ReasonCommand =
   | "reopen-requirement"
   | "remove-requirement";
 
-/** What a reason typed into a route command's form holds across a reload of its address (IN-2). */
-const keptReason = {
-  read: (key: string) => {
-    try {
-      return sessionStorage.getItem(key) ?? "";
-    } catch {
-      return "";
-    }
-  },
-  write: (key: string, value: string) => {
-    try {
-      if (value) sessionStorage.setItem(key, value);
-      else sessionStorage.removeItem(key);
-    } catch {
-      // Without storage, what was typed lasts as long as the page.
-    }
-  },
-};
-
 /**
  * Close case, Reopen case, or a requirement's Waive, Override veto, Reopen, or Remove: a reason,
- * then the act. The reason is kept for this tab across a reload of the form's address, and goes
- * once the command is applied or Cancel discards it.
+ * then the act. The reason is the reader's unsent words at the case's place for the command and
+ * requirement (`useUnsentText`, review R2-S4), kept on the server as a comment's are, so a reload,
+ * another tab, or another device opens the form with it; it goes once the command is applied or
+ * Cancel discards it. Apart from the decision's own reason (`reason:{requirement}`).
  */
 export function ReasonForm({
   name,
@@ -352,13 +336,13 @@ export function ReasonForm({
   layer: LayerState;
   onDone: (result: Result) => void;
 }) {
-  const kept = `ofrecord:route-reason:${row.id}:${name}:${requirementId ?? ""}`;
-  const [reason, setReason] = useState(() => keptReason.read(kept));
+  const unsent = useUnsentText({ case_id: row.id }, `reason:${name}-${requirementId ?? "case"}`);
+  const reason = unsent.text;
   const body = (requirementId ? { requirement_id: requirementId, reason } : { reason }) as Body<
     typeof name
   >;
   const command = useRouteCommand(name, row, body, (result) => {
-    keptReason.write(kept, "");
+    unsent.clear();
     onDone(result);
   });
   return (
@@ -366,16 +350,13 @@ export function ReasonForm({
       label={label}
       reason={{
         value: reason,
-        onChange: (value) => {
-          setReason(value);
-          keptReason.write(kept, value);
-        },
+        onChange: (value) => unsent.keep(value),
         problem: command.missingReason,
       }}
       command={command}
       {...layer}
       onReset={() => {
-        keptReason.write(kept, "");
+        unsent.clear();
         layer.onReset();
       }}
     />

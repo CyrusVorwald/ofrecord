@@ -36,6 +36,8 @@ import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
 import { useWrite } from "@/lib/writes";
 
 const HEADING = "draft-heading";
+/** Discard, where focus comes back after Undo. */
+const DISCARD = "discard-draft";
 type Field = DraftDetail["fields"][number];
 
 /**
@@ -525,7 +527,8 @@ function Actions({
 
 /**
  * Discard, done at once with Undo in a toast (`useDiscardDraft`): the page reads as discarded
- * meanwhile, and focus goes to its heading.
+ * meanwhile, and focus goes to its heading; a discard refused once the toast closes, the Draft sent
+ * first in another tab, says so here, the page showing the Draft as it now stands.
  */
 function DiscardDraft({ draft, primary }: { draft: DraftDetail; primary: boolean }) {
   const discard = useDiscardDraft(draft.id);
@@ -534,8 +537,12 @@ function DiscardDraft({ draft, primary }: { draft: DraftDetail; primary: boolean
       <Button
         variant={primary ? "ghost" : "outline"}
         touch
+        id={DISCARD}
         onClick={() => {
-          discard.hold();
+          // Undo gives focus back to Discard, shown again (review R2-N2).
+          discard.hold(() =>
+            requestAnimationFrame(() => focusShown(document.getElementById(DISCARD))),
+          );
           focusShown(document.getElementById(HEADING));
         }}
       >
