@@ -12,7 +12,7 @@ import { findOrganization, type SignedIn, signedInAs, signIn } from "../bootstra
 import { databaseCode, invalid, notFound, refused } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { record } from "./admin.ts";
+import { NO_LONGER_MANAGES_ORG, permittedOrRefused, record } from "./admin.ts";
 import { SIGN_UP_PER_DAY } from "./sign-up.ts";
 import { insertMember, nameFromEmail } from "./writes.ts";
 
@@ -122,7 +122,11 @@ async function checkJoinRole(ctx: OperationContext, roleId: string) {
     const message = `People who join cannot be granted ${role.name}, which manages or administers. Choose a role that only takes part.`;
     throw invalid(message, [{ path: ["role_id"], message }]);
   }
-  await ctx.tx.execute(sql`UPDATE organization_settings SET join_role_id = ${roleId}`);
+  // The trigger refuses a caller demoted while this waited on the settings row (review R4-2).
+  await permittedOrRefused(
+    ctx.tx.execute(sql`UPDATE organization_settings SET join_role_id = ${roleId}`),
+    NO_LONGER_MANAGES_ORG,
+  );
 }
 
 const taken = (domain: string) =>
