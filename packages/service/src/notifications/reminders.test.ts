@@ -208,6 +208,37 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     await h.revokeGrants("admin", { role: "Finance" });
   });
 
+  it("never tells a named person the requirement no longer waits on, though their assignment is still open (K-5)", async () => {
+    const { approver, reviewer } = h.people;
+    await h.grantRole("approver", "Finance");
+    const c = await h.submittedPurchase();
+    const body = { project_id: h.organization.projectId, case_id: c.id, requirement_id: "budget" };
+    await h.run("reassign", "admin", { ...body, assignee_actor_ids: [approver.id, reviewer.id] });
+    // The approver loses Finance; their named assignment stays open until the repair runs.
+    const finance = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT g.id FROM role_grants g JOIN roles r ON r.id = g.role_id
+             WHERE g.member_id = ${h.people.approver.memberId} AND r.name = 'Finance' AND g.revoked_at IS NULL`,
+      ),
+    );
+    for (const g of finance) await h.run("revoke-role", "admin", { role_grant_id: g.id });
+    const done = await h.run<{ history_id: string }>("remind", "admin", body);
+    const entry = await h.sql("admin", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM case_history WHERE id = ${done.history_id}`,
+      ),
+    );
+    expect(entry[0]?.detail.reminded).toEqual({ actor_ids: [reviewer.id], roles: [] });
+    const toldOf = async (actorId: string) =>
+      (await noticesTo(c.id, actorId)).filter((n) => n.kind === "reminder");
+    expect(await toldOf(reviewer.id)).toHaveLength(1);
+    expect(await toldOf(approver.id)).toEqual([]);
+    h.clock.advance(25 * HOUR);
+    await h.drain();
+  });
+
   it("stops once the requirement is decided", async () => {
     const c = await h.submittedPurchase();
     await h.decide("reviewer", c.id, "budget", "Approve");
