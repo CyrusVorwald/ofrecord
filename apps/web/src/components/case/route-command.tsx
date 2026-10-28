@@ -305,6 +305,9 @@ export function useRouteLayer<A extends Act>(
   return { held, key, layer, done };
 }
 
+/** A requirement id a place may name: the place pattern's characters, short enough to fit it. */
+const PLACE_ID = /^[A-Za-z0-9-]{1,60}$/;
+
 /** The route commands that take a reason and nothing else. */
 type ReasonCommand =
   | "close-case"
@@ -336,7 +339,13 @@ export function ReasonForm({
   layer: LayerState;
   onDone: (result: Result) => void;
 }) {
-  const unsent = useUnsentText({ case_id: row.id }, `reason:${name}-${requirementId ?? "case"}`);
+  // Kept on the server only for a requirement whose id the place's pattern takes, joined by "_",
+  // which no editor's id holds, so it never meets the decision's `reason:{requirement}`; any other
+  // id keeps the reason in the tab alone (spot check R3-2).
+  const unsent = useUnsentText(
+    !requirementId || PLACE_ID.test(requirementId) ? { case_id: row.id } : undefined,
+    `reason:${name}_${requirementId ?? "case"}`,
+  );
   const reason = unsent.text;
   const body = (requirementId ? { requirement_id: requirementId, reason } : { reason }) as Body<
     typeof name

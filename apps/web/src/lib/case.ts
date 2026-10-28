@@ -187,8 +187,9 @@ export async function openAct(
 /**
  * Closes the open form, however it closes, Escape, Back, Cancel, or its command applied: by taking
  * back the entry `openAct` pushed, once the browser has stepped back, so no Back is left that does
- * nothing (reviews S3, R2-S1); a form a link or a reload opened has none, and leaves the address in
- * place of its entry instead. Then puts focus on the element `focusId`.
+ * nothing (reviews S3, R2-S1); the mark survives a reload of that entry, whose step back is still
+ * the page it opened over. A form a link opened has no such entry, and leaves the address in place
+ * of its own instead. Then puts focus on the element `focusId`.
  */
 export async function closeAct(navigate: UseNavigateResult<string>, focusId?: string) {
   if (window.history.state?.routeForm) await stepBack();
