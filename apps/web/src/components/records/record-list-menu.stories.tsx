@@ -56,6 +56,12 @@ export const Export: Story = {
             filename: "parties-2026-10-27.csv",
             csv: "Name\r\n",
             count: 6,
+            left_out: [
+              {
+                what: "The parties of Grants",
+                why: "Your role does not let you export from this project.",
+              },
+            ],
           });
         },
       ],
@@ -65,7 +71,9 @@ export const Export: Story = {
     await userEvent.click(body.getByRole("button", { name: "Parties list actions" }));
     const menu = within(await body.findByRole("menu"));
     await userEvent.click(menu.getByRole("menuitem", { name: "Export CSV" }));
-    await expect(await body.findByText("Exported 6 parties")).toBeVisible();
+    await expect(
+      await body.findByText("Exported 6 parties. Left out: The parties of Grants."),
+    ).toBeVisible();
     await expect(sent).toEqual({
       object_id: OBJECT_ID,
       q: "brindle",

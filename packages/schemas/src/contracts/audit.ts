@@ -221,7 +221,7 @@ export const generateCasesAuditPackage = contract({
   permissions: ["project.audit_package.generate"],
   archived: "allowed",
   description:
-    "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). It is generated in the background; read it with get-audit-package.",
+    "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). By a filter or of more than one case it is a bulk export and needs project.export too (since 2026-10-21). It is generated in the background; read it with get-audit-package.",
 });
 
 export const getAuditPackage = contract({

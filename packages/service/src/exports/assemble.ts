@@ -58,6 +58,9 @@ interface ListFilters {
   input: Record<string, unknown>;
   columns?: string[];
   only?: string[];
+  /** The projects left out when it was asked for, and each named (review S2). */
+  left_out_projects?: string[];
+  left_out?: { what: string; why: string }[];
 }
 
 /**
@@ -593,7 +596,12 @@ async function buildList(
               : recordListCsv(
                   ctx,
                   listRecords.input.parse(f.input),
-                  { columns: f.columns, only: f.only, size: LIST_PAGE },
+                  {
+                    columns: f.columns,
+                    only: f.only,
+                    leftOut: f.left_out_projects,
+                    size: LIST_PAGE,
+                  },
                   file,
                 );
           for await (const chunk of chunks) await sink.write(encoder.encode(chunk));
@@ -617,7 +625,10 @@ async function buildList(
       row,
       kept.reserved,
       kept.stored,
-      { counts: { [row.kind === "case_list" ? "cases" : "records"]: file.count }, leftOut: [] },
+      {
+        counts: { [row.kind === "case_list" ? "cases" : "records"]: file.count },
+        leftOut: f.left_out ?? [],
+      },
       {
         originalName: named?.filename ?? `${f.list_name}.csv`,
         said: `${f.list_name} (${many})`,

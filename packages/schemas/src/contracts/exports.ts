@@ -189,6 +189,11 @@ const ListExport = z
       /** The header row, then one row per case or record, in the list's order, UTF-8 with a BOM. */
       csv: z.string(),
       count: z.int(),
+      /**
+       * What the file leaves out, each with why: a records list's rows of a project the caller may
+       * not export from (review S2), as an export's `left_out` names them.
+       */
+      left_out: z.array(z.object({ what: z.string(), why: z.string() })),
     }),
     z.object({ delivery: z.literal("background"), export: ExportRow, count: z.int() }),
   ])

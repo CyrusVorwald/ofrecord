@@ -8,7 +8,7 @@ import { PinViewMenu } from "@/components/views/pinned-views";
 import { defaultColumns } from "@/lib/case-list";
 import { watchPackage } from "@/lib/package-toast";
 import { useStoredRows } from "@/lib/replica";
-import { mayRun, useSession } from "@/lib/session";
+import { mayExport, mayRun, useSession } from "@/lib/session";
 import { recordCases } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 
@@ -96,7 +96,10 @@ function ProjectCasesMenu({
   recordId: string;
   name: string;
 }) {
-  const may = mayRun(useSession(), "generate-cases-audit-package", project.id);
+  // A package of a party's cases is a bulk export: it needs export too (review S1).
+  const session = useSession();
+  const may =
+    mayRun(session, "generate-cases-audit-package", project.id) && mayExport(session, project.id);
   const queryClient = useQueryClient();
   const generate = useWrite("generate-cases-audit-package", { invalidates: [] });
   if (!may) return null;

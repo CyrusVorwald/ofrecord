@@ -254,3 +254,123 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
     expect(audited).toHaveLength(1);
   });
 });
+
+describe.skipIf(!hasDatabase())("a bulk export a role may not make", () => {
+  let h: Harness;
+  let purchase: PurchaseRequest;
+  beforeAll(async () => {
+    h = await createHarness();
+    purchase = await h.installPurchaseRequest();
+    await h.startPurchase({ amount: "120", vendor: "Northgate", item: "Desk lamps" });
+    await h.startPurchase({ amount: "90", vendor: "Pinecrest", item: "Chairs" });
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+  beforeEach(() => {
+    h?.clock.advance(61_000);
+  });
+
+  /** A role that reads every case of a project but may not export from it. */
+  const readerRole = async () => {
+    const id = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
+            VALUES (${id}, ${h.organization.organizationId}, ${`Reader ${id.slice(-6)}`},
+                    ARRAY['project.read', 'project.cases.read_all', 'project.audit_package.generate']::text[], ${h.people.admin.id})`,
+      ),
+    );
+    return id;
+  };
+
+  it("asks for an audit package of a list only with export too, and of one case without it (review S1)", async () => {
+    const member = await h.addMember("s1-auditor", "Ari Auditor", "Viewer");
+    const memberId = (
+      await h.sql("admin", (tx) =>
+        one<{ id: string }>(tx, sql`SELECT id FROM members WHERE actor_id = ${member.actor.id}`),
+      )
+    )?.id;
+    // Viewer across the organization exports; this one reads the project under a role that does not.
+    const grants = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM role_grants WHERE member_id = ${memberId} AND revoked_at IS NULL`,
+      ),
+    );
+    for (const g of grants) await h.run("revoke-role", "admin", { role_grant_id: g.id });
+    await h.run("grant-role", "admin", {
+      member_id: memberId,
+      role_id: await readerRole(),
+      project_id: purchase.projectId,
+    });
+    const listed = await h.run<{ items: { id: string }[] }>("list-cases", member, {
+      project_id: purchase.projectId,
+    });
+    const [first, second] = listed.items.map((c) => c.id);
+    for (const input of [
+      { filter: { final_state: "active" } },
+      { case_ids: [first as string, second as string] },
+    ])
+      await expect(
+        h.run("generate-cases-audit-package", member, { project_id: purchase.projectId, ...input }),
+      ).rejects.toSatisfy(refusedExport);
+    expect(
+      await h.run("generate-cases-audit-package", member, {
+        project_id: purchase.projectId,
+        case_ids: [first as string],
+      }),
+    ).toHaveProperty("id");
+  });
+
+  it("leaves out and names a project whose records its requester may not export, said when asked, never failed later (review S2)", async () => {
+    const other = await h.run<{ id: string; name: string }>("create-project", "admin", {
+      name: "Grants office",
+    });
+    // Exports in Purchasing (Contributor), reads Grants office under a role that may not export.
+    const member = await h.addMember("s2-reader", "Sam Reader", "Contributor");
+    const memberId = (
+      await h.sql("admin", (tx) =>
+        one<{ id: string }>(tx, sql`SELECT id FROM members WHERE actor_id = ${member.actor.id}`),
+      )
+    )?.id;
+    await h.run("grant-role", "admin", {
+      member_id: memberId,
+      role_id: await readerRole(),
+      project_id: other.id,
+    });
+    // An object of Grants office, its list asked for with no project, as a link may name it.
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: other.id,
+      name: "Desk",
+      plural_name: "Desks",
+      slug: `desk-${uuidv7().slice(-6)}`,
+    });
+    const ids = Array.from({ length: 2 }, () => uuidv7());
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO records (id, organization_id, project_id, object_id, created_by_actor_id)
+            SELECT id, ${h.organization.organizationId}, ${other.id}, ${object.id}, ${h.people.admin.id}
+              FROM unnest(${uuidArray(ids)}) AS id`,
+      ),
+    );
+    const answer = await h.run<{ delivery: string; count: number; left_out: unknown[] }>(
+      "export-records",
+      member,
+      { object_id: object.id },
+    );
+    expect(answer).toMatchObject({
+      delivery: "file",
+      count: 0,
+      left_out: [
+        {
+          what: "The desks of Grants office",
+          why: "Your role does not let you export from this project.",
+        },
+      ],
+    });
+    expect((await h.auditDetails("records.exported", object.id)).at(-1)).toMatchObject({
+      left_out: [{ what: "The desks of Grants office" }],
+    });
+  });
+});

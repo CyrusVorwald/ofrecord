@@ -317,6 +317,8 @@ export async function* recordListCsv(
   options: {
     columns?: readonly string[] | undefined;
     only?: readonly string[] | undefined;
+    /** The projects whose rows the export leaves out (review S2). */
+    leftOut?: readonly string[] | undefined;
     size: number;
   },
   file: Written,
@@ -326,7 +328,13 @@ export async function* recordListCsv(
   const projects = new Set<string>();
   yield csvHead(recordFileColumns(columns, unnamed));
   for await (const items of pagesOf<RecordItem>(
-    (cursor) => readRecordList(ctx, { ...input, limit: options.size, cursor }, options.only),
+    (cursor) =>
+      readRecordList(
+        ctx,
+        { ...input, limit: options.size, cursor },
+        options.only,
+        options.leftOut,
+      ),
     file,
   )) {
     const text = await texterFor(

@@ -109,6 +109,7 @@ export const Export: Story = {
             filename: "purchasing-overdue-2026-10-27.csv",
             csv: "Case\r\n",
             count: 3,
+            left_out: [],
           });
         },
       ],
@@ -300,7 +301,13 @@ export const Picked: Story = {
         exported,
         (_, given) => {
           sent = given as Record<string, unknown>;
-          return json(200, { delivery: "file", filename: "x.csv", csv: "Case\r\n", count: 2 });
+          return json(200, {
+            delivery: "file",
+            filename: "x.csv",
+            csv: "Case\r\n",
+            count: 2,
+            left_out: [],
+          });
         },
       ],
     ]);
