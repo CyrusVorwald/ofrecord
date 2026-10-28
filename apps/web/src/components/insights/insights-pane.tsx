@@ -82,11 +82,8 @@ export function InsightsPane(props: InsightsPaneProps) {
   const stages = useStageChoices(input.project_id, unstaged || wantStages || !!reading.stages);
   const insight = unstaged ? undefined : query.data;
   // Fullscreen hides the list, so a bar lists its rows under the reading there, as Linear's does.
-  const { mark, drilled, press, setMark } = useMarks(
-    props.fullscreen ? undefined : props.drill,
-    props.fullscreen ? undefined : props.onDrill,
-    insight,
-  );
+  const { mark, drilled, press, setMark } = useMarks(props, insight);
+
   const change = (part: Partial<Reading>) => {
     setMark(null);
     const first = stages[0]?.key;
@@ -172,10 +169,11 @@ const same = (a: Mark | null, b: Mark) => a?.group === b.group && a.segment === 
  * condition filters the list, or clears it when pressed again; any other lists its rows here.
  */
 function useMarks(
-  drill: QueryFilter | undefined,
-  onDrill: InsightsPaneProps["onDrill"] | undefined,
+  { drill: listed, onDrill: drillList, fullscreen }: InsightsPaneProps,
   insight: Insight | undefined,
 ) {
+  const drill = fullscreen ? undefined : listed;
+  const onDrill = fullscreen ? undefined : drillList;
   const [mark, setMark] = useState<Mark | null>(null);
   const drilled = insight && drill ? markOfDrill(insight, drill) : null;
   const press = (m: Mark) => {
