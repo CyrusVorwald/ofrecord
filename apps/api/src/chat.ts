@@ -67,23 +67,26 @@ const ORGANIZATION = "/settings/organization";
 const INTEGRATIONS = "/settings/integrations";
 const BACK_COOKIE = "ofrecord_slack_back";
 
-/** A request's headers by lower-case name, as the port reads them. */
-const headersOf = (c: Context): Record<string, string> =>
-  Object.fromEntries([...c.req.raw.headers].map(([k, v]) => [k.toLowerCase(), v]));
+/** A request's headers by lower-case name, as the port reads them; `Headers` names them so already. */
+const headersOf = (c: Context): Record<string, string> => Object.fromEntries(c.req.raw.headers);
 
-const logLine = (c: Context, event: string, reason: string) =>
+/**
+ * Work that goes on after the request was answered, which its access line cannot carry: a reply,
+ * a preview, or a preview skipped. A refusal inside the request is the access line's note instead.
+ */
+const afterResponse = (c: Context, event: string, reason: string) =>
   console.warn(JSON.stringify({ event, request_id: c.get("requestId"), reason }));
 
 /**
  * What a post to a platform's endpoint asks, once the adapter verified it; or the refusal: 401 for
- * one it could not verify, logged, and 400 for a verified body the platform does not send.
+ * one it could not verify, its reason the access line's note, and 400 for a verified body the platform does not send.
  */
 async function readInbound(c: Context, port: ChatPort): Promise<ChatInbound | Response> {
   try {
     return await port.receive({ headers: headersOf(c), body: await c.req.text() });
   } catch (error) {
     if (isPortError(error, "invalid_token")) {
-      logLine(c, "chat.refused", error.message);
+      c.set("accessNote", `chat.refused: ${error.message}`);
       return c.json({ error: { code: "unauthorized" } }, 401);
     }
     if (isPortError(error, "invalid_input")) return c.json({ error: { code: "bad_request" } }, 400);
@@ -110,9 +113,9 @@ function replyAfter(
 ): void {
   if (!answered.reply) return;
   void answered
-    .reply((reason) => logLine(c, "chat.reply_failed", reason))
+    .reply((reason) => afterResponse(c, "chat.reply_failed", reason))
     .then(() => service.chat.afterReply(pressed))
-    .catch((error: unknown) => logLine(c, "chat.reply_failed", String(error)));
+    .catch((error: unknown) => afterResponse(c, "chat.reply_failed", String(error)));
 }
 
 /**
@@ -128,7 +131,7 @@ async function answerFirst(
   const draw = await service.chat.receiveThenDraw(port.platform, read);
   void draw()
     .then((card) => card && replyAfter(c, service, port.answer(card, read), read))
-    .catch((error: unknown) => logLine(c, "chat.reply_failed", String(error)));
+    .catch((error: unknown) => afterResponse(c, "chat.reply_failed", String(error)));
   return c.body(null, 200);
 }
 
@@ -150,13 +153,13 @@ async function answerLink(
   if (link.later) {
     // A few previews are drawn at once; past them a link goes unpreviewed, which changes nothing (N3).
     if (unfurling >= UNFURLS_AT_ONCE) {
-      logLine(c, "chat.unfurl_skipped", "too many previews at once");
+      afterResponse(c, "chat.unfurl_skipped", "too many previews at once");
       return c.body(null, 200);
     }
     unfurling += 1;
     void drawn()
       .then((said) => said && unfurl(link, said.answer, said.access).reply?.(logTo(c)))
-      .catch((error: unknown) => logLine(c, "chat.unfurl_failed", String(error)))
+      .catch((error: unknown) => afterResponse(c, "chat.unfurl_failed", String(error)))
       .finally(() => {
         unfurling -= 1;
       });
@@ -170,7 +173,7 @@ async function answerLink(
 const UNFURLS_AT_ONCE = 8;
 let unfurling = 0;
 
-const logTo = (c: Context) => (reason: string) => logLine(c, "chat.unfurl_failed", reason);
+const logTo = (c: Context) => (reason: string) => afterResponse(c, "chat.unfurl_failed", reason);
 
 /** A verified request answered: a press Slack replies to out of band first, anything else at once. */
 async function answerInbound(
@@ -320,7 +323,7 @@ function bindTeamsTab(app: Hono<Env>, deps: ChatDeps): void {
     if (!asked) return c.json({ error: { code: "bad_request" } }, 400);
     const person = await tab.signIn(asked.token).catch((error: unknown) => {
       if (!isPortError(error, "invalid_token")) throw error;
-      logLine(c, "teams.tab_refused", error.message);
+      c.set("accessNote", `teams.tab_refused: ${error.message}`);
       return undefined;
     });
     if (!person) return c.json({ error: { code: "unauthorized" } }, 401);

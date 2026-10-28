@@ -64,6 +64,7 @@ export function bindMcp(app: Hono<Env>, deps: McpDeps) {
 
   // A read-only address asks only the read scope, so a client connected there holds no more.
   const unauthorized = (c: Context, error?: "invalid_token") => {
+    c.set("accessNote", `mcp.refused: ${error ?? "no_token"}`);
     const scopes = c.req.path.endsWith("/readonly") ? ["read"] : undefined;
     c.header("WWW-Authenticate", challenge(deps.publicUrl, error, scopes, c.req.path));
     return c.json(
@@ -76,7 +77,10 @@ export function bindMcp(app: Hono<Env>, deps: McpDeps) {
   async function authenticated(c: Context): Promise<ResolvedToken | Response> {
     // The specification asks a server to refuse a browser page of another site (DNS rebinding).
     const origin = c.req.header("origin");
-    if (origin && origin !== issuer) return c.json({ error: "forbidden_origin" }, 403);
+    if (origin && origin !== issuer) {
+      c.set("accessNote", "mcp.refused: forbidden_origin");
+      return c.json({ error: "forbidden_origin" }, 403);
+    }
     const token = bearer(c);
     if (!token) return unauthorized(c);
     const resolved = await deps.service.oauth.resolve(token);
@@ -103,6 +107,7 @@ export function bindMcp(app: Hono<Env>, deps: McpDeps) {
       if (resolved instanceof Response) return resolved;
       const view = viewOf(c.req.path, c.req.param("toolset"), resolved);
       if (await needsWrite(c.req.raw, resolved, view)) {
+        c.set("accessNote", "mcp.refused: insufficient_scope");
         c.header("WWW-Authenticate", challenge(deps.publicUrl, "insufficient_scope"));
         return c.json(
           { error: "insufficient_scope", error_description: "This needs the write scope." },
