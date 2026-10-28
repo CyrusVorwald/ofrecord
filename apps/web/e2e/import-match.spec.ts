@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import type { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
 import { expect, test } from "./support/fixtures.ts";
@@ -49,6 +50,17 @@ async function vendors(
     ),
   };
   return { admin, project, run, file };
+}
+
+/** The file uploaded on the Import page, its draft's page open. */
+async function draftOf(
+  page: Page,
+  projectSlug: string,
+  file: { name: string; mimeType: string; buffer: Buffer },
+) {
+  await page.goto(`/projects/${projectSlug}/objects/vendor/import`);
+  await page.getByLabel("CSV file", { exact: true }).setInputFiles(file);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(file.name);
 }
 
 test("a spreadsheet maps by itself, skips a duplicate and a bad email, imports in four presses, and is undone later in two", async ({
@@ -132,9 +144,7 @@ test("each mapping change plans again with no second press, a duplicate may upda
 }) => {
   const { admin, project, run, file } = await vendors(signedIn);
   try {
-    await page.goto(`/projects/${project.slug}/objects/vendor/import`);
-    await page.getByLabel("CSV file", { exact: true }).setInputFiles(file);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("vendors.csv");
+    await draftOf(page, project.slug, file);
     const email = page.getByRole("combobox", { name: "Attribute for E-mail" });
     for (const act of ["hover", "focus"] as const) await expectStill(page, email, act);
     const importButton = page.getByRole("button", { name: "Import 1 vendor" });
@@ -192,9 +202,7 @@ test("a draft left at its mapping is discarded from Past imports in one press an
 }) => {
   const { admin, project, file } = await vendors(signedIn);
   try {
-    await page.goto(`/projects/${project.slug}/objects/vendor/import`);
-    await page.getByLabel("CSV file", { exact: true }).setInputFiles(file);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("vendors.csv");
+    await draftOf(page, project.slug, file);
     await page.goto(`/projects/${project.slug}/objects/vendor/import`);
     const past = page.getByRole("region", { name: "Past imports" });
     await expect(past.getByText(/^Not imported · 3 rows · /)).toBeVisible();
