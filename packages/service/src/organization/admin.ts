@@ -242,7 +242,8 @@ async function keepingAnAdministrator<T>(change: Promise<T>): Promise<T> {
   try {
     return await change;
   } catch (error) {
-    if (databaseCode(error) === "23514" && /manage members/.test(String((error as Error).message)))
+    const said = (error as { cause?: { message?: string } })?.cause?.message ?? String(error);
+    if (databaseCode(error) === "23514" && /manage members/.test(said))
       throw refused({
         code: "last-administrator",
         message: "This would leave no active member who can manage members.",

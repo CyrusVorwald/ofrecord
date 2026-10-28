@@ -456,11 +456,6 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     delete: read(`${ADMINISTERS} AND (${HOME})`),
   },
   members: {
-    /**
-     * Changed by the Member themself (their own preferences, taking their invitation) or by whoever
-     * manages members (review R2-5); a trigger keeps another's sign-in and status to the latter.
-     */
-    update: both(`(actor_id = ${ACTOR} OR ${holds("org.members.manage")}) AND (${HOME})`),
     select: read(
       `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")}) OR (${ANY_ORGANIZATION_IDENTITY})`,
     ),

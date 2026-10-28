@@ -9,7 +9,7 @@ import { enqueue } from "../jobs/queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../jobs/record-failure.ts";
 import type { Worker } from "../jobs/worker.ts";
 import { one, rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { asOwner, createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { SEND_NOTIFICATION_JOB, sendNotification } from "./index.ts";
 
 const broken = (kind: JobKind): JobKind => ({
@@ -362,12 +362,13 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     });
     const jobId = await deadlineJob(c.id);
     // The starter and the Admin are gone, so only the manager is left to ask.
+    // Staged as the owner: no member may remove the last administrator (review R2-5).
     const setStatus = (status: string) =>
-      h.sql("approver", (tx) =>
-        tx.execute(
-          sql`UPDATE members SET status = ${status}
-               WHERE id IN (${h.people.requester.memberId}, ${h.people.admin.memberId})`,
-        ),
+      asOwner(
+        h,
+        ["members"],
+        sql`UPDATE members SET status = ${status}
+             WHERE id IN (${h.people.requester.memberId}, ${h.people.admin.memberId})`,
       );
     await setStatus("removed");
     try {
