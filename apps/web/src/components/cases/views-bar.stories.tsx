@@ -716,7 +716,7 @@ export const SaveSharedWithTheProject: Story = {
     await waitFor(() => expect(tab).toHaveAttribute("aria-current", "page"));
     await expect(
       await within(toasts()).findByRole("dialog", {
-        name: "Saved view Sentinel overdue ones, shared with everyone in sentinel purchasing",
+        name: "Saved view Sentinel overdue ones, shared with everyone in Sentinel purchasing",
       }),
     ).toBeVisible();
   },
@@ -795,7 +795,7 @@ export const VisibleTo: Story = {
     await waitFor(() => expect(within(tab).getByRole("img", { name: "Shared" })).toBeVisible());
     await expect(sentShares).toEqual([true]);
     const toast = await within(toasts()).findByRole("dialog", {
-      name: "Shared Sentinel my open cases with everyone in sentinel purchasing",
+      name: "Shared Sentinel my open cases with everyone in Sentinel purchasing",
     });
     await userEvent.keyboard("{Escape}");
     await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
