@@ -91,7 +91,7 @@ const KiB = 1024;
  * with Undo; after the re-check, the panel's held findings and unsent reasons): the branch on
  * main 10a74bb8c measured 676 KiB rounded up, so 676, main's own number.
  * 2026-10-27, records-lists part 2 (update-role in the operations table every first load reads,
- * the drill chip, the measures' groups): about +1 KiB, the rebased branch on main f255a04c0
+ * the drill chip, the measures' groups): about +1 KiB, the rebased branch on main 9e6b2a3bf
  * measured 677 KiB rounded up, so 677.
  */
 export const budget = {
