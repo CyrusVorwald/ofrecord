@@ -5,8 +5,6 @@ import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
-import { cleanUp } from "./support/projects.ts";
-import { driveToReviews } from "./support/purchase.ts";
 import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/stability.ts";
 
 /**
@@ -42,6 +40,39 @@ async function firstBelow(page: Page, control: Locator): Promise<Locator | null>
     return below !== undefined;
   }, bottom);
   return found ? page.locator("[data-first-below]").first() : null;
+}
+
+/**
+ * Opens `layer` with `open` from `control` and holds the invariants (Layers, not reveals): the
+ * control and the first row under it stay within 1 px, focus is in the layer, axe passes, and
+ * Escape closes it with focus back on the control and the row still in its place. `what` names
+ * the act in a failure.
+ */
+async function expectLayerInPlace(
+  page: Page,
+  control: Locator,
+  open: () => Promise<void>,
+  layer: Locator,
+  what: string,
+) {
+  await expect(control).toBeVisible();
+  await control.scrollIntoViewIfNeeded();
+  const below = await firstBelow(page, control);
+  const was = await boxOf(control);
+  const belowWas = below && (await boxOf(below));
+  await open();
+  await expect(layer, what).toBeVisible();
+  await expectInPlace(control, was, `${what}: the control pressed`);
+  if (below && belowWas) await expectInPlace(below, belowWas, `${what}: the first row under it`);
+  await expect
+    .poll(() => layer.evaluate((el) => el.contains(document.activeElement)), what)
+    .toBe(true);
+  expect(await axe(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
+  await expect(control, what).toBeFocused();
+  if (below && belowWas)
+    await expectInPlace(below, belowWas, `${what}: the first row under it, after Escape`);
 }
 
 /**
@@ -169,25 +200,13 @@ for (const action of actions)
     if (typeof action.at === "string") await page.goto(action.at);
     else await action.at(page);
     const control = action.control(page);
-    await expect(control).toBeVisible();
-    await control.scrollIntoViewIfNeeded();
-    const below = await firstBelow(page, control);
-    const was = await boxOf(control);
-    const belowWas = below && (await boxOf(below));
-
-    await control.click();
-    const layer = page.getByRole(action.layer);
-    await expect(layer).toBeVisible();
-    await expectInPlace(control, was, "the control pressed");
-    if (below && belowWas) await expectInPlace(below, belowWas, "the first row under it");
-    await expect.poll(() => layer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    expect(await axe(page)).toEqual([]);
-
-    await page.keyboard.press("Escape");
-    await expect(layer).toHaveCount(0);
-    await expect(control).toBeFocused();
-    if (below && belowWas)
-      await expectInPlace(below, belowWas, "the first row under it, after Escape");
+    await expectLayerInPlace(
+      page,
+      control,
+      () => control.click(),
+      page.getByRole(action.layer),
+      action.name,
+    );
   });
 
 /**
@@ -376,77 +395,34 @@ test("the organization's name field moves nothing under the pointer or the focus
  */
 test("the case page's acts open layers and nothing under them moves", async ({
   page,
-  person,
-  signedIn,
-  origin,
+  adminAtReviews: driven,
 }) => {
   test.slow();
-  const requester = await person("requester");
-  await person("reviewer");
-  const driven = await driveToReviews({
-    requester: requester.ctx,
-    marker: marker(),
-    baseURL: origin,
-  });
-  const admin = await signedIn("admin");
   const casePage = `/projects/purchasing/cases/${driven.caseId}`;
+  const budget = `${casePage}?requirement=budget`;
+  const context = `${casePage}?tab=context`;
   const acts = [
-    { at: casePage, menu: "Case actions", item: "Close case", layer: "dialog" },
-    { at: casePage, menu: "Case actions", item: "Add requirement", layer: "dialog" },
-    {
-      at: `${casePage}?requirement=budget`,
-      menu: "Actions for Budget review",
-      item: "Waive",
-      layer: "dialog",
-    },
+    { at: casePage, menu: "Case actions", item: "Close case" },
+    { at: casePage, menu: "Case actions", item: "Add requirement" },
+    { at: budget, menu: "Actions for Budget review", item: "Waive" },
     // A popover on the requirement's "..." control, a sheet on a phone.
-    {
-      at: `${casePage}?requirement=budget`,
-      menu: "Actions for Budget review",
-      item: "Reassign",
-      layer: "dialog",
-    },
-    {
-      at: `${casePage}?tab=context`,
-      menu: "Add to the case's context",
-      item: "Paste a link",
-      layer: "dialog",
-    },
-    {
-      at: `${casePage}?tab=context`,
-      menu: "Add to the case's context",
-      item: "Search apps and OfRecord",
-      layer: "dialog",
-    },
-  ] as const;
-  try {
-    for (const act of acts) {
-      await page.goto(act.at);
-      const control = button(act.menu)(page);
-      await expect(control).toBeVisible();
-      await control.scrollIntoViewIfNeeded();
-      const below = await firstBelow(page, control);
-      const was = await boxOf(control);
-      const belowWas = below && (await boxOf(below));
-      await control.click();
-      await page.getByRole("menuitem", { name: act.item }).click();
-      const layer = page.getByRole(act.layer, { name: act.item });
-      await expect(layer, act.item).toBeVisible();
-      await expectInPlace(control, was, `${act.item}: the menu's control`);
-      if (below && belowWas)
-        await expectInPlace(below, belowWas, `${act.item}: the first row under it`);
-      await expect
-        .poll(() => layer.evaluate((el) => el.contains(document.activeElement)), act.item)
-        .toBe(true);
-      expect(await axe(page)).toEqual([]);
-      await page.keyboard.press("Escape");
-      await expect(layer).toHaveCount(0);
-      await expect(control, act.item).toBeFocused();
-      if (below && belowWas)
-        await expectInPlace(below, belowWas, `${act.item}: the first row under it, after Escape`);
-    }
-  } finally {
-    await cleanUp(admin.ctx, driven.casePath);
+    { at: budget, menu: "Actions for Budget review", item: "Reassign" },
+    { at: context, menu: "Add to the case's context", item: "Paste a link" },
+    { at: context, menu: "Add to the case's context", item: "Search apps and OfRecord" },
+  ];
+  for (const act of acts) {
+    await page.goto(act.at);
+    const control = button(act.menu)(page);
+    await expectLayerInPlace(
+      page,
+      control,
+      async () => {
+        await control.click();
+        await page.getByRole("menuitem", { name: act.item }).click();
+      },
+      page.getByRole("dialog", { name: act.item }),
+      act.item,
+    );
   }
 });
 
@@ -454,38 +430,26 @@ test("the case page's acts open layers and nothing under them moves", async ({
  * Closing a case takes 3 presses plus the reason, by pointer (EF-2): Case actions, Close case, then
  * the act once its confirmation shows. Held to budgets.json, which only falls.
  */
-test("closing a case meets its press budget", async ({ page, person, signedIn, origin }) => {
+test("closing a case meets its press budget", async ({ page, adminAtReviews: driven }) => {
   test.skip(phone(page), "Counted on the desktop.");
-  const requester = await person("requester");
-  await person("reviewer");
-  const driven = await driveToReviews({
-    requester: requester.ctx,
-    marker: marker(),
-    baseURL: origin,
-  });
-  const admin = await signedIn("admin");
-  try {
-    await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
-    await expect(button("Case actions")(page)).toBeVisible();
-    await expectPresses(
-      page,
-      async () => {
-        await button("Case actions")(page).click();
-        await page.getByRole("menuitem", { name: "Close case" }).click();
-        const dialog = page.getByRole("dialog", { name: "Close case" });
-        await dialog.getByRole("textbox", { name: "Reason" }).fill("Bought elsewhere");
-        const act = dialog.getByRole("button", { name: "Close case" });
-        await act.hover();
-        await expect(act).toHaveAccessibleDescription(/^Closing Case /);
-        await act.click();
-        await expect(dialog).toHaveCount(0);
-        await expect(page.getByText(/^This case ended on .* as closed\.$/).first()).toBeVisible();
-      },
-      budgets.presses["close a case, by pointer"] ?? 0,
-    );
-  } finally {
-    await cleanUp(admin.ctx, driven.casePath);
-  }
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
+  await expect(button("Case actions")(page)).toBeVisible();
+  await expectPresses(
+    page,
+    async () => {
+      await button("Case actions")(page).click();
+      await page.getByRole("menuitem", { name: "Close case" }).click();
+      const dialog = page.getByRole("dialog", { name: "Close case" });
+      await dialog.getByRole("textbox", { name: "Reason" }).fill("Bought elsewhere");
+      const act = dialog.getByRole("button", { name: "Close case" });
+      await act.hover();
+      await expect(act).toHaveAccessibleDescription(/^Closing Case /);
+      await act.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByText(/^This case ended on .* as closed\.$/).first()).toBeVisible();
+    },
+    budgets.presses["close a case, by pointer"] ?? 0,
+  );
 });
 
 /**

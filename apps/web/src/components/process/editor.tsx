@@ -214,53 +214,8 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       definition.milestones.map((m) => m.id),
       SETTINGS_CARD,
     );
-  // One card open at a time, a part's or a document's check's, in the side panel (Layers, not
-  // reveals): opening either closes the other there.
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [checkId, setCheckId] = useState<string | null>(null);
-  // A document's check open, while it is still in the draft.
-  const docCheck =
-    checkId?.startsWith(DOCUMENT_CHECK) &&
-    (definition.documentTypes ?? []).some((t) =>
-      checksAt(definition, { section: "documentTypes", id: t.type }).some(
-        (c) => checkCardId({ section: "documentTypes", id: t.type }, c.id) === checkId,
-      ),
-    )
-      ? checkId
-      : null;
-  const stack = useCardStack(order, focusOn, [
-    openId,
-    (id) => {
-      setOpenId(id);
-      if (id && checkId?.startsWith(DOCUMENT_CHECK)) setCheckId(null);
-    },
-  ]);
+  const { stack, checkOpen, panelSlot, panel } = useEditorPanel(definition, order, focusOn);
   const { open } = stack;
-  const checkOpen: OpenState = [
-    checkId,
-    (id) => {
-      setCheckId(id);
-      if (id?.startsWith(DOCUMENT_CHECK)) setOpenId(null);
-    },
-  ];
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const panelSlot = useMemo(() => ({ slot }), [slot]);
-  const wide = useWide();
-  // A part removed while open closes it, so its Undo brings back its row, focused, and a phone's
-  // sheet never comes back over the page on its own.
-  const shownId = openId !== null && order.includes(openId) ? openId : null;
-  useEffect(() => {
-    if (openId !== null && shownId === null) setOpenId(null);
-  }, [openId, shownId]);
-  const panelOpen = shownId !== null || docCheck !== null;
-  const closePanel = () => {
-    if (shownId) stack.close(shownId);
-    else if (docCheck) {
-      setCheckId(null);
-      focusOn(cardId(docCheck));
-    }
-  };
-  const panelTitle = shownId ? panelTitleOf(definition, shownId) : "Check";
   // A new part takes an id no version of the process held, so no case carries a decision onto it.
   const saved = versions.map((v) => v.definition);
   const add = (stageId: string | null) => {
@@ -448,14 +403,7 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
         // From 1280 px the open card's side panel heads the rail's column, which scrolls on its
         // own, so the report and What changes stay beside the card being edited (A20).
         <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:w-[26rem] xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain">
-          <CardPanel
-            open={panelOpen}
-            title={panelTitle}
-            wide={wide}
-            onClose={closePanel}
-            setSlot={setSlot}
-            initialFocus={() => document.getElementById(nameFieldId(shownId ?? docCheck ?? ""))}
-          />
+          <CardPanel {...panel} />
           <section aria-labelledby="report-heading" className="flex flex-col gap-1">
             <div className="flex items-baseline gap-2">
               <h2 id="report-heading" tabIndex={-1} className="font-medium outline-none">
@@ -516,6 +464,75 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       }
     />
   );
+}
+
+/**
+ * The editor's side panel (docs/client-architecture.md, The process editor): one card open at a
+ * time, a part's or a document's check's, which opening either closes; a part removed while open
+ * closes it, so its Undo brings back its row, focused, and a phone's sheet never comes back over
+ * the page on its own. Answers the stack, the checks' open state, the panel's element for the
+ * cards, and what `CardPanel` takes.
+ */
+function useEditorPanel(
+  definition: ProcessDefinition,
+  order: string[],
+  focusOn: (id: string) => void,
+) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [checkId, setCheckId] = useState<string | null>(null);
+  const docCheck = documentCheckShown(definition, checkId);
+  const stack = useCardStack(order, focusOn, [
+    openId,
+    (id) => {
+      setOpenId(id);
+      if (id && checkId?.startsWith(DOCUMENT_CHECK)) setCheckId(null);
+    },
+  ]);
+  const checkOpen: OpenState = [
+    checkId,
+    (id) => {
+      setCheckId(id);
+      if (id?.startsWith(DOCUMENT_CHECK)) setOpenId(null);
+    },
+  ];
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const panelSlot = useMemo(() => ({ slot }), [slot]);
+  const wide = useWide();
+  const shownId = openId !== null && order.includes(openId) ? openId : null;
+  useEffect(() => {
+    if (openId !== null && shownId === null) setOpenId(null);
+  }, [openId, shownId]);
+  const onClose = () => {
+    if (shownId) stack.close(shownId);
+    else if (docCheck) {
+      setCheckId(null);
+      focusOn(cardId(docCheck));
+    }
+  };
+  return {
+    stack,
+    checkOpen,
+    panelSlot,
+    panel: {
+      open: shownId !== null || docCheck !== null,
+      title: shownId ? panelTitleOf(definition, shownId) : "Check",
+      wide,
+      onClose,
+      setSlot,
+      initialFocus: () => document.getElementById(nameFieldId(shownId ?? docCheck ?? "")),
+    },
+  };
+}
+
+/** A document's check open (its card id), while the draft still holds it; else null. */
+function documentCheckShown(definition: ProcessDefinition, checkId: string | null) {
+  if (!checkId?.startsWith(DOCUMENT_CHECK)) return null;
+  const held = (definition.documentTypes ?? []).some((t) =>
+    checksAt(definition, { section: "documentTypes", id: t.type }).some(
+      (c) => checkCardId({ section: "documentTypes", id: t.type }, c.id) === checkId,
+    ),
+  );
+  return held ? checkId : null;
 }
 
 /** The first part of a document check's card id (`checkCardId`), which opens apart from any part. */

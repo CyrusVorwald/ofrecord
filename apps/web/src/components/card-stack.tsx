@@ -69,7 +69,7 @@ export function StackedCard({
 }
 
 /** Whether a card opened here shows in the side panel, not in place. */
-export function usePanelled() {
+function usePanelled() {
   const panel = useContext(CardPanelSlot);
   const nested = useContext(InPanel);
   return !!panel && !nested;

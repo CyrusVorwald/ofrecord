@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
 import { organizationSlug } from "./env.ts";
+import { cleanUp } from "./projects.ts";
 import { type DrivenCase, driveToApproval, driveToReviews, poolProject } from "./purchase.ts";
 import { type SignedIn, signIn } from "./session.ts";
 
@@ -138,6 +139,8 @@ export const test = base.extend<{
   signedIn: (username: string, organization?: string) => Promise<SignedIn & { page: Page }>;
   atApproval: DrivenCase & { approver: SignedIn; run: string };
   atReviews: DrivenCase & { reviewer: SignedIn; run: string };
+  /** A case of the test's own at its reviews, the admin signed in on the page; removed after. */
+  adminAtReviews: DrivenCase & { admin: SignedIn };
   /** As `atApproval`, in a project whose Approval two people may decide, so a claim is offered. */
   atPool: DrivenCase & { approver: SignedIn; run: string };
 }>({
@@ -221,6 +224,25 @@ export const test = base.extend<{
         baseURL: origin,
       });
       await use({ ...driven, reviewer, run });
+    },
+    { timeout: SETUP_MS },
+  ],
+  adminAtReviews: [
+    async ({ person, signedIn, origin }, use) => {
+      const requester = await person("requester");
+      // Signed in once, so the reviewer is a member the reviews may ask.
+      await person("reviewer");
+      const driven = await driveToReviews({
+        requester: requester.ctx,
+        marker: marker(),
+        baseURL: origin,
+      });
+      const admin = await signedIn("admin");
+      try {
+        await use({ ...driven, admin });
+      } finally {
+        await cleanUp(admin.ctx, driven.casePath);
+      }
     },
     { timeout: SETUP_MS },
   ],

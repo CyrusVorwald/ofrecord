@@ -21,7 +21,7 @@ import {
 import { invalid, invalidFields, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { idPage } from "../pagination.ts";
-import { resolveReferences } from "../processes/references.ts";
+import { resolveReferences, skippedSteps } from "../processes/references.ts";
 import { mayDefine } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -336,24 +336,20 @@ async function refuseSkippedSteps(tx: Tx, form: z.input<typeof FormRow>, schema:
            AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id)`}
          ORDER BY p.name, p.id`,
   );
-  const skips = (report: { findings: { code: string; level: string; message: string }[] }) =>
-    report.findings.filter(
-      (f) => f.level === "blocking" && (f.code === "never-applies" || f.code === "unsatisfiable"),
-    );
   for (const p of taking) {
     const references = await resolveReferences(tx, {
       projectId: p.project_id,
       objectId: p.object_id,
       processId: p.process_id,
     });
-    const before = new Set(skips(verify(p.definition, references)).map((f) => f.message));
+    const before = new Set(skippedSteps(verify(p.definition, references)).map((f) => f.message));
     const fields = schema.fields.map(({ slug, label, type, attribute }) => ({
       slug,
       label,
       type,
       ...(attribute ? { attribute } : {}),
     }));
-    const after = skips(
+    const after = skippedSteps(
       verify(p.definition, {
         ...references,
         formFields: [

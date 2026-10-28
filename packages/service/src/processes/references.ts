@@ -181,3 +181,15 @@ export async function lockAttributes(
          ORDER BY id FOR SHARE`,
   );
 }
+
+/**
+ * What a check finds that leaves a step of a process skipped on every case or asking no one: its
+ * blocking `never-applies` and `unsatisfiable` findings, which a change outside the process (a
+ * form's version, an attribute's cleared default) is refused for (wave 7, authoring review S6).
+ */
+export const skippedSteps = (report: {
+  findings: { code: string; level: string; message: string }[];
+}) =>
+  report.findings.filter(
+    (f) => f.level === "blocking" && (f.code === "never-applies" || f.code === "unsatisfiable"),
+  );
