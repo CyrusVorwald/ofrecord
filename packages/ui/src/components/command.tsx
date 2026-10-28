@@ -1,5 +1,3 @@
-"use client";
-
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
 import { Dialog, DialogContent, DialogTitle } from "@ofrecord/ui/components/dialog";
 import { rankGroups, type Scored } from "@ofrecord/ui/lib/command-score";
