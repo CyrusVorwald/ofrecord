@@ -16,7 +16,14 @@ import { Spinner } from "@ofrecord/ui/components/spinner";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { CheckIcon, MoreHorizontalIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, type RefObject, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useRef,
+  useState,
+} from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { inGroup, useActions } from "@/lib/actions";
@@ -178,7 +185,13 @@ export function ListMenu({
           <SheetHeader>
             <SheetTitle>{lead?.title ?? label}</SheetTitle>
           </SheetHeader>
-          <div className="flex flex-col px-2">
+          {/* A menu in the sheet, its items one press each, the arrows moving between them. */}
+          <div
+            role="menu"
+            aria-label={lead?.title ?? label}
+            className="flex flex-col px-2"
+            onKeyDown={moveInMenu}
+          >
             {lead && (
               <LeadEntries
                 items={lead.items}
@@ -188,7 +201,7 @@ export function ListMenu({
                 }}
               />
             )}
-            {lead && <hr className="my-2" />}
+            {lead && <hr aria-hidden className="my-2" />}
             {entries}
           </div>
         </SheetContent>
@@ -307,6 +320,7 @@ function SheetEntry({
   return (
     <div className="flex flex-col">
       <SheetRow
+        role="menuitem"
         disabled={disabled}
         aria-busy={out || undefined}
         onClick={onPress}
@@ -383,20 +397,24 @@ function LeadEntries({ items, onDone }: { items: LeadItem[]; onDone: (item: Lead
   const groups = [...new Set(items.map((i) => i.group))];
   return groups.map((group) => {
     const rows = items.filter((i) => i.group === group);
-    const radios = rows.some((i) => i.radio);
     return (
       <div
         key={group ?? "acts"}
-        {...(group ? { role: radios ? "radiogroup" : "group", "aria-label": group } : {})}
+        {...(group ? { role: "group", "aria-label": group } : {})}
         className="flex flex-col"
       >
         {group && <p className="px-3 pt-2 text-xs text-muted-foreground">{group}</p>}
         {rows.map((item) => (
           <SheetRow
             key={item.id}
-            role={item.radio ? "radio" : undefined}
-            aria-checked={item.radio ? item.checked : undefined}
-            aria-pressed={!item.radio && item.checked !== undefined ? item.checked : undefined}
+            role={
+              item.radio
+                ? "menuitemradio"
+                : item.checked !== undefined
+                  ? "menuitemcheckbox"
+                  : "menuitem"
+            }
+            aria-checked={item.checked}
             disabled={item.disabledReason !== undefined}
             className={item.destructive ? "text-destructive" : undefined}
             onClick={() => {
@@ -415,4 +433,25 @@ function LeadEntries({ items, onDone }: { items: LeadItem[]; onDone: (item: Lead
       </div>
     );
   });
+}
+
+/** The arrows, Home and End move between a sheet menu's items, as a menu's do. */
+function moveInMenu(event: KeyboardEvent<HTMLElement>) {
+  const items = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)"),
+  ];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const to =
+    event.key === "ArrowDown"
+      ? (at + 1) % items.length
+      : event.key === "ArrowUp"
+        ? (at - 1 + items.length) % items.length
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : undefined;
+  if (to === undefined) return;
+  event.preventDefault();
+  items[to]?.focus();
 }

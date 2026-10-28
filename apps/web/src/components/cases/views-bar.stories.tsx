@@ -876,12 +876,12 @@ export const MakePrivate: Story = {
     const asked = within(
       await screen.findByRole("alertdialog", { name: "Make Sentinel my open cases private?" }),
     );
-    await expect(
-      await asked.findByText(
-        "Everyone else in Sentinel purchasing loses it from their views. 4 people lose their favorite or subscription. It leaves the page it is pinned on.",
-      ),
-    ).toBeVisible();
-    await expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    const consequence = await asked.findByText(
+      "Everyone else in Sentinel purchasing loses it from their views. 4 people lose their favorite or subscription. It leaves the page it is pinned on.",
+    );
+    // Once the dialog has finished opening.
+    await waitFor(() => expect(consequence).toBeVisible());
+    await waitFor(() => expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus());
     await expect(sentShares).toEqual([]);
     await userEvent.click(asked.getByRole("button", { name: "Make private" }));
     await waitFor(() => expect(sentShares).toEqual([false]));
@@ -920,9 +920,10 @@ export const DeleteShared: Story = {
     const asked = within(
       await screen.findByRole("alertdialog", { name: "Delete Sentinel my open cases?" }),
     );
-    await expect(
-      await asked.findByText(/^Everyone in Sentinel purchasing loses it\. 4 people/),
-    ).toBeVisible();
+    const consequence = await asked.findByText(
+      /^Everyone in Sentinel purchasing loses it\. 4 people/,
+    );
+    await waitFor(() => expect(consequence).toBeVisible());
     // Nothing is taken from anyone before the answer: the tab is there, behind the question.
     await expect(
       within(canvas.getByRole("navigation", { name: "Views", hidden: true })).getByRole("link", {

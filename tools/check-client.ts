@@ -93,11 +93,14 @@ const KiB = 1024;
  * 2026-10-28, records-lists part 2 (update-role in the operations table every first load reads,
  * the drill chip, the chip row's overflow and "+N", the measures' groups, the Filter sheet's
  * drill): about +2 KiB, the rebased branch on main 1315b6923 measured 678 KiB rounded up, so 678.
+ * 2026-10-28, records-lists part 3 (get-view-reach in the operations table every first load reads,
+ * the list menu's phone sheet, the selection's bulk sentence): about +2 KiB, the branch on main
+ * 961eac47b measured 680 KiB rounded up, so 680.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 678 * KiB,
+  route: 680 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli

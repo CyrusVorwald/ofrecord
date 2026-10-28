@@ -372,7 +372,7 @@ test("keeps a favourite View in the sidebar, and a subscription tells the Inbox 
     await page.getByRole("button", { name: `Actions for Watched ${run}` }).click();
     const menu = page.getByRole("menu");
     await menu.getByRole("menuitemcheckbox", { name: "Favorite" }).click();
-    await menu.getByRole("menuitemcheckbox", { name: "Subscribe to new matches" }).click();
+    await menu.getByRole("menuitemcheckbox", { name: "A case newly matches" }).click();
     await page.keyboard.press("Escape");
     const favorite = page.getByRole("list", { name: "Favorites" }).getByRole("link", {
       name: `Watched ${run}`,
