@@ -12,6 +12,7 @@ import {
   joinExplanation,
   requesterSummary,
   reviewerSentences,
+  SOMEONE,
   stillNeeded,
   withSummary,
 } from "@ofrecord/engine";
@@ -269,7 +270,7 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
     ...(c.body ? mentionIds(c.body) : []),
   ]);
   const names = await actorNames(tx, [...new Set(named)]);
-  const nameOf = (id: string) => names[id] ?? "Someone";
+  const nameOf = (id: string) => names[id] ?? SOMEONE;
   const item = (c: (typeof all)[number]): LandingComment => ({
     id: c.id,
     author: nameOf(c.author_actor_id),
@@ -415,7 +416,7 @@ function requirementView(
     overdue: requirement.overdue,
     waitingOn: requirement.waitingOn
       .filter((id) => id !== readerId)
-      .map((id) => names[id] ?? "Someone"),
+      .map((id) => names[id] ?? SOMEONE),
     missing: requirement.evidence.missing,
     ...shownChecklist(requirement.checklist, listsChecks),
   };
@@ -436,7 +437,7 @@ async function cantDoView(
 ): Promise<LandingView["cantDo"]> {
   const others = asideFor(requirement, spec, link.actor.id);
   const aside = others
-    ? { others: others.map((id) => names[id] ?? "Someone"), kind: requirement.kind }
+    ? { others: others.map((id) => names[id] ?? SOMEONE), kind: requirement.kind }
     : undefined;
   const told = (await cantRecipients(ctx, link)).map((t) => t.name);
   const reassigns = actions.some(

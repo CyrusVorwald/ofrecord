@@ -12,6 +12,7 @@ import {
   formatDateTime,
   inboxReason,
   type ParticipantAsk,
+  SOMEONE,
 } from "@ofrecord/engine";
 import {
   type Evaluation,
@@ -753,7 +754,7 @@ function taskWords(
 
 /** The name of the Actor a notice's detail names, with their Party; "Someone" for one the session cannot see. */
 const nameOf = async (tx: Tx, actorId: string): Promise<string> =>
-  (await actorNames(tx, [actorId]))[actorId] ?? "Someone";
+  (await actorNames(tx, [actorId]))[actorId] ?? SOMEONE;
 
 /** The name of whoever returned a Case and of the Requirement they returned it from. */
 async function returnedContent(
@@ -1003,7 +1004,7 @@ async function commentContent(
       kind,
       case: heading,
       byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
-      quote: commentPlainText(comment.body, (id) => names[id] ?? "Someone"),
+      quote: commentPlainText(comment.body, (id) => names[id] ?? SOMEONE),
     },
     page: `${path}?tab=history#comment-${comment.id}`,
   };

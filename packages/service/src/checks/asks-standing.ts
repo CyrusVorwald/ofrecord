@@ -5,6 +5,7 @@ import {
   overrideSentence,
   requirementSpecOf,
   returnedLead,
+  SOMEONE,
   time,
 } from "@ofrecord/engine";
 import type { ReturnedAsks } from "@ofrecord/schemas";
@@ -155,7 +156,7 @@ export async function returnedTo(
   const decision =
     change?.kind === "returned" ? state.decisions.find((d) => d.id === change.decisionId) : null;
   if (!decision) return null;
-  const by = state.names.actors[decision.deciderId] ?? "Someone";
+  const by = state.names.actors[decision.deciderId] ?? SOMEONE;
   const shown = (await returnedAsks(tx, loaded, null, to.actorId))[to.requirementId];
   const asked = (shown?.decision_id === decision.id ? shown.asks : []).filter((a) =>
     answerable(a.about),

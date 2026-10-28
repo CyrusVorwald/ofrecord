@@ -1,6 +1,9 @@
 import type { CaseState } from "../state.ts";
-import { formatDate, humanizeKey, theMilestone } from "../text.ts";
+import { formatDate, humanizeKey, lower, theMilestone } from "../text.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
+
+/** An Actor no longer found, or one the reader may not see, where a sentence or a heading names them. */
+export const SOMEONE = "Someone";
 
 /**
  * Display names for ids, with a fallback. The maps come
@@ -9,7 +12,7 @@ import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
  * reader is named so; a sentence that opens with the name capitalizes it.
  */
 export const actorName = (actors: Record<string, string>, id: string, reader?: string): string =>
-  id === reader ? "you" : (actors[id] ?? "someone");
+  id === reader ? "you" : (actors[id] ?? lower(SOMEONE));
 
 /** A name from a map by id, or the id itself when the map does not name it. */
 export const nameOrId = (names: Record<string, string>, id: string): string => names[id] ?? id;

@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical, type Fact } from "@ofrecord/engine";
+import { canonical, type Fact, SOMEONE } from "@ofrecord/engine";
 import {
   type AttributeRow,
   type Issue,
@@ -1151,8 +1151,8 @@ async function requireExpected(
     const name = by
       ? by.actor === ctx.actor.id
         ? "You"
-        : ((await actorNames(ctx.tx, [by.actor]))[by.actor] ?? "Someone")
-      : "Someone";
+        : ((await actorNames(ctx.tx, [by.actor]))[by.actor] ?? SOMEONE)
+      : SOMEONE;
     const message =
       name === "You"
         ? `You changed ${a.name} again since. This would replace that change.`

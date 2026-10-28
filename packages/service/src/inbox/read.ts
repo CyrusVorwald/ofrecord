@@ -1,4 +1,4 @@
-import { asks, humanizeKey, inboxReason } from "@ofrecord/engine";
+import { asks, humanizeKey, inboxReason, SOMEONE } from "@ofrecord/engine";
 import type { InboxNoticeKind } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { exportKinds } from "@ofrecord/schemas/contracts/exports";
@@ -167,7 +167,7 @@ async function commentExcerpts(tx: Tx, ids: string[]): Promise<Map<string, strin
   );
   return new Map(
     found.flatMap((c) =>
-      c.body ? [[c.id, firstWords(c.body, (id) => names[id] ?? "Someone")] as const] : [],
+      c.body ? [[c.id, firstWords(c.body, (id) => names[id] ?? SOMEONE)] as const] : [],
     ),
   );
 }

@@ -3,6 +3,7 @@ import {
   type Author,
   canonical,
   revisionPreimage,
+  SOMEONE,
   spansAfter,
   spansOfMerge,
   spansThrough,
@@ -446,7 +447,7 @@ export async function refuseHeldPlace(
 ): Promise<void> {
   const writer = writerNow(page, ctx.now);
   if (writer === null || writer === ctx.actor.id) return;
-  const name = (await actorNames(ctx.tx, [writer]))[writer] ?? "Someone";
+  const name = (await actorNames(ctx.tx, [writer]))[writer] ?? SOMEONE;
   throw refused({
     code: "page-writer-held",
     message: `${name} is editing this page. Suggest your change instead.`,

@@ -10,6 +10,7 @@ import {
   isWorkable,
   overrideSentence,
   refusals,
+  SOMEONE,
   standingSentence,
 } from "@ofrecord/engine";
 import { type Answer, topAnswer } from "@ofrecord/ports";
@@ -283,7 +284,7 @@ function caseView(bundle: AuditBundle, c: AuditCase, meta: PackageMeta): CaseVie
     sentences,
     index,
     asOf: instant(bundle.as_of),
-    actorName: (id) => (id ? (index.actorName(id) ?? "Someone") : ""),
+    actorName: (id) => (id ? (index.actorName(id) ?? SOMEONE) : ""),
     evidenceOf: (id) => evidence.get(id),
     entryAt: (sequence) => entries.get(sequence),
   };
@@ -1040,7 +1041,7 @@ function certificatePerson(view: CaseView, p: CertificatePerson): string {
     ? `${humanizeKey(actor.kind)} for ${actor.party.name}`
     : humanizeKey(actor?.kind ?? "");
   return `<div class="block">
-<h3>${e(actor?.display_name ?? "Someone")}</h3>
+<h3>${e(actor?.display_name ?? SOMEONE)}</h3>
 ${pairs([
   ["Email", e(actor?.email ?? "None")],
   ["Kind", e(kind)],

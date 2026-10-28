@@ -1,4 +1,5 @@
 import type { RequirementKind } from "@ofrecord/schemas";
+import { SOMEONE } from "./evaluate/names.ts";
 import { count, formatDate, formatInstant, groupDigits, joinNames, lower, stop } from "./text.ts";
 
 /** A Case by its number, "Case 12": how one whose Record has no title is named. */
@@ -556,7 +557,7 @@ export function inboxReason(
     readAt?: Date | undefined;
   },
 ): string {
-  const by = input.by ?? "Someone";
+  const by = input.by ?? SOMEONE;
   const requirement = input.requirement ?? "A requirement";
   const quoting = (said: string) => (input.excerpt ? `${said}: ${input.excerpt}` : said);
   const reasons: Record<InboxReasonKind, () => string> = {
@@ -810,7 +811,7 @@ export const noticeFooter = {
     },
   ): string | undefined {
     const req = input.requirement ?? "a requirement";
-    const by = input.by ?? "Someone";
+    const by = input.by ?? SOMEONE;
     const theCase = input.caseNumber === undefined ? "the case" : caseLabel(input.caseNumber);
     const reasons: Record<string, string> = {
       assigned: `${req} is waiting on you`,

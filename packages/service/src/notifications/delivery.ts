@@ -1,6 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type DeliveryFailureKind, deliveryFailure, evaluate } from "@ofrecord/engine";
+import { type DeliveryFailureKind, deliveryFailure, evaluate, SOMEONE } from "@ofrecord/engine";
 import { type DeliveryReport, deliveryFailures } from "@ofrecord/ports";
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
@@ -91,7 +91,7 @@ async function raise(ctx: OperationContext, failureId: string, f: Failure): Prom
   if (assignees.length === 0) return null;
   const sentence = deliveryFailure.sentence(
     f.failure,
-    target.person ?? "Someone",
+    target.person ?? SOMEONE,
     undefined,
     f.permanent,
   );
@@ -105,7 +105,7 @@ async function raise(ctx: OperationContext, failureId: string, f: Failure): Prom
     { caseId: target.case_id, projectId: target.project_id },
     {
       id,
-      name: deliveryFailure.title(f.failure, name, target.person ?? "Someone"),
+      name: deliveryFailure.title(f.failure, name, target.person ?? SOMEONE),
       description: deliveryFailure.acknowledge,
       members: assignees.map((r) => r.email),
       // A nudge, not a gate: the bounced person's own Assignment already holds the case.

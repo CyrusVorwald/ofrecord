@@ -4,6 +4,7 @@ import {
   delegationNotice,
   delegationSentence,
   delegationStanding,
+  SOMEONE,
 } from "@ofrecord/engine";
 import { type DelegationRow, delegableKinds } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/assignments";
@@ -161,7 +162,7 @@ async function tellDelegates(
   }
   const endedBy =
     ended && made[0] && made[0].from_actor_id !== ctx.actor.id
-      ? (names.actors[ctx.actor.id] ?? "Someone")
+      ? (names.actors[ctx.actor.id] ?? SOMEONE)
       : undefined;
   await createNotices(
     ctx.tx,
@@ -177,7 +178,7 @@ async function tellDelegates(
           ...(d.time_zone ? { timeZone: d.time_zone } : {}),
         },
         {
-          from: names.actors[d.from_actor_id] ?? "Someone",
+          from: names.actors[d.from_actor_id] ?? SOMEONE,
           projects: projects.map((p) => names.projects[p] ?? "a project"),
           now: ctx.now,
           ended,

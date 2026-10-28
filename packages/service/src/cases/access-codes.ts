@@ -1,3 +1,4 @@
+import { SOMEONE } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import type { AccessCodeState } from "@ofrecord/schemas/contracts/cases";
 import { sql } from "drizzle-orm";
@@ -28,7 +29,7 @@ export const participantName = async (tx: Tx, actorId: string): Promise<string> 
       tx,
       sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
     )
-  )?.display_name ?? "Someone";
+  )?.display_name ?? SOMEONE;
 
 /** Whether a Requirement asks its participants for an access code. */
 export const requiresAccessCode = (spec: Pick<Requirement, "requireAccessCode"> | undefined) =>

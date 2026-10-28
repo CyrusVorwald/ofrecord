@@ -1,4 +1,4 @@
-import { type DeliveryFailureKind, deliveryFailure } from "@ofrecord/engine";
+import { type DeliveryFailureKind, deliveryFailure, SOMEONE } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { rows, type Tx } from "../session/index.ts";
@@ -43,7 +43,12 @@ const resendOf = (f: {
  * failure, unchanged once `SOFT_RETRY_WAIT_MS` has passed since it was reported; else now.
  */
 export function resendStanding(
-  f: { failure: string; participant: boolean; address_failing: boolean; soft_failed_at: Date | null },
+  f: {
+    failure: string;
+    participant: boolean;
+    address_failing: boolean;
+    soft_failed_at: Date | null;
+  },
   now: Date,
 ): { may: "never" | "correct" | "invite" | "now" } | { may: "later"; after: Date } {
   if (f.failure === "complained") return { may: "never" };
@@ -100,7 +105,7 @@ export async function deliveryNotes(
     const address = readerIsMember ? f.address : null;
     const happened = deliveryFailure.sentence(
       f.failure,
-      f.person ?? "Someone",
+      f.person ?? SOMEONE,
       address ?? undefined,
       f.permanent,
     );
@@ -121,8 +126,7 @@ export async function deliveryNotes(
       may_send_again: mayResend,
       address_correctable: mayResend && f.participant,
       address_failing: mayResend && f.address_failing,
-      send_again_after:
-        mayResend && standing.may === "later" ? standing.after.toISOString() : null,
+      send_again_after: mayResend && standing.may === "later" ? standing.after.toISOString() : null,
     };
   }
   return notes;

@@ -1,4 +1,4 @@
-import { cantDo, evaluate, stepAside } from "@ofrecord/engine";
+import { cantDo, evaluate, SOMEONE, stepAside } from "@ofrecord/engine";
 import type { CommentRow } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
@@ -177,7 +177,7 @@ export async function emailStepAside(
       (r) => r.id === link.requirementId,
     );
     return {
-      asked: (now?.waitingOn ?? []).map((id) => loaded.state.names.actors[id] ?? "Someone"),
+      asked: (now?.waitingOn ?? []).map((id) => loaded.state.names.actors[id] ?? SOMEONE),
     };
   });
 }
