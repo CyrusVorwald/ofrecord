@@ -6,14 +6,13 @@ import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import {
-  caseNoticeContent,
   createNotice,
   type DropReason,
   dropNotices,
-  managerDrop,
   type NoticeRow,
   noticeColumns,
   noticeKey,
+  noticeStanding,
 } from "./index.ts";
 import { modesOf, SUMMARY_HOUR, UNKNOWN_TIME_ZONE } from "./preferences.ts";
 
@@ -78,9 +77,7 @@ export function clockIn(now: Date, zone: string | null): { hour: number; day: st
 
 /** Why a held notice no longer belongs in the summary, as its own send would find; null when it does. */
 async function heldDrop(ctx: OperationContext, notice: NoticeRow): Promise<DropReason | null> {
-  if (notice.kind === "checks_ceiling_raised")
-    return (await managerDrop(ctx, notice))?.drop ?? null;
-  const read = await caseNoticeContent(ctx, notice);
+  const read = await noticeStanding(ctx, notice);
   return read && "drop" in read ? read.drop : null;
 }
 

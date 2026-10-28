@@ -13,7 +13,12 @@ import {
   inboxReason,
   type ParticipantAsk,
 } from "@ofrecord/engine";
-import { type Evaluation, heldNoticeKinds, inboxNoticeKinds } from "@ofrecord/schemas";
+import {
+  type Evaluation,
+  type HeldNoticeKind,
+  heldNoticeKinds,
+  inboxNoticeKinds,
+} from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -752,9 +757,6 @@ async function returnedContent(
   };
 }
 
-const aboutComment = (kind: NoticeKind): kind is CommentNotice["kind"] =>
-  kind === "mentioned" || kind === "replied" || kind === "commented";
-
 /** What a notice about a Case says, less whom it is to and its link, and the page it opens. */
 type CaseNoticeRead =
   | { drop: DropReason }
@@ -904,16 +906,54 @@ async function unattendedContent(
   };
 }
 
-/** What a notice about a comment, a decision, a view match, or what no one can act on says, or why it is dropped; undefined for another kind. */
-export const caseNoticeContent = (
+/**
+ * Whether a notice still applies by what it tells of, as its own send, the summary that holds it,
+ * and the summary's send each read it: a case notice's words and the page it opens, why it is
+ * dropped, or undefined where its kind has nothing of its own to check again (an Assignment's is
+ * `assignmentDrop`'s). One arm per kind, so a kind added is a type error until it is answered.
+ */
+export async function noticeStanding(
   ctx: OperationContext,
   notice: NoticeRow,
-): Promise<CaseNoticeRead> | undefined => {
-  if (aboutComment(notice.kind)) return commentContent(ctx, notice);
-  if (notice.kind === "decided") return decisionContent(ctx, notice);
-  if (notice.kind === "no_one_able") return unattendedContent(ctx, notice);
-  return notice.kind === "view_matched" ? viewMatchedContent(ctx, notice) : undefined;
-};
+): Promise<CaseNoticeRead | undefined> {
+  const kind = notice.kind;
+  switch (kind) {
+    case "mentioned":
+    case "replied":
+    case "commented":
+      return commentContent(ctx, notice);
+    case "decided":
+      return decisionContent(ctx, notice);
+    case "view_matched":
+      return viewMatchedContent(ctx, notice);
+    case "no_one_able":
+      return unattendedContent(ctx, notice);
+    case "checks_ceiling_raised":
+      return managerDrop(ctx, notice);
+    case "meeting_invited":
+      return meetingDrop(ctx, notice);
+    case "delegated":
+    case "delegation_ended":
+      return delegationDrop(ctx, notice);
+    case "assigned":
+    case "reassigned":
+    case "returned":
+    case "overdue":
+    case "resent":
+    case "reminder":
+    case "due_soon":
+    case "job_failed":
+    case "invited":
+    case "digest":
+    case "export_ready":
+    case "self_reminder":
+    case "received":
+    case "accepted":
+      return undefined;
+    default:
+      return kind satisfies never;
+  }
+}
 
 /**
  * Why a notice about a Comment no longer applies at send time, or what it says and the Case page it
@@ -966,11 +1006,10 @@ function signInLink(publicUrl: string, recipient: Recipient, returnTo?: string):
 }
 
 /** A raised ceiling's notice is dropped once its recipient no longer manages the Organization. */
-export const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
-  notice.kind === "checks_ceiling_raised" &&
-  !(await holds(ctx.tx, notice.actor_id, "org.manage", null))
-    ? { drop: "not_eligible" as const }
-    : undefined;
+const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
+  (await holds(ctx.tx, notice.actor_id, "org.manage", null))
+    ? undefined
+    : { drop: "not_eligible" as const };
 
 /** How long the news that a delegation ended waits, the Undo window of I'm back and End and more. */
 export const DELEGATION_ENDED_HOLD_MS = 30_000;
@@ -1021,7 +1060,6 @@ export async function withdrawDelegationEnded(
  * delegated to the same person again.
  */
 const delegationDrop = async (ctx: OperationContext, notice: NoticeRow) => {
-  if (notice.kind !== "delegated" && notice.kind !== "delegation_ended") return undefined;
   const id = String(notice.detail.delegation_id ?? "");
   if (notice.kind === "delegated") {
     const d = await one<{ revoked_at: Date | null; ends_at: Date }>(
@@ -1046,7 +1084,6 @@ const delegationDrop = async (ctx: OperationContext, notice: NoticeRow) => {
  * attends it, and is not sent to one who can no longer read its Case.
  */
 const meetingDrop = async (ctx: OperationContext, notice: NoticeRow) => {
-  if (notice.kind !== "meeting_invited") return undefined;
   const attends = await one<{ id: string }>(
     ctx.tx,
     sql`SELECT a.id FROM meeting_attendees a JOIN meetings m ON m.id = a.meeting_id
@@ -1162,24 +1199,33 @@ async function meetingInvitationContent(
   };
 }
 
+/** What a held notice about a Case says: the summary words only these. */
+type HeldContent = Extract<
+  Extract<CaseNoticeRead, { content: unknown }>["content"],
+  { kind: HeldNoticeKind }
+>;
+const isHeld = (c: { kind: NoticeKind }): c is HeldContent =>
+  (heldNoticeKinds as readonly NoticeKind[]).includes(c.kind);
+
 /**
  * A held notice's line in the summary: who wrote what, its first words; or a decision in the
  * engine's sentence, as the inbox words it.
  */
-const digestLine = (c: Extract<CaseNoticeRead, { content: unknown }>["content"]) => {
+const digestLine = (c: HeldContent) => {
   if (c.kind === "decided")
     return inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement });
   if (c.kind === "view_matched")
     return inboxReason("view_matched", { what: c.view, status: c.status });
-  if (c.kind === "no_one_able")
-    return inboxReason("no_one_able", { requirement: c.requirement, what: c.cause });
   const said = c.quote.join(" ");
   const words = said.length > 140 ? `${said.slice(0, 140).replace(/\s+\S*$/, "")}…` : said;
   return commentNotice.summaryLine(c.kind, c.byName, words);
 };
 
 /** What a summary's line tells of, for its subject. */
-const newsOf: Partial<Record<NoticeKind, DigestNotice["news"][number]>> = {
+const newsOf: Record<HeldContent["kind"], DigestNotice["news"][number]> = {
+  mentioned: "comments",
+  replied: "comments",
+  commented: "comments",
   decided: "decisions",
   view_matched: "view matches",
 };
@@ -1205,22 +1251,21 @@ async function digestContent(
   const news = new Set<DigestNotice["news"][number]>();
   let dropped: DropReason = "read";
   for (const item of covered) {
-    if (item.kind === "checks_ceiling_raised") {
-      const drop = await managerDrop(ctx, item);
-      if (drop) dropped = drop.drop;
-      else
-        ceilings.push({
-          ...(item.detail as Pick<CeilingNotice, "from" | "to">),
-          link: { url: signInLink(ctx.publicUrl, recipient, "/settings/organization") },
-        });
-      continue;
-    }
-    const read = await caseNoticeContent(ctx, item);
-    if (!read) continue;
-    if ("drop" in read) {
+    const read = await noticeStanding(ctx, item);
+    if (read && "drop" in read) {
       dropped = read.drop;
       continue;
     }
+    if (item.kind === "checks_ceiling_raised") {
+      ceilings.push({
+        ...(item.detail as Pick<CeilingNotice, "from" | "to">),
+        link: { url: signInLink(ctx.publicUrl, recipient, "/settings/organization") },
+      });
+      continue;
+    }
+    // The summary holds only held kinds (`notifications_held_check`).
+    if (!read || !isHeld(read.content))
+      throw new Error(`A summary cannot tell of a ${item.kind} notice.`);
     const key = item.case_id as string;
     const group = cases.get(key) ?? {
       case: read.content.case,
@@ -1228,7 +1273,7 @@ async function digestContent(
       link: { url: signInLink(ctx.publicUrl, recipient, read.page) },
     };
     group.lines.push(digestLine(read.content));
-    news.add(newsOf[read.content.kind] ?? "comments");
+    news.add(newsOf[read.content.kind]);
     cases.set(key, group);
   }
   if (cases.size === 0 && ceilings.length === 0) return { drop: dropped };
@@ -1617,7 +1662,7 @@ async function memberNotice(
   notice: NoticeRow,
   recipient: Recipient,
   checked: Checked | undefined,
-  commented: Awaited<ReturnType<typeof caseNoticeContent>>,
+  commented: CaseNoticeRead | undefined,
 ): Promise<{ content: NoticeContent; link?: { id: string; expiresAt: Date } }> {
   const addressed = addressedTo(recipient);
   const toOrganization = await organizationContent(ctx, notice, recipient, addressed);
@@ -1753,11 +1798,7 @@ async function toMember(ctx: OperationContext, notice: NoticeRow, ready: Applies
 async function stillApplies(ctx: OperationContext, notice: NoticeRow) {
   const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
   if (checked && "drop" in checked) return { drop: checked.drop };
-  const commented =
-    (await caseNoticeContent(ctx, notice)) ??
-    (await managerDrop(ctx, notice)) ??
-    (await meetingDrop(ctx, notice)) ??
-    (await delegationDrop(ctx, notice));
+  const commented = await noticeStanding(ctx, notice);
   if (commented && "drop" in commented) return { drop: commented.drop };
   const [recipient] = await recipientsIn(
     ctx.tx,
