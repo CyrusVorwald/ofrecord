@@ -59,7 +59,6 @@ async function recordRead(ctx: OperationContext, filter: AuditFilter) {
 const listAuditEvents = implement(contracts.listAuditEvents, {
   scope: "organization",
   async handler(ctx, { direction, limit, cursor, ...filter }) {
-    ctx.require("org.audit.read", null);
     await recordRead(ctx, filter);
     const { from, where } = auditFrom(filter);
     const page = await pagedRowsBy<ReadEvent>(
