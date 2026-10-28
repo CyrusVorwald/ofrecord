@@ -120,6 +120,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "list-definition-summaries",
         "list-exports",
         "list-hold-choices",
+        "list-imports",
         "list-inbox-reminders",
         "list-inbox-standings",
         "list-my-reminders",
