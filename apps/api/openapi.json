@@ -18934,6 +18934,7 @@
               "page-merge-conflict",
               "page-no-writer",
               "page-writer-held",
+              "permission-rule-changed",
               "platform-unavailable",
               "policy-archived",
               "policy-changed",
@@ -51337,7 +51338,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused.",
+        "description": "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused. A removed rule is not saved again, and with `base_version`, a save is refused when another version was saved since.",
         "operationId": "save-permission-rule",
         "parameters": [
           {
@@ -51365,6 +51366,11 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "base_version": {
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
                   "channels": {
                     "items": {
                       "pattern": "^(assistant|mcp|api|app|mcp:[a-z0-9-]{1,48}|api:[a-z0-9-]{1,48}|app:[a-z0-9-]{1,48})$",
@@ -51565,11 +51571,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body.",
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
             "headers": {
               "OfRecord-Api-Version": {
                 "$ref": "#/components/headers/OfRecord-Api-Version"
@@ -51597,6 +51603,9 @@
         "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Save the rule {name}.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "permission-rule-changed"
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
       }
