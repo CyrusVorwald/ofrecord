@@ -41,8 +41,8 @@ export const apiVersion =
     c.header(API_VERSION_HEADER, resolved.ok ? resolved.version : newestApiVersion);
     if (!resolved.ok) return errorResponse(c, resolved);
     c.set("apiVersion", resolved.version);
+    // Hono keeps headers set before `next()` on every answer made through `c`, the one
+    // `app.onError` answers included; a handler that returned a raw `Response` would lose them,
+    // and none does.
     await next();
-    // A failure handled by `app.onError` replaces the response, so the echo is set again on it.
-    c.header(RELEASE_HEADER, release);
-    c.header(API_VERSION_HEADER, resolved.version);
   };
