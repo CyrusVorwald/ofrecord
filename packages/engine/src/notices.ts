@@ -1,4 +1,4 @@
-import type { requirementKinds } from "@ofrecord/schemas";
+import type { RequirementKind } from "@ofrecord/schemas";
 import { count, formatDate, formatInstant, groupDigits, joinNames, lower, stop } from "./text.ts";
 
 /** A Case by its number, "Case 12": how one whose Record has no title is named. */
@@ -18,7 +18,7 @@ const subjectVerbs = {
   review: "Review",
   submission: "Submit",
   acknowledgement: "Acknowledge",
-} as const satisfies Record<(typeof requirementKinds)[number], string>;
+} as const satisfies Record<RequirementKind, string>;
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
@@ -46,7 +46,7 @@ function clipped(text: string, max: number): string {
  * characters and the fact to 40, each on one line; no comment, reason, or reply reaches it.
  */
 export function memberSubject(input: {
-  ask?: (typeof requirementKinds)[number] | "returned" | "overdue" | undefined;
+  ask?: RequirementKind | "returned" | "overdue" | undefined;
   /** A task OfRecord raised leads with its own name: "Set Dana Reyes's access code" (wave 7). */
   task?: string | undefined;
   title: string | null;
@@ -219,7 +219,7 @@ export function noticeLead(
  * Condition's verification may, is a decision.
  */
 export function noticeAction(
-  kind: (typeof requirementKinds)[number],
+  kind: RequirementKind,
   outcomes = 1,
   missing?: { types: string[] },
 ): string {
@@ -745,7 +745,7 @@ const kindVerbs = {
   review: "review",
   submission: "submit",
   acknowledgement: "acknowledge",
-} as const satisfies Record<(typeof requirementKinds)[number], string>;
+} as const satisfies Record<RequirementKind, string>;
 
 /**
  * What a Member's emailed page offers one who cannot act on what is asked while no one else may
@@ -766,7 +766,7 @@ export const cantDo = {
     `${joinNames(names)} ${names.length === 1 ? "was" : "were"} told. You are still asked until someone else is.`,
   reasonMissing: "Say why, so they can ask someone else.",
   tooMany: "You told them already. Wait an hour before telling them again.",
-  title: (person: string, kind: (typeof requirementKinds)[number], item: string): string =>
+  title: (person: string, kind: RequirementKind, item: string): string =>
     `${person} can't ${kindVerbs[kind]} ${item}`,
   /** The acknowledgement's one sentence: its title and the reason. */
   said: (title: string, reason: string): string => line(`${title}: ${reason}`),
@@ -781,7 +781,7 @@ export const cantDo = {
  * now."; the others' notice, "Ada Approver stepped aside from Approval. It is waiting on you."
  */
 export const stepAside = {
-  offer: (others: string[], kind: (typeof requirementKinds)[number]): string =>
+  offer: (others: string[], kind: RequirementKind): string =>
     `${joinNames(others, "or")} can also ${kindVerbs[kind]} this. Step aside, and only they are asked.`,
   reasonLabel: "Why? (optional)",
   button: "Step aside",

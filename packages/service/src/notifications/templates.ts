@@ -4,6 +4,7 @@ import {
   caseLabel,
   caseLine,
   commentNotice,
+  count,
   deliveryFailure,
   formatDate,
   formatInstant,
@@ -18,7 +19,7 @@ import {
   participantNotice,
   stepAside,
 } from "@ofrecord/engine";
-import type { ChecksCeiling, requirementKinds } from "@ofrecord/schemas";
+import type { ChecksCeiling, RequirementKind } from "@ofrecord/schemas";
 import { type LinkAct, linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import { palette, radius, type Token } from "../palette.ts";
@@ -49,8 +50,6 @@ export interface Addressed {
 }
 
 /** A notice of an open Assignment, which always names its Case, its Requirement, and a fresh link. */
-type RequirementKind = (typeof requirementKinds)[number];
-
 export interface AssignmentNotice extends Addressed {
   /**
    * The kinds that name an Assignment, but a participant's receipt and result, which ask nothing
@@ -419,9 +418,6 @@ type SubjectAsk = Parameters<typeof memberSubject>[0]["ask"];
 const askOf = (c: AssignmentNotice): SubjectAsk =>
   c.kind === "returned" || c.kind === "overdue" ? c.kind : c.requirement.kind;
 
-/** "1 case", "3 cases". */
-const casesCount = (n: number) => (n === 1 ? "1 case" : `${n} cases`);
-
 /**
  * The summary's parts: its subject says what it holds, so the inbox reads it without opening it
  * ("Your OfRecord summary: 3 cases with new comments"); each case's section is headed by the case
@@ -429,7 +425,7 @@ const casesCount = (n: number) => (n === 1 ? "1 case" : `${n} cases`);
  */
 function digestParts(c: DigestNotice, footer: string[]): NoticeParts {
   const said = [
-    ...(c.cases.length ? [`${casesCount(c.cases.length)} with new ${c.news.join(" and ")}`] : []),
+    ...(c.cases.length ? [`${count(c.cases.length, "case")} with new ${c.news.join(" and ")}`] : []),
     ...(c.ceilings.length ? ["checks can do more"] : []),
   ];
   return {

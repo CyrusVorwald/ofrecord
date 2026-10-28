@@ -25,7 +25,7 @@ import {
   type HistoryEntryPublic,
   ProcessDefinition,
   type Requirement,
-  type requirementKinds,
+  type RequirementKind,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/index";
 import type { caseTimeliness } from "@ofrecord/schemas/lists";
@@ -824,7 +824,7 @@ function assignmentWhere(ctx: OperationContext, input: AssignmentFilters, facet 
 
 type ListedAssignment = AssignmentBase & {
   project_id: string;
-  requirement_kind: (typeof requirementKinds)[number];
+  requirement_kind: RequirementKind;
   spec: Requirement | null;
   case_number: number;
   case_title: string;

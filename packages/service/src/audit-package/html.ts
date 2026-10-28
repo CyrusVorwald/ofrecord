@@ -113,14 +113,14 @@ const packageTitle = (bundle: AuditBundle): string =>
     ? (bundle.cases[0]?.display_name ?? "")
     : `${bundle.project.name}, ${bundle.cases.length} cases`;
 
-/**
- * "Case 12 · Case id … · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page; a
- * package of several Cases names the Project, and each section's stamp its Case.
- */
 /** The document's title: the HTML's, and the PDF's in its metadata. */
 export const packageDocumentTitle = (bundle: AuditBundle): string =>
   `Audit package, ${packageTitle(bundle)}`;
 
+/**
+ * "Case 12 · Case id … · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page; a
+ * package of several Cases names the Project, and each section's stamp its Case.
+ */
 export const packageHeaderHtml = (bundle: AuditBundle): string => {
   const [only] = bundle.cases;
   const id = only && bundle.cases.length === 1 ? ` · Case id ${only.id}` : "";
