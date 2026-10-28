@@ -1,6 +1,7 @@
-import { api } from "./support/api.ts";
+import type { api } from "./support/api.ts";
 import { measureCls } from "./support/cls.ts";
-import { expect, marker, test } from "./support/fixtures.ts";
+import { expect, test } from "./support/fixtures.ts";
+import { vendorProject } from "./support/imports.ts";
 import { axe } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
 import { cleanUp } from "./support/projects.ts";
@@ -14,19 +15,6 @@ import { expectStill } from "./support/stability.ts";
 async function vendors(
   signedIn: (username: string) => Promise<{ ctx: Parameters<typeof api>[0] }>,
 ) {
-  test.setTimeout(120_000);
-  const admin = await signedIn("admin");
-  const calls = api(admin.ctx);
-  const run = marker();
-  const project = await calls.post<{ id: string; slug: string }>("/api/v1/projects", {
-    name: `Matching ${run}`,
-  });
-  const vendor = await calls.post<{ id: string }>("/api/v1/objects", {
-    project_id: project.id,
-    name: "Vendor",
-    plural_name: "Vendors",
-    slug: "vendor",
-  });
   const attributes = [
     { name: "Name", slug: "name", type: "text", is_required: true },
     {
@@ -39,10 +27,13 @@ async function vendors(
     { name: "Phone", slug: "phone", type: "phone", is_multi_value: true },
     { name: "Address", slug: "address", type: "location" },
   ];
-  for (const attribute of attributes)
-    await calls.post("/api/v1/attributes", { object_id: vendor.id, ...attribute });
+  const { admin, project, run, vendorId, calls } = await vendorProject(
+    signedIn,
+    "Matching",
+    attributes,
+  );
   await calls.post("/api/v1/records", {
-    object_id: vendor.id,
+    object_id: vendorId,
     values: { name: `Brindle Creek ${run}`, address: { line1: "12 Mill Road" } },
   });
   const file = {

@@ -1,38 +1,11 @@
-import { api } from "./support/api.ts";
-import { expect, marker, test } from "./support/fixtures.ts";
+import { expect, test } from "./support/fixtures.ts";
+import { vendorProject } from "./support/imports.ts";
 import { axe, toast } from "./support/page.ts";
 import { cleanUp } from "./support/projects.ts";
 
 // Importing an object's records from a spreadsheet (wave 7, OR-7), in a project of the test's own:
 // the empty list offers Import; the file is read and its columns matched; the plan names the row it
 // skips and why; Import writes the rest; Undo takes them back as one batch.
-
-/**
- * The administrator signed in, and a project of the test's own with a Vendor object holding
- * `attributes`, made through the API; `run` marks what the test makes.
- */
-async function vendorProject(
-  signedIn: (username: string) => Promise<{ ctx: Parameters<typeof api>[0] }>,
-  name: string,
-  attributes: Record<string, unknown>[],
-) {
-  test.setTimeout(90_000);
-  const admin = await signedIn("admin");
-  const calls = api(admin.ctx);
-  const run = marker();
-  const project = await calls.post<{ id: string; slug: string }>("/api/v1/projects", {
-    name: `${name} ${run}`,
-  });
-  const vendor = await calls.post<{ id: string }>("/api/v1/objects", {
-    project_id: project.id,
-    name: "Vendor",
-    plural_name: "Vendors",
-    slug: "vendor",
-  });
-  for (const attribute of attributes)
-    await calls.post("/api/v1/attributes", { object_id: vendor.id, ...attribute });
-  return { admin, project, run };
-}
 
 test("an administrator imports vendors from a CSV file, reads the plan, imports, and undoes it", async ({
   page,

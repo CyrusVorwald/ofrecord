@@ -10358,14 +10358,14 @@
           "file_name",
           "status",
           "row_count",
-          "counts",
           "created_at",
           "created_by_actor_id",
           "applied_at",
           "applied_by_actor_id",
           "undo_until",
           "undone_at",
-          "undone_by_actor_id"
+          "undone_by_actor_id",
+          "counts"
         ],
         "type": "object"
       },

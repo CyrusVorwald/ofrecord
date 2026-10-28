@@ -318,21 +318,22 @@ export const reviewImport = contract({
 });
 
 /** An import as the object's list of them shows it (records-lists RL-6). */
-const ImportSummary = z
-  .object({
-    id: z.string(),
-    file_name: z.string(),
-    status: z.enum(importStatuses),
-    row_count: z.int(),
+const ImportSummary = ImportJob.pick({
+  id: true,
+  file_name: true,
+  status: true,
+  row_count: true,
+  created_at: true,
+  created_by_actor_id: true,
+  applied_at: true,
+  applied_by_actor_id: true,
+  undo_until: true,
+  undone_at: true,
+  undone_by_actor_id: true,
+})
+  .extend({
     /** What it did once applied; null while a draft, which is not planned until opened. */
     counts: z.object({ create: z.int(), update: z.int(), skip: z.int() }).nullable(),
-    created_at: z.string(),
-    created_by_actor_id: z.string(),
-    applied_at: z.string().nullable(),
-    applied_by_actor_id: z.string().nullable(),
-    undo_until: z.string().nullable(),
-    undone_at: z.string().nullable(),
-    undone_by_actor_id: z.string().nullable(),
   })
   .meta({ id: "ImportSummary" });
 
