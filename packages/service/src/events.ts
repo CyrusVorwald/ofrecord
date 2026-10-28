@@ -127,18 +127,22 @@ export const newestEventSequence = (db: Db, { organizationId }: BoundSession): P
   withSession(db, { organizationId }, (tx) => newestSequenceIn(tx, organizationId));
 
 /**
- * Whether the session's Actor may save versions of definitions where `projectId` says, the
- * Organization's for null, as `list-version-drafts` requires: who hears a draft's notice (AU-11).
+ * Where the session's Actor may save versions of definitions, as `list-version-drafts` requires:
+ * whom a draft's notice is told (AU-11). One read of their permissions, answered as a test of a
+ * Project, the Organization's for null, so a stream reads it when it opens and at each recheck,
+ * never once per notice (runtime R3-1).
  */
-export const definesOn = (db: Db, session: BoundSession, projectId: string | null) =>
+export const definerOf = (db: Db, session: BoundSession) =>
   withSession(db, session, async (tx) => {
     const permissions = await effectivePermissions(tx, session.actorId);
-    try {
-      permissions.requireOn(projectId, "definitions");
-      return true;
-    } catch {
-      return false;
-    }
+    return (projectId: string | null): boolean => {
+      try {
+        permissions.requireOn(projectId, "definitions");
+        return true;
+      } catch {
+        return false;
+      }
+    };
   });
 
 /**

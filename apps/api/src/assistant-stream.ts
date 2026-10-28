@@ -158,7 +158,7 @@ async function relay(stream: SSEStreamingApi, turn: Turn, after: number): Promis
     let written = Promise.resolve();
     const hear = (event: Sent | Final) => {
       written = written.then(() => write(stream, event, "seq" in event ? event.seq : undefined));
-      if (!("seq" in event)) void written.then(resolve);
+      if (!("seq" in event)) void written.then(resolve, resolve);
     };
     turn.listeners.add(hear);
     stream.onAbort(() => {
@@ -166,6 +166,18 @@ async function relay(stream: SSEStreamingApi, turn: Turn, after: number): Promis
       resolve();
     });
   });
+}
+
+/**
+ * Runs a stream's work, logging a failure as every other is, never by Hono's raw console.error,
+ * whose own error handler would write the message to the client (quality api A-24).
+ */
+async function logged(c: Context, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    logFailure(String(c.get("requestId")), error);
+  }
 }
 
 /** The point a reattaching client heard up to: `Last-Event-ID`, or `?after=`. */
@@ -208,10 +220,12 @@ export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new 
         return errorResponse(c, apiErrorOf(error));
       }
       const turn = hub.start(service, caller, operation, inputOf(c, body));
-      return streamSSE(c, async (stream) => {
-        await write(stream, { name: "turn", data: { turn_id: turn.id } }, 0);
-        await relay(stream, turn, 0);
-      });
+      return streamSSE(c, (stream) =>
+        logged(c, async () => {
+          await write(stream, { name: "turn", data: { turn_id: turn.id } }, 0);
+          await relay(stream, turn, 0);
+        }),
+      );
     };
 
   app.post(
@@ -240,7 +254,7 @@ export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new 
     const turn = await named(c);
     if (turn instanceof Response) return turn;
     const after = heardUpTo(c);
-    return streamSSE(c, (stream) => relay(stream, turn, after));
+    return streamSSE(c, (stream) => logged(c, () => relay(stream, turn, after)));
   });
 
   // Stops a turn on purpose: the only way one ends early, kept with what it did so far.

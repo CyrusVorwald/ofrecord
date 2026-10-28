@@ -343,6 +343,10 @@
       "plugins": ["./tools/biome/banned-field.grit"]
     },
     {
+      "includes": ["apps/api/src/**", "packages/service/src/**", "!**/*.test.ts"],
+      "plugins": ["./tools/biome/floating-then.grit"]
+    },
+    {
       "includes": ["apps/*/src/**", "!**/*.test.ts", "!**/*.test.tsx", "!**/*.gen.ts"],
       "linter": {
         "rules": {

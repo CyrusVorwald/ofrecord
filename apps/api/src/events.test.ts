@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
+import { ServiceError } from "@ofrecord/service";
 import { ensureRole, sql } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -211,6 +212,83 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     expect(heard.some((e) => e.type === "version_draft.changed")).toBe(false);
     await definer.close();
     await requester.close();
+  });
+
+  /** Runtime R3-1: a draft's notice reaches every stream at each keystroke, so none may read per notice. */
+  it("reads where a reader may define once when the stream opens, never once per notice", async () => {
+    const requester = t.harness.people.requester.id;
+    const definer = vi.spyOn(t.service.events, "definer");
+    const stream = frames(
+      await t.app.request("/api/v1/events/stream", {
+        headers: { cookie: await t.cookieFor("requester") },
+      }),
+    );
+    try {
+      await stream.until((e) => e.type === "heartbeat");
+      for (let i = 0; i < 5; i += 1)
+        t.hub.tellDefiners(t.harness.organization.organizationId, {
+          actor_id: t.harness.people.admin.id,
+          project_id: null,
+          kind: "process",
+          definition_id: randomUUID(),
+        });
+      await stream.until((e) => e.type === "heartbeat");
+      await stream.until((e) => e.type === "heartbeat");
+      const reads = definer.mock.calls.filter(([session]) => session.actorId === requester);
+      expect(reads).toHaveLength(1);
+    } finally {
+      definer.mockRestore();
+      await stream.close();
+    }
+  });
+
+  it("ends a stream whose permission read fails, logging it as a busy database's one line", async () => {
+    const busy = new ServiceError("unavailable", "OfRecord is busy. Try again in a moment.");
+    const definer = vi.spyOn(t.service.events, "definer").mockRejectedValueOnce(busy);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const stream = frames(
+        await t.app.request("/api/v1/events/stream", {
+          headers: { cookie: await t.cookieFor("requester") },
+        }),
+      );
+      await expect(stream.until(() => false, 5_000)).rejects.toThrow(/ended or timed out/);
+      expect(stream.ended()).toBe(true);
+      expect(warned.mock.calls.map((call) => String(call[0]))).toContainEqual(
+        expect.stringMatching(/unavailable: OfRecord is busy/),
+      );
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      definer.mockRestore();
+      warned.mockRestore();
+      failed.mockRestore();
+    }
+  });
+
+  /** Quality api A-24: Hono's own handler would log the raw error with console.error. */
+  it("logs a read that fails mid-stream once, as a busy database's one line, and ends the stream", async () => {
+    const busy = new ServiceError("unavailable", "OfRecord is busy. Try again in a moment.");
+    const after = vi.spyOn(t.service.events, "after").mockRejectedValueOnce(busy);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const stream = frames(
+        await t.app.request("/api/v1/events/stream", {
+          headers: { cookie: await t.cookieFor("requester") },
+        }),
+      );
+      await expect(stream.until(() => false, 5_000)).rejects.toThrow(/ended or timed out/);
+      expect(stream.ended()).toBe(true);
+      expect(warned.mock.calls.map((call) => String(call[0]))).toContainEqual(
+        expect.stringMatching(/unavailable: OfRecord is busy/),
+      );
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      after.mockRestore();
+      warned.mockRestore();
+      failed.mockRestore();
+    }
   });
 
   it("tells a Member's own streams alone that their display of a list changed, so another page follows", async () => {

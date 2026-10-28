@@ -7,6 +7,7 @@ import {
   type Service,
 } from "@ofrecord/service";
 import { type WebSocket, WebSocketServer } from "ws";
+import { logFailure } from "./caller.ts";
 
 /**
  * The capture socket (ADR 0009, section 4; docs/api-surface.md, Workspace and meetings): the
@@ -115,12 +116,17 @@ export function captureServer(service: Pick<Service, "capture">, origin: string)
       gone = true;
       void connection?.closed();
     });
-    void service.capture.connect(token, meetingId, relaySocket(ws)).then((c) => {
-      connection = c;
-      if (!c) return;
-      for (const [bytes, binary] of early.take()) c.receive(bytes, binary);
-      if (gone) void c.closed();
-    });
+    // The relay answers its own failures and never rejects (quality api B-1); what is left to
+    // catch is a fault here, logged rather than left to end the process.
+    void service.capture
+      .connect(token, meetingId, relaySocket(ws))
+      .then((c) => {
+        connection = c;
+        if (!c) return;
+        for (const [bytes, binary] of early.take()) c.receive(bytes, binary);
+        if (gone) void c.closed();
+      })
+      .catch((error: unknown) => logFailure("capture", error));
   };
 
   return {

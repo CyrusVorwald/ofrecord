@@ -17,7 +17,7 @@ import type { Context, Env, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import { z } from "zod";
-import { type CallerDeps, callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
+import { type CallerDeps, callerFrom, logFailure, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import { header, lead, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -157,7 +157,7 @@ function unavailable(c: Context, status: 500 | 503, error: unknown, tryAgain: st
   if (status === 503) {
     return failurePage(c, 503, "Sign-in is unavailable", (error as Error).message, { tryAgain });
   }
-  console.error(c.get("requestId"), error);
+  logFailure(String(c.get("requestId")), error);
   return failurePage(c, 500, "Sign-in did not complete", "Something went wrong. Try again later.", {
     tryAgain,
   });
