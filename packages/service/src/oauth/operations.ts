@@ -3,7 +3,7 @@ import { newestApiVersion } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/oauth";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { databaseCode, notFound, ServiceError } from "../errors.ts";
+import { databaseCode, databaseConstraint, notFound, ServiceError } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -77,11 +77,6 @@ const listOauthClients = implement(contracts.listOauthClients, {
   },
 });
 
-/** The constraint a unique violation names, on the error or on its cause. */
-const constraintOf = (error: unknown): string | undefined =>
-  (error as { cause?: { constraint?: string } })?.cause?.constraint ??
-  (error as { constraint?: string })?.constraint;
-
 const ALREADY_ALLOWED = () => new ServiceError("conflict", "This client is already allowed.");
 
 /**
@@ -119,7 +114,7 @@ async function insertClient(
       return slug;
     } catch (error) {
       if (databaseCode(error) !== "23505") throw error;
-      if (own || constraintOf(error) === "oauth_clients_live_unique") throw ALREADY_ALLOWED();
+      if (own || databaseConstraint(error) === "oauth_clients_live_unique") throw ALREADY_ALLOWED();
       taken.add(slug);
     }
   }
