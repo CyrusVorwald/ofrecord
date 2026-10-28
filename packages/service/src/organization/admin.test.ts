@@ -691,6 +691,8 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
         requirement_id: "documents",
       }),
     ).rejects.toMatchObject({ code: "not_found" });
+    // A command with no outside work, checked at its handler, answers the same (quality E-7).
+    await fails(h.run("close-case", "requester", { ...at, reason: "Mine?" }), "not_found");
     await fails(
       h.run("enable-template", "admin", { project_id: facilities, template: "purchase-request" }),
       "project-archived",
