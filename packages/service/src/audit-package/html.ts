@@ -143,7 +143,7 @@ const STYLE = `
   --muted-foreground: oklch(0.52 0.014 268);
   --border: oklch(0.92 0.006 268);
   --primary: oklch(0.24 0.016 268);
-  --destructive: oklch(0.53 0.21 27.325);
+  --destructive: oklch(0.505 0.2 27.325);
   --radius: 0.5rem;
   --font-sans: ${FONT};
 }
