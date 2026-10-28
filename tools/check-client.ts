@@ -87,13 +87,13 @@ const KiB = 1024;
  * away dialog's loading frame; the dialog and the chooser's calendar load lazily): about +6 KiB,
  * the rebased branch on main ab8145e4c measured 676 KiB rounded up, so 676.
  * 2026-10-28, inline-reveal-2 (the case page's acts and the process editor's side panel in the
- * shared layers, `InlineConfirm` deleted): the rebased branch on main 99042a5ca measured 674 KiB
- * rounded up, so 674.
+ * shared layers, `InlineConfirm` deleted; after review, the editor's overlay panel and Discard
+ * with Undo): the rebased branch on main 9e6b2a3bf measured 675 KiB rounded up, so 675.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 676 * KiB,
+  route: 675 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
