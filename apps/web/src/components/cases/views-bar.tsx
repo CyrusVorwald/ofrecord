@@ -374,9 +374,11 @@ function useViewActs(
     clear();
     const of = { project_id: projectId, view_id: view.id };
     confirmed.share.mutate(
-      { ...of, expected_updated_at: view.updated_at, is_shared: shared },
+      // Who sees it, not what it holds: no version is asked for, so a View saved a moment ago, or
+      // its filter changed elsewhere, is shared all the same and keeps what it holds.
+      { ...of, is_shared: shared },
       {
-        onSuccess: (output) =>
+        onSuccess: () =>
           say(
             shared
               ? `Shared ${view.name} with ${everyoneIn(projectName).toLowerCase()}`
@@ -387,7 +389,7 @@ function useViewActs(
                 sendWrite(
                   queryClient,
                   "update-view",
-                  { ...of, expected_updated_at: output.updated_at, is_shared: !shared },
+                  { ...of, is_shared: !shared },
                   { invalidates: [viewList(projectId).queryKey] },
                 ).then(
                   () => true,
@@ -465,7 +467,7 @@ function ViewTab({
   menu: ReactNode;
 }) {
   return (
-    <span className="flex shrink-0 items-center">
+    <>
       <Link
         id={tabId(view.id)}
         to="."
@@ -487,7 +489,7 @@ function ViewTab({
         )}
       </Link>
       {menu}
-    </span>
+    </>
   );
 }
 

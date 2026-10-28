@@ -2,7 +2,8 @@ import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
 import { type ComponentProps, useId, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
-import { Select, selectOptions, TextField } from "@/components/fields";
+import { TextField } from "@/components/fields";
+import { RadioChoice } from "@/components/radio-choice";
 
 /** Who a View saved shared is for, as the save form and the View's menu name them. */
 export const everyoneIn = (project: string) => `Everyone in ${project}`;
@@ -50,7 +51,7 @@ export function SaveAsNewView({
   const nameId = useId();
   const visibleId = useId();
   const form = useForm({
-    defaultValues: { name: draft, visible: "me" },
+    defaultValues: { name: draft, visible: "me" as "me" | "project" },
     onSubmit: async ({ value }) => {
       const name = value.name.trim();
       if (!name) {
@@ -119,22 +120,24 @@ export function SaveAsNewView({
       {shareTo && (
         <form.Field name="visible">
           {(field) => (
-            <Select
-              id={visibleId}
-              label="Visible to"
-              value={field.state.value}
-              onChange={(value) => field.handleChange(value)}
-              description={
-                field.state.value === "project"
-                  ? "Everyone in the project sees it among the views."
-                  : "Only you see it. Its link shows others its filters."
-              }
-            >
-              {selectOptions([
-                ["me", "Only me"],
-                ["project", everyoneIn(shareTo)],
-              ])}
-            </Select>
+            <fieldset className="flex flex-col gap-1">
+              <legend className="mb-1 text-sm font-medium">Visible to</legend>
+              {(
+                [
+                  ["me", "Only me"],
+                  ["project", everyoneIn(shareTo)],
+                ] as const
+              ).map(([value, words]) => (
+                <RadioChoice
+                  key={value}
+                  id={`${visibleId}-${value}`}
+                  name={visibleId}
+                  label={words}
+                  checked={field.state.value === value}
+                  onChange={() => field.handleChange(value)}
+                />
+              ))}
+            </fieldset>
           )}
         </form.Field>
       )}

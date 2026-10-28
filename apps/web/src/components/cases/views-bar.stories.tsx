@@ -706,10 +706,7 @@ export const SaveSharedWithTheProject: Story = {
     // The draft is selected, so typing replaces it.
     await waitFor(() => expect(name).toHaveFocus());
     await expect(name).toHaveProperty("selectionEnd", "Sentinel overdue ones".length);
-    await userEvent.selectOptions(
-      form.getByRole("combobox", { name: "Visible to" }),
-      "Everyone in Sentinel purchasing",
-    );
+    await userEvent.click(form.getByRole("radio", { name: "Everyone in Sentinel purchasing" }));
     await userEvent.click(form.getByRole("button", { name: "Save view" }));
     // Who sees it is the server's to confirm: nothing painted, the act says so.
     await expect(await form.findByRole("button", { name: "Sending" })).toHaveAttribute(
