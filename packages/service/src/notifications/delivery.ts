@@ -176,26 +176,29 @@ async function recordFailure(ctx: OperationContext, f: Failure): Promise<boolean
 }
 
 /**
- * Whether a notice's failure was recorded already (runtime R1-3): its `delivery_failures` row, or,
- * for a notice about no Assignment, its `notice.undelivered` audit entry, read by the affected
- * person's index, as `recordFailureOnce` reads its own (jobs/record-failure.ts). Read in the job
- * that records it, so the check and the effect commit together; two jobs with one key never run
- * at once, so the second report's job runs after the first committed.
+ * How a notice's failure was recorded already (runtime R1-3): `permanent` or `transient`, or null
+ * when it was not. Read from its `delivery_failures` row, or, for a notice about no Assignment, its
+ * `notice.undelivered` audit entry, by the affected person's index, as `recordFailureOnce` reads
+ * its own (jobs/record-failure.ts). Read in the job that records it, so the check and the effect
+ * commit together; two jobs with one key never run at once, so the second report's job runs after
+ * the first committed. An entry with no `permanent` was a failure taken as permanent.
  */
-async function recordedBefore(
+async function recordedAs(
   ctx: OperationContext,
   notice: { id: string; assignment_id: string | null; actor_id: string },
   failure: DeliveryFailure,
-): Promise<boolean> {
-  const found = await one(
+): Promise<"permanent" | "transient" | null> {
+  const found = await one<{ permanent: boolean | null }>(
     ctx.tx,
     notice.assignment_id
-      ? sql`SELECT 1 FROM delivery_failures WHERE notification_id = ${notice.id} AND failure = ${failure}`
-      : sql`SELECT 1 FROM audit_events
+      ? sql`SELECT bool_or(permanent) AS permanent FROM delivery_failures
+             WHERE notification_id = ${notice.id} AND failure = ${failure}`
+      : sql`SELECT bool_or(COALESCE((detail->>'permanent')::boolean, true)) AS permanent FROM audit_events
              WHERE affected_actor_id = ${notice.actor_id} AND kind = 'notice.undelivered'
-               AND subject_id = ${notice.id} AND detail->>'failure' = ${failure} LIMIT 1`,
+               AND subject_id = ${notice.id} AND detail->>'failure' = ${failure}`,
   );
-  return found !== undefined;
+  if (found?.permanent == null) return null;
+  return found.permanent ? "permanent" : "transient";
 }
 
 /** A notice's failure, as the provider reported it or refused it at `send`. */
@@ -219,8 +222,10 @@ export const recordDeliveryFailure = defineJobKind({
       sql`SELECT assignment_id, actor_id FROM notifications WHERE id = ${p.notification_id}`,
     );
     if (!notice) return;
-    // SNS delivers at least once: a report recorded before adds nothing, not even to the address.
-    if (await recordedBefore(ctx, { id: p.notification_id, ...notice }, p.failure)) return;
+    // SNS delivers at least once: a report recorded before adds nothing, not even to the address,
+    // unless it is permanent where the record was transient, as a soft bounce then a hard one.
+    const before = await recordedAs(ctx, { id: p.notification_id, ...notice }, p.failure);
+    if (before === "permanent" || (before === "transient" && !p.permanent)) return;
     // The address carries the failure, whatever the notice was about (addresses.ts).
     await markAddress(ctx, {
       actorId: notice.actor_id,
@@ -229,6 +234,8 @@ export const recordDeliveryFailure = defineJobKind({
       notificationId: p.notification_id,
       at: new Date(p.at),
     });
+    // The failure stands recorded; only its address's standing grew permanent.
+    if (before === "transient") return;
     // A notice about no Assignment asks nothing of its person: its failure is audited alone.
     if (!notice.assignment_id) {
       await audit(ctx.tx, scopeOf(ctx), {
@@ -240,6 +247,7 @@ export const recordDeliveryFailure = defineJobKind({
         affected: { actorId: notice.actor_id },
         detail: {
           failure: p.failure,
+          permanent: p.permanent,
           said: p.said.slice(0, 500),
           recipient_actor_id: notice.actor_id,
         },

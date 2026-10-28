@@ -501,6 +501,26 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     expect(await failures(at.case.id)).toHaveLength(1);
   });
 
+  it("marks the address permanently failing when a hard bounce follows a soft one for the same notice (runtime R1-3)", async () => {
+    await clearApprover();
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const notice = await sentNotice(at.case.id, "approver");
+    if (!notice) throw new Error("The approver was not told.");
+    await h.service.recordDeliveryReports([reportOf(notice, "bounced", false)]);
+    await h.drain();
+    expect((await addressState(h.people.approver.email))?.permanent).toBe(false);
+    // The provider gives up on the mailbox: the same failure, now permanent.
+    await h.service.recordDeliveryReports([reportOf(notice, "bounced", true)]);
+    await h.drain();
+    expect(await addressState(h.people.approver.email)).toMatchObject({
+      state: "bounced",
+      permanent: true,
+    });
+    // The failure itself stays recorded once.
+    expect(await failures(at.case.id)).toHaveLength(1);
+  });
+
   it("audits a notice about no Assignment undelivered once, however often it is reported (runtime R1-3)", async () => {
     await clearApprover();
     const at = await h.purchaseToApproval();
@@ -540,6 +560,11 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     }
     expect(await h.auditDetails("notice.undelivered", mention.id)).toHaveLength(1);
     expect((await addressState(h.people.approver.email))?.transient_failures).toBe(1);
+    // A hard bounce after it still makes the address permanently failing.
+    await h.service.recordDeliveryReports([reportOf(mention, "bounced", true)]);
+    await h.drain();
+    expect((await addressState(h.people.approver.email))?.permanent).toBe(true);
+    expect(await h.auditDetails("notice.undelivered", mention.id)).toHaveLength(1);
   });
 
   it("sends a failed notice again once, however often it is asked before it goes", async () => {
