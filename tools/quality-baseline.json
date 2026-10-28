@@ -1,6 +1,6 @@
 {
   "date": "2026-10-28",
-  "reason": "roles.stories.tsx imports the same stories helpers as member-page.stories.tsx (records-lists part 2, the export switch's stories): import lines, nothing to share",
+  "reason": "records-lists part 2 rebased onto main 1315b6923: the two clones it accepted before (the stories' shared import header, and the fast gate's one import-line clone), on main's baseline",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
