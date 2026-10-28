@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { type CasesSearch, listDefaults } from "@/lib/case-list";
+import { processOptions } from "@/lib/intake";
 import type { ListField } from "@/lib/query-fields";
 import { objectList, recordOptions, records } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
@@ -17,6 +18,10 @@ import {
   page,
   partyObject,
   people,
+  processListItem,
+  processVersion,
+  purchaseDefinition,
+  purchaseSentences,
   recordRow,
   wide,
 } from "@/testing/stories";
@@ -127,9 +132,53 @@ export const WaitingOnNoOne: Story = {
     ).toBe(option);
     await userEvent.keyboard("{Enter}");
     await expect(args.go).toHaveBeenLastCalledWith(
-      { assignee_actor_id: undefined, no_one_able: true },
+      { assignee_actor_id: undefined, no_one_able: true, waiting_on_role: undefined },
       undefined,
     );
+    await waitFor(() => expect(trigger).toHaveFocus());
+  },
+};
+
+/**
+ * A Role's pool is a value of Waiting on after the people, each Role the processes ask (wave 7,
+ * RL-4): "fin" finds "Finance role" in three presses, one value at a time, and its chip says so.
+ */
+export const WaitingOnARole: Story = {
+  name: "Waiting on a role",
+  globals: wide,
+  args: { search: { assignee_actor_id: "me" } },
+  parameters: {
+    queries: [
+      ...listQueries(),
+      [
+        processOptions(PROJECT_ID, PROCESS_ID).queryKey,
+        {
+          process: processListItem(),
+          current_version: processVersion(2, {
+            definition: purchaseDefinition,
+            sentences: purchaseSentences,
+          }),
+          intake_form: null,
+          object_attributes: [],
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = await openFilter(canvas, userEvent);
+    await userEvent.keyboard("fin");
+    const option = await screen.findByRole("option", { name: "Finance role" });
+    await expect(
+      within(screen.getByRole("group", { name: "Waiting on" })).getByRole("option", {
+        name: "Finance role",
+      }),
+    ).toBe(option);
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith(
+      { assignee_actor_id: undefined, no_one_able: undefined, waiting_on_role: "Finance" },
+      undefined,
+    );
+    await expect(canvas.getByText("Waiting on: Finance role")).toBeVisible();
     await waitFor(() => expect(trigger).toHaveFocus());
   },
 };

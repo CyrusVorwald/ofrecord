@@ -1,6 +1,7 @@
 import { formatDate, formatInstant, joinNames } from "@ofrecord/engine";
 import { contextShapes, contextShapeWords } from "@ofrecord/schemas/context";
 import {
+  actorOfValue,
   caseStateWords,
   conditionsOf,
   evidenceWords,
@@ -13,6 +14,7 @@ import {
   type QueryField,
   type QueryFilter,
   type QuerySubject,
+  roleOfValue,
   timelinessWords,
 } from "@ofrecord/schemas/query";
 import { conditionWords, type QueryWhen } from "@ofrecord/schemas/query-check";
@@ -65,7 +67,12 @@ function namedIds(filter: QueryFilter, catalog: QueryCatalog, subject: QuerySubj
       return;
     }
     const named = namedOf(catalog.fieldOf(at, c.field));
-    if (named && Array.isArray(c.value)) for (const v of idsIn(c.value)) ids[named].add(v);
+    if (!named || !Array.isArray(c.value)) return;
+    for (const v of idsIn(c.value)) {
+      // Waiting on's Role is named by itself, and its person named by an assignment by their id.
+      if (named === "person" && roleOfValue(v) !== null) continue;
+      ids[named].add(named === "person" ? (actorOfValue(v) ?? v) : v);
+    }
   };
   for (const c of conditionsOf(filter)) visit(c, subject);
   return ids;
@@ -133,6 +140,8 @@ async function namesFor(
 /** A value as a reader knows it: its name, a state's, a timeliness's, or an evidence state's words. */
 const labelOf = (names: Map<string, string>) => (v: string) =>
   names.get(v) ??
+  names.get(actorOfValue(v) ?? "") ??
+  (roleOfValue(v) !== null ? `${roleOfValue(v)} role` : undefined) ??
   caseStateWords[v as keyof typeof caseStateWords] ??
   timelinessWords[v as keyof typeof timelinessWords] ??
   evidenceWords[v as keyof typeof evidenceWords] ??

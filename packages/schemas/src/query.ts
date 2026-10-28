@@ -1,5 +1,6 @@
 import { contextShapes } from "./context.ts";
 import { type AttributeTypeName, caseStates, channels, identificationMethods } from "./lists.ts";
+import { isRowId } from "./uuid.ts";
 import { localTime, wallTime } from "./wall-time.ts";
 
 /**
@@ -130,7 +131,28 @@ export interface QueryField {
   values?: readonly string[];
   /** Whether it can be read as of an earlier instant; one known only now refuses `as_of`. */
   now_only?: boolean;
+  /**
+   * Whether a person's value may also be a Role's pool, `role:<name>`, as Waiting on takes "Finance
+   * role", or a person an open assignment names, `actor:<id>`, the keys the case list groups
+   * Waiting on by (wave 7, RL-4 and CL-4); a person's id alone is any open assignment that asks them.
+   */
+  roles?: boolean;
 }
+
+const ROLE_VALUE = "role:";
+const ACTOR_VALUE = "actor:";
+/** A Role's pool as a value of Waiting on, by the Role's name: `role:Finance` (wave 7, RL-4). */
+export const roleValue = (name: string) => `${ROLE_VALUE}${name}`;
+/** The Role a value names, or null for anything else. */
+export const roleOfValue = (value: string): string | null =>
+  value.startsWith(ROLE_VALUE) && value.length > ROLE_VALUE.length
+    ? value.slice(ROLE_VALUE.length)
+    : null;
+/** The person a value names as an open assignment's own (`actor:<id>`), or null for anything else. */
+export const actorOfValue = (value: string): string | null =>
+  value.startsWith(ACTOR_VALUE) && isRowId(value.slice(ACTOR_VALUE.length))
+    ? value.slice(ACTOR_VALUE.length)
+    : null;
 
 const field = (
   key: string,
@@ -190,7 +212,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("stage", "Stage", "choice", { many: true }),
     field("open_requirement", "Open requirement", "choice", { many: true }),
     field("milestone", "Milestone", "choice", { many: true }),
-    field("waiting_on", "Waiting on", "person", { many: true }),
+    field("waiting_on", "Waiting on", "person", { many: true, roles: true }),
     field("overdue", "Overdue", "yes_no", { operators: ["is"] }),
     field("delivery_failed", "Delivery failed", "yes_no", { operators: ["is"], now_only: true }),
     // The engine's verdict that no one can act on an open requirement (`noOneCanAct`,
@@ -229,7 +251,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("due", "Due", "instant"),
     field("closed", "Closed", "instant"),
     field("timeliness", "Timeliness", "choice", { values: timelinessValues }),
-    field("waiting_on", "Waiting on", "person", { many: true }),
+    field("waiting_on", "Waiting on", "person", { many: true, roles: true }),
     field("case", "Case", "case"),
   ],
   decisions: [
@@ -407,6 +429,7 @@ export interface LegacyCaseFilters {
   process_version_id?: string | undefined;
   final_state?: string | undefined;
   assignee_actor_id?: string | undefined;
+  waiting_on_role?: string | undefined;
   overdue?: boolean | undefined;
   delivery_failed?: boolean | undefined;
   no_one_able?: boolean | undefined;
@@ -436,6 +459,7 @@ const legacyConditions: {
   process_version_id: (v) => anyOf("process_version", v),
   final_state: (v) => anyOf("state", v),
   assignee_actor_id: (v) => anyOf("waiting_on", v),
+  waiting_on_role: (v) => anyOf("waiting_on", roleValue(v)),
   overdue: (v) => ({ field: "overdue", op: "is", value: v }),
   delivery_failed: (v) => ({ field: "delivery_failed", op: "is", value: v }),
   no_one_able: (v) => ({ field: "no_one_able", op: "is", value: v }),
@@ -472,6 +496,13 @@ function aliasOf(f: QueryFilter): [keyof LegacyCaseFilters, string | boolean] | 
   if (!isCondition(f)) return null;
   const value = singleValue(f);
   if (value === undefined) return null;
+  // A Role's pool is its own flat filter, by the Role's name, never a person's (RL-4).
+  const role = f.field === "waiting_on" && typeof value === "string" ? roleOfValue(value) : null;
+  if (role !== null)
+    return f.op === "any_of" && Array.isArray(f.value) ? ["waiting_on_role", role] : null;
+  // A person an assignment names has no flat name; it stays in the tree.
+  if (f.field === "waiting_on" && typeof value === "string" && value.startsWith("actor:"))
+    return null;
   for (const key of legacyCaseFilterKeys) {
     const made = (legacyConditions[key] as (v: unknown) => QueryFilter)(value);
     if (

@@ -1,9 +1,9 @@
 import { organizationOnly, permissionText, roleSummary } from "@ofrecord/schemas/permission-text";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { ErrorMessage } from "@/components/error-message";
-import { Check } from "@/components/fields";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
+import { ErrorMessage } from "@/components/error-message";
+import { Check } from "@/components/fields";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
@@ -137,9 +137,7 @@ function ExportSwitch({ role }: { role: Role }) {
               ? "Admin holds every permission."
               : (offline ?? "Cases, records, and insights, from every list its holders read.")
         }
-        onChange={(on) =>
-          save.mutate({ role_id: role.id, permissions: { "project.export": on } })
-        }
+        onChange={(on) => save.mutate({ role_id: role.id, permissions: { "project.export": on } })}
       />
       {save.error ? <ErrorMessage error={save.error} /> : null}
     </div>

@@ -36,6 +36,7 @@ type FlatKeys = Pick<
   | "process_id"
   | "final_state"
   | "assignee_actor_id"
+  | "waiting_on_role"
   | "overdue"
   | "delivery_failed"
   | "no_one_able"
@@ -95,6 +96,7 @@ export const filterKeys = [
   "process_id",
   "final_state",
   "assignee_actor_id",
+  "waiting_on_role",
   "no_one_able",
   "started_by",
   "following",
@@ -169,6 +171,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     process_id: id(search.process_id),
     final_state: oneOf(search.final_state, caseStates),
     assignee_actor_id: search.assignee_actor_id === "me" ? "me" : id(search.assignee_actor_id),
+    waiting_on_role: text(search.waiting_on_role, 200),
     overdue: typeof search.overdue === "boolean" ? search.overdue : undefined,
     delivery_failed: search.delivery_failed === true ? true : undefined,
     no_one_able: search.no_one_able === true ? true : undefined,

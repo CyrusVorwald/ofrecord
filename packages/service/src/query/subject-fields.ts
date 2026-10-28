@@ -1,7 +1,7 @@
 import { builtInFields, type QueryField, type QuerySubject } from "@ofrecord/schemas/query";
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
-import { uuid, waitingOn } from "../cases/eligibility.ts";
+import { asksAnyone } from "../cases/eligibility.ts";
 import { displayNameOf } from "../records/display-name.ts";
 import { uuidArray } from "../sql.ts";
 import {
@@ -10,6 +10,8 @@ import {
   deadlinePausedAt,
   dueTimeliness,
   statusAt,
+  waitedOnKey,
+  waitsOnValue,
 } from "./case-fields.ts";
 import type { QueryTime, SqlField } from "./compile.ts";
 import { evidenceState } from "./evidence.ts";
@@ -56,10 +58,14 @@ const requirementSql: Record<string, FieldSql> = {
       if (op === "is_empty") return sql`NOT EXISTS (SELECT 1 ${open})`;
       const list = (value as string[]).map((v) => (v === "me" ? env.me : v));
       return sql`(${sql.join(
-        list.map((v) => sql`EXISTS (SELECT 1 ${open} AND ${waitingOn(uuid(v))})`),
+        list.map((v) => sql`EXISTS (SELECT 1 ${open} AND ${waitsOnValue(v)})`),
         op === "includes_all" ? sql` AND ` : sql` OR `,
       )})`;
     },
+    valueSet: (env) => ({
+      from: sql`FROM assignments a WHERE a.case_requirement_id = cr.id AND ${assignmentOpenAt(env)} AND ${asksAnyone}`,
+      value: waitedOnKey,
+    }),
   },
   case: { nested: "cases" },
 };

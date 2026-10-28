@@ -414,7 +414,9 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    * A home Organization's Role, its switchable permissions changed by whoever manages it (owner, 27
    * October; the trigger `guard_role_update` keeps every other permission as it is).
    */
-  roles: { update: both(`organization_id = (SELECT session_organization_id()) AND ${ADMINISTERS}`) },
+  roles: {
+    update: both(`organization_id = (SELECT session_organization_id()) AND ${ADMINISTERS}`),
+  },
   /**
    * The organization class updates nothing; an Organization changes its own settings alone. The
    * worker reads them across Organizations, for the profile ceiling each was last told of (A).

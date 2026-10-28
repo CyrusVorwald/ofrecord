@@ -5,6 +5,7 @@ import {
   conditionsOf,
   type QueryCondition,
   type QueryField,
+  roleValue,
 } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
@@ -53,7 +54,7 @@ import {
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
-import type { ListField } from "@/lib/query-fields";
+import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
 import { type CountedField, useValueCounts } from "@/lib/value-counts";
@@ -77,6 +78,8 @@ const filterNames: Record<FilterKey, string> = {
   process_id: "Process",
   final_state: "State",
   assignee_actor_id: "Waiting on",
+  // A Role's pool is a value of Waiting on (RL-4), its own condition.
+  waiting_on_role: "Waiting on",
   // "No one" is the last value of Waiting on (CL-1), its own condition.
   no_one_able: "Waiting on",
   started_by: "Started by",
@@ -94,6 +97,7 @@ const flatField: Record<FilterKey, string> = {
   process_id: "process",
   final_state: "state",
   assignee_actor_id: "waiting_on",
+  waiting_on_role: "waiting_on",
   no_one_able: "no_one_able",
   started_by: "started_by",
   following: "following",
@@ -104,7 +108,11 @@ const flatField: Record<FilterKey, string> = {
 
 /** The field and value an option's count is read by, where it names one value. */
 function countedOf(o: Option): [string, string] | null {
-  if (isFlat(o)) return [flatField[o.key], String(o.patch[o.key])];
+  if (isFlat(o))
+    return [
+      flatField[o.key],
+      o.key === "waiting_on_role" ? roleValue(String(o.patch[o.key])) : String(o.patch[o.key]),
+    ];
   if ("condition" in o && o.condition && Array.isArray(o.condition.value))
     return [o.condition.field, String(o.condition.value[0])];
   return null;
@@ -157,6 +165,7 @@ export function FilterBar({
   const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
+  const roles = useAskedRoles(projectId, choosing, search.waiting_on_role);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -185,18 +194,23 @@ export function FilterBar({
       {
         key: "assignee_actor_id",
         name: filterNames.assignee_actor_id,
-        // One value at a time: a person, or no one.
+        // One value at a time: a person, a Role's pool (RL-4), or no one.
         items: [
           ...personOptions(actors, reader, "assignee_actor_id", search.assignee_actor_id).map(
             (o) => ({
               ...o,
-              patch: { ...o.patch, no_one_able: undefined },
+              patch: { ...o.patch, waiting_on_role: undefined, no_one_able: undefined },
             }),
           ),
+          ...roles.map((role) => ({
+            key: "waiting_on_role" as const,
+            label: `${role} role`,
+            patch: { waiting_on_role: role, assignee_actor_id: undefined, no_one_able: undefined },
+          })),
           {
             key: "no_one_able",
             label: "No one",
-            patch: { no_one_able: true, assignee_actor_id: undefined },
+            patch: { no_one_able: true, assignee_actor_id: undefined, waiting_on_role: undefined },
           },
         ],
       },
@@ -238,7 +252,16 @@ export function FilterBar({
         items: [{ key: "advanced", label: "Advanced filter…" }],
       },
     ],
-    [processRows, actors, reader, search.assignee_actor_id, search.started_by, parties, fields],
+    [
+      processRows,
+      actors,
+      reader,
+      search.assignee_actor_id,
+      search.started_by,
+      roles,
+      parties,
+      fields,
+    ],
   );
   const flatOptions = options.flatMap((g) => g.items.filter(isFlat));
   const countOf = useValueCounts(
@@ -569,6 +592,21 @@ function personOptions(
       )
       .map((a) => ({ key, label: a.display_name, patch: { [key]: a.id } })),
   ];
+}
+
+/**
+ * The Roles the Project's processes ask, by name, each once, as Waiting on's values after the
+ * people (wave 7, RL-4): read while the menu is open, and the one chosen, which names its chip.
+ */
+function useAskedRoles(projectId: string, choosing: boolean, chosen: string | undefined) {
+  const { definitions } = useProcessDefinitions(projectId, choosing);
+  return useMemo(() => {
+    const named = new Set<string>();
+    for (const d of definitions)
+      for (const r of d.requirements) if ("role" in r.assignment) named.add(r.assignment.role);
+    if (chosen) named.add(chosen);
+    return [...named].sort((a, b) => a.localeCompare(b));
+  }, [definitions, chosen]);
 }
 
 const partyOption = (r: { id: string; title: string | null }): Option => ({

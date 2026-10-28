@@ -80,9 +80,7 @@ export function readsList(
   return scope.project_ids.every((id) => {
     const held = permissions.project(id);
     return (
-      held.has("project.read") &&
-      held.has("project.export") &&
-      (!whole || held.has(readAllCases))
+      held.has("project.read") && held.has("project.export") && (!whole || held.has(readAllCases))
     );
   });
 }

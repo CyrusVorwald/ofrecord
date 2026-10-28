@@ -142,9 +142,7 @@ export const ExportSwitched: Story = {
     // Not painted before the answer: a setting that changes who may act (FB-2).
     await expect(box).toBeChecked();
     await expect(box).toHaveAttribute("aria-disabled", "true");
-    await waitFor(() =>
-      expect(switched).toEqual({ permissions: { "project.export": false } }),
-    );
+    await waitFor(() => expect(switched).toEqual({ permissions: { "project.export": false } }));
   },
 };
 

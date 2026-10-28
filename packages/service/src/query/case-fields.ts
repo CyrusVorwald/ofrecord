@@ -1,7 +1,14 @@
-import { builtInFields, type QueryField, type QueryOperator } from "@ofrecord/schemas/query";
+import {
+  actorOfValue,
+  builtInFields,
+  type QueryField,
+  type QueryOperator,
+  roleOfValue,
+} from "@ofrecord/schemas/query";
+import { isRowId } from "@ofrecord/schemas/uuid";
 import { type SQL, sql } from "drizzle-orm";
 import { caseDeliveryFailed, caseOverdue, requirementToWork } from "../cases/case-predicates.ts";
-import { uuid, waitingOn } from "../cases/eligibility.ts";
+import { asksAnyone, uuid, waitingOn } from "../cases/eligibility.ts";
 import { starterOf } from "../cases/starter.ts";
 import { unattendedAt } from "../cases/unattended-at.ts";
 import { followedCases } from "../notifications/follow.ts";
@@ -127,6 +134,28 @@ const linkedAt = (env: QueryTime) =>
       : sql` AND x.unlinked_at IS NULL`
   }`;
 
+/**
+ * Whether open Assignment `a` of Case `c` is one a value of Waiting on names (wave 7, RL-4): a
+ * Role's pool that asks anyone (`role:<name>`), the same pools the case list groups under "Finance
+ * role"; a person it names (`actor:<id>`), the group "Ada Approver"; or, by a person's id, any that
+ * waits on them, pools that ask them included, as `assignee_actor_id` has always read it.
+ */
+export function waitsOnValue(value: string): SQL {
+  const role = roleOfValue(value);
+  if (role !== null)
+    return sql`(a.assignee_actor_id IS NULL AND a.assignee_role = ${role} AND ${asksAnyone})`;
+  const actor = actorOfValue(value);
+  if (actor !== null) return sql`a.assignee_actor_id = ${uuid(actor)}`;
+  // A value that is no row's id matches none, so it is left out rather than cast.
+  return isRowId(value) ? waitingOn(uuid(value)) : sql`false`;
+}
+
+/**
+ * Whom open Assignment `a` waits on as one key of a slice (wave 7, RL-11): the Role's pool or
+ * the person it names, as `waitsOnValue` reads them back, so a bar drills into exactly its rows.
+ */
+export const waitedOnKey = sql`(CASE WHEN a.assignee_actor_id IS NULL THEN 'role:' || a.assignee_role ELSE 'actor:' || a.assignee_actor_id::text END)`;
+
 const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   process: { column: () => sql`c.process_id::text`, uuid: () => sql`c.process_id` },
   process_version: { column: (env) => sql`${versionAt(env)}::text`, uuid: versionAt },
@@ -164,11 +193,16 @@ const sqlOf: Record<string, Omit<SqlField, keyof QueryField>> = {
   },
   waiting_on: {
     custom: perValue(
-      (actor, env) =>
-        sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)} AND ${waitingOn(uuid(actor))})`,
+      (value, env) =>
+        sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)} AND ${waitsOnValue(value)})`,
       (env) =>
         sql`NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)})`,
     ),
+    // What an Insight slices by: each pool that asks anyone and each person named (RL-11).
+    valueSet: (env) => ({
+      from: sql`FROM assignments a WHERE a.case_id = c.id AND ${assignmentOpenAt(env)} AND ${asksAnyone}`,
+      value: waitedOnKey,
+    }),
   },
   overdue: { column: overdueAt, custom: yesNo(overdueAt), clock: true },
   delivery_failed: { custom: yesNo(() => caseDeliveryFailed) },

@@ -640,6 +640,72 @@ describe.skipIf(!hasDatabase())("the case query", () => {
     expect(walked).toEqual(named.placements?.map((p) => [p.id, p.group_key]));
   });
 
+  it("filters by a role's pool and a person named, as the groups place them, counted under row security (RL-4)", async () => {
+    type Counted = { items: { value: string; count: number }[] };
+    // Submitted: Budget review asks the Finance role and Legal review the Legal role.
+    const fresh = await h.submittedPurchase({ vendor: "Role filtered" });
+    const mine = { field: "record", op: "any_of", value: [fresh.record_id] };
+    const listed = async (person: "admin" | "requester", input: Record<string, unknown>) =>
+      (
+        await h.run<Listed>("list-cases", person, {
+          project_id: projectId,
+          limit: 200,
+          ...input,
+        })
+      ).items.map((c) => c.id);
+    expect(await listed("admin", { filter: mine, waiting_on_role: "Finance" })).toEqual([fresh.id]);
+    const tree = (value: string) => ({
+      and: [mine, { field: "waiting_on", op: "any_of", value: [value] }],
+    });
+    expect(await listed("admin", { filter: tree("role:Legal") })).toEqual([fresh.id]);
+    expect(await listed("admin", { filter: tree("role:Approver") })).toEqual([]);
+    // A pool's members are not the people it names: no assignment names the reviewer yet.
+    expect(await listed("admin", { filter: tree(`actor:${h.people.reviewer.id}`) })).toEqual([]);
+    // Each count is the list its filter shows, under the reader's own access.
+    for (const person of ["admin", "requester"] as const) {
+      const counted = await h.run<Counted>("count-case-values", person, {
+        project_id: projectId,
+        field: "waiting_on",
+        values: ["role:Finance", "role:Legal"],
+      });
+      for (const { value, count } of counted.items)
+        expect(count, `${person} ${value}`).toBe(
+          (await listed(person, { filter: { field: "waiting_on", op: "any_of", value: [value] } }))
+            .length,
+        );
+    }
+    // Over requirements too: the Finance pool's one requirement on the case.
+    const requirements = await h.run<{ items: { requirement_id: string }[] }>(
+      "list-requirements",
+      "admin",
+      {
+        project_id: projectId,
+        filter: {
+          and: [
+            { field: "case", op: "matches", value: mine },
+            { field: "waiting_on", op: "any_of", value: ["role:Finance"] },
+          ],
+        },
+      },
+    );
+    expect(requirements.items.map((r) => r.requirement_id)).toEqual(["budget"]);
+    // Said as the row says it.
+    const said = await h.sql("admin", async (tx) => {
+      const ctx = {
+        tx,
+        actor: { id: h.people.admin.id },
+        session: { organizationId: h.organization.organizationId },
+        now: h.clock.now(),
+      } as unknown as OperationContext;
+      return filterSentence(
+        ctx,
+        { field: "waiting_on", op: "any_of", value: ["role:Finance"] },
+        await queryCatalog(ctx, { projectId }),
+      );
+    });
+    expect(said).toBe("Waiting on includes Finance role");
+  });
+
   it("says a filter with the names a reader knows, as a package records it", async () => {
     const said = await h.sql("admin", async (tx) => {
       const ctx = {
