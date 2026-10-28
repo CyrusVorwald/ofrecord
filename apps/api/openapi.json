@@ -141,7 +141,7 @@
             }
           }
         },
-        "description": "No one is signed in.",
+        "description": "No one is signed in, or the App's token is missing, expired, or revoked.",
         "headers": {
           "OfRecord-Api-Version": {
             "$ref": "#/components/headers/OfRecord-Api-Version"
@@ -23966,6 +23966,251 @@
       }
     },
     "securitySchemes": {
+      "app": {
+        "description": "An App's bearer token, from its Installation's client credentials at /oauth/token. Each scope is an operation an App may call, granted when the App is installed.",
+        "flows": {
+          "clientCredentials": {
+            "scopes": {
+              "add-evidence": "Adds a ready document version or a form response to the case as evidence, optionally toward a requirement in a role.",
+              "apply-import": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing.",
+              "archive-attribute": "Archives an attribute; built-in attributes cannot be archived, nor one the current version of a process or of an intake form uses.",
+              "archive-document": "Archives a document: it can no longer be added as evidence, and nothing else changes.",
+              "archive-form": "Archives a form, so no process can take it in or ask for it; refused while the current version of a process that is not archived does, naming each.",
+              "archive-policy": "Archives a policy, so no requirement can cite it; refused while a requirement of the current version of a process that is not archived does, naming each.",
+              "archive-process": "Archives a process: no case starts under it and no version is saved, while its open cases run on their versions and stay readable.",
+              "archive-project": "Archives a project: its cases are read and never changed, and no case starts in it.",
+              "attach-lead": "Attaches a lead from search to a case: the provider is asked for it again as the caller, and it is kept as an item from its app, with its link, author, time, and whether it was written outside the organization, as the app has it now.",
+              "cancel-case-callback": "Ends a callback a `start-case` named, from the app that named it or someone who manages the case's project: nothing more is posted to it.",
+              "cancel-reminder": "Removes the caller's reminder about a case, if they have one.",
+              "check-form": "What publishing a form's edited fields would change from the version they are edited from, a sentence each; nothing is saved.",
+              "check-process": "Verifies a process definition and reports its findings, with each part of it in a sentence and what it changes from the version it is edited from; nothing is saved.",
+              "claim-assignment": "Takes an open pool assignment under an any rule for the caller, with `release` gives back one the caller took, or with `aside` steps the caller aside so it asks only the others.",
+              "compare-form-versions": "What one version of a form changes from another, a sentence each, as the What changed of a version reads.",
+              "compare-process-versions": "What one version of a process changes from another, a sentence each, as the What changed of a version reads.",
+              "confirm-context": "Links a suggested item to the case, as the caller's own link.",
+              "confirm-document-version": "Confirms your own upload once: reads the stored bytes back, records their hash and size, and creates the version.",
+              "count-case-values": "How many of the cases a list's filters keep hold each of some values of one field, and how many hold none, at an instant if one is given, counted over the cases the caller can read.",
+              "count-record-values": "How many of the records a list's filters keep hold each of some values of one attribute, and how many hold none, at an instant if one is given, counted over the records the caller can read.",
+              "create-attribute": "Adds an attribute to an object or a process.",
+              "create-comment": "Posts a comment in markdown on a case or a record, optionally as a reply.",
+              "create-document": "Creates a document; its content arrives as versions.",
+              "create-document-version": "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version.",
+              "create-form": "Creates a form, with its first version when a schema is given.",
+              "create-import": "Reads a CSV file into an import of an object's records: the first row names the columns, each matched to the attribute of that name, and the plan says which rows will create a record, update one matched by a unique attribute, or be skipped and why.",
+              "create-meeting": "Adds a meeting about one case the caller can read, with its time and who is invited, the caller among them.",
+              "create-object": "Creates an object, organization-level or in a project.",
+              "create-page": "Starts a page on a case, as its first revision, and gives its writer's place to the caller.",
+              "create-policy": "Creates a policy; its text arrives with its first version.",
+              "create-process": "Creates a process for an object; its definition arrives with its first version.",
+              "create-record": "Creates a record of an object with its first values.",
+              "create-upload": "Starts an upload for a file to add to a case: answers a signed upload link, before any document exists.",
+              "create-view": "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project.",
+              "create-webhook": "Subscribes a URL to the events its caller reads (the REST Hook subscribe call): every type, or those listed.",
+              "decide": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
+              "delete-comment": "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
+              "delete-view": "Deletes a view: the caller's own, a shared one only with write access, or any shared one when the caller manages the project's definitions.",
+              "delete-webhook": "Deletes a webhook (the REST Hook unsubscribe call): nothing more is sent, and deliveries waiting to be tried again are cancelled.",
+              "disconnect-chat-identity": "Disconnects one of the caller's chat accounts: no card reaches it again, and a press on a card already sent is refused.",
+              "duplicate-process": "Makes a new process for the same object whose first version is a copy of the current version of the process, with copies of the process's own attributes.",
+              "explain-case": "Plain-language answers: what blocks completion, why each requirement applies, and why the caller may act.",
+              "explain-permission": "What the assistant or an outside client calling an operation as the caller would get, act, draft, or deny, with why, the rule that decided it, every rule that matched, and each layer's part.",
+              "export-cases": "The cases list-cases answers for the same filters, search, instant, and order, or only those of case_ids among them, as CSV: each case's number, title, process, state, active stages, the open requirements with whom each waits on and when it is due, the soonest due day, whether it is overdue, when it started and last changed, and the Attribute columns asked for, a number as its numeral and a date as its day.",
+              "export-records": "The records list-records answers for the same filter, search, instant, and order, or only those of record_ids among them, as CSV: each record's name, then the Attribute columns asked for, a number as its numeral and a date as its day, then when it was made.",
+              "favourite-view": "Adds a view the caller can read to their favourites, last; one there already is answered as it is.",
+              "file-favourite-view": "Files one of the caller's favourite views in a folder, by its name, or out of any with null, as Linear's favorite folders; a folder is the name its favourites share.",
+              "find-unlinked-mentions": "The names in a text that could be linked and are not: Policy names, the case's Evidence, Parties, and case numbers the caller may read, each matched whole and exactly but for case, as Obsidian's unlinked mentions are; no model, and nothing is linked until the writer chooses it.",
+              "follow-case": "Follows a case: its decisions and comments reach the caller's inbox.",
+              "freeze-page": "Freezes a page's head revision into a Version of the page's Document, once every reference resolves and every quote equals what it cites; a refusal names each that does not.",
+              "generate-audit-package": "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, the CSV files, and the files cited as evidence.",
+              "generate-cases-audit-package": "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now).",
+              "get-assignment": "One assignment: what the requirement needs, the evidence added toward it, the checks a submission runs, who else must act, and the deadline.",
+              "get-audit-package": "One audit package: queued, ready with its hashes and a download link valid five minutes, or failed with the reason; and its PDF's archive timestamps with the newest renewed copy.",
+              "get-case": "One case with its evaluation: stages, requirements with status and what remains, milestones, open assignments, evidence, and decisions.",
+              "get-case-history": "Every command applied to the case, in order.",
+              "get-check-accuracy": "How often reviewers agreed with each check of a process, from the cases the caller can see, overall, per process version, and per model, as of a time.",
+              "get-check-run": "One check run with what it read, what the model answered, and its sentences.",
+              "get-context-item": "One item pulled in from another app, on a case the caller reads, with its text.",
+              "get-document": "One document with its current version.",
+              "get-document-version": "One document version with its file and a signed download link.",
+              "get-draft": "One of the caller's Drafts: the act it would run, each field with what the record holds now and what the Draft sets, why it was drafted and the rule that decided it, and, once its case has moved on, what changed since.",
+              "get-evidence": "One evidence item.",
+              "get-export": "One export: who asked for it and when, how it stands, and its file's size and SHA-256.",
+              "get-form": "One form with its current version, and the open processes whose current version takes it in or asks for it.",
+              "get-form-response": "One form response.",
+              "get-import": "An import: its columns and their attributes, and its plan while a draft, or once applied what each row did, who applied it, and until when it may be undone.",
+              "get-inbox-count": "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox.",
+              "get-insight": "A reading of the cases a list's filters keep: a measure (cases; requirements by timeliness; decisions; time to decide; time open; returns; draft outcomes; evidence opened before deciding; decided by an agent; sampled and disagreed; opened and closed over time) sliced by a field and split by another, with the median and the 90th percentile (50 and 90 unless chosen), the rows behind it, and a coverage line, counted over what the caller can read, as of a time.",
+              "get-installation": "One installed app: its scopes with their purposes, its projects, a version waiting for approval, and, for an administrator, what uninstalling it would stop.",
+              "get-meeting": "A meeting the caller reads with every case it is about: its time, attendees, capture state, the meeting settings in force, whether capture is available, and every consent event in order.",
+              "get-member": "One member as list-members answers them, and to who manages members, what removing them would change: the open cases waiting on them, those that would then wait on no one, and the webhooks and chat accounts it turns off, with the sentence the removal confirms.",
+              "get-meta": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered.",
+              "get-notification-preferences": "How the caller hears of each kind of notice they may change: at once, in the daily summary, or not at all; the kinds always sent at once; and the time zone the daily summary comes by.",
+              "get-organization-settings": "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar in force, set when the organization was made; the default reminders as set, with the deployment's; and the meeting settings as set, with the deployment's.",
+              "get-page": "One page with its head revision in full: its content, who wrote which part, and its hash chain.",
+              "get-page-revision": "One revision of a page in full, with what it changed from the revision before, block by block and word by word.",
+              "get-policy": "One policy with the version in force on a day and every version it has had.",
+              "get-process": "One process with its current version, that version's verification report, and what starting a case asks for: the intake form and the record's attributes.",
+              "get-process-health": "How long each requirement of a process takes to satisfy and to decide, how many are open or overdue, how often each is returned and for what, where cases wait, and the process's measures (hours to decide, cases returned, decisions made after opening their evidence, decisions citing a page, and what became of drafts) now and over the weeks since a time against as many before, from the cases the caller can see, as of a time.",
+              "get-process-version": "One process version.",
+              "get-project": "One project, with its single audit watch, null when off.",
+              "get-query-run": "A stored query run: who ran it, from where, the query and its instant, the access it was read under, the rows it counted, the numbers, and their hashes.",
+              "get-record-history": "Every value a record and its cases have held, with the interval each was active.",
+              "get-records-by-ids": "Records by id, with their values; ids the caller cannot see are left out.",
+              "get-reference-target": "One thing a writer may cite, with its text to choose a quote from: a Policy version's text, or an Evidence version's extracted text.",
+              "get-rendition": "One derived form of a document version, such as its extracted text.",
+              "get-sync-delta": "What changed since a sync id: the events the caller can read after it, oldest first, at most `limit`; each row they name as it stands now, read as the caller; a tombstone for each named row that is gone or the caller can no longer read; the sync id to ask from next; and whether more wait.",
+              "get-view": "One view.",
+              "get-webhook": "One webhook its owner or an administrator reads.",
+              "import-source-item": "Creates a version from one exact external version, recording where it came from.",
+              "keep-query-run": "Keeps a reading as a query run: computes it again at the instant it was about, under the caller's access, and stores the query, the rows it counted, the numbers, and their hashes, so it can be replayed.",
+              "link-context": "Brings an item from a connected app into a case by its link: the app is asked for it as the caller's connection reads it, and the case shows its title, author, time, and a link back.",
+              "link-meeting": "Links a Microsoft Teams meeting to a case by its join link: the meeting's title, time, and who was invited come from Teams, the members among them its attendees, and its transcript is fetched from Teams once the meeting ends.",
+              "list-actors": "The actors of the organization, the system included, or those with the ids given.",
+              "list-assignments": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, whose (naming a person, or shared in a pool no one took), project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep.",
+              "list-attribute-definitions": "The attributes of an object, a process, or both together.",
+              "list-attribute-uses": "What uses each attribute of an object or a process: the processes the caller sees whose current version names it, by the parts that do, the intake forms they see that set it, and how many uses in every project they cannot see, with the sentence archiving it would be refused with.",
+              "list-audit-packages": "The audit packages asked for in a project, or for one case, oldest first, or newest first with direction desc.",
+              "list-case-context": "Everything connected to a case from the apps people use, as the caller may read it: mail and chat threads, its meetings, and documents from a document source, each with its app, a link back, its author, when it happened, whether it was written outside the organization, and how it was linked.",
+              "list-case-readers": "The active members who can read the case, by name: those a comment on it can mention.",
+              "list-cases": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it.",
+              "list-chat-identities": "The caller's own chat accounts that approval cards reach, oldest first; whether this deployment draws approval cards in Teams or opens OfRecord as a tab there; and whether the caller's organization added OfRecord to a Slack workspace.",
+              "list-check-runs": "The check runs in a project, oldest first, or those of a case, a requirement, or a check, or those recorded by a time.",
+              "list-cited-by": "Everything that cites a Policy version, an Evidence version, a Decision, a requirement, or a block of a frozen page, newest first, each with the sentence that cites it; counted over what the caller may read.",
+              "list-comment-replies": "The replies to a comment, or those posted by a time, as they stood then.",
+              "list-comment-versions": "Every body a comment has had, newest first, or those by a time.",
+              "list-comments": "The top-level comments on a case or a record, or those posted by a time, as they stood then.",
+              "list-connections": "The MCP and OAuth clients the caller connected in this organization and has not disconnected, most recently used first, as GitHub lists a person's authorized OAuth apps.",
+              "list-decisions": "The decisions on a project's cases that a filter keeps, newest first, each with its case, requirement, outcome, who decided and how, the evidence it named and opened, and the draft it came from, counted over what the caller can read, as of a time.",
+              "list-definition-summaries": "For each process, form, and policy a project lists, when its current version was published and by whom, the open processes that use it, and for a policy the requirements citing it and the decisions made under it.",
+              "list-delegations": "Delegations: those the caller made or holds, and every one of a project where the caller manages assignments, in one project when named, in the order they were made.",
+              "list-document-types": "The document types of the organization.",
+              "list-document-versions": "Every version of a document.",
+              "list-documents": "The documents the caller can see.",
+              "list-drafts": "The caller's own Drafts, newest first, a page at a time: the open ones unless a status is named.",
+              "list-evidence": "Everything added to the case as evidence.",
+              "list-favourite-views": "The caller's favourite views in every project they read, in their order, as the sidebar lists them.",
+              "list-form-versions": "Every version a form has had, oldest first.",
+              "list-forms": "The forms the caller can see.",
+              "list-inbox": "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise.",
+              "list-inbox-reminders": "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), one per assignment, the soonest due first and those with no deadline last, at most 50: each with its assignment as My work lists it and where its ask stands now.",
+              "list-inbox-standings": "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
+              "list-installations": "The apps installed in the organization, newest first; uninstalled ones too when `include_uninstalled` is true.",
+              "list-meetings": "A case's meetings the caller reads, upcoming first by start and then the past, newest first: each its time, title, transcript source, where a platform's transcript stands, and whether the caller may read a transcript of it.",
+              "list-members": "The members of the organization.",
+              "list-my-reminders": "The caller's reminders about cases still to come, soonest first, at most 200, on cases they still read.",
+              "list-oauth-clients": "The MCP and OAuth clients the organization allowed, newest first, revoked ones included.",
+              "list-objects": "The objects the caller can see: organization-level ones and those of a project.",
+              "list-organization-processes": "The processes of every project of the organization the caller can read, archived projects and processes included, each with its project and its current version's one-line description.",
+              "list-page-revisions": "A page's revisions, newest first: who saved each and when, the revision it was based on or restored, the suggestion it was sent from, its hashes, and the Version it was frozen into.",
+              "list-pages": "A case's pages, oldest first: each its kind, title, head revision, who holds the writer's place and until when, and the Version it was last frozen into.",
+              "list-permission-rules": "The permission rules in force for the assistant and outside clients, each at its newest version, and each layer's mode per channel: the organization's and every project's, and the caller's own.",
+              "list-platform-summaries": "A meeting platform's own AI summaries of the meeting, newest first, for those who read its transcript: kept apart from the transcript and OfRecord's notes, each labelled as the platform's and not reviewed in OfRecord.",
+              "list-policies": "The policies the caller can see.",
+              "list-process-versions": "Every version a process has had, newest first.",
+              "list-processes": "The processes of a project, or only those a case can start under: those with a current version.",
+              "list-project-counts": "For each project the caller can see: how many open cases they can read, its processes not archived, and how many members hold a role in it.",
+              "list-project-meetings": "A project's meetings the caller reads, newest first, up to 200, those whose title holds every word given: what a records officer chooses from to hold one meeting alone.",
+              "list-projects": "The projects the caller can see; archived ones only with include_archived.",
+              "list-record-cases": "The cases about a record or holding it in a current value, in every project the caller can read, grouped by project and newest first, each as the project's case list shows it.",
+              "list-records": "The records of an object with their current values, or their values as of a time, as they were made or by an attribute's value, a record with none last; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
+              "list-reference-targets": "What a writer on a case may cite, among what they may read: the Policy versions its process cites and the project's, the case's Evidence versions, Decisions, and requirements, and the blocks of its frozen pages, matching the words given.",
+              "list-requirements": "The case requirements a filter keeps, the open ones past due first, then the open ones by due time, then those not started, then the closed, the most recently closed first, each with its case, name, kind, status, when it opened, was due, and closed, how it stands against its due time, and whom an open one waits on, counted over what the caller can read, as of a time.",
+              "list-returned": "The requirements the caller returned, in every project they can read, that still wait for what they sent back, oldest return first, at most 100: each with its case, what it waits for, and its deadline, which is paused until it comes back.",
+              "list-role-grants": "The role grants in force, of one member or in one project (organization-wide grants included) when named.",
+              "list-roles": "The roles of the organization and the permissions each grants.",
+              "list-source-items": "The items a member may see in a document source.",
+              "list-transcript-segments": "A meeting's transcript in order, for the members who attended it: each final segment with its time, speaker, how the speaker is known, and the model that wrote it.",
+              "list-unread-cases": "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are.",
+              "list-unsent-texts": "What the caller typed on a case, a record, a process, a form, a policy, or an object and has not sent: a comment, replies, reasons, and asks, each by its place, an intake form's values, an editor's draft of the next version, or New record's values on an object.",
+              "list-version-drafts": "Who else keeps an unsaved draft of the next version of a process, a form, or a policy the caller may save versions of, and when each last changed it, newest first.",
+              "list-view-preferences": "The caller's own display of each list of a project they changed: order, grouping, and columns over the view's default.",
+              "list-view-subscriptions": "The views of a project the caller subscribes to.",
+              "list-view-tabs": "The views pinned as tabs on a process's page or a record's page, in their order, each a shared view the caller can read.",
+              "list-views": "The views of a project the caller can use, of cases or of an object's records: their own and those shared with it.",
+              "list-webhook-deliveries": "A webhook's delivery log, newest first: each delivery's body and every try at it, with what was sent and what the receiver answered.",
+              "list-webhooks": "The caller's own webhooks, newest first; an administrator reads every webhook in the organization.",
+              "list-work-signals": "For each of the assignments given, what its case's checks found (concerns, not sure or could not run, nothing, still running, and whether any is set up) and when it last changed for the caller, which My work groups and marks its rows by.",
+              "map-import": "Sets which attribute each column of an import fills and answers the plan again.",
+              "mark-all-inbox-read": "Marks every group in the caller's inbox read up to a time, now when absent, snoozed ones too.",
+              "mark-case-read": "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown.",
+              "mark-case-unread": "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null.",
+              "mark-inbox-done": "Marks the caller's inbox groups Done up to a time, now when absent: they leave the inbox until a newer notice arrives.",
+              "mark-inbox-read": "Marks the caller's inbox groups read up to a time, now when absent.",
+              "mark-inbox-unread": "Marks the caller's inbox groups unread: every notice in them reads as new again.",
+              "mark-read-inbox-done": "Marks Done every group in the caller's inbox that is read and not snoozed.",
+              "mark-work-seen": "Records that the caller looked at My work now, so its rows say what is new or changed since.",
+              "move-view-tab": "Moves a pinned view's tab to a place among its page's tabs, and answers the page's tabs in order.",
+              "pin-view": "Pins a shared view of cases as the last tab of a process's page or a record's page, for everyone who reads it.",
+              "ping-webhook": "Sends a `ping` event, signed like every other and naming only the webhook, so its owner can check the receiver, as GitHub sends one when a webhook is made.",
+              "read-upload": "Reads your own upload once its bytes have arrived: records their hash and size and extracts their text, so the checks a new case's form runs can read it and start-case binds it without reading it again.",
+              "reassign": "Changes who is asked to act on a requirement, without touching decisions.",
+              "reconfirm": "Affirms an earlier decision against the current evidence.",
+              "redeliver-webhook": "Sends a delivery again now, with the same message id so a receiver can tell it apart from a new one, and a fresh timestamp and signature.",
+              "remind": "Reminds the people an open requirement waits on, with a notice now, recorded on the case.",
+              "remind-me": "Sets the caller's reminder about a case they read, replacing any they had: at that time a notice in their Inbox says they asked to be reminded about it.",
+              "rename-favourite-folder": "Renames one of the caller's favourite folders: every favourite filed in it moves to the new name, joining a folder of that name if there is one.",
+              "rename-form": "Renames a form.",
+              "rename-policy": "Renames a policy.",
+              "rename-process": "Renames a process.",
+              "replay-process": "Replays a process definition over the process's newest 50 closed cases the caller can read, each as of when it closed, and says which cases each requirement would also have applied to, no longer applied to, or asked other people on.",
+              "replay-query-run": "Replays a stored query run: reads its query again at its instant, as the caller with the access they hold now, keeps the replay as a new run naming the one it replays, and compares it with the stored run, which stays the proof: the rows counted then that the caller cannot read, those that no longer match, those that match now, and whether the numbers are the same.",
+              "reset-view-preference": "Puts the caller's display of one list back to the view's default; a filter they last used stays until they clear it.",
+              "resolve-comment": "Resolves a comment thread, or reopens it, on the thread's first comment, a deleted one included.",
+              "restore-form": "Brings an archived form back, so a process can take it in again.",
+              "restore-page-revision": "Brings back an earlier revision's content as a new revision; nothing is removed from the history.",
+              "restore-policy": "Brings an archived policy back, so requirements can cite it again.",
+              "restore-process": "Brings an archived process back, so cases start under it again.",
+              "restore-project": "Brings an archived project back.",
+              "review-import": "Chooses, while an import is a draft, what one value of a column imports as, as Attio's Review values does: a value of the column's attribute, checked as create-record checks it (400 at `value`), or `skip`, the cell left blank; with neither, the choice is cleared.",
+              "rotate-webhook-secret": "Makes a new signing secret, answered once.",
+              "run-checks": "Runs the checks on a form's draft values, on a case's requirement, or on a document version, and answers each run with its sentences.",
+              "save-form-version": "Saves a new form version and makes it current; earlier versions stay.",
+              "save-page-revision": "Saves a page as a new revision from the head it was edited from; who wrote which part is worked out by the server from that base.",
+              "save-policy-version": "Saves a new policy version with the dates it is in force and makes it current; with `base_version_id`, refuses the save when another version was saved since.",
+              "save-process-version": "Verifies and saves a new process version and makes it current; refused while blocking findings remain, and, unless the caller is an organization owner, when it lets the person who submitted a case decide a review or approval.",
+              "save-unsent-text": "Keeps what the caller has typed and not sent at one place on a case or a record, a process's intake form's values as JSON at the place intake, an editor's unsaved draft of a process's, a form's, or a policy's next version as JSON at the place version, or New record's values on an object as JSON at the place new, for them alone, so it survives a reload and follows them to another device.",
+              "search-cases": "The cases a search finds in every open project of the organization the caller can read, best first: the case with the number typed, then those whose title starts with the words, then those whose title holds them, then those holding the words in any order, the active before the ended and the most recently changed first within each.",
+              "search-context": "Searches for a case, as the caller: the apps they connected, such as their mail, Teams, SharePoint, and OneDrive, each as its own permissions let them, and OfRecord's own policies, decisions and their reasons, evidence text, closed cases, the transcripts the caller attended, items pulled in from other apps, and frozen pages, each by how well it matches.",
+              "search-records": "Records of a project's objects and of the organization's whose display name contains q, the name itself first, then names that start with it, then the rest, those the caller can read.",
+              "send-notice-again": "Sends the notice of an assignment whose delivery failed again, with a new link, to the person's address, or to a corrected address for a person invited for a party, which replaces theirs.",
+              "set-fact": "Changes a case attribute value.",
+              "set-view-preference": "Sets how the caller shows one list, for them alone: the display named replaces theirs, and the filter named is the one the list's plain address brings back, over the view's default for everyone, which it never changes.",
+              "snooze-inbox": "Hides the caller's inbox groups until a time to come; a newer notice shows a group again at once.",
+              "start-case": "Starts a case from a record and an intake form response, or from inline values that create both.",
+              "submit-app-version": "Submits an app's next manifest, from the app itself or an administrator.",
+              "submit-form": "Records a response to the form's current version.",
+              "subscribe-view": "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it; with status_changes, so does each change of a matching case's state, ended as which or reopened.",
+              "suggest-page-edit": "Suggests a change to a page someone else is writing: a Draft for its writer, who sends or discards it.",
+              "suggest-return-asks": "Answers what a return of a requirement may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names.",
+              "take-page-writer": "Takes the page's one writer's place for ten minutes, or keeps it for the writer who holds it.",
+              "try-process": "Runs a process definition on a case of the process or on sample facts, as the engine would, and says for each requirement whether it applies and why, whom it asks now, and when it is due, with each milestone and the checks that would run.",
+              "undo-import": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again).",
+              "undo-inbox-done": "Puts back the Done mark each group had before `mark-inbox-done`, as its answer gave it, so the group shows again.",
+              "unfavourite-view": "Removes a view from the caller's favourites; the view stays.",
+              "unfollow-case": "Stops following a case, even one the caller takes part in: its decisions and comments no longer reach their inbox.",
+              "unlink-context": "Removes an item pulled in from another app from the case, or dismisses a suggestion, which is not suggested again.",
+              "unpin-view": "Removes a view's tab from its page; the view stays.",
+              "unsnooze-inbox": "Shows the caller's snoozed inbox groups again now, at the top.",
+              "unsubscribe-view": "Ends the caller's subscription to a view.",
+              "update-attribute": "Changes an attribute's name, requiredness, uniqueness, default, or options.",
+              "update-comment": "Changes the caller's own comment to a new body in markdown; every earlier body is kept, and an unchanged body changes nothing.",
+              "update-document": "Renames a document.",
+              "update-my-preferences": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark.",
+              "update-my-profile": "Changes the caller's own name, which every page, notice, and history entry shows.",
+              "update-notification-preferences": "Sets how the caller hears of the kinds named, and the time zone their daily summary comes by; a kind or the time zone not named stays as it is.",
+              "update-object": "Renames an object, or chooses the attribute that names each of its records.",
+              "update-project": "Renames a project.",
+              "update-record": "Sets values on a record; every earlier value stays in its history.",
+              "update-view": "Changes a view: the caller's own, sharing it only with write access, or a shared one when the caller manages the project's definitions.",
+              "update-webhook": "Changes a webhook's address, events, or description, or turns it off or on again.",
+              "upload-transcript": "Takes a meeting's transcript from a WebVTT file uploaded by a member who attends it: its cues become the meeting's segments, each speaker as the file names them, not confirmed, and the meeting's source becomes the upload, by the caller.",
+              "whoami": "Who is signed in, in which organization, and what they may do."
+            },
+            "tokenUrl": "/oauth/token"
+          }
+        },
+        "type": "oauth2"
+      },
       "session": {
         "description": "The session cookie set by /auth/callback after sign-in.",
         "in": "cookie",
@@ -23975,7 +24220,7 @@
     }
   },
   "info": {
-    "description": "Every operation is one registry entry. Sign in with the session cookie; every write may carry an Idempotency-Key and a body as JSON.",
+    "description": "Every operation is one registry entry. A person signs in with the session cookie; an App calls with the bearer token its Installation gets from /oauth/token, whose scopes are the operations it may call. Every write may carry an Idempotency-Key and a body as JSON.",
     "title": "OfRecord API",
     "version": "2026-10-21",
     "x-ofrecord-api-versions": [
@@ -24123,6 +24368,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-actors"
+            ]
           }
         ],
         "tags": [
@@ -24368,6 +24618,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-assignments"
+            ]
           }
         ],
         "tags": [
@@ -24557,6 +24812,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-assignment"
+            ]
           }
         ],
         "tags": [
@@ -24699,6 +24959,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-attribute-uses"
+            ]
           }
         ],
         "tags": [
@@ -24876,6 +25141,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-attribute-definitions"
+            ]
           }
         ],
         "tags": [
@@ -25166,6 +25436,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-attribute"
+            ]
           }
         ],
         "tags": [
@@ -25389,6 +25664,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-attribute"
+            ]
           }
         ],
         "tags": [
@@ -25576,6 +25856,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "archive-attribute"
+            ]
           }
         ],
         "tags": [
@@ -27600,6 +27885,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "cancel-case-callback"
+            ]
           }
         ],
         "tags": [
@@ -27730,6 +28020,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "search-cases"
+            ]
           }
         ],
         "tags": [
@@ -27845,6 +28140,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-chat-identities"
+            ]
           }
         ],
         "tags": [
@@ -28237,6 +28537,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "disconnect-chat-identity"
+            ]
           }
         ],
         "tags": [
@@ -28940,6 +29245,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-cited-by"
+            ]
           }
         ],
         "tags": [
@@ -29133,6 +29443,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-comments"
+            ]
           }
         ],
         "tags": [
@@ -29378,6 +29693,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-comment"
+            ]
           }
         ],
         "tags": [
@@ -29584,6 +29904,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-comment"
+            ]
           }
         ],
         "tags": [
@@ -29769,6 +30094,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "delete-comment"
+            ]
           }
         ],
         "tags": [
@@ -29943,6 +30273,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-comment-replies"
+            ]
           }
         ],
         "tags": [
@@ -30143,6 +30478,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "resolve-comment"
+            ]
           }
         ],
         "tags": [
@@ -30316,6 +30656,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-comment-versions"
+            ]
           }
         ],
         "tags": [
@@ -30419,6 +30764,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-connections"
+            ]
           }
         ],
         "tags": [
@@ -31789,6 +32139,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-delegations"
+            ]
           }
         ],
         "tags": [
@@ -32233,6 +32588,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-source-items"
+            ]
           }
         ],
         "tags": [
@@ -32366,6 +32726,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-document-types"
+            ]
           }
         ],
         "tags": [
@@ -32913,6 +33278,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-document-version"
+            ]
           }
         ],
         "tags": [
@@ -33080,6 +33450,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-rendition"
+            ]
           }
         ],
         "tags": [
@@ -33259,6 +33634,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-documents"
+            ]
           }
         ],
         "tags": [
@@ -33461,6 +33841,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-document"
+            ]
           }
         ],
         "tags": [
@@ -33599,6 +33984,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-document"
+            ]
           }
         ],
         "tags": [
@@ -33799,6 +34189,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-document"
+            ]
           }
         ],
         "tags": [
@@ -33985,6 +34380,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "archive-document"
+            ]
           }
         ],
         "tags": [
@@ -34150,6 +34550,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-document-versions"
+            ]
           }
         ],
         "tags": [
@@ -34392,6 +34797,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-document-version"
+            ]
           }
         ],
         "tags": [
@@ -34607,6 +35017,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "confirm-document-version"
+            ]
           }
         ],
         "tags": [
@@ -34829,6 +35244,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "import-source-item"
+            ]
           }
         ],
         "tags": [
@@ -34988,6 +35408,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-drafts"
+            ]
           }
         ],
         "tags": [
@@ -35089,6 +35514,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-draft"
+            ]
           }
         ],
         "tags": [
@@ -36246,6 +36676,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-evidence"
+            ]
           }
         ],
         "tags": [
@@ -36789,6 +37224,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-export"
+            ]
           }
         ],
         "tags": [
@@ -37095,6 +37535,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-form-response"
+            ]
           }
         ],
         "tags": [
@@ -37258,6 +37703,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-forms"
+            ]
           }
         ],
         "tags": [
@@ -37506,6 +37956,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-form"
+            ]
           }
         ],
         "tags": [
@@ -37652,6 +38107,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-form"
+            ]
           }
         ],
         "tags": [
@@ -37861,6 +38321,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "rename-form"
+            ]
           }
         ],
         "tags": [
@@ -38047,6 +38512,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "archive-form"
+            ]
           }
         ],
         "tags": [
@@ -38239,6 +38709,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "check-form"
+            ]
           }
         ],
         "tags": [
@@ -38390,6 +38865,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "compare-form-versions"
+            ]
           }
         ],
         "tags": [
@@ -38596,6 +39076,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "submit-form"
+            ]
           }
         ],
         "tags": [
@@ -38781,6 +39266,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "restore-form"
+            ]
           }
         ],
         "tags": [
@@ -38946,6 +39436,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-form-versions"
+            ]
           }
         ],
         "tags": [
@@ -39190,6 +39685,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "save-form-version"
+            ]
           }
         ],
         "tags": [
@@ -39399,6 +39899,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-import"
+            ]
           }
         ],
         "tags": [
@@ -39525,6 +40030,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-import"
+            ]
           }
         ],
         "tags": [
@@ -39732,6 +40242,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "map-import"
+            ]
           }
         ],
         "tags": [
@@ -39955,6 +40470,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "apply-import"
+            ]
           }
         ],
         "tags": [
@@ -40142,6 +40662,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "undo-import"
+            ]
           }
         ],
         "tags": [
@@ -40358,6 +40883,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "review-import"
+            ]
           }
         ],
         "tags": [
@@ -40600,6 +41130,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-inbox"
+            ]
           }
         ],
         "tags": [
@@ -40700,6 +41235,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-inbox-count"
+            ]
           }
         ],
         "tags": [
@@ -40911,6 +41451,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-inbox-done"
+            ]
           }
         ],
         "tags": [
@@ -41095,6 +41640,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-read-inbox-done"
+            ]
           }
         ],
         "tags": [
@@ -41307,6 +41857,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-inbox-read"
+            ]
           }
         ],
         "tags": [
@@ -41508,6 +42063,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-all-inbox-read"
+            ]
           }
         ],
         "tags": [
@@ -41612,6 +42172,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-inbox-reminders"
+            ]
           }
         ],
         "tags": [
@@ -41824,6 +42389,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "snooze-inbox"
+            ]
           }
         ],
         "tags": [
@@ -41940,6 +42510,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-inbox-standings"
+            ]
           }
         ],
         "tags": [
@@ -42164,6 +42739,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "undo-inbox-done"
+            ]
           }
         ],
         "tags": [
@@ -42371,6 +42951,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-inbox-unread"
+            ]
           }
         ],
         "tags": [
@@ -42579,6 +43164,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "unsnooze-inbox"
+            ]
           }
         ],
         "tags": [
@@ -42691,6 +43281,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-installations"
+            ]
           }
         ],
         "tags": [
@@ -43001,6 +43596,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-installation"
+            ]
           }
         ],
         "tags": [
@@ -43614,6 +44214,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "submit-app-version"
+            ]
           }
         ],
         "tags": [
@@ -45166,6 +45771,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-my-profile"
+            ]
           }
         ],
         "tags": [
@@ -45417,6 +46027,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-my-preferences"
+            ]
           }
         ],
         "tags": [
@@ -45782,6 +46397,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-work-seen"
+            ]
           }
         ],
         "tags": [
@@ -45913,6 +46533,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-members"
+            ]
           }
         ],
         "tags": [
@@ -46686,6 +47311,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-member"
+            ]
           }
         ],
         "tags": [
@@ -46962,6 +47592,11 @@
           {},
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-meta"
+            ]
           }
         ],
         "tags": [
@@ -47054,6 +47689,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-notification-preferences"
+            ]
           }
         ],
         "tags": [
@@ -47294,6 +47934,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-notification-preferences"
+            ]
           }
         ],
         "tags": [
@@ -47398,6 +48043,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-oauth-clients"
+            ]
           }
         ],
         "tags": [
@@ -47947,6 +48597,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-objects"
+            ]
           }
         ],
         "tags": [
@@ -48166,6 +48821,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-object"
+            ]
           }
         ],
         "tags": [
@@ -48382,6 +49042,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-object"
+            ]
           }
         ],
         "tags": [
@@ -50128,6 +50793,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-organization-settings"
+            ]
           }
         ],
         "tags": [
@@ -51327,6 +51997,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-permission-rules"
+            ]
           }
         ],
         "tags": [
@@ -51850,6 +52525,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "explain-permission"
+            ]
           }
         ],
         "tags": [
@@ -52196,6 +52876,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-policies"
+            ]
           }
         ],
         "tags": [
@@ -52414,6 +53099,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-policy"
+            ]
           }
         ],
         "tags": [
@@ -52568,6 +53258,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-policy"
+            ]
           }
         ],
         "tags": [
@@ -52777,6 +53472,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "rename-policy"
+            ]
           }
         ],
         "tags": [
@@ -52963,6 +53663,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "archive-policy"
+            ]
           }
         ],
         "tags": [
@@ -53151,6 +53856,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "restore-policy"
+            ]
           }
         ],
         "tags": [
@@ -53400,6 +54110,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "save-policy-version"
+            ]
           }
         ],
         "tags": [
@@ -53536,6 +54251,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-organization-processes"
+            ]
           }
         ],
         "tags": [
@@ -53628,6 +54348,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-project-counts"
+            ]
           }
         ],
         "tags": [
@@ -53766,6 +54491,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-projects"
+            ]
           }
         ],
         "tags": [
@@ -54094,6 +54824,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-project"
+            ]
           }
         ],
         "tags": [
@@ -54303,6 +55038,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-project"
+            ]
           }
         ],
         "tags": [
@@ -54486,6 +55226,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "archive-project"
+            ]
           }
         ],
         "tags": [
@@ -54673,6 +55418,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-audit-packages"
+            ]
           }
         ],
         "tags": [
@@ -55209,6 +55959,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "generate-cases-audit-package"
+            ]
           }
         ],
         "tags": [
@@ -55540,6 +56295,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-audit-package"
+            ]
           }
         ],
         "tags": [
@@ -56231,6 +56991,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "export-cases"
+            ]
           }
         ],
         "tags": [
@@ -56687,6 +57452,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "count-case-values"
+            ]
           }
         ],
         "tags": [
@@ -57366,6 +58136,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-cases"
+            ]
           }
         ],
         "tags": [
@@ -57735,6 +58510,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "start-case"
+            ]
           }
         ],
         "tags": [
@@ -57889,6 +58669,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-case"
+            ]
           }
         ],
         "tags": [
@@ -58385,6 +59170,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "add-evidence"
+            ]
           }
         ],
         "tags": [
@@ -59437,6 +60227,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "generate-audit-package"
+            ]
           }
         ],
         "tags": [
@@ -60191,6 +60986,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "cancel-reminder"
+            ]
           }
         ],
         "tags": [
@@ -60419,6 +61219,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "claim-assignment"
+            ]
           }
         ],
         "tags": [
@@ -60824,6 +61629,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-case-context"
+            ]
           }
         ],
         "tags": [
@@ -61040,6 +61850,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "link-context"
+            ]
           }
         ],
         "tags": [
@@ -61271,6 +62086,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "attach-lead"
+            ]
           }
         ],
         "tags": [
@@ -61454,6 +62274,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "search-context"
+            ]
           }
         ],
         "tags": [
@@ -61665,6 +62490,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "unlink-context"
+            ]
           }
         ],
         "tags": [
@@ -61869,6 +62699,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "confirm-context"
+            ]
           }
         ],
         "tags": [
@@ -62156,6 +62991,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "decide"
+            ]
           }
         ],
         "tags": [
@@ -62402,6 +63242,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "send-notice-again"
+            ]
           }
         ],
         "tags": [
@@ -62575,6 +63420,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-evidence"
+            ]
           }
         ],
         "tags": [
@@ -62782,6 +63632,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "explain-case"
+            ]
           }
         ],
         "tags": [
@@ -62972,6 +63827,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "follow-case"
+            ]
           }
         ],
         "tags": [
@@ -63151,6 +64011,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-case-history"
+            ]
           }
         ],
         "tags": [
@@ -63293,6 +64158,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-meetings"
+            ]
           }
         ],
         "tags": [
@@ -63504,6 +64374,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "link-meeting"
+            ]
           }
         ],
         "tags": [
@@ -64493,6 +65368,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-pages"
+            ]
           }
         ],
         "tags": [
@@ -64728,6 +65608,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-page"
+            ]
           }
         ],
         "tags": [
@@ -64872,6 +65757,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-page"
+            ]
           }
         ],
         "tags": [
@@ -65121,6 +66011,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "freeze-page"
+            ]
           }
         ],
         "tags": [
@@ -65305,6 +66200,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-page-revisions"
+            ]
           }
         ],
         "tags": [
@@ -65531,6 +66431,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "save-page-revision"
+            ]
           }
         ],
         "tags": [
@@ -65686,6 +66591,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-page-revision"
+            ]
           }
         ],
         "tags": [
@@ -65914,6 +66824,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "restore-page-revision"
+            ]
           }
         ],
         "tags": [
@@ -66154,6 +67069,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "suggest-page-edit"
+            ]
           }
         ],
         "tags": [
@@ -66358,6 +67278,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "take-page-writer"
+            ]
           }
         ],
         "tags": [
@@ -66597,6 +67522,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-case-read"
+            ]
           }
         ],
         "tags": [
@@ -66779,6 +67709,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-case-readers"
+            ]
           }
         ],
         "tags": [
@@ -67010,6 +67945,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "reassign"
+            ]
           }
         ],
         "tags": [
@@ -67248,6 +68188,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "reconfirm"
+            ]
           }
         ],
         "tags": [
@@ -67441,6 +68386,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-reference-targets"
+            ]
           }
         ],
         "tags": [
@@ -67678,6 +68628,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-reference-target"
+            ]
           }
         ],
         "tags": [
@@ -67898,6 +68853,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "remind"
+            ]
           }
         ],
         "tags": [
@@ -68119,6 +69079,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "remind-me"
+            ]
           }
         ],
         "tags": [
@@ -69086,6 +70051,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "suggest-return-asks"
+            ]
           }
         ],
         "tags": [
@@ -69323,6 +70293,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "set-fact"
+            ]
           }
         ],
         "tags": [
@@ -69521,6 +70496,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "unfollow-case"
+            ]
           }
         ],
         "tags": [
@@ -69756,6 +70736,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "find-unlinked-mentions"
+            ]
           }
         ],
         "tags": [
@@ -69987,6 +70972,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "mark-case-unread"
+            ]
           }
         ],
         "tags": [
@@ -70428,6 +71418,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-check-runs"
+            ]
           }
         ],
         "tags": [
@@ -70935,6 +71930,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "run-checks"
+            ]
           }
         ],
         "tags": [
@@ -71083,6 +72083,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-check-run"
+            ]
           }
         ],
         "tags": [
@@ -71353,6 +72358,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-context-item"
+            ]
           }
         ],
         "tags": [
@@ -71600,6 +72610,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-decisions"
+            ]
           }
         ],
         "tags": [
@@ -71733,6 +72748,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-definition-summaries"
+            ]
           }
         ],
         "tags": [
@@ -72991,6 +74011,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-insight"
+            ]
           }
         ],
         "tags": [
@@ -73133,6 +74158,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-project-meetings"
+            ]
           }
         ],
         "tags": [
@@ -73390,6 +74420,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-meeting"
+            ]
           }
         ],
         "tags": [
@@ -73525,6 +74560,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-meeting"
+            ]
           }
         ],
         "tags": [
@@ -74439,6 +75479,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-platform-summaries"
+            ]
           }
         ],
         "tags": [
@@ -74809,6 +75854,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-transcript-segments"
+            ]
           }
         ],
         "tags": [
@@ -75642,6 +76692,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "upload-transcript"
+            ]
           }
         ],
         "tags": [
@@ -76595,6 +77650,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "check-process"
+            ]
           }
         ],
         "tags": [
@@ -77447,6 +78507,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "try-process"
+            ]
           }
         ],
         "tags": [
@@ -77578,6 +78643,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-process-version"
+            ]
           }
         ],
         "tags": [
@@ -77746,6 +78816,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-processes"
+            ]
           }
         ],
         "tags": [
@@ -78027,6 +79102,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-process"
+            ]
           }
         ],
         "tags": [
@@ -78204,6 +79284,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-process"
+            ]
           }
         ],
         "tags": [
@@ -78422,6 +79507,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "rename-process"
+            ]
           }
         ],
         "tags": [
@@ -78617,6 +79707,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "archive-process"
+            ]
           }
         ],
         "tags": [
@@ -78905,6 +80000,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-check-accuracy"
+            ]
           }
         ],
         "tags": [
@@ -79065,6 +80165,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "compare-process-versions"
+            ]
           }
         ],
         "tags": [
@@ -79282,6 +80387,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "duplicate-process"
+            ]
           }
         ],
         "tags": [
@@ -80321,6 +81431,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-process-health"
+            ]
           }
         ],
         "tags": [
@@ -81165,6 +82280,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "replay-process"
+            ]
           }
         ],
         "tags": [
@@ -81355,6 +82475,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "restore-process"
+            ]
           }
         ],
         "tags": [
@@ -81531,6 +82656,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-process-versions"
+            ]
           }
         ],
         "tags": [
@@ -82459,6 +83589,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "save-process-version"
+            ]
           }
         ],
         "tags": [
@@ -82995,6 +84130,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "keep-query-run"
+            ]
           }
         ],
         "tags": [
@@ -83126,6 +84266,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-query-run"
+            ]
           }
         ],
         "tags": [
@@ -83364,6 +84509,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "replay-query-run"
+            ]
           }
         ],
         "tags": [
@@ -83542,6 +84692,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "search-records"
+            ]
           }
         ],
         "tags": [
@@ -83789,6 +84944,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-requirements"
+            ]
           }
         ],
         "tags": [
@@ -83970,6 +85130,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "restore-project"
+            ]
           }
         ],
         "tags": [
@@ -84226,6 +85391,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-upload"
+            ]
           }
         ],
         "tags": [
@@ -84437,6 +85607,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "read-upload"
+            ]
           }
         ],
         "tags": [
@@ -84644,6 +85819,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "favourite-view"
+            ]
           }
         ],
         "tags": [
@@ -84850,6 +86030,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "unfavourite-view"
+            ]
           }
         ],
         "tags": [
@@ -85063,6 +86248,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "file-favourite-view"
+            ]
           }
         ],
         "tags": [
@@ -85289,6 +86479,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "reset-view-preference"
+            ]
           }
         ],
         "tags": [
@@ -85421,6 +86616,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-view-preferences"
+            ]
           }
         ],
         "tags": [
@@ -85645,6 +86845,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "set-view-preference"
+            ]
           }
         ],
         "tags": [
@@ -85779,6 +86984,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-view-subscriptions"
+            ]
           }
         ],
         "tags": [
@@ -85982,6 +87192,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "subscribe-view"
+            ]
           }
         ],
         "tags": [
@@ -86188,6 +87403,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "unsubscribe-view"
+            ]
           }
         ],
         "tags": [
@@ -86340,6 +87560,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-view-tabs"
+            ]
           }
         ],
         "tags": [
@@ -86585,6 +87810,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "pin-view"
+            ]
           }
         ],
         "tags": [
@@ -86791,6 +88021,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "unpin-view"
+            ]
           }
         ],
         "tags": [
@@ -87012,6 +88247,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "move-view-tab"
+            ]
           }
         ],
         "tags": [
@@ -87196,6 +88436,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-views"
+            ]
           }
         ],
         "tags": [
@@ -87433,6 +88678,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-view"
+            ]
           }
         ],
         "tags": [
@@ -87639,6 +88889,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "delete-view"
+            ]
           }
         ],
         "tags": [
@@ -87770,6 +89025,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-view"
+            ]
           }
         ],
         "tags": [
@@ -88002,6 +89262,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-view"
+            ]
           }
         ],
         "tags": [
@@ -88313,6 +89578,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "export-records"
+            ]
           }
         ],
         "tags": [
@@ -88584,6 +89854,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "count-record-values"
+            ]
           }
         ],
         "tags": [
@@ -88928,6 +90203,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-records"
+            ]
           }
         ],
         "tags": [
@@ -89132,6 +90412,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-record"
+            ]
           }
         ],
         "tags": [
@@ -89318,6 +90603,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-records-by-ids"
+            ]
           }
         ],
         "tags": [
@@ -89533,6 +90823,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-record"
+            ]
           }
         ],
         "tags": [
@@ -89756,6 +91051,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-record-cases"
+            ]
           }
         ],
         "tags": [
@@ -89936,6 +91236,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-record-history"
+            ]
           }
         ],
         "tags": [
@@ -90264,6 +91569,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-my-reminders"
+            ]
           }
         ],
         "tags": [
@@ -90367,6 +91677,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-returned"
+            ]
           }
         ],
         "tags": [
@@ -90515,6 +91830,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-role-grants"
+            ]
           }
         ],
         "tags": [
@@ -91298,6 +92618,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-roles"
+            ]
           }
         ],
         "tags": [
@@ -91763,6 +93088,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-sync-delta"
+            ]
           }
         ],
         "tags": [
@@ -92041,6 +93371,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-unread-cases"
+            ]
           }
         ],
         "tags": [
@@ -92202,6 +93537,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-unsent-texts"
+            ]
           }
         ],
         "tags": [
@@ -92614,6 +93954,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "save-unsent-text"
+            ]
           }
         ],
         "tags": [
@@ -92777,6 +94122,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-version-drafts"
+            ]
           }
         ],
         "tags": [
@@ -92999,6 +94349,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "rename-favourite-folder"
+            ]
           }
         ],
         "tags": [
@@ -93103,6 +94458,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-favourite-views"
+            ]
           }
         ],
         "tags": [
@@ -93206,6 +94566,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-webhooks"
+            ]
           }
         ],
         "tags": [
@@ -93468,6 +94833,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "create-webhook"
+            ]
           }
         ],
         "tags": [
@@ -93650,6 +95020,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "delete-webhook"
+            ]
           }
         ],
         "tags": [
@@ -93752,6 +95127,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-webhook"
+            ]
           }
         ],
         "tags": [
@@ -94026,6 +95406,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "update-webhook"
+            ]
           }
         ],
         "tags": [
@@ -94166,6 +95551,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-webhook-deliveries"
+            ]
           }
         ],
         "tags": [
@@ -94455,6 +95845,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "redeliver-webhook"
+            ]
           }
         ],
         "tags": [
@@ -94736,6 +96131,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "ping-webhook"
+            ]
           }
         ],
         "tags": [
@@ -94936,6 +96336,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "rotate-webhook-secret"
+            ]
           }
         ],
         "tags": [
@@ -95029,6 +96434,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "whoami"
+            ]
           }
         ],
         "tags": [
@@ -95145,6 +96555,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-work-signals"
+            ]
           }
         ],
         "tags": [
