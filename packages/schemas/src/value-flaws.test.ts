@@ -12,6 +12,7 @@ describe("isEmailAddress", () => {
     "user@münchen.de",
     "josé@example.es",
     "Jane Doe <jane@example.org>",
+    "jose\u0301@example.es",
   ])("reads %s as one", (t) => expect(isEmailAddress(t)).toBe(true));
   it.each([
     "not-an-email",
@@ -46,6 +47,9 @@ describe("isPhoneNumber", () => {
     "1-800-FLOWERS",
     "+49 (0)30 1234567",
     "0049/30/1234567",
+    "202\u2013555\u20130100",
+    "(202) 555-0100, ext. 5",
+    "1-800-flowers",
   ])("reads %s as one", (t) => expect(isPhoneNumber(t)).toBe(true));
   it.each(["call me", "n/a", "12", "1234567890123456", "202+555", ""])("refuses %s", (t) =>
     expect(isPhoneNumber(t)).toBe(false),

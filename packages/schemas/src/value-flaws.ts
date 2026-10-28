@@ -9,7 +9,7 @@
  * address"), RFC 5322's atext and dots, with letters of any script, as an address in another
  * language is written (review S1).
  */
-const LOCAL = /^[\p{L}\p{N}!#$%&'*+/=?^_`{|}~.-]+$/u;
+const LOCAL = /^[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~.-]+$/u;
 /** One label of a domain: letters of any script (an IDN) or punycode, digits, and inner hyphens. */
 const LABEL = /^[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]{0,61}[\p{L}\p{N}\p{M}])?$/u;
 /** The last label: a name of letters, or punycode (`xn--p1ai`), never digits alone. */
@@ -20,8 +20,9 @@ const TOP = /^(?:[\p{L}\p{M}]{2,63}|xn--[a-z0-9-]{1,59})$/iu;
  * address; anything else as it is, trimmed.
  */
 export function addressOf(text: string): string {
-  const named = /<([^<>]+)>\s*$/.exec(text.trim());
-  return (named?.[1] ?? text).trim();
+  const said = text.normalize("NFC").trim();
+  const named = /<([^<>]+)>\s*$/.exec(said);
+  return (named?.[1] ?? said).trim();
 }
 
 /**
@@ -46,23 +47,26 @@ export function isEmailAddress(text: string) {
   );
 }
 
-/** An extension after the number: "x 12", "ext. 12", "extension 12", "#12". */
-const EXTENSION = /\s*(?:ext(?:ension)?\.?|x|#)\s*\d{1,6}$/i;
-/** The number itself: digits, the marks people group them by, one + first, and a vanity word. */
-const DIALLED = /^\+?[\d\s().\-/A-Z]+$/;
+/** An extension after the number: "x 12", "ext. 12", ", ext 12", "extension 12", "#12". */
+const EXTENSION = /\s*,?\s*(?:ext(?:ension)?\.?|x|#)\s*\d{1,6}$/i;
+/**
+ * The number itself: digits, the marks people group them by (an en or em dash as Word and Excel
+ * write a hyphen), one + first, and a vanity word in either case.
+ */
+const DIALLED = /^\+?[\d\s().\-\u2013\u2014/A-Za-z]+$/;
 
 /**
  * A phone number in any country's way of writing it, a vanity number ("1-800-FLOWERS"), or an
- * internal extension alone ("x1234"): at least three digits, at most 15 before an extension, and
- * nothing but digits, grouping marks and capital letters. Only text that is plainly no number
- * ("call me", "n/a") is refused (review S1).
+ * internal extension alone ("x1234"): at least three digits, at most 15 with its letters before an
+ * extension, and nothing but digits, grouping marks and letters, read after NFC normalization.
+ * Only text that is plainly no number ("call me", "n/a") is refused (reviews S1, R2-N2).
  */
 export function isPhoneNumber(text: string) {
-  const said = text.trim();
+  const said = text.normalize("NFC").trim();
   if (/^(?:ext(?:ension)?\.?|x|#)\s*\d{1,6}$/i.test(said)) return true;
   const number = said.replace(EXTENSION, "");
   const digits = number.replace(/\D/g, "").length;
-  const letters = number.replace(/[^A-Z]/g, "").length;
+  const letters = number.replace(/[^A-Za-z]/g, "").length;
   return DIALLED.test(number) && digits >= 3 && digits + letters <= 15 && letters <= 10;
 }
 

@@ -1,4 +1,3 @@
-import { CHECKED_AT_2026_10_11 } from "@ofrecord/schemas/api-changes";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError, type ServiceError } from "../errors.ts";
@@ -274,11 +273,12 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
 
   describe("email and phone values by API version (review S1)", () => {
     it("stores any text for a caller pinned to 2026-10-11, and an import's Undo puts such a value back", async () => {
-      const old = await h.run<{ id: string }>("create-record", "admin", {
+      // A caller pinned to 2026-10-11, as the router passes the version its request was made at.
+      const pinned = h.caller("admin", { apiVersion: "2026-10-11" });
+      const old = await h.run<{ id: string }>("create-record", pinned, {
         object_id: vendors,
         values: { name: "Old Mail Co", email: ["old mail"] },
-        [CHECKED_AT_2026_10_11]: true,
-      } as Values);
+      });
       expect((await valuesOf(old.id)).email).toEqual(["old mail"]);
       const refused = await failure(
         h.run("update-record", "admin", { record_id: old.id, values: { email: ["old mail"] } }),
