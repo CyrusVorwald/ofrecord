@@ -20,7 +20,7 @@ await clockWatch.ready;
 // Search scans rows under row security unless an administrator marked its text match leakproof.
 const searchNote = await searchScanNote(pool).catch(() => null);
 if (searchNote) console.log(searchNote);
-const { app, service, drain, close } = createApp({
+const { app, service, serverPaths, drain, close } = createApp({
   profile,
   db,
   accessLog: (line) => console.log(line),
@@ -46,7 +46,7 @@ if (process.env.NODE_ENV === "production") {
     start,
     service,
     publicUrl: profile.publicUrl,
-    serverPaths: profile.http.map((surface) => surface.path),
+    serverPaths,
     ...(profile.teamsApp ? { teamsFrames: profile.teamsApp.frameAncestors } : {}),
     signOutTarget: signOutTarget(profile.ports.identity, profile.publicUrl),
   });

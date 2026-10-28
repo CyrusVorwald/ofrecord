@@ -53,6 +53,8 @@ function webApp() {
     start,
     service,
     publicUrl,
+    // The paths the server owns, as createApp reads them from its routes (A-18).
+    serverPaths: ["/api", "/auth", "/email"],
     teamsFrames: ["https://gov.teams.microsoft.us", "https://*.gov.teams.microsoft.us"],
   });
   return { app, root, received };

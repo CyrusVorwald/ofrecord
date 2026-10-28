@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { NONCE_HEADER } from "@ofrecord/schemas/http";
 import type { Context, Env, Hono } from "hono";
-import { reservedPaths } from "./app.ts";
 import { safeReturnTo } from "./auth.ts";
 import { type CallerDeps, callerFrom } from "./caller.ts";
 import { type SignOutTarget, signOutFormAction } from "./sign-out.ts";
@@ -13,13 +12,16 @@ export interface StartEntry {
   fetch(request: Request): Response | Promise<Response>;
 }
 
+/** The paths the built web app serves its own files under, which no adapter surface may take. */
+export const WEB_APP_PATHS: readonly string[] = ["/assets"];
+
 interface WebAppOptions {
   /** The built client directory, `dist/client`. */
   root: string;
   start: StartEntry;
   service: CallerDeps["service"];
   publicUrl: string;
-  /** Paths the process serves itself beside the reserved ones, such as adapter surfaces. */
+  /** The first segments of the paths the process serves itself, its routes and adapter surfaces. */
   serverPaths?: readonly string[];
   /**
    * The Teams clients that may frame OfRecord's tab page (`/teams`), where the profile selects
@@ -91,7 +93,7 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
  */
 export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
   const staticPolicy = webAppPolicy();
-  const serverPaths = [...reservedPaths, ...(options.serverPaths ?? [])];
+  const serverPaths = [...WEB_APP_PATHS, ...(options.serverPaths ?? [])];
   // A built file with a Brotli or gzip copy beside it (tools/precompress.ts) goes out as that copy
   // to a browser that accepts it.
   const serveFile = serveStatic({ root: options.root, precompressed: true });
