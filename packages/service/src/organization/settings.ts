@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { DEFAULT_REMINDERS } from "@ofrecord/engine";
+import { canonical, DEFAULT_REMINDERS } from "@ofrecord/engine";
 import type { ChecksCeiling, HomeView } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { defaultCalendar } from "@ofrecord/schemas/working-calendar";
@@ -106,11 +106,14 @@ async function homeNamed(ctx: OperationContext, view: HomeView | null) {
   return { ...view, ...(found ? { name: found.name } : {}) };
 }
 
+/** Whether a setting's value is unchanged, whatever order its keys were read in (quality H-2). */
+const same = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
+
 /** Sets the default home view, or with null unsets it, audited when it changes (wave 7, OWN-1). */
 async function setHome(ctx: OperationContext, to: HomeView | null): Promise<void> {
   const organizationId = ctx.session.organizationId;
   const from = await defaultHomeView(ctx);
-  if (JSON.stringify(from) === JSON.stringify(to)) return;
+  if (same(from, to)) return;
   await ensureRow(ctx);
   await setDefaultHomeView(ctx, to);
   await record(ctx, "settings.changed", "organization", organizationId, {
@@ -186,7 +189,7 @@ async function setCalendar(
   const days = [...new Set(to.working_days)].sort((a, b) => a - b);
   const closed = [...new Set(to.closed_days)].sort();
   const next: CalendarShown = { ...to, working_days: days, closed_days: closed };
-  if (JSON.stringify(from) === JSON.stringify(next)) return;
+  if (same(from, next)) return;
   await ctx.tx.execute(
     sql`UPDATE organization_settings
            SET calendar_time_zone = ${next.time_zone},
@@ -209,7 +212,7 @@ async function setCalendar(
 async function setReminders(ctx: OperationContext, to: RemindersShown | null): Promise<void> {
   const organizationId = ctx.session.organizationId;
   const from = storedReminders(await reminderDefaultOf(ctx.tx, { organizationId }));
-  if (JSON.stringify(from) === JSON.stringify(to)) return;
+  if (same(from, to)) return;
   await ensureRow(ctx);
   await ctx.tx.execute(
     sql`UPDATE organization_settings
@@ -248,7 +251,7 @@ async function setMeetings(
   const from = await meetingSettingsOf(ctx.tx, organizationId);
   for (const key of Object.keys(meetingColumns) as (keyof typeof meetingColumns)[]) {
     const value = to[key];
-    if (value === undefined || JSON.stringify(value) === JSON.stringify(from[key])) continue;
+    if (value === undefined || same(value, from[key])) continue;
     await ensureRow(ctx);
     const column = sql.raw(meetingColumns[key]);
     const stored = key === "capture_rules" && value !== null ? jsonb(value) : value;
