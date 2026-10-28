@@ -144,14 +144,14 @@ export function useRememberedFilter(projectId: string, view: View) {
   const scope = `view-preference:${projectId}:${key}`;
   // A filter remembered or forgotten and still being sent is the one that holds, whatever a read
   // answered meanwhile brings back (RL-8a, review N2): TanStack's pattern of showing a mutation's
-  // own variables while it is pending, with no state of our own.
+  // own variables while it is pending, with no state of our own. A read is not cancelled: one
+  // still on its first answer would leave the page with nothing to show.
   const sending = useMutationState({
     filters: { status: "pending", predicate: (m) => m.options.scope?.id === scope },
     select: (m) => (m.state.variables as { input?: { filter?: QueryFilter | null } }).input?.filter,
   }).filter((filter) => filter !== undefined);
   const held = usePreference(projectId, key)?.filter ?? null;
   const remembered = sending.length ? (sending.at(-1) ?? null) : held;
-  const queryClient = useQueryClient();
   const store = useStore(projectId, key);
   const online = useOnline();
   // In the order the reader chose them (the sweep's A-2, for this one write).
@@ -162,8 +162,6 @@ export function useRememberedFilter(projectId: string, view: View) {
   return {
     remembered,
     remember(filter: QueryFilter | null) {
-      // A read already on its way would answer what was remembered before.
-      void queryClient.cancelQueries({ queryKey: keys.viewPreferences(projectId) });
       store({ filter });
       if (online) save.mutate({ project_id: projectId, view_key: key, filter });
     },

@@ -302,10 +302,13 @@ test("changing between two saved tabs moves no tab (review B2)", async ({ page, 
   const a = await makeView(ctx, `0 A ${run}`);
   const b = await makeView(ctx, `0 B ${run}`);
   try {
+    // Wide enough that every tab is in view, so the strip has nothing to scroll (review R3-7's).
+    await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto(`${list}?view=${a.id}`);
     const tabA = views(page).getByRole("link", { name: new RegExp(`^0 A ${run}`) });
     const tabB = views(page).getByRole("link", { name: new RegExp(`^0 B ${run}`) });
     await expect(tabA).toHaveAttribute("aria-current", "page");
+    await expect(tabB).toBeInViewport({ ratio: 1 });
     const was = await boxOf(tabB);
     await tabB.click();
     await expect(tabB).toHaveAttribute("aria-current", "page");

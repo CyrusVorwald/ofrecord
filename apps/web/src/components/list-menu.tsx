@@ -394,12 +394,17 @@ function SheetRow({
 
 /** The lead section's rows: acts, then each group's choices under its label, marked when they hold. */
 function LeadEntries({ items, onDone }: { items: LeadItem[]; onDone: (item: LeadItem) => void }) {
-  const groups = [...new Set(items.map((i) => i.group))];
-  return groups.map((group) => {
-    const rows = items.filter((i) => i.group === group);
+  // In the items' own order, each run of one group together, as the desktop menu draws them.
+  const runs: { group: string | undefined; rows: LeadItem[] }[] = [];
+  for (const item of items) {
+    const last = runs.at(-1);
+    if (last && last.group === item.group) last.rows.push(item);
+    else runs.push({ group: item.group, rows: [item] });
+  }
+  return runs.map(({ group, rows }, i) => {
     return (
       <div
-        key={group ?? "acts"}
+        key={`${group ?? "acts"}-${i}`}
         {...(group ? { role: "group", "aria-label": group } : {})}
         className="flex flex-col"
       >
