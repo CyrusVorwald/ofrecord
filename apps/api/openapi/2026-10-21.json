@@ -23969,7 +23969,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "Wave 7 daily-work after rebasing onto records-lists: time_zone_chosen, theme, time_format, delegation notice kinds and a decision's inbox outcome",
+      "reason": "update-attribute may refuse a cleared default as attribute-in-use (inline-reveal-2, the authoring-fixes S6 follow-up)",
       "date": "2026-10-28"
     }
   },
@@ -25167,7 +25167,7 @@
     },
     "/api/v1/attributes/{attribute_id}": {
       "patch": {
-        "description": "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist.",
+        "description": "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist, and clearing a default fails while a step of a current process would then never apply.",
         "operationId": "update-attribute",
         "parameters": [
           {
@@ -25383,6 +25383,7 @@
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
+          "attribute-in-use",
           "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
