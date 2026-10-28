@@ -18,7 +18,14 @@ import {
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idPage } from "../pagination.ts";
 import { refuseInvited } from "../participants.ts";
-import { asActor, asSystem, effectivePermissions, holdersOf } from "../permissions.ts";
+import {
+  asActor,
+  asSystem,
+  type EffectivePermissions,
+  effectivePermissions,
+  holdersOf,
+  systemActorOf,
+} from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -203,6 +210,8 @@ async function checkedGrants(
  * administrator's change made while they waited (review R3-6: only the true reason).
  */
 const NO_LONGER_ADMINISTERS = "You no longer administer this role.";
+/** What a member who lost the right to manage the organization meanwhile is told (review R4-1, R4-2). */
+export const NO_LONGER_MANAGES_ORG = "You no longer manage the organization.";
 /** What a member who lost the right to manage members meanwhile is told. */
 const NO_LONGER_MANAGES = "You no longer manage members.";
 /** What a change that would leave no one to manage members is told, the database's refusal too. */
@@ -218,14 +227,29 @@ async function lockAdministrators(
   grants: readonly { projectId: string | null }[],
   message = NO_LONGER_ADMINISTERS,
 ) {
+  await lockAndRecheck(
+    ctx,
+    (now) =>
+      now.organization.has(MANAGE_MEMBERS) ||
+      grants.every((g) => g.projectId !== null && now.project(g.projectId).has("project.manage")),
+    message,
+  );
+}
+
+/**
+ * Takes the Organization's administrators' lock, then reads the caller's permissions again and
+ * refuses unless `holds` them still (reviews R2-4, R4-1): a demotion committed while the write
+ * waited is seen. The Organization's own System Actor holds every permission by no grant anyone
+ * could change, so it is not read again; known by its id, never by a context's kind (R4-3).
+ */
+export async function lockAndRecheck(
+  ctx: OperationContext,
+  holds: (now: EffectivePermissions) => boolean,
+  message: string,
+): Promise<void> {
   await lockTx(ctx.tx, "administrators", ctx.session.organizationId);
-  // The System holds every permission, by no grant anyone could change meanwhile (the seed's invitations).
-  if (ctx.actor.kind === "system") return;
-  const now = await effectivePermissions(ctx.tx, ctx.actor.id);
-  if (now.organization.has(MANAGE_MEMBERS)) return;
-  for (const g of grants)
-    if (g.projectId === null || !now.project(g.projectId).has("project.manage"))
-      throw notPermitted(message);
+  if ((await systemActorOf(ctx.tx, ctx.session.organizationId))?.id === ctx.actor.id) return;
+  if (!holds(await effectivePermissions(ctx.tx, ctx.actor.id))) throw notPermitted(message);
 }
 
 /**
@@ -233,7 +257,7 @@ async function lockAdministrators(
  * and `guard_member_update`, reviews N11 and R2-5) said as the service says it, never as a
  * failed query (R2-4, R3-2).
  */
-async function permittedOrRefused<T>(change: Promise<T>, message: string): Promise<T> {
+export async function permittedOrRefused<T>(change: Promise<T>, message: string): Promise<T> {
   try {
     return await change;
   } catch (error) {

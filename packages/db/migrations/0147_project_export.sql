@@ -33,12 +33,15 @@ END
 $fn$;--> statement-breakpoint
 CREATE TRIGGER roles_guard_update BEFORE UPDATE ON "roles" FOR EACH ROW EXECUTE FUNCTION guard_role_update();--> statement-breakpoint
 -- A Role, made or changed, holds each permission once, and exports only where it reads (review N1
--- and R3-5), so no such Role can be made.
+-- and R3-5), so no such Role can be made. A caller who may make no Role is left to the insert
+-- policy's refusal, so they are told they may not, not what is wrong with the Role (R4-4).
 CREATE FUNCTION guard_role_shape() RETURNS trigger LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $fn$
 BEGIN
-  IF current_user <> 'ofrecord_app' THEN
+  IF current_user <> 'ofrecord_app'
+     OR TG_OP = 'INSERT' AND NOT (holds_organization_permission('org.manage')
+                                  OR holds_organization_permission('org.definitions.manage')) THEN
     RETURN NEW;
   END IF;
   IF cardinality(NEW.permissions) <> (SELECT count(DISTINCT p) FROM unnest(NEW.permissions) p) THEN

@@ -3,14 +3,22 @@ import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { invalidFields, notFound } from "../errors.ts";
+import { invalidFields, notFound, notPermitted } from "../errors.ts";
 import { idPage } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
 import { implement } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { textArray, uuidArray, visibleProject } from "../sql.ts";
-import { adminOperations, memberColumns, projectColumns, seenBy } from "./admin.ts";
+import {
+  adminOperations,
+  lockAndRecheck,
+  memberColumns,
+  NO_LONGER_MANAGES_ORG,
+  permittedOrRefused,
+  projectColumns,
+  seenBy,
+} from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
 import { calendarOf } from "./calendar.ts";
 import { homeOf, homeOperations, ownHomeView } from "./home.ts";
@@ -117,6 +125,8 @@ const listRoles = implement(contracts.listRoles, {
 const updateRole = implement(contracts.updateRole, {
   scope: "organization",
   async handler(ctx, input) {
+    // After any demotion committed while this waited, as every administrator's write (review R4-1).
+    await lockAndRecheck(ctx, (now) => now.organization.has("org.manage"), NO_LONGER_MANAGES_ORG);
     const role = await one<z.input<typeof RoleRow>>(
       ctx.tx,
       sql`SELECT id, name, permissions, is_builtin, created_at FROM roles
@@ -143,9 +153,16 @@ const updateRole = implement(contracts.updateRole, {
         },
       ]);
     const permissions = [...role.permissions.filter((p) => !removed.includes(p)), ...added];
-    await ctx.tx.execute(
-      sql`UPDATE roles SET permissions = ${textArray(permissions)} WHERE id = ${role.id}`,
+    // The row policy matches no row for a caller who may no longer manage the organization, so a
+    // change that wrote nothing is refused before anything is recorded (review R4-1).
+    const changed = await permittedOrRefused(
+      one<{ id: string }>(
+        ctx.tx,
+        sql`UPDATE roles SET permissions = ${textArray(permissions)} WHERE id = ${role.id} RETURNING id`,
+      ),
+      NO_LONGER_MANAGES_ORG,
     );
+    if (!changed) throw notPermitted(NO_LONGER_MANAGES_ORG);
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "role.updated",
       actorId: ctx.actor.id,

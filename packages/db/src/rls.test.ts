@@ -614,6 +614,10 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await admin.insert("roles", role(["project.read", "project.read"]))).toBe("23514");
     expect(await admin.insert("roles", role(["project.export"]))).toBe("23514");
     expect(await admin.insert("roles", role(["project.read", "project.export"]))).toBeNull();
+    // Someone who may make no role is told so, not what is wrong with the one they tried (R4-4).
+    const limited = as(fx.B.limited.session);
+    expect(await limited.insert("roles", role(["project.read", "project.read"]))).toBe("42501");
+    expect(await limited.insert("roles", role(["project.export"]))).toBe("42501");
   });
 
   describe("two administrators taking each other away at once (review R3-1)", () => {

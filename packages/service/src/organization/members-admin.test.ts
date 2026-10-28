@@ -468,6 +468,91 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     expect(await rolesHeld(made.id)).toEqual([roles.Viewer]);
   });
 
+  /**
+   * Runs `write` while the System, in a transaction of its own, holds what it waits on (`hold`) and
+   * takes away its caller's Admin grant; commits once the write waits on a lock, and answers the
+   * write's settled result.
+   */
+  const whileDemoted = async (
+    grantId: string,
+    hold: ReturnType<typeof sql>,
+    write: () => Promise<unknown>,
+  ) => {
+    let settled!: Promise<PromiseSettledResult<unknown>>;
+    await h.sql("system", async (tx) => {
+      await tx.execute(hold);
+      await tx.execute(sql`UPDATE role_grants SET revoked_at = now() WHERE id = ${grantId}`);
+      settled = write().then(
+        (value) => ({ status: "fulfilled", value }) as const,
+        (reason) => ({ status: "rejected", reason }) as const,
+      );
+      await expect
+        .poll(
+          async () =>
+            (
+              await h.db.execute<{ n: number }>(
+                sql`SELECT count(*)::int AS n FROM pg_stat_activity
+                     WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+              )
+            ).rows[0]?.n,
+          { timeout: 10_000 },
+        )
+        .toBeGreaterThan(0);
+    });
+    return settled;
+  };
+  const adminGrantOf = async (memberId: string) =>
+    (await grantsOf(memberId)).find((g) => g.role_id === roles.Admin && g.project_id === null);
+
+  it("an administrator demoted while update-role waits is refused, the role unchanged and nothing recorded (review R4-1)", async () => {
+    const other = await anotherAdministrator(`update-role-${uuidv7().slice(-6)}`);
+    const held = (await adminGrantOf(other.memberId)) as Grant;
+    const role = roles.Viewer as string;
+    const before = await h.sql("admin", (tx) =>
+      rows<{ permissions: string[] }>(tx, sql`SELECT permissions FROM roles WHERE id = ${role}`),
+    );
+    const result = await whileDemoted(
+      held.id,
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`administrators:${h.organization.organizationId}`}, 0))`,
+      () =>
+        h.run("update-role", other.caller, {
+          role_id: role,
+          permissions: { "project.export": false },
+        }),
+    );
+    expect(result.status).toBe("rejected");
+    const reason = (result as PromiseRejectedResult).reason;
+    expect(isServiceError(reason, "not_permitted") && reason.message).toBe(
+      "You no longer manage the organization.",
+    );
+    const after = await h.sql("admin", (tx) =>
+      rows<{ permissions: string[] }>(tx, sql`SELECT permissions FROM roles WHERE id = ${role}`),
+    );
+    expect(after).toEqual(before);
+    const recorded = await h.sql("admin", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM audit_events WHERE kind = 'role.updated' AND actor_id = ${other.caller.actor.id}`,
+      ),
+    );
+    expect(recorded).toEqual([]);
+  });
+
+  it("an administrator demoted while update-join-role waits is told so plainly (review R4-2)", async () => {
+    const other = await anotherAdministrator(`join-role-${uuidv7().slice(-6)}`);
+    const held = (await adminGrantOf(other.memberId)) as Grant;
+    const result = await whileDemoted(
+      held.id,
+      sql`SELECT id FROM organization_settings FOR UPDATE`,
+      () => h.run("update-join-role", other.caller, { role_id: roles.Viewer }),
+    );
+    expect(result.status).toBe("rejected");
+    const reason = (result as PromiseRejectedResult).reason;
+    expect(isServiceError(reason, "not_permitted") && reason.message).toBe(
+      "You no longer manage the organization.",
+    );
+  });
+
   it("a change inside the Undo window and its Undo re-route nothing and send nothing", async () => {
     const at = await h.purchaseToApproval();
     await h.run("reassign", "admin", {
