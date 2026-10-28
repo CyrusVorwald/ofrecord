@@ -92,7 +92,7 @@ export function readsList(
  * Whether a person may export anything: `project.export` across the organization or in a project,
  * which an organization's records of no project need, since every member reads them.
  */
-export const exportsAnywhere = (permissions: EffectivePermissions) =>
+const exportsAnywhere = (permissions: EffectivePermissions) =>
   permissions.organization.has("project.export") ||
   Object.values(permissions.projects()).some((held) => held.includes("project.export"));
 

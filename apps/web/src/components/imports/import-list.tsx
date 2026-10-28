@@ -25,7 +25,7 @@ import { useWrite } from "@/lib/writes";
 type Names = { one: string; many: string };
 
 /** What an import's Undo reads again: every import, and the records it may have changed. */
-export const undoReads = { invalidates: [keys.lists("imports"), keys.lists("records")] };
+const undoReads = { invalidates: [keys.lists("imports"), keys.lists("records")] };
 
 /**
  * Whether an import may still be undone, drawn again the moment its day ends rather than at the
