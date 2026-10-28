@@ -107,6 +107,8 @@ export const keys = {
    * N9); not under the list's own key, whose entries are the list's pages.
    */
   waitingOnRoles: (input: Params) => ["waiting-on-roles", input] as const,
+  /** Every list's Roles, which a case's change makes stale (review R2-7). */
+  everyWaitingOnRoles: () => ["waiting-on-roles"] as const,
   insight: (projectId: string, input: Params) =>
     ["processes", { project_id: projectId }, "insight", input] as const,
   /** The decisions or requirements a filter keeps (wave 6), under the same, for the same reason. */

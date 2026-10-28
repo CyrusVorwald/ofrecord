@@ -1,5 +1,5 @@
 import { CHOOSE_A_STAGE, insightBuckets, measures } from "@ofrecord/schemas/insights";
-import type { QueryFilter } from "@ofrecord/schemas/query";
+import type { QueryCondition, QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
@@ -17,6 +17,7 @@ import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { LoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { metaOptions } from "@/lib/assistant";
+import { isDrill } from "@/lib/case-list";
 import type { Reading } from "@/lib/display";
 import { formatHours } from "@/lib/format";
 import {
@@ -67,7 +68,7 @@ export interface InsightsPaneProps {
   /** The bar the case list is narrowed to now, by its condition, which the pane marks. */
   drill?: QueryFilter | undefined;
   /** Narrows the case list to a bar's cases, or clears it (null). */
-  onDrill: (drill: QueryFilter | null) => void;
+  onDrill: (drill: QueryCondition | null) => void;
   onClose: () => void;
   /** Whether the pane fills the page, its reading above the drilled rows (⌃⇧F, Linear's key). */
   fullscreen?: boolean;
@@ -189,7 +190,9 @@ function useMarks(
   const [mark, setMark] = useState<Mark | null>(null);
   const drilled = insight && drill ? markOfDrill(insight, drill) : null;
   const press = (m: Mark) => {
-    const filter = onDrill && insight?.subject === "cases" ? drillOf(insight, m) : null;
+    const made = onDrill && insight?.subject === "cases" ? drillOf(insight, m) : null;
+    // Only a bar's one value narrows the list; a segment's part lists its rows here (R2-3).
+    const filter = isDrill(made) ? made : null;
     if (!insight || !onDrill || !filter) {
       setMark(same(mark, m) ? null : m);
       return;

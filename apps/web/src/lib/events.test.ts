@@ -69,6 +69,7 @@ const caseChanged = [
   keys.lists("inbox-reminders"),
   keys.lists("assignments", { returned: true }),
   keys.lists("work-signals"),
+  keys.everyWaitingOnRoles(),
 ];
 const noticeFailed = [...caseChanged, projectFailing];
 const packages = packageList(projectId, caseId).queryKey;
@@ -462,6 +463,7 @@ describe("subscribeToEvents", () => {
       [{ queryKey: keys.lists("inbox-reminders") }, { cancelRefetch: false }],
       [{ queryKey: keys.lists("assignments", { returned: true }) }, { cancelRefetch: false }],
       [{ queryKey: keys.lists("work-signals") }, { cancelRefetch: false }],
+      [{ queryKey: keys.everyWaitingOnRoles() }, { cancelRefetch: false }],
     ]);
 
     // A refused stream is not reopened by the browser, so the client does it.

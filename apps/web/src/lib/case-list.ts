@@ -16,6 +16,7 @@ import {
   type LegacyCaseFilters,
   legacyCaseFilter,
   QUERY_LIMITS,
+  type QueryCondition,
   type QueryFilter,
   queryOperators,
   splitFlat,
@@ -94,7 +95,7 @@ export interface CasesSearch extends FlatKeys, LinkedDisplay {
    * chip of its own, named from the condition itself (review S3), which the reading does not read,
    * so the pane keeps every bar; like the search, a View does not save it.
    */
-  drill?: QueryFilter | undefined;
+  drill?: QueryCondition | undefined;
 }
 
 /** The flat filters a control sets. */
@@ -166,6 +167,22 @@ export function isFilter(value: unknown, depth = 1): value is QueryFilter {
 }
 
 /**
+ * Whether a value is a drill as a bar makes one (review R2-3): one condition, "is any of" one
+ * value, which its chip can name exactly; anything else, a `not`, an `or`, several values, is no
+ * drill, so a link cannot make the chip say other than the list.
+ */
+export function isDrill(value: unknown): value is QueryCondition {
+  if (!isFilter(value) || !isCondition(value)) return false;
+  const v = (value as QueryCondition).value;
+  return (
+    (value as QueryCondition).op === "any_of" &&
+    Array.isArray(v) &&
+    v.length === 1 &&
+    typeof v[0] === "string"
+  );
+}
+
+/**
  * Reads the list's search, each field falling back to its absence when it cannot be read, and
  * leaving out a value that is the default. The result names every key, undefined where absent,
  * because the router merges it over the raw search.
@@ -193,7 +210,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     filter: isFilter(search.filter) ? search.filter : undefined,
     as_of: readInstant(search.as_of),
     insights: text(search.insights, 800),
-    drill: isFilter(search.drill) ? search.drill : undefined,
+    drill: isDrill(search.drill) ? search.drill : undefined,
     ...readLinkedDisplay(search),
     limit:
       typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE

@@ -224,14 +224,23 @@ describe("insights in the browser", () => {
     );
     expect(stage?.many).toBe(true);
     expect(
-      drillWords({ and: [{ field: "state", op: "any_of", value: ["approved"] }] }, fieldOf, (v) =>
+      drillWords({ field: "state", op: "any_of", value: ["approved"] }, fieldOf, (v) =>
         v === "approved" ? "Approved" : v,
       ),
     ).toBe("State is Approved");
-    // A link carrying anything else beside the condition is not read as a drill at all.
-    expect(
-      validateCasesSearch({ drill: { label: "Stage: Review", filter: { field: "state" } } }).drill,
-    ).toBeUndefined();
+    // Only a bar's own shape is a drill: a `not`, an `or`, an `and`, several values, or anything
+    // beside the condition is dropped, so a link cannot make the chip say other than the list (R2-3).
+    const review = { field: "stage", op: "any_of", value: ["review"] };
+    for (const drill of [
+      { not: review },
+      { or: [review, { field: "state", op: "any_of", value: ["active"] }] },
+      { and: [review] },
+      { field: "stage", op: "none_of", value: ["review"] },
+      { field: "stage", op: "any_of", value: ["review", "decision"] },
+      { label: "Stage: Review", filter: review },
+    ])
+      expect(validateCasesSearch({ drill }).drill, JSON.stringify(drill)).toBeUndefined();
+    expect(validateCasesSearch({ drill: review }).drill).toEqual(review);
   });
 
   it("starts a new measure from its own slice and clears a segment the slice takes", () => {

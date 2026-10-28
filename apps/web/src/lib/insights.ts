@@ -15,7 +15,7 @@ import {
 import {
   allOf,
   builtInFields,
-  conditionsOf,
+  type QueryCondition,
   type QueryField,
   type QueryFilter,
 } from "@ofrecord/schemas/query";
@@ -420,24 +420,18 @@ export function scaleOf(most: number): Scale {
 }
 
 /**
- * A bar's condition as its chip says it, from the condition alone (review S3): "Stage is Review",
- * each part of a bar with a segment after a comma; a field the list does not know says its key.
+ * A bar's condition as its chip says it, from the condition alone (review S3, R2-3): "Stage is
+ * Review"; a field the list does not know is named by its key, never by another's name.
  */
 export function drillWords(
-  drill: QueryFilter,
+  drill: QueryCondition,
   fieldOf: (key: string) => QueryField | undefined,
   label: (value: string) => string,
 ): string {
-  return conditionsOf(drill)
-    .map((c) => {
-      const field = fieldOf(c.field);
-      if (!field) return c.field;
-      const words = conditionWords(c, field, label);
-      const one = Array.isArray(c.value) && c.value.length === 1;
-      const op = one ? words.op.replace(/ any of$/, "").replace(/^is any of$/, "is") : words.op;
-      return `${words.field} ${op} ${words.value}`;
-    })
-    .join(", ");
+  const field = fieldOf(drill.field);
+  if (!field) return `${drill.field} is ${String((drill.value as string[])[0])}`;
+  const words = conditionWords(drill, field, label);
+  return `${words.field} ${words.op.replace(/ any of$/, "").replace(/^is any of$/, "is")} ${words.value}`;
 }
 
 /** The decisions or requirements on the list's cases that a drill keeps: `case matches` the list's filter. */
