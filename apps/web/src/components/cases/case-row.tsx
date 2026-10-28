@@ -11,7 +11,7 @@ import { caseStateLabels } from "@/lib/format";
 /**
  * One case (product principle 1): its number and title, its process when the list holds several,
  * its active stages, every open requirement with whom it waits on in the engine's short words and
- * its deadline, and how long since it last changed. A line from 768 px, each requirement on one
+ * its deadline, and how long since it last changed. A line where the row is 672 px wide or more, so it stays one beside the Insights pane (wave 7, RL-11c), each requirement on one
  * line of its own length, a new one starting a new line only when it does not fit; two lines on a
  * phone, the second the marks, the first requirement, and how many more are open. An ended case
  * is quieter than work in progress.
@@ -49,7 +49,7 @@ export function CaseRow({
   const ended = row.final_state !== null;
   const requirements = summary.open_requirements;
   const shown = shows("open_requirements") ? requirements : [];
-  // Beside the title from 768 px, and first on the second line below it.
+  // Beside the title from 672 px of row, and first on the second line below it.
   const marks = caseMarks(row);
   // On a record's page a title that repeats the record's name says nothing; the process leads.
   const leadsWithProcess = subject !== undefined && row.title === subject;
@@ -78,26 +78,26 @@ export function CaseRow({
         />
         Case {row.number}
       </span>
-      <span className="flex min-w-0 flex-1 items-baseline gap-2 @3xl:w-72 @3xl:flex-none">
+      <span className="flex min-w-0 flex-1 items-baseline gap-2 @2xl:w-52 @2xl:flex-none @4xl:w-72">
         <span className={cn("min-w-0 truncate", ended ? "text-muted-foreground" : "font-medium")}>
           {leadsWithProcess ? row.process_name : row.title}
         </span>
         {marks && (
-          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-3xl:hidden">
+          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-2xl:hidden">
             {marks}
           </span>
         )}
       </span>
-      {/* After the title on a phone; from 768 px, after the process, as `order` places it. */}
+      {/* After the title on a phone; from 672 px of row, after the process, as `order` places it. */}
       {shows("stage") && (
-        <span className="max-w-1/3 shrink-0 truncate text-muted-foreground @max-3xl:empty:hidden @3xl:order-1 @3xl:w-24 @3xl:max-w-none">
+        <span className="max-w-1/3 shrink-0 truncate text-muted-foreground @max-2xl:empty:hidden @2xl:order-1 @2xl:w-24 @2xl:max-w-none">
           {summary.active_stages.map((stage) => stage.name).join(", ")}
         </span>
       )}
       {attributes.map((key) => (
         <span
           key={key}
-          className="shrink-0 truncate text-right text-muted-foreground tabular-nums @max-3xl:hidden @3xl:order-2 @3xl:w-28"
+          className="shrink-0 truncate text-right text-muted-foreground tabular-nums @max-2xl:hidden @2xl:order-2 @2xl:w-28"
         >
           <span className="sr-only">{columnNames[key] ?? "Value"}: </span>
           {values?.[key] ?? ""}
@@ -107,41 +107,41 @@ export function CaseRow({
         <RowAge
           at={row.started_at}
           label="Started"
-          className="@3xl:order-last @3xl:w-8 @3xl:text-right"
+          className="@2xl:order-last @2xl:w-8 @2xl:text-right"
         />
       )}
       {shows("updated") && (
         <RowAge
           at={row.updated_at}
           label="Last changed"
-          className="@3xl:order-last @3xl:w-8 @3xl:text-right"
+          className="@2xl:order-last @2xl:w-8 @2xl:text-right"
         />
       )}
       {/* On a phone, a line for the marks and the process, where either shows. */}
-      <span className="flex w-full min-w-0 items-baseline gap-x-3 overflow-hidden text-muted-foreground empty:hidden @3xl:contents">
-        {marks && <span className="flex shrink-0 items-baseline gap-1 @3xl:hidden">{marks}</span>}
+      <span className="flex w-full min-w-0 items-baseline gap-x-3 overflow-hidden text-muted-foreground empty:hidden @2xl:contents">
+        {marks && <span className="flex shrink-0 items-baseline gap-1 @2xl:hidden">{marks}</span>}
         {showProcess && !leadsWithProcess && (
-          <span className="max-w-1/2 shrink-0 truncate @3xl:w-40 @3xl:max-w-none">
+          <span className="max-w-1/2 shrink-0 truncate @2xl:w-40 @2xl:max-w-none">
             {row.process_name}
           </span>
         )}
       </span>
       {/*
-       * Every open requirement from 768 px, each on one line of its own; on a phone, a line of its
+       * Every open requirement from 672 px of row, each on one line of its own; on a phone, a line of its
        * own for the first, whom it waits on, its deadline, and how many more are open.
        */}
-      <span className="flex w-full min-w-0 items-baseline gap-x-2 overflow-hidden text-muted-foreground @max-3xl:empty:hidden @3xl:order-1 @3xl:w-auto @3xl:flex-1 @3xl:flex-wrap @3xl:gap-x-4 @3xl:gap-y-0.5 @3xl:overflow-visible">
+      <span className="flex w-full min-w-0 items-baseline gap-x-2 overflow-hidden text-muted-foreground @max-2xl:empty:hidden @2xl:order-1 @2xl:w-auto @2xl:flex-1 @2xl:flex-wrap @2xl:gap-x-4 @2xl:gap-y-0.5 @2xl:overflow-visible">
         {shown.map((r, i) => (
           <RequirementLine
             key={r.id}
             requirement={r}
             waiting={shows("waiting_on")}
             due={shows("due")}
-            className={cn(i > 0 && "@max-3xl:hidden")}
+            className={cn(i > 0 && "@max-2xl:hidden")}
           />
         ))}
         {shown.length > 1 && (
-          <span className="shrink-0 tabular-nums @3xl:hidden">
+          <span className="shrink-0 tabular-nums @2xl:hidden">
             <span aria-hidden>+{shown.length - 1}</span>
             <span className="sr-only">
               , and {shown.length - 1} more open{" "}
@@ -184,7 +184,7 @@ function RequirementLine({
         render={
           <span
             className={cn(
-              "flex min-w-0 flex-1 items-baseline @3xl:max-w-full @3xl:flex-none @3xl:whitespace-nowrap",
+              "flex min-w-0 flex-1 items-baseline @2xl:max-w-full @2xl:flex-none @2xl:whitespace-nowrap",
               className,
             )}
           />
@@ -194,13 +194,13 @@ function RequirementLine({
          * The name keeps up to its share of the line; whom it waits on takes the rest, and where
          * narrower than 48rem wraps rather than being cut (product principle 1).
          */}
-        <span className="max-w-1/3 shrink-0 truncate text-foreground @3xl:max-w-64 @3xl:shrink-4">
+        <span className="max-w-1/3 shrink-0 truncate text-foreground @2xl:max-w-64 @2xl:shrink-4">
           {r.name}
         </span>
         {waiting && (
           <>
             <Separator />
-            <span aria-hidden className="min-w-0 @3xl:truncate">
+            <span aria-hidden className="min-w-0 @2xl:truncate">
               {r.waiting_on_short}
             </span>
             <span className="sr-only">{r.waiting_on}</span>
@@ -213,8 +213,9 @@ function RequirementLine({
               <Overdue />
             ) : (
               <>
-                <span className="tabular-nums @max-3xl:hidden">{r.due_text}</span>
-                <span className="tabular-nums @3xl:hidden">
+                {/* The short date where the row is narrower than 56rem, as beside Insights. */}
+                <span className="tabular-nums @max-4xl:hidden">{r.due_text}</span>
+                <span className="tabular-nums @4xl:hidden">
                   <span className="sr-only">Due </span>
                   {r.due_short}
                 </span>
