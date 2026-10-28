@@ -73,8 +73,7 @@ export async function loadJob(ctx: OperationContext, id: string, lock = sql``) {
   return job;
 }
 
-const live = (attributes: readonly AttributeDef[]) =>
-  attributes.filter((a) => !a.archived_at);
+const live = (attributes: readonly AttributeDef[]) => attributes.filter((a) => !a.archived_at);
 
 /** The plan's input as the job holds it. */
 export const planInput = (job: JobRow) => ({
