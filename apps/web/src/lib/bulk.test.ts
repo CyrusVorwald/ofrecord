@@ -2,15 +2,21 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { caseDetail, commandResult, failure, json, PROJECT_ID } from "../testing/fixtures";
+import { caseRow } from "../testing/stories";
 import {
+  availability,
   bulkSentence,
+  caseNumbers,
+  countOf,
   type DecideItem,
   type DecideStatus,
   eachLimited,
   sendDecisions,
   sortRows,
+  writeEach,
 } from "./bulk";
 import { keys } from "./keys";
+import { hold, replicaOf } from "./replica";
 
 let queryClient: QueryClient;
 beforeEach(() => {
@@ -194,5 +200,117 @@ describe("what a bulk action says", () => {
     );
     expect(sorted.ok.map((row) => row.n)).toEqual([1, 3]);
     expect(sorted.skipped).toEqual([{ id: "row-2", caseNumber: 2, reason: "Case 2 is overdue." }]);
+  });
+});
+
+describe("availability, by what the act will do (RL-14)", () => {
+  const rows = [33, 35, 38].map((n) => ({ id: `row-${n}`, n }));
+  const sorted = (applies: number[]) =>
+    sortRows(
+      rows,
+      (row) => row.n,
+      (row) => (applies.includes(row.n) ? undefined : `You already follow Case ${row.n}.`),
+    );
+  const leaves = {
+    some: (cases: string) => `You already follow ${cases}.`,
+    all: (n: number) => `You already follow all ${n}.`,
+  };
+
+  it("names the cases it leaves together, and the count it acts on in the label", () => {
+    expect(availability(sorted([33]), 3, leaves)).toEqual({
+      enabled: true,
+      detail: "You already follow Cases 35 and 38.",
+    });
+    expect(countOf(1, 3, ["case", "cases"])).toBe("1 of 3 cases");
+    expect(countOf(3, 3, ["case", "cases"])).toBe("3 cases");
+    expect(countOf(0, 3, ["case", "cases"])).toBe("3 cases");
+  });
+
+  it("is disabled with every case named at once when it applies to none, and with the one's own reason alone", () => {
+    expect(availability(sorted([]), 3, leaves)).toEqual({
+      enabled: false,
+      disabledReason: "You already follow all 3.",
+    });
+    expect(
+      availability(
+        sortRows(
+          [rows[0] as (typeof rows)[0]],
+          (r) => r.n,
+          () => "Its own.",
+        ),
+        1,
+        leaves,
+      ),
+    ).toEqual({
+      enabled: false,
+      disabledReason: "Its own.",
+    });
+  });
+
+  it("keeps the first reason where an act names none together, as My work's do", () => {
+    expect(availability(sorted([33, 35]), 3)).toEqual({
+      enabled: true,
+      detail: "2 of 3. You already follow Case 38.",
+    });
+  });
+
+  it("says cases by number, in order, three at most", () => {
+    expect(caseNumbers([35])).toBe("Case 35");
+    expect(caseNumbers([38, 35])).toBe("Cases 35 and 38");
+    expect(caseNumbers([40, 33, 38, 35, 41])).toBe("Cases 33, 35, 38 and 2 more");
+  });
+});
+
+describe("writeEach with a store edit (RL-2)", () => {
+  const rowsOf = [1, 2].map((n) => caseRow(n));
+  const list = keys.lists("cases", { project_id: PROJECT_ID });
+  const following = (n: number) =>
+    (
+      replicaOf(queryClient).store.collections.case.get(caseId(n))?.data as
+        | { summary: { following: boolean } }
+        | undefined
+    )?.summary.following;
+
+  it("paints every row before any answer, keeps those taken, and rolls back the one refused", async () => {
+    hold(
+      queryClient,
+      list,
+      "case",
+      rowsOf.map((row) => ({ id: row.id, data: row })),
+      "10",
+    );
+    let release: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    serve(async (n) => {
+      await answered;
+      return n === 2
+        ? json(403, failure("not_permitted", "Sentinel you may not follow it."))
+        : json(200, { case_id: caseId(n), following: true });
+    });
+    const sending = writeEach(
+      queryClient,
+      rowsOf,
+      "follow-case",
+      (r) => ({ project_id: r.project_id, case_id: r.id }),
+      [list],
+      {
+        store: {
+          model: "case",
+          edit: (edits, input) =>
+            edits.update(input.case_id, (row) => ({
+              ...row,
+              summary: { ...row.summary, following: true },
+            })),
+        },
+      },
+    );
+    // Painted at the press, before any answer.
+    expect([following(1), following(2)]).toEqual([true, true]);
+    release();
+    const sent = await sending;
+    expect(sent.map((s) => s.ok)).toEqual([true, false]);
+    await vi.waitFor(() => expect(following(2)).toBe(false));
   });
 });

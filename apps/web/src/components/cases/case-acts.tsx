@@ -7,6 +7,7 @@ import { bulkSentence, type Sorted, sortRows, type Wrote, writeEach } from "@/li
 import { keys } from "@/lib/keys";
 import { mayRun, type Session } from "@/lib/session";
 import { say } from "@/lib/toasts";
+import type { StoreEdits } from "@/lib/writes";
 
 // What the reader does to cases from a list, beside opening and deciding (wave 7, CL-3): follow or
 // unfollow, mark read, remind, and reassign, each from a row's menu, the keys, or the palette on
@@ -75,15 +76,35 @@ export const remindItem = (row: Row, requirement: { id: string; name: string }):
   requirementName: requirement.name,
 });
 
-/** An Undo that did not go through for every case says so, in the bulk sentence (principle 4). */
-function undoFailed(undone: Parameters<typeof settled>[0]) {
-  const { skipped } = settled(undone);
-  if (skipped.length) say(bulkSentence({ done: "", failed: "undone" }, 0, skipped));
+/**
+ * Says the rows a write refused, in the bulk sentence (principle 4), and answers whether any row
+ * went through, which an Undo answers so "Undone" is never said over a refused one (K-2).
+ */
+function sayRefused(sent: Parameters<typeof settled>[0], failed: string): boolean {
+  const { ok, skipped } = settled(sent);
+  if (skipped.length) say(bulkSentence({ done: "", failed }, 0, skipped));
+  return ok.length > 0;
 }
+
+/** A case's row marked followed or not, in the store, as the write is sent (RL-2). */
+const followEdit = (on: boolean) => ({
+  model: "case" as const,
+  edit: (edits: StoreEdits<"case">, input: { case_id: string }) =>
+    edits.update(input.case_id, (row) => ({ ...row, summary: { ...row.summary, following: on } })),
+});
+
+/** A case's row with its comments read, or back to what it had, in the store, as sent. */
+const unreadEdit = (count: (caseId: string) => number) => ({
+  model: "case" as const,
+  edit: (edits: StoreEdits<"case">, input: { case_id: string }) =>
+    edits.update(input.case_id, (row) => ({ ...row, unread_comments: count(input.case_id) })),
+});
 
 /**
  * The acts, and the dialog Remind opens, which the page draws once. `projectSlug` is where a case
- * opens on Reassign.
+ * opens on Reassign. Follow, Unfollow and Mark as read are soft writes on the reader's own marks:
+ * each row changes in the store at the press and the toast says so then (FB-1, RL-2), not once
+ * every answer and a read of the list are back; a refused row goes back and is said.
  */
 export function useCaseActs(projectSlug: string): {
   follow: (rows: Row[], on: boolean) => Promise<void>;
@@ -99,72 +120,62 @@ export function useCaseActs(projectSlug: string): {
   const lists = [keys.lists("cases")];
 
   const follow = async (rows: Row[], on: boolean) => {
+    if (rows.length === 0) return;
     const verb = on
       ? { done: "Followed", failed: "followed", op: "follow-case", undo: "unfollow-case" }
       : { done: "Unfollowed", failed: "unfollowed", op: "unfollow-case", undo: "follow-case" };
     const body = (r: Row) => ({ project_id: r.project_id, case_id: r.id });
-    const sent = await writeEach(
-      queryClient,
-      rows,
-      verb.op as "follow-case" | "unfollow-case",
-      body,
-      lists,
-    );
-    const { ok, skipped } = settled(sent);
-    say(bulkSentence(verb, ok.length, skipped), {
-      ...(ok.length
-        ? {
-            undo: async () => {
-              const undone = await writeEach(
-                queryClient,
-                ok,
-                verb.undo as "follow-case" | "unfollow-case",
-                body,
-                lists,
-              );
-              undoFailed(undone);
-            },
-          }
-        : {}),
+    const send = (of: Row[], op: string, mark: boolean) =>
+      writeEach(queryClient, of, op as "follow-case" | "unfollow-case", body, lists, {
+        store: followEdit(mark),
+      });
+    const sending = send(rows, verb.op, on);
+    say(bulkSentence(verb, rows.length, []), {
+      undo: async () => {
+        // Only the rows that went through are put back, once their answers are in.
+        const { ok } = settled(await sending);
+        return ok.length > 0 && sayRefused(await send(ok, verb.undo, !on), "undone");
+      },
     });
+    sayRefused(await sending, verb.failed);
   };
 
   const markRead = async (rows: Row[]) => {
+    if (rows.length === 0) return;
     const now = new Date().toISOString();
-    const sent = await writeEach(
+    const unread = new Map(rows.map((r) => [r.id, r.unread_comments]));
+    const sending = writeEach(
       queryClient,
       rows,
       "mark-case-read",
       (r) => ({ project_id: r.project_id, case_id: r.id, read_through: now }),
       lists,
+      { store: unreadEdit(() => 0) },
     );
-    const was = new Map(sent.flatMap((s) => (s.ok ? [[s.row.id, s.output] as const] : [])));
-    const { ok: read, skipped } = settled(sent);
-    say(
-      read.length
-        ? `Marked ${plural(read.length)} as read.${skipped.length ? ` ${bulkSentence({ done: "", failed: "marked" }, 0, skipped)}` : ""}`
-        : bulkSentence({ done: "", failed: "marked" }, 0, skipped),
-      read.length
-        ? {
-            undo: async () => {
-              // The comments' marker and the case's inbox group, each back where it stood.
-              const undone = await writeEach(
-                queryClient,
-                read,
-                "mark-case-unread",
-                (r) => ({
-                  project_id: r.project_id,
-                  case_id: r.id,
-                  read_through: was.get(r.id)?.was_read_through ?? null,
-                  inbox_read_through: was.get(r.id)?.was_inbox_read_through ?? null,
-                }),
-                [...lists, keys.lists("inbox"), keys.inboxCount()],
-              );
-              undoFailed(undone);
-            },
-          }
-        : {},
-    );
+    say(`Marked ${plural(rows.length)} as read.`, {
+      undo: async () => {
+        const sent = await sending;
+        const was = new Map(sent.flatMap((s) => (s.ok ? [[s.row.id, s.output] as const] : [])));
+        const { ok: read } = settled(sent);
+        if (read.length === 0) return false;
+        // The comments' marker and the case's inbox group, each back where it stood.
+        const undone = await writeEach(
+          queryClient,
+          read,
+          "mark-case-unread",
+          (r) => ({
+            project_id: r.project_id,
+            case_id: r.id,
+            read_through: was.get(r.id)?.was_read_through ?? null,
+            inbox_read_through: was.get(r.id)?.was_inbox_read_through ?? null,
+          }),
+          [...lists, keys.lists("inbox"), keys.inboxCount()],
+          { store: unreadEdit((id) => unread.get(id) ?? 0) },
+        );
+        return sayRefused(undone, "undone");
+      },
+    });
+    sayRefused(await sending, "marked");
   };
 
   const reassign = (row: Row, requirementId: string) =>
