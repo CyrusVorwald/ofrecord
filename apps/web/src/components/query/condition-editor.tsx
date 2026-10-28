@@ -22,12 +22,24 @@ import { actorDirectory, records } from "@/lib/tables";
 /** Marks a condition's first value control, where its editor puts focus (RL-9). */
 const valueMark = { "data-condition-value": "" };
 
+/** A condition form's first value control, by its mark (`valueMark`). */
+const valueIn = (form: HTMLFormElement | null | undefined) =>
+  form
+    ? [...form.getElementsByTagName("*")].find(
+        (el): el is HTMLElement =>
+          el instanceof HTMLElement && el.dataset.conditionValue !== undefined,
+      )
+    : undefined;
+
+/** The class a condition's form carries, by which its popover finds it as it opens. */
+const EDITOR = "condition-editor";
+
 /**
  * Where a condition's popover puts focus as it opens: its value, so typing goes there and Enter
  * applies, as Linear's filter opens on its value (RL-9); the popover's first control without one.
  */
 export const focusValue = () =>
-  document.querySelector<HTMLElement>("[data-condition-value]") ?? true;
+  valueIn(document.getElementsByClassName(EDITOR)[0] as HTMLFormElement | undefined) ?? true;
 
 /** How many cases hold a value, where the list counted it (`count-case-values`). */
 export type ValueCount = (value: string) => number | undefined;
@@ -62,7 +74,7 @@ export function ConditionEditor({
   const form = useRef<HTMLFormElement>(null);
   // Mounted outside a popover, as in the Advanced filter, the value takes focus all the same.
   useEffect(() => {
-    form.current?.querySelector<HTMLElement>("[data-condition-value]")?.focus();
+    valueIn(form.current)?.focus();
   }, []);
   const apply = (event: FormEvent) => {
     event.preventDefault();
@@ -84,7 +96,7 @@ export function ConditionEditor({
       ref={form}
       onSubmit={apply}
       aria-label={`Filter by ${field.name}`}
-      className="flex w-72 flex-col gap-3 p-1"
+      className={`${EDITOR} flex w-72 flex-col gap-3 p-1`}
     >
       <p className="text-sm font-medium">{field.name}</p>
       <OperatorSelect
