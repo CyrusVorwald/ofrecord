@@ -1,5 +1,3 @@
-"use client";
-
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Button } from "@ofrecord/ui/components/button";
 import { useVisualViewport } from "@ofrecord/ui/hooks/use-visual-viewport";
