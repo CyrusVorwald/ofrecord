@@ -36,8 +36,10 @@ export interface OperationDefinition<
    * Answered without sign-in too, with what the deployment says of itself to anyone
    * (docs/security.md, What is answered without sign-in), and then with no `meta`: `get-meta`, so a
    * client can choose an API version before it holds a credential, as GitHub's `GET /versions` lets it.
+   * It names what an unsigned request is answered, the deployment's facts, so no other operation
+   * can be marked and answered get-meta's body by mistake (quality api A-9).
    */
-  anonymous?: true;
+  anonymous?: "deployment-meta";
   /** HTTP status of a success; 200 when absent. */
   status?: 200 | 201 | 202;
   /**

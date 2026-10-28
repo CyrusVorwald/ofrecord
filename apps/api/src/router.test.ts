@@ -142,6 +142,15 @@ describe("registry binding", async () => {
     documented.find((d) => d.id === name)?.op.responses[status]?.content?.["application/json"]
       ?.schema?.$ref;
 
+  it("refuses an unsigned get-meta a query field it does not take, as a signed-in one is (A-9)", async () => {
+    const response = await app.request("/api/v1/meta?x=1");
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { issues?: { path: (string | number)[] }[] };
+    expect(body.issues?.map((i) => i.path)).toEqual([["x"]]);
+    // With nothing extra it still answers anyone.
+    expect((await app.request("/api/v1/meta")).status).toBe(200);
+  });
+
   it("promises a read only the errors a read can answer", () => {
     const view = documented.find((d) => d.id === "get-view")?.op as Documented;
     // 431 is the server's own, to a request line and headers over its limit, whatever the operation.

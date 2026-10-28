@@ -123,6 +123,22 @@ function refuseEarlyDryRun(op: OperationDefinition, run: { dryRun?: boolean }, v
 }
 
 /**
+ * `get-meta` answers anyone, with the deployment's own facts and no `meta` (docs/security.md). It
+ * takes no input, so a query field is refused as a signed-in caller's is (A-9).
+ */
+async function deploymentMetaFor(
+  c: Context,
+  service: Service,
+  op: OperationDefinition,
+): Promise<Response> {
+  const stray = strayFields(Object.keys(c.req.queries()), {}, {});
+  if (stray.length > 0) throw invalidRequest(unknownSummary(stray) ?? "", stray);
+  // `dry_run` read as every request reads it, so `?dry_run=banana` is 400 signed in or not.
+  await requestInput(c, op);
+  return c.json(service.deploymentMeta());
+}
+
+/**
  * Every registry entry becomes one route, mechanically (docs/api-surface.md, One registry, three
  * outputs): path fields from the path template, the rest from the query on GET and the JSON body
  * otherwise, `dry_run` from the query (a command's preview, and from API version 2026-10-21 a
@@ -135,8 +151,7 @@ export function bindRegistry(app: Hono<Env>, service: Service): void {
     app.on(op.method, honoPath(op.path), async (c) => {
       const caller = await apiCallerFrom(c, service);
       if (caller === "bad_token") return badTokenResponse(c);
-      // `get-meta` answers anyone, with the deployment's own facts and no `meta` (docs/security.md).
-      if (!caller && op.anonymous) return c.json(service.deploymentMeta());
+      if (!caller && op.anonymous === "deployment-meta") return deploymentMetaFor(c, service, op);
       if (!caller) return errorResponse(c, notSignedIn());
       const { input, run } = await requestInput(c, op);
       // A caller pinned to an earlier API version may send the request it knew (ADR 0015).
