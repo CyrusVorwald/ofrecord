@@ -109,10 +109,10 @@ test("a spreadsheet maps by itself, skips a duplicate and a bad email, imports i
       async () => {
         await page.getByRole("link", { name: "Import vendors" }).click();
         const past = page.getByRole("region", { name: "Past imports" });
-        await expect(past.getByText(/^Imported 1 vendor · 2 skipped · /)).toBeVisible();
+        await expect(past.getByText(/^1 created · 2 skipped · 3 rows · /)).toBeVisible();
         expect(await axe(page)).toEqual([]);
         await past.getByRole("button", { name: "Undo import" }).click();
-        await expect(past.getByText(/^Undone · /)).toBeVisible();
+        await expect(past.getByText(/^Undone: 1 created taken back · 3 rows · /)).toBeVisible();
       },
       2,
     );
@@ -120,7 +120,7 @@ test("a spreadsheet maps by itself, skips a duplicate and a bad email, imports i
     await expect(
       page.getByRole("navigation", { name: "Vendors" }).getByRole("link", { name: "Imports" }),
     ).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText(/^Undone · /)).toBeVisible();
+    await expect(page.getByText(/^Undone: /)).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }
@@ -181,6 +181,37 @@ test("the Import page with its past imports, and an import's page, load within t
     const job = page.url();
     const planned = await measureCls(page, () => page.goto(job).then(() => undefined));
     expect(planned).toBeLessThanOrEqual(0.02);
+  } finally {
+    await cleanUp(admin.ctx, undefined, project.slug);
+  }
+});
+
+test("a draft left at its mapping is discarded from Past imports in one press and brought back from the toast in one", async ({
+  page,
+  signedIn,
+}) => {
+  const { admin, project, file } = await vendors(signedIn);
+  try {
+    await page.goto(`/projects/${project.slug}/objects/vendor/import`);
+    await page.getByLabel("CSV file", { exact: true }).setInputFiles(file);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("vendors.csv");
+    await page.goto(`/projects/${project.slug}/objects/vendor/import`);
+    const past = page.getByRole("region", { name: "Past imports" });
+    await expect(past.getByText(/^Not imported · 3 rows · /)).toBeVisible();
+    await expectPresses(
+      page,
+      async () => {
+        await past.getByRole("button", { name: "Discard vendors.csv" }).click();
+        await expect(past.getByRole("link", { name: "vendors.csv" })).toHaveCount(0);
+        const toast = page
+          .getByRole("region", { name: "Notifications" })
+          .getByRole("dialog", { name: "Discarded vendors.csv" });
+        await toast.getByRole("button", { name: "Undo" }).click();
+        await expect(past.getByRole("link", { name: "vendors.csv" })).toBeVisible();
+      },
+      2,
+    );
+    expect(await axe(page)).toEqual([]);
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }
