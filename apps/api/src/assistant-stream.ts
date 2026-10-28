@@ -24,8 +24,6 @@ import { API_BASE, bodyInput } from "./router.ts";
 const BUFFERED_EVENTS = 500;
 /** How long an ended turn is kept for a client coming back to hear its end. */
 const KEPT_AFTER_END_MS = 10 * 60_000;
-/** How many turns one person may have running at once. */
-const RUNNING_PER_PERSON = 3;
 
 type Sent = { seq: number; name: string; data: unknown };
 type Final = { name: "done" | "error" | "stopped"; data: unknown };
@@ -59,10 +57,6 @@ export class TurnHub {
   /** Each running turn's work, settled however it ends, for `close` to wait on. */
   private readonly working = new Set<Promise<void>>();
   private closing = false;
-
-  running(actorId: string): number {
-    return [...this.turns.values()].filter((t) => t.actorId === actorId && t.final === null).length;
-  }
 
   /** Starts a turn apart from any request: it runs to its end, or to an explicit Stop. */
   start(
@@ -249,12 +243,6 @@ export function bindAssistantStream(
     async (c: Context) => {
       const caller = await signedIn(c);
       if (!caller) return errorResponse(c, notSignedIn());
-      if (hub.running(caller.actor.id) >= RUNNING_PER_PERSON)
-        return errorResponse(c, {
-          status: 409,
-          code: "conflict",
-          message: "Three answers are already being worked for you. Wait for one to finish.",
-        });
       let body: Record<string, unknown>;
       try {
         body = await bodyInput(c);

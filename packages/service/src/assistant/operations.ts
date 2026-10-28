@@ -17,6 +17,7 @@ import { one, rows, withSession } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { assistantSetting, refuseOffOwnPage, refuseUnlessServed } from "./enabled.ts";
 import { requirementRowsOf } from "./reads.ts";
+import { reserveTurn } from "./running.ts";
 import { draftReason, pageSelection } from "./tasks.ts";
 import { changedAnything, failure, runTurn, type TurnOutcome, type TurnScope } from "./turn.ts";
 
@@ -282,6 +283,16 @@ async function prepareTurn(deps: RegistryDeps, caller: CallerContext, input: Ask
       assistantSetting(tx, deps, caller.session.organizationId),
     ),
   );
+  // One of the person's three places, held while the turn is worked (quality api A-7).
+  const release = reserveTurn(caller.actor.id);
+  try {
+    return await workTurn(deps, caller, input);
+  } finally {
+    release();
+  }
+}
+
+async function workTurn(deps: RegistryDeps, caller: CallerContext, input: AskInput) {
   const { scope, history, leftOut, readOutsideText } = await priorOf(deps, caller, input);
   const task = taskOf(scope, input);
   const { idempotencyKey: _key, ...person } = caller;

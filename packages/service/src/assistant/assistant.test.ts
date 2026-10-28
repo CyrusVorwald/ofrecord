@@ -3,7 +3,7 @@ import { PortError } from "@ofrecord/ports";
 import { memoryContextSearch } from "@ofrecord/ports/testing";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CallerContext, TurnEvent } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -972,6 +972,43 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
       "none",
     ]);
     expect(turns[1].text).not.toBe("");
+  });
+
+  it("refuses a fourth turn while three run, not another person's, and frees an ended one's place (A-7)", async () => {
+    // Every answer waits until the test lets them go, so three can be running at once.
+    const scripted = scriptedText(citeEachSource);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let entered = 0;
+    h.useText({
+      ...scripted,
+      async complete(input, follow) {
+        entered += 1;
+        await gate;
+        return scripted.complete(input, follow);
+      },
+    });
+    try {
+      const three = [1, 2, 3].map((n) => ask("approver", { text: `Question ${n}?` }));
+      await vi.waitFor(() => expect(entered).toBe(3), { timeout: 15_000 });
+      const fourth = await failure(ask("approver", { text: "A fourth?" }));
+      expect(fourth.code).toBe("conflict");
+      expect(fourth.message).toBe(
+        "Three answers are already being worked for you. Wait for one to finish.",
+      );
+      const another = ask("reviewer", { text: "Someone else's?" });
+      await vi.waitFor(() => expect(entered).toBe(4), { timeout: 15_000 });
+      release();
+      await Promise.all([...three, another]);
+      const after = await ask("approver", { text: "Now?" });
+      expect(after.turns[1].role).toBe("assistant");
+    } finally {
+      // Lets any ask still waiting go, so a failed assertion leaves none hanging.
+      release();
+      script(citeEachSource);
+    }
   });
 
   it("refuses a reason without an outcome on a requirement", async () => {
