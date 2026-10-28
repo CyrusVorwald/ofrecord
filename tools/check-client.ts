@@ -90,6 +90,8 @@ const KiB = 1024;
  * shared layers, `InlineConfirm` deleted; after review, the editor's overlay panel and Discard
  * with Undo; after the re-check, the panel's held findings and unsent reasons): the branch on
  * main 10a74bb8c measured 676 KiB rounded up, so 676, main's own number.
+ * 2026-10-27, records-lists part 2 (update-role in the operations table, the drill chip, the
+ * measures' groups): measured again at the final rebase; 671 KiB while building.
  */
 export const budget = {
   goal: 365 * KiB,
