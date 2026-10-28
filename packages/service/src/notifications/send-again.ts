@@ -7,6 +7,7 @@ import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
+import { lockTx } from "../sql.ts";
 import { addressStanding, clearAddress } from "./addresses.ts";
 import { resendStanding } from "./delivery-notes.ts";
 import { createNotice, noticeKey } from "./index.ts";
@@ -98,6 +99,8 @@ async function addressOf(
     throw invalid(
       "A member's address comes from their invitation. Invite them at the right address, or reassign.",
     );
+  // The lock both invitations take, so no one is invited at the address while it changes here.
+  await lockTx(ctx.tx, "participants", ctx.session.organizationId);
   const taken = await one(
     ctx.tx,
     sql`SELECT 1 FROM external_participants WHERE lower(email) = ${wanted} AND actor_id <> ${f.actor_id}

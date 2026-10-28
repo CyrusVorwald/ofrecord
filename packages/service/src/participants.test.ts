@@ -11,6 +11,7 @@ import {
   failure,
   type Harness,
   hasDatabase,
+  untilWaiting,
 } from "./testing/harness.ts";
 import {
   emailFile,
@@ -437,5 +438,58 @@ describe.skipIf(!hasDatabase())("sending a participant's notice again", () => {
     expect(await h.auditDetails("external_participant.address_corrected", pat.actor_id)).toEqual([
       expect.objectContaining({ from: "pat@bounce.ofrecord.test", to: "pat@marrow.example" }),
     ]);
+  });
+
+  it("gives a corrected address one owner when a member is invited at it meanwhile (runtime R1-14)", async () => {
+    const c = await f.start(f.marrow);
+    const sam = await f.invite(f.marrow, "sam@bounce.ofrecord.test", "Sam Reyes");
+    await h.drain();
+    const [failed] = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM delivery_failures WHERE case_id = ${c.id} AND actor_id = ${sam.actor_id}`,
+      ),
+    );
+    if (!failed) throw new Error("The bounce was not recorded.");
+    const address = "sam.reyes@marrow.example";
+    const release = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    // Holds Sam's row, so the correction waits at its update, after it checked the address is free.
+    const holding = h.sql("system", async (tx) => {
+      await tx.execute(
+        sql`SELECT 1 FROM external_participants WHERE actor_id = ${sam.actor_id} FOR UPDATE`,
+      );
+      held.resolve();
+      await release.promise;
+    });
+    await held.promise;
+    const correcting = h.run("send-notice-again", "admin", {
+      project_id: f.projectId,
+      case_id: c.id,
+      delivery_failure_id: failed.id,
+      email: address,
+    });
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    const inviting = h.run("invite-member", "admin", {
+      email: address,
+      grants: [{ role_id: await h.roleId("Viewer"), project_id: f.projectId }],
+    });
+    // The invitation either finishes, or waits behind the correction's lock on the participants.
+    await Promise.race([
+      inviting.catch(() => {}),
+      untilWaiting(h, sql`wait_event_type = 'Lock'`, 2),
+    ]);
+    release.resolve();
+    await holding;
+    const settled = await Promise.allSettled([correcting, inviting]);
+    expect(settled.filter((s) => s.status === "rejected")).toHaveLength(1);
+    const owners = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT actor_id AS id FROM external_participants WHERE lower(email) = ${address}
+            UNION ALL SELECT actor_id FROM members WHERE lower(email) = ${address}`,
+      ),
+    );
+    expect(owners).toHaveLength(1);
   });
 });
