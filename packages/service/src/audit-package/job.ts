@@ -59,7 +59,7 @@ export const AUDIT_PACKAGE_FAILED_REASON = `The package could not be generated. 
 export const AUDIT_PACKAGE_REVOKED_REASON =
   "The person who asked for this package may no longer generate one.";
 /** What a package of several cases says when its requester may no longer export (review R2-8). */
-export const AUDIT_PACKAGE_EXPORT_REVOKED_REASON =
+const AUDIT_PACKAGE_EXPORT_REVOKED_REASON =
   "The person who asked for this package may no longer export from this project.";
 /** What a package past what a ZIP without ZIP64 holds says, failed at once (quality B-3). */
 export const AUDIT_PACKAGE_TOO_LARGE_REASON =
