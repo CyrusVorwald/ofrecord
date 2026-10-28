@@ -23969,7 +23969,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "update-attribute may refuse a cleared default as attribute-in-use (inline-reveal-2, the authoring-fixes S6 follow-up)",
+      "reason": "Wave 7 daily-work after rebasing onto records-lists: time_zone_chosen, theme, time_format, delegation notice kinds and a decision's inbox outcome. Then inline-reveal-2: update-attribute may refuse a cleared default as attribute-in-use, and check-process answers change_parts, the part each of What changes is about",
       "date": "2026-10-28"
     }
   },
@@ -76349,6 +76349,16 @@
                         "blocking": {
                           "type": "boolean"
                         },
+                        "change_parts": {
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "type": "array",
+                          "x-ofrecord-since": "2026-10-21"
+                        },
                         "changes": {
                           "items": {
                             "type": "string"
@@ -76425,6 +76435,7 @@
                         "blocking",
                         "sentences",
                         "changes",
+                        "change_parts",
                         "checks_unavailable",
                         "outcomes",
                         "role_holders",
