@@ -62,7 +62,7 @@ Permissions are flat strings and answer what an Actor may do to a Case. A Role i
 | `project.waive` | waive a `mandatory` or `standard` Requirement |
 | `project.audit_package.generate` | generate Audit packages |
 | `project.override` (2) | supersede a veto |
-| `project.export` (wave 7) | export a list of Cases or Records, and an Insight's table, as CSV; held by every Role that reads unless an administrator takes it away (owner, 27 October) |
+| `project.export` (wave 7) | export a list of Cases or Records and an Insight's table as CSV, and an Audit package of a list or of several Cases; held by every Role that reads unless an administrator takes it away (owner, 27 October; 28 October for packages) |
 | `project.shares.manage` (2) | grant and revoke Shares |
 | `api.tokens.manage` (2) | create API tokens carrying a subset of one's own permissions |
 
@@ -75,7 +75,7 @@ Built-in Roles, created with each Organization:
 | Project admin | Contributor's, and `project.manage` |
 | Viewer | `project.read`, `project.cases.read_all`, `project.audit_package.generate`, `project.export` |
 
-A built-in Role's permissions are written once, when its Organization is created; a permission added to Admin's list later reaches existing Organizations by a data migration, as `project.export` reached every Role holding `project.read` (migration 0147). A Role is otherwise as it was made, except for the permissions an administrator switches on it: `update-role` (`org.manage`, wave 7) switches `project.export` on any Role but the built-in Admin, which holds every permission; a trigger refuses any other change of a Role's permissions, and its holders are held to the change from their next request.
+A built-in Role's permissions are written once, when its Organization is created; a permission added to Admin's list later reaches existing Organizations by a data migration, as `project.export` reached every Role holding `project.read` (migration 0147). A Role is otherwise as it was made, except for the permissions an administrator switches on it: `update-role` (`org.manage`, wave 7) switches `project.export` on any Role but the built-in Admin, which holds every permission; a trigger refuses any other change of a Role's permissions, each permission held twice, and export where the Role does not read, and its holders are held to the change from their next request. The database also holds who makes a Role or a grant (review N11): a Role is inserted only by whoever holds `org.manage` across the Organization, or, when it administers and manages nothing (no `org.*` and no `*.manage` permission), as a template's Roles, by whoever holds `org.definitions.manage`; a grant only by whoever holds `org.members.manage` across the Organization, or, in a Project, by its administrator (`project.manage`) of a Role with no organization permission; the System holds every organization permission. A Role is never renamed: its name is its key in `role:<name>` filters, `waiting_on_role`, and saved Views (DECISIONS.md).
 
 Templates create the Roles they name with the permissions the template gives each. A template never changes a Role the Organization already has: a Role of that name keeps its own permissions. The purchase request's Finance, Legal, and Approver Roles take Contributor's permissions; its Requester Role takes them without `project.cases.read_all`, so a requester reads their own Cases and the reviewers, approvers, and administrators read them all. `route` and `waive` are held by Admin only until granted.
 
