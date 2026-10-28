@@ -459,15 +459,14 @@ describe("notice templates", () => {
       const urls = text.split("\n").filter((l) => /^https?:\/\/\S+$/.test(l));
       expect(new Set(hrefs)).toEqual(new Set(urls));
       expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(escapeHtml(subject));
-      // Inline colours are the light palette's; the dark ones live in the one <style> block.
+      // Inline colours, every property ending in `color`, are the light palette's; the dark ones live
+      // in the one <style> block.
       const light = new Set<string>(Object.values(palette.light));
       const inline = [
         ...[...html.matchAll(/style="([^"]*)"/g)].flatMap((m) =>
-          [
-            ...(m[1] ?? "").matchAll(
-              /(?:^|;)\s*(?:background-color|border-color|color)\s*:\s*([^;]+)/g,
-            ),
-          ].map((c) => (c[1] ?? "").trim()),
+          [...(m[1] ?? "").matchAll(/(?:^|;)\s*[a-z-]*color\s*:\s*([^;]+)/g)].map((c) =>
+            (c[1] ?? "").trim(),
+          ),
         ),
         ...[...html.matchAll(/bgcolor="([^"]*)"/g)].map((m) => m[1] ?? ""),
       ];
