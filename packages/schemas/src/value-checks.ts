@@ -4,6 +4,7 @@ import type { Issue } from "./envelope.ts";
 import { type FormField, type FormSchema, SelectOptions } from "./form.ts";
 import { currencyCode, instant, isoDate } from "./inputs.ts";
 import { addressParts } from "./lists.ts";
+import { isEmailAddress, isPhoneNumber } from "./value-flaws.ts";
 
 /**
  * How a value of each Attribute type is checked before it is stored (docs/data-model.md, Attribute
@@ -111,16 +112,23 @@ const reference =
 /** Every Attribute type's check of one element, by name; adding a type is one entry here. */
 export const valueChecks = {
   text,
-  email: text,
+  // An address or a number is judged where every value is (records-lists 5.2): a record's edit, a
+  // form's answer, and an import's row read the same sentence.
+  email(value, field) {
+    const checked = text(value, field);
+    if (!checked.ok || isEmailAddress(value as string)) return checked;
+    return bad(field, "an email address, such as name@example.org");
+  },
   phone(value, field) {
-    if (typeof value === "string") return stored(value);
-    if (
-      value &&
-      typeof value === "object" &&
-      typeof (value as { e164?: unknown }).e164 === "string"
-    )
-      return stored(only(value, phoneParts));
-    return bad(field, "a phone number");
+    const said =
+      typeof value === "string"
+        ? value
+        : value && typeof value === "object"
+          ? (value as { e164?: unknown }).e164
+          : undefined;
+    if (typeof said !== "string" || !isPhoneNumber(said))
+      return bad(field, "a phone number, such as +1 202 555 0143");
+    return stored(typeof value === "string" ? value : only(value as object, phoneParts));
   },
   number(value, field) {
     return typeof value === "number" && Number.isFinite(value)
