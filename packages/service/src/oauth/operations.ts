@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { oauthClients, oauthGrants } from "@ofrecord/db/schema";
 import { newestApiVersion } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/oauth";
-import { and, desc, eq, gt, isNotNull, isNull, max, min, ne } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, max, min, ne, type SQL } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { databaseCode, databaseConstraint, notFound, ServiceError } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -31,6 +31,7 @@ const columns = {
 };
 
 type ClientRow = Awaited<ReturnType<typeof byId>>[number];
+type ClientAccess = (typeof oauthClients.access.enumValues)[number];
 
 const asRow = (r: ClientRow) => ({
   id: r.id,
@@ -89,7 +90,7 @@ const ALREADY_ALLOWED = () => new ServiceError("conflict", "This client is alrea
  */
 async function insertClient(
   ctx: OperationContext,
-  row: { id: string; described: DescribedClient; access: "read" | "write" },
+  row: { id: string; described: DescribedClient; access: ClientAccess },
 ): Promise<string> {
   const { described } = row;
   const [own] = await ctx.tx
@@ -193,6 +194,12 @@ const revokeOauthClient = implement(contracts.revokeOauthClient, {
 });
 
 /**
+ * An aggregate over a group, which always holds a row, so it is never null; Drizzle types every
+ * aggregate as nullable, since over no rows it would be.
+ */
+const ofGroup = <T>(aggregate: SQL<T>) => aggregate as SQL<NonNullable<T>>;
+
+/**
  * A person's own connections (the "Connected clients" page, as GitHub lists a person's authorized
  * OAuth apps): each client they signed in to and have not disconnected, one row per client however
  * many sign-ins it took, most recently used first. A grant renews its tokens at least hourly while
@@ -203,14 +210,14 @@ const listConnections = implement(contracts.listConnections, {
   async handler(ctx) {
     const g = oauthGrants;
     const c = oauthClients;
-    const lastUsed = max(g.updatedAt);
+    const lastUsed = ofGroup(max(g.updatedAt));
     const found = await ctx.tx
       .select({
         oauth_client_id: c.id,
         name: c.name,
         slug: c.slug,
-        scope: max(g.scope),
-        connected_at: min(g.createdAt),
+        scope: ofGroup(max(g.scope)),
+        connected_at: ofGroup(min(g.createdAt)),
         last_used_at: lastUsed,
       })
       .from(g)
@@ -226,23 +233,15 @@ const listConnections = implement(contracts.listConnections, {
       )
       .groupBy(c.id, c.name, c.slug)
       .orderBy(desc(lastUsed), c.id);
-    // Each group holds at least one grant, so its max and min are never null; the check says so
-    // to the compiler, which types an aggregate as nullable.
     return {
-      items: found.flatMap((r) =>
-        r.scope && r.connected_at && r.last_used_at
-          ? [
-              {
-                oauth_client_id: r.oauth_client_id,
-                name: r.name,
-                channel: `mcp:${r.slug}`,
-                scope: r.scope,
-                connected_at: r.connected_at.toISOString(),
-                last_used_at: r.last_used_at.toISOString(),
-              },
-            ]
-          : [],
-      ),
+      items: found.map((r) => ({
+        oauth_client_id: r.oauth_client_id,
+        name: r.name,
+        channel: `mcp:${r.slug}`,
+        scope: r.scope,
+        connected_at: r.connected_at.toISOString(),
+        last_used_at: r.last_used_at.toISOString(),
+      })),
     };
   },
 });
