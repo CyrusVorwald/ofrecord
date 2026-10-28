@@ -55,6 +55,7 @@ import { assignmentOpenAt, endedAt, overdueAt } from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import { coverageOf, queryWhere } from "../query/index.ts";
 import { displayNameOf } from "../records/display-name.ts";
+import { PARTY } from "../records/party.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, startingWith, uuidArray } from "../sql.ts";
@@ -130,7 +131,7 @@ export const caseTitleSearch = (q: string | undefined): SQL => {
 const caseSearch = (q: string | undefined, within: (project: SQL) => SQL): SQL => {
   if (q === undefined || /^\d{1,9}$/.test(q)) return caseTitleSearch(q);
   const like = containing(q);
-  const parties = sql`(SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = 'party'
+  const parties = sql`(SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = ${PARTY.slug}
       WHERE (r.project_id IS NULL OR ${within(sql`r.project_id`)}) AND ${displayNameOf(sql`r.id`, null)} ILIKE ${like})`;
   const naming = sql`(c.record_id IN ${parties}
       OR c.id IN (SELECT v.case_id FROM attribute_values v WHERE v.active_until IS NULL AND v.case_id IS NOT NULL AND v.reference_record_id IN ${parties})

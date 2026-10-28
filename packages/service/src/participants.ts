@@ -11,6 +11,7 @@ import { participantParties } from "./members.ts";
 import { idPage } from "./pagination.ts";
 import { asSystem } from "./permissions.ts";
 import { displayNameOf, recordDisplayNames } from "./records/display-name.ts";
+import { PARTY } from "./records/party.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
 import { scopeOf } from "./scope.ts";
 import { one, rows, type Tx } from "./session/index.ts";
@@ -55,7 +56,7 @@ async function partyRecord(tx: Tx, recordId: string): Promise<void> {
   const found = await one<{ archived: boolean }>(
     tx,
     sql`SELECT r.archived_at IS NOT NULL AS archived FROM records r JOIN objects o ON o.id = r.object_id
-         WHERE r.id = ${recordId} AND o.slug = 'party' AND o.is_builtin AND o.project_id IS NULL`,
+         WHERE r.id = ${recordId} AND o.slug = ${PARTY.slug} AND o.is_builtin AND o.project_id IS NULL`,
   );
   if (!found) throw notFound("That party was not found.");
   if (!found.archived) return;
@@ -241,7 +242,7 @@ async function withDisabling<T extends z.input<typeof ParticipantRow>>(
 export async function peopleOf(ctx: OperationContext, recordIds: readonly string[]) {
   const parties = await rows<{ id: string }>(
     ctx.tx,
-    sql`SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.slug = 'party' AND o.is_builtin
+    sql`SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.slug = ${PARTY.slug} AND o.is_builtin
          WHERE r.id = ANY(${uuidArray(recordIds)}) AND o.project_id IS NULL`,
   );
   const found = await participantRows(

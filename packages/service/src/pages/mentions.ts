@@ -1,6 +1,7 @@
 import { findMentions, type ReferenceTarget, type ReferenceTargetKind } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { displayNameOf } from "../records/display-name.ts";
+import { PARTY } from "../records/party.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { integerArray } from "../sql.ts";
 import { asTarget, resolveTargets, targetKey } from "./targets.ts";
@@ -47,7 +48,7 @@ async function candidates(tx: Tx, caseId: string, projectId: string, all: string
         UNION ALL
         (SELECT 'record', r.id, n.name FROM records r JOIN objects o ON o.id = r.object_id
           CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`r.id`, null)} AS name) n
-         WHERE o.slug = 'party' AND n.name IS NOT NULL AND ${named}
+         WHERE o.slug = ${PARTY.slug} AND n.name IS NOT NULL AND ${named}
          ORDER BY length(n.name) DESC LIMIT ${PARTY_LIMIT})`,
   );
   const numbers = caseNumbers(all);

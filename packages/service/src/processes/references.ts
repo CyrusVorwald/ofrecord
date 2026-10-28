@@ -1,6 +1,7 @@
 import { memberKey, type References } from "@ofrecord/engine";
 import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { PARTY } from "../records/party.ts";
 import { watchedFacts } from "../records/watched-facts.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
@@ -41,7 +42,7 @@ export async function resolveReferences(
                slug = ANY(string_to_array(${watchedFacts.join(",")}, ',')) AND EXISTS (
                  SELECT 1 FROM project_audit_watches w WHERE w.process_id = ${scope.processId ?? null}::uuid) AS watched,
                type = 'record_reference' AND config->>'object_id' IN (
-                 SELECT id::text FROM objects WHERE slug = 'party' AND is_builtin AND project_id IS NULL) AS party
+                 SELECT id::text FROM objects WHERE slug = ${PARTY.slug} AND is_builtin AND project_id IS NULL) AS party
           FROM attributes
          WHERE archived_at IS NULL AND (object_id = ${scope.objectId} OR process_id = ${scope.processId ?? null}::uuid)`,
   );
