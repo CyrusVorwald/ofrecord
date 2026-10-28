@@ -2,18 +2,13 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type DeliveryFailureKind, deliveryFailure, evaluate } from "@ofrecord/engine";
 import { type DeliveryReport, deliveryFailures } from "@ofrecord/ports";
-import type { Requirement } from "@ofrecord/schemas";
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { loadCase } from "../cases/load-state.ts";
-import { isServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { systemActorOf } from "../permissions.ts";
-import { refuseArchived } from "../projects.ts";
-import { inSavepoint } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, withSession } from "../session/index.ts";
@@ -26,7 +21,7 @@ import {
   openedKey,
   RECORD_DELIVERY_FAILURE_JOB,
 } from "./delivery-queue.ts";
-import { caseRecipients } from "./raise.ts";
+import { caseRecipients, raiseAcknowledgement } from "./raise.ts";
 
 /**
  * Nothing is silently undeliverable (docs/api-surface.md, Notices, Delivery failures; DocuSign's
@@ -104,31 +99,21 @@ async function raise(ctx: OperationContext, failureId: string, f: Failure): Prom
   const name =
     evaluate(loaded.state, ctx.now).requirements.find((r) => r.id === target.requirement_id)
       ?.name ?? target.requirement_id;
-  const requirement: Requirement = {
-    id: `${DELIVERY_REQUIREMENT_PREFIX}${failureId}`,
-    name: deliveryFailure.title(f.failure, name, target.person ?? "Someone"),
-    kind: "acknowledgement",
-    description: deliveryFailure.acknowledge,
-    satisfiedBy: { any: true },
-    assignment: { members: assignees.map((r) => r.email) },
-    enforcement: "standard",
-    // A nudge, not a gate: the bounced person's own Assignment already holds the case.
-    nudge: true,
-  };
-  try {
-    await inSavepoint(ctx, async (inner) => {
-      await refuseArchived(inner.tx, target.project_id);
-      await runCaseCommand(inner, caseCommands["add-requirement"], {
-        projectId: target.project_id,
-        caseId: target.case_id,
-        body: { requirement, reason: sentence },
-      });
-    });
-    return requirement.id;
-  } catch (error) {
-    if (isServiceError(error, "refused") || isServiceError(error, "not_found")) return null;
-    throw error;
-  }
+  const id = `${DELIVERY_REQUIREMENT_PREFIX}${failureId}`;
+  const raised = await raiseAcknowledgement(
+    ctx,
+    { caseId: target.case_id, projectId: target.project_id },
+    {
+      id,
+      name: deliveryFailure.title(f.failure, name, target.person ?? "Someone"),
+      description: deliveryFailure.acknowledge,
+      members: assignees.map((r) => r.email),
+      // A nudge, not a gate: the bounced person's own Assignment already holds the case.
+      nudge: true,
+      reason: sentence,
+    },
+  );
+  return raised ? id : null;
 }
 
 /**

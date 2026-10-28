@@ -104,33 +104,35 @@ export async function raiseFailedJob(
 }
 
 /**
- * Adds the acknowledgement through `add-requirement` as the System, in a savepoint so a refusal
- * (the Case ended, or the Requirement is already there) leaves the transaction usable for the
- * notice instead. The Assignment and its notice follow from the command, as for any other.
+ * Adds an acknowledgement the System raises on a Case (a failed job's here, a failed delivery's in
+ * delivery.ts) through `add-requirement`, satisfied by any one of `members`, in a savepoint so a
+ * refusal (the Case ended or its Project is archived, or the Requirement is already there) leaves
+ * the transaction usable for a notice instead. The Assignment and its notice follow from the
+ * command, as for any other. Answers whether it was raised.
  */
-async function raiseOnCase(
+export async function raiseAcknowledgement(
   ctx: OperationContext,
-  c: { id: string; project_id: string },
-  recipients: { email: string }[],
-  input: { job: FailedJob; subject: FailedJobSubject },
+  on: { caseId: string; projectId: string },
+  raised: Pick<Requirement, "id" | "name" | "description" | "nudge"> & {
+    members: readonly string[];
+    reason: string;
+  },
 ): Promise<boolean> {
-  const { job, subject } = input;
+  const { members, reason, ...named } = raised;
   const requirement: Requirement = {
-    id: `${RAISED_REQUIREMENT_PREFIX}${job.id}`,
-    name: subject.title,
+    ...named,
     kind: "acknowledgement",
-    description: ACKNOWLEDGE_FAILURE,
     satisfiedBy: { any: true },
-    assignment: { members: recipients.map((r) => r.email) },
+    assignment: { members: [...members] },
     enforcement: "standard",
   };
   try {
     await inSavepoint(ctx, async (inner) => {
-      await refuseArchived(inner.tx, c.project_id);
+      await refuseArchived(inner.tx, on.projectId);
       await runCaseCommand(inner, caseCommands["add-requirement"], {
-        projectId: c.project_id,
-        caseId: c.id,
-        body: { requirement, reason: jobFailure.sentence(subject.what, job.attempts) },
+        projectId: on.projectId,
+        caseId: on.caseId,
+        body: { requirement, reason },
       });
     });
     return true;
@@ -139,3 +141,22 @@ async function raiseOnCase(
     throw error;
   }
 }
+
+/** A failed job's acknowledgement on its Case, to `recipients`. */
+const raiseOnCase = (
+  ctx: OperationContext,
+  c: { id: string; project_id: string },
+  recipients: { email: string }[],
+  { job, subject }: { job: FailedJob; subject: FailedJobSubject },
+) =>
+  raiseAcknowledgement(
+    ctx,
+    { caseId: c.id, projectId: c.project_id },
+    {
+      id: `${RAISED_REQUIREMENT_PREFIX}${job.id}`,
+      name: subject.title,
+      description: ACKNOWLEDGE_FAILURE,
+      members: recipients.map((r) => r.email),
+      reason: jobFailure.sentence(subject.what, job.attempts),
+    },
+  );
