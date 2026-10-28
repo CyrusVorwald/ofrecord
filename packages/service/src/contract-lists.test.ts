@@ -4,6 +4,7 @@ import * as stored from "@ofrecord/db/schema";
 import * as ports from "@ofrecord/ports";
 import * as schemas from "@ofrecord/schemas";
 import * as context from "@ofrecord/schemas/context";
+import { importOnMatch } from "@ofrecord/schemas/contracts/imports";
 import { describe, expect, it } from "vitest";
 import { builtinRoles } from "./permissions.ts";
 import { attributeTypeNames as ruledAttributeTypes } from "./records/values.ts";
@@ -43,6 +44,8 @@ const bindings: Record<string, () => void> = {
   // The kinds a person exports from a list they read, which policies.ts's LIST_EXPORT names.
   listExportKinds: within(schemas.listExportKinds, stored.exportKinds),
   exportStatuses: same(schemas.exportStatuses, stored.exportStatuses),
+  // What an import's row matched by name does (records-lists RL-5c), the column's check.
+  importOnMatch: same(importOnMatch, stored.importOnMatch),
   chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
   identificationMethods: same(schemas.identificationMethods, stored.identificationMethods),
   signInFactors: same(schemas.signInFactors, stored.signInFactors),
