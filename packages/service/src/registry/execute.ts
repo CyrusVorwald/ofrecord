@@ -18,7 +18,7 @@ import {
 } from "../errors.ts";
 import { newestEventSequence, newestSequenceIn } from "../events.ts";
 import { limitDryRuns } from "../limiter.ts";
-import { readProject, refuseIfArchived } from "../projects.ts";
+import { readProject, refuseIfArchived, seesProject } from "../projects.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
 import { runAs } from "./context.ts";
@@ -374,7 +374,26 @@ async function checkScope(
       : null;
   if (inProject) for (const p of op.permissions) ctx.require(p, projectId as string);
   else if (op.scope === "organization") for (const p of op.permissions) ctx.require(p, null);
-  if (project && write && !op.archived) refuseIfArchived(project);
+  if (project && write && !op.archived)
+    await archivedGuard(ctx, project, { ...input, project_id: projectId as string }, inProject);
+}
+
+/**
+ * The archived guard. Its refusal names the Project, so a caller who cannot see the Project hears
+ * first that the Case the input names is not found, as the handler's read would answer, however
+ * early the registry checks (DECISIONS.md, 2026-09-13); one who reaches the Case another way, by an
+ * emailed link, is told it is archived.
+ */
+async function archivedGuard(
+  ctx: OperationContext,
+  project: Awaited<ReturnType<typeof readProject>>,
+  input: Record<string, unknown> & { project_id: string },
+  projectSeen: boolean,
+): Promise<void> {
+  const { project_id, case_id } = input;
+  if (project.archived_at && typeof case_id === "string" && !projectSeen)
+    if (!(await seesProject(ctx.tx, project_id))) await caseIn(ctx.tx, { project_id, case_id });
+  refuseIfArchived(project);
 }
 
 /**

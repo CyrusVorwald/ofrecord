@@ -26,6 +26,16 @@ export async function readProject(
   return project;
 }
 
+/** Whether the caller sees the Project: a Role in it or across the Organization, an App's grant, or the System. */
+export async function seesProject(tx: Tx, projectId: string): Promise<boolean> {
+  return Boolean(
+    await one(
+      tx,
+      sql`SELECT 1 AS seen FROM projects WHERE id = ${projectId} AND ${visibleProject}`,
+    ),
+  );
+}
+
 /** No case of an archived Project changes or starts, nor its definitions or records (DECISIONS.md). */
 export function refuseIfArchived(project: Project): void {
   if (project.archived_at) throw refused(refusals.projectArchived(project.name));
