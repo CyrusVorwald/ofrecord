@@ -139,7 +139,7 @@ describe("the tables", () => {
         "opened:Opened:instant",
         "due:Due:instant",
         "closed:Closed:instant",
-        "timeliness:Timeliness:choice{values}",
+        "timeliness:On time or late:choice{values}",
         "waiting_on:Waiting on:person*",
         "case:Case:case",
       ],
