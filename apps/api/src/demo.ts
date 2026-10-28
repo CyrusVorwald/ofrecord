@@ -14,6 +14,7 @@ import {
   HOUR,
   type InProject,
   items,
+  keycloakAdminOf,
   type Person,
   projectWith,
   run,
@@ -508,9 +509,10 @@ if (import.meta.main) {
   mkdirSync(dirname(filings), { recursive: true });
   const now = new Date();
   writeFileSync(filings, renderAuditFilings(now));
-  const profile = await loadProfile({
-    env: { ...process.env, OFRECORD_AUDIT_FILINGS_FILE: filings },
-  });
+  // The demo's own process, started by `pnpm dev:demo`: its environment is the one place it reads.
+  // biome-ignore lint/style/noProcessEnv: the script's entry hands its environment to the loader once.
+  const env = { ...process.env, OFRECORD_AUDIT_FILINGS_FILE: filings };
+  const profile = await loadProfile({ env });
   if (profile.name !== "dev") throw new Error("The demo data is for the dev profile only.");
   const slug = profile.defaultOrganizationSlug;
   if (!slug) throw new Error("The demo needs OFRECORD_ORGANIZATION, the slug to seed.");
@@ -520,7 +522,10 @@ if (import.meta.main) {
     const service = serviceFor({ ...profile, ports: { ...profile.ports, clock } }, db);
     // On a new database the Organization is the pass-through the subrecipients' notices come from.
     await seedDevelopment(service, slug, "Kettle Basin Community Action Agency", "Kettle Basin");
-    const people = await activate(service, slug);
+    const people = await activate(service, slug, {
+      issuer: profile.oidcIssuer,
+      admin: keycloakAdminOf(env),
+    });
     // Reminders wait for the real time too, so each assignment is reminded once, for today.
     const worker = service.worker({
       id: "demo",

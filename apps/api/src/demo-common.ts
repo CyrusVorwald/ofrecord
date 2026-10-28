@@ -1,5 +1,6 @@
 import type { Db } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
+import { z } from "zod";
 import { emailCaller } from "./caller.ts";
 import type { loadProfile } from "./profile.ts";
 
@@ -33,8 +34,22 @@ export function demoClock() {
   };
 }
 
+/**
+ * The Keycloak administrator the demo lists the realm's users as: the compose realm's own unless
+ * the environment names another. The demo's alone, so it is not among the server's settings.
+ */
+const keycloakAdminSchema = z.object({
+  KEYCLOAK_ADMIN: z.string().min(1).default("admin"),
+  KEYCLOAK_ADMIN_PASSWORD: z.string().min(1).default("admin"),
+});
+export type KeycloakAdmin = z.infer<typeof keycloakAdminSchema>;
+export const keycloakAdminOf = (env: Record<string, string | undefined>): KeycloakAdmin =>
+  keycloakAdminSchema.parse(
+    Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== "")),
+  );
+
 /** The realm's users from the Keycloak admin API, each with the `sub` its sign-in carries. */
-async function realmUsers(issuer: string) {
+async function realmUsers(issuer: string, admin: KeycloakAdmin) {
   const { origin, pathname } = new URL(issuer);
   const realm = pathname.split("/").at(-1);
   const token = await fetch(`${origin}/realms/master/protocol/openid-connect/token`, {
@@ -42,8 +57,8 @@ async function realmUsers(issuer: string) {
     body: new URLSearchParams({
       grant_type: "password",
       client_id: "admin-cli",
-      username: process.env.KEYCLOAK_ADMIN ?? "admin",
-      password: process.env.KEYCLOAK_ADMIN_PASSWORD ?? "admin",
+      username: admin.KEYCLOAK_ADMIN,
+      password: admin.KEYCLOAK_ADMIN_PASSWORD,
     }),
   });
   if (!token.ok) throw new Error(`Keycloak refused the admin sign-in (${token.status}).`);
@@ -56,17 +71,20 @@ async function realmUsers(issuer: string) {
 }
 
 /** The issuer exactly as the provider's tokens name it, so a later browser sign-in matches. */
-async function discoveredIssuer() {
-  const configured = process.env.OIDC_ISSUER ?? "http://localhost:8080/realms/ofrecord";
+async function discoveredIssuer(configured: string) {
   const found = await fetch(`${configured}/.well-known/openid-configuration`);
   if (!found.ok) throw new Error(`Keycloak is not answering at ${configured}.`);
   return ((await found.json()) as { issuer: string }).issuer;
 }
 
 /** Signs each realm user in once, as a first browser sign-in does, which activates the invitation. */
-export async function activate(service: Service, slug: string): Promise<People> {
-  const issuer = await discoveredIssuer();
-  const users = await realmUsers(issuer);
+export async function activate(
+  service: Service,
+  slug: string,
+  keycloak: { issuer: string; admin: KeycloakAdmin },
+): Promise<People> {
+  const issuer = await discoveredIssuer(keycloak.issuer);
+  const users = await realmUsers(issuer, keycloak.admin);
   const people: Partial<People> = {};
   for (const person of ["admin", "requester", "reviewer", "approver"] as const) {
     const email = `${person}@example.com`;

@@ -14,7 +14,14 @@ describe(".env.example", () => {
     const names = Object.keys(
       parseEnv(readFileSync(join(repoRoot, ".env.example"), "utf8")),
     ).filter((name) => !name.startsWith("OFRECORD_SECRET_"));
-    expect(names.sort()).toEqual(Object.keys(envSchema.shape).sort());
+    // Set by the host or the image (PORT, NODE_ENV), or by the checkout's slot (API_PORT,
+    // tools/dev-slot.ts), never by a line copied from the example.
+    const outside = ["API_PORT", "NODE_ENV", "PORT"];
+    expect(names.sort()).toEqual(
+      Object.keys(envSchema.shape)
+        .filter((name) => !outside.includes(name))
+        .sort(),
+    );
   });
 });
 
@@ -31,5 +38,26 @@ describe("the ANTHROPIC_ settings", () => {
     const empty = Object.fromEntries(Object.keys(set).map((name) => [name, ""]));
     const parsed = parseSettings(empty, { dev: true });
     for (const name of Object.keys(set)) expect(parsed).not.toHaveProperty(name);
+  });
+});
+
+describe("the server's own settings (A-23)", () => {
+  it("reads PORT as a number, and refuses a word naming PORT", () => {
+    expect(parseSettings({ PORT: "8080", API_PORT: "3081" }, { dev: true })).toMatchObject({
+      PORT: 8080,
+      API_PORT: 3081,
+    });
+    expect(() => parseSettings({ PORT: "eighty" }, { dev: true })).toThrow(/PORT/);
+    expect(() => parseSettings({ API_PORT: "70000" }, { dev: true })).toThrow(/API_PORT/);
+  });
+
+  it("takes NODE_ENV as one of three", () => {
+    for (const NODE_ENV of ["development", "production", "test"])
+      expect(parseSettings({ NODE_ENV }, { dev: true }).NODE_ENV).toBe(NODE_ENV);
+    expect(() => parseSettings({ NODE_ENV: "prod" }, { dev: true })).toThrow(/NODE_ENV/);
+  });
+
+  it("names the dev profile when OFRECORD_PROFILE is unset", () => {
+    expect(parseSettings({}, { dev: true }).OFRECORD_PROFILE).toBe("dev");
   });
 });
