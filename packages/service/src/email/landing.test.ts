@@ -1,3 +1,4 @@
+import { participantPage } from "@ofrecord/engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { participantHeading } from "../cases/summary.ts";
 import { createHarness, decideByLink, type Harness, hasDatabase } from "../testing/harness.ts";
@@ -146,6 +147,29 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
   });
   afterAll(async () => {
     await h?.close();
+  });
+
+  it("asks a person invited for themselves, not for a party, when the party's kind is Person", async () => {
+    const kind = (option_id: string) =>
+      h.run("update-record", "admin", {
+        record_id: f.ferncliff,
+        values: { kind: { option_id } },
+      });
+    await kind("person");
+    try {
+      const { link } = await f.linkTo("dana@ferncliff.example");
+      const view = await h.service.participantView(link);
+      expect(view.ask).toBe(
+        participantPage.ask({
+          organization: link.organization.name,
+          party: null,
+          requirement: "Quarter 2 reports",
+          asked: "submission",
+        }),
+      );
+    } finally {
+      await kind("organization");
+    }
   });
 
   it("holds no fact, comment, other requirement, or member's name but her inviter's, and credits a member's file to the organization", async () => {
