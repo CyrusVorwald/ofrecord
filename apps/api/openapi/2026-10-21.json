@@ -23969,7 +23969,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "Wave 7 daily-work after rebasing onto records-lists: time_zone_chosen, theme, time_format, delegation notice kinds and a decision's inbox outcome. Then inline-reveal-2: update-attribute may refuse a cleared default as attribute-in-use, and check-process answers change_parts, the part each of What changes is about",
+      "reason": "Wave 7 daily-work after rebasing onto records-lists: time_zone_chosen, theme, time_format, delegation notice kinds and a decision's inbox outcome; records-lists part 2: update-role, project.export on the list exports, and list-cases' waiting_on_role",
       "date": "2026-10-28"
     }
   },
@@ -25167,7 +25167,7 @@
     },
     "/api/v1/attributes/{attribute_id}": {
       "patch": {
-        "description": "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist, and clearing a default fails while a step of a current process would then never apply.",
+        "description": "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist.",
         "operationId": "update-attribute",
         "parameters": [
           {
@@ -25383,7 +25383,6 @@
         "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
-          "attribute-in-use",
           "project-archived"
         ],
         "x-ofrecord-since": "2026-10-11",
@@ -54917,6 +54916,12 @@
                       "started_until": {
                         "format": "date-time",
                         "type": "string"
+                      },
+                      "waiting_on_role": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-ofrecord-since": "2026-10-21"
                       }
                     },
                     "type": "object"
@@ -56050,6 +56055,12 @@
                   "sub_group_attribute": {
                     "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
                     "type": "string"
+                  },
+                  "waiting_on_role": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "type": "object"
@@ -56265,6 +56276,17 @@
                   "type": "string"
                 }
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "waiting_on_role",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -56705,6 +56727,17 @@
                   "type": "string"
                 }
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "waiting_on_role",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
             }
           },
           {
@@ -72440,6 +72473,17 @@
           },
           {
             "in": "query",
+            "name": "waiting_on_role",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-ofrecord-since": "2026-10-21"
+            }
+          },
+          {
+            "in": "query",
             "name": "overdue",
             "required": false,
             "schema": {
@@ -76349,16 +76393,6 @@
                         "blocking": {
                           "type": "boolean"
                         },
-                        "change_parts": {
-                          "items": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "type": "array",
-                          "x-ofrecord-since": "2026-10-21"
-                        },
                         "changes": {
                           "items": {
                             "type": "string"
@@ -76435,7 +76469,6 @@
                         "blocking",
                         "sentences",
                         "changes",
-                        "change_parts",
                         "checks_unavailable",
                         "outcomes",
                         "role_holders",
@@ -82411,7 +82444,7 @@
     },
     "/api/v1/projects/{project_id}/query-runs": {
       "post": {
-        "description": "Keeps a reading as a query run: computes it again at the instant it was about, under the caller's access, and stores the query, the rows it counted, the numbers, and their hashes, so it can be replayed. Kept when a number leaves the screen: copied, exported, cited, or read by an agent.",
+        "description": "Keeps a reading as a query run: computes it again at the instant it was about, under the caller's access, and stores the query, the rows it counted, the numbers, and their hashes, so it can be replayed. Kept when a number leaves the screen: copied, exported, cited, or read by an agent. Kept to be exported, it needs project.export too.",
         "operationId": "keep-query-run",
         "parameters": [
           {
@@ -82760,6 +82793,12 @@
                   "started_until": {
                     "format": "date-time",
                     "type": "string"
+                  },
+                  "waiting_on_role": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "why": {
                     "default": "kept",
@@ -91232,6 +91271,214 @@
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/roles/{role_id}": {
+      "patch": {
+        "description": "Switches a permission on a role: project.export, exporting lists of cases and records and their insights as CSV, the one an administrator may take away in this version. Every holder of the role is held to it from their next request, and an export of theirs not yet downloaded is refused once they no longer hold it. The Admin role holds every permission and is refused. Recorded in the audit log.",
+        "operationId": "update-role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "permissions": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "project.export": {
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "permissions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/RoleRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Change what this role allows.",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/sign-in-settings": {
