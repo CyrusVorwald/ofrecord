@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 type Failure = {
@@ -16,6 +16,22 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
   });
   afterAll(async () => {
     await t?.close();
+  });
+
+  it("echoes the API version and the release on a failure app.onError answers (A-20)", async () => {
+    const failed = vi.spyOn(t.service, "execute").mockRejectedValueOnce(new Error("boom"));
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
+        headers: await t.headersFor("admin", { "ofrecord-api-version": "2026-10-11" }),
+      });
+      expect(response.status).toBe(500);
+      expect(response.headers.get("ofrecord-api-version")).toBe("2026-10-11");
+      expect(response.headers.get("ofrecord-release")).toBeTruthy();
+    } finally {
+      failed.mockRestore();
+      quiet.mockRestore();
+    }
   });
 
   it("refuses decide with a misspelled on_behalf_of rather than record the caller's own act", async () => {
