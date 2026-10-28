@@ -11,6 +11,7 @@ import { loadCase } from "./cases/load-state.ts";
 import { ensureRole } from "./organization/writes.ts";
 import { rows } from "./session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase, type Person } from "./testing/harness.ts";
+import { statementTextsOf } from "./testing/statements.ts";
 
 /**
  * Delegation through the service (docs/case-model.md, Authority): the approver delegates approvals
@@ -63,6 +64,30 @@ describe.skipIf(!hasDatabase())("delegation", () => {
   });
   afterAll(async () => {
     await h?.close();
+  });
+
+  it("delegate, list-delegations, and revoke-delegation read only the people and projects they name (runtime R2-13, service G-9)", async () => {
+    // Every Actor, Project or Document type of the Organization: a read with no filter at all.
+    const organizationWide = (texts: string[]) =>
+      texts.filter((t) => /\bFROM (actors|projects|document_types)\s*$/.test(t.trim()));
+    let made: DelegationRow | undefined;
+    expect(
+      organizationWide(
+        await statementTextsOf(h, async () => {
+          made = await delegate("approver", "reviewer", ["approval"]);
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      organizationWide(
+        await statementTextsOf(h, () =>
+          h.run("list-delegations", "admin", { project_id: projectId }),
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      organizationWide(await statementTextsOf(h, () => revoke("approver", made?.id ?? ""))),
+    ).toEqual([]);
   });
 
   it("a member who cannot read every case is refused as a delegate", async () => {
