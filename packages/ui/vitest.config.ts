@@ -18,7 +18,6 @@ const browser = (name: string, include: string, context: BrowserContextOptions =
   test: {
     name,
     include: [include],
-    setupFiles: ["src/testing/browser-setup.ts"],
     browser: {
       enabled: true,
       headless: true,

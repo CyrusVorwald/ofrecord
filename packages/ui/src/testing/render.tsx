@@ -1,6 +1,10 @@
+/// <reference types="vite/client" />
+// The browser tests' one way in: the page styled as the app is, and each test's renders gone after it.
+import "../styles/globals.css";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach } from "vitest";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -27,9 +31,9 @@ export async function press(key: string) {
   await act(async () => userEvent.keyboard(key));
 }
 
-export function unmountAll() {
+afterEach(() => {
   for (const { root, container } of mounted.splice(0)) {
     act(() => root.unmount());
     container.remove();
   }
-}
+});
