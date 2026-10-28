@@ -169,14 +169,14 @@ async function memorySigningKey(activeFrom: Date): Promise<SigningKey & { privat
   };
 }
 
-/**
- * Encryption that is the identity, no secrets, and real ECDSA signing keys held in memory, the
- * first made on first use; `rotate` puts a new one in use from the given instant.
- */
 /** An encryption context in one order, so the same pairs bind the same seal. */
 const boundTo = (context: Record<string, string> | undefined) =>
   JSON.stringify(Object.entries(context ?? {}).sort(([a], [b]) => a.localeCompare(b)));
 
+/**
+ * Encryption that is the identity, no secrets, and real ECDSA signing keys held in memory, the
+ * first made on first use; `rotate` puts a new one in use from the given instant.
+ */
 export function memoryKms(): KmsPort & { rotate(at: Date): Promise<void> } {
   const keys: (SigningKey & { privateKey: KeyObject })[] = [];
   const held = async () => {

@@ -178,8 +178,10 @@ export interface Harness {
     processId?: string;
     recordId?: string | undefined;
   }): Promise<T>;
-  /** Seeds a quote and a justification and binds each toward the documents Requirement. */
-  /** Adds them as `by`, the requester unless named. */
+  /**
+   * Seeds a quote and a justification and binds each toward the documents Requirement, added as
+   * `by`, the requester unless named.
+   */
   bindQuoteAndJustification(
     caseId: string,
     by?: Person,

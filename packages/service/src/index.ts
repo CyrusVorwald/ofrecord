@@ -186,7 +186,7 @@ export type {
   TurnEvent,
 } from "./registry/definition.ts";
 
-/** Every operation, by group: Phase 1's, then the assisted submission slice's (A). */
+/** Every operation, by group. */
 export const operations = [
   ...organizationOperations,
   ...dataOperations,
@@ -335,7 +335,7 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
       denied: (caller: CallerContext) =>
         withSession(db, caller.session, (tx) => deniedOperations(tx, caller.channel)),
     },
-    /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */
+    /** A worker over the service's job kinds plus any the caller adds; extra kinds join the built-in ones. */
     worker: (extra: Partial<Omit<WorkerOptions, keyof ServiceDeps>> = {}) =>
       createWorker({
         ...options,
@@ -350,7 +350,6 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
     createMember: (session: BoundSession, input: Omit<MemberInput, "now">) =>
       createMember(db, session, { ...input, now: clock.now() }),
     findOrganization: (slug: string) => findOrganization(db, slug),
-    /** Adds the Role grants a Member lacks; answers how many were added. */
     /**
      * Self-serve sign-up (wave 7, OWN-2): whether a verified sign-in may make an Organization, the
      * Organizations its identity is already in, and making one with its first administrator.
