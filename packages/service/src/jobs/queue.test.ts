@@ -207,6 +207,31 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(then?.id).toBe(background);
   });
 
+  it("claims work of one priority and one time in the order it was queued (review R3-N4)", async () => {
+    const at = new Date(h.clock.now().getTime() - 30_000);
+    const queued = await h.sql("admin", async (tx) => {
+      const ids: string[] = [];
+      for (let n = 0; n < 4; n++)
+        ids.push(
+          (await enqueue(tx, scope(), {
+            kind: "test-tied",
+            payload: { n },
+            runAt: at,
+            key: `tied-${n}-${at.getTime()}`,
+          })) as string,
+        );
+      return ids;
+    });
+    const claimed: (string | undefined)[] = [];
+    for (let n = 0; n < 4; n++) {
+      const [next] = await withSession(h.db, workerSession, (tx) =>
+        claim(tx, { workerId: "w", now: h.clock.now(), limit: 1, kinds: ["test-tied"] }),
+      );
+      claimed.push(next?.id);
+    }
+    expect(claimed).toEqual(queued);
+  });
+
   it("never lets two workers claim the same job", async () => {
     const ids = await Promise.all(Array.from({ length: 12 }, (_, i) => add("test-race", { i })));
     const [a, b, c] = await Promise.all(

@@ -143,7 +143,7 @@ export async function claim(
     sql`WITH next AS (
           SELECT id FROM jobs
            WHERE completed_at IS NULL AND locked_at IS NULL AND run_at <= ${input.now} ${kindFilter} ${organizationFilter}
-           ORDER BY priority, run_at
+           ORDER BY priority, run_at, id
            LIMIT ${input.limit ?? 1}
            FOR UPDATE SKIP LOCKED
         )

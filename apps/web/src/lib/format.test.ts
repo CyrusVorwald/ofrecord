@@ -15,9 +15,11 @@ import {
   holdReaderTime,
   inputOfInstant,
   instantOfInput,
+  instantOfWall,
   readerZone,
   startingCurrency,
   utcDay,
+  wallOf,
 } from "./format";
 
 describe("what the client words itself", () => {
@@ -201,6 +203,28 @@ describe("a date and time field, in the zone times are shown in (review R2-S5)",
       expect(inputOfInstant("2026-10-16T13:30:00.000Z")).toBe("2026-10-16T09:30");
       expect(instantOfInput("2026-10-16T09:30")?.toISOString()).toBe("2026-10-16T13:30:00.000Z");
       expect(instantOfInput("not a time")).toBeUndefined();
+    } finally {
+      document.documentElement.dataset.timeZone = "UTC";
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
+  });
+});
+
+describe("the device's own clock change, with another zone pinned (review R3-S1)", () => {
+  it("never shifts a pinned zone's wall time by the device's skipped hour", () => {
+    const was = process.env.TZ;
+    // London skips 01:00 to 02:00 on 28 March 2027; New York has already changed.
+    process.env.TZ = "Europe/London";
+    document.documentElement.dataset.timeZone = "America/New_York";
+    try {
+      expect(inputOfInstant("2027-03-28T05:30:00.000Z")).toBe("2027-03-28T01:30");
+      expect(instantOfInput("2027-03-28T01:30")?.toISOString()).toBe("2027-03-28T05:30:00.000Z");
+      const wall = wallOf(new Date("2027-03-28T05:30:00.000Z"), "America/New_York");
+      expect(wall.toISOString()).toBe("2027-03-28T01:30:00.000Z");
+      expect(instantOfWall(wall, "America/New_York").toISOString()).toBe(
+        "2027-03-28T05:30:00.000Z",
+      );
     } finally {
       document.documentElement.dataset.timeZone = "UTC";
       if (was === undefined) delete process.env.TZ;

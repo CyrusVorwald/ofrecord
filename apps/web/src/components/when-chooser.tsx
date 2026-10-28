@@ -201,17 +201,18 @@ export function WhenList({
     if (row.run) return row.run();
     if (row.until) onChoose(row.until, row.value);
   };
-  // The calendar's days are the wall days of the zone times are shown in (review S6).
+  // The calendar's days are the wall days of the zone times are shown in (review S6), held as the
+  // calendar holds a day, a local date, and read back by its fields, never by its instant (R3-S1).
   const zone = pinnedZone();
   const wall = wallOf(now, zone);
-  const latest = latestWhen(wall);
-  const today = new Date(wall);
-  today.setHours(0, 0, 0, 0);
-  const onDay = (picked: Date, h: number, m: number) => {
-    const at = new Date(picked);
-    at.setHours(h, m, 0, 0);
-    return instantOfWall(at, zone);
-  };
+  const calendarDay = (w: Date) => new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate());
+  const latest = calendarDay(latestWhen(wall));
+  const today = calendarDay(wall);
+  const onDay = (picked: Date, h: number, m: number) =>
+    instantOfWall(
+      new Date(Date.UTC(picked.getFullYear(), picked.getMonth(), picked.getDate(), h, m)),
+      zone,
+    );
   const pickDay = (picked: Date) => {
     if (!days) return setDay(picked);
     onChoose(onDay(picked, 12, 0), "date");

@@ -253,10 +253,10 @@ export interface SnoozeOption {
   until: Date;
 }
 
-const at = (base: Date, days: number, hour: number) => {
+const at = (base: Date, days: number, hours: number) => {
   const d = new Date(base);
-  d.setDate(d.getDate() + days);
-  d.setHours(hour, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + days);
+  d.setUTCHours(hours, 0, 0, 0);
   return d;
 };
 
@@ -271,10 +271,10 @@ export function snoozeOptions(now: Date, zone: string | null = pinnedZone()): Sn
   const wall = wallOf(now, zone);
   const back = (d: Date) => instantOfWall(d, zone);
   const evening = back(at(wall, 0, 18));
-  const monday = back(at(wall, (8 - wall.getDay()) % 7 || 7, 9));
+  const monday = back(at(wall, (8 - wall.getUTCDay()) % 7 || 7, 9));
   // A month on, the day held to the month's last, so 31 January gives February (review N7).
   const month = addMonths(wall, 1);
-  month.setHours(9, 0, 0, 0);
+  month.setUTCHours(9, 0, 0, 0);
   return [
     { id: "hour", label: "An hour from now", until: new Date(now.getTime() + hour) },
     { id: "three-hours", label: "In 3 hours", until: new Date(now.getTime() + 3 * hour) },
@@ -291,6 +291,7 @@ const snoozeDay = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
   day: "numeric",
   month: "short",
+  timeZone: "UTC",
 });
 /**
  * When a snooze ends, as its choice shows it: "Mon 12 Oct, 09:00", or the time alone today, in the
@@ -298,8 +299,9 @@ const snoozeDay = new Intl.DateTimeFormat("en-GB", {
  */
 export function formatSnooze(until: Date, now: Date = new Date(), zone = pinnedZone()): string {
   const wall = wallOf(until, zone);
-  const today = wall.toDateString() === wallOf(now, zone).toDateString();
-  const time = clockWords(wall.getHours(), wall.getMinutes());
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  const today = day(wall) === day(wallOf(now, zone));
+  const time = clockWords(wall.getUTCHours(), wall.getUTCMinutes());
   return today ? time : `${snoozeDay.format(wall).replace(",", "")}, ${time}`;
 }
 

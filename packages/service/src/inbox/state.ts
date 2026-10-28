@@ -7,7 +7,6 @@ import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, lockTxShared, textArray, uuidArray } from "../sql.ts";
 import { type GroupRow, groupKeyOf, inboxGroups } from "./groups.ts";
-import { urgent } from "./rank.ts";
 
 /**
  * Writing a Member's inbox state (ADR 0012): each write reads the groups it names as the Member's
@@ -118,7 +117,10 @@ export const inboxChanged = (me: string, keys: readonly string[]) => ({
  * transactions never wait on each other's locks in turn: a decision that writes a Return and marks
  * its decider's row, and a comment that mentions both, take the case first, one after the other.
  * Answers once the cases are held, as the System, since the writer of a notice may not change the
- * case.
+ * case. The share lock is safe only while no transaction later asks for the same case's row to
+ * change it: an operation that writes a mention and then runs a command on that case must lock the
+ * case `FOR NO KEY UPDATE` first, as `checkMagicLink` does, or two of them deadlock upgrading their
+ * locks (review R3-N3).
  */
 export async function holdCases(tx: Tx, scope: Scope, caseIds: readonly string[]): Promise<void> {
   const ids = [...new Set(caseIds)].sort();
@@ -168,9 +170,6 @@ export async function writeStates(
   return changed.map(([g, after]) => stateOf(g.group_key, g.marks, after));
 }
 
-/** The kinds a viewing of the case does not read: what asks the reader to act, and the System's. */
-const important = [...urgent, "reminder", "self_reminder", "job_failed", "checks_ceiling_raised"];
-
 /**
  * Marks the Member's group of a case read through `through`, now unless a viewing names an earlier
  * instant (ADR 0012), as viewing the case reads it; but, as Linear's
@@ -183,23 +182,14 @@ export async function readCaseGroup(
   caseId: string,
   options: { sparing: boolean; through?: Date },
 ): Promise<void> {
-  const key = `case:${caseId}`;
-  if (options.sparing) {
-    const held = await rows<{ id: string }>(
-      tx,
-      sql`SELECT n.id FROM notifications n
-            LEFT JOIN inbox_states s ON s.actor_id = n.actor_id AND s.group_key = ${key}
-           WHERE n.actor_id = ${scope.actorId} AND n.case_id = ${caseId} AND n.kind = ANY(${textArray(important)})
-             AND ${groupKeyOf} = ${key}
-             AND n.created_at > COALESCE(s.read_through, '-infinity') AND n.created_at > COALESCE(s.done_through, '-infinity')
-           LIMIT 1`,
-    );
-    if (held.length > 0) return;
-  }
-  await writeStates(tx, scope, [key], (g) => ({
-    ...g.marks,
-    read_through: later(g.marks.read_through, options.through ?? scope.now),
-  }));
+  // Whether it holds such a notice is read in the same statement as the marks the read moves,
+  // under the group's lock, so one that commits meanwhile is never read by a viewing (review
+  // R3-N5).
+  await writeStates(tx, scope, [`case:${caseId}`], (g) =>
+    options.sparing && g.important_unread
+      ? undefined
+      : { ...g.marks, read_through: later(g.marks.read_through, options.through ?? scope.now) },
+  );
 }
 
 /**

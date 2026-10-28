@@ -85,7 +85,16 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
         await dialog.getByRole("button", { name: `Use ${them.name}` }).click();
         await expect(who).toHaveValue(theirs.actor.id);
         await expect(dialog).toContainText(`${them.name} decides your`);
-        await dialog.getByRole("button", { name: "Delegate" }).click();
+        // The server's answer, however long a loaded machine takes, not a fixed wait (review R3-S2).
+        const [answered] = await Promise.all([
+          page.waitForResponse(
+            (r) =>
+              /\/delegations$/.test(new URL(r.url()).pathname) && r.request().method() === "POST",
+            { timeout: 60_000 },
+          ),
+          dialog.getByRole("button", { name: "Delegate" }).click(),
+        ]);
+        expect(answered.ok()).toBe(true);
       },
       5,
     );
@@ -118,7 +127,9 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
     const ended = async () => (await backNews()).filter((id) => !toldBefore.has(id));
     await menu.click();
     await page.getByRole("menuitem", { name: "I'm back" }).click();
-    const said = toast(page, "You are back. Your delegations ended.");
+    // Exactly, so the "Undone: …" toast of the same words never matches too (review R3-S2).
+    const backSaid = /^You are back\. Your delegations ended\.$/;
+    const said = toast(page, backSaid);
     await expect(said).toBeVisible();
     // On a phone the sheet stepped aside: focus is back on what opened it (review R2-N6).
     if (phone(page))
@@ -131,7 +142,7 @@ test("user menu, Away…, a preset and Delegate set the reader away; the delegat
 
     await menu.click();
     await page.getByRole("menuitem", { name: "I'm back" }).click();
-    await expect(toast(page, "You are back. Your delegations ended.")).toBeVisible();
+    await expect(toast(page, backSaid)).toBeVisible();
     // Listed once the 30-second window has passed, never before (review R2-S1).
     expect(await ended()).toEqual([]);
     await expect.poll(async () => (await ended()).length, { timeout: 45_000 }).toBe(1);
