@@ -1,9 +1,9 @@
-import { uuidv7 } from "@ofrecord/db/ids";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import { following } from "./follow.ts";
 
 /**
  * Following and the inbox's own notices (ADR 0012; docs/api-surface.md, Inbox): a decision or a
@@ -127,19 +127,20 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     await h.run("update-notification-preferences", "reviewer", { commented: "off" });
   });
 
-  it("follows an explicit Follow and leaves out an Unfollow", async () => {
+  it("follows an explicit Follow and leaves out an Unfollow, alike from the case and from the person", async () => {
     const at = await h.purchaseToApproval({ vendor: "Chosen" });
-    const choose = (person: Person, following: boolean) =>
-      h.sql(person, (tx) =>
-        tx.execute(
-          sql`INSERT INTO case_follows (id, organization_id, project_id, case_id, actor_id, following, created_by_actor_id)
-              VALUES (${uuidv7()}, ${h.organization.organizationId}, ${h.organization.projectId}, ${at.case.id}, ${h.people[person].id}, ${following}, ${h.people[person].id})`,
-        ),
-      );
-    await choose("admin", true);
-    await choose("reviewer", false);
+    const of = { project_id: h.organization.projectId, case_id: at.case.id };
+    await h.run("follow-case", "admin", of);
+    await h.run("unfollow-case", "reviewer", of);
     await h.run("create-comment", "requester", { case_id: at.case.id, body: "Any news?" });
     expect(who(await noticesOn(at.case.id, "commented"))).toEqual(people("admin", "approver"));
+    // Who the case's notices reach and what each person reads as followed are one rule.
+    const follows = async (person: Person) =>
+      (await h.sql(person, (tx) => following(tx, h.people[person].id, at.case.id))) ? [person] : [];
+    const followed = (
+      await Promise.all((["requester", "reviewer", "approver", "admin"] as const).map(follows))
+    ).flat();
+    expect(people(...followed)).toEqual(people("requester", "admin", "approver"));
   });
 
   it("shows a notice to its recipient alone, not to another reader of the case", async () => {
