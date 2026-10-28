@@ -11,8 +11,8 @@ import * as contracts from "@ofrecord/schemas/contracts/assignments";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "./audit/log.ts";
-import { type OrganizationNames, organizationNames } from "./cases/load-state.ts";
 import { invalidFields, notFound, notPermitted, refused } from "./errors.ts";
+import { actorNames } from "./members.ts";
 import {
   createNotices,
   DELEGATION_ENDED_HOLD_MS,
@@ -93,13 +93,24 @@ const standingOf = (d: Stored, now: Date) =>
     now,
   );
 
-async function shownById(ctx: OperationContext, id: string, names: OrganizationNames) {
-  const row = await exactlyOne<Stored>(
+/** Delegations as the reader reads them, naming only the people they name (service G-9). */
+async function shownRows(ctx: OperationContext, found: Stored[]) {
+  const actors = await actorNames(ctx.tx, [
+    ...new Set(found.flatMap((r) => [r.from_actor_id, r.to_actor_id, r.created_by_actor_id])),
+  ]);
+  return found.map((row) => shown(ctx, row, actors));
+}
+
+const shownById = async (ctx: OperationContext, id: string) =>
+  (await shownRows(ctx, [await storedById(ctx, id)]))[0] as z.input<typeof DelegationRow>;
+
+/** The names of the Projects `ids`, for a sentence that names them (service G-9). */
+async function projectNames(ctx: OperationContext, ids: readonly string[]) {
+  const found = await rows<{ id: string; name: string }>(
     ctx.tx,
-    sql`SELECT ${columns} FROM delegations WHERE id = ${id}`,
-    "delegation",
+    sql`SELECT id, name FROM projects WHERE id = ANY(${uuidArray([...ids])})`,
   );
-  return shown(ctx, row, names.actors);
+  return Object.fromEntries(found.map((p) => [p.id, p.name])) as Record<string, string>;
 }
 
 /**
@@ -135,12 +146,7 @@ async function record(
  * projects, as ServiceNow tells a delegate. A delegation changes who may decide, so it is told the
  * moment it is made; one that runs out at its end needs no word, since the first said when.
  */
-async function tellDelegates(
-  ctx: OperationContext,
-  names: OrganizationNames,
-  made: Stored[],
-  ended?: "back" | "called_off",
-) {
+async function tellDelegates(ctx: OperationContext, made: Stored[], ended?: "back" | "called_off") {
   const together = new Map<string, Stored[]>();
   for (const d of made) {
     const key = `${d.group_id ?? d.id}:${d.to_actor_id}`;
@@ -160,9 +166,18 @@ async function tellDelegates(
         });
     if (!(await sameAsEnded(ctx, d, withdrawn))) told.push(entry);
   }
+  if (told.length === 0) return;
+  // Only the names the notices say: the delegators, whoever ended them, and their projects.
+  const actors = await actorNames(ctx.tx, [
+    ctx.actor.id,
+    ...new Set(told.flatMap(([, group]) => group.map((g) => g.from_actor_id))),
+  ]);
+  const projectsNamed = await projectNames(ctx, [
+    ...new Set(told.flatMap(([, group]) => group.map((g) => g.project_id))),
+  ]);
   const endedBy =
     ended && made[0] && made[0].from_actor_id !== ctx.actor.id
-      ? (names.actors[ctx.actor.id] ?? SOMEONE)
+      ? (actors[ctx.actor.id] ?? SOMEONE)
       : undefined;
   await createNotices(
     ctx.tx,
@@ -178,8 +193,8 @@ async function tellDelegates(
           ...(d.time_zone ? { timeZone: d.time_zone } : {}),
         },
         {
-          from: names.actors[d.from_actor_id] ?? SOMEONE,
-          projects: projects.map((p) => names.projects[p] ?? "a project"),
+          from: actors[d.from_actor_id] ?? SOMEONE,
+          projects: projects.map((p) => projectsNamed[p] ?? "a project"),
           now: ctx.now,
           ended,
           endedBy,
@@ -228,8 +243,7 @@ const listDelegations = implement(contracts.listDelegations, {
         AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
         AND (from_actor_id = ${me} OR to_actor_id = ${me} OR ${ctx.permissions.projectFilter(MANAGE)})`,
     );
-    const { actors } = await organizationNames(ctx.tx);
-    return { ...found, items: found.items.map((row) => shown(ctx, row, actors)) };
+    return { ...found, items: await shownRows(ctx, found.items) };
   },
 });
 
@@ -249,18 +263,13 @@ async function memberName(ctx: OperationContext, actorId: string): Promise<strin
  * Case there or complete Assignments, so row-level security needs no change, and one requester
  * never covers for another (docs/tenancy-and-authorization.md, Eligibility).
  */
-async function requireDelegate(
-  ctx: OperationContext,
-  names: OrganizationNames,
-  projectId: string,
-  actorId: string,
-) {
+async function requireDelegate(ctx: OperationContext, projectId: string, actorId: string) {
   const name = await memberName(ctx, actorId);
   const held = (await effectivePermissions(ctx.tx, actorId)).project(projectId);
   if (held.has(readAllCases) && held.has("project.assignments.complete")) return;
   throw refused({
     code: "delegate-not-permitted",
-    message: `${name} cannot decide for others in ${names.projects[projectId] ?? "this project"}, since they cannot read every case there or decide.`,
+    message: `${name} cannot decide for others in ${(await projectNames(ctx, [projectId]))[projectId] ?? "this project"}, since they cannot read every case there or decide.`,
   });
 }
 
@@ -280,14 +289,13 @@ type DelegationInput = Omit<z.output<typeof contracts.delegate.input>, "project_
  */
 async function makeDelegation(
   ctx: OperationContext,
-  names: OrganizationNames,
   projectId: string,
   input: DelegationInput,
   groupId: string | null,
 ): Promise<string> {
   const from = input.from_actor_id ?? ctx.actor.id;
   if (from !== ctx.actor.id) ctx.require(MANAGE, projectId);
-  await requireDelegate(ctx, names, projectId, input.to_actor_id);
+  await requireDelegate(ctx, projectId, input.to_actor_id);
   const id = uuidv7();
   // In the order the product lists the kinds, so one delegation always reads the same.
   const kinds = delegableKinds.filter((k) => input.requirement_kinds.includes(k));
@@ -342,10 +350,9 @@ const delegate = implement(contracts.delegate, {
   scope: "project",
   async handler(ctx, { project_id, ...input }) {
     await checkDelegation(ctx, input);
-    const names = await organizationNames(ctx.tx);
-    const id = await makeDelegation(ctx, names, project_id, input, null);
-    await tellDelegates(ctx, names, [await storedById(ctx, id)]);
-    return shownById(ctx, id, names);
+    const id = await makeDelegation(ctx, project_id, input, null);
+    await tellDelegates(ctx, [await storedById(ctx, id)]);
+    return shownById(ctx, id);
   },
 });
 
@@ -358,31 +365,29 @@ const delegateAcrossProjects = implement(contracts.delegateAcrossProjects, {
   scope: "handler",
   async handler(ctx, { project_ids, ...input }) {
     await checkDelegation(ctx, input);
-    const names = await organizationNames(ctx.tx);
     for (const projectId of project_ids) {
       ctx.require("project.assignments.complete", projectId);
-      const project = await one<{ archived_at: Date | null }>(
+      const project = await one<{ name: string; archived_at: Date | null }>(
         ctx.tx,
-        sql`SELECT archived_at FROM projects WHERE id = ${projectId}`,
+        sql`SELECT name, archived_at FROM projects WHERE id = ${projectId}`,
       );
       if (!project) throw notFound("That project was not found.");
       if (project.archived_at)
         throw refused({
           code: "project-archived",
-          message: `${names.projects[projectId] ?? "That project"} is archived, so no one delegates in it.`,
+          message: `${project.name} is archived, so no one delegates in it.`,
         });
     }
     const groupId = uuidv7();
     const ids: string[] = [];
     for (const projectId of project_ids)
-      ids.push(await makeDelegation(ctx, names, projectId, input, groupId));
-    const made: Stored[] = [];
-    for (const id of ids) made.push(await storedById(ctx, id));
-    await tellDelegates(ctx, names, made);
-    // One at a time: a transaction's client runs one query at once.
-    const items = [];
-    for (const id of ids) items.push(await shownById(ctx, id, names));
-    return { items };
+      ids.push(await makeDelegation(ctx, projectId, input, groupId));
+    const made = await rows<Stored>(
+      ctx.tx,
+      sql`SELECT ${columns} FROM delegations WHERE id = ANY(${uuidArray(ids)}) ORDER BY id`,
+    );
+    await tellDelegates(ctx, made);
+    return { items: await shownRows(ctx, made) };
   },
 });
 
@@ -418,10 +423,9 @@ const revokeDelegation = implement(contracts.revokeDelegation, {
       if (was === "in_force") back.push(d);
       if (was === "scheduled") calledOff.push(d);
     }
-    const names = await organizationNames(ctx.tx);
-    await tellDelegates(ctx, names, back, "back");
-    await tellDelegates(ctx, names, calledOff, "called_off");
-    return shownById(ctx, row.id, names);
+    await tellDelegates(ctx, back, "back");
+    await tellDelegates(ctx, calledOff, "called_off");
+    return shownById(ctx, row.id);
   },
 });
 
