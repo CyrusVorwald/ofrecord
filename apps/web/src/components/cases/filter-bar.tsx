@@ -60,6 +60,7 @@ import {
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
+import { keys } from "@/lib/keys";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
@@ -171,7 +172,7 @@ export function FilterBar({
   const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
-  const roles = useAskedRoles(projectId, search, choosing, search.waiting_on_role);
+  const roles = useAskedRoles(projectId, search, search.waiting_on_role);
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
@@ -304,8 +305,8 @@ export function FilterBar({
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
   // Back to the View's own filter, which forgets the reader's (src/lib/filter-memory.ts).
-  // A bar of Insights pressed is a filter too, which Clear takes away with the rest (review N12).
-  const changed = !sameList(search, cleared) || search.drill !== undefined;
+  // A bar of Insights pressed has its own chip and clear; Clear takes it away with the rest (N12).
+  const changed = !sameList(search, cleared);
   const clear = () => {
     const { drill: _drilled, ...rest } = search;
     go(withTree(rest, treeOf(cleared)));
@@ -401,7 +402,7 @@ export function FilterBar({
   ]);
 
   return (
-    <div className="contents md:flex md:flex-wrap md:items-center md:gap-1 md:px-4 md:py-2">
+    <div className="contents md:flex md:items-center md:gap-1 md:px-4 md:py-2">
       <SearchField
         value={search.q}
         placeholder="Search cases, parties, people"
@@ -486,58 +487,64 @@ export function FilterBar({
           </PopoverContent>
         </Popover>
       </div>
-      {setKeys.map((key) => (
-        <Chip
-          key={key}
-          label={chipOf(key)}
-          clear={`Clear ${filterNames[key].toLowerCase()}`}
-          onClear={() => {
-            unset(key);
+      {/*
+       * The chips on one row of their own, which scrolls sideways when they do not fit, so the
+       * toolbar never wraps and the list never moves as one is added (review S7; RL-13's strip).
+       */}
+      <div className="contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-1 md:overflow-x-auto md:py-0.5">
+        {search.drill && (
+          // A bar of Insights pressed (RL-11), its own chip, first so it is in view when added.
+          <Chip
+            label={drillLabel}
+            from="from Insights"
+            clear="Clear the insight's filter"
+            onClear={() => {
+              unset("drill");
+              focusFilter();
+            }}
+          />
+        )}
+        {setKeys.map((key) => (
+          <Chip
+            key={key}
+            label={chipOf(key)}
+            clear={`Clear ${filterNames[key].toLowerCase()}`}
+            onClear={() => {
+              unset(key);
+              focusFilter();
+            }}
+          />
+        ))}
+        {savedOnly && <Chip label="More filters in this view" />}
+        <ConditionChips
+          tree={search.filter}
+          fieldOf={(key) => fields.find((f) => f.key === key)}
+          label={(id) => actors.find((a) => a.id === id)?.display_name ?? id}
+          onChange={(rest) => {
+            const { filter: _gone, ...others } = search;
+            go(rest ? { ...others, filter: rest } : others);
             focusFilter();
           }}
+          onAdvanced={() => setAdvanced(true)}
         />
-      ))}
-      {savedOnly && <Chip label="More filters in this view" />}
-      {search.drill && (
-        // A bar of Insights pressed (RL-11), its own chip, which a View does not save.
-        <Chip
-          label={drillLabel}
-          from="from Insights"
-          clear="Clear the insight's filter"
-          onClear={() => {
-            unset("drill");
-            focusFilter();
-          }}
+        <AdvancedFilter
+          open={advanced}
+          tree={tree}
+          fields={advancedFields}
+          onOpenChange={setAdvanced}
+          onApply={(next) => go(withTree(search, next))}
         />
-      )}
-      <ConditionChips
-        tree={search.filter}
-        fieldOf={(key) => fields.find((f) => f.key === key)}
-        label={(id) => actors.find((a) => a.id === id)?.display_name ?? id}
-        onChange={(rest) => {
-          const { filter: _gone, ...others } = search;
-          go(rest ? { ...others, filter: rest } : others);
-          focusFilter();
-        }}
-        onAdvanced={() => setAdvanced(true)}
-      />
-      <AdvancedFilter
-        open={advanced}
-        tree={tree}
-        fields={advancedFields}
-        onOpenChange={setAdvanced}
-        onApply={(next) => go(withTree(search, next))}
-      />
-      {changed && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={clearAll}
-          className="text-muted-foreground max-md:hidden"
-        >
-          Clear filters
-        </Button>
-      )}
+        {changed && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clearAll}
+            className="text-muted-foreground max-md:hidden"
+          >
+            Clear filters
+          </Button>
+        )}
+      </div>
       <DisplayMenu {...display} open={showing} onOpenChange={setShowing} />
       <FilterSheet
         search={search}
@@ -621,14 +628,9 @@ function personOptions(
  * The Roles whose pools the list's cases wait on, by name, each once, as Waiting on's values after
  * the people (wave 7, RL-4; review N9): read from the list's own grouping by whom a case waits on,
  * its other filters kept, so a pool of an older process version with open cases is offered too;
- * read while the menu is open, with the one chosen, which names its chip.
+ * with the one chosen, which names its chip.
  */
-function useAskedRoles(
-  projectId: string,
-  search: CasesSearch,
-  choosing: boolean,
-  chosen: string | undefined,
-) {
+function useAskedRoles(projectId: string, search: CasesSearch, chosen: string | undefined) {
   const {
     assignee_actor_id: _person,
     waiting_on_role: _role,
@@ -641,9 +643,10 @@ function useAskedRoles(
     { ...listDefaults, group: "waiting_on" },
   );
   const totals = useQuery({
-    queryKey: ["waiting-on-roles", input],
+    queryKey: keys.waitingOnRoles(input as Record<string, unknown>),
     queryFn: ({ signal }) => apiFetch("list-cases", input, { signal }),
-    enabled: choosing,
+    // Read with the list, not when the menu opens, so the roles are in it before a person types:
+    // a match arriving late would leave the highlight on another (one grouped read of one row).
   }).data?.group_totals;
   return useMemo(() => {
     const named = new Set<string>();
