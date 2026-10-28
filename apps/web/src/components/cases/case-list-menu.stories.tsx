@@ -255,6 +255,25 @@ export const PickedPastThreshold: Story = {
   },
 };
 
+/** Past 50,000 picked, the item says the contract's own sentence before any press (re-check R3-N2). */
+export const PickedPastLimit: Story = {
+  name: "Picked past the limit",
+  args: {
+    picked: Array.from(
+      { length: 50_001 },
+      (_, i) => `0190a000-0000-7000-8000-${String(i).padStart(12, "0")}`,
+    ),
+  },
+  play: async ({ userEvent }) => {
+    const menu = await openMenu(userEvent);
+    const item = menu.getByRole("menuitem", { name: /Export 50,001 cases as CSV/ });
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await expect(item).toHaveTextContent(
+      "Pick at most 50,000 cases to export, or export the whole list.",
+    );
+  },
+};
+
 /** Cases picked in the list are what Export CSV exports, named in its label, as Linear's is. */
 export const Picked: Story = {
   args: {

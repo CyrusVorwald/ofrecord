@@ -296,6 +296,11 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
       ceiling: text(n.detail.to),
       status: text(n.detail.status),
       manual: n.kind === "reminder" && typeof n.detail.by_actor_id === "string",
+      // A list's export says when its rows were read (re-check R3-S2).
+      readAt:
+        n.kind === "export_ready" && text(n.detail.read_at)
+          ? new Date(String(n.detail.read_at))
+          : undefined,
     }),
     excerpt,
     comment_id: commentId,

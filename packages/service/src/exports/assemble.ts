@@ -576,6 +576,7 @@ async function readied(
       what: row.kind,
       until: expiresAt.toISOString(),
       said: meta.said,
+      ...(meta.readAt ? { read_at: meta.readAt.toISOString() } : {}),
     },
   });
   await expireExport.enqueue(ctx.tx, scopeOf(ctx), { export_id: id }, { runAt: expiresAt });
@@ -636,7 +637,7 @@ async function buildList(
     one: row.kind === "case_list" ? "case" : "record",
     many: row.kind === "case_list" ? "cases" : "records",
   };
-  const many = `${file.count.toLocaleString("en-US")} ${file.count === 1 ? noun.one : noun.many}`;
+  const many = countOf(file.count, noun, (f as { requested?: number }).requested);
   await worker.transaction(async (ctx) => {
     const named = await one<{ filename: string | null }>(
       ctx.tx,
@@ -656,6 +657,18 @@ async function buildList(
       },
     );
   });
+}
+
+/**
+ * A list's rows in words, and the count when it was asked for where the list has changed since,
+ * since the file holds the list as it stood when it was built (re-check R3-S2): "12,355 cases,
+ * 12,340 when you asked".
+ */
+function countOf(n: number, noun: { one: string; many: string }, requested?: number) {
+  const words = (k: number) => `${k.toLocaleString("en-US")} ${k === 1 ? noun.one : noun.many}`;
+  return requested === undefined || requested === n
+    ? words(n)
+    : `${words(n)}, ${requested.toLocaleString("en-US")} when you asked`;
 }
 
 export const assembleExport = defineJobKind({

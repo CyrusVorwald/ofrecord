@@ -5,8 +5,8 @@ import { Pending } from "@/components/error-message";
 import { ExportDownload } from "@/components/export-download";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
-import { exportSaid } from "@/lib/exports";
-import { formatDate } from "@/lib/format";
+import { exportReadAt, exportSaid } from "@/lib/exports";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { stillBuilding } from "@/lib/package-toast";
 import { useSession } from "@/lib/session";
 import { exportRow } from "@/lib/tables";
@@ -45,6 +45,9 @@ function ExportPage() {
           <>
             <h1 className="text-lg font-medium">{exportSaid(row)}</h1>
             {row.filename && <p className="text-muted-foreground">{row.filename}</p>}
+            {exportReadAt(row) && (
+              <p>The list as it stood at {formatDateTime(exportReadAt(row) ?? "")}.</p>
+            )}
             <p role="status">{standing(row, mine)}</p>
             {mine && (row.status === "ready" || row.status === "expired") && (
               <ExportDownload exportId={exportId} />

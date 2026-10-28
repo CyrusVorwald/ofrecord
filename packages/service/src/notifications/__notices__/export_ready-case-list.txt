@@ -1,5 +1,5 @@
-Your export of Overdue (12,340 cases) is ready
-The list you exported, Overdue (12,340 cases), is ready as CSV.
+Your export of Overdue (12,355 cases, 12,340 when you asked) is ready
+The list you exported, Overdue (12,355 cases, 12,340 when you asked), is ready as CSV, the list as it stood at 21 October 2026, 14:05:07 UTC.
 Sign in to download it until 28 October 2026. Then its file is removed.
 
 Download

@@ -78,12 +78,26 @@ export function exportStanding(e: ExportRow): string {
 const many = (n: number, one: string) =>
   `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 
-/** A list's export as its toast and page say it: "Overdue, 12,340 cases" (second review N8). */
+/**
+ * A list's export as its toast and page say it: "Overdue, 12,340 cases" (second review N8); and
+ * where the list changed between the request and the build, the count asked for too, "Overdue,
+ * 12,355 cases, 12,340 when you asked" (re-check R3-S2).
+ */
 export function exportSaid(e: Pick<ExportRow, "kind" | "filters" | "counts">): string {
   const list = typeof e.filters.list_name === "string" ? e.filters.list_name : "Your list";
   const counts = exportCounts(e);
-  return counts ? `${list}, ${counts}` : list;
+  const held = e.counts.cases ?? e.counts.records;
+  const asked = typeof e.filters.requested === "number" ? e.filters.requested : undefined;
+  const when =
+    asked !== undefined && held !== undefined && asked !== held
+      ? `, ${asked.toLocaleString("en-US")} when you asked`
+      : "";
+  return counts ? `${list}, ${counts}${when}` : list;
 }
+
+/** When a ready list export's rows were read, which is when it was made ready (re-check R3-S2). */
+export const exportReadAt = (e: Pick<ExportRow, "kind" | "ready_at">): string | null =>
+  (e.kind === "case_list" || e.kind === "record_list") && e.ready_at ? e.ready_at : null;
 
 /**
  * How many of what an export holds, in words: "2 cases in 1 audit package, 4 members"; a list's

@@ -128,6 +128,11 @@ export interface Written {
 export interface ReadScope {
   project_ids: string[];
   all_cases?: boolean;
+  /**
+   * For a case list read by someone who reads only their own cases, the cases it holds, each of
+   * which they must still read (re-check R3-N4).
+   */
+  case_ids?: string[];
 }
 
 export const written = (): Written => ({
@@ -238,9 +243,12 @@ export async function* caseListCsv(
   const asOf = input.as_of ?? null;
   const columns = await caseColumns(ctx, input, asOf);
   file.columns = columns.map((a) => a.id);
+  const whole = ctx.permissions.project(input.project_id).has(readAllCases);
+  const own: string[] = [];
   file.scope = {
     project_ids: [input.project_id],
-    all_cases: ctx.permissions.project(input.project_id).has(readAllCases),
+    all_cases: whole,
+    ...(whole ? {} : { case_ids: own }),
   };
   yield csvHead(caseFileColumns(columns, unnamed));
   // The columns' values are read below, a page at a time, not by the list's own read.
@@ -260,6 +268,7 @@ export async function* caseListCsv(
       caseFileColumns(columns, text),
       items.map((item) => ({ item, values: values.get(item.id) })),
     );
+    if (!whole) own.push(...items.map((item) => item.id));
     file.count += items.length;
   }
 }

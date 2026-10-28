@@ -41,6 +41,15 @@ describe("the audit log in sentences (SA-3)", () => {
       "Exported 1,204 audit events as CSV.",
     );
     expect(auditText("members.exported", { count: 1 })).toBe("Exported 1 member as CSV.");
+    expect(auditText("export.ready", { kind: "case_list", counts: { cases: 12_355 } })).toBe(
+      "An export of 12,355 cases was built.",
+    );
+    expect(auditText("export.ready", { kind: "record_list", counts: { records: 1 } })).toBe(
+      "An export of 1 record was built.",
+    );
+    expect(auditText("export.ready", { kind: "organization", counts: { packages: 1 } })).toBe(
+      "An export was built.",
+    );
     expect(auditText("cases.exported", { count: 34 }, { project: "Purchasing" })).toBe(
       "Exported 34 cases of Purchasing as CSV.",
     );

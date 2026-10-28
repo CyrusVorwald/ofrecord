@@ -29,9 +29,14 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   status: "draft",
   row_count: 3,
   columns: [
-    { name: "Vendor name", samples: ["Acme", "Beta", "Gamma"], attribute: "name" },
-    { name: "Code", samples: ["A-1", "B-2"], attribute: "code" },
-    { name: "Notes", samples: ["call first"], attribute: null },
+    {
+      name: "Vendor name",
+      samples: ["Acme", "Beta", "Gamma"],
+      attribute: "name",
+      currency_of: null,
+    },
+    { name: "Code", samples: ["A-1", "B-2"], attribute: "code", currency_of: null },
+    { name: "Notes", samples: ["call first"], attribute: null, currency_of: null },
   ],
   attributes: [
     {
@@ -146,6 +151,28 @@ export const Plan: Story = {
 };
 
 /**
+ * A list's export writes an amount's currency in a column of its own, which no Attribute takes:
+ * the mapping step says what it does instead of reading as dropped (re-check R3-N3).
+ */
+export const CurrencyColumn: Story = {
+  name: "A currency column",
+  parameters: {
+    queries: seeded(
+      job({
+        columns: [
+          { name: "Vendor name", samples: ["Acme"], attribute: "name", currency_of: null },
+          { name: "Code", samples: ["A-1"], attribute: "code", currency_of: null },
+          { name: "Code currency", samples: ["USD"], attribute: null, currency_of: "code" },
+        ],
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Gives Code its currency")).toBeVisible();
+  },
+};
+
+/**
  * A changed column holds Import until the preview is updated; the server's problem shows at its
  * select, and after it each change is checked again as it is made.
  */
@@ -254,8 +281,8 @@ export const Undone: Story = {
  * many rows hold it and why it cannot be read, opened for a choice that every such row takes.
  */
 const tierColumns: ImportJob["columns"] = [
-  { name: "Vendor name", samples: ["Acme"], attribute: "name" },
-  { name: "Tier", samples: ["Gold", "Bronze"], attribute: "tier" },
+  { name: "Vendor name", samples: ["Acme"], attribute: "name", currency_of: null },
+  { name: "Tier", samples: ["Gold", "Bronze"], attribute: "tier", currency_of: null },
 ];
 const bronze = (override: ImportJob["values"][number]["override"]) => ({
   column: 1,

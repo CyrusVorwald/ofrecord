@@ -1,7 +1,8 @@
 import { type Query, type QueryClient, QueryObserver } from "@tanstack/react-query";
 import { ApiError } from "./api";
-import { exportSaid } from "./exports";
+import { exportReadAt, exportSaid } from "./exports";
 import { exportLink, packageLink } from "./files";
+import { formatTime } from "./format";
 import { saveFrom } from "./save-file";
 import { auditPackage, type ExportRow, exportRow } from "./tables";
 import { sayWhile } from "./toasts";
@@ -97,7 +98,10 @@ export function watchPackage(queryClient: QueryClient, row: { project_id: string
 export function watchExport(queryClient: QueryClient, exportId: string, building: string) {
   follow<ExportRow>(queryClient, exportRow(exportId), {
     building,
-    ready: (row) => `Export ready · ${exportSaid(row)}`,
+    ready: (row) => {
+      const at = exportReadAt(row);
+      return `Export ready · ${exportSaid(row)}${at ? ` · as it stood at ${formatTime(at)}` : ""}`;
+    },
     later: "Your export is taking a while. You will be told in your Inbox when it is ready.",
     download: () => saveFrom(exportLink(exportId)),
   });

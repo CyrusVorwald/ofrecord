@@ -954,11 +954,12 @@ async function organizationContent(
   if (notice.kind === "export_ready") {
     // Through sign-in, never the file: only the requester's session downloads it. A list's export
     // opens its own download, which a requester without the exports page reads (wave 7, RL-1).
-    const { what, until, said, export_id } = notice.detail as {
+    const { what, until, said, export_id, read_at } = notice.detail as {
       what: ExportNotice["what"];
       until: string;
       said?: string;
       export_id: string;
+      read_at?: string;
     };
     const list = what === "case_list" || what === "record_list";
     const url = signInLink(
@@ -971,6 +972,7 @@ async function organizationContent(
       ...addressed,
       what,
       ...(said ? { said } : {}),
+      ...(read_at ? { readAt: new Date(read_at) } : {}),
       until: new Date(until),
       link: { url },
     };

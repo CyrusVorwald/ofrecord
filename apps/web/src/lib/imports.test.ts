@@ -83,11 +83,11 @@ describe("an import's sentences", () => {
   });
 
   it("name a required attribute no column fills", () => {
-    const columns = [{ name: "Code", samples: [], attribute: "code" }];
+    const columns = [{ name: "Code", samples: [], attribute: "code", currency_of: null }];
     expect(missingRequired(job({ columns }), names)).toBe(
       "Choose a column for Name. Every new vendor needs one.",
     );
-    const named = [...columns, { name: "Name", samples: [], attribute: "name" }];
+    const named = [...columns, { name: "Name", samples: [], attribute: "name", currency_of: null }];
     expect(missingRequired(job({ columns: named }), names)).toBeNull();
   });
 

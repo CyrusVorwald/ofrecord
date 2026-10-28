@@ -5,6 +5,7 @@ import {
   commentNotice,
   deliveryFailure,
   formatDate,
+  formatInstant,
   inboxReason,
   jobFailure,
   meetingInvitation,
@@ -192,6 +193,8 @@ export interface ExportNotice extends Addressed {
   what: "organization" | "audit_log" | "case_list" | "record_list";
   /** A list export's name and count, as its requester chose the list: "Overdue (12,340 cases)". */
   said?: string | undefined;
+  /** When a list export's rows were read, which the email says (re-check R3-S2). */
+  readAt?: Date | undefined;
   until: Date;
   link: { url: string };
 }
@@ -565,7 +568,10 @@ function exportParts(c: ExportNotice, footer: string[]): NoticeParts {
   if (c.what === "case_list" || c.what === "record_list")
     return {
       subject: `Your export of ${c.said ?? "a list"} is ready`,
-      lead: [`The list you exported, ${c.said ?? "as you asked"}, is ready as CSV.`, until],
+      lead: [
+        `The list you exported, ${c.said ?? "as you asked"}, is ready as CSV${c.readAt ? `, the list as it stood at ${formatInstant(c.readAt)}` : ""}.`,
+        until,
+      ],
       facts: [],
       action: { label: "Download", url: c.link.url },
       footer,

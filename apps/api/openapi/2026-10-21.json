@@ -23911,8 +23911,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "--allow-breaking",
-      "date": "2026-10-27"
+      "reason": "wave 7 admin-members: invite-members, change-role, get-member, added on a grant's answer, about_actor_id on the audit log; wave 7 records-lists: export-cases and export-records, the case_list and record_list exports, an export's filename, and the export an Inbox notice is about",
+      "date": "2026-10-28"
     }
   },
   "openapi": "3.1.0",

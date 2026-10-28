@@ -10,7 +10,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { notImportable, type Override } from "./cells.ts";
-import { distinctValues, type PlannedRow, planRows } from "./plan.ts";
+import { currencyPartners, distinctValues, type PlannedRow, planRows } from "./plan.ts";
 
 /** How many rows a plan shows before the skipped ones, as Airtable's and Attio's previews do. */
 const PREVIEW_ROWS = 20;
@@ -176,6 +176,7 @@ export async function jobOut(
     job.status === "draft"
       ? await distinctValues(ctx.tx, attributes, planInput(job), contracts.IMPORT_REVIEW_VALUES)
       : { values: [], totals: [] };
+  const partners = currencyPartners(attributes, job.mapping, job.columns);
   return {
     id: job.id,
     project_id: job.project_id,
@@ -190,6 +191,7 @@ export async function jobOut(
         .filter((c) => c !== "")
         .slice(0, 3),
       attribute: job.mapping[n] ?? null,
+      currency_of: partners.get(n) ?? null,
     })),
     attributes: live(attributes).map((a) => ({
       slug: a.slug,

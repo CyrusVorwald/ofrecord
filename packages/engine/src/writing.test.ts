@@ -2057,6 +2057,10 @@ describe("how the engine writes", () => {
       inboxReason("export_ready", { what: `${name.other} (12,340 cases)` }),
       inboxReason("export_ready", { what: `everything ${name.other} holds` }),
       inboxReason("export_ready", { what: `the audit log of ${name.other}` }),
+      inboxReason("export_ready", {
+        what: `${name.other} (12,355 cases, 12,340 when you asked)`,
+        readAt: new Date("2026-10-27T14:05:07Z"),
+      }),
     ];
     expect(reasons).toEqual([
       `${name.requirement} was assigned to you.`,
@@ -2080,6 +2084,7 @@ describe("how the engine writes", () => {
       `Your export of ${name.other} (12,340 cases) is ready.`,
       `Your export of everything ${name.other} holds is ready.`,
       `Your export of the audit log of ${name.other} is ready.`,
+      `Your export of ${name.other} (12,355 cases, 12,340 when you asked) is ready, the list as it stood at 27 October 2026, 14:05:07 UTC.`,
     ]);
     // A quote that ends its own way, cut short or asking, keeps its ending.
     expectWritten(

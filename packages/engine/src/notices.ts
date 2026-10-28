@@ -550,6 +550,8 @@ export function inboxReason(
     status?: string | undefined;
     /** For a `reminder` a person sent by hand: `by` sent it (wave 7, CL-3). */
     manual?: boolean | undefined;
+    /** For a list's `export_ready`, when its rows were read (re-check R3-S2). */
+    readAt?: Date | undefined;
   },
 ): string {
   const by = input.by ?? "Someone";
@@ -575,7 +577,8 @@ export function inboxReason(
       `${by} chose ${input.outcome ?? "an outcome"} on ${input.requirement ?? "a requirement"}`,
     job_failed: () => jobFailure.couldNot(input.what ?? "finish a job"),
     // `what` names what was exported: a list's name and how many it holds, or the organization.
-    export_ready: () => `Your export of ${input.what ?? "a list"} is ready`,
+    export_ready: () =>
+      `Your export of ${input.what ?? "a list"} is ready${input.readAt ? `, the list as it stood at ${formatInstant(input.readAt)}` : ""}`,
     checks_ceiling_raised: () =>
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
     // A case that newly matches a View the reader subscribes to (wave 6), as Linear's

@@ -7,6 +7,7 @@ import {
 } from "@ofrecord/schemas/contracts/exports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { heldValues } from "../cases/list-columns.ts";
 import { isServiceError } from "../errors.ts";
 import { readSheet } from "../imports/csv.ts";
 import type { EffectivePermissions } from "../permissions.ts";
@@ -248,6 +249,69 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     expect(numbers).toHaveLength(all.items.length);
   });
 
+  it("reads a case's values, its record's and its own, as the one join did, now and as of an instant (re-check R3-S1)", async () => {
+    const ids = (await listed("admin")).items.map((c) => c.id);
+    // A value a case holds itself: a process's own Attribute, on two of the cases.
+    const note = await h.run<{ id: string }>("create-attribute", "admin", {
+      process_id: purchase.processId,
+      name: "Rush note",
+      slug: "rush_note",
+      type: "text",
+    });
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, case_id, value, channel, active_from, created_by_actor_id)
+            SELECT gen_random_uuid(), ${h.organization.organizationId}, ${purchase.projectId}, ${note.id}, c, '"Rush"'::jsonb, 'api', ${h.clock.now()}, ${h.people.admin.id}
+              FROM unnest(${uuidArray(ids.slice(0, 2))}) AS c`,
+      ),
+    );
+    const attributes = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id::text AS id FROM attributes
+             WHERE object_id = ${purchase.objectId} OR process_id = ${purchase.processId}`,
+      ),
+    );
+    const joined = (at: Date | null) =>
+      h.sql("admin", (tx) =>
+        rows<{ case_id: string; attribute_id: string; value: unknown }>(
+          tx,
+          sql`SELECT c.id AS case_id, v.attribute_id::text AS attribute_id, v.value
+                FROM cases c JOIN attribute_values v
+                  ON (v.record_id = c.record_id OR v.case_id = c.id)
+                 AND (${at}::timestamptz IS NULL AND v.active_until IS NULL
+                      OR v.active_from <= ${at}::timestamptz AND (v.active_until IS NULL OR v.active_until > ${at}::timestamptz))
+               WHERE c.id = ANY(${uuidArray(ids)}) AND v.attribute_id = ANY(${uuidArray(attributes.map((a) => a.id))})
+               ORDER BY c.id, v.attribute_id, v.ordinal`,
+        ),
+      );
+    // Both halves are read: values the cases' records hold, and values a case holds itself.
+    const owned = await h.sql("admin", (tx) =>
+      one<{ own: number; record: number }>(
+        tx,
+        sql`SELECT count(*) FILTER (WHERE v.case_id IS NOT NULL)::int AS own,
+                   count(*) FILTER (WHERE v.record_id IS NOT NULL)::int AS record
+              FROM attribute_values v JOIN cases c ON c.id = ANY(${uuidArray(ids)})
+               AND (v.case_id = c.id OR v.record_id = c.record_id)
+             WHERE v.attribute_id = ANY(${uuidArray(attributes.map((a) => a.id))})`,
+      ),
+    );
+    expect(owned?.own).toBeGreaterThan(0);
+    expect(owned?.record).toBeGreaterThan(0);
+    for (const at of [null, h.clock.now()]) {
+      const split = await h.inContext("admin", (ctx) =>
+        heldValues(
+          ctx,
+          ids.map((id) => ({ id })),
+          attributes,
+          at,
+        ),
+      );
+      expect(split.length).toBeGreaterThan(ids.length);
+      expect(split).toEqual(await joined(at));
+    }
+  });
+
   it("writes no column of an attribute the list does not hold", async () => {
     const grantName = await h.run<{ id: string }>("create-attribute", "admin", {
       object_id: objectId,
@@ -399,11 +463,21 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       id: string;
       counts: Record<string, number>;
       rows: { problems: unknown[] }[];
+      columns: { name: string; attribute: string | null; currency_of: string | null }[];
     }>("create-import", "admin", {
       object_id: award.id,
       file_name: made.filename,
       text: made.csv,
     });
+    // The mapping step names what the currency columns do, though no Attribute takes them (R3-N3).
+    expect(job.columns.map((c) => [c.name, c.attribute, c.currency_of])).toEqual([
+      ["Name", "name", null],
+      ["Award amount", "award_amount", null],
+      ["Award amount currency", null, "award_amount"],
+      ["Fee", "fee", null],
+      ["Fee currency", null, "fee"],
+      ["Created", null, null],
+    ]);
     expect(job.rows).toHaveLength(1);
     expect(job.rows[0]?.problems).toEqual([]);
     await h.run("apply-import", "admin", { import_id: job.id, expected: job.counts });
@@ -500,7 +574,9 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     );
     expect(notice?.detail).toMatchObject({
       what: "record_list",
-      said: `All seats (${(LIST_EXPORT_SYNC_ROWS + 2).toLocaleString("en-US")} seats)`,
+      // The file's count, and the request's where the list changed between (re-check R3-S2).
+      said: `All seats (${(LIST_EXPORT_SYNC_ROWS + 2).toLocaleString("en-US")} seats, ${(LIST_EXPORT_SYNC_ROWS + 1).toLocaleString("en-US")} when you asked)`,
+      read_at: h.clock.now().toISOString(),
     });
     // What the file was read with, which its download holds to (second review S1).
     const scope = await h.sql("system", (tx) =>
@@ -585,6 +661,94 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       await expect(h.run(op, member, { export_id: asked.export.id })).rejects.toSatisfy(
         (e: unknown) => isNotFound(e) && /no longer yours/.test(String((e as Error).message)),
       );
+  });
+
+  /** A case list's export asked for by `person` and built, as the background path records one. */
+  const builtCaseExport = async (person: "requester" | "approver") => {
+    const id = uuidv7();
+    const actorId = h.people[person].id;
+    await h.sql(person, (tx) =>
+      tx.execute(
+        sql`INSERT INTO exports (id, organization_id, kind, filters, as_of, status, filename, created_by_actor_id)
+            VALUES (${id}, ${h.organization.organizationId}, 'case_list',
+                    ${JSON.stringify({ list_name: "Cases", input: { project_id: purchase.projectId, sort: "created", direction: "asc", group: "none", limit: 50 } })}::jsonb,
+                    now(), 'queued', 'cases.csv', ${actorId})`,
+      ),
+    );
+    await h.sql("system", (tx) =>
+      assembleExport.enqueue(
+        tx,
+        { organizationId: h.organization.organizationId, actorId, now: h.clock.now() },
+        { export_id: id },
+      ),
+    );
+    await h.drain();
+    return id;
+  };
+  const noLongerYours = (e: unknown) =>
+    isNotFound(e) && /no longer yours/.test(String((e as Error).message));
+
+  it("refuses the download once its requester no longer reads every case of the project (re-check R3-N5)", async () => {
+    const id = await builtCaseExport("approver");
+    const scope = await h.sql("system", (tx) =>
+      one<{ read_scope: unknown }>(tx, sql`SELECT read_scope FROM exports WHERE id = ${id}`),
+    );
+    expect(scope?.read_scope).toEqual({ project_ids: [purchase.projectId], all_cases: true });
+    expect(await h.run("download-export", "approver", { export_id: id })).toHaveProperty(
+      "download_url",
+    );
+    // Narrowed to their own cases: a Requester in the project and nothing more, then given back
+    // the grants they held, which the tests after this one rely on.
+    const held = await h.sql("admin", (tx) =>
+      rows<{ role_id: string; project_id: string | null }>(
+        tx,
+        sql`SELECT g.role_id::text AS role_id, g.project_id::text AS project_id
+              FROM role_grants g JOIN members m ON m.id = g.member_id
+             WHERE m.actor_id = ${h.people.approver.id} AND g.revoked_at IS NULL`,
+      ),
+    );
+    await h.revokeGrants("approver");
+    await h.grantRole("approver", "Requester");
+    try {
+      await expect(h.run("download-export", "approver", { export_id: id })).rejects.toSatisfy(
+        noLongerYours,
+      );
+    } finally {
+      await h.revokeGrants("approver");
+      for (const g of held)
+        await h.run("grant-role", "admin", {
+          member_id: h.people.approver.memberId,
+          role_id: g.role_id,
+          project_id: g.project_id,
+        });
+      await h.drain();
+    }
+  });
+
+  it("holds a list of one's own cases to each case it holds, at download (re-check R3-N4)", async () => {
+    const id = await builtCaseExport("requester");
+    const scope = await h.sql("system", (tx) =>
+      one<{ read_scope: { all_cases: boolean; case_ids: string[] } }>(
+        tx,
+        sql`SELECT read_scope FROM exports WHERE id = ${id}`,
+      ),
+    );
+    const mine = (await listed("requester")).items.map((c) => c.id);
+    expect(scope?.read_scope.all_cases).toBe(false);
+    expect([...(scope?.read_scope.case_ids ?? [])].sort()).toEqual([...mine].sort());
+    expect(await h.run("download-export", "requester", { export_id: id })).toHaveProperty(
+      "download_url",
+    );
+    // A case of the file that is no longer theirs: here, one they never read.
+    const theirs = (await listed("admin")).items.map((c) => c.id);
+    const other = theirs.find((c) => !mine.includes(c));
+    await h.sql("system", (tx) =>
+      tx.execute(
+        sql`UPDATE exports SET read_scope = jsonb_set(read_scope, '{case_ids}', read_scope->'case_ids' || ${JSON.stringify([other])}::jsonb) WHERE id = ${id}`,
+      ),
+    );
+    for (const op of ["download-export", "get-export"])
+      await expect(h.run(op, "requester", { export_id: id })).rejects.toSatisfy(noLongerYours);
   });
 
   it("holds a case list read whole to every case, and a list of one's own to the project", () => {
