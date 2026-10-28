@@ -553,7 +553,12 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
         },
       },
     };
-    const worker = workerFor("lost", kinds);
+    // Its renewals keep the time it claimed at, so none can move the lease past maintenance's
+    // cut-off: with the shared clock, a renewal that lands after the advance, between maintenance's
+    // listing and its settle, rightly keeps the job for its live holder, which then runs to its time
+    // limit, and the test would read "too long" a minute later.
+    const claimedAt = h.clock.now();
+    const worker = workerFor("lost", kinds, { clock: { now: () => claimedAt } });
     const other = workerFor("lost-maintenance", kinds);
     const id = await add("test-lost");
     const running = worker.runOnce();
