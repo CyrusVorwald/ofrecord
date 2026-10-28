@@ -1,4 +1,3 @@
-import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
   API_VERSION_HEADER,
   apiVersions,
@@ -27,9 +26,12 @@ import { API_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { fileSizeText } from "@ofrecord/service";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./caller.ts";
+import { openResponseEnums } from "./open-enums.ts";
+import { type Node, REF, type Schemas, schemaComponents } from "./openapi-schemas.ts";
 import { API_BASE, inputShape } from "./router.ts";
 
 type ErrorResponse = { description: string; body: z.ZodType };
+type Json = unknown;
 
 /**
  * The error answers that read the same on every operation that can give them, each one component
@@ -227,86 +229,155 @@ const responseOf = ({ description, body }: ErrorResponse) => ({
 });
 
 /** The components every operation refers to: the shared error answers, the headers, and the session. */
-function registerComponents(app: OpenAPIHono) {
+function sharedComponents(schemas: Schemas) {
+  const responses: Record<string, Json> = {};
   for (const [name, { description, body }] of Object.entries(sharedErrors)) {
     const id = z.globalRegistry.get(body)?.id;
     // The operations' own errors carry each body as a component, which this refers to; the
     // snapshot test holds every reference resolved.
     if (!id) throw new Error(`The error body of ${name} needs a zod id.`);
-    app.openAPIRegistry.registerComponent("responses", name, {
+    schemas.reference(body);
+    responses[name] = {
       description,
       headers: everyResponse,
-      content: { "application/json": { schema: { $ref: `#/components/schemas/${id}` } } },
-    });
+      content: { "application/json": { schema: { $ref: `${REF}${id}` } } },
+    };
   }
   // Node's HTTP server answers this itself, with no body, before the app reads the request: a request
   // line and headers over its 16 KB limit, such as a list of ids too long for a query string.
-  app.openAPIRegistry.registerComponent("responses", "HeadersTooLarge", {
+  responses.HeadersTooLarge = {
     description:
       "The request line and headers are larger than 16 KB, such as a query string naming too many ids; the server answers before reading it, with no body. Send fewer at a time.",
-  });
-  for (const [name, description] of Object.entries(headerComponents)) {
-    app.openAPIRegistry.registerComponent("headers", name, {
-      description,
-      required: true,
-      schema: { type: "string" },
-    });
-  }
-  // No operation carries the body inline, so it is a component of its own, converted here.
-  const { $schema: _, ...drafted } = z.toJSONSchema(Drafted, { io: "output" });
-  app.openAPIRegistry.registerComponent("schemas", "Drafted", drafted as never);
-  app.openAPIRegistry.registerComponent("responses", "Drafted", {
+  };
+  // No operation carries the body inline, so it is a component of its own.
+  schemas.named("Drafted", Drafted);
+  responses.Drafted = {
     description:
       "Held as a Draft for a person to confirm in OfRecord, instead of run: only a write by the assistant, an outside client, or an Agent is held, and nothing is held until Drafts are built.",
     headers: everyResponse,
-    content: { "application/json": { schema: { $ref: "#/components/schemas/Drafted" } } },
-  });
-  app.openAPIRegistry.registerComponent("securitySchemes", "session", {
-    type: "apiKey",
-    in: "cookie",
-    name: SESSION_COOKIE,
-    description: "The session cookie set by /auth/callback after sign-in.",
-  });
+    content: { "application/json": { schema: { $ref: `${REF}Drafted` } } },
+  };
+  const headers = Object.fromEntries(
+    Object.entries(headerComponents).map(([name, description]) => [
+      name,
+      { description, required: true, schema: { type: "string" } },
+    ]),
+  );
+  const securitySchemes = {
+    session: {
+      type: "apiKey",
+      in: "cookie",
+      name: SESSION_COOKIE,
+      description: "The session cookie set by /auth/callback after sign-in.",
+    },
+  };
+  return { responses, headers, securitySchemes };
+}
+
+/** An operation's parameters: its path fields, then its query, then its headers. */
+function parametersOf(op: OperationDefinition, schemas: Schemas) {
+  const { params, query, headers } = requestOf(op);
+  const listed = (where: "path" | "query" | "header", fields: Record<string, z.ZodType>) =>
+    Object.entries(fields).map(([name, field]) => {
+      const schema = schemas.input(field) as Record<string, Json>;
+      const description = typeof schema.description === "string" ? schema.description : undefined;
+      return {
+        in: where,
+        name,
+        required: where === "path" || !field.safeParse(undefined).success,
+        ...(description ? { description } : {}),
+        schema,
+      };
+    });
+  return [
+    ...listed("path", params?.shape ?? {}),
+    ...listed("query", query?.shape ?? {}),
+    ...listed("header", headers.shape),
+  ];
 }
 
 /**
- * The OpenAPI 3.1 document, emitted from the same registry the router binds (docs/api-surface.md):
- * one operation per entry, `operationId` its name, tags by group, the safety tier, kind, and
+ * The OpenAPI 3.1 document, emitted from the registry the router binds (docs/api-surface.md): one
+ * operation per entry, `operationId` its name, tags by group, the safety tier, kind, and
  * confirmation text as extensions, the response envelope every success carries, and the errors that
- * operation can answer. The envelope's shapes come from `@ofrecord/schemas` (envelope.ts), each under
- * its zod `id`, so they appear once under `components.schemas` and by `$ref` everywhere else.
+ * operation can answer. Every schema is zod's own JSON Schema (quality api A-3), each shape with a
+ * zod `id` once under `components.schemas` and by `$ref` everywhere else. A pure function of the
+ * contracts: it reads no app, no profile, and no database.
  */
-export function registerOperations(app: OpenAPIHono, operations: readonly OperationDefinition[]) {
-  registerComponents(app);
+export function openApiDocument(operations: readonly OperationDefinition[]) {
+  const schemas = schemaComponents();
+  const shared = sharedComponents(schemas);
+  const paths: Record<string, Record<string, Node>> = {};
+  const written: Node[] = [];
   for (const op of operations) {
-    app.openAPIRegistry.registerPath({
-      method: op.method.toLowerCase() as "get" | "post" | "patch" | "delete",
-      path: `${API_BASE}${op.path}`,
+    const path = `${API_BASE}${op.path}`;
+    const body = requestOf(op).body;
+    paths[path] ??= {};
+    const operation: Node = {
       operationId: op.name,
       tags: [op.group],
       description: op.description,
       // An operation answered without sign-in too lists no requirement beside the session's.
       security: op.anonymous ? [{}, { session: [] }] : [{ session: [] }],
       ...extensionsOf(op),
-      request: requestOf(op),
+      parameters: parametersOf(op, schemas),
+      ...(body
+        ? {
+            requestBody: {
+              required: body.required,
+              content: {
+                "application/json": {
+                  schema: schemas.input(body.content["application/json"].schema),
+                },
+              },
+            },
+          }
+        : {}),
       responses: {
-        [op.status ?? 200]: successOf(op),
+        [op.status ?? 200]: successOf(op, schemas),
         ...draftedOf(op),
-        ...errorsOf(op),
+        ...errorsOf(op, schemas),
       },
-    });
+    };
+    paths[path][op.method.toLowerCase()] = operation;
+    written.push(operation);
   }
+  const components = schemas.all(written);
+  return openResponseEnums({
+    ...documentInfo,
+    paths,
+    webhooks: {},
+    components: {
+      schemas: components,
+      responses: shared.responses,
+      headers: shared.headers,
+      parameters: {},
+      securitySchemes: shared.securitySchemes,
+    },
+  });
+}
+
+/** A response whose body is still a zod schema, with the body converted. */
+function withSchema(
+  response: { content: { "application/json": { schema: z.ZodType } } } & Record<string, unknown>,
+  schemas: Schemas,
+) {
+  return {
+    ...response,
+    content: {
+      "application/json": { schema: schemas.output(response.content["application/json"].schema) },
+    },
+  };
 }
 
 /**
- * An operation's success: its result with the response context. A write whose own success is 202
- * may answer with a Draft under the same status, so its body is either (ADR 0017, section 8).
+ * An operation's success: its result with the response context, as `allOf`, so a result that is a
+ * component stays a reference. A write whose own success is 202 may answer with a Draft under the
+ * same status, so its body is either (ADR 0017, section 8).
  */
-function successOf(op: OperationDefinition) {
-  const result = z.intersection(
-    op.output,
-    z.object({ meta: op.anonymous ? Meta.optional() : Meta }),
-  );
+function successOf(op: OperationDefinition, schemas: Schemas) {
+  const context = z.object({ meta: op.anonymous ? Meta.optional() : Meta });
+  const result = { allOf: [schemas.output(op.output), schemas.output(context)] };
   const held = op.kind !== "read" && op.status === 202;
   return {
     description:
@@ -314,7 +385,11 @@ function successOf(op: OperationDefinition) {
         ? "The result."
         : `The result, with the response context.${held ? " Or the write held as a Draft for a person to confirm." : ""}`,
     headers: successHeaders,
-    content: { "application/json": { schema: held ? z.union([result, Drafted]) : result } },
+    content: {
+      "application/json": {
+        schema: held ? { anyOf: [result, schemas.output(Drafted)] } : result,
+      },
+    },
   };
 }
 
@@ -345,17 +420,22 @@ const extensionsOf = (op: OperationDefinition) => ({
 });
 
 /** An operation's error answers: a shared one by reference, its own in full, and the server's 431. */
-const errorsOf = (op: OperationDefinition) => ({
+const errorsOf = (op: OperationDefinition, schemas: Schemas) => ({
   ...Object.fromEntries(
     Object.entries(errorResponsesFor(op)).map(([status, response]) => {
       const shared = sharedName.get(response);
-      return [status, shared ? { $ref: `#/components/responses/${shared}` } : responseOf(response)];
+      return [
+        status,
+        shared
+          ? { $ref: `#/components/responses/${shared}` }
+          : withSchema(responseOf(response), schemas),
+      ];
     }),
   ),
   431: { $ref: "#/components/responses/HeadersTooLarge" },
 });
 
-export const documentInfo = {
+const documentInfo = {
   openapi: "3.1.0",
   info: {
     title: "OfRecord API",

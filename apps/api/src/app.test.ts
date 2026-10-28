@@ -7,6 +7,7 @@ import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
+import { contractsDocument } from "./openapi-write.ts";
 import { PERMISSIONS_POLICY, pagePolicy } from "./pages.ts";
 import { loadProfile } from "./profile.ts";
 import { mountWebApp } from "./web-app.ts";
@@ -117,10 +118,10 @@ describe("api", async () => {
     });
   });
 
-  it("serves an OpenAPI document", async () => {
+  it("serves the OpenAPI document its operations' contracts make", async () => {
     const response = await app.request("/api/v1/openapi.json");
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ openapi: "3.1.0" });
+    expect(await response.json()).toEqual(JSON.parse(JSON.stringify(contractsDocument())));
   });
 
   it("refuses a request another site's page started on /api, navigations included, before any handler (runtime R4-4)", async () => {
