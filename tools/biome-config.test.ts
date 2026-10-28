@@ -28,7 +28,7 @@ describe("restricted imports", () => {
     "apps/api/src/zz_adapter.ts": 'import "@ofrecord/adapter-local";\n',
     "apps/api/src/zz_helpers.ts": 'import "@ofrecord/service/testing";\n',
     "apps/web/src/zz_ui_testing.ts": 'import "@ofrecord/ui/testing/colours";\n',
-    "apps/api/src/zz_ui.ts": 'import "@ofrecord/ui/classes/button";\n',
+    "apps/api/src/zz_ui.ts": 'import "@ofrecord/ui/components/button";\n',
     "apps/api/src/zz_ui_root.ts": 'import "@ofrecord/ui";\n',
     "packages/adapters/local/src/zz_helpers.ts": 'import "@ofrecord/ports/testing";\n',
     "packages/engine/src/zz_test_adapter.test.ts": 'import "@ofrecord/adapter-local";\n',

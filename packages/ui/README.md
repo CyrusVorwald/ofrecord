@@ -1,24 +1,22 @@
 # @ofrecord/ui
 
-shadcn's components on Base UI (`base-nova`), the design tokens (`src/styles/theme.css`), and the class recipes the server-rendered pages share.
+shadcn's components on Base UI (`base-nova`), the design tokens (`src/styles/theme.css`), and a comment's classes (`src/classes/comment.ts`), which the web app and the server-rendered pages share.
 
 ## Adding or updating a component
 
-1. From this package, and only here, since `components.json` is this package's alone, run the catalog's CLI: `pnpm exec shadcn add <name>`, or `--overwrite` to take an update. The CLI also rewrites the components it depends on; keep the recipes below as they are here.
-2. Read the diff. A component other than those of the nine recipes lands exactly as shadcn ships it, but for the divergences listed below.
-3. Run `pnpm check`, then this package's tests: `classes.test.ts` fails on a palette colour, or on an arbitrary value shadcn does not ship (the list of shipped ones is in the test).
-4. Delete a component nothing imports.
+From this package, and only here, since `components.json` is this package's alone:
 
-## The nine recipes
+1. `pnpm exec shadcn add <name> --dry-run`, and note every file it lists: an item rewrites the components it depends on too (sidebar's update rewrites button, input, sheet, tooltip and four more), and each may carry a divergence listed below.
+2. `pnpm exec shadcn add <name> --overwrite` (or without it, for a new component).
+3. `pnpm exec biome format --write <the files listed>`, since the CLI writes its own style and every line would otherwise differ. (`--dry-run --diff` compares that unformatted text with the formatted file, so it is not the diff to read.)
+4. Read `git diff`, and restore each divergence listed below with `git restore -p` on those files. Everything else lands as shadcn ships it.
+5. Run `pnpm check` and this package's tests (`classes.test.ts` fails on a palette colour anywhere, and on an arbitrary value in this package's own files), and `pnpm --filter @ofrecord/api render` if a component the server pages draw changed.
 
-alert, badge, button, card, comment, input, label, native select, and textarea keep their class strings in `src/classes`, because the server pages import them through `apps/api/src/styles/classes.gen.ts`. Their components import the recipe, but for card, which has no component and is the server pages' own surface, and comment, the comment body's and the mention's classes, which the web app's comment field and body import. After changing one, run `pnpm --filter @ofrecord/api render`. The recipes differ from upstream on purpose:
+Delete a component nothing imports.
 
-- token values raised for contrast, and the destructive button's hover at `/15` and `/25` where upstream has `/20` and `/30`; the dark destructive badge keeps its 10% tint (DECISIONS.md, the palette);
-- `success` on the alert, and `success` and `warning` on the badge;
-- the outlined button's border (`--input`);
-- `data-disabled:opacity-50` on the button, since a button focusable while disabled carries `data-disabled`, not the `disabled` attribute;
-- 44 px for a phone: the button's and native select's `touch` size and the input's `data-size="touch"`, always; and below `md`, beside a control's desktop size, the button's `touch` variant (`<Button size="sm" touch>`, which `button.tsx` passes to the recipe) and `data-touch` on an input or a native select;
-- the native select's `text-base` below `md`.
+## The server pages' classes
+
+The server pages run no React. `apps/api/src/testing/page-styles.ts`, a test-only generator, renders the button, label, input, textarea, native select, and alert with `react-dom/server` and writes the classes they draw into `apps/api/src/styles/classes.gen.ts`, beside the comment's classes from `src/classes/comment.ts`. After changing one of those components, run `pnpm --filter @ofrecord/api render`. `src/classes/textarea.ts` re-exports the textarea's classes only until the web app's comment field imports them from `components/textarea.tsx`.
 
 ## Our own components
 
@@ -26,6 +24,10 @@ alert, badge, button, card, comment, input, label, native select, and textarea k
 
 ## Divergences from upstream
 
+- `alert.tsx`, `badge.tsx`, `button.tsx`: token values raised for contrast, and the destructive button's hover at `/15` and `/25` where upstream has `/20` and `/30`; the dark destructive badge keeps its 10% tint (DECISIONS.md, the palette); `success` on the alert, `success`, `warning` and `brand` on the badge, and `brand` on the button.
+- `button.tsx`: the outlined button's border is `--input`; `data-disabled:opacity-50`, since a button focusable while disabled carries `data-disabled`, not the `disabled` attribute; and 44 px for a phone: the `touch` size always, and below `md`, beside a control's desktop size, the `touch` variant (`<Button size="sm" touch>`).
+- `input.tsx` and `native-select.tsx`: 44 px for a phone: `data-size="touch"` on an input and the native select's `touch` size, always, and `data-touch` below `md`; and the native select's `text-base` below `md`.
+- `textarea.tsx`: its classes are an exported constant, `textareaClasses`, which the web app's comment field draws a rich text field with.
 - `sheet.tsx`, `dialog.tsx`, and `alert-dialog.tsx`: the overlay is `bg-overlay`, a token equal to upstream's `bg-black/10`, so every colour a component names is a token.
 - `dialog.tsx` and `alert-dialog.tsx`: below 768 px the popup is a bottom sheet, full width and no taller than the dynamic viewport, and from 768 px its top sits an eighth of the way down, as Linear's dialogs do (`docs/interaction-standard.md`, CT-3 and CT-7); the dialog's popup scrolls its body, and its footer is sticky at the popup's foot, past its padding (`-bottom-4`), opaque (`bg-muted`, where upstream has `bg-muted/50`) so the body does not show through it.
 - `dialog.tsx`: `DialogContent` takes `keepMounted`, passed to its portal so a closed dialog keeps what it holds (a form's typing), and `fullOnPhone`, which below 768 px makes it the whole visible screen, sized from the visual viewport through `hooks/use-visual-viewport.ts` (`useVisualViewport` sets `--vvh` and `--vv-top` on the document) and the `top-vv` and `h-vv` utilities in `styles/globals.css`, so the on-screen keyboard never hides its footer, on iOS too. `alert-dialog.tsx`: its phone sheet is full width whatever its `size`.
