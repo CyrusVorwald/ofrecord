@@ -133,10 +133,16 @@ describe.skipIf(!hasDatabase())("form operations", () => {
     });
     expect(response.channel).toBe("api");
     expect(response.form_version_id).toBe(got.form.current_version_id);
-    const fetched = await h.run<{ id: string }>("get-form-response", "reviewer", {
-      form_response_id: response.id,
+    const fetched = await h.run<{ id: string; values: unknown; form_version_id: string }>(
+      "get-form-response",
+      "reviewer",
+      { form_response_id: response.id },
+    );
+    expect(fetched).toMatchObject({
+      id: response.id,
+      values: response.values,
+      form_version_id: got.form.current_version_id,
     });
-    expect(fetched.id).toBe(response.id);
 
     const unfilled = h.run("submit-form", "requester", {
       form_id: created.form.id,
@@ -151,6 +157,24 @@ describe.skipIf(!hasDatabase())("form operations", () => {
     await expect(
       h.run("create-form", "requester", { name: "Org form", slug: "org-form" }),
     ).rejects.toSatisfy(isNotPermitted);
+  });
+
+  it("answers a form response only to those who read its project", async () => {
+    const elsewhere = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });
+    const form = await h.run<{ form: { id: string } }>("create-form", "admin", {
+      project_id: elsewhere.id,
+      name: "Elsewhere intake",
+      slug: "elsewhere-intake",
+      schema: { schemaVersion: 1, fields: [{ slug: "reason", label: "Reason", type: "text" }] },
+    });
+    const response = await h.run<{ id: string }>("submit-form", "admin", {
+      form_id: form.form.id,
+      project_id: elsewhere.id,
+      values: { reason: "Elsewhere" },
+    });
+    await expect(
+      h.run("get-form-response", "reviewer", { form_response_id: response.id }),
+    ).rejects.toSatisfy(isNotFound);
   });
 
   it("answers a taken slug at the slug, and saves no form in an archived project", async () => {
