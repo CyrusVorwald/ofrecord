@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { press, render } from "../testing/render.tsx";
+import { focus, press, render } from "../testing/render.tsx";
 import { Calendar } from "./calendar.tsx";
 
 const OCTOBER = new Date(2026, 9, 1);
@@ -29,7 +29,7 @@ describe("Calendar", () => {
   it("moves focus to the next day on ArrowRight, so Enter picks the day the reader sees focused", async () => {
     const onSelect = vi.fn();
     await render(<Controlled onSelect={onSelect} />);
-    dayButton(15)?.focus();
+    await focus(dayButton(15));
     await press("{ArrowRight}");
     expect(document.activeElement).toBe(dayButton(16));
     await press("{Enter}");
@@ -39,7 +39,7 @@ describe("Calendar", () => {
   it("keeps the chosen day's button, and focus on it, when choosing it renders the grid again", async () => {
     await render(<Controlled onSelect={() => {}} />);
     const before = dayButton(20);
-    before?.focus();
+    await focus(before);
     await press("{Enter}");
     expect(dayButton(20)).toBe(before);
     expect(document.activeElement).toBe(before);
