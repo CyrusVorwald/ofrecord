@@ -38,7 +38,8 @@ const Staged = z.object({
 });
 
 /** True when `A` and `B` are the same type, each assignable to the other with nothing left over. */
-type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 // The staged message is the port's own, field for field: a field the port gains fails here, so a
 // retry never sends a message stripped of it (zod drops keys a schema does not name).
 true satisfies Same<z.output<typeof Staged>, Outgoing>;

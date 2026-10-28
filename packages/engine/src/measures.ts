@@ -241,7 +241,6 @@ export const runsOf = (scan: Scan): CaseRun[] =>
     spans: decideSpans(entries),
   }));
 
-
 /** The kind of each Requirement in each version, to tell a judgement by the version in force at it. */
 export type KindOf = (versionId: string, requirementId: string) => RequirementKind | undefined;
 

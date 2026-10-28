@@ -425,7 +425,9 @@ const askOf = (c: AssignmentNotice): SubjectAsk =>
  */
 function digestParts(c: DigestNotice, footer: string[]): NoticeParts {
   const said = [
-    ...(c.cases.length ? [`${count(c.cases.length, "case")} with new ${c.news.join(" and ")}`] : []),
+    ...(c.cases.length
+      ? [`${count(c.cases.length, "case")} with new ${c.news.join(" and ")}`]
+      : []),
     ...(c.ceilings.length ? ["checks can do more"] : []),
   ];
   return {
