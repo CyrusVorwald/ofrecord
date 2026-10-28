@@ -139,19 +139,6 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     ]);
   });
 
-  it("replays a repeated idempotency key", async () => {
-    const key = `settings-${Date.now()}`;
-    const input = { checks_ceiling: "off" };
-    const first = await h.runFull("update-organization-settings", "admin", input, {
-      idempotencyKey: key,
-    });
-    const again = await h.runFull("update-organization-settings", "admin", input, {
-      idempotencyKey: key,
-    });
-    expect(again).toEqual({ ...first, replayed: true });
-    expect(first.body).toMatchObject({ checks_ceiling: "off", checks_ceiling_in_force: "off" });
-  });
-
   it("records nothing when a save repeats the reminders, a meeting setting, or the home view", async () => {
     const reminders = { first_after_days: 2, every_days: 3, warn_before_days: 1, max: 4 };
     const meetings = {

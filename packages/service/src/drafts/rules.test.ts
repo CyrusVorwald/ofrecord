@@ -52,7 +52,7 @@ const mode = (
 });
 
 describe("permission rules", () => {
-  it("drafts what reaches outside as reaching outside, and what ends access as access", () => {
+  it("drafts what reaches outside as reaching outside, what ends access as access, and what removes as removing", () => {
     for (const name of [
       "send-notice-again",
       "create-webhook",
@@ -62,6 +62,10 @@ describe("permission rules", () => {
       expect([name, act(name).tierReasons]).toEqual([name, ["outside"]]);
     for (const name of ["remove-chat-workspace", "uninstall-app", "disconnect-connection"])
       expect([name, act(name).tierReasons]).toEqual([name, ["access"]]);
+    for (const name of ["delete-view", "archive-document"])
+      expect([name, act(name).tierReasons]).toEqual([name, ["removes"]]);
+    // A plain structured write gives no reason of its own.
+    expect(act("create-record").tierReasons).toEqual([]);
   });
 
   it("never lets an organization rule loosen a write that ends someone's access (static review A2)", () => {
