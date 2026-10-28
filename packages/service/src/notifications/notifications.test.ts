@@ -702,11 +702,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     await h.sql("admin", (tx) =>
       sendDigests.enqueue(
         tx,
-        { ...adminScope(), now: new Date(eight.getTime() - 3_600_000) },
-        {},
-        {
-          runAt: eight,
-        },
+        adminScope(),
+        { slot: new Date(eight.getTime() - 5 * 60_000).toISOString() },
+        { runAt: eight },
       ),
     );
     await h.drain();

@@ -2,6 +2,7 @@ import type { WorkingCalendar } from "@ofrecord/engine";
 import type { HolidaySet } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { one, type Tx } from "../session/index.ts";
+import { reportedZone } from "../zones.ts";
 
 /** The working calendar as the API shows it (docs/api-surface.md, Organization). */
 export interface CalendarShown {
@@ -16,35 +17,6 @@ export interface CalendarShown {
  * An Organization's working calendar, or that of a Project's Organization (docs/process-definition.md,
  * Deadlines), set when it was made (owner, 22 October); undefined only for an Organization not found.
  */
-const reported = new Set<string>();
-
-/**
- * A stored zone this runtime no longer knows (a time zone database that dropped or renamed it) is
- * counted in UTC by the engine, which has no log; it is said here, once per zone per process, so a
- * deadline counted in the wrong zone is never silent (wave 5 fix phase, N6). Every zone written is
- * checked first (`timeZone`, inputs.ts), so only a runtime change can bring one.
- */
-function reportedZone(zone: string): string {
-  let known = true;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-  } catch {
-    known = false;
-  }
-  if (!known && !reported.has(zone)) {
-    reported.add(zone);
-    console.warn(
-      JSON.stringify({
-        event: "calendar.zone_unknown",
-        zone,
-        message:
-          "This runtime does not know the working calendar's time zone, so its days are counted in UTC.",
-      }),
-    );
-  }
-  return zone;
-}
-
 export async function calendarOf(
   tx: Tx,
   of: { organizationId: string } | { projectId: string },
@@ -66,7 +38,11 @@ export async function calendarOf(
   if (!found?.calendar_time_zone || !found.calendar_working_days || !found.calendar_holidays)
     return undefined;
   return {
-    timeZone: reportedZone(found.calendar_time_zone),
+    timeZone: reportedZone(
+      found.calendar_time_zone,
+      "calendar.zone_unknown",
+      "This runtime does not know the working calendar's time zone, so its days are counted in UTC.",
+    ),
     workingDays: found.calendar_working_days,
     holidays: found.calendar_holidays,
     ...(found.closed_days.length ? { closedDays: found.closed_days } : {}),
