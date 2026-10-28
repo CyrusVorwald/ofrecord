@@ -15,7 +15,7 @@ import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError, RouteLoadError } from "@/components/error-message";
-import { HiddenByFilters } from "@/components/hidden-by-filters";
+import { type Beyond, HiddenByFilters } from "@/components/hidden-by-filters";
 import { InsightsBeside, InsightsToggle } from "@/components/insights/list-insights";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
@@ -25,12 +25,14 @@ import {
   bareViewLink,
   type CasesSearch,
   displayOf,
+  draftViewName,
   emptyTitle,
   type ListDisplay,
   listInput,
   openView,
   packageFilter,
   sameList,
+  searchEverywhere,
   type View,
   validateCasesSearch,
   viewFrom,
@@ -39,13 +41,14 @@ import {
 import { shownDisplay, useListDisplay, useSetDefault, viewPreferences } from "@/lib/display";
 import { useFilterMemory } from "@/lib/filter-memory";
 import { formatInstant } from "@/lib/format";
-import { useHiddenByFilters } from "@/lib/hidden";
+import { hiddenCount, useListCount } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
 import { newCaseOver } from "@/lib/new-case";
 import { useCaseFields } from "@/lib/query-fields";
 import { QueryWhenContext, queryWhen } from "@/lib/query-when";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
+import { useSettled } from "@/lib/settled";
 import { cases, processList, useProject } from "@/lib/tables";
 import { useViewRows, viewList } from "@/lib/views";
 
@@ -117,8 +120,13 @@ function CasesPage() {
     placeholderData: keepPreviousData,
   });
   const { data, error, isPlaceholderData } = query;
+  // The rows shown while a changed list is read are the list before it: they are grouped and drawn
+  // by the display they were read with, never by new keys over old rows (RL-3).
+  const shownDisplay = useSettled(display, isPlaceholderData);
   // The cases picked in the list, which its menu exports in place of the whole list (RL-1).
   const [picked, setPicked] = useState<readonly string[]>([]);
+  // What the filter adds to the View's, in the chips' words, which a new View's name is drafted from.
+  const [words, setWords] = useState<string[]>([]);
   const exportCases = usePermittedCaseExport(project.id, input, view.name);
   const { mayStart, mayEnable } = useStart();
   const navigateTo = useNavigate();
@@ -143,11 +151,10 @@ function CasesPage() {
     useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]),
     query.isPlaceholderData ? {} : { params: input },
   );
-  const hidesRows = useHiddenByFilters(
-    "list-cases",
-    viewInput(project.id, search, view.search, display),
-    isPlaceholderData ? undefined : counted(data?.pages[0]?.total, stored.hidden),
-  );
+  const { hidesRows, beyond } = useHiddenRows(project.id, search, view, display, {
+    shown: isPlaceholderData ? undefined : counted(data?.pages[0]?.total, stored.hidden),
+    go,
+  });
   if (!data) {
     return (
       <Page>
@@ -190,19 +197,27 @@ function CasesPage() {
       <NotHere
         title={why.title}
         level={2}
+        description={why.kind === "search" && beyond && outsideWords(beyond)}
         action={
-          clear && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                go(clear.to);
-                focusFilter();
-              }}
-              touch
-            >
-              {clear.words}
-            </Button>
-          )
+          <>
+            {why.kind === "search" && beyond && (
+              <Button variant="outline" onClick={beyond.onShowAll} touch>
+                Show all
+              </Button>
+            )}
+            {clear && (
+              <Button
+                variant={why.kind === "search" && beyond ? "ghost" : "outline"}
+                onClick={() => {
+                  go(clear.to);
+                  focusFilter();
+                }}
+                touch
+              >
+                {clear.words}
+              </Button>
+            )}
+          </>
         }
       />
     );
@@ -220,7 +235,14 @@ function CasesPage() {
     >
       <InsightsBeside view={view} search={search} display={display} fields={fields} go={go}>
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
-          <ViewsBar projectId={project.id} search={search} go={go} display={display} />
+          <ViewsBar
+            projectId={project.id}
+            search={search}
+            go={go}
+            display={display}
+            projectName={project.name}
+            draftName={draftViewName(words, search.q)}
+          />
           <QueryWhenContext value={when}>
             <FilterBar
               projectId={project.id}
@@ -229,6 +251,7 @@ function CasesPage() {
               go={go}
               display={displayProps}
               fields={fields}
+              onWords={setWords}
               menu={
                 <CaseListMenu
                   projectId={project.id}
@@ -265,7 +288,7 @@ function CasesPage() {
                 list={JSON.stringify(input)}
                 pending={isPlaceholderData}
                 projectSlug={project.slug}
-                display={display}
+                display={shownDisplay}
                 places={placesOf(data.pages)}
                 columnNames={Object.fromEntries(fields.map((f) => [f.key, f.name]))}
                 more={isPlaceholderData ? undefined : query}
@@ -279,6 +302,7 @@ function CasesPage() {
                   go(unfiltered);
                   focusFilter();
                 }}
+                beyond={beyond}
               />
             </>
           ) : (
@@ -422,6 +446,48 @@ function useDisplay(
   };
   return { display, displayProps, fields };
 }
+
+/**
+ * How many cases the filters added to the View hide, and, while a search is typed, how many more
+ * it finds outside the View's own filters, with the way to them (RL-19): two count reads, one row
+ * to a page. `shown` is the list's own count, unknown while it is being read.
+ */
+function useHiddenRows(
+  projectId: string,
+  search: CasesSearch,
+  view: View,
+  display: ListDisplay,
+  { shown, go }: { shown: number | undefined; go: (next: CasesSearch) => void },
+): { hidesRows: number; beyond: Beyond | undefined } {
+  const ofView = viewInput(projectId, search, view.search, display);
+  const viewCount = useListCount("list-cases", ofView);
+  const everywhere = searchEverywhere(search, view.search);
+  const outside = hiddenCount(
+    useListCount(
+      "list-cases",
+      everywhere && listInput(projectId, everywhere, { ...display, finished: "all" }),
+    ),
+    ofView ? viewCount : shown,
+  );
+  return {
+    hidesRows: ofView ? hiddenCount(viewCount, shown) : 0,
+    beyond:
+      everywhere && outside > 0
+        ? {
+            count: outside,
+            where: view.name,
+            onShowAll: () => {
+              go(everywhere);
+              focusFilter();
+            },
+          }
+        : undefined,
+  };
+}
+
+/** What an empty search says the View's filters leave out: "2 cases outside Active match." */
+const outsideWords = ({ count, where }: Beyond) =>
+  `${count} ${count === 1 ? "case" : "cases"} outside ${where} ${count === 1 ? "matches" : "match"}.`;
 
 const unlinkedAsOf = ({ as_of: _gone, ...search }: CasesSearch) => search;
 

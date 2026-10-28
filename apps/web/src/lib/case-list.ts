@@ -282,6 +282,40 @@ export const sameTree = (a: QueryFilter | undefined, b: QueryFilter | undefined)
 /** The list without its filters, keeping the View it came from, the search, the instant, and the display. */
 export const withoutFilters = (search: CasesSearch): CasesSearch => withTree(search, undefined);
 
+/**
+ * The search typed, over every case, with none of the View's filters: what Show all opens, and
+ * whose count less the View's says how many more the search finds outside it (RL-19). None while
+ * no search is typed or the View filters nothing.
+ */
+export function searchEverywhere(
+  search: CasesSearch,
+  viewSearch: CasesSearch,
+): CasesSearch | undefined {
+  if (!search.q || treeOf(viewSearch) === undefined) return undefined;
+  return { q: search.q, ...(search.as_of ? { as_of: search.as_of } : {}) };
+}
+
+/** The longest name a View's draft takes before it is cut at a word. */
+const DRAFT_MAX = 60;
+
+/**
+ * A View's name drafted from what its filter adds to the View it is saved from, as Linear drafts
+ * one from the filter (RL-8): "Waiting on Ada Approver", "Overdue, Vendor contains north", two
+ * phrases at most and the rest counted; with none, the search; empty when neither says anything.
+ */
+export function draftViewName(phrases: readonly string[], q?: string): string {
+  const shown = phrases.slice(0, 2).join(", ");
+  const more = phrases.length - 2;
+  const name = phrases.length
+    ? `${shown}${more > 0 ? ` and ${more} more` : ""}`
+    : q?.trim()
+      ? `Matching “${q.trim()}”`
+      : "";
+  if (name.length <= DRAFT_MAX) return name;
+  const cut = name.slice(0, DRAFT_MAX);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : DRAFT_MAX).trimEnd()}…`;
+}
+
 /** Whether two searches hold the same filter, the View's: display and search aside. */
 export const sameList = (a: CasesSearch, b: CasesSearch) =>
   treeKey(treeOf(a)) === treeKey(treeOf(b));

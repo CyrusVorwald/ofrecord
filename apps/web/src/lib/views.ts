@@ -1,9 +1,9 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { Input, Output } from "./api";
 import { useStoredRows } from "./replica";
-import type { Session } from "./session";
+import { mayShareViews, type Session } from "./session";
 import { views } from "./tables";
-import { type StoreEdits, type Undo, useUndoableWrite } from "./writes";
+import { type StoreEdits, type Undo, useUndoableWrite, useWrite } from "./writes";
 
 // Saving a View is a soft write: the store, and so the list of Views, changes at once, rolled back if
 // the server refuses it (docs/client-architecture.md). A change or a delete, once
@@ -72,17 +72,19 @@ export const reverted = (
   project_id: input.project_id,
   view_id: input.view_id,
   expected_updated_at: updatedAt,
+  ...(input.name !== undefined ? { name: before.name } : {}),
   ...(input.definition ? { definition: before.definition } : {}),
   ...(input.process_id !== undefined ? { process_id: before.process_id } : {}),
   ...(input.is_shared !== undefined ? { is_shared: before.is_shared } : {}),
 });
 
-/** What the toast says once a View is changed: shared, made private, or saved. */
-/** What an update says it did, naming the View: "View Mine shared". */
+/** What an update says it did, naming the View: "View Mine saved", "View Mine renamed to Ours". */
 const changedTitle = (input: Input<"update-view">, name: string) =>
-  `View ${name} ${
-    input.is_shared === undefined ? "saved" : input.is_shared ? "shared" : "made private"
-  }`;
+  input.name !== undefined && input.name !== name
+    ? `View ${name} renamed to ${input.name}`
+    : `View ${name} ${
+        input.is_shared === undefined ? "saved" : input.is_shared ? "shared" : "made private"
+      }`;
 
 /** The row a View being created has until the server's read replaces it. */
 export function pendingRow(
@@ -106,13 +108,14 @@ export function pendingRow(
     updated_at: now,
     created_by_actor_id: session.actor.id,
     may_change: true,
-    may_share: false,
+    may_share: mayShareViews(session, projectId),
   };
 }
 
 /** An update's change to a View's row. */
 const updated = (row: ViewRow, input: Input<"update-view">): ViewRow => ({
   ...row,
+  ...(input.name !== undefined ? { name: input.name } : {}),
   ...(input.definition ? { definition: input.definition } : {}),
   ...(input.process_id !== undefined ? { process_id: input.process_id } : {}),
   ...(input.is_shared !== undefined ? { is_shared: input.is_shared } : {}),
@@ -154,4 +157,14 @@ export function useViewWrites(
       },
   );
   return { create, update, remove };
+}
+
+/**
+ * The View writes that change who sees a View, which wait for the server (FB-2; RL-8): a View
+ * saved shared, and Visible to. Nothing is painted before the answer; the list of Views is read
+ * again with it, which shows the change.
+ */
+export function useConfirmedViewWrites(projectId: string) {
+  const reads = { invalidates: [viewList(projectId).queryKey], scope: `views:${projectId}` };
+  return { create: useWrite("create-view", reads), share: useWrite("update-view", reads) };
 }

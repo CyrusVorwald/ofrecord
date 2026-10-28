@@ -13,24 +13,34 @@ export const hiddenCount = (unfiltered: number | undefined, shown: number | unde
   unfiltered === undefined || shown === undefined ? 0 : Math.max(0, unfiltered - shown);
 
 /**
- * How many rows a list's filters hide: the same list read without them, `unfiltered`, one row to
- * a page so only its count is read, less `shown`, the filtered list's own count. Nothing is read
- * while `unfiltered` is undefined, the list unfiltered.
+ * How many rows a counted list holds, read one row to a page so only its count is read; unknown
+ * while `input` is undefined or the read is on its way.
+ */
+export function useListCount<N extends Counted>(operation: N, input: Input<N> | undefined) {
+  return (
+    useQuery({
+      queryKey: keys.unfilteredCount(operation, input ?? {}),
+      queryFn: async ({ signal }) => {
+        const page = await apiFetch(operation, { ...(input as object), limit: 1 } as Input<N>, {
+          signal,
+        });
+        return (page as { total: number | null }).total;
+      },
+      enabled: input !== undefined,
+    }).data ?? undefined
+  );
+}
+
+/**
+ * How many rows a list's filters hide: the same list read without them, `unfiltered`, counted,
+ * less `shown`, the filtered list's own count. Nothing is read while `unfiltered` is undefined,
+ * the list unfiltered.
  */
 export function useHiddenByFilters<N extends Counted>(
   operation: N,
   unfiltered: Input<N> | undefined,
   shown: number | undefined,
 ): number {
-  const count = useQuery({
-    queryKey: keys.unfilteredCount(operation, unfiltered ?? {}),
-    queryFn: async ({ signal }) => {
-      const page = await apiFetch(operation, { ...(unfiltered as object), limit: 1 } as Input<N>, {
-        signal,
-      });
-      return (page as { total: number | null }).total;
-    },
-    enabled: unfiltered !== undefined,
-  }).data;
-  return unfiltered === undefined ? 0 : hiddenCount(count ?? undefined, shown);
+  const count = useListCount(operation, unfiltered);
+  return unfiltered === undefined ? 0 : hiddenCount(count, shown);
 }

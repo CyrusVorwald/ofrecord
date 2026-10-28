@@ -51,6 +51,15 @@ export const mayExport = (session: Session, projectId?: string | null) =>
     ? heldIn(session, projectId).has("project.export")
     : holdsAnywhere(session, "project.export");
 
+/**
+ * Whether the reader may share a View with the Project, before a View's own `may_share` says so:
+ * write access, or managing its definitions, as the service's `create-view` checks.
+ */
+export const mayShareViews = (session: Session, projectId: string) => {
+  const held = heldIn(session, projectId);
+  return held.has("project.write") || held.has("project.definitions.manage");
+};
+
 /** Whether the reader may start a case in the Project, which none does once it is archived. */
 export const mayStartCase = (
   session: Session,

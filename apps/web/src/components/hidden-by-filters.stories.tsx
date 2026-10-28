@@ -42,3 +42,24 @@ export const None: Story = {
     await expect(canvasElement.querySelector("p")).toBeNull();
   },
 };
+
+/** A search in Active finds two more cases in other states: said beside, with Show all (RL-19). */
+export const MoreOutsideTheView: Story = {
+  args: { count: 0, beyond: { count: 2, where: "Active", onShowAll: fn() } },
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByText("2 more")).toBeVisible();
+    await expect(canvas.getByText("outside Active", { exact: false })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Show all" }));
+    await expect(args.beyond?.onShowAll).toHaveBeenCalledOnce();
+  },
+};
+
+/** Both: what the added filters hide, and what lies outside the View. */
+export const HiddenAndOutside: Story = {
+  args: { count: 3, beyond: { count: 2, where: "Active", onShowAll: fn() } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("3 cases")).toBeVisible();
+    await expect(canvas.getByText("2 more")).toBeVisible();
+  },
+};
