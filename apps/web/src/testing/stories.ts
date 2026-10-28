@@ -110,14 +110,15 @@ export const directoryQuery = [
 export { CASE_ID, PROJECT_ID } from "./fixtures";
 
 /**
- * Who reads the page, Ada Approver unless a story says otherwise, reading the Project alone unless
- * `permissions` says what else they hold.
+ * Who reads the page, Ada Approver unless a story says otherwise, reading the Project alone, and
+ * exporting its lists as every role that reads does by default, unless `permissions` says what
+ * else they hold.
  */
 export function session(
   reader: { id: string; name: string } = people.ada,
   permissions: Session["permissions"] = {
     organization: [],
-    projects: { [PROJECT_ID]: ["project.read"] },
+    projects: { [PROJECT_ID]: ["project.read", "project.export"] },
   },
 ): Session {
   return {
@@ -156,6 +157,7 @@ export const administrator = (reader = people.ada) =>
       "project.definitions.manage",
       "project.read",
       "project.write",
+      "project.export",
     ],
     projects: {},
   });
@@ -604,15 +606,21 @@ export function comment(n: number, fields: Partial<Comment> = {}): Comment {
 export const commenter = (reader = people.ada) =>
   session(reader, {
     organization: [],
-    projects: { [PROJECT_ID]: ["project.read", "project.write"] },
+    projects: { [PROJECT_ID]: ["project.read", "project.write", "project.export"] },
   });
 
 /** A reader who may generate an audit package, Ada Approver unless named. */
 export const generator = (reader = people.ada) =>
   session(reader, {
     organization: [],
-    projects: { [PROJECT_ID]: ["project.read", "project.audit_package.generate"] },
+    projects: {
+      [PROJECT_ID]: ["project.read", "project.audit_package.generate", "project.export"],
+    },
   });
+
+/** A reader whose role an administrator kept from exporting (owner, 27 October). */
+export const nonExporter = (reader = people.ada) =>
+  session(reader, { organization: [], projects: { [PROJECT_ID]: ["project.read"] } });
 
 const HASH = "9f2c4e1a7b3d5f60812a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d";
 

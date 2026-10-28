@@ -20,8 +20,8 @@ const REFUSED = "23514";
 it("keeps every reviewed append-only table append-only", () => {
   // `organizations` left the list in wave 7 (SA-8): whoever manages one renames it, its name alone.
   // `document_types` left it in wave 7 (review B2): whether outside participants may send one, alone.
+  // `roles` left it in wave 7 (owner, 27 October): `project.export` switched on a Role, by trigger alone.
   const reviewed: TableName[] = [
-    "roles",
     "process_versions",
     "case_participants",
     "renditions",

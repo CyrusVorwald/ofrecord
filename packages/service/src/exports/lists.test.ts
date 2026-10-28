@@ -758,11 +758,16 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       filters: { input: { project_id: "p" } },
       read_scope: { project_ids: ["p"], all_cases: true },
     };
-    expect(readsList(holding({ p: ["project.read", "project.cases.read_all"] }), whole)).toBe(true);
+    const reads = ["project.read", "project.export"];
+    expect(readsList(holding({ p: [...reads, "project.cases.read_all"] }), whole)).toBe(true);
     // Narrowed to their own cases: a file of everyone's is no longer theirs.
-    expect(readsList(holding({ p: ["project.read"] }), whole)).toBe(false);
+    expect(readsList(holding({ p: reads }), whole)).toBe(false);
     const own = { ...whole, read_scope: { project_ids: ["p"], all_cases: false } };
-    expect(readsList(holding({ p: ["project.read"] }), own)).toBe(true);
+    expect(readsList(holding({ p: reads }), own)).toBe(true);
+    // Reading without exporting is not enough (owner, 27 October).
+    expect(readsList(holding({ p: ["project.read", "project.cases.read_all"] }), whole)).toBe(
+      false,
+    );
     // Before it is built, the project its list names.
     expect(readsList(holding({}), { filters: whole.filters, read_scope: null })).toBe(false);
   });

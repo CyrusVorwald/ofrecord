@@ -214,6 +214,14 @@ const sentences: Record<string, Sentence> = {
   "role.revoked": (_, n) => `Revoked ${n.role ?? "a role"}${where(n)} from ${n.affected}.`,
   "role.changed": (_, n) =>
     `Changed ${n.affected}'s role${where(n)} from ${n.fromRole ?? "another"} to ${n.role ?? "another"}.`,
+  "role.updated": (d) => {
+    const role = str(d.role_name) ?? "a role";
+    const listed = (v: unknown) => (Array.isArray(v) ? v : []);
+    if (listed(d.added).includes("project.export")) return `Let ${role} export lists as CSV.`;
+    if (listed(d.removed).includes("project.export"))
+      return `Stopped ${role} from exporting lists as CSV.`;
+    return `Changed what ${role} allows.`;
+  },
   "delegation.created": () => "Delegated decisions.",
   "delegation.revoked": () => "Revoked a delegation.",
   "project.created": (_, n) =>

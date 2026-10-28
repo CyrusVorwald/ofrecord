@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { grantList, memberList, projectList, roleList } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
 import { administrator, mockApi, PROJECT_ID, page, withShell } from "@/testing/stories";
 import { RolesPage } from "./roles";
 
@@ -42,12 +43,19 @@ const meta = {
       [
         roleList.queryKey,
         page([
-          role(1, "Admin", ["org.manage", "org.members.manage", "org.audit.read", "project.read"]),
+          role(1, "Admin", [
+            "org.manage",
+            "org.members.manage",
+            "org.audit.read",
+            "project.read",
+            "project.export",
+          ]),
           role(2, "Approver", [
             "project.read",
             "project.cases.read_all",
             "project.write",
             "project.assignments.complete",
+            "project.export",
           ]),
           role(3, "Requester", ["project.read", "project.write", "project.assignments.complete"]),
         ]),
@@ -105,5 +113,47 @@ export const Opened: Story = {
       allows.getByText("Reads every case of a project, not only their own."),
     ).toBeVisible();
     await expect(canvas.getByText("Held by Rowan Reviewer in Purchasing.")).toBeVisible();
+  },
+};
+
+/**
+ * An administrator takes export from a role (owner, 27 October): the box waits for the server,
+ * "Saving…" while out and never painted first, then shows what the server answered.
+ */
+let switched: Record<string, unknown> | undefined;
+export const ExportSwitched: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH \/api\/v1\/roles\/[^/]+$/,
+        async (_request, body) => {
+          switched = body;
+          await new Promise((done) => setTimeout(done, 300));
+          return json(200, role(2, "Approver", ["project.read", "project.cases.read_all"]));
+        },
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Approver"));
+    const box = await canvas.findByRole("checkbox", { name: /Export lists as CSV/ });
+    await expect(box).toBeChecked();
+    await userEvent.click(box);
+    await waitFor(() => expect(box).toHaveAccessibleDescription("Saving…"));
+    // Not painted before the answer: a setting that changes who may act (FB-2).
+    await expect(box).toBeChecked();
+    await expect(box).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() =>
+      expect(switched).toEqual({ permissions: { "project.export": false } }),
+    );
+  },
+};
+
+/** Admin holds every permission, so its box is held on, saying why. */
+export const ExportHeldForAdmin: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("Admin"));
+    const box = await canvas.findByRole("checkbox", { name: /Export lists as CSV/ });
+    await expect(box).toHaveAttribute("aria-disabled", "true");
+    await expect(box).toHaveAccessibleDescription("Admin holds every permission.");
   },
 };

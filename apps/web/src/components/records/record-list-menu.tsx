@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ListMenu } from "@/components/list-menu";
 import type { Input } from "@/lib/api";
 import { deliverExport } from "@/lib/list-export";
+import { mayExport, useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
 
 /** The records list's own read as its export takes it: the same filter, search, order and columns. */
@@ -32,6 +33,8 @@ export function RecordListMenu({
 }) {
   const exportRecords = useWrite("export-records", { invalidates: [] });
   const queryClient = useQueryClient();
+  // Its one item is Export CSV, absent for a role kept from exporting (owner, 27 October).
+  if (!mayExport(useSession(), input.project_id)) return null;
   return (
     <ListMenu
       label={`${names.many} list actions`}

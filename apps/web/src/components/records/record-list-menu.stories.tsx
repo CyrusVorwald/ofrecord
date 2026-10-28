@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
-import { mockApi, withToaster } from "@/testing/stories";
+import { mockApi, nonExporter, session, withToaster } from "@/testing/stories";
 import { RecordListMenu } from "./record-list-menu";
 
 const body = within(document.body);
@@ -25,6 +26,7 @@ const meta = {
     columns: [COLUMN],
     listName: "Parties",
   },
+  parameters: { queries: [[keys.session(), session()]] },
   decorators: [
     (Story) => (
       <div className="flex justify-end p-4">
@@ -73,5 +75,14 @@ export const Export: Story = {
       list_name: "Parties",
     });
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
+  },
+};
+
+/** A reader whose every role an administrator kept from exporting is offered no menu (owner, 27 October). */
+export const NoExport: Story = {
+  name: "No export for a role without it",
+  parameters: { queries: [[keys.session(), nonExporter()]] },
+  play: async () => {
+    await expect(body.queryByRole("button", { name: "Parties list actions" })).toBeNull();
   },
 };

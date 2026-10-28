@@ -62,6 +62,7 @@ Permissions are flat strings and answer what an Actor may do to a Case. A Role i
 | `project.waive` | waive a `mandatory` or `standard` Requirement |
 | `project.audit_package.generate` | generate Audit packages |
 | `project.override` (2) | supersede a veto |
+| `project.export` (wave 7) | export a list of Cases or Records, and an Insight's table, as CSV; held by every Role that reads unless an administrator takes it away (owner, 27 October) |
 | `project.shares.manage` (2) | grant and revoke Shares |
 | `api.tokens.manage` (2) | create API tokens carrying a subset of one's own permissions |
 
@@ -69,12 +70,12 @@ Built-in Roles, created with each Organization:
 
 | Role | Permissions |
 |---|---|
-| Admin | `org.manage`, `org.members.manage`, `org.definitions.manage`, `org.audit.read`, `org.records.manage` (wave 6), `project.manage`, `project.definitions.manage`, `project.read`, `project.cases.read_all`, `project.write`, `project.assignments.complete`, `project.assignments.manage`, `project.route`, `project.waive`, `project.audit_package.generate`, `project.override` (2), `project.shares.manage` (2), `api.tokens.manage` (2) |
-| Contributor | `project.read`, `project.cases.read_all`, `project.write`, `project.assignments.complete` |
+| Admin | `org.manage`, `org.members.manage`, `org.definitions.manage`, `org.audit.read`, `org.records.manage` (wave 6), `project.manage`, `project.definitions.manage`, `project.read`, `project.cases.read_all`, `project.write`, `project.assignments.complete`, `project.assignments.manage`, `project.route`, `project.waive`, `project.audit_package.generate`, `project.override` (2), `project.export` (wave 7), `project.shares.manage` (2), `api.tokens.manage` (2) |
+| Contributor | `project.read`, `project.cases.read_all`, `project.write`, `project.assignments.complete`, `project.export` |
 | Project admin | Contributor's, and `project.manage` |
-| Viewer | `project.read`, `project.cases.read_all`, `project.audit_package.generate` |
+| Viewer | `project.read`, `project.cases.read_all`, `project.audit_package.generate`, `project.export` |
 
-A built-in Role's permissions are written once, when its Organization is created; a permission added to Admin's list later reaches existing Organizations by a data migration.
+A built-in Role's permissions are written once, when its Organization is created; a permission added to Admin's list later reaches existing Organizations by a data migration, as `project.export` reached every Role holding `project.read` (migration 0147). A Role is otherwise as it was made, except for the permissions an administrator switches on it: `update-role` (`org.manage`, wave 7) switches `project.export` on any Role but the built-in Admin, which holds every permission; a trigger refuses any other change of a Role's permissions, and its holders are held to the change from their next request.
 
 Templates create the Roles they name with the permissions the template gives each. A template never changes a Role the Organization already has: a Role of that name keeps its own permissions. The purchase request's Finance, Legal, and Approver Roles take Contributor's permissions; its Requester Role takes them without `project.cases.read_all`, so a requester reads their own Cases and the reviewers, approvers, and administrators read them all. `route` and `waive` are held by Admin only until granted.
 

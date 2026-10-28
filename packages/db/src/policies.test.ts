@@ -240,6 +240,8 @@ const unboundOrWorker = (branch: string) =>
 const reviewedWidenings: Record<string, string> = {
   "organizations.update":
     "The self class updates nothing; whoever manages the home Organization renames it, and no one else (wave 7, SA-8).",
+  "roles.update":
+    "The organization class updates nothing; whoever manages the home Organization switches export on its Roles, the trigger keeping every other permission (owner, 27 October).",
   "organization_settings.update":
     "The organization class updates nothing; an Organization updates its own settings, as the home class does.",
   "role_grants.select":

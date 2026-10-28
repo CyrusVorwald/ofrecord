@@ -351,6 +351,41 @@ export const listRoles = contract({
   description: "The roles of the organization and the permissions each grants.",
 });
 
+/**
+ * The permissions an administrator switches on a Role (owner, 27 October): exporting lists as CSV
+ * alone in this version, so a later one adds a key without a new operation. Every other permission
+ * of a Role is as it was made.
+ */
+export const switchablePermissions = ["project.export"] as const;
+
+/**
+ * Switches a permission on one Role (wave 7, records-lists part 2), as Linear, Attio, and HubSpot
+ * let an administrator keep export from a role: never the Admin Role's, which holds every
+ * permission. Recorded in the audit log; it takes effect at the holders' next request.
+ */
+export const updateRole = contract({
+  name: "update-role",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  sensitive: ["access"],
+  idempotent: true,
+  method: "PATCH",
+  path: "/roles/{role_id}",
+  input: z.strictObject({
+    role_id: rowId,
+    /** Each permission switched on (true) or off (false); one left out is kept as it is. */
+    permissions: z.strictObject({ "project.export": z.boolean().optional() }),
+  }),
+  output: RoleRow,
+  permissions: ["org.manage"],
+  archived: "allowed",
+  confirmation: "Change what this role allows.",
+  description:
+    "Switches a permission on a role: project.export, exporting lists of cases and records and their insights as CSV, the one an administrator may take away in this version. Every holder of the role is held to it from their next request, and an export of theirs not yet downloaded is refused once they no longer hold it. The Admin role holds every permission and is refused. Recorded in the audit log.",
+});
+
 export const listProjects = contract({
   name: "list-projects",
   group: "organization",
@@ -1389,6 +1424,7 @@ export const organizationContracts = [
   listMembers,
   listActors,
   listRoles,
+  updateRole,
   listProjects,
   listProjectCounts,
   getProject,

@@ -6,6 +6,7 @@ import {
   caseQueries,
   generator,
   mockApi,
+  nonExporter,
   offline,
   pack,
   type Route,
@@ -76,6 +77,18 @@ export const NotPermitted: Story = {
   play: async ({ userEvent }) => {
     const menu = await openMenu(userEvent);
     await expect(menu.queryByRole("menuitem", { name: /Audit package/ })).toBeNull();
+  },
+};
+
+/** A reader whose role an administrator kept from exporting is offered no Export CSV (owner, 27 October). */
+export const NoExport: Story = {
+  name: "No export for a role without it",
+  parameters: { queries: [...caseQueries(), [keys.session(), nonExporter()]] },
+  play: async ({ userEvent }) => {
+    const menu = await openMenu(userEvent);
+    await expect(menu.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "See this list as of a date…",
+    ]);
   },
 };
 
@@ -228,7 +241,7 @@ export const NoLongerTheirs: Story = {
             404,
             failure(
               "not_found",
-              "You no longer read everything this export holds, so it is no longer yours to download.",
+              "You no longer read or may export everything this export holds, so it is no longer yours to download.",
             ),
           ),
       ],
@@ -237,7 +250,7 @@ export const NoLongerTheirs: Story = {
     await exportFromMenu(userEvent);
     await expect(
       await body.findByText(
-        "You no longer read everything this export holds, so it is no longer yours to download.",
+        "You no longer read or may export everything this export holds, so it is no longer yours to download.",
       ),
     ).toBeVisible();
     await expect(body.queryByText("Exporting 12,340 cases…")).toBeNull();

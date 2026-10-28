@@ -24,7 +24,7 @@ import {
 } from "@/lib/insights";
 import type { ListField } from "@/lib/query-fields";
 import { saveText } from "@/lib/save-file";
-import { useSession } from "@/lib/session";
+import { mayExport, useSession } from "@/lib/session";
 import { useProject } from "@/lib/tables";
 import { say } from "@/lib/toasts";
 import { useViewWrites } from "@/lib/views";
@@ -74,7 +74,9 @@ function ListInsights({
     return runs.keep({ ...input(reading), as_of: at, why });
   };
   const [confirming, setConfirming] = useState(false);
+  const session = useSession();
   const menu = useMenu({
+    exports: mayExport(session, project.id),
     view,
     reading,
     own,
@@ -85,7 +87,7 @@ function ListInsights({
     fullscreen,
     onFullscreen,
   });
-  const writes = useViewWrites(project.id, useSession());
+  const writes = useViewWrites(project.id, session);
   const row = view.row;
   useActions([
     {
@@ -211,6 +213,7 @@ function useRuns(projectId: string) {
 
 /** The pane's "⋯" menu: what leaves the screen, the percentiles, and the reading's default. */
 function useMenu({
+  exports,
   view,
   reading,
   own,
@@ -221,6 +224,8 @@ function useMenu({
   fullscreen,
   onFullscreen,
 }: {
+  /** Whether the reader may export, which Export CSV needs (owner, 27 October). */
+  exports: boolean;
   view: View;
   reading: Reading;
   own: ReturnType<typeof useOwnReading>;
@@ -244,14 +249,15 @@ function useMenu({
       },
     },
     { label: "Keep this run", run: () => void keepThen("kept").then(() => say("Kept this run.")) },
-    {
+  ];
+  if (exports)
+    actions.push({
       label: "Export CSV",
       run: async () => {
         const run = await keepThen("exported");
         if (shownCsv && run) download(`insight-${run.id}.csv`, csvOf(shownCsv));
       },
-    },
-  ];
+    });
   if (reading.measure === "time_to_decide" || reading.measure === "time_open")
     actions.push({
       label: all ? "Show the median and 90th only" : "Show the 25th, 75th, and 95th too",

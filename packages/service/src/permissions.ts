@@ -138,6 +138,11 @@ const permissionFor = (projectId: string | null, access: RowAccess): PermissionN
   return access === "definitions" ? "project.definitions.manage" : "project.write";
 };
 
+/** What a refusal says for a permission an administrator takes from a Role, where it says more. */
+export const refusedFor: Partial<Record<PermissionName, string>> = {
+  "project.export": "Your role does not let you export this list. Ask an administrator.",
+};
+
 export async function effectivePermissions(tx: Tx, actorId: string): Promise<EffectivePermissions> {
   // The Check Actor holds its permissions through actor grants (A), as an enabled App Actor holds
   // its Installation's (ADR 0014); an enabled External Participant completes Assignments in each
@@ -171,11 +176,11 @@ export async function effectivePermissions(tx: Tx, actorId: string): Promise<Eff
     new Set([...organization, ...(byProject.get(projectId) ?? [])]);
   const require = (permission: PermissionName, projectId: string | null): void => {
     if (projectId === null) {
-      if (!organization.has(permission)) throw notPermitted();
+      if (!organization.has(permission)) throw notPermitted(refusedFor[permission]);
       return;
     }
     if (!seesAll && !byProject.has(projectId)) throw notFound("That project was not found.");
-    if (!project(projectId).has(permission)) throw notPermitted();
+    if (!project(projectId).has(permission)) throw notPermitted(refusedFor[permission]);
   };
   return {
     organization,
@@ -219,15 +224,24 @@ export const readAllCases = "project.cases.read_all" satisfies PermissionName;
 export const builtinRoles = {
   // Every permission there is: the list schemas owns.
   Admin: permissionNames,
-  Contributor: ["project.read", readAllCases, "project.write", "project.assignments.complete"],
+  // Every Role that reads a Project exports its lists, until an administrator takes it away
+  // (owner, 27 October; DECISIONS.md, Export lists as CSV is a permission of its own).
+  Contributor: [
+    "project.read",
+    readAllCases,
+    "project.write",
+    "project.assignments.complete",
+    "project.export",
+  ],
   "Project admin": [
     "project.read",
     readAllCases,
     "project.write",
     "project.assignments.complete",
+    "project.export",
     "project.manage",
   ],
-  Viewer: ["project.read", readAllCases, "project.audit_package.generate"],
+  Viewer: ["project.read", readAllCases, "project.audit_package.generate", "project.export"],
 } as const;
 
 /**

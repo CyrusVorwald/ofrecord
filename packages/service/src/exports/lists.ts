@@ -4,15 +4,22 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { readCaseList } from "../cases/reads.ts";
-import { databaseCode, notFound, refused } from "../errors.ts";
+import { databaseCode, notFound, notPermitted, refused } from "../errors.ts";
 import { limitListExports } from "../limiter.ts";
+import { refusedFor } from "../permissions.ts";
 import { readRecordList } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { RUN_AGAIN } from "../registry/idempotency.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
-import { assembleExport, exportDeadline, LIST_EXPORT_DEADLINE_MS } from "./assemble.ts";
+import {
+  assembleExport,
+  exportDeadline,
+  exportsAnywhere,
+  LIST_EXPORT_DEADLINE_MS,
+  readsList,
+} from "./assemble.ts";
 import {
   type CaseListInput,
   caseListCsv,
@@ -97,6 +104,9 @@ async function exportList(
     const file = written();
     const chunks: string[] = [];
     for await (const chunk of csv(file)) chunks.push(chunk);
+    // A records list may hold rows of several projects: each is one the caller may export.
+    if (!readsList(ctx.permissions, { filters: named.filters, read_scope: file.scope }))
+      throw notPermitted(refusedFor["project.export"]);
     await record("file", file.count, { columns: file.columns });
     return { delivery: "file", filename: named.filename, csv: chunks.join(""), count: file.count };
   }
@@ -197,6 +207,10 @@ const exportRecords = implement(contracts.exportRecords, {
   async handler(ctx, { list_name, columns, record_ids, ...input }) {
     limitListExports(ctx);
     const list = input as RecordListInput;
+    // In the project the list is read in, else anywhere: every member reads an organization's
+    // records of no project, so exporting them needs only that one may export.
+    if (list.project_id) ctx.permissions.require("project.export", list.project_id);
+    else if (!exportsAnywhere(ctx.permissions)) throw notPermitted(refusedFor["project.export"]);
     const object = await one<{ name: string; plural_name: string; project_slug: string | null }>(
       ctx.tx,
       sql`SELECT o.name, o.plural_name, p.slug AS project_slug

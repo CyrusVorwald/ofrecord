@@ -70,7 +70,7 @@ const meta = {
             left_out: [
               {
                 what: "The cases of Finance office",
-                why: "You may not read every case of this project or generate its audit packages.",
+                why: "You may not read every case of this project, generate its audit packages, or export from it.",
               },
             ],
           }),

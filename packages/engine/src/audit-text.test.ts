@@ -27,6 +27,12 @@ describe("the audit log in sentences (SA-3)", () => {
         },
       ),
     ).toBe("Changed Riley Requester's role in Purchasing from Requester to Approver.");
+    expect(auditText("role.updated", { role_name: "Viewer", removed: ["project.export"] })).toBe(
+      "Stopped Viewer from exporting lists as CSV.",
+    );
+    expect(auditText("role.updated", { role_name: "Viewer", added: ["project.export"] })).toBe(
+      "Let Viewer export lists as CSV.",
+    );
     expect(
       auditText("profile.renamed", {
         from: "Ana Lima",

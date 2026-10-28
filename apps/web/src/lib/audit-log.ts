@@ -33,6 +33,7 @@ export const auditKindNames: Record<string, string> = {
   "role.granted": "Roles granted",
   "role.revoked": "Roles revoked",
   "role.changed": "Roles changed",
+  "role.updated": "Role permissions changed",
   "delegation.created": "Delegations",
   "settings.changed": "Settings changed",
   "separation.bypassed": "Separation of duties bypassed",

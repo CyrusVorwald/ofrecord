@@ -203,7 +203,9 @@ const listName = z.string().trim().min(1).max(200).optional();
 /** What both list exports share: their answer, who may, and what refuses them. */
 const listExport = {
   output: ListExport,
-  permissions: ["project.read"],
+  // Exporting is a permission of its own, which every Role that reads holds until an administrator
+  // takes it away (owner, 27 October); a records list's is checked in each project its rows are of.
+  permissions: ["project.read", "project.export"],
   errors: ["export-too-large", "export-in-progress"],
   archived: "allowed",
 } as const;

@@ -155,6 +155,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "update-my-preferences",
         "update-my-profile",
         "update-organization",
+        "update-role",
         "verify-join-domain",
       ].map((name) => ({ name, since: "2026-10-21", deprecation: null })),
     );
@@ -191,6 +192,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(requester.permissions.organization).toEqual([]);
     expect(requester.permissions.projects[h.organization.projectId]).toEqual([
       "project.assignments.complete",
+      "project.export",
       "project.read",
       "project.write",
     ]);

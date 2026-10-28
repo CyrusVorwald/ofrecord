@@ -30,8 +30,16 @@ type Stored = z.input<typeof contracts.ExportRow>;
 const exportRow = (ctx: OperationContext, id: string) =>
   one<Stored>(ctx.tx, sql`SELECT ${exportColumns} FROM exports WHERE id = ${id}`);
 
-/** What a project's packages need of the requester: every case read, and packages generated. */
-const PACKAGE_NEEDS = ["project.read", readAllCases, "project.audit_package.generate"] as const;
+/**
+ * What a project's packages need of the requester: every case read, packages generated, and the
+ * project's lists exported, as Linear's one export permission also holds its workspace export.
+ */
+const PACKAGE_NEEDS = [
+  "project.read",
+  readAllCases,
+  "project.audit_package.generate",
+  "project.export",
+] as const;
 
 /**
  * Asks for the whole organization (wave 7, SET-X6): the request is recorded before anything is
@@ -77,7 +85,7 @@ const exportOrganization = implement(contracts.exportOrganization, {
       if (!PACKAGE_NEEDS.every((p) => held.has(p))) {
         leftOut.push({
           what: `The cases of ${project.name}`,
-          why: "You may not read every case of this project or generate its audit packages.",
+          why: "You may not read every case of this project, generate its audit packages, or export from it.",
         });
         continue;
       }
@@ -156,7 +164,7 @@ async function stillHolds(
 
 /** What a requester who no longer reads what their list export holds is told. */
 const NO_LONGER_READ =
-  "You no longer read everything this export holds, so it is no longer yours to download.";
+  "You no longer read or may export everything this export holds, so it is no longer yours to download.";
 
 const getExport = implement(contracts.getExport, {
   scope: "organization",
