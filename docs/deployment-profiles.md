@@ -372,7 +372,7 @@ The dev profile alone may shift its clock, to watch deadlines, reminders, and ex
 
 ### Logs (wave 5 fix phase)
 
-The `stdout` adapter writes one JSON line per request as it ends (`apps/api/src/access-log.ts`): `at`, `request_id` (the `X-Request-Id` the response carries), `method`, `route` as registered (`/email/:link`, never the path, which can carry an emailed link's token, nor the query, which can carry a code), `status`, `ms`, and a `note` a handler sets on a refusal (`sign_in.failed: invalid_token`). `/healthz` and `/readyz`, which a load balancer polls, are left out. A 5xx also writes its error with the request id, as before.
+The `stdout` adapter writes one JSON line per request as it ends (`apps/api/src/access-log.ts`): `at`, `request_id` (the `X-Request-Id` the response carries), `method`, `route` as registered (`/email/:link`, never the path, which can carry an emailed link's token, nor the query, which can carry a code), `status`, `ms`, and a `note` a handler sets on a refusal: `sign_in.failed: <code>`, `sign_up.limited`, `chat.refused: <reason>` for a chat platform's post that could not be verified, `teams.tab_refused: <reason>` for a Teams tab's sign-in, and `mcp.refused: no_token`, `invalid_token`, `forbidden_origin`, or `insufficient_scope` for MCP's 401 and 403 (quality api B-12). Work that goes on after the response, a chat reply or a link preview, still writes a line of its own (`chat.reply_failed`, `chat.unfurl_failed`, `chat.unfurl_skipped`). `/healthz` and `/readyz`, which a load balancer polls, are left out. A 5xx also writes its error with the request id, as before.
 
 ### Timestamp authority (wave 5; owner decision 2026-10-14)
 

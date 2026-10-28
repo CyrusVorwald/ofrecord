@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { sealConnect } from "@ofrecord/service/testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SLACK_ACTIONS_PATH, SLACK_EVENTS_PATH, TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -20,8 +20,9 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
   };
   const conversation = { serviceUrl: "https://smba.example.test/teams/", conversationId: "a:api" };
 
+  const lines: string[] = [];
   beforeAll(async () => {
-    t = await testApp({ harnessClock: true });
+    t = await testApp({ harnessClock: true, accessLog: (line) => lines.push(line) });
   });
   afterAll(async () => {
     await t?.close();
@@ -52,6 +53,21 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
       401,
     );
     expect((await post("x".repeat(300_000))).status).toBe(413);
+  });
+
+  it("writes a refused post's reason as its access line's note, and nothing else (B-12)", async () => {
+    const warned = vi.spyOn(console, "warn");
+    try {
+      lines.length = 0;
+      const answered = await post(JSON.stringify({ type: "message" }), "Bearer not-a-jwt");
+      expect(answered.status).toBe(401);
+      const line = JSON.parse(lines.at(-1) ?? "{}") as { status: number; note?: string };
+      expect(line.status).toBe(401);
+      expect(line.note).toMatch(/^chat\.refused: ./);
+      expect(warned).not.toHaveBeenCalled();
+    } finally {
+      warned.mockRestore();
+    }
   });
 
   const token = () =>

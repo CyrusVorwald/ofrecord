@@ -29,7 +29,7 @@ export interface TestApp extends App {
 
 export const hasDatabase = () => databaseUrl() !== undefined;
 
-export interface TestAppOptions extends Pick<AppOptions, "streamTiming"> {
+export interface TestAppOptions extends Pick<AppOptions, "streamTiming" | "accessLog"> {
   /**
    * Runs the app on the harness's fixed clock instead of the system's, so emailed links the
    * harness's worker mints are read at the same time they were issued and have not expired.

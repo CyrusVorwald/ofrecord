@@ -107,11 +107,12 @@ describe("the tool list, generated from the registry", () => {
 
 describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   let t: TestApp;
+  const lines: string[] = [];
   let origin: string;
   const opened: McpTestClient[] = [];
 
   beforeAll(async () => {
-    t = await testApp();
+    t = await testApp({ accessLog: (line) => lines.push(line) });
     origin = new URL(t.profile.publicUrl).origin;
   });
   afterAll(async () => {
@@ -191,6 +192,11 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(answered.headers.get("www-authenticate")).toBe(
       `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="read write"`,
     );
+    // Why it was refused is its access line's note (B-12).
+    expect(JSON.parse(lines.at(-1) ?? "{}")).toMatchObject({
+      status: 401,
+      note: "mcp.refused: no_token",
+    });
   });
 
   it("signs a person in, lists every operation as a tool, reads, and drafts a judgement", async () => {
