@@ -102,6 +102,11 @@ export const keys = {
    * A reading of a list (wave 6), under the Project's processes, which every change to a case
    * makes stale, as process health is.
    */
+  /**
+   * The Roles a case list's cases wait on, its grouping by whom read for the Filter menu (review
+   * N9), under the list's own key, so a change to its cases reads it again.
+   */
+  waitingOnRoles: (input: Params) => [...keys.lists("cases"), "waiting-on-roles", input] as const,
   insight: (projectId: string, input: Params) =>
     ["processes", { project_id: projectId }, "insight", input] as const,
   /** The decisions or requirements a filter keeps (wave 6), under the same, for the same reason. */
