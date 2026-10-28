@@ -96,14 +96,15 @@ const KiB = 1024;
  * 2026-10-28, records-lists part 3 (get-view-reach in the operations table every first load reads,
  * the list menu's phone sheet, the selection's bulk sentence): about +2 KiB, the rebased branch
  * on main cb03536d8 measured 680 KiB rounded up, so 680.
- * 2026-10-28, records-lists part 4 (list-imports in the operations table every first load reads,
- * the email and phone check in the records' shared chunk, and the mark on an old value that is not
- * one): about +2 KiB, the branch on main 961eac47b measured 680 KiB rounded up, so 680.
+ * 2026-10-28, records-lists part 4 (list-imports, discard-import and restore-import in the
+ * operations table every first load reads, the email and phone check in the records' shared chunk,
+ * and the mark on an old value that is not one): about +1 KiB, the branch after its review on main
+ * 961eac47b measured 679 KiB rounded up, so 679.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 680 * KiB,
+  route: 679 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
