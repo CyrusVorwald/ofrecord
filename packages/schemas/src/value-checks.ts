@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApiVersion } from "./api-versions.ts";
 import { minorUnits } from "./currency.ts";
 import type { Issue } from "./envelope.ts";
 import { type FormField, type FormSchema, SelectOptions } from "./form.ts";
@@ -28,6 +29,13 @@ export interface TypedField {
 export interface CheckOptions {
   contacts?: "strict" | "lenient";
 }
+
+/**
+ * The API version email and phone values are checked from (records-lists 5.2): a caller pinned
+ * earlier stores any text there, by design, as a version pin keeps the rules it was written
+ * against (ADR 0015, section 2).
+ */
+export const contactChecksSince: ApiVersion = "2026-10-21";
 
 /** A value as it is stored, or the one problem with it. */
 export type Checked = { ok: true; value: unknown } | { ok: false; message: string };

@@ -6,6 +6,7 @@ import {
   unwrapped,
 } from "@ofrecord/schemas";
 import { answerAt, requestAt } from "@ofrecord/schemas/api-changes";
+import type { ApiVersion } from "@ofrecord/schemas/api-versions";
 import { type Service, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
@@ -159,7 +160,8 @@ export function bindRegistry(app: Hono<Env>, service: Service, publicUrl: string
       refuseEarlyDryRun(op, run, version);
       const result = await service.execute(
         op.name,
-        { ...caller, ...run },
+        // The version rides with the request, so a rule dated after a pin keeps its earlier form.
+        { ...caller, ...run, apiVersion: version as ApiVersion },
         requestAt(op.name, input, version),
       );
       if (result.replayed) c.header("Idempotent-Replayed", "true");

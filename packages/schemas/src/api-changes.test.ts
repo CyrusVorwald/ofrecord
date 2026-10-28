@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerAt, CHECKED_AT_2026_10_11, changeModules, requestAt } from "./api-changes.ts";
+import { answerAt, changeModules, requestAt } from "./api-changes.ts";
 import { apiVersions } from "./api-versions.ts";
 
 // Each change module's round trip (ADR 0015, section 11): the current answer converted back holds
@@ -114,21 +114,5 @@ describe("a document a requirement takes optionally (2026-10-21)", () => {
   it("keeps a list named documents that is not a requirement's", () => {
     const other = { documents: ["a", "b"], min: 0 };
     expect(answerAt("get-case-history", other, "2026-10-11")).toEqual(other);
-  });
-});
-
-describe("email and phone values checked (2026-10-21)", () => {
-  it("marks a 2026-10-11 caller's write with that version's checks, out of reach of JSON", () => {
-    const input = { object_id: "o", values: { email: ["anything"] } };
-    const converted = requestAt("create-record", input, "2026-10-11");
-    expect(converted[CHECKED_AT_2026_10_11 as unknown as string]).toBe(true);
-    expect(JSON.parse(JSON.stringify(converted))).toEqual(input);
-  });
-
-  it("leaves a current caller and the answer alone", () => {
-    const input = { object_id: "o", values: {} };
-    expect(requestAt("create-record", input, "2026-10-21")).toBe(input);
-    const body = { id: "r" };
-    expect(answerAt("create-record", body, "2026-10-11")).toEqual(body);
   });
 });

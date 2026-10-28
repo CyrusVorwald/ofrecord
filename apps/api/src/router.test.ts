@@ -289,6 +289,29 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
   /** As a View stores it: a column no list shows dropped. */
   const stored = { ...definition, columns: ["number", "due"] };
 
+  it("judges an email value by the API version the request was made at (records-lists R2-N1)", async () => {
+    const create = async (version?: string) =>
+      t.app.request("/api/v1/records", {
+        method: "POST",
+        headers: {
+          ...(await t.headersFor("admin")),
+          ...(version ? { "OfRecord-Api-Version": version } : {}),
+        },
+        body: JSON.stringify({
+          object_id: t.harness.organization.partyObjectId,
+          values: { name: `Pinned ${version ?? "now"}`, email: ["not an address"] },
+        }),
+      });
+    // Pinned and current at once, so one request's version never reaches another.
+    const answers = await Promise.all([
+      create("2026-10-11"),
+      create(),
+      create("2026-10-11"),
+      create(),
+    ]);
+    expect(answers.map((r) => r.status)).toEqual([201, 400, 201, 400]);
+  });
+
   it("documents each status a document source's failures answer", async () => {
     const document = (await (await t.app.request("/api/v1/openapi.json")).json()) as {
       paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
