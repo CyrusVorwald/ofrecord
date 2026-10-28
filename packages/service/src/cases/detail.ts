@@ -5,7 +5,7 @@ import {
   permissions,
   whoMayReassign,
 } from "@ofrecord/engine";
-import type { AssignmentRow, CaseDetail, Evaluation, requirementKinds } from "@ofrecord/schemas";
+import type { AssignmentRow, CaseDetail, Evaluation, RequirementKind } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
@@ -54,7 +54,7 @@ interface AssignmentNames {
   case_number: number;
   case_title: string;
   requirement_name: string;
-  requirement_kind: (typeof requirementKinds)[number];
+  requirement_kind: RequirementKind;
 }
 
 /** One Assignment with its names, overdue when its deadline passed before `at`. */

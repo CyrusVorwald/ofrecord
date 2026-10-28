@@ -6,6 +6,7 @@ import type {
   OutcomeEffect,
   OutputOf,
   ProcessDefinition,
+  RequirementKind,
   RequirementStatus,
   StoredCheckOverride,
   StoredReturnAsk,
@@ -240,7 +241,6 @@ export const runsOf = (scan: Scan): CaseRun[] =>
     spans: decideSpans(entries),
   }));
 
-type RequirementKind = ProcessDefinition["requirements"][number]["kind"];
 
 /** The kind of each Requirement in each version, to tell a judgement by the version in force at it. */
 export type KindOf = (versionId: string, requirementId: string) => RequirementKind | undefined;

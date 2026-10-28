@@ -12,6 +12,7 @@ import { RetentionRules } from "./records.ts";
  * engine and the Audit package read one value.
  */
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
+export type RequirementKind = (typeof requirementKinds)[number];
 export const enforcements = ["mandatory", "standard", "strict"] as const;
 export type Enforcement = (typeof enforcements)[number];
 /** A Requirement that names no enforcement is standard. */

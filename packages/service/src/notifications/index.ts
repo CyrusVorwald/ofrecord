@@ -396,8 +396,7 @@ export async function noticeOpenedAssignments(
         ...(sendAfter ? { sendAfter } : {}),
       }));
   });
-  const told = (await createNotices(tx, scope, notices)).length;
-  return told;
+  return (await createNotices(tx, scope, notices)).length;
 }
 
 /**
