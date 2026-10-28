@@ -778,13 +778,10 @@ function assignmentSort(input: {
 }
 
 /**
- * The Requirement's name as `rowCatalog` finds it: the spec its row was added with, then its
- * version's definition, then its id.
+ * The Requirement's name as its row keeps it, as `rowCatalog` finds it (the spec its row was added
+ * with, then its version's definition), then its id.
  */
-const requirementName = sql`COALESCE(cr.spec->>'name',
-  (SELECT r->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') r
-    WHERE pv.id = c.process_version_id AND r->>'id' = cr.requirement_id LIMIT 1),
-  cr.requirement_id)`;
+const requirementName = sql`COALESCE(cr.name, cr.requirement_id)`;
 
 /** Hours before a deadline an open Assignment is due soon, as `dueSoon` counts them. */
 const dueSoonEnd = (now: Date) => new Date(now.getTime() + DUE_SOON_HOURS * 3_600_000);
