@@ -299,6 +299,39 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     await set("requester", { decided: "off", commented: "off" });
   });
 
+  it("tells of a subscribed view's new match in the summary when the person chose it", async () => {
+    const view = await h.run<{ id: string }>("create-view", "admin", {
+      project_id: h.organization.projectId,
+      name: "Large purchases",
+      definition: {
+        sort: "updated",
+        direction: "desc",
+        group: "none",
+        filter: { field: "attribute:amount", op: "more_than", value: 10000 },
+      },
+      is_shared: true,
+    });
+    await h.run("subscribe-view", "requester", {
+      project_id: h.organization.projectId,
+      view_id: view.id,
+    });
+    await set("requester", { view_matched: "daily", time_zone: "Europe/Paris" });
+    const big = await h.startPurchase({ amount: "50000", vendor: "Matched" });
+    await h.drain();
+    const before = (await summaries("requester")).length;
+    toEightIn("Europe/Paris");
+    await runDigests();
+    const [summary] = (await summaries("requester")).slice(before);
+    expect(summary?.subject).toContain("with new view matches");
+    expect(summary?.text).toContain("Now matches Large purchases.");
+    expect(summary?.text).toContain(encodeURIComponent(`/cases/${big.case.id}`));
+    await set("requester", { view_matched: "off" });
+    await h.run("unsubscribe-view", "requester", {
+      project_id: h.organization.projectId,
+      view_id: view.id,
+    });
+  });
+
   it("keeps the hourly chain going, and starts it where none waits", async () => {
     const pending = () =>
       h.sql("admin", (tx) =>
