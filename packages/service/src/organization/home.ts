@@ -149,7 +149,7 @@ export async function setDefaultHomeView(
 }
 
 const updateMyPreferences = implement(contracts.updateMyPreferences, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx, input) {
     if (input.home_view !== undefined) {
       const view = input.home_view;
@@ -194,7 +194,7 @@ const updateMyPreferences = implement(contracts.updateMyPreferences, {
 
 /** A soft write of the caller's own: when they last looked at My work. */
 const markWorkSeen = implement(contracts.markWorkSeen, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx) {
     const before = await workSeenAt(ctx);
     await ctx.tx.execute(

@@ -91,7 +91,7 @@ const listCalendarConnections = implement(contracts.listCalendarConnections, {
 });
 
 const connectCalendar = implement(contracts.connectCalendar, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx, input) {
     if (!(await calendarAllowed(ctx))) throw calendarOff(ctx.defaults);
     const port = portOf(ctx, input.provider);
@@ -131,7 +131,7 @@ export async function finishCalendar(
 }
 
 const disconnectCalendar = implement(contracts.disconnectCalendar, {
-  scope: "organization",
+  scope: "own",
   prepare: (deps, caller, input) =>
     revokeAtProvider(deps, caller, "calendar", portOf(deps, input.provider), "disconnect-calendar"),
   async handler(ctx, input) {

@@ -82,7 +82,7 @@ const listContextAccounts = implement(contracts.listContextAccounts, {
 });
 
 const connectContextAccount = implement(contracts.connectContextAccount, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx, input) {
     const named = providersOf(ctx.ports).get(input.provider);
     if (!named)
@@ -128,7 +128,7 @@ export async function finishContextAccount(
 }
 
 const disconnectContextAccount = implement(contracts.disconnectContextAccount, {
-  scope: "organization",
+  scope: "own",
   prepare: (deps, caller, input) =>
     revokeAtProvider(
       deps,

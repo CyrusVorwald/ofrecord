@@ -173,7 +173,7 @@ const getExport = implement(contracts.getExport, {
  * the link signed; the file is read by its requester alone, whom row-level security holds to it.
  */
 const downloadExport = implement(contracts.downloadExport, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx, input) {
     const row = await one<{
       status: string;

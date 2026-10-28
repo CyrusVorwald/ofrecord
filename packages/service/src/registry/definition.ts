@@ -411,15 +411,19 @@ type PermissionScope = "project" | "organization" | "handler" | "own";
 
 /**
  * The scope a contract's implementation names: required for a read or a write, absent for a
- * command, and `own` only where the contract declares no permission. Written without distributing
- * over a union, so a contract whose kind or permissions widen falls on the side that names a scope
- * and asks a permission.
+ * command, and `own` only where the contract declares no permission. A write that declares none
+ * names `own` or `handler`, so it either acts on the caller's rows alone or records its own
+ * decision; `project` and `organization` would check nothing. Written without distributing over a
+ * union, so a contract whose kind or permissions widen falls on the side that names a scope and
+ * asks a permission.
  */
 type ScopeOf<C extends OperationDefinition> = [C["kind"]] extends ["command"]
   ? { scope?: never }
   : {
       scope: C["permissions"] extends readonly []
-        ? PermissionScope
+        ? [C["kind"]] extends ["read"]
+          ? PermissionScope
+          : "own" | "handler"
         : Exclude<PermissionScope, "own">;
     };
 
