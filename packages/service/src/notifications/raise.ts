@@ -128,6 +128,13 @@ export async function raiseAcknowledgement(
   };
   try {
     await inSavepoint(ctx, async (inner) => {
+      // The registry's guard for every write, kept so this write is no exception: it refuses an
+      // archived Project and holds the Project's key-share lock before the Case's, as theirs do. No
+      // open Case is on an archived Project today, so no test reaches it: archive-project counts open
+      // cases under the Project's FOR UPDATE and refuses any, and start-case, an import, and
+      // reopen-case each refuse an archived Project; restore-project unarchives it first. A raise on
+      // an ended Case is refused either way ("sends a notice and adds nothing on a Case that has
+      // ended", raise.test.ts). Dropping it is safe only while all of that holds.
       await refuseArchived(inner.tx, on.projectId);
       await runCaseCommand(inner, caseCommands["add-requirement"], {
         projectId: on.projectId,
