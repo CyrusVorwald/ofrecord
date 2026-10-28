@@ -185,6 +185,20 @@ export interface ExportNotice extends Addressed {
 }
 
 /**
+ * An import its importer applied in the background is done, or could not be (records-lists
+ * R2-S4): what it did or why not, as the Inbox row says it, and its page through sign-in.
+ */
+export interface ImportNotice extends Addressed {
+  kind: "import_done";
+  fileName: string;
+  /** Whether it was applied, or could not be. */
+  applied: boolean;
+  /** "parties.csv is done: 300 created · 2 skipped", or why it could not be applied. */
+  said: string;
+  link: { url: string };
+}
+
+/**
  * A delegate told that someone's decisions are theirs while that person is away, or that they are
  * back early (wave 7, daily walkthrough D-5), as ServiceNow tells a delegate: the engine's
  * sentence, as the Inbox row says it, and My work through sign-in, where those asks now show.
@@ -301,6 +315,7 @@ export type NoticeContent =
   | FailureNotice
   | InvitationNotice
   | ExportNotice
+  | ImportNotice
   | DelegationNotice
   | CommentNotice
   | DecisionNotice
@@ -704,6 +719,16 @@ function memberParts(
       return invitationParts(c, footer);
     case "export_ready":
       return exportParts(c, footer);
+    case "import_done":
+      return {
+        subject: c.applied
+          ? `Your import of ${c.fileName} is done`
+          : `Your import of ${c.fileName} could not be applied`,
+        lead: [`Your import of ${c.said.replace(/\.$/, "")}.`],
+        facts: [],
+        action: { label: "Open the import", url: c.link.url },
+        footer,
+      };
     case "delegated":
     case "delegation_ended":
       return delegationParts(c, footer);

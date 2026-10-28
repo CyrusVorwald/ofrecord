@@ -197,6 +197,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
         "meeting_invited",
         "no_one_able",
         "export_ready",
+        "import_done",
         "delegated",
         "delegation_ended",
       ],

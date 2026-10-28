@@ -17,9 +17,12 @@ interface Job {
     outcome: string;
     record_id: string | null;
     skip_reason: string | null;
+    matched_by: string | null;
     problems: { column: number | null; message: string }[];
   }[];
   discarded_at: string | null;
+  applying_at: string | null;
+  apply_error: string | null;
   kept: { records: number; values: number; problems: unknown[] } | null;
 }
 
@@ -247,7 +250,11 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         h.run<{ items: { id: string }[] }>("list-imports", "admin", { object_id: vendors });
       expect((await listed()).items.map((i) => i.id)).not.toContain(job.id);
       const refused = await failure(
-        h.run("apply-import", "admin", { import_id: job.id, expected: job.counts }),
+        h.run("apply-import", "admin", {
+          import_id: job.id,
+          expected: job.counts,
+          plan_version: discarded.plan_version,
+        }),
       );
       expect((refused as ServiceError).details.refusal).toMatchObject({ code: "import-done" });
       const restored = await h.run<Job>("restore-import", "admin", { import_id: job.id });
@@ -309,6 +316,154 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       } finally {
         await setDefault(null);
       }
+    });
+  });
+
+  describe("after the re-check", () => {
+    it("lets the corrected row under a bad one update the record (R2-S1, the reviewer's probe)", async () => {
+      const prob = await make({ name: "Prob Co", email: ["was@example.org"] });
+      const job = await map(
+        await start("Name,Email\nProb Co,not an address\nProb Co,good@example.org"),
+        { on_match: "update" },
+      );
+      expect(job.counts).toEqual({ create: 0, update: 1, skip: 1 });
+      expect(job.rows[0]).toMatchObject({ outcome: "skip", skip_reason: "problem" });
+      expect(job.rows[0]?.problems.map((p) => p.column)).toEqual([1]);
+      expect(job.rows[1]).toMatchObject({
+        outcome: "update",
+        record_id: prob.id,
+        matched_by: "name",
+      });
+      await apply(job);
+      expect((await valuesOf(prob.id)).email).toEqual(["good@example.org"]);
+    });
+
+    it("says a later row's claim at the unique column that found it (R2-N4)", async () => {
+      await make({ name: "Coded Twice", code: "C-2" });
+      const job = await start("Name,Code\nFirst,C-2\nSecond,C-2");
+      expect(job.rows[1]).toMatchObject({ outcome: "skip" });
+      expect(job.rows[1]?.problems.every((p) => p.column === 1)).toBe(true);
+    });
+
+    it("lets only the importer discard or restore their draft (R2-S2)", async () => {
+      const theirs = await start("Name\nRequester draft", "requester", "theirs.csv");
+      const refused = await failure(h.run("discard-import", "admin", { import_id: theirs.id }));
+      expect(isServiceError(refused, "not_permitted")).toBe(true);
+      await h.run("discard-import", "requester", { import_id: theirs.id });
+      const restore = await failure(h.run("restore-import", "admin", { import_id: theirs.id }));
+      expect(isServiceError(restore, "not_permitted")).toBe(true);
+      const back = await h.run<Job>("restore-import", "requester", { import_id: theirs.id });
+      expect(back.discarded_at).toBeNull();
+    });
+
+    it("gives the records an import makes their attributes' defaults, a required one too (R2-S3)", async () => {
+      const object = await h.run<{ id: string }>("create-object", "admin", {
+        project_id: h.organization.projectId,
+        name: "Desk",
+        plural_name: "Desks",
+        slug: "desk",
+      });
+      await h.run("create-attribute", "admin", {
+        object_id: object.id,
+        name: "Name",
+        slug: "name",
+        type: "text",
+      });
+      await h.run("create-attribute", "admin", {
+        object_id: object.id,
+        name: "Floor",
+        slug: "floor",
+        type: "text",
+        is_required: true,
+        default_value: "Ground",
+      });
+      const job = await h.run<Job>("create-import", "admin", {
+        object_id: object.id,
+        file_name: "desks.csv",
+        text: "Name\nCorner desk",
+      });
+      expect(job.counts).toEqual({ create: 1, update: 0, skip: 0 });
+      const applied = await apply(job);
+      expect((await valuesOf(applied.rows[0]?.record_id as string)).floor).toBe("Ground");
+    });
+
+    it("tells create-record's caller a default the check left out (R2-N8)", async () => {
+      await h.sql("admin", (tx) =>
+        tx.execute(
+          sql`UPDATE attributes SET default_value = '["not an address"]'::jsonb
+               WHERE object_id = ${vendors} AND slug = 'email'`,
+        ),
+      );
+      try {
+        const made = await h.run<{ defaults_left_out?: { attribute: string }[] }>(
+          "create-record",
+          "admin",
+          { object_id: vendors, values: { name: "Told Co" } },
+        );
+        expect(made.defaults_left_out?.map((d) => d.attribute)).toEqual(["email"]);
+      } finally {
+        await h.sql("admin", (tx) =>
+          tx.execute(
+            sql`UPDATE attributes SET default_value = NULL WHERE object_id = ${vendors} AND slug = 'email'`,
+          ),
+        );
+      }
+    });
+  });
+
+  describe("a large import applied in the background (R2-S4)", () => {
+    const big = (n: number, prefix: string) =>
+      ["Name", ...Array.from({ length: n }, (_, i) => `${prefix} ${i + 1}`)].join("\n");
+    const inbox = (person: "admin" | "requester") =>
+      h.run<{
+        items: {
+          main: { kind: string; reason: string; import?: { id: string } | null };
+          others: { kind: string; reason: string; import?: { id: string } | null }[];
+        }[];
+      }>("list-inbox", person, { kinds: ["import_done"] });
+
+    it("applies more than 250 rows as one job as its importer, refuses changes meanwhile, and tells them in their Inbox", async () => {
+      const job = await start(big(260, "Bulk"));
+      const asked = await apply(job);
+      expect(asked).toMatchObject({ status: "draft" });
+      expect(asked.applying_at).not.toBeNull();
+      // Nothing is written until the job runs, and the import takes no other change meanwhile.
+      const refused = await failure(map(job, { mapping: ["name"] }));
+      expect((refused as ServiceError).details.refusal).toMatchObject({ code: "import-done" });
+      const listed = await h.run<{ items: { title: string }[]; total: number | null }>(
+        "list-records",
+        "admin",
+        { object_id: vendors, q: "Bulk 26" },
+      );
+      expect(listed.total).toBe(0);
+      await h.drain();
+      const done = await h.run<Job>("get-import", "admin", { import_id: job.id });
+      expect(done).toMatchObject({ status: "applied", applying_at: null });
+      expect(done.counts.create).toBe(260);
+      const told = (await inbox("admin")).items.flatMap((g) => [g.main, ...g.others]);
+      expect(told.find((n) => n.import?.id === job.id)?.reason).toMatch(/is done: 260 created/);
+      // Undone from its list like any import, confirmed since it is more than 15 records.
+      const undone = await h.run<Job>("undo-import", "admin", { import_id: job.id, confirm: true });
+      expect(undone.status).toBe("undone");
+    });
+
+    it("sets the import back with why, applying nothing, when its plan moved before the job ran", async () => {
+      const job = await start(big(260, "Moved"));
+      const asked = await apply(job);
+      expect(asked.applying_at).not.toBeNull();
+      // Someone makes a record of one of its names first: the counts the importer saw no longer hold.
+      await make({ name: "Moved 1" });
+      await h.drain();
+      const back = await h.run<Job>("get-import", "admin", { import_id: job.id });
+      expect(back).toMatchObject({ status: "draft", applying_at: null });
+      expect(back.apply_error).toMatch(/changed since the preview/);
+      const listed = await h.run<{ total: number | null }>("list-records", "admin", {
+        object_id: vendors,
+        q: "Moved 2",
+      });
+      expect(listed.total).toBe(0);
+      const told = (await inbox("admin")).items.flatMap((g) => [g.main, ...g.others]);
+      expect(told.find((n) => n.import?.id === job.id)?.reason).toMatch(/could not be applied/);
     });
   });
 });

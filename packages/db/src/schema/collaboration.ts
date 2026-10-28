@@ -493,6 +493,8 @@ export const notificationKinds = [
   "no_one_able",
   /** An export its requester asked for is ready to download (wave 7, SET-X6). */
   "export_ready",
+  /** An import its importer applied in the background is done, or could not be (R2-S4). */
+  "import_done",
   /** A reminder a Member set about a Case came due, in their Inbox alone (wave 7, IW-7). */
   "self_reminder",
   /** An outside participant's receipt for what they sent, and its acceptance (wave 7, outside O21). */
@@ -554,6 +556,7 @@ export const unassignedNoticeKinds = [
   "meeting_invited",
   "no_one_able",
   "export_ready",
+  "import_done",
   "self_reminder",
   "delegated",
   "delegation_ended",

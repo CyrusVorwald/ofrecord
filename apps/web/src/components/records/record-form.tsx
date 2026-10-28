@@ -22,6 +22,7 @@ import { namingAttribute } from "@/lib/record-display";
 import { changedKeys, fieldOrder, type RecordValues } from "@/lib/record-draft";
 import { SEND_KEYS, sendKeys } from "@/lib/send-keys";
 import { attributeList, type DataObject } from "@/lib/tables";
+import { say } from "@/lib/toasts";
 import { useUnsentText } from "@/lib/unsent";
 import { useWrite } from "@/lib/writes";
 
@@ -118,6 +119,13 @@ export function RecordForm({
           roundKey.current = uuidv7();
         },
         onSuccess: (row) => {
+          // A default the check refuses was left out, said in a sentence (review R2-N8).
+          if (row.defaults_left_out?.length)
+            say(
+              `${row.title ?? object.name} was made without a default. ${row.defaults_left_out
+                .map((d) => d.why)
+                .join(" ")}`,
+            );
           if (!creatingMore) {
             unsent.clear();
             return onDone(row.id);

@@ -26,6 +26,7 @@ import {
   undoConsequence,
 } from "@/lib/imports";
 import { keys } from "@/lib/keys";
+import { useSession } from "@/lib/session";
 import { say } from "@/lib/toasts";
 import { sendWrite, useWrite } from "@/lib/writes";
 
@@ -220,6 +221,7 @@ function ImportListRow({
   onGone: () => void;
 }) {
   const queryClient = useQueryClient();
+  const reader = useSession().actor.id;
   const open = useUndoOpen(item);
   const by = item.undone_by_actor_id ?? item.applied_by_actor_id ?? item.created_by_actor_id;
   const at = item.undone_at ?? item.applied_at ?? item.created_at;
@@ -247,7 +249,10 @@ function ImportListRow({
           onUndone={(undone) => queryClient.setQueryData(importOptions(item.id).queryKey, undone)}
         />
       )}
-      {item.status === "draft" && <DiscardDraft item={item} listKey={listKey} onGone={onGone} />}
+      {/* A draft is its importer's own: no one else is offered its Discard (review R2-S2). */}
+      {item.status === "draft" && item.created_by_actor_id === reader && (
+        <DiscardDraft item={item} listKey={listKey} onGone={onGone} />
+      )}
     </li>
   );
 }

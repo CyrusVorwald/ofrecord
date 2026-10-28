@@ -65,6 +65,13 @@ export const importJobs = pgTable(
     undoUntil: timestamptz("undo_until"),
     undoneByActorId: uuid("undone_by_actor_id"),
     undoneAt: timestamptz("undone_at"),
+    /**
+     * An import larger than applies at once, its importer having pressed Import: applied in the
+     * background as one transaction, and refused other changes meanwhile (records-lists R2-S4).
+     */
+    applyingAt: timestamptz("applying_at"),
+    /** Why its background apply did not happen, in plain words, for its importer. */
+    applyError: text("apply_error"),
     /** A draft set aside by its importer, restorable, deleted by the worker a day after (owner). */
     discardedAt: timestamptz("discarded_at"),
     discardedByActorId: uuid("discarded_by_actor_id"),
@@ -95,6 +102,7 @@ export const importJobs = pgTable(
         "discarded",
         sql`(${t.discardedAt} IS NULL) = (${t.discardedByActorId} IS NULL) AND (${t.discardedAt} IS NULL OR ${t.status} = 'draft')`,
       ),
+      c.check("applying", sql`${t.applyingAt} IS NULL OR ${t.status} = 'draft'`),
       c.index(t.objectId, t.createdAt),
     ];
   },

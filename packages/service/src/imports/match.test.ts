@@ -5,6 +5,7 @@ import { createHarness, failure, type Harness, hasDatabase } from "../testing/ha
 
 interface Job {
   id: string;
+  plan_version: number;
   status: string;
   columns: { name: string; attribute: string | null; auto_mapped: boolean }[];
   counts: { create: number; update: number; skip: number };
@@ -121,7 +122,11 @@ describe.skipIf(!hasDatabase())("an import that maps and matches", () => {
     });
     expect(update.on_match).toBe("update");
     expect(update.rows[0]).toMatchObject({ outcome: "update", record_id: brindleId });
-    await h.run("apply-import", "admin", { import_id: job.id, expected: update.counts });
+    await h.run("apply-import", "admin", {
+      import_id: job.id,
+      expected: update.counts,
+      plan_version: update.plan_version,
+    });
     const record = await h.run<{ items: { values: Record<string, unknown> }[] }>(
       "get-records-by-ids",
       "admin",
@@ -171,7 +176,11 @@ describe.skipIf(!hasDatabase())("an import that maps and matches", () => {
 
   it("lists an object's imports newest first, to whoever may read them, and names an import in a value's history", async () => {
     const applied = await start("Name\nKestrel Hollow Pantry", "kestrel.csv");
-    await h.run("apply-import", "admin", { import_id: applied.id, expected: applied.counts });
+    await h.run("apply-import", "admin", {
+      import_id: applied.id,
+      expected: applied.counts,
+      plan_version: applied.plan_version,
+    });
     const draft = await start("Name\nNever Imported", "draft.csv");
     const listed = await h.run<{
       items: { id: string; status: string; file_name: string; counts: unknown }[];

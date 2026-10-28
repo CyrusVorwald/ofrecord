@@ -4,7 +4,7 @@ import * as contracts from "@ofrecord/schemas/contracts/imports";
 import { addressPartNames } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, invalidFields, isServiceError, refused } from "../errors.ts";
+import { invalid, invalidFields, isServiceError, notPermitted, refused } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { loadObject } from "../records/index.ts";
 import { type AttributeDef, attributesOfObject, checkNamed } from "../records/values.ts";
@@ -204,10 +204,16 @@ type ImportListed = Omit<
 async function setDiscarded(ctx: OperationContext, importId: string, discarded: boolean) {
   const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
   const attributes = await writable(ctx, job.object_id, job.project_id);
-  if (job.status !== "draft")
+  // A draft is its importer's own, as Linear's drafts are (review R2-S2): no one else sets it
+  // aside, so no importer finds theirs gone.
+  if (job.created_by_actor_id !== ctx.actor.id)
+    throw notPermitted("Only the person who started this import discards or restores it.");
+  if (job.status !== "draft" || job.applying_at)
     throw refused({
       code: "import-done",
-      message: "Only a draft import is discarded or restored; this one was applied.",
+      message: job.applying_at
+        ? "This import is being applied, so it is not discarded."
+        : "Only a draft import is discarded or restored; this one was applied.",
     });
   if (!!job.discarded_at !== discarded)
     await ctx.tx.execute(

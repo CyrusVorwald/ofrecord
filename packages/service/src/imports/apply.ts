@@ -1,17 +1,21 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import type { Fact } from "@ofrecord/engine";
+import { type Fact, jobFailure } from "@ofrecord/engine";
+import type { ActorKind } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { isServiceError, refused, ServiceError } from "../errors.ts";
+import { defineJobKind } from "../jobs/define.ts";
+import { createNotice } from "../notifications/index.ts";
 import { asSystem } from "../permissions.ts";
 import { afterRecordChange } from "../records/index.ts";
-import { type AttributeDef, readValues, setValues } from "../records/values.ts";
+import { type AttributeDef, readValues, setValues, withDefaults } from "../records/values.ts";
 import { inSavepoint } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { rows } from "../session/index.ts";
+import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
-import { withLenientContacts } from "../value-era.ts";
+import { valueCheckOptions, withLenientContacts } from "../value-era.ts";
 import {
   countsOf,
   draftOf,
@@ -103,7 +107,14 @@ async function applyRow(
       sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${job.project_id}, ${job.object_id}, ${at.now}, ${ctx.actor.id})`,
     );
-    await setValues(ctx.tx, scope, { record_id: id }, attributes, row.values);
+    // A new record takes its attributes' defaults, as create-record makes one (review R2-S3).
+    await setValues(
+      ctx.tx,
+      scope,
+      { record_id: id },
+      attributes,
+      withDefaults(attributes, row.values, valueCheckOptions()),
+    );
     ctx.emit([
       {
         ...event,
@@ -144,60 +155,244 @@ async function applyRow(
   return recordId;
 }
 
+/**
+ * Why the plan cannot be applied as the person saw it, or null: a version moved since (B2), no row
+ * that writes, or counts moved since the preview (S2), with the plan as it is now where it moved.
+ */
+async function checkedPlan(
+  ctx: OperationContext,
+  job: JobRow,
+  attributes: AttributeDef[],
+  seen: { plan_version: number; expected: Counts },
+) {
+  // The plan the person saw, by its version: a mapping or review changed since is shown (B2).
+  if (seen.plan_version !== job.plan_version)
+    throw new ServiceError(
+      "conflict",
+      "The columns or the choices changed since this preview. Look over the plan and import again.",
+      { current: await jobOut(ctx, job, attributes) },
+    );
+  const plan = await planRows(ctx, job.object_id, attributes, planInput(job));
+  const counts = countsOf(plan.rows);
+  if (counts.create + counts.update === 0)
+    throw refused({
+      code: "import-empty",
+      message:
+        "No row would create or update a record. Fix the rows the preview names, or choose other attributes for the columns.",
+    });
+  // What the person saw is what happens (review S2): a plan that moved since is shown, not applied.
+  if (!sameCounts(counts, seen.expected))
+    throw new ServiceError(
+      "conflict",
+      `The records changed since the preview: ${countsMoved(seen.expected, counts)}. Look over the plan and import again.`,
+      { current: await jobOut(ctx, job, attributes) },
+    );
+  return { plan, counts };
+}
+
+/** Writes the plan's rows in the caller's transaction and marks the import applied, Undo open a day. */
+async function applyPlan(
+  ctx: OperationContext,
+  job: JobRow,
+  attributes: AttributeDef[],
+  plan: Awaited<ReturnType<typeof planRows>>,
+) {
+  await lockRecords(
+    ctx,
+    plan.rows.flatMap((r) => (r.outcome === "update" ? [r.record_id as string] : [])),
+  );
+  const now = ctx.clock.now();
+  const outcome: Outcome = {
+    match: plan.match?.slug ?? null,
+    match_by: plan.match_by,
+    rows: [],
+    before: {},
+    changed: {},
+  };
+  for (const row of plan.rows) {
+    const record_id =
+      row.outcome === "skip" ? null : await applyRow(ctx, job, attributes, row, { now, outcome });
+    const { problems, skip_reason, matched_by } = row;
+    outcome.rows.push({
+      row: row.row,
+      outcome: row.outcome,
+      record_id,
+      problems,
+      skip_reason,
+      matched_by,
+    });
+  }
+  const until = new Date(now.getTime() + contracts.IMPORT_UNDO_MS);
+  await ctx.tx.execute(
+    sql`UPDATE import_jobs SET status = 'applied', outcome = ${jsonb(outcome)}, applied_at = ${now},
+               applied_by_actor_id = ${ctx.actor.id}, undo_until = ${until}, applying_at = NULL,
+               apply_error = NULL
+         WHERE id = ${job.id}`,
+  );
+}
+
 export const applyImport = implement(contracts.applyImport, {
   scope: "handler",
   async handler(ctx, input) {
     const { job, attributes } = await draftOf(ctx, input.import_id);
     limitPlans(ctx, job.id);
-    // The plan the person saw, by its version: a mapping or review changed since is shown (B2).
-    if (input.plan_version !== undefined && input.plan_version !== job.plan_version)
-      throw new ServiceError(
-        "conflict",
-        "The columns or the choices changed since this preview. Look over the plan and import again.",
-        { current: await jobOut(ctx, job, attributes) },
+    const { plan, counts } = await checkedPlan(ctx, job, attributes, input);
+    // A large import is applied in the background, as one transaction as its importer, so no
+    // request waits on it past a proxy's limit and no part of it is ever committed alone (R2-S4).
+    if (counts.create + counts.update > contracts.IMPORT_APPLY_AT_ONCE_ROWS) {
+      await ctx.tx.execute(
+        sql`UPDATE import_jobs SET applying_at = ${ctx.now}, apply_error = NULL WHERE id = ${job.id}`,
       );
-    const plan = await planRows(ctx, job.object_id, attributes, planInput(job));
-    const counts = countsOf(plan.rows);
-    if (counts.create + counts.update === 0)
-      throw refused({
-        code: "import-empty",
-        message:
-          "No row would create or update a record. Fix the rows the preview names, or choose other attributes for the columns.",
+      await applyInBackground.enqueue(ctx.tx, scopeOf(ctx), {
+        import_id: job.id,
+        actor_id: ctx.actor.id,
+        plan_version: input.plan_version,
+        expected: input.expected,
       });
-    // What the person saw is what happens (review S2): a plan that moved since is shown, not applied.
-    if (!sameCounts(counts, input.expected))
-      throw new ServiceError(
-        "conflict",
-        `The records changed since the preview: ${countsMoved(input.expected, counts)}. Look over the plan and import again.`,
-        { current: await jobOut(ctx, job, attributes) },
-      );
-    await lockRecords(
-      ctx,
-      plan.rows.flatMap((r) => (r.outcome === "update" ? [r.record_id as string] : [])),
-    );
-    const now = ctx.clock.now();
-    const outcome: Outcome = {
-      match: plan.match?.slug ?? null,
-      match_by: plan.match_by,
-      rows: [],
-      before: {},
-      changed: {},
-    };
-    for (const row of plan.rows) {
-      const record_id =
-        row.outcome === "skip" ? null : await applyRow(ctx, job, attributes, row, { now, outcome });
-      const { problems, skip_reason } = row;
-      outcome.rows.push({ row: row.row, outcome: row.outcome, record_id, problems, skip_reason });
+      return jobOut(ctx, await loadJob(ctx, job.id), attributes);
     }
-    const until = new Date(now.getTime() + contracts.IMPORT_UNDO_MS);
-    await ctx.tx.execute(
-      sql`UPDATE import_jobs SET status = 'applied', outcome = ${jsonb(outcome)}, applied_at = ${now},
-                 applied_by_actor_id = ${ctx.actor.id}, undo_until = ${until}
-           WHERE id = ${job.id}`,
-    );
+    await applyPlan(ctx, job, attributes, plan);
     return jobOut(ctx, await loadJob(ctx, job.id), attributes);
   },
 });
+
+/** What the import's importer is told once a background apply ends, applied or not. */
+async function toldImporter(
+  ctx: OperationContext,
+  job: { id: string; file_name: string; created_by_actor_id: string },
+  said: { applied: boolean; sentence: string },
+  attempt: string,
+) {
+  await createNotice(ctx.tx, scopeOf(ctx), {
+    kind: "import_done",
+    key: `import_done:${job.id}:${attempt}`,
+    actorId: job.created_by_actor_id,
+    projectId: null,
+    caseId: null,
+    assignmentId: null,
+    detail: {
+      import_id: job.id,
+      file_name: job.file_name,
+      applied: said.applied,
+      said: `${job.file_name} ${said.sentence}`,
+    },
+  });
+}
+
+/** Sets a background apply aside with why, so its importer may look over the plan again. */
+async function notApplied(ctx: OperationContext, importId: string, why: string) {
+  await ctx.tx.execute(
+    sql`UPDATE import_jobs SET applying_at = NULL, apply_error = ${why} WHERE id = ${importId} AND status = 'draft'`,
+  );
+}
+
+/**
+ * An import too large to apply while the person waits, applied in the background (records-lists
+ * R2-S4), as part 1's list export builds a long list: as its importer, under their own permissions,
+ * in one transaction, so it is applied whole or not at all, then its importer is told in their
+ * Inbox. A plan that moved since Import was pressed, or a refusal (the importer may no longer
+ * write), is not retried: the import goes back to its preview with why. A failure past its
+ * attempts does the same.
+ */
+export const applyInBackground = defineJobKind({
+  name: "apply-import",
+  payload: z.object({
+    import_id: z.string(),
+    actor_id: z.string(),
+    plan_version: z.int(),
+    expected: z.object({ create: z.int(), update: z.int(), skip: z.int() }),
+  }),
+  key: (p) => `apply-import:${p.import_id}`,
+  maxAttempts: 3,
+  leaseSeconds: 600,
+  timeoutSeconds: 1800,
+  async perform(job, worker) {
+    const { import_id, actor_id } = job.payload;
+    const importer = await worker.transaction((ctx) =>
+      one<{ id: string; display_name: string; kind: ActorKind }>(
+        ctx.tx,
+        sql`SELECT id, display_name, kind FROM actors WHERE id = ${actor_id}`,
+      ),
+    );
+    if (!importer) return;
+    let said: { applied: boolean; sentence: string } | null = null;
+    try {
+      said = await worker.actingAs(
+        { id: importer.id, kind: importer.kind, displayName: importer.display_name },
+        async (ctx) => {
+          const { job: draft, attributes, done } = await draftForBackground(ctx, import_id);
+          // Applied by an earlier attempt that ended before telling its importer: told now.
+          if (done) return { applied: true, sentence: `is done: ${doneWords(done)}` };
+          if (!draft) return null;
+          const { plan, counts } = await checkedPlan(ctx, draft, attributes, job.payload);
+          await applyPlan(ctx, draft, attributes, plan);
+          return { applied: true, sentence: `is done: ${doneWords(counts)}` };
+        },
+      );
+    } catch (error) {
+      if (!isServiceError(error)) throw error;
+      // Refused as the person would be: not retried, the import set back with the server's words.
+      const why = error.message;
+      await worker.transaction((ctx) => notApplied(ctx, import_id, why));
+      said = { applied: false, sentence: `could not be applied: ${why}` };
+    }
+    if (!said) return;
+    const told = said;
+    await worker.transaction(async (ctx) => {
+      const row = await one<{ id: string; file_name: string; created_by_actor_id: string }>(
+        ctx.tx,
+        sql`SELECT id, file_name, created_by_actor_id FROM import_jobs WHERE id = ${import_id}`,
+      );
+      if (row) await toldImporter(ctx, row, told, String(job.id));
+    });
+  },
+  /** Past its attempts, the import goes back to its preview, with why. */
+  async onFailed(ctx, job) {
+    await notApplied(
+      ctx,
+      job.payload.import_id,
+      "OfRecord could not apply it. Look over the plan and import again.",
+    );
+  },
+  /** Raised to its importer, who is told it could not be applied. */
+  async failure(ctx, job) {
+    const row = await one<{ file_name: string; created_by_actor_id: string }>(
+      ctx.tx,
+      sql`SELECT file_name, created_by_actor_id FROM import_jobs WHERE id = ${job.payload.import_id}`,
+    );
+    if (!row) return null;
+    return {
+      title: jobFailure.name("Import", row.file_name),
+      what: `apply your import of ${row.file_name}`,
+      ownerActorIds: [row.created_by_actor_id],
+      projectId: null,
+    };
+  },
+});
+
+/** "300 created · 2 updated · 1 skipped", nothing said as 0. */
+const doneWords = ({ create, update, skip }: Counts) =>
+  [
+    [create, "created"],
+    [update, "updated"],
+    [skip, "skipped"],
+  ]
+    .filter(([n]) => n)
+    .map(([n, what]) => `${(n as number).toLocaleString("en-US")} ${what}`)
+    .join(" · ");
+
+/**
+ * The draft a background apply applies, locked, with its Object's Attributes; `done`, its counts,
+ * when an earlier attempt applied it (a retry after the commit); none when set back from applying.
+ */
+async function draftForBackground(ctx: OperationContext, importId: string) {
+  const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
+  const attributes = await writable(ctx, job.object_id, job.project_id);
+  if (job.status === "applied")
+    return { job: null, attributes, done: countsOf((job.outcome as Outcome).rows) };
+  if (job.status !== "draft" || !job.applying_at) return { job: null, attributes, done: null };
+  return { job, attributes, done: null };
+}
 
 /**
  * Which of the records an import created are still only the import's, read as the System (review

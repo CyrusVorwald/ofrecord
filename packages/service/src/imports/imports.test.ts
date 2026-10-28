@@ -6,6 +6,7 @@ import { uuidArray } from "../sql.ts";
 import { asOwner, createHarness, failure, type Harness, hasDatabase } from "../testing/harness.ts";
 
 interface Job {
+  plan_version: number;
   id: string;
   status: string;
   columns: { name: string; samples: string[]; attribute: string | null }[];
@@ -105,6 +106,7 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     const applied = await h.run<Job>("apply-import", person, {
       import_id: job.id,
       expected: job.counts,
+      plan_version: job.plan_version,
     });
     h.clock.advance(1000);
     return applied;

@@ -28,6 +28,8 @@ export interface PlannedRow {
   values: Record<string, unknown>;
   /** For a skipped row, whether a problem, the importer's choice, or a merge skips it. */
   skip_reason: "problem" | "chosen" | "merged" | null;
+  /** The rule that found the record it updates: its Record ID, a unique value, or its name. */
+  matched_by: "record_id" | "unique" | "name" | null;
 }
 
 export interface Plan {
@@ -327,9 +329,7 @@ export async function planRows(
     (slug) => mapped.find((a) => a?.slug === slug) as AttributeDef,
   );
   // Each row's record and why it is skipped, before its values are judged.
-  const matched = read.map((r, i) =>
-    findRecord(finder, r, job.rows[i]?.[idColumn] ?? "", lines[i] as number),
-  );
+  const matched = read.map((r, i) => findRecord(finder, r, job.rows[i]?.[idColumn] ?? ""));
   const merged = naming ? mergeNewRows(read, matched, names, naming, lines) : new Map();
   const judge = { attributes, mapping, unique, held, nameColumn: finder.nameColumn };
   const seen = new Map<string, Map<string, number>>(unique.map((a) => [a.slug, new Map()]));
@@ -343,6 +343,11 @@ export async function planRows(
       cells: [...(job.rows[i] ?? [])],
     }),
   );
+  claimOnce(planned, {
+    record_id: idColumn,
+    unique: match ? job.mapping.indexOf(match.slug) : -1,
+    name: finder.nameColumn,
+  });
   const { duplicates } = finder;
   return {
     match,
@@ -389,7 +394,6 @@ async function finderFor(
     nameColumn: naming ? job.mapping.indexOf(naming.slug) : -1,
     names: naming ? await namesHeld(scope.tx, objectId, naming, read) : noNames,
     onMatch: job.onMatch ?? "skip",
-    updated: new Map(),
     duplicates: [],
   };
 }
@@ -404,52 +408,76 @@ interface Finder {
   nameColumn: number;
   names: Names;
   onMatch: OnMatch;
-  /** Each record an earlier row updates, by the row (review B1). */
-  updated: Map<string, number>;
   duplicates: string[];
 }
 
-type Found = { record_id: string | null; reason: PlannedRow["skip_reason"] };
+type Found = {
+  record_id: string | null;
+  reason: PlannedRow["skip_reason"];
+  /** The rule that found the row's record; null for a row that finds none. */
+  by: PlannedRow["matched_by"];
+};
 
 /**
  * The record a row updates and why it is skipped, if it is: its Record ID, which never says
  * whether an id it may not read exists anywhere (owner decision a); else a unique value; else its
- * name, as `on_match` says. A record an earlier row already updates is not updated again (B1).
+ * name, as `on_match` says. Which row of the file updates a record is settled once every row is
+ * judged (`claimOnce`).
  */
 function findRecord(
   f: Finder,
   { values, problems }: { values: Record<string, unknown>; problems: Problems },
   idCell: string,
-  row: number,
 ): Found {
   const id = f.idColumn === -1 ? "" : idCell.trim().toLowerCase();
-  let found: Found = { record_id: null, reason: null };
+  const none: Found = { record_id: null, reason: null, by: null };
   if (id) {
-    if (f.ids.has(id)) found = { record_id: id, reason: null };
-    else problems.push({ column: f.idColumn, message: "No record here has this Record ID." });
-  } else if (f.match) found = { record_id: matchedRecord(f.match, values, f.held), reason: null };
-  else if (f.naming) found = byName(f, values[f.naming.slug], problems);
-  if (!found.record_id) return found;
-  const earlier = f.updated.get(found.record_id);
-  if (earlier === undefined) {
-    f.updated.set(found.record_id, row);
-    return found;
+    if (f.ids.has(id)) return { record_id: id, reason: null, by: "record_id" };
+    problems.push({ column: f.idColumn, message: "No record here has this Record ID." });
+    return none;
   }
-  problems.push({
-    column: id ? f.idColumn : f.nameColumn,
-    message: `Row ${earlier} already updates this record, so this row is skipped.`,
-  });
-  return { record_id: null, reason: null };
+  if (f.match) {
+    const record_id = matchedRecord(f.match, values, f.held);
+    return { record_id, reason: null, by: record_id ? "unique" : null };
+  }
+  return f.naming ? byName(f, values[f.naming.slug], problems) : none;
+}
+
+/**
+ * One record is updated by one row (reviews B1, R2-S1): once every row is judged, the first row
+ * that updates a record keeps it and a later one is skipped, said at the column that found it. A
+ * row skipped for its own problem claims nothing, so a corrected row after a bad one still updates.
+ */
+function claimOnce(planned: PlannedRow[], columns: Record<NonNullable<Found["by"]>, number>) {
+  const claimed = new Map<string, number>();
+  for (const r of planned) {
+    if (r.outcome !== "update" || !r.record_id) continue;
+    const earlier = claimed.get(r.record_id);
+    if (earlier === undefined) {
+      claimed.set(r.record_id, r.row);
+      continue;
+    }
+    const column = r.matched_by ? columns[r.matched_by] : -1;
+    r.problems.push({
+      column: column === -1 ? null : column,
+      message: `Row ${earlier} already updates this record, so this row is skipped.`,
+    });
+    Object.assign(r, { outcome: "skip", record_id: null, skip_reason: "problem" });
+  }
 }
 
 /** A row's record by its name, as the import's `on_match` says, the name noted as a duplicate. */
 function byName(f: Finder, name: unknown, problems: Problems): Found {
   const named = f.names.byRow(name);
-  if (!named) return { record_id: null, reason: null };
+  if (!named) return { record_id: null, reason: null, by: null };
   f.duplicates.push(named.name);
   const decided = nameMatch(named, f.onMatch);
   if (decided.problem) problems.push({ column: f.nameColumn, message: decided.problem });
-  return { record_id: decided.record_id, reason: decided.chosen ? "chosen" : null };
+  return {
+    record_id: decided.record_id,
+    reason: decided.chosen ? "chosen" : null,
+    by: decided.record_id ? "name" : null,
+  };
 }
 
 /**
@@ -493,6 +521,7 @@ function judgeRow(
     problems,
     values,
     skip_reason: skipped ? (reason ?? "problem") : null,
+    matched_by: !skipped && record_id ? found.by : null,
   };
 }
 

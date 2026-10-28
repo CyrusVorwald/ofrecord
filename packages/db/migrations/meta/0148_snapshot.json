@@ -1,5 +1,5 @@
 {
-  "id": "ec51c54f-af66-4674-ad2f-ccb0e8789901",
+  "id": "04f24b82-9c5e-4d6f-8846-5e4b06786ce9",
   "prevId": "90b0d348-07ab-490f-a7a1-0f7ce4c1df6c",
   "version": "7",
   "dialect": "postgresql",
@@ -10941,7 +10941,7 @@
       "checkConstraints": {
         "notifications_kind_check": {
           "name": "notifications_kind_check",
-          "value": "\"notifications\".\"kind\" in ('assigned', 'reassigned', 'returned', 'overdue', 'resent', 'job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'reminder', 'due_soon', 'meeting_invited', 'view_matched', 'no_one_able', 'export_ready', 'self_reminder', 'received', 'accepted', 'delegated', 'delegation_ended')"
+          "value": "\"notifications\".\"kind\" in ('assigned', 'reassigned', 'returned', 'overdue', 'resent', 'job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'reminder', 'due_soon', 'meeting_invited', 'view_matched', 'no_one_able', 'export_ready', 'import_done', 'self_reminder', 'received', 'accepted', 'delegated', 'delegation_ended')"
         },
         "notifications_drop_reason_check": {
           "name": "notifications_drop_reason_check",
@@ -10965,7 +10965,7 @@
         },
         "notifications_subject_check": {
           "name": "notifications_subject_check",
-          "value": "(\"notifications\".\"kind\" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready', 'self_reminder', 'delegated', 'delegation_ended')) = (\"notifications\".\"assignment_id\" is null)"
+          "value": "(\"notifications\".\"kind\" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented', 'view_matched', 'meeting_invited', 'no_one_able', 'export_ready', 'import_done', 'self_reminder', 'delegated', 'delegation_ended')) = (\"notifications\".\"assignment_id\" is null)"
         },
         "notifications_held_check": {
           "name": "notifications_held_check",
@@ -15598,6 +15598,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "applying_at": {
+          "name": "applying_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "apply_error": {
+          "name": "apply_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "discarded_at": {
           "name": "discarded_at",
           "type": "timestamp with time zone",
@@ -15752,6 +15764,10 @@
         "import_jobs_discarded_check": {
           "name": "import_jobs_discarded_check",
           "value": "(\"import_jobs\".\"discarded_at\" IS NULL) = (\"import_jobs\".\"discarded_by_actor_id\" IS NULL) AND (\"import_jobs\".\"discarded_at\" IS NULL OR \"import_jobs\".\"status\" = 'draft')"
+        },
+        "import_jobs_applying_check": {
+          "name": "import_jobs_applying_check",
+          "value": "\"import_jobs\".\"applying_at\" IS NULL OR \"import_jobs\".\"status\" = 'draft'"
         }
       },
       "isRLSEnabled": false

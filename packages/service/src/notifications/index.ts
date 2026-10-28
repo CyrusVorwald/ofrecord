@@ -76,6 +76,7 @@ import {
   type DelegationNotice,
   type DigestNotice,
   type ExportNotice,
+  type ImportNotice,
   type InvitationNotice,
   type MeetingInvitationNotice,
   type NoticeCase,
@@ -962,6 +963,7 @@ export async function noticeStanding(
     case "invited":
     case "digest":
     case "export_ready":
+    case "import_done":
     case "self_reminder":
     case "received":
     case "accepted":
@@ -1129,6 +1131,7 @@ async function organizationContent(
   | CeilingNotice
   | MeetingInvitationNotice
   | ExportNotice
+  | ImportNotice
   | DelegationNotice
   | undefined
 > {
@@ -1158,6 +1161,23 @@ async function organizationContent(
       ...(read_at ? { readAt: new Date(read_at) } : {}),
       until: new Date(until),
       link: { url },
+    };
+  }
+  if (notice.kind === "import_done") {
+    // Through sign-in to the import's page, where its rows and its Undo are (R2-S4).
+    const { import_id, said, file_name, applied } = notice.detail as {
+      import_id: string;
+      said: string;
+      file_name: string;
+      applied: boolean;
+    };
+    return {
+      kind: notice.kind,
+      ...addressed,
+      said,
+      fileName: file_name,
+      applied,
+      link: { url: signInLink(ctx.publicUrl, recipient, `/imports/${import_id}`) },
     };
   }
   if (notice.kind === "delegated" || notice.kind === "delegation_ended") {
