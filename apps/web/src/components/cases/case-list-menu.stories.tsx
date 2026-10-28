@@ -209,6 +209,10 @@ export const Building: Story = {
  * The toast ends with the server's sentence when the export is no longer the reader's, never
  * "Exporting…" for half an hour (second review N2).
  */
+/** `n` cases picked, by id. */
+const pickedIds = (n: number) =>
+  Array.from({ length: n }, (_, i) => `0190a000-0000-7000-8000-${String(i).padStart(12, "0")}`);
+
 export const NoLongerTheirs: Story = {
   name: "No longer theirs",
   beforeEach: () =>
@@ -241,10 +245,7 @@ export const NoLongerTheirs: Story = {
 export const PickedPastThreshold: Story = {
   name: "Picked past the threshold",
   args: {
-    picked: Array.from(
-      { length: 2001 },
-      (_, i) => `0190a000-0000-7000-8000-${String(i).padStart(12, "0")}`,
-    ),
+    picked: pickedIds(2001),
   },
   play: async ({ userEvent }) => {
     const menu = await openMenu(userEvent);
@@ -259,10 +260,7 @@ export const PickedPastThreshold: Story = {
 export const PickedPastLimit: Story = {
   name: "Picked past the limit",
   args: {
-    picked: Array.from(
-      { length: 50_001 },
-      (_, i) => `0190a000-0000-7000-8000-${String(i).padStart(12, "0")}`,
-    ),
+    picked: pickedIds(50_001),
   },
   play: async ({ userEvent }) => {
     const menu = await openMenu(userEvent);
