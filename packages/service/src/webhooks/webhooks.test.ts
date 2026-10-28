@@ -7,6 +7,7 @@ import type { AppManifest } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
 import type { JobKind } from "../jobs/kind.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { createWorker } from "../jobs/worker.ts";
@@ -532,6 +533,32 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     await h.drain();
     expect(await wait()).toEqual({ end_reason: "cancelled", sealed: false });
     expect(hooks.received).toEqual([]);
+  });
+
+  it("answers a callback not found to a member who is neither its App nor a manager of its project, and keeps the wait", async () => {
+    const { started, wait } = await waitingCase();
+    await expect(
+      h.run("cancel-case-callback", "requester", { case_callback_id: started.callback.id }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    expect(await wait()).toEqual({ end_reason: null, sealed: true });
+  });
+
+  it("answers a webhook not found to delete for a member who neither owns it nor administers, and keeps it", async () => {
+    const made = await h.run<{ id: string }>("create-webhook", "admin", {
+      url: hooks.url,
+      events: ["case.command_applied"],
+    });
+    await expect(h.run("delete-webhook", "requester", { webhook_id: made.id })).rejects.toSatisfy(
+      (e) => isServiceError(e, "not_found"),
+    );
+    const kept = await h.sql("system", (tx) =>
+      one<{ deleted_at: Date | null }>(
+        tx,
+        sql`SELECT deleted_at FROM webhooks WHERE id = ${made.id}`,
+      ),
+    );
+    expect(kept).toEqual({ deleted_at: null });
+    await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });
 
   it("ends a callback past its expiry in maintenance, though its Case is quiet, and forgets its address", async () => {
