@@ -703,6 +703,7 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }
+});
 
 test("a bar of Insights narrows the list beside it, and the list does not move (review S7)", async ({
   page,
