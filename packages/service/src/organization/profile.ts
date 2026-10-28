@@ -13,7 +13,7 @@ import { record } from "./admin.ts";
  */
 
 const updateMyProfile = implement(contracts.updateMyProfile, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx, input) {
     const name = input.display_name.trim();
     if (name !== ctx.actor.displayName) {
@@ -35,7 +35,7 @@ const updateMyProfile = implement(contracts.updateMyProfile, {
 });
 
 const endOtherSessions = implement(contracts.endOtherSessions, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx) {
     const ended = await rows<{ id: string }>(
       ctx.tx,

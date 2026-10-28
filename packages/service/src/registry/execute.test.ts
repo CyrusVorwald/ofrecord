@@ -1,5 +1,6 @@
 import { contract } from "@ofrecord/schemas";
 import { rowId } from "@ofrecord/schemas/inputs";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -86,6 +87,21 @@ function scopeTypes() {
   // Only a contract that declares no permission acts on the caller's own rows.
   // @ts-expect-error own needs a contract that declares no permission
   implement(managed, { scope: "own", handler: wrote });
+  // A write that declares no permission acts on the caller's rows or decides in its handler.
+  // @ts-expect-error organization would check nothing
+  implement(mine, { scope: "organization", handler: wrote });
+  // @ts-expect-error project would check nothing
+  implement(mine, { scope: "project", handler: wrote });
+  // Widened, a contract falls on the safe side: its permissions may be any, so never own.
+  const widened = mine as Omit<typeof mine, "permissions"> & {
+    permissions: readonly PermissionName[];
+  };
+  // @ts-expect-error own needs permissions known to be none
+  implement(widened, { scope: "own", handler: wrote });
+  // A kind that may be a command or a write still names a scope.
+  const either = command as Omit<typeof command, "kind"> & { kind: "command" | "write" };
+  // @ts-expect-error scope is required unless the kind is known to be a command
+  implement(either, { handler: wrote });
   return implement(mine, { scope: "own", handler: wrote });
 }
 

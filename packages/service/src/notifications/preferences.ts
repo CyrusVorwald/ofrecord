@@ -110,7 +110,7 @@ const getNotificationPreferences = implement(contracts.getNotificationPreference
  * later change of the default leaves a choice made alone; the time zone is the caller's Member's.
  */
 const updateNotificationPreferences = implement(contracts.updateNotificationPreferences, {
-  scope: "organization",
+  scope: "own",
   async handler(ctx, input) {
     const me = ctx.actor.id;
     for (const kind of heldNoticeKinds) {
