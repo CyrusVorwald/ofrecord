@@ -3,7 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { PortError } from "@ofrecord/ports";
 import { pathFields } from "@ofrecord/schemas";
-import { ServiceError } from "@ofrecord/service";
+import { OWN_VERSION, refusedForApps, ServiceError } from "@ofrecord/service";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
@@ -82,6 +82,33 @@ describe("registry binding", async () => {
     expect([...new Set(routes)].sort()).toEqual([...expected].sort());
   });
 
+  // Quality api A-2: an App calls /api with its Installation's bearer token (ADR 0014, section 1).
+  it("names the session and an App's token, each operation an App may call a scope of the token", () => {
+    const schemes = document.components.securitySchemes ?? {};
+    expect(Object.keys(schemes).sort()).toEqual(["app", "session"]);
+    const app = schemes.app as {
+      type: string;
+      flows: { clientCredentials: { tokenUrl: string; scopes: Record<string, string> } };
+    };
+    expect(app.type).toBe("oauth2");
+    expect(app.flows.clientCredentials.tokenUrl).toBe("/oauth/token");
+    const forApps = operations.filter((op) => refusedForApps(op) === null).map((op) => op.name);
+    expect(forApps.length).toBeGreaterThan(0);
+    // Any App's token submits its own next version, granted or not (service apps/gate.ts).
+    const scoped = forApps.filter((name) => name !== OWN_VERSION);
+    expect(Object.keys(app.flows.clientCredentials.scopes).sort()).toEqual(scoped.sort());
+    const tokenFor = (name: string) => (name === OWN_VERSION ? [] : [name]);
+    for (const op of operations) {
+      const entry = documented.find((d) => d.id === op.name)?.op;
+      const signedIn = [
+        { session: [] },
+        ...(refusedForApps(op) === null ? [{ app: tokenFor(op.name) }] : []),
+      ];
+      // get-meta answers before sign-in too (docs/security.md).
+      expect(entry?.security, op.name).toEqual(op.anonymous ? [{}, ...signedIn] : signedIn);
+    }
+  });
+
   it("documents every operation once, by its name, under its group", () => {
     expect(documented.map((d) => d.id).sort()).toEqual(operations.map((o) => o.name).sort());
     for (const op of operations) {
@@ -93,7 +120,6 @@ describe("registry binding", async () => {
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   it("places every field where the router reads it, and documents the status, headers, and tier", () => {
-    expect(Object.keys(document.components.securitySchemes ?? {})).toEqual(["session"]);
     for (const op of operations) {
       const entry = documented.find((d) => d.id === op.name)?.op as Documented;
       const inPath = (entry.parameters ?? []).filter((p) => p.in === "path").map((p) => p.name);
@@ -128,8 +154,6 @@ describe("registry binding", async () => {
       expect(Boolean(entry.responses["503"]), `${op.name} 503`).toBe(op.unavailable === true);
       expect(Boolean(entry.responses["415"]), `${op.name} 415`).toBe(op.method !== "GET");
       expect(entry["x-ofrecord-confirmation"], op.name).toBe(op.confirmation);
-      // get-meta answers before sign-in too (docs/security.md).
-      expect(entry.security).toEqual(op.anonymous ? [{}, { session: [] }] : [{ session: [] }]);
       expect(entry["x-ofrecord-tier"]).toBe(op.tier);
       expect(entry["x-ofrecord-since"]).toBe(op.since ?? "2026-10-11");
       expect(entry["x-ofrecord-tier-by-requirement-kind"]).toBe(

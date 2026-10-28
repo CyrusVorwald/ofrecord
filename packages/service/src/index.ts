@@ -132,6 +132,7 @@ import { viewTabOperations } from "./views/tabs.ts";
 import { callbackOperations } from "./webhooks/callbacks.ts";
 import { webhookOperations } from "./webhooks/operations.ts";
 
+export { OWN_VERSION, refusedForApps } from "./apps/manifest.ts";
 export type { ResolvedAppToken } from "./apps/tokens.ts";
 export {
   type ClosedAsk,

@@ -23,7 +23,7 @@ import {
   sinceOf,
 } from "@ofrecord/schemas";
 import { API_BODY_LIMIT } from "@ofrecord/schemas/limits";
-import { fileSizeText } from "@ofrecord/service";
+import { fileSizeText, OWN_VERSION, refusedForApps } from "@ofrecord/service";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./caller.ts";
 import { openResponseEnums } from "./open-enums.ts";
@@ -42,7 +42,10 @@ const sharedErrors = {
     description: `The request is not valid; \`issues\` names each problem, a field the operation does not take among them. Or ${API_VERSION_HEADER} names an API version this deployment does not serve (\`unsupported_api_version\`).`,
     body: InvalidError,
   },
-  NotSignedIn: { description: "No one is signed in.", body: ErrorBody },
+  NotSignedIn: {
+    description: "No one is signed in, or the App's token is missing, expired, or revoked.",
+    body: ErrorBody,
+  },
   NotFound: { description: "Nothing the caller can see matches.", body: ErrorBody },
   ApiVersionRetired: {
     description: `${API_VERSION_HEADER} names an API version this deployment no longer serves (\`api_version_retired\`).`,
@@ -228,8 +231,11 @@ const responseOf = ({ description, body }: ErrorResponse) => ({
   content: { "application/json": { schema: body } },
 });
 
-/** The components every operation refers to: the shared error answers, the headers, and the session. */
-function sharedComponents(schemas: Schemas) {
+/**
+ * The components every operation refers to: the shared error answers, the headers, and how a
+ * caller signs in, by the session or by an App's token for the operations an App may call.
+ */
+function sharedComponents(schemas: Schemas, operations: readonly OperationDefinition[]) {
   const responses: Record<string, Json> = {};
   for (const [name, { description, body }] of Object.entries(sharedErrors)) {
     const id = z.globalRegistry.get(body)?.id;
@@ -270,9 +276,44 @@ function sharedComponents(schemas: Schemas) {
       name: SESSION_COOKIE,
       description: "The session cookie set by /auth/callback after sign-in.",
     },
+    // An Installation's token, sent as `Authorization: Bearer` (ADR 0014, section 1): each Scope it
+    // is granted is a registry operation, named as the OAuth scope `/oauth/token` writes.
+    app: {
+      type: "oauth2",
+      description:
+        "An App's bearer token, from its Installation's client credentials at /oauth/token. Each scope is an operation an App may call, granted when the App is installed.",
+      flows: {
+        clientCredentials: {
+          tokenUrl: "/oauth/token",
+          scopes: Object.fromEntries(
+            operations
+              .filter((op) => forApps(op) && op.name !== OWN_VERSION)
+              .map((op) => [op.name, firstSentence(op.description)]),
+          ),
+        },
+      },
+    },
   };
   return { responses, headers, securitySchemes };
 }
+
+/** Whether an App may be granted the operation as a Scope (ADR 0014, section 1). */
+const forApps = (op: OperationDefinition) => refusedForApps(op) === null;
+
+/** The text's first sentence, which names an operation as a scope. */
+const firstSentence = (text: string) => text.split(/(?<=[.!?])\s/)[0] ?? text;
+
+/**
+ * Who may call an operation: a signed-in person, or an App's token holding it as a scope (any
+ * App's token, for its own next version). An operation answered without sign-in too lists no
+ * requirement first.
+ */
+const securityOf = (op: OperationDefinition) => [
+  ...(op.anonymous ? [{}] : []),
+  { session: [] },
+  // Any App's token submits its own next version, granted or not (service apps/gate.ts).
+  ...(forApps(op) ? [{ app: op.name === OWN_VERSION ? [] : [op.name] }] : []),
+];
 
 /** An operation's parameters: its path fields, then its query, then its headers. */
 function parametersOf(op: OperationDefinition, schemas: Schemas) {
@@ -306,7 +347,7 @@ function parametersOf(op: OperationDefinition, schemas: Schemas) {
  */
 export function openApiDocument(operations: readonly OperationDefinition[]) {
   const schemas = schemaComponents();
-  const shared = sharedComponents(schemas);
+  const shared = sharedComponents(schemas, operations);
   const paths: Record<string, Record<string, Node>> = {};
   const written: Node[] = [];
   for (const op of operations) {
@@ -317,8 +358,7 @@ export function openApiDocument(operations: readonly OperationDefinition[]) {
       operationId: op.name,
       tags: [op.group],
       description: op.description,
-      // An operation answered without sign-in too lists no requirement beside the session's.
-      security: op.anonymous ? [{}, { session: [] }] : [{ session: [] }],
+      security: securityOf(op),
       ...extensionsOf(op),
       parameters: parametersOf(op, schemas),
       ...(body
@@ -443,6 +483,6 @@ const documentInfo = {
     /** The API versions this build serves; `pnpm api:compat` holds a snapshot of each. */
     "x-ofrecord-api-versions": apiVersions,
     description:
-      "Every operation is one registry entry. Sign in with the session cookie; every write may carry an Idempotency-Key and a body as JSON.",
+      "Every operation is one registry entry. A person signs in with the session cookie; an App calls with the bearer token its Installation gets from /oauth/token, whose scopes are the operations it may call. Every write may carry an Idempotency-Key and a body as JSON.",
   },
 } as const;
