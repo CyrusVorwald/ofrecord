@@ -2,8 +2,15 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { CallerContext, Service, TurnEvent } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
-import { apiCallerFrom } from "./app-caller.ts";
-import { apiErrorOf, errorBodyOf, errorResponse, logFailure, notSignedIn } from "./caller.ts";
+import { apiCallerFrom, badTokenResponse } from "./app-caller.ts";
+import {
+  apiErrorOf,
+  type Caller,
+  errorBodyOf,
+  errorResponse,
+  logFailure,
+  notSignedIn,
+} from "./caller.ts";
 import { API_BASE, bodyInput } from "./router.ts";
 
 /**
@@ -229,9 +236,11 @@ export function bindAssistantStream(
   service: Service,
   hub = new TurnHub(),
 ): TurnHub {
-  const signedIn = async (c: Context) => {
+  /** The person signed in, or the refusal: a token that no longer works is told so (A-25). */
+  const signedIn = async (c: Context): Promise<Caller | Response> => {
     const caller = await apiCallerFrom(c, service);
-    return caller === null || caller === "bad_token" ? null : caller;
+    if (caller === "bad_token") return badTokenResponse(c);
+    return caller ?? errorResponse(c, notSignedIn());
   };
 
   /** Starts `operation` as a followed turn; its first event names it, so a client can come back. */
@@ -242,7 +251,7 @@ export function bindAssistantStream(
     ) =>
     async (c: Context) => {
       const caller = await signedIn(c);
-      if (!caller) return errorResponse(c, notSignedIn());
+      if (caller instanceof Response) return caller;
       let body: Record<string, unknown>;
       try {
         body = await bodyInput(c);
@@ -275,7 +284,7 @@ export function bindAssistantStream(
   /** The turn the path names, for the person signed in who started it; else the refusal. */
   const named = async (c: Context): Promise<Turn | Response> => {
     const caller = await signedIn(c);
-    if (!caller) return errorResponse(c, notSignedIn());
+    if (caller instanceof Response) return caller;
     return hub.find(c.req.param("turnId") ?? "", caller) ?? errorResponse(c, unknownTurn);
   };
 

@@ -1,14 +1,20 @@
 import type { ResolvedAppToken, Service } from "@ofrecord/service";
 import type { Context } from "hono";
-import { type Caller, callerFrom } from "./caller.ts";
+import { type Caller, callerFrom, errorResponse } from "./caller.ts";
 
-/**
+declare module "hono" {
+  interface ContextVariableMap {
+    /** The Installation's token the request carries, resolved once for the whole request. */
+    appToken: Promise<ResolvedAppToken | null>;
+  }
+}
+
+/*
  * An App's call under `/api` (ADR 0014, section 1; docs/security.md, App credentials): the bearer
  * token its Installation's client credentials got at `/oauth/token`, checked on every request, its
- * caller the App Actor on channel `app:<slug>`. Read once per request, since the API version
- * middleware reads the Installation's pin from it before the route runs.
+ * caller the App Actor on channel `app:<slug>`. Read once per request and kept on its context,
+ * since the API version middleware reads the Installation's pin from it before the route runs.
  */
-const resolved = new WeakMap<Request, Promise<ResolvedAppToken | null>>();
 
 /** The bearer token a request carries, or null; a malformed header carries none. */
 const bearerToken = (c: Context): string | null =>
@@ -21,11 +27,24 @@ export function appTokenOf(
 ): Promise<ResolvedAppToken | null> {
   const token = bearerToken(c);
   if (!token) return Promise.resolve(null);
-  const known = resolved.get(c.req.raw);
+  const known = c.get("appToken");
   if (known) return known;
   const pending = service.apps.resolve(token);
-  resolved.set(c.req.raw, pending);
+  c.set("appToken", pending);
   return pending;
+}
+
+/**
+ * A bearer token that does not work: 401 with the challenge RFC 6750 (section 3.1) gives it, on
+ * every `/api` route that takes one, so a client knows to get a new token rather than sign in.
+ */
+export function badTokenResponse(c: Context): Response {
+  c.header("WWW-Authenticate", 'Bearer error="invalid_token"');
+  return errorResponse(c, {
+    status: 401,
+    code: "not_signed_in",
+    message: "This token no longer works. Ask for a new one.",
+  });
 }
 
 /** What an `/api` request is made as: an App by its token, else the person its cookie names. */
