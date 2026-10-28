@@ -18,6 +18,12 @@
     "packages/service": {
       "includeEntryExports": true
     },
+    "packages/ui": {
+      "includeEntryExports": true,
+      "ignoreIssues": {
+        "src/components/!(command|loading-bar|scroll-strip|tip).tsx": ["exports", "types"]
+      }
+    },
     "apps/web": {
       "ignore": ["public/capture-worklet.js"],
       "ignoreIssues": {

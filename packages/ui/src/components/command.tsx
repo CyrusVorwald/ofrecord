@@ -134,16 +134,6 @@ function CommandList({ className, ...props }: AutocompletePrimitive.List.Props) 
 }
 
 /** Stays in the page as a live region, and says its words when nothing matches. */
-function CommandEmpty({ className, ...props }: AutocompletePrimitive.Empty.Props) {
-  return (
-    <AutocompletePrimitive.Empty
-      data-slot="command-empty"
-      className={cn("text-center text-sm text-muted-foreground not-empty:py-6", className)}
-      {...props}
-    />
-  );
-}
-
 /**
  * A group under its heading, with `status` beside the heading and not part of its name; a
  * `quiet` group's heading names it to a screen reader alone, for a list of one group.
@@ -202,7 +192,6 @@ export {
   Command,
   CommandCollection,
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
