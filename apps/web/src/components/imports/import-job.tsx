@@ -449,6 +449,7 @@ function RowsTable({
   return (
     // A table wider than the screen scrolls inside itself, by keyboard too, as Insights' table does.
     <section
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls is reached by keyboard.
       tabIndex={0}
       aria-label="Rows"
       className="relative -mx-4 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring md:mx-0"

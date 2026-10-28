@@ -117,6 +117,16 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   ...patch,
 });
 
+/** Applied a minute ago by Ada, with nine minutes left to undo it. */
+const applied = (patch: Partial<ImportJob> = {}) =>
+  job({
+    status: "applied",
+    applied_at: new Date(Date.now() - 60_000).toISOString(),
+    applied_by_actor_id: people.ada.id,
+    undo_until: new Date(Date.now() + 9 * 60_000).toISOString(),
+    ...patch,
+  });
+
 const tier = attributeRow(4, "tier", "select", {
   options: [
     { id: "gold", label: "Gold" },
@@ -333,11 +343,7 @@ export const Duplicates: Story = {
 export const Applied: Story = {
   parameters: {
     queries: seeded(
-      job({
-        status: "applied",
-        applied_at: new Date(Date.now() - 60_000).toISOString(),
-        applied_by_actor_id: people.ada.id,
-        undo_until: new Date(Date.now() + 9 * 60_000).toISOString(),
+      applied({
         rows: job().rows.map((r) => (r.outcome === "create" ? { ...r, record_id: "r2" } : r)),
       }),
     ),
@@ -374,15 +380,7 @@ export const AppliedOnAPhone: Story = {
 export const UndoAsksFirst: Story = {
   name: "Undo of many asks first",
   parameters: {
-    queries: seeded(
-      job({
-        status: "applied",
-        applied_at: new Date(Date.now() - 60_000).toISOString(),
-        applied_by_actor_id: people.ada.id,
-        undo_until: new Date(Date.now() + 9 * 60_000).toISOString(),
-        counts: { create: 18, update: 2, skip: 0 },
-      }),
-    ),
+    queries: seeded(applied({ counts: { create: 18, update: 2, skip: 0 } })),
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Undo import" }));
