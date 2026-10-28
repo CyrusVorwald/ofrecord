@@ -138,7 +138,8 @@ function ExportSwitch({ role }: { role: Role }) {
             ? "Saving…"
             : admin
               ? "Admin holds every permission."
-              : (offline ?? "Cases, records, and insights, from every list its holders read.")
+              : (offline ??
+                "Lists of cases and records, their insights, and audit packages of several cases. An audit package of one case is allowed by Generates audit packages.")
         }
         onChange={(on) => save.mutate({ role_id: role.id, permissions: { "project.export": on } })}
       />

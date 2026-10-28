@@ -149,6 +149,10 @@ const generateAuditPackageOperation = implement(contracts.generateAuditPackage, 
 const generateCasesAuditPackage = implement(contracts.generateCasesAuditPackage, {
   scope: "project",
   async handler(ctx, input) {
+    // A package of a list, by filter or of several cases, is a bulk export, which the role must
+    // allow too (coordinator for the owner, 28 October; review S1); one case's is the auditor's alone.
+    if (input.filter !== undefined || (input.case_ids?.length ?? 0) > 1)
+      ctx.permissions.require("project.export", input.project_id);
     const { cases, terms } = await packageCases(ctx, input);
     return requestPackage(ctx, input, cases, terms);
   },

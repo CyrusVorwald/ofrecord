@@ -754,11 +754,16 @@ const listRecords = implement(contracts.listRecords, {
  * An object's records as `list-records` answers them, and, for a list's export of a selection
  * (wave 7, RL-1), only the records `only` names among those it would answer.
  */
-export async function readRecordList(
+/**
+ * What a records list keeps, as SQL over `records` with its title joined: its object's scope, its
+ * filter and search, the records picked, and, for an export, none of the projects left out of it.
+ */
+async function recordListWhere(
   ctx: OperationContext,
   input: z.output<typeof contracts.listRecords.input>,
   only?: readonly string[],
-): Promise<z.input<typeof contracts.listRecords.output>> {
+  leftOut?: readonly string[],
+) {
   const asOf = input.as_of ?? null;
   const place = { objectId: input.object_id };
   const query = input.filter
@@ -774,7 +779,10 @@ export async function readRecordList(
   const { q } = input;
   const searched = q === undefined ? sql`true` : sql`t.title ILIKE ${containing(q)}`;
   const chosen = only ? sql`records.id = ANY(${uuidArray([...only])})` : sql`true`;
-  const where = sql`${recordListScope(ctx, input)} AND ${query} AND ${searched} AND ${chosen}`;
+  const kept = leftOut?.length
+    ? sql`(records.project_id IS NULL OR NOT records.project_id = ANY(${uuidArray([...leftOut])}))`
+    : sql`true`;
+  const where = sql`${recordListScope(ctx, input)} AND ${query} AND ${searched} AND ${chosen} AND ${kept}`;
   // The display name, read per Record only where a search or the name's order needs it.
   const named =
     q !== undefined ||
@@ -782,6 +790,35 @@ export async function readRecordList(
       !!input.sort_attribute &&
       (await namesRecords(ctx, input.object_id, input.sort_attribute)));
   const title = sql`CROSS JOIN LATERAL (SELECT ${named ? displayNameOf(sql`records.id`, asOf) : sql`NULL::text`} AS title) t`;
+  return { where, title, named, place, asOf };
+}
+
+/**
+ * The projects whose records a list holds, an export's to check (review S2): read once when it is
+ * asked for, so a project the requester may not export from is left out and named, never failed later.
+ */
+export async function recordListProjects(
+  ctx: OperationContext,
+  input: z.output<typeof contracts.listRecords.input>,
+  only?: readonly string[],
+): Promise<string[]> {
+  const { where, title } = await recordListWhere(ctx, input, only);
+  const found = await rows<{ project_id: string }>(
+    ctx.tx,
+    sql`SELECT DISTINCT records.project_id FROM records ${title} WHERE ${where} AND records.project_id IS NOT NULL`,
+  );
+  return found.map((r) => r.project_id);
+}
+
+export async function readRecordList(
+  ctx: OperationContext,
+  input: z.output<typeof contracts.listRecords.input>,
+  only?: readonly string[],
+  /** The projects an export leaves out (review S2). */
+  leftOut?: readonly string[],
+): Promise<z.input<typeof contracts.listRecords.output>> {
+  const { where, title, named, place, asOf } = await recordListWhere(ctx, input, only, leftOut);
+  const { q } = input;
   if (named) await ctx.tx.execute(sql`SET LOCAL jit = off`);
   const order = await recordOrder(ctx, input, place, asOf);
   const keys = [

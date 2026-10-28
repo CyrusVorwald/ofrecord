@@ -7,12 +7,12 @@ import { readCaseList } from "../cases/reads.ts";
 import { databaseCode, notFound, notPermitted, refused } from "../errors.ts";
 import { limitListExports } from "../limiter.ts";
 import { refusedFor } from "../permissions.ts";
-import { readRecordList } from "../records/index.ts";
+import { readRecordList, recordListProjects } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { RUN_AGAIN } from "../registry/idempotency.ts";
 import { scopeOf } from "../scope.ts";
-import { one } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { one, rows } from "../session/index.ts";
+import { jsonb, uuidArray } from "../sql.ts";
 import {
   assembleExport,
   exportDeadline,
@@ -67,6 +67,11 @@ interface Named {
     subject: { kind: "project" | "object"; id: string };
     detail: Record<string, unknown>;
   };
+  /**
+   * The projects whose rows the export leaves out, since the requester may not export from them,
+   * each named with why, as the organization export names them (review S2).
+   */
+  leftOut?: { projects: string[]; named: { what: string; why: string }[] };
   /** What the background build reads again: the list's input, the columns, the selection. */
   filters: Record<string, unknown>;
 }
@@ -98,7 +103,14 @@ async function exportList(
       channel: ctx.channel,
       subjectKind: named.audited.subject.kind,
       subjectId: named.audited.subject.id,
-      detail: { ...named.audited.detail, list: named.listName, delivery, count: n, ...more },
+      detail: {
+        ...named.audited.detail,
+        list: named.listName,
+        delivery,
+        count: n,
+        ...(named.leftOut?.named.length ? { left_out: named.leftOut.named } : {}),
+        ...more,
+      },
     });
   if (count <= contracts.LIST_EXPORT_SYNC_ROWS) {
     const file = written();
@@ -108,15 +120,21 @@ async function exportList(
     if (!readsList(ctx.permissions, { filters: named.filters, read_scope: file.scope }))
       throw notPermitted(refusedFor["project.export"]);
     await record("file", file.count, { columns: file.columns });
-    return { delivery: "file", filename: named.filename, csv: chunks.join(""), count: file.count };
+    return {
+      delivery: "file",
+      filename: named.filename,
+      csv: chunks.join(""),
+      count: file.count,
+      left_out: named.leftOut?.named ?? [],
+    };
   }
   const id = uuidv7();
   try {
     await ctx.tx.transaction((sp) =>
       sp.execute(
-        sql`INSERT INTO exports (id, organization_id, kind, filters, as_of, status, filename, counts, created_at, created_by_actor_id)
-            VALUES (${id}, ${ctx.session.organizationId}, ${named.kind}, ${jsonb({ ...named.filters, requested: count })}, ${ctx.now}, 'queued',
-                    ${named.filename}, ${jsonb({ [named.kind === "case_list" ? "cases" : "records"]: count })}, ${ctx.now}, ${ctx.actor.id})`,
+        sql`INSERT INTO exports (id, organization_id, kind, filters, as_of, status, filename, counts, left_out, created_at, created_by_actor_id)
+            VALUES (${id}, ${ctx.session.organizationId}, ${named.kind}, ${jsonb({ ...named.filters, requested: count, ...(named.leftOut ? { left_out_projects: named.leftOut.projects, left_out: named.leftOut.named } : {}) })}, ${ctx.now}, 'queued',
+                    ${named.filename}, ${jsonb({ [named.kind === "case_list" ? "cases" : "records"]: count })}, ${jsonb(named.leftOut?.named ?? [])}, ${ctx.now}, ${ctx.actor.id})`,
       ),
     );
   } catch (error) {
@@ -219,6 +237,7 @@ const exportRecords = implement(contracts.exportRecords, {
     );
     if (!object) throw notFound("That object was not found.");
     const noun = { one: object.name.toLowerCase(), many: object.plural_name.toLowerCase() };
+    const leftOut = await notExported(ctx, await recordListProjects(ctx, list, record_ids), noun);
     const listName = list_name ?? object.plural_name;
     return exportList(
       ctx,
@@ -239,6 +258,7 @@ const exportRecords = implement(contracts.exportRecords, {
             ...(record_ids ? { selected: record_ids.length } : {}),
           },
         },
+        leftOut,
         filters: {
           list_name: listName,
           noun,
@@ -249,17 +269,49 @@ const exportRecords = implement(contracts.exportRecords, {
         },
       },
       async () =>
-        (await readRecordList(ctx, { ...list, limit: 1, cursor: undefined }, record_ids)).total ??
-        0,
+        (
+          await readRecordList(
+            ctx,
+            { ...list, limit: 1, cursor: undefined },
+            record_ids,
+            leftOut.projects,
+          )
+        ).total ?? 0,
       (file) =>
         recordListCsv(
           ctx,
           list,
-          { columns, only: record_ids, size: contracts.LIST_EXPORT_SYNC_ROWS },
+          {
+            columns,
+            only: record_ids,
+            leftOut: leftOut.projects,
+            size: contracts.LIST_EXPORT_SYNC_ROWS,
+          },
           file,
         ),
     );
   },
 });
+
+/**
+ * The projects of a records list whose rows its requester may not export (review S2): left out of
+ * the file and named, as the organization export leaves out a project, decided when it is asked for.
+ */
+async function notExported(ctx: OperationContext, projects: string[], noun: Noun) {
+  const out = projects.filter((id) => !ctx.permissions.project(id).has("project.export"));
+  const names = out.length
+    ? await rows<{ id: string; name: string }>(
+        ctx.tx,
+        sql`SELECT id, name FROM projects WHERE id = ANY(${uuidArray(out)}) ORDER BY name`,
+      )
+    : [];
+  return {
+    projects: out,
+    named: names.map((p) => ({
+      what: `The ${noun.many} of ${p.name}`,
+      why: "Your role does not let you export from this project.",
+    })),
+  };
+}
 
 export const listExportOperations = [exportCases, exportRecords];

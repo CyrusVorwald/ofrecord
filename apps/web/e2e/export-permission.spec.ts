@@ -39,7 +39,7 @@ test("an administrator takes export from a role, and its holder is offered no Ex
     await box.click();
     // Not painted before the answer, then as the server answered it (FB-2).
     await expect(box).not.toBeChecked();
-    await expect(box).toHaveAccessibleDescription(/Cases, records, and insights/);
+    await expect(box).toHaveAccessibleDescription(/audit packages of several cases/);
     expect(await axe(page)).toEqual([]);
 
     // The page now as the reviewer, whose session cookie replaces the admin's.

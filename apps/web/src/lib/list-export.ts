@@ -18,7 +18,9 @@ export const deliverExport =
   (queryClient: QueryClient, names: { one: string; many: string }) => (answer: Answer) => {
     if (answer.delivery === "file") {
       saveText(answer.filename, answer.csv);
-      say(`Exported ${countOf(answer.count, names)}`);
+      // What was left out is said with it, never silently (review S2): "Left out: The parties of Grants."
+      const out = answer.left_out.map((l) => l.what).join(", ");
+      say(`Exported ${countOf(answer.count, names)}${out ? `. Left out: ${out}.` : ""}`);
       return;
     }
     watchExport(queryClient, answer.export.id, `Exporting ${countOf(answer.count, names)}…`);

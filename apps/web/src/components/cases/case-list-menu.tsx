@@ -9,7 +9,7 @@ import type { Input as OperationInput } from "@/lib/api";
 import { inputOfInstant, instantOfInput } from "@/lib/format";
 import { deliverExport } from "@/lib/list-export";
 import { watchPackage } from "@/lib/package-toast";
-import { mayRun, useSession } from "@/lib/session";
+import { mayExport, mayRun, useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
 
 type ListInput = Omit<OperationInput<"list-cases">, "cursor">;
@@ -114,7 +114,10 @@ export function CaseListMenu({
   const items: ListMenuItem[] = [
     // Absent for a role an administrator kept export from (owner, 27 October).
     ...(mayRun(session, "export-cases", projectId) ? [exportItem] : []),
-    ...(packageFilter && mayRun(session, "generate-cases-audit-package", projectId)
+    // A package of the list is a bulk export: it needs export too (review S1).
+    ...(packageFilter &&
+    mayRun(session, "generate-cases-audit-package", projectId) &&
+    mayExport(session, projectId)
       ? [
           {
             id: "cases-audit-package",
