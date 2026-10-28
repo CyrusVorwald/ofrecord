@@ -87,7 +87,7 @@ const KiB = 1024;
  * away dialog's loading frame; the dialog and the chooser's calendar load lazily): about +6 KiB,
  * the rebased branch on main ab8145e4c measured 676 KiB rounded up, so 676.
  * 2026-10-28, inline-reveal-2 (the case page's acts and the process editor's side panel in the
- * shared layers, `InlineConfirm` deleted): the rebased branch on main f255a04c0 measured 674 KiB
+ * shared layers, `InlineConfirm` deleted): the rebased branch on main 99042a5ca measured 674 KiB
  * rounded up, so 674.
  */
 export const budget = {

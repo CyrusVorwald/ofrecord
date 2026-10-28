@@ -859,7 +859,7 @@ export const RouteCommandsFromThePalette: Story = {
   globals: wide,
   args: { detail: routable },
   decorators: [inPalette],
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     await openPalette(userEvent);
     await expect(options().slice(0, 6)).toEqual([
@@ -1043,16 +1043,35 @@ export const CaseActionsAll: Story = {
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("menuitem", { name: "Close case" }));
     // A dialog over the page, its reason focused.
-    const form = await screen.findByRole("dialog", { name: "Close case" });
-    await waitFor(() =>
-      expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
-    );
+    await closeCaseOpened();
     // The details name the version the case runs under.
     await expect(canvas.getByText("Version", { selector: "dt" }).nextSibling).toHaveTextContent(
       "Version 1",
     );
   },
 };
+
+/** Close case's dialog, open with focus on its reason. */
+async function closeCaseOpened() {
+  const form = await screen.findByRole("dialog", { name: "Close case" });
+  await waitFor(() => expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus());
+}
+
+/** Presses `act`: its dialog closes and focus goes to the case's name. */
+async function appliedToTheName(
+  canvas: ReturnType<typeof within>,
+  userEvent: Parameters<NonNullable<Story["play"]>>[0]["userEvent"],
+  act: HTMLElement,
+  name: string,
+) {
+  await userEvent.click(act);
+  await waitFor(() =>
+    expect(
+      canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
+    ).toHaveFocus(),
+  );
+  await expect(screen.queryByRole("dialog", { name })).toBeNull();
+}
 
 /** A case already on the current version: no Migrate, though the actions carry it. */
 export const CaseActionsOnCurrent: Story = {
@@ -1076,7 +1095,7 @@ export const CaseCommandsFromThePalette: Story = {
     () => json(200, preview("Sentinel moving Case 12 to version 2.")),
     () => json(500, failure("internal", "Sentinel nothing is sent.")),
   ),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     await openPalette(userEvent);
     await userEvent.keyboard("version");
@@ -1085,10 +1104,7 @@ export const CaseCommandsFromThePalette: Story = {
     await userEvent.keyboard("end");
     await waitFor(() => expect(options()[0]).toBe("Close case"));
     await userEvent.keyboard("{Enter}");
-    const form = await screen.findByRole("dialog", { name: "Close case" });
-    await waitFor(() =>
-      expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
-    );
+    await closeCaseOpened();
     await expect(sent).toEqual([]);
   },
 };
@@ -1132,13 +1148,7 @@ export const MigrateOpen: Story = {
     await expect(sent[0]).toMatchObject({
       process_version_id: processListItem().current_version_id,
     });
-    await userEvent.click(act);
-    await waitFor(() =>
-      expect(
-        canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
-      ).toHaveFocus(),
-    );
-    await expect(screen.queryByRole("dialog", { name: "Migrate to version 2" })).toBeNull();
+    await appliedToTheName(canvas, userEvent, act, "Migrate to version 2");
     await expect(
       canvas.getAllByRole("status").find((s) => s.textContent?.includes("Security review")),
     ).toHaveTextContent("Sentinel Security review was added.");
@@ -1157,7 +1167,7 @@ export const MigrateNotNewer: Story = {
     () => refused("not-newer", "Sentinel this case already runs under version 2 or later."),
     () => refused("not-newer", "Sentinel this case already runs under version 2 or later."),
   ),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     const act = await screen.findByRole("button", { name: "Migrate to version 2" });
     await waitFor(() =>
       expect(act).toHaveAccessibleDescription(
@@ -1203,13 +1213,7 @@ export const CloseOpen: Story = {
         "Sentinel closing Case 12 ends it as closed. Reason: No longer needed.",
       ),
     );
-    await userEvent.click(act);
-    await waitFor(() =>
-      expect(
-        canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
-      ).toHaveFocus(),
-    );
-    await expect(screen.queryByRole("dialog", { name: "Close case" })).toBeNull();
+    await appliedToTheName(canvas, userEvent, act, "Close case");
     await expect(
       canvas.getByText("Sentinel this case ended as closed.", { selector: "p:not(.sr-only *)" }),
     ).toBeVisible();
@@ -1262,13 +1266,7 @@ export const ReopenOpen: Story = {
         "Sentinel reopening Case 12 returns it to active. Reason: New facts.",
       ),
     );
-    await userEvent.click(act);
-    await waitFor(() =>
-      expect(
-        canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
-      ).toHaveFocus(),
-    );
-    await expect(screen.queryByRole("dialog", { name: "Reopen case" })).toBeNull();
+    await appliedToTheName(canvas, userEvent, act, "Reopen case");
     await expect(sent.at(-1)).toMatchObject({ reason: "New facts" });
   },
 };
@@ -1282,7 +1280,7 @@ export const CloseBlocked: Story = {
     () => json(200, preview("Sentinel closing Case 12 ends it as closed. Reason: Done.")),
     () => refused("close-blocked", "Sentinel Security review was added and is still open."),
   ),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     const act = await screen.findByRole("button", { name: "Close case" });
     await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Done");
     await userEvent.hover(act);

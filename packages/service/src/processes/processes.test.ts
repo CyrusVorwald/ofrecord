@@ -430,9 +430,10 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     );
     const cleared = setDefault(null);
     await expect(cleared).rejects.toSatisfy(refusedWith("attribute-in-use"));
+    // The sentence is the engine's (writing.test.ts); here, that it names the step it would skip.
     await expect(cleared).rejects.toHaveProperty(
       "message",
-      "Purchase request counts on the default of Amount, so it cannot be cleared. Legal review applies when Amount is at least 25,000, but no case starts with Amount: Purchase request does not save an answer to it, and it has no default. So every case skips Legal review unless someone sets Amount by hand.",
+      expect.stringContaining("Legal review"),
     );
     // Once the form asks for it again, the default clears as before.
     await saveForm(current.schema.fields, without.id);
