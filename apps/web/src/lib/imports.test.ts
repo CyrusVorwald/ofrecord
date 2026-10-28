@@ -5,6 +5,7 @@ import {
   doneSentence,
   type ImportJob,
   importSummary,
+  matchChoices,
   matchSentence,
   mayUndo,
   missingRequired,
@@ -43,7 +44,9 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
     },
   ],
   match_attribute: null,
+  match_by: null,
   on_match: "skip",
+  plan_version: 0,
   possible_duplicates: null,
   counts: { create: 0, update: 0, skip: 0 },
   rows: [],
@@ -54,6 +57,8 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   undo_until: null,
   undone_at: null,
   undone_by_actor_id: null,
+  discarded_at: null,
+  discarded_by_actor_id: null,
   values: [],
   value_totals: [],
   kept: null,
@@ -73,16 +78,32 @@ describe("an import's list and its Undo (records-lists RL-6)", () => {
     undone_at: null,
     undone_by_actor_id: null,
   };
-  it("says what each import did", () => {
-    expect(importSummary({ ...summary, status: "draft", counts: null }, names)).toBe(
+  it("says what each import did, with its rows, as Attio and HubSpot count one (review N5)", () => {
+    expect(importSummary({ ...summary, status: "draft", counts: null })).toBe(
       "Not imported · 3 rows",
     );
     const counts = { create: 2, update: 1, skip: 1 };
-    expect(importSummary({ ...summary, status: "applied", counts }, names)).toBe(
-      "Imported 3 vendors · 1 skipped",
+    expect(importSummary({ ...summary, status: "applied", counts })).toBe(
+      "2 created · 1 updated · 1 skipped · 3 rows",
     );
-    expect(importSummary({ ...summary, status: "undone", counts }, names)).toBe("Undone");
+    expect(importSummary({ ...summary, status: "undone", counts })).toBe(
+      "Undone: 2 created and 1 updated taken back · 3 rows",
+    );
   });
+
+  it("says the choice for rows matched by name for one or several (review S9)", () => {
+    expect(matchChoices(1, names).map(([, label]) => label)).toEqual([
+      "Skip it",
+      "Update the vendor",
+      "Create anyway",
+    ]);
+    expect(matchChoices(2, names).map(([, label]) => label)).toEqual([
+      "Skip them",
+      "Update the vendors",
+      "Create anyway",
+    ]);
+  });
+
   it("asks before an Undo of more than 15 records, saying what it does", () => {
     expect(undoAsks({ create: 15, update: 0, skip: 9 })).toBe(false);
     expect(undoAsks({ create: 15, update: 1, skip: 0 })).toBe(true);

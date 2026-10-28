@@ -1,11 +1,13 @@
 import { type AttributeTypeName, countedAttributeTypes } from "@ofrecord/schemas/lists";
 import { operations } from "@ofrecord/schemas/operations";
+import { valueFlaw } from "@ofrecord/schemas/value-flaws";
 import { Button } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm } from "@tanstack/react-form";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { CircleAlertIcon } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { typeIcons } from "@/components/attribute-types";
 import {
@@ -161,6 +163,14 @@ function Summary({
           ]}
         />
         {options && <span className="block truncate text-xs">{options}</span>}
+        {/* A default set before email and phone were checked is left out of new records (S1). */}
+        {valueFlaw(a.type, a.default_value) && (
+          <span className="flex items-center gap-1 text-xs">
+            <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+            Its default is {valueFlaw(a.type, a.default_value)?.toLowerCase()}, so new records leave
+            it out
+          </span>
+        )}
       </span>
       <span className={cn(cols[2], "min-w-0")}>
         <Words

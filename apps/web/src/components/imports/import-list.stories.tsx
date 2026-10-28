@@ -1,9 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
-import { type ImportSummary, importList } from "@/lib/imports";
+import { type ImportJob, type ImportSummary, importList } from "@/lib/imports";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
-import { caseQueries, commenter, mockApi, objectRow, people, phone } from "@/testing/stories";
+import {
+  caseQueries,
+  commenter,
+  mockApi,
+  objectRow,
+  people,
+  phone,
+  withToaster,
+} from "@/testing/stories";
 import { ImportList } from "./import-list";
 
 const object = objectRow({ name: "Party", plural_name: "Parties", slug: "party" });
@@ -24,6 +32,27 @@ const summary = (n: number, patch: Partial<ImportSummary>): ImportSummary => ({
   undone_at: null,
   undone_by_actor_id: null,
   ...patch,
+});
+
+/** An import as `get-import` and its writes answer it, for a mocked write's answer. */
+const answered = (item: ImportSummary): ImportJob => ({
+  ...item,
+  project_id: object.project_id,
+  object_id: object.id,
+  counts: item.counts ?? { create: 0, update: 0, skip: 0 },
+  columns: [],
+  attributes: [],
+  match_attribute: null,
+  match_by: null,
+  on_match: "skip",
+  plan_version: 0,
+  possible_duplicates: null,
+  rows: [],
+  values: [],
+  value_totals: [],
+  discarded_at: null,
+  discarded_by_actor_id: null,
+  kept: null,
 });
 
 const listed = (items: ImportSummary[]) => [
@@ -75,9 +104,11 @@ export const Imports: Story = {
       "href",
       `/projects/purchasing/objects/party/imports/${three[0]?.id}`,
     );
-    await expect(first.getByText(/^Imported 2 parties · 1 skipped · /)).toBeVisible();
+    await expect(first.getByText(/^2 created · 1 skipped · 3 rows · /)).toBeVisible();
     await expect(first.getByRole("button", { name: "Undo import" })).toBeEnabled();
-    await expect(within(rows[1] as HTMLElement).getByText(/^Undone · /)).toBeVisible();
+    await expect(
+      within(rows[1] as HTMLElement).getByText(/^Undone: 2 created taken back · 3 rows · /),
+    ).toBeVisible();
     await expect(
       within(rows[2] as HTMLElement).getByText(/^Not imported · 3 rows · /),
     ).toBeVisible();
@@ -85,7 +116,10 @@ export const Imports: Story = {
   },
 };
 
-/** Undo is server-confirmed: "Sending" on its button until the answer, then the row says Undone. */
+/**
+ * Undo is server-confirmed: "Sending" on its button until the answer, then the row says Undone and
+ * focus is on the row's file, its button gone (review S5).
+ */
 export const Undoing: Story = {
   beforeEach: () =>
     mockApi([
@@ -93,7 +127,16 @@ export const Undoing: Story = {
         /POST .*\/imports\/.*\/undo$/,
         async () => {
           await new Promise((done) => setTimeout(done, 300));
-          return json(200, { id: three[0]?.id, status: "undone" });
+          return json(
+            200,
+            answered(
+              summary(1, {
+                status: "undone",
+                undone_at: new Date().toISOString(),
+                undone_by_actor_id: people.ada.id,
+              }),
+            ),
+          );
         },
       ],
       [
@@ -116,8 +159,9 @@ export const Undoing: Story = {
     const undo = canvas.getByRole("button", { name: "Undo import" });
     await userEvent.click(undo);
     await expect(undo).toHaveAttribute("aria-busy", "true");
-    await waitFor(() => expect(canvas.getAllByText(/^Undone · /)).toHaveLength(2));
+    await waitFor(() => expect(canvas.getAllByText(/^Undone: /)).toHaveLength(2));
     await expect(canvas.queryByRole("button", { name: "Undo import" })).toBeNull();
+    await waitFor(() => expect(canvas.getByRole("link", { name: "parties.csv" })).toHaveFocus());
   },
 };
 
@@ -135,5 +179,50 @@ export const OnAPhone: Story = {
   play: async ({ canvas }) => {
     const undo = canvas.getByRole("button", { name: "Undo import" });
     await expect(undo.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  },
+};
+
+/**
+ * A draft is discarded from its row at once, focus on the next row, and the toast's Undo brings it
+ * back (owner decision b).
+ */
+export const Discard: Story = {
+  decorators: [withToaster],
+  beforeEach: () => {
+    let discarded = false;
+    mockApi([
+      [
+        /POST .*\/imports\/.*\/discard$/,
+        () => {
+          discarded = true;
+          return json(200, {
+            ...answered(three[2] as ImportSummary),
+            discarded_at: new Date().toISOString(),
+            discarded_by_actor_id: people.ada.id,
+          });
+        },
+      ],
+      [
+        /POST .*\/imports\/.*\/restore$/,
+        () => {
+          discarded = false;
+          return json(200, answered(three[2] as ImportSummary));
+        },
+      ],
+      [
+        /GET .*\/objects\/.*\/imports/,
+        () => json(200, { items: discarded ? three.slice(0, 2) : three, next_cursor: null }),
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Discard draft.csv" }));
+    await waitFor(() => expect(canvas.queryByRole("link", { name: "draft.csv" })).toBeNull());
+    await waitFor(() => expect(canvas.getByRole("link", { name: "pantries.csv" })).toHaveFocus());
+    const toast = await within(
+      within(document.body).getByRole("region", { name: "Notifications" }),
+    ).findByRole("dialog", { name: "Discarded draft.csv" });
+    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await expect(await canvas.findByRole("link", { name: "draft.csv" })).toBeVisible();
   },
 };

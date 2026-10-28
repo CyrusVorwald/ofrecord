@@ -426,6 +426,20 @@ export const operations = {
     pathFields: ["object_id"],
     permissions: ["project.read"],
   },
+  "discard-import": {
+    method: "POST",
+    path: "/imports/{import_id}/discard",
+    pathFields: ["import_id"],
+    permissions: ["project.write"],
+    confirmation: "Discard the draft import.",
+  },
+  "restore-import": {
+    method: "POST",
+    path: "/imports/{import_id}/restore",
+    pathFields: ["import_id"],
+    permissions: ["project.write"],
+    confirmation: "Restore the discarded import.",
+  },
   "create-import": {
     method: "POST",
     path: "/imports",
