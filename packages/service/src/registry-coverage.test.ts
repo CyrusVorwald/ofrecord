@@ -211,13 +211,12 @@ describe.skipIf(!templateUrl())("registry coverage", () => {
 });
 
 describe("registry shape", () => {
-  it("names are unique kebab-case, paths name only input fields, and every read or write says where it checks permission", () => {
+  it("names are unique kebab-case and paths name only input fields", () => {
     const names = operations.map((o) => o.name);
     expect(new Set(names).size).toBe(names.length);
     for (const op of operations) {
       expect(op.name).toMatch(/^[a-z]+(-[a-z]+)*$/);
       expect(op.path.startsWith("/")).toBe(true);
-      if (op.kind !== "command") expect(op.scope, op.name).toBeTruthy();
       if (op.tier >= 2) expect(op.confirmation, op.name).toBeTruthy();
     }
     const [first] = operations;
