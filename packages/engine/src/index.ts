@@ -65,7 +65,7 @@ export {
   waitingOnShort,
   whoMayReassign,
 } from "./evaluate/explain.ts";
-export { asks, evaluate, sentTo, withSummary } from "./evaluate/index.ts";
+export { askedBeforeEscalation, asks, evaluate, sentTo, withSummary } from "./evaluate/index.ts";
 /** How an External Participant is named, and how their page credits a Member's file (2). */
 export {
   addedByOrganization,

@@ -422,6 +422,72 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     }
   });
 
+  /**
+   * Budget review escalating to its own policy's Role, Finance, for `run`, then as before: the
+   * reassignment to the reviewer alone leaves the approver, granted Finance, to the escalation.
+   */
+  const escalatingToFinance = async (run: () => Promise<void>) => {
+    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
+      "get-process",
+      "admin",
+      { project_id: projectId, process_id: processId },
+    );
+    const save = (definition: ProcessDefinition) =>
+      h.run("save-process-version", "admin", {
+        project_id: projectId,
+        process_id: processId,
+        definition,
+      });
+    await save({
+      ...current_version.definition,
+      requirements: current_version.definition.requirements.map((r) =>
+        r.id === "budget" ? { ...r, escalation: { afterHours: 48, to: { role: "Finance" } } } : r,
+      ),
+    });
+    try {
+      await run();
+    } finally {
+      await h.revokeGrants("approver", { role: "Finance" });
+      await save(current_version.definition);
+    }
+  };
+  const reassignedToReviewer = async (vendor: string) => {
+    const c = await h.submittedPurchase({ vendor });
+    await h.run("reassign", "admin", {
+      project_id: projectId,
+      case_id: c.id,
+      requirement_id: "budget",
+      assignee_actor_ids: [h.people.reviewer.id],
+    });
+    return c;
+  };
+
+  it("an escalation to the policy's own Role tells a holder the reassignment left out that it was escalated to them", async () => {
+    await escalatingToFinance(async () => {
+      await h.grantRole("approver", "Finance");
+      const c = await reassignedToReviewer("Left out");
+      await accept(c.record_id, acceptedFor(-10));
+      await h.drain();
+      expect((await leads("approver", "Left out")).filter((l) => l?.startsWith("Budget"))).toEqual([
+        "Budget review is overdue and was escalated to you.",
+      ]);
+    });
+  });
+
+  it("a repair tells a policy holder whom a reassignment left out that the escalation to the policy's own Role asks them", async () => {
+    await escalatingToFinance(async () => {
+      const c = await reassignedToReviewer("Granted later");
+      await accept(c.record_id, acceptedFor(-10));
+      await h.drain();
+      // Granted Finance once it escalated: the grant's repair tells the approver.
+      await h.grantRole("approver", "Finance");
+      await h.drain();
+      expect(
+        (await leads("approver", "Granted later")).filter((l) => l?.startsWith("Budget")),
+      ).toEqual(["Budget review is overdue and was escalated to you."]);
+    });
+  });
+
   it("a deploy queues a deadline job for each requirement with a deadline and none pending", async () => {
     const { case: c } = await h.startPurchase({ amount: "30000", vendor: "Deployed" });
     // Before C1 a requirement blocked at deploy, which opened no Assignment, had no job.
