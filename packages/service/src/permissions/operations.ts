@@ -78,6 +78,8 @@ export function actFromRegistry(
   };
 }
 
+const STAYS_AT_LAYER = "A rule stays at its layer. Save a new one instead.";
+
 /**
  * Checks the caller may write at the layer, and answers where the row goes. `owner` is the person
  * layer's existing row's owner, absent for a new row, which is the caller's by construction.
@@ -103,8 +105,9 @@ function placeFor(
   }
   // A person's own rule or mode: an existing one must be the caller's; a new one is theirs, as it
   // is written with the caller as owner (row-level security holds that too).
-  const ownerId = owner === undefined ? ctx.actor.id : owner;
-  if (!ownerId || !ctx.permissions.owns(ownerId)) throw notFound("That rule was not found.");
+  // A row with no owner is an Organization's or a Project's, which a person's save cannot move.
+  if (owner === null) throw invalid(STAYS_AT_LAYER);
+  if (!ctx.permissions.owns(owner ?? ctx.actor.id)) throw notFound("That rule was not found.");
   return { projectId: null, ownerActorId: ctx.actor.id };
 }
 
@@ -185,7 +188,7 @@ const savePermissionRule = implement(contracts.savePermissionRule, {
         { path: ["operations"], message: `${unknown} is not an operation.` },
       ]);
     if (previous && (previous.layer !== input.layer || previous.project_id !== place.projectId))
-      throw invalid("A rule stays at its layer. Save a new one instead.");
+      throw invalid(STAYS_AT_LAYER);
     const named = input.operations
       .map((o) => contractOf.get(o))
       .filter((c): c is OperationDefinition => c !== undefined)

@@ -621,7 +621,7 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
     expect(theirs.effect).toBe("act");
   });
 
-  it("answers another person's own rule not found to remove or change, an administrator too, and leaves it as it was", async () => {
+  it("answers another person's own rule not found to remove or change, an administrator too, and keeps a rule of another layer at its layer", async () => {
     const mine = await h.run<{ rule_id: string; version: number }>(
       "save-permission-rule",
       "approver",
@@ -648,6 +648,24 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
         }),
       ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
     }
+    const organizational = await h.run<{ rule_id: string }>("save-permission-rule", "admin", {
+      layer: "organization",
+      effect: "deny",
+      name: "No view deletes",
+      operations: ["delete-view"],
+      examples: [example("delete-view", "deny")],
+    });
+    await expect(
+      h.run("save-permission-rule", "approver", {
+        rule_id: organizational.rule_id,
+        layer: "person",
+        effect: "deny",
+        name: "Mine now",
+        operations: ["delete-view"],
+        examples: [example("delete-view", "deny")],
+      }),
+    ).rejects.toThrow("A rule stays at its layer. Save a new one instead.");
+    await h.run("remove-permission-rule", "admin", { rule_id: organizational.rule_id });
     const listed = await h.run<{ rules: { rule_id: string; version: number; removed: boolean }[] }>(
       "list-permission-rules",
       "approver",
