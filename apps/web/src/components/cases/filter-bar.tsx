@@ -444,7 +444,7 @@ export function FilterBar({
           q === undefined ? unset("q") : go({ ...search, q }, { replace })
         }
       />
-      <div className="max-md:hidden">
+      <div className="shrink-0 max-md:hidden">
         <Combobox
           items={options}
           value={null}

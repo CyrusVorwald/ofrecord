@@ -362,12 +362,16 @@ export function DisplayPopover({
           <Button
             variant="ghost"
             size="sm"
-            className={cn("ml-auto text-muted-foreground", !onPhone && "max-md:hidden")}
+            // Its order's words are cut before a toolbar beside a pane overflows (review R3-3).
+            className={cn(
+              "ml-auto min-w-24 shrink text-muted-foreground",
+              !onPhone && "max-md:hidden",
+            )}
           />
         }
       >
         <SlidersHorizontalIcon aria-hidden />
-        Display · {words}
+        <span className="truncate">Display · {words}</span>
         {differs && (
           <span
             role="img"
