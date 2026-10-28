@@ -20,16 +20,15 @@ import {
   hasDatabase,
   untilWaiting,
 } from "../testing/harness.ts";
-import { RETRY_MINUTES } from "./deliveries.ts";
 import { dispatch } from "./dispatch.ts";
 import { post } from "./send.ts";
 
 /**
  * Webhooks against the Standard Webhooks spec OfRecord adopted and the leaders' practice (wave 5
- * fixes): a ping on creation and on request (GitHub's `ping`, Stripe's test event); retries with
- * jitter, a 410 that turns the webhook off, and `Retry-After` honoured (Standard Webhooks
- * `spec/standard-webhooks.md`); a deadline for the whole try; an App's hosts enforced as Slack's
- * `outgoingDomains` are; and each list read with one query per list.
+ * fixes): a ping on creation and on request (GitHub's `ping`, Stripe's test event); retries, whose
+ * jitter retries.test.ts holds, a 410 that turns the webhook off, and `Retry-After` honoured
+ * (Standard Webhooks `spec/standard-webhooks.md`); a deadline for the whole try; an App's hosts
+ * enforced as Slack's `outgoingDomains` are; and each list read with one query at a time.
  */
 
 interface Received {
@@ -184,29 +183,6 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });
 
-  it("spreads its retries by up to a tenth of each wait, so failing receivers are not retried in step", async () => {
-    hooks.received.length = 0;
-    hooks.answer = () => 500;
-    const made = await h.run<{ id: string }>("create-webhook", "admin", {
-      url: hooks.url,
-      events: ["case.command_applied"],
-    });
-    await h.drain();
-    await h.startPurchase({ amount: "610" });
-    await h.drain();
-    const failing = (await deliveries(made.id)).filter((d) => d.event_type !== "ping");
-    const waits = failing.map(
-      (d) => (Date.parse(d.next_attempt_at ?? "") - h.clock.now().getTime()) / 60_000,
-    );
-    const first = RETRY_MINUTES[0];
-    expect(waits.length).toBeGreaterThan(0);
-    for (const wait of waits) {
-      expect(wait).toBeGreaterThanOrEqual(first * 0.9 - 0.01);
-      expect(wait).toBeLessThanOrEqual(first * 1.1 + 0.01);
-    }
-    await h.run("delete-webhook", "admin", { webhook_id: made.id });
-  });
-
   it("waits as long as a receiver's Retry-After asks, when that is longer than the schedule", async () => {
     hooks.received.length = 0;
     hooks.answer = (_n, res) => {
@@ -311,24 +287,17 @@ describe.skipIf(!hasDatabase())("webhooks, as the leaders send them", () => {
     await h.run("delete-webhook", "admin", { webhook_id: made.id });
   });
 
-  it("lists webhooks and installations without running queries at once on one connection", async () => {
-    // Exploratory X-S4: pg 9 refuses a query on a client already running one.
+  it("lists several webhooks and the installations, each list read with one query at a time", async () => {
+    // Exploratory X-S4: pg 9 refuses a query on a client already running one. The suite's overlap
+    // guard (db testing/one-query.ts) fails this test if either list sends two at once.
     const made: string[] = [];
     for (let i = 0; i < 3; i++)
       made.push(
         (await h.run<{ id: string }>("create-webhook", "admin", { url: `${hooks.url}${i}` })).id,
       );
-    const warnings: string[] = [];
-    const hear = (w: Error) => warnings.push(w.message);
-    process.on("warning", hear);
-    try {
-      await h.run("list-webhooks", "admin", {});
-      await h.run("list-installations", "admin", {});
-      await new Promise((r) => setImmediate(r));
-    } finally {
-      process.off("warning", hear);
-    }
-    expect(warnings.filter((m) => m.includes("already executing a query"))).toEqual([]);
+    const listed = await h.run<{ items: { id: string }[] }>("list-webhooks", "admin", {});
+    expect(listed.items.map((w) => w.id)).toEqual(expect.arrayContaining(made));
+    await h.run("list-installations", "admin", {});
     for (const id of made) await h.run("delete-webhook", "admin", { webhook_id: id });
   });
 
