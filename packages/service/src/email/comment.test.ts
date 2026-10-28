@@ -6,6 +6,7 @@ import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
+  decideByLink,
   type Harness,
   hasDatabase,
   linkCaller,
@@ -108,6 +109,8 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
   });
 
   it("refuses in an archived project, and through a used link", async () => {
+    // archive-project refuses a Project with open cases (the engine's refusal), so only the owner
+    // can stage an open case's Project archived, as one archived while the email was on its way.
     const archive = (at: Date | null) =>
       h.sql("admin", (tx) =>
         tx.execute(sql`UPDATE projects SET archived_at = ${at} WHERE id = ${link.projectId}`),
@@ -120,9 +123,7 @@ describe.skipIf(!hasDatabase())("commenting through an emailed link", () => {
     } finally {
       await archive(null);
     }
-    await h.sql("admin", (tx) =>
-      tx.execute(sql`UPDATE magic_links SET used_at = ${h.clock.now()} WHERE id = ${link.id}`),
-    );
+    await decideByLink(h, link, "Approve", { signedInAs: h.people.approver.id });
     await expect(h.service.emailComment(link, { ...signedIn(), body: "After." })).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
     );
