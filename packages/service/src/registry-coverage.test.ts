@@ -120,6 +120,7 @@ const emitsNothing: Record<string, string> = {
   "operation:unpin-view":
     "A page's tabs are read whole when the page opens; the View itself is unchanged (wave 6).",
   "job:send-digests": "A daily summary goes by email; it changes no row a client holds.",
+  "job:send-digest": "As send-digests: one Member's summary.",
   "operation:connect-chat-identity":
     "A Teams or Slack account is the caller's own, and the answer carries it; no client holds it as a row.",
   "operation:disconnect-chat-identity":

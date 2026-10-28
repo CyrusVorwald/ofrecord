@@ -1,7 +1,7 @@
 import type { NotificationPreferences } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -11,6 +11,11 @@ import {
   type Person,
 } from "../testing/harness.ts";
 import { clockIn, nextDigestSlot, SEND_DIGESTS_JOB, sendDigests, startDigests } from "./digest.ts";
+import { createNotice } from "./index.ts";
+
+const HOUR = 3_600_000;
+/** The start of the hour `at` falls in. */
+const hourOf = (at: Date) => new Date(Math.floor(at.getTime() / HOUR) * HOUR);
 
 /**
  * Notification settings and the daily summary (docs/api-surface.md, Notices): a mention, a reply,
@@ -65,20 +70,26 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     );
   const summaries = async (person: Person) =>
     (await h.mailTo(person)).filter((m) => m.subject.startsWith("Your OfRecord summary"));
-  /**
-   * Runs the hourly job now, as its chain would at this hour: keyed by this hour, as the run the
-   * hour before scheduled it, so the run's own schedule of the next hour is not taken by it.
-   */
-  const runDigests = async () => {
-    const now = h.clock.now();
-    const scope = {
-      organizationId: h.organization.organizationId,
-      actorId: h.people.admin.id,
-      now: new Date(now.getTime() - 3_600_000),
-    };
-    await h.sql("admin", (tx) => sendDigests.enqueue(tx, scope, {}, { runAt: now }));
+  const adminScope = () => ({
+    organizationId: h.organization.organizationId,
+    actorId: h.people.admin.id,
+    now: h.clock.now(),
+  });
+  /** Runs a slot's job now, the hour the clock is in unless another is named, as its chain would. */
+  const runDigests = async (slot = hourOf(h.clock.now())) => {
+    await h.sql("admin", (tx) =>
+      sendDigests.enqueue(tx, adminScope(), { slot: slot.toISOString() }, { runAt: h.clock.now() }),
+    );
     await h.drain();
   };
+  /** The runs of the hourly chain still waiting. */
+  const waitingRuns = () =>
+    h.sql("admin", (tx) =>
+      rows<{ run_at: Date }>(
+        tx,
+        sql`SELECT run_at FROM jobs WHERE kind = ${SEND_DIGESTS_JOB} AND completed_at IS NULL`,
+      ),
+    );
   /** Moves the clock on to the next whole hour at which `zone` reads 08:xx. */
   const toEightIn = (zone: string) => {
     let t = nextDigestSlot(h.clock.now());
@@ -247,7 +258,8 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
       drop_reason: null,
     });
 
-    // A second run in the same hour sends nothing more; a mention since waits for tomorrow's.
+    // The same slot run again (a retry after the first committed) sends nothing more: the day's
+    // notice key is taken. A mention since waits for tomorrow's.
     const since = await mention("reviewer", "Tokyo later");
     await runDigests();
     expect((await summaries("reviewer")).length).toBe(told.reviewer + 1);
@@ -332,22 +344,119 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     });
   });
 
+  it("sends a slot's summaries though its run is claimed an hour late, and the chain catches up", async () => {
+    await set("approver", { mentioned: "daily", time_zone: "Pacific/Auckland" });
+    const late = await mention("approver", "Late slot");
+    const before = (await summaries("approver")).length;
+    toEightIn("Pacific/Auckland");
+    const slot = hourOf(h.clock.now());
+    // The worker was away: the run for Auckland's 08:00 is claimed at 09:05 there.
+    h.clock.set(new Date(slot.getTime() + 65 * 60_000));
+    await runDigests(slot);
+    const [summary] = (await summaries("approver")).slice(before);
+    expect(summary?.text).toContain("see the quote for Late slot.");
+    expect((await aboutComment(late.commentId))[0]?.drop_reason).toBe("digested");
+    // The next slot was already due, so it ran too; the one after it waits.
+    const twoOn = new Date(slot.getTime() + 2 * HOUR);
+    expect((await waitingRuns()).map((j) => j.run_at.getTime())).toContain(twoOn.getTime());
+  });
+
+  it("sends each Member's summary in its own job, so one that fails holds back no one else's", async () => {
+    await set("reviewer", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
+    await set("admin", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
+    const good = await mention("reviewer", "Still sent");
+    // A held notice whose comment cannot be read, so reading it fails each time.
+    const [system] = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT system_actor_id AS id FROM organizations WHERE id = ${h.organization.organizationId}`,
+      ),
+    );
+    const broken = await h.sql("system", (tx) =>
+      createNotice(
+        tx,
+        { ...adminScope(), actorId: system?.id as string },
+        {
+          kind: "mentioned",
+          key: `test:broken:${crypto.randomUUID()}`,
+          actorId: h.people.admin.id,
+          projectId: h.organization.projectId,
+          caseId: good.caseId,
+          assignmentId: null,
+          detail: { comment_id: "not-a-comment", by_actor_id: h.people.requester.id },
+        },
+      ),
+    );
+    const before = (await summaries("reviewer")).length;
+    toEightIn("America/Sao_Paulo");
+    const slot = hourOf(h.clock.now());
+    await runDigests(slot);
+    expect((await summaries("reviewer")).slice(before)[0]?.text).toContain(
+      "see the quote for Still sent.",
+    );
+    // The admin's own job failed and waits to be tried again; the next slot is still scheduled.
+    const failing = await h.sql("admin", (tx) =>
+      rows<{ id: string; last_error: string | null }>(
+        tx,
+        sql`SELECT id, last_error FROM jobs WHERE kind = 'send-digest' AND completed_at IS NULL
+             AND payload->>'actor_id' = ${h.people.admin.id}`,
+      ),
+    );
+    expect(failing).toHaveLength(1);
+    expect(failing[0]?.last_error).toBeTruthy();
+    expect((await waitingRuns()).map((j) => j.run_at.getTime())).toContain(
+      slot.getTime() + HOUR,
+    );
+    // Put right, its next try sends the admin nothing about it, and the job ends.
+    await h.sql("system", (tx) =>
+      tx.execute(
+        sql`UPDATE notifications SET dropped_at = ${h.clock.now()}, drop_reason = 'closed' WHERE id = ${broken}`,
+      ),
+    );
+    await h.sql("admin", (tx) =>
+      tx.execute(sql`UPDATE jobs SET run_at = ${h.clock.now()} WHERE id = ${failing[0]?.id}`),
+    );
+    await h.drain();
+    await set("admin", { time_zone: "UTC" });
+  });
+
+  it("says once when a person's stored time zone is one this runtime does not know", async () => {
+    await h.sql("approver", (tx) =>
+      tx.execute(
+        sql`UPDATE members SET time_zone = 'Mars/Olympus' WHERE actor_id = ${h.people.approver.id}`,
+      ),
+    );
+    await mention("approver", "Unknown zone");
+    const warned: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line: string) => {
+      warned.push(line);
+    });
+    try {
+      await runDigests();
+      await runDigests(new Date(hourOf(h.clock.now()).getTime() + HOUR));
+    } finally {
+      warn.mockRestore();
+    }
+    expect(warned.filter((l) => l.includes("digest.zone_unknown"))).toEqual([
+      JSON.stringify({
+        event: "digest.zone_unknown",
+        zone: "Mars/Olympus",
+        message:
+          "This runtime does not know a member's time zone, so their summary is timed in UTC.",
+      }),
+    ]);
+    await set("approver", { time_zone: "UTC" });
+  });
+
   it("keeps the hourly chain going, and starts it where none waits", async () => {
-    const pending = () =>
-      h.sql("admin", (tx) =>
-        rows<{ key: string; run_at: Date }>(
-          tx,
-          sql`SELECT key, run_at FROM jobs WHERE kind = ${SEND_DIGESTS_JOB} AND completed_at IS NULL`,
-        ),
-      );
-    // Each run scheduled the next hour's, keyed by its hour, so one waits for it.
+    // Each run scheduled the next slot's, so exactly one waits for the coming hour.
     const next = nextDigestSlot(h.clock.now());
-    const waiting = await pending();
-    expect(waiting.map((j) => j.key)).toContain(`${SEND_DIGESTS_JOB}:${next.toISOString()}`);
+    const waiting = await waitingRuns();
+    expect(waiting.filter((j) => j.run_at.getTime() === next.getTime())).toHaveLength(1);
     // One waits here, so maintenance starts none for this organization.
     await startDigests(h.deps, h.clock.now(), (e) => {
       throw e;
     });
-    expect(await pending()).toHaveLength(waiting.length);
+    expect(await waitingRuns()).toHaveLength(waiting.length);
   });
 });
