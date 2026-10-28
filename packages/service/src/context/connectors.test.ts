@@ -539,6 +539,12 @@ describe.skipIf(!hasDatabase())("context connectors", () => {
     expect(text?.indexOf("Attached")).toBeLessThan(text?.indexOf("Also a third") ?? 0);
   });
 
+  it("refuses an account at a provider the deployment cannot connect", async () => {
+    await expect(
+      h.run("connect-context-account", "requester", { provider: "google" }),
+    ).rejects.toSatisfy(refusedWith("context-account-unavailable"));
+  });
+
   describe("federated search", () => {
     type Found = {
       leads: { provider: string; source: string; ref: string; title: string }[];

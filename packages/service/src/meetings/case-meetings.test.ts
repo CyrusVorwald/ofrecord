@@ -1,4 +1,4 @@
-import type { PlatformEventKind } from "@ofrecord/ports";
+import { type PlatformEventKind, PortError } from "@ofrecord/ports";
 import {
   memoryCalendarFixture,
   memoryContextSearch,
@@ -6,7 +6,7 @@ import {
   memoryPlatformPost,
 } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -242,6 +242,21 @@ describe.skipIf(!hasDatabase())("a case's meetings", () => {
     ]);
     // The organizer is proven by their own account: Teams is not asked who was invited.
     expect(platform.calls.filter((c) => c.startsWith("invited"))).toEqual([]);
+  });
+
+  it("says Teams' refusals in the product's words, and that a deployment without Teams cannot link", async () => {
+    const url = joinUrl(TENANT, "19:meeting_T25lUmVuZXdhbA@thread.v2");
+    const resolve = vi.spyOn(platform.port, "resolve");
+    onTestFinished(() => resolve.mockRestore());
+    resolve.mockRejectedValueOnce(new PortError("not_consented", "Not consented."));
+    await expect(link("requester", url)).rejects.toSatisfy(refusedWith("teams-not-consented"));
+    resolve.mockRejectedValueOnce(new PortError("blocked_by_policy", "Blocked by policy."));
+    await expect(link("requester", url)).rejects.toSatisfy(refusedWith("teams-blocked-by-policy"));
+    delete h.deps.ports.meetingPlatforms;
+    onTestFinished(() => {
+      h.deps.ports.meetingPlatforms = { teams: platform.port };
+    });
+    await expect(link("requester", url)).rejects.toSatisfy(refusedWith("platform-unavailable"));
   });
 
   it("asks Teams once the meeting ends, every quarter hour, and writes its transcript as the System, speakers mapped to members", async () => {
@@ -784,6 +799,12 @@ describe.skipIf(!hasDatabase())("a person's calendar", () => {
   });
   afterAll(async () => {
     await h?.close();
+  });
+
+  it("refuses a calendar the deployment cannot connect", async () => {
+    await expect(h.run("connect-calendar", "requester", { provider: "google" })).rejects.toSatisfy(
+      refusedWith("calendar-unavailable"),
+    );
   });
 
   const connect = async (person: Person) => {

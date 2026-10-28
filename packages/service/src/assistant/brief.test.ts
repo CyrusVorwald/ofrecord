@@ -12,6 +12,7 @@ import {
   type Harness,
   hasDatabase,
   type Person,
+  refusedWith,
 } from "../testing/harness.ts";
 import { callsThenAnswer, type Reply, scriptedText, sourcesIn } from "../testing/text.ts";
 
@@ -496,9 +497,9 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
           ["- The finance lead's start.", [idOf(input, "segment:", "finance lead")]],
         ]),
     );
-    expect((await failure(draft("reviewer", { outline_id: "nope" }))).message).toBe(
-      "This case's process has no such outline.",
-    );
+    const unknown = await failure(draft("reviewer", { outline_id: "nope" }));
+    expect(unknown).toSatisfy(refusedWith("unknown-outline"));
+    expect(unknown.message).toBe("This case's process has no such outline.");
     const minutes = await draft("reviewer", {
       outline_id: "review-minutes",
       meeting_id: meetingId,
@@ -869,11 +870,13 @@ describe.skipIf(!hasDatabase())("the case brief", () => {
         sourcesIn(port.inputs.at(-1) as CompletionInput).some((x) => x.id.startsWith("segment:")),
       ).toBe(false);
       expect(made.coverage.sentence).toContain("whose AI is off");
-      await expect(
+      const off = await failure(
         draft("reviewer", { outline_id: "review-minutes", meeting_id: meetingId }),
-      ).rejects.toMatchObject({
-        message: "AI is off for this meeting, so the assistant does not read its transcript.",
-      });
+      );
+      expect(off).toSatisfy(refusedWith("meeting-ai-off"));
+      expect(off.message).toBe(
+        "AI is off for this meeting, so the assistant does not read its transcript.",
+      );
       const c = await h.submittedPurchase({ vendor: "AI off" });
       const m = await h.run<{ id: string }>("create-meeting", "reviewer", {
         project_id: at.project_id,

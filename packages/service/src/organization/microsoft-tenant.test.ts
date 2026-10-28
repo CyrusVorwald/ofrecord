@@ -1,6 +1,6 @@
 import { memoryTenantConsent } from "@ofrecord/ports/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { isServiceError } from "../errors.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
@@ -80,6 +80,16 @@ describe.skipIf(!hasDatabase())("connecting the organization's Microsoft tenant"
     await expect(
       h.run("update-organization-settings", "admin", { meetings: { teams_tenant_id: TENANT } }),
     ).rejects.toSatisfy(isInvalid);
+  });
+
+  it("says so when the deployment reads no Microsoft tenant", async () => {
+    delete h.deps.ports.microsoftTenant;
+    onTestFinished(() => {
+      h.deps.ports.microsoftTenant = consent;
+    });
+    await expect(h.run("connect-microsoft-tenant", "admin", {})).rejects.toSatisfy(
+      refusedWith("microsoft-tenant-unavailable"),
+    );
   });
 
   it("is an administrator's to start", async () => {
