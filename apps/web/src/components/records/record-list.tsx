@@ -179,6 +179,7 @@ export function RecordList({
             <>
               <RecordDisplayMenu {...shape.menu} />
               <RecordListMenu
+                projectId={object.project_id}
                 names={names}
                 input={read.input}
                 columns={shownColumns(display, shape.attributes).map(columnKey)}

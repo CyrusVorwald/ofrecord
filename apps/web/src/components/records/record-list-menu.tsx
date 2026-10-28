@@ -20,11 +20,14 @@ function recordExportInput(
  * column the table shows, as Attio's view menu exports a view.
  */
 export function RecordListMenu({
+  projectId,
   names,
   input,
   columns,
   listName,
 }: {
+  /** The object's project, whose rows its list holds; none for an organization's object. */
+  projectId?: string | null | undefined;
   names: { one: string; many: string };
   input: Input<"list-records">;
   /** The Attribute columns shown, by key, in the table's order. */
@@ -34,7 +37,7 @@ export function RecordListMenu({
   const exportRecords = useWrite("export-records", { invalidates: [] });
   const queryClient = useQueryClient();
   // Its one item is Export CSV, absent for a role kept from exporting (owner, 27 October).
-  if (!mayExport(useSession(), input.project_id)) return null;
+  if (!mayExport(useSession(), projectId ?? input.project_id)) return null;
   return (
     <ListMenu
       label={`${names.many} list actions`}
