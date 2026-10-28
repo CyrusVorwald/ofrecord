@@ -76,7 +76,7 @@ export const getMeta = contract({
   tier: 1,
   method: "GET",
   path: "/meta",
-  anonymous: true,
+  anonymous: "deployment-meta",
   input: z.strictObject({}),
   output: MetaOutput,
   permissions: [],
