@@ -134,6 +134,14 @@ const updateRole = implement(contracts.updateRole, {
     const added = switched.filter(([p, on]) => on && !held.has(p)).map(([p]) => p);
     const removed = switched.filter(([p, on]) => !on && held.has(p)).map(([p]) => p);
     if (added.length === 0 && removed.length === 0) return role;
+    // A role exports only where it reads, as the database's trigger holds (review R2-9).
+    if (added.includes("project.export") && !held.has("project.read"))
+      throw invalidFields([
+        {
+          path: ["permissions", "project.export"],
+          message: `${role.name} reads no project, so it has nothing to export.`,
+        },
+      ]);
     const permissions = [...role.permissions.filter((p) => !removed.includes(p)), ...added];
     await ctx.tx.execute(
       sql`UPDATE roles SET permissions = ${textArray(permissions)} WHERE id = ${role.id}`,

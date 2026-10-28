@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
 import { insertMember, REVOKE_HOLD_MS } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import {
@@ -332,6 +333,42 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
       h.run("remove-member", "admin", { member_id: pat.id }),
     ]);
     expect(await grantsOf(pat.id)).toEqual([]);
+  });
+
+  it("two administrators demoting each other at once: one change is made, the other refused in a sentence (review R2-4)", async () => {
+    await h.run("grant-role", "admin", {
+      member_id: h.people.reviewer.memberId,
+      role_id: roles.Admin,
+      project_id: null,
+    });
+    const adminOf = async (memberId: string) =>
+      (await grantsOf(memberId)).find((g) => g.role_id === roles.Admin && g.project_id === null);
+    const [mine, theirs] = [
+      await adminOf(h.people.admin.memberId),
+      await adminOf(h.people.reviewer.memberId),
+    ];
+    const results = await Promise.allSettled([
+      h.run("change-role", "admin", { role_grant_id: theirs?.id, role_id: roles.Viewer }),
+      h.run("change-role", "reviewer", { role_grant_id: mine?.id, role_id: roles.Viewer }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const refusal = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    // Told as the service tells it, never a failed query of the database's own refusal.
+    expect(
+      isServiceError(refusal.reason, "not_permitted") || isServiceError(refusal.reason, "refused"),
+    ).toBe(true);
+    // One administrator stays; the other is put back as Admin for the tests that follow.
+    const left =
+      (await adminOf(h.people.admin.memberId)) ?? (await adminOf(h.people.reviewer.memberId));
+    expect(left).toBeDefined();
+    if (!(await adminOf(h.people.admin.memberId)))
+      await h.run("grant-role", "reviewer", {
+        member_id: h.people.admin.memberId,
+        role_id: roles.Admin,
+        project_id: null,
+      });
+    const extra = await adminOf(h.people.reviewer.memberId);
+    if (extra) await h.run("revoke-role", "admin", { role_grant_id: extra.id });
   });
 
   it("a change inside the Undo window and its Undo re-route nothing and send nothing", async () => {
