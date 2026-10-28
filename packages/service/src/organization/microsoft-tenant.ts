@@ -125,6 +125,12 @@ export async function finishMicrosoftTenant(
   const port = portOf(deps.ports);
   const state = await stateOf(deps, caller, input.state);
   if (!(state.tenant && state.verifier)) throw invalid(EXPIRED);
+  const context = {
+    auditSubject: { kind: "operation" as const, detail: { operation: "connect-microsoft-tenant" } },
+  };
+  // A caller no longer an administrator has their code refused before Entra is asked to exchange
+  // it; `claim` checks again as it binds the tenant, since the exchange takes a moment (quality H-7).
+  await runInContext(deps, caller, context, async (ctx) => ctx.require("org.manage", null));
   const proven = await port
     .confirm({
       tenant: state.tenant,
@@ -138,11 +144,8 @@ export async function finishMicrosoftTenant(
         throw invalid(EXPIRED);
       throw error;
     });
-  await runInContext(
-    deps,
-    caller,
-    { auditSubject: { kind: "operation", detail: { operation: "connect-microsoft-tenant" } } },
-    (ctx) => claim(ctx, proven.tenantId, state.nonce, proven.account),
+  await runInContext(deps, caller, context, (ctx) =>
+    claim(ctx, proven.tenantId, state.nonce, proven.account),
   );
   return proven.tenantId;
 }
