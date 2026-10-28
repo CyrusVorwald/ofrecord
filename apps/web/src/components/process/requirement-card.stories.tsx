@@ -417,8 +417,9 @@ export const DeadlineOnAPhone: Story = {
       escalation: { afterHours: 48, to: { role: "Legal" } },
     }),
   }),
-  play: async ({ canvas }) => {
-    const fields = await openBudget(canvas);
+  play: async () => {
+    // On a phone the card opens in a sheet over the page, outside the story's canvas.
+    const fields = await openBudget(within(document.body));
     await expect(fields.getByRole("combobox", { name: "Due after" })).toHaveValue("accepted");
     await expect(
       fields.getByRole("spinbutton", { name: "Hours after it is overdue" }),
@@ -535,7 +536,10 @@ export const SentenceFollows: Story = {
     const name = opened(canvas, "Sentinel legal review").getByRole("textbox", { name: "Name" });
     await userEvent.clear(name);
     await userEvent.type(name, "Sentinel counsel");
-    await expect(await canvas.findByText("Sentinel counsel: sentinel review.")).toBeVisible();
+    // On its row, which stays, and in its card in the side panel.
+    await waitFor(() =>
+      expect(canvas.getAllByText("Sentinel counsel: sentinel review.")).toHaveLength(2),
+    );
   },
 };
 
@@ -663,8 +667,8 @@ export const RemoveThenUndo: Story = {
     const notices = within(document.body);
     const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
     await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
-    const back = await canvas.findByRole("group", { name: "Sentinel legal review" });
-    await waitFor(() => expect(back.contains(document.activeElement)).toBe(true));
+    // Its row comes back where it was, with focus on it; its card closed as it was removed.
+    await waitFor(() => expect(card(canvas, "legal")).toHaveFocus());
     await expect(
       await notices.findByRole("dialog", { name: "Undone: Removed Sentinel legal review" }),
     ).toBeVisible();
@@ -692,7 +696,7 @@ export const RemoveThenUndoStrict: Story = {
     const notices = within(document.body);
     const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
     await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
-    await expect(await canvas.findByRole("group", { name: "Sentinel legal review" })).toBeVisible();
+    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
     await expect(notices.queryByText(/Not undone/)).toBeNull();
   },
 };

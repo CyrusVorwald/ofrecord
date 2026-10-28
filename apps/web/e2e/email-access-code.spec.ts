@@ -96,19 +96,21 @@ test("an outside participant enters the access code given another way before her
         ).toBeVisible();
         await expect(avery.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
         const codes = avery.getByRole("list", { name: "Access codes" });
-        const field = codes.getByRole("textbox", { name: "Access code" });
+        // Set code's popover on its button, open on arrival (a sheet on a phone).
+        const layer = avery.getByRole("dialog", { name: "Access code for Dana Reyes" });
+        const field = layer.getByRole("textbox", { name: "Access code" });
         // A generated code of clear characters is filled in and focused: Set code is the one press.
         await expect(field).toBeFocused();
         await expect(field).toHaveValue(/^[2-9A-HJKMNP-Z]{8}$/);
         expect(await search(inbox, `to:${dana}`)).toEqual([]);
         // Avery types her own instead, so the test can enter it on Dana's page.
         await field.fill(code);
-        await codes.getByRole("button", { name: "Set code" }).click();
+        await layer.getByRole("button", { name: "Set code" }).click();
         await expect(codes.getByRole("status")).toHaveText(
           "Access code set. Give it to Dana Reyes by phone or in person. OfRecord never emails it.",
         );
         await expect(codes).toContainText("Dana Reyes's access code was set by Avery Admin");
-        await expect(codes.getByRole("textbox")).toHaveCount(0);
+        await expect(layer).toHaveCount(0);
       });
     });
 

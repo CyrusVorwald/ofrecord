@@ -1,7 +1,6 @@
 import type { Finding, Milestone, ProcessDefinition, Stage } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { cn } from "@ofrecord/ui/lib/utils";
 import { FlagIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -14,6 +13,7 @@ import {
   type OpenState,
   partActions,
   removeCard,
+  StackedCard,
 } from "@/components/card-stack";
 import { Select, selectOptions } from "@/components/fields";
 import { marked, type Problem } from "@/lib/process-check";
@@ -165,7 +165,7 @@ export function PartCard<S extends Part>({
           },
           (def) => (stage ? removeStage(def, id) : removeMilestone(def, id)),
         );
-  const body = !closed ? (
+  const open = (
     <OpenCard
       id={id}
       stack={editing}
@@ -184,34 +184,62 @@ export function PartCard<S extends Part>({
     >
       {fields(part, update, problems)}
     </OpenCard>
-  ) : stage ? (
-    sentence !== name && <p className="text-sm text-pretty text-muted-foreground">{sentence}</p>
-  ) : (
-    <ClosedCard id={id} stack={editing} move={move} className="flex gap-2 bg-muted/40">
-      <FlagIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      {sentence}
-    </ClosedCard>
   );
-  if (!heading) return body;
-  return (
-    <div className={cn("flex flex-col", closed ? "gap-0.5" : "gap-2")}>
-      <h2 id={heading} className="text-sm font-medium">
-        {closed ? (
-          <ClosedCard
-            id={id}
-            stack={editing}
-            move={move}
-            bare
-            className="rounded-sm underline-offset-4 hover:underline max-md:py-3"
-          >
-            {name}
+  if (!stage)
+    return (
+      <StackedCard
+        isOpen={!closed}
+        closed={
+          <ClosedCard id={id} stack={editing} move={move} className="flex gap-2 bg-muted/40">
+            <FlagIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            {sentence}
           </ClosedCard>
-        ) : (
-          name
-        )}
+        }
+      >
+        {open}
+      </StackedCard>
+    );
+  // A stage's heading opens it; with a side panel the heading and its sentence stay put.
+  const line = sentence !== name && (
+    <p className="text-sm text-pretty text-muted-foreground">{sentence}</p>
+  );
+  const head = (named: ReactNode) =>
+    heading ? (
+      <h2 id={heading} className="text-sm font-medium">
+        {named}
       </h2>
-      {body}
-    </div>
+    ) : (
+      named
+    );
+  const closedHead = head(
+    <ClosedCard
+      id={id}
+      stack={editing}
+      move={move}
+      bare
+      className="rounded-sm underline-offset-4 hover:underline max-md:py-3"
+    >
+      {name}
+    </ClosedCard>,
+  );
+  return (
+    <StackedCard
+      isOpen={!closed}
+      closed={
+        <div className="flex flex-col gap-0.5">
+          {closedHead}
+          {line}
+        </div>
+      }
+      inPlace={
+        <div className="flex flex-col gap-2">
+          {head(name)}
+          {open}
+        </div>
+      }
+    >
+      {open}
+    </StackedCard>
   );
 }
 type PartOf = { [K in Part]: NonNullable<ProcessDefinition[K]>[number] };

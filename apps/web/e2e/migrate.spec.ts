@@ -1,7 +1,7 @@
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
-import { addRequirement, choose, closed, opened } from "./support/editor.ts";
+import { addRequirement, choose, openCard, opened, toStack } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
@@ -25,8 +25,9 @@ test("criterion 5: an administrator saves version 2 with a new review and moves 
     // Version 2 adds a review the Reviewed milestone requires.
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
     await addRequirement(page, review, "Review", "Legal", "Add step to Review");
-    await closed(page, "Reviewed").click();
+    await openCard(page, "Reviewed");
     await choose(page, opened(page, "Reviewed"), "Requires", review);
+    await toStack(page);
     await page.getByRole("button", { name: "Publish version 2" }).click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
 
@@ -50,7 +51,7 @@ test("criterion 5: an administrator saves version 2 with a new review and moves 
     await expect(row).toBeVisible();
     await section.getByRole("button", { name: "Migrate to version 2" }).click();
     const name = `Migrate Case ${started.caseNumber}`;
-    const act = section.getByRole("group", { name }).getByRole("button", { name });
+    const act = page.getByRole("dialog", { name }).getByRole("button", { name });
     await expect(act).toBeFocused();
     await expect(act).toHaveAccessibleDescription(
       new RegExp(`^Moving Case ${started.caseNumber} to version 2 of its process.*${review}`),

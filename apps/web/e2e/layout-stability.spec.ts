@@ -5,6 +5,8 @@ import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
+import { cleanUp } from "./support/projects.ts";
+import { driveToReviews } from "./support/purchase.ts";
 import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/stability.ts";
 
 /**
@@ -151,6 +153,13 @@ const actions: PageAction[] = [
     at: "/projects/purchasing/cases",
     control: button("Case list actions"),
     layer: "menu",
+  },
+  // inline-reveal-2 (phase 4): the views bar's name, a popover on its button as the records' is.
+  {
+    name: "Cases, Save as new view",
+    at: "/projects/purchasing/cases?view=active&final_state=active&overdue=true",
+    control: button("Save as new view"),
+    layer: "dialog",
   },
 ];
 
@@ -358,4 +367,166 @@ test("the organization's name field moves nothing under the pointer or the focus
   // Exactly: the short name beside it is another field (p2-emailed).
   const field = page.getByRole("textbox", { name: "Name", exact: true });
   for (const act of ["hover", "focus", "press"] as const) await expectStill(page, field, act);
+});
+
+/**
+ * The case page's acts (inline-reveal phase 4), each a menu's item: the menu's control and the
+ * first row under it stay where they were as its layer opens, focus is in the layer, and Escape
+ * gives focus back to the menu's control, at 1440 and 390. A case of the test's own, at its reviews.
+ */
+test("the case page's acts open layers and nothing under them moves", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  test.slow();
+  const requester = await person("requester");
+  await person("reviewer");
+  const driven = await driveToReviews({
+    requester: requester.ctx,
+    marker: marker(),
+    baseURL: origin,
+  });
+  const admin = await signedIn("admin");
+  const casePage = `/projects/purchasing/cases/${driven.caseId}`;
+  const acts = [
+    { at: casePage, menu: "Case actions", item: "Close case", layer: "dialog" },
+    { at: casePage, menu: "Case actions", item: "Add requirement", layer: "dialog" },
+    {
+      at: `${casePage}?requirement=budget`,
+      menu: "Actions for Budget review",
+      item: "Waive",
+      layer: "dialog",
+    },
+    // A popover on the requirement's "..." control, a sheet on a phone.
+    {
+      at: `${casePage}?requirement=budget`,
+      menu: "Actions for Budget review",
+      item: "Reassign",
+      layer: "dialog",
+    },
+    {
+      at: `${casePage}?tab=context`,
+      menu: "Add to the case's context",
+      item: "Paste a link",
+      layer: "dialog",
+    },
+    {
+      at: `${casePage}?tab=context`,
+      menu: "Add to the case's context",
+      item: "Search apps and OfRecord",
+      layer: "dialog",
+    },
+  ] as const;
+  try {
+    for (const act of acts) {
+      await page.goto(act.at);
+      const control = button(act.menu)(page);
+      await expect(control).toBeVisible();
+      await control.scrollIntoViewIfNeeded();
+      const below = await firstBelow(page, control);
+      const was = await boxOf(control);
+      const belowWas = below && (await boxOf(below));
+      await control.click();
+      await page.getByRole("menuitem", { name: act.item }).click();
+      const layer = page.getByRole(act.layer, { name: act.item });
+      await expect(layer, act.item).toBeVisible();
+      await expectInPlace(control, was, `${act.item}: the menu's control`);
+      if (below && belowWas)
+        await expectInPlace(below, belowWas, `${act.item}: the first row under it`);
+      await expect
+        .poll(() => layer.evaluate((el) => el.contains(document.activeElement)), act.item)
+        .toBe(true);
+      expect(await axe(page)).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(layer).toHaveCount(0);
+      await expect(control, act.item).toBeFocused();
+      if (below && belowWas)
+        await expectInPlace(below, belowWas, `${act.item}: the first row under it, after Escape`);
+    }
+  } finally {
+    await cleanUp(admin.ctx, driven.casePath);
+  }
+});
+
+/**
+ * Closing a case takes 3 presses plus the reason, by pointer (EF-2): Case actions, Close case, then
+ * the act once its confirmation shows. Held to budgets.json, which only falls.
+ */
+test("closing a case meets its press budget", async ({ page, person, signedIn, origin }) => {
+  test.skip(phone(page), "Counted on the desktop.");
+  const requester = await person("requester");
+  await person("reviewer");
+  const driven = await driveToReviews({
+    requester: requester.ctx,
+    marker: marker(),
+    baseURL: origin,
+  });
+  const admin = await signedIn("admin");
+  try {
+    await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
+    await expect(button("Case actions")(page)).toBeVisible();
+    await expectPresses(
+      page,
+      async () => {
+        await button("Case actions")(page).click();
+        await page.getByRole("menuitem", { name: "Close case" }).click();
+        const dialog = page.getByRole("dialog", { name: "Close case" });
+        await dialog.getByRole("textbox", { name: "Reason" }).fill("Bought elsewhere");
+        const act = dialog.getByRole("button", { name: "Close case" });
+        await act.hover();
+        await expect(act).toHaveAccessibleDescription(/^Closing Case /);
+        await act.click();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByText(/^This case ended on .* as closed\.$/).first()).toBeVisible();
+      },
+      budgets.presses["close a case, by pointer"] ?? 0,
+    );
+  } finally {
+    await cleanUp(admin.ctx, driven.casePath);
+  }
+});
+
+/**
+ * The process editor's step opens in a side panel beside the stack (inline-reveal phase 6): its
+ * row and the rows under it stay where they were, the row says it is the one open, focus is on the
+ * step's name, and Escape gives it back to the row, at 1440 (beside the stack) and 390 (a sheet).
+ * Opening it to edit is one press.
+ */
+test("a step of the process editor opens in a side panel and the stack does not move", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("admin");
+  await page.goto("/projects/purchasing/processes/purchase-request/edit");
+  const row = page.locator("#card-budget");
+  await expect(row).toBeVisible();
+  await row.scrollIntoViewIfNeeded();
+  const under = page.locator("#add-stage");
+  const was = await boxOf(row);
+  const underWas = await boxOf(under);
+  const counted = await countPresses(page, async () => {
+    await row.click();
+    await expect(page.locator("#part-budget-name")).toBeFocused();
+  });
+  expect(counted.total).toBeLessThanOrEqual(
+    budgets.presses["open a step to edit, by pointer"] ?? 0,
+  );
+  await expectInPlace(row, was, "the step's row");
+  await expectInPlace(under, underWas, "Add stage, under it");
+  await expect(row).toHaveAttribute("aria-current", "true");
+  expect(await axe(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#part-budget-name")).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await expectInPlace(under, underWas, "Add stage, after Escape");
+  if (phone(page)) {
+    // Back closes the phone's sheet, on the same address.
+    await row.click();
+    await expect(page.locator("#part-budget-name")).toBeFocused();
+    await page.goBack();
+    await expect(page.locator("#part-budget-name")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/edit$/);
+  }
 });

@@ -3,11 +3,14 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { PlusIcon } from "lucide-react";
 import {
   type ComponentProps,
+  createContext,
   type KeyboardEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { TextField } from "@/components/fields";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { type Action, bind, useActions } from "@/lib/actions";
@@ -26,6 +29,50 @@ export interface CardStack {
   /** Focuses the element with this id once the page shows it. */
   focusOn: (id: string) => void;
   itemProps: ReturnType<typeof useListNavigation>["itemProps"];
+}
+
+/**
+ * Where a stack's open card shows when the page has a side panel for it (docs/client-architecture.md,
+ * The process editor; Layers, not reveals): the panel's element, null until it is drawn. Absent, a
+ * card opens in place of its row, as an object's attributes and a form's fields do.
+ */
+export const CardPanelSlot = createContext<{ slot: HTMLElement | null } | null>(null);
+/** Inside the panel: a card nested in the open one, a step's checks, opens in place there. */
+const InPanel = createContext(false);
+
+/**
+ * A card of a stack, `closed` or `open`. With a side panel, the closed row stays where it is while
+ * its card is open, marked as the one open, and the open card shows in the panel, so nothing in
+ * the stack moves (ST-1); without one, or nested in the open card, it opens in place.
+ */
+export function StackedCard({
+  isOpen,
+  closed,
+  inPlace,
+  children,
+}: {
+  isOpen: boolean;
+  closed: ReactNode;
+  /** The open card where it opens in place, when it is laid out apart from the panel's. */
+  inPlace?: ReactNode;
+  children: ReactNode;
+}) {
+  const panelled = usePanelled();
+  if (!isOpen) return closed;
+  if (!panelled) return inPlace ?? children;
+  return (
+    <>
+      {closed}
+      {children}
+    </>
+  );
+}
+
+/** Whether a card opened here shows in the side panel, not in place. */
+export function usePanelled() {
+  const panel = useContext(CardPanelSlot);
+  const nested = useContext(InPanel);
+  return !!panel && !nested;
 }
 
 /** A card of a stack: side by side from `md` with the rest of its row, as a definition's tier is. */
@@ -152,9 +199,16 @@ export function ClosedCard({
         } else onKeyDown(event);
       }}
       onClick={() => stack.open(id)}
+      // Its card open in the side panel, the row stays and says it is the one open.
+      aria-current={stack.openId === id || undefined}
       className={cn(
         "text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        !bare && cn(cardClass, "px-3 py-2.5 hover:bg-muted max-md:min-h-11"),
+        !bare &&
+          cn(
+            cardClass,
+            "px-3 py-2.5 hover:bg-muted max-md:min-h-11 aria-[current=true]:border-primary aria-[current=true]:bg-muted",
+          ),
+        bare && "aria-[current=true]:underline",
         className,
       )}
     />
@@ -203,15 +257,22 @@ export function OpenCard({
     event.preventDefault();
     stack.close(id);
   };
-  return (
+  const panel = useContext(CardPanelSlot);
+  const nested = useContext(InPanel);
+  // In the side panel, the panel is its frame.
+  const card = (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the card closes it, unless an open list inside takes it first.
     <div
       onKeyDown={onKeyDown}
-      className={cn("flex flex-col gap-4", !bare && cn(cardClass, "p-3"), className)}
+      className={cn(
+        "flex flex-col gap-4",
+        !bare && cn(cardClass, "p-3", panel && !nested && "border-0 bg-transparent p-0"),
+        className,
+      )}
     >
       <fieldset
         aria-label={label}
-        className={cn("grid gap-4", bare ? "md:grid-cols-3" : "md:grid-cols-2")}
+        className={cn("grid gap-4", bare && !panel ? "md:grid-cols-3" : "md:grid-cols-2")}
       >
         {onName ? (
           <TextField
@@ -235,13 +296,15 @@ export function OpenCard({
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
+  if (!panel || nested) return card;
+  return panel.slot && createPortal(<InPanel.Provider value>{card}</InPanel.Provider>, panel.slot);
 }
 
 /** A change to a draft: its edit, and for Remove, Move, and Add, its act, said with Undo (AU-2). */
 export type Change<D> = (edit: (draft: D) => D, act?: Act) => void;
 
-/** Where focus may land on a card that came back: closed, or open on its name. */
-export const cardFocus = (id: string) => [cardId(id), nameFieldId(id)];
+/** Where focus may land on a card that came back: open on its name, else on its row. */
+export const cardFocus = (id: string) => [nameFieldId(id), cardId(id)];
 
 /**
  * The moves `mover` allows a card of the draft, and the move, which keeps focus on what moved: on

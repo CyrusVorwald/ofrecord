@@ -2,7 +2,9 @@
   "$comment": "Measured numbers that may only fall (docs/interaction-standard.md, section 13, the ramp): presses counted on each path, and each route's layout shift at each width as measured, rounded up to the next 0.005 and at least 0.005 (measured 24 October 2026: projects, organization, permissions and delegations 0.0047 at 1440; 0 at 390 but delegations 0.0009). A lane that improves a screen lowers its number in the same commit; a number rises only with --accept-growth \"<reason>\" in a commit message (tools/ratchets.ts).",
   "presses": {
     "create a project, by pointer": 2,
-    "create a project, by keys": 2
+    "create a project, by keys": 2,
+    "close a case, by pointer": 3,
+    "open a step to edit, by pointer": 1
   },
   "cls": {
     "/settings/projects desktop": 0.005,

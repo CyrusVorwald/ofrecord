@@ -3,7 +3,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Textarea } from "@ofrecord/ui/components/textarea";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { ClosedCard, OpenCard } from "@/components/card-stack";
+import { ClosedCard, OpenCard, StackedCard } from "@/components/card-stack";
 import { Select } from "@/components/fields";
 import { impactTriggers, setImpact, setIntake } from "@/lib/process-draft";
 import type { FormRow } from "@/lib/tables";
@@ -32,20 +32,42 @@ export function IntakeCard({
   problem: string | undefined;
   unavailable: string | null | undefined;
 }) {
-  const { definition, change, openId } = editing;
+  const { definition, openId } = editing;
   const form = forms.find((f) => f.slug === definition.intake);
   const held = (definition.forms ?? []).find((f) => f.form === definition.intake)?.checks ?? [];
   const summary = definition.intake
     ? `Starts from ${form?.name ?? definition.intake}${held.length ? `, with ${checks(held.length)}` : ""}.`
     : "Choose the form a case starts from.";
-  if (openId !== INTAKE_CARD)
-    return (
-      <ClosedCard id={INTAKE_CARD} stack={editing} aria-label={`Intake: ${summary}`}>
-        <span className="font-medium">Intake</span>
-        <span className="text-muted-foreground"> · {summary}</span>
-        {problem && <span className="block text-destructive">{problem}</span>}
-      </ClosedCard>
-    );
+  return (
+    <StackedCard
+      isOpen={openId === INTAKE_CARD}
+      closed={
+        <ClosedCard id={INTAKE_CARD} stack={editing} aria-label={`Intake: ${summary}`}>
+          <span className="font-medium">Intake</span>
+          <span className="text-muted-foreground"> · {summary}</span>
+          {problem && <span className="block text-destructive">{problem}</span>}
+        </ClosedCard>
+      }
+    >
+      <OpenIntake editing={editing} forms={forms} problem={problem} unavailable={unavailable} />
+    </StackedCard>
+  );
+}
+
+/** The intake's card open: the form a case starts from, and the checks on it. */
+function OpenIntake({
+  editing,
+  forms,
+  problem,
+  unavailable,
+}: {
+  editing: Editing;
+  forms: FormRow[];
+  problem: string | undefined;
+  unavailable: string | null | undefined;
+}) {
+  const { definition, change } = editing;
+  const form = forms.find((f) => f.slug === definition.intake);
   return (
     <OpenCard id={INTAKE_CARD} stack={editing} label="Intake" name="Intake">
       <Select
@@ -94,23 +116,26 @@ export function ProcessSettingsCard({
 }) {
   const { definition, change, openId } = editing;
   const summary = `${remindersSummary(definition.reminders)} · ${impactSummary(impactTriggers(definition.impact))}`;
-  if (openId !== SETTINGS_CARD)
-    return (
-      <ClosedCard id={SETTINGS_CARD} stack={editing} aria-label={`Process settings: ${summary}`}>
-        <span className="font-medium">Process settings</span>
-        <span className="text-muted-foreground"> · {summary}</span>
-      </ClosedCard>
-    );
   return (
-    <OpenCard id={SETTINGS_CARD} stack={editing} label="Process settings" name="Process settings">
-      <div className="flex flex-col gap-4 md:col-span-2">
-        <RemindersField definition={definition} change={change} problems={problems} />
-        <ProcessImpact
-          impact={definition.impact}
-          onChange={(triggers) => change((def) => setImpact(def, triggers))}
-        />
-      </div>
-    </OpenCard>
+    <StackedCard
+      isOpen={openId === SETTINGS_CARD}
+      closed={
+        <ClosedCard id={SETTINGS_CARD} stack={editing} aria-label={`Process settings: ${summary}`}>
+          <span className="font-medium">Process settings</span>
+          <span className="text-muted-foreground"> · {summary}</span>
+        </ClosedCard>
+      }
+    >
+      <OpenCard id={SETTINGS_CARD} stack={editing} label="Process settings" name="Process settings">
+        <div className="flex flex-col gap-4 md:col-span-2">
+          <RemindersField definition={definition} change={change} problems={problems} />
+          <ProcessImpact
+            impact={definition.impact}
+            onChange={(triggers) => change((def) => setImpact(def, triggers))}
+          />
+        </div>
+      </OpenCard>
+    </StackedCard>
   );
 }
 

@@ -10,6 +10,7 @@ import {
   OpenCard,
   partActions,
   removeCard,
+  StackedCard,
 } from "@/components/card-stack";
 import { Check, Select, selectOptions, TextareaField, TextField } from "@/components/fields";
 import { checksAt } from "@/lib/check-draft";
@@ -82,17 +83,22 @@ const removeStep = (editing: Editing, id: string) =>
 export function RequirementCard({ id, editing }: { id: string; editing: Editing }) {
   const named = editing.definition.requirements.find((x) => x.id === id)?.name;
   const { moves, move } = movesOf(editing, id, moveRequirement, named || unnamed.requirements);
-  if (editing.openId === id)
-    return <OpenRequirement id={id} editing={editing} moves={moves} move={move} />;
   return (
-    <ClosedCard id={id} stack={editing} move={move} remove={() => removeStep(editing, id)}>
-      {editing.sentenceOf("requirements", id)}
-      <Marks
-        problems={editing.problems.filter(
-          (p) => p.target?.section === "requirements" && p.target.id === id,
-        )}
-      />
-    </ClosedCard>
+    <StackedCard
+      isOpen={editing.openId === id}
+      closed={
+        <ClosedCard id={id} stack={editing} move={move} remove={() => removeStep(editing, id)}>
+          {editing.sentenceOf("requirements", id)}
+          <Marks
+            problems={editing.problems.filter(
+              (p) => p.target?.section === "requirements" && p.target.id === id,
+            )}
+          />
+        </ClosedCard>
+      }
+    >
+      <OpenRequirement id={id} editing={editing} moves={moves} move={move} />
+    </StackedCard>
   );
 }
 

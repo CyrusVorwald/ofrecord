@@ -104,7 +104,7 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await expect(legal.getByText("Vetoed", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Actions for Legal review" }).click();
       await page.getByRole("menuitem", { name: "Override veto" }).click();
-      const form = page.getByRole("group", { name: "Override veto" });
+      const form = page.getByRole("dialog", { name: "Override veto" });
       const reason = `Covered by the master agreement ${run}`;
       const sent: string[] = [];
       page.on("request", (r) => {
@@ -120,6 +120,9 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       expect(sent.every((url) => url.includes("dry_run=true"))).toBe(true);
       await field.fill(reason);
       await expect(field).not.toHaveAttribute("aria-invalid", "true");
+      // The pointer leaves the act and comes back: on a phone's sheet the act does not move from
+      // under it after the first press, so resting on it again means entering it again.
+      await field.hover();
       await button.hover();
       await expect(button).toHaveAccessibleDescription(
         `Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer or Ada Approver for Legal review. Reason: ${reason}.`,

@@ -12,11 +12,11 @@ import { driveToReviews } from "./support/purchase.ts";
 /** The open requirement, named by its heading. */
 const opened = (page: Page, name: string | RegExp) => page.getByRole("region", { name });
 
-/** Opens `item` from the requirement's menu, which puts focus in its form. */
+/** Opens `item` from the requirement's menu, a layer over the page with focus in its form. */
 async function choose(page: Page, requirement: string, item: string) {
   await page.getByRole("button", { name: `Actions for ${requirement}` }).click();
   await page.getByRole("menuitem", { name: item }).click();
-  return page.getByRole("group", { name: item });
+  return page.getByRole("dialog", { name: item });
 }
 
 /** Writes the reason, then rests on the act until its confirmation describes it. */
@@ -108,7 +108,7 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
     const name = `Insurance check ${run}`;
     await page.getByRole("button", { name: "Case actions" }).click();
     await page.getByRole("menuitem", { name: "Add requirement" }).click();
-    const add = page.getByRole("group", { name: "Add requirement" });
+    const add = page.getByRole("dialog", { name: "Add requirement" });
     await expect(add.getByRole("textbox", { name: "Name" })).toBeFocused();
     await add.getByRole("textbox", { name: "Name" }).fill(name);
     await add.getByRole("combobox", { name: "Kind" }).selectOption("Acknowledgement");
@@ -137,7 +137,7 @@ test("the admin reassigns, waives, reopens, adds, removes, and closes on a case"
     // 7. Close the case, now that nothing a command added is open.
     await page.getByRole("button", { name: "Case actions" }).click();
     await page.getByRole("menuitem", { name: "Close case" }).click();
-    const close = page.getByRole("group", { name: "Close case" });
+    const close = page.getByRole("dialog", { name: "Close case" });
     await expect(close.getByRole("textbox", { name: "Reason" })).toBeFocused();
     const closeReason = `Bought elsewhere ${run}`;
     const closeButton = await confirmWith(
@@ -181,13 +181,13 @@ test("Back from an open form returns focus to the control that opened it", async
     await expect(remove.getByRole("textbox", { name: "Reason" })).toBeFocused();
     await page.goBack();
     await expect(page).not.toHaveURL(/act=/);
-    await expect(page.locator("[data-act-form]")).toHaveCount(0);
+    await expect(remove).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Actions for Budget review" })).toBeFocused();
 
     await page.goto(`/projects/purchasing/cases/${driven.caseId}`);
     await page.getByRole("button", { name: "Case actions" }).click();
     await page.getByRole("menuitem", { name: "Close case" }).click();
-    const close = page.getByRole("group", { name: "Close case" });
+    const close = page.getByRole("dialog", { name: "Close case" });
     await expect(close.getByRole("textbox", { name: "Reason" })).toBeFocused();
     await page.goBack();
     await expect(page).not.toHaveURL(/act=/);

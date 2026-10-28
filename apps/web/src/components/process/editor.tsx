@@ -1,8 +1,16 @@
 import type { Finding, ProcessDefinition } from "@ofrecord/schemas";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { AddButton, cardFocus, nameFieldId, useCardStack } from "@/components/card-stack";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AddButton,
+  CardPanelSlot,
+  cardFocus,
+  cardId,
+  nameFieldId,
+  type OpenState,
+  useCardStack,
+} from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { useDefinitionCrumbs } from "@/components/shell/page-header";
@@ -14,6 +22,7 @@ import {
   VersionNote,
 } from "@/components/version-editor";
 import { ApiError } from "@/lib/api";
+import { checksAt } from "@/lib/check-draft";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useOnline } from "@/lib/online";
@@ -36,6 +45,8 @@ import {
 import { formList, type Project } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { INTAKE_CARD, SETTINGS_CARD } from "./card-ids";
+import { CardPanel, useWide } from "./card-panel";
+import { checkCardId } from "./check-card";
 import { DocumentChecks, problemAction, reachTarget } from "./check-stack";
 import { DefinitionView } from "./definition-view";
 import {
@@ -203,9 +214,53 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       definition.milestones.map((m) => m.id),
       SETTINGS_CARD,
     );
-  const stack = useCardStack(order, focusOn);
+  // One card open at a time, a part's or a document's check's, in the side panel (Layers, not
+  // reveals): opening either closes the other there.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [checkId, setCheckId] = useState<string | null>(null);
+  // A document's check open, while it is still in the draft.
+  const docCheck =
+    checkId?.startsWith(DOCUMENT_CHECK) &&
+    (definition.documentTypes ?? []).some((t) =>
+      checksAt(definition, { section: "documentTypes", id: t.type }).some(
+        (c) => checkCardId({ section: "documentTypes", id: t.type }, c.id) === checkId,
+      ),
+    )
+      ? checkId
+      : null;
+  const stack = useCardStack(order, focusOn, [
+    openId,
+    (id) => {
+      setOpenId(id);
+      if (id && checkId?.startsWith(DOCUMENT_CHECK)) setCheckId(null);
+    },
+  ]);
   const { open } = stack;
-  const checkOpen = useState<string | null>(null);
+  const checkOpen: OpenState = [
+    checkId,
+    (id) => {
+      setCheckId(id);
+      if (id?.startsWith(DOCUMENT_CHECK)) setOpenId(null);
+    },
+  ];
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const panelSlot = useMemo(() => ({ slot }), [slot]);
+  const wide = useWide();
+  // A part removed while open closes it, so its Undo brings back its row, focused, and a phone's
+  // sheet never comes back over the page on its own.
+  const shownId = openId !== null && order.includes(openId) ? openId : null;
+  useEffect(() => {
+    if (openId !== null && shownId === null) setOpenId(null);
+  }, [openId, shownId]);
+  const panelOpen = shownId !== null || docCheck !== null;
+  const closePanel = () => {
+    if (shownId) stack.close(shownId);
+    else if (docCheck) {
+      setCheckId(null);
+      focusOn(cardId(docCheck));
+    }
+  };
+  const panelTitle = shownId ? panelTitleOf(definition, shownId) : "Check";
   // A new part takes an id no version of the process held, so no case carries a decision onto it.
   const saved = versions.map((v) => v.definition);
   const add = (stageId: string | null) => {
@@ -331,64 +386,76 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
         />
       }
       stack={
-        <div className="flex flex-col gap-2">
-          <IntakeCard
-            editing={editing}
-            forms={forms}
-            problem={own.intake}
-            unavailable={report?.checks_unavailable}
-          />
-          <DefinitionView
-            definition={definition}
-            sentences={report?.sentences ?? baseVersion?.sentences}
-            level={2}
-            card={(id) => <RequirementCard key={id} id={id} editing={editing} />}
-            before={<DocumentChecks editing={editing} />}
-            header={(stage, headingId) => (
-              <PartCard
-                section="stages"
-                id={stage.id}
-                editing={editing}
-                fields={stageFields(editing)}
-                heading={headingId}
-              />
-            )}
-            milestone={(id) => (
-              <PartCard
-                section="milestones"
-                id={id}
-                editing={editing}
-                fields={milestoneFields(editing)}
-              />
-            )}
-            after={(stageId) => (
-              <>
-                <AddRequirementButton
-                  stage={definition.stages?.find((s) => s.id === stageId) ?? null}
+        <CardPanelSlot.Provider value={panelSlot}>
+          <div className="flex flex-col gap-2">
+            <IntakeCard
+              editing={editing}
+              forms={forms}
+              problem={own.intake}
+              unavailable={report?.checks_unavailable}
+            />
+            <DefinitionView
+              definition={definition}
+              sentences={report?.sentences ?? baseVersion?.sentences}
+              level={2}
+              card={(id) => <RequirementCard key={id} id={id} editing={editing} />}
+              before={<DocumentChecks editing={editing} />}
+              header={(stage, headingId) => (
+                <PartCard
+                  section="stages"
+                  id={stage.id}
                   editing={editing}
+                  fields={stageFields(editing)}
+                  heading={headingId}
                 />
-                {/* After the last stage, or among the requirements while there is none. */}
-                {stageId === (definition.stages?.at(-1)?.id ?? null) &&
-                  (definition.milestones.length ? (
-                    <AddButton id="add-stage" onClick={() => addOne("stages")}>
-                      Add stage
-                    </AddButton>
-                  ) : (
-                    <p className="text-muted-foreground">
-                      Stages complete at a milestone. Add a milestone first.
-                    </p>
-                  ))}
-              </>
-            )}
-          />
-          <AddButton id="add-milestone" onClick={() => addOne("milestones")}>
-            Add milestone
-          </AddButton>
-          <ProcessSettingsCard editing={editing} problems={own} />
-        </div>
+              )}
+              milestone={(id) => (
+                <PartCard
+                  section="milestones"
+                  id={id}
+                  editing={editing}
+                  fields={milestoneFields(editing)}
+                />
+              )}
+              after={(stageId) => (
+                <>
+                  <AddRequirementButton
+                    stage={definition.stages?.find((s) => s.id === stageId) ?? null}
+                    editing={editing}
+                  />
+                  {/* After the last stage, or among the requirements while there is none. */}
+                  {stageId === (definition.stages?.at(-1)?.id ?? null) &&
+                    (definition.milestones.length ? (
+                      <AddButton id="add-stage" onClick={() => addOne("stages")}>
+                        Add stage
+                      </AddButton>
+                    ) : (
+                      <p className="text-muted-foreground">
+                        Stages complete at a milestone. Add a milestone first.
+                      </p>
+                    ))}
+                </>
+              )}
+            />
+            <AddButton id="add-milestone" onClick={() => addOne("milestones")}>
+              Add milestone
+            </AddButton>
+            <ProcessSettingsCard editing={editing} problems={own} />
+          </div>
+        </CardPanelSlot.Provider>
       }
       rail={
-        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:w-80 xl:shrink-0">
+        // From 1280 px the open card's side panel heads the rail's column, which scrolls on its
+        // own, so the report and What changes stay beside the card being edited (A20).
+        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:w-[26rem] xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain">
+          <CardPanel
+            open={panelOpen}
+            title={panelTitle}
+            wide={wide}
+            onClose={closePanel}
+            setSlot={setSlot}
+            initialFocus={() => document.getElementById(nameFieldId(shownId ?? docCheck ?? ""))}
+          />
           <section aria-labelledby="report-heading" className="flex flex-col gap-1">
             <div className="flex items-baseline gap-2">
               <h2 id="report-heading" tabIndex={-1} className="font-medium outline-none">
@@ -449,6 +516,18 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       }
     />
   );
+}
+
+/** The first part of a document check's card id (`checkCardId`), which opens apart from any part. */
+const DOCUMENT_CHECK = "check-documentTypes-";
+
+/** What the side panel holds, by the kind of card open. */
+function panelTitleOf(definition: ProcessDefinition, id: string): string {
+  if (id === INTAKE_CARD) return "Intake";
+  if (id === SETTINGS_CARD) return "Process settings";
+  if (definition.requirements.some((r) => r.id === id)) return "Step";
+  if (definition.stages?.some((st) => st.id === id)) return "Stage";
+  return "Milestone";
 }
 
 /** What a part's sentence is made of: a stage's all but the steps it holds. */
