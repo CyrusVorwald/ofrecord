@@ -23,11 +23,13 @@ test("a bulk Unfollow is said at the press, before the server answers, and Undo 
 }) => {
   test.skip(phone(page), "The palette's keys are a desktop's.");
   const run = marker();
-  const requester = await signedIn("requester");
-  const first = await startPurchase({ requester: requester.ctx, marker: run });
-  const second = await startPurchase({ requester: requester.ctx, marker: run });
+  const { ctx } = await signedIn("requester");
+  const [first, second] = await Promise.all([
+    startPurchase({ requester: ctx, marker: run }),
+    startPurchase({ requester: ctx, marker: run }),
+  ]);
   // The requester follows what they started; one of the two no longer.
-  const unfollowed = await requester.ctx.post(
+  const unfollowed = await ctx.post(
     `/api/v1/projects/${second.projectId}/cases/${second.caseId}/unfollow`,
     { data: {} },
   );
