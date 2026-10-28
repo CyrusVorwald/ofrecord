@@ -41,6 +41,7 @@ import { queueCardPost } from "../chat/queue.ts";
 import { returnedTo } from "../checks/asks-standing.ts";
 import { commentNow } from "../comments/reads.ts";
 import { CANT_PREFIX, cantTarget } from "../email/cant-id.ts";
+import { eventFollowers } from "../event-followers.ts";
 import type { OutboundEvent } from "../events.ts";
 import { addressedKinds, groupKeyOfNotice, heldForUndo } from "../inbox/groups.ts";
 import { holdCases } from "../inbox/state.ts";
@@ -297,7 +298,7 @@ async function announce(
     }));
   if (events.length === 0) return;
   if (scope.emit) scope.emit(events);
-  else await writeEvents(tx, scope, events);
+  else await writeEvents(tx, scope, events, eventFollowers);
 }
 
 /** Records a notice and enqueues its send; null when a notice with the key already exists. */
@@ -1065,7 +1066,7 @@ export async function withdrawDelegationEnded(
       },
     ];
     if (scope.emit) scope.emit(events);
-    else await writeEvents(tx, scope, events);
+    else await writeEvents(tx, scope, events, eventFollowers);
   }
   return withdrawn.map((w) => w.delegation_id);
 }

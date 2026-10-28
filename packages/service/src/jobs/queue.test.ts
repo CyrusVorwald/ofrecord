@@ -7,7 +7,7 @@ import { notFound, ServiceError } from "../errors.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { jobById } from "../testing/jobs.ts";
-import { DISPATCH_JOB, queueDispatch } from "../webhooks/dispatch-queue.ts";
+import { DISPATCH_JOB, dispatchFollower } from "../webhooks/dispatch-queue.ts";
 import type { JobKind } from "./kind.ts";
 import { rebuildProjections } from "./kinds/rebuild-projections.ts";
 import { claim, complete, enqueue, fail, lapsedBefore, lapsedLeases, renew } from "./queue.ts";
@@ -185,7 +185,9 @@ describe.skipIf(!hasDatabase())("job queue", () => {
           sql`UPDATE jobs SET completed_at = ${h.clock.now()} WHERE kind = ${DISPATCH_JOB} AND completed_at IS NULL`,
         ),
       );
-      await mergeRace(DISPATCH_JOB, (tx) => queueDispatch(tx, scope(), []));
+      await mergeRace(DISPATCH_JOB, (tx) =>
+        dispatchFollower.queue(tx, scope(), { caseIds: [], recordIds: [], deliverable: true }),
+      );
     } finally {
       await h.run("delete-webhook", "admin", { webhook_id: made.id });
     }

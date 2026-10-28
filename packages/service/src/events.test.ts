@@ -2,11 +2,12 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eventTypes } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eventsAfter, newestEventQuery, newestEventSequence } from "./events.ts";
 import { runInContext, writeEvents } from "./registry/context.ts";
-import { rows } from "./session/index.ts";
+import { rows, type Tx } from "./session/index.ts";
 import { lockTx } from "./sql.ts";
 import {
   createHarness,
@@ -403,7 +404,12 @@ describe.skipIf(!hasDatabase())("the events lock", () => {
       await commandWaits.promise;
       const scope = { organizationId, actorId: h.people.admin.id, now: h.clock.now() };
       const event = { type: "case.updated" as const, subjectId: caseId, caseId, payload: {} };
-      return writeEvents(tx, scope, [{ ...event, projectId: h.organization.projectId }]);
+      return writeEvents(
+        tx,
+        scope,
+        [{ ...event, projectId: h.organization.projectId }],
+        h.deps.followers,
+      );
     });
     await locked.promise;
     const command = h.run("close-case", "admin", {
@@ -415,5 +421,60 @@ describe.skipIf(!hasDatabase())("the events lock", () => {
     commandWaits.resolve();
     const [written] = await Promise.all([holding, command]);
     expect(written).toBeGreaterThan(0);
+  });
+
+  it("reads the System Actor once and asks every follower in one savepoint", async () => {
+    const started = await h.startPurchase({ amount: "120", vendor: "Followers" });
+    const caseId = started.case.id;
+    const dialect = new PgDialect();
+    const count = { systemReads: 0, savepoints: 0 };
+    const counted = (tx: Tx): Tx =>
+      new Proxy(tx, {
+        get(target, key, receiver) {
+          if (key === "execute")
+            return (query: SQL) => {
+              if (dialect.sqlToQuery(query).sql.includes("system_actor_id")) count.systemReads++;
+              return target.execute(query);
+            };
+          if (key === "transaction")
+            return (fn: (inner: Tx) => Promise<unknown>) => {
+              count.savepoints++;
+              return target.transaction((inner) => fn(counted(inner)));
+            };
+          return Reflect.get(target, key, receiver);
+        },
+      });
+    const rolledBack = new Error("rolled back");
+    await h
+      .sql("admin", async (tx) => {
+        const scope = {
+          organizationId: h.organization.organizationId,
+          actorId: h.people.admin.id,
+          now: h.clock.now(),
+        };
+        const projectId = h.organization.projectId;
+        await writeEvents(
+          counted(tx),
+          scope,
+          [
+            {
+              type: "case.updated",
+              subjectId: caseId,
+              caseId,
+              projectId,
+              payload: {},
+              system: true,
+            },
+            { type: "record.updated", subjectId: randomUUID(), projectId, payload: {} },
+          ],
+          h.deps.followers,
+        );
+        throw rolledBack;
+      })
+      .catch((error: unknown) => {
+        if (error !== rolledBack) throw error;
+      });
+    // One read of the System Actor; one savepoint for the followers' probes, one for the System's event.
+    expect(count).toEqual({ systemReads: 1, savepoints: 2 });
   });
 });
