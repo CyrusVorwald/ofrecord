@@ -1,6 +1,12 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type HistoryEntry, isPending, type Result, storedStatus } from "@ofrecord/engine";
-import type { ActorKind, Evaluation, StoredReturnAsk, TypeSource } from "@ofrecord/schemas";
+import type {
+  ActorKind,
+  Channel,
+  Evaluation,
+  StoredReturnAsk,
+  TypeSource,
+} from "@ofrecord/schemas";
 import { signInFactorsOf } from "@ofrecord/schemas/identification";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
@@ -76,7 +82,7 @@ export interface TypeSourceOf {
 interface Writer {
   tx: Tx;
   scope: Scope;
-  channel: string;
+  channel: Channel;
   caseId: string;
   projectId: string;
   historyId: string;

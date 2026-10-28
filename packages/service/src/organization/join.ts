@@ -3,6 +3,7 @@ import type { Db } from "@ofrecord/db";
 import { sessionSettings } from "@ofrecord/db/session";
 import { emailDomain, isPublicMailbox, isThrowawayAddress } from "@ofrecord/engine";
 import { domainVerificationRecord, type IdentityClaims } from "@ofrecord/ports";
+import type { Channel } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { joinableRole } from "@ofrecord/schemas/permission-text";
 import { sql } from "drizzle-orm";
@@ -362,7 +363,7 @@ interface Joining {
   displayName: string;
   identity: { issuer: string; subject: string };
   now: Date;
-  channel: string;
+  channel: Channel;
   perDay: number;
   perDomain: number;
 }
@@ -436,7 +437,7 @@ const joiningOf = (
   input: {
     claims: IdentityClaims;
     now: Date;
-    channel: string;
+    channel: Channel;
     perDay?: number | undefined;
     perDomain?: number | undefined;
   },
@@ -469,7 +470,7 @@ export async function joinByDomain(
     claims: IdentityClaims;
     slug: string;
     now: Date;
-    channel: string;
+    channel: Channel;
     blocked?: readonly string[];
     perDay?: number;
     perDomain?: number;
