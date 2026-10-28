@@ -6,7 +6,7 @@ import { writeEvents } from "../registry/context.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, lockTxShared, textArray, uuidArray } from "../sql.ts";
-import { type GroupRow, groupKeyOf, inboxGroups } from "./groups.ts";
+import { type GroupRow, inboxGroups } from "./groups.ts";
 
 /**
  * Writing a Member's inbox state (ADR 0012): each write reads the groups it names as the Member's
