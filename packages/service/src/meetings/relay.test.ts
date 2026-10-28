@@ -8,6 +8,7 @@ import { scriptedSpeech } from "../testing/transcription.ts";
 import {
   type CaptureSocket,
   CLOSE,
+  createCaptureRelay,
   HOLD_BACK_BYTES,
   keyedSerial,
   type RelayMessage,
@@ -539,6 +540,72 @@ describe.skipIf(!hasDatabase())("the capture relay", () => {
     await relay().flushAll();
     expect(await stored(id)).toEqual([]);
     await expect.poll(() => s.of("state").at(-1)?.capture_state).toBe("paused");
+  });
+
+  /**
+   * The API starts a connect and a close with nothing waiting on them, so a rejection would end
+   * the process (quality api B-1): each failure is logged and answered instead. A relay of the
+   * test's own keeps what it logs.
+   */
+  describe("a capture that fails to start or to end", () => {
+    const ownRelay = () => {
+      const logged: string[] = [];
+      const relay = createCaptureRelay(h.deps, { log: (message) => logged.push(message) });
+      return { relay, logged };
+    };
+    const grantOf = (meetingId: string) => ({
+      meetingId,
+      projectId: h.organization.projectId,
+      caller: h.caller("requester"),
+    });
+    const startReason = "Capture could not start. Start capture again.";
+
+    it("answers null and closes 1011 when the capture cannot be read", async () => {
+      const { relay, logged } = ownRelay();
+      const s = fakeSocket();
+      // An id the database refuses: the capture's read fails, as a lost connection's would.
+      const { token } = relay.issue(grantOf("not-a-meeting"));
+      await expect(relay.connect(token, "not-a-meeting", s.socket)).resolves.toBeNull();
+      expect(s.record.closed).toEqual({ code: CLOSE.failed, reason: startReason });
+      expect(logged).toEqual(["Capture could not start."]);
+      await relay.close();
+    });
+
+    it("drops the stream when its ready message cannot be sent", async () => {
+      const id = await meeting();
+      await tokenFor(id);
+      const { relay, logged } = ownRelay();
+      const s = fakeSocket();
+      s.socket.send = () => {
+        throw new Error("The socket is gone.");
+      };
+      const { token } = relay.issue(grantOf(id));
+      await expect(relay.connect(token, id, s.socket)).resolves.toBeNull();
+      expect(s.record.closed).toEqual({ code: CLOSE.failed, reason: startReason });
+      expect(logged).toEqual(["Capture could not start."]);
+      // No stream is left behind: closing the relay finishes none, so the socket hears nothing.
+      s.record.closed = null;
+      await relay.close();
+      expect(s.record.closed).toBeNull();
+      await h.run("stop-capture", "requester", on(id));
+    });
+
+    it("logs a close that fails, and resolves", async () => {
+      const id = await meeting();
+      await tokenFor(id);
+      const { relay, logged } = ownRelay();
+      const s = fakeSocket();
+      const { token } = relay.issue(grantOf(id));
+      const conn = await relay.connect(token, id, s.socket);
+      expect(conn).not.toBeNull();
+      s.socket.close = () => {
+        throw new Error("The socket is gone.");
+      };
+      await expect(conn?.closed()).resolves.toBeUndefined();
+      expect(logged).toContain("Capture did not end cleanly.");
+      await relay.close();
+      await h.run("stop-capture", "requester", on(id));
+    });
   });
 });
 

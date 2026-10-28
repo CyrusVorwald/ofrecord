@@ -191,7 +191,12 @@ export function createCaptureRelay(deps: ServiceDeps, options: RelayOptions = {}
         socket.close(CLOSE.token, "This capture link has expired. Start capture again.");
         return Promise.resolve(null);
       }
-      return serial(meetingId, () => open(grant, socket));
+      // Never rejects: the API starts it with nothing waiting on it, and a rejection nothing
+      // handles ends the process (quality api B-1). A failure before the stream opens (the
+      // capture's read) is refused here; one after, by `open`, which also drops that stream.
+      return serial(meetingId, () => open(grant, socket)).catch((error: unknown) =>
+        couldNotStart(socket, error),
+      );
     },
     flushAll,
     async close() {
@@ -223,13 +228,25 @@ export function createCaptureRelay(deps: ServiceDeps, options: RelayOptions = {}
     await streams.get(grant.meetingId)?.finish(CLOSE.replaced, "Capture moved to another window.");
     const stream = openStream({ port, store, socket, start: at, log });
     streams.set(grant.meetingId, stream);
-    const takes = port.describe().takes === "text" ? "text" : "audio";
-    socket.send({
-      type: "ready",
-      resume_from_ms: at.watermarks,
-      takes,
-      adapter: port.describe().adapter,
-    });
+    try {
+      const takes = port.describe().takes === "text" ? "text" : "audio";
+      socket.send({
+        type: "ready",
+        resume_from_ms: at.watermarks,
+        takes,
+        adapter: port.describe().adapter,
+      });
+    } catch (error) {
+      // No stream is left registered with its flush and its adapter session for a socket gone,
+      // even when closing the socket throws too. The client hears why first; the drop's own close
+      // after it changes nothing it heard.
+      try {
+        return couldNotStart(socket, error);
+      } finally {
+        if (streams.get(grant.meetingId) === stream) streams.delete(grant.meetingId);
+        stream.drop();
+      }
+    }
     return {
       receive: (data, binary) => stream.receive(data, binary),
       closed: () =>
@@ -237,8 +254,17 @@ export function createCaptureRelay(deps: ServiceDeps, options: RelayOptions = {}
           if (streams.get(grant.meetingId) !== stream) return;
           streams.delete(grant.meetingId);
           await stream.finish(CLOSE.done, "Capture ended.");
+        }).catch((error: unknown) => {
+          log("Capture did not end cleanly.", error);
         }),
     };
+  }
+
+  /** A capture that failed to start: logged, its socket closed for the client to start again. */
+  function couldNotStart(socket: CaptureSocket, error: unknown): null {
+    log("Capture could not start.", error);
+    socket.close(CLOSE.failed, "Capture could not start. Start capture again.");
+    return null;
   }
 }
 
