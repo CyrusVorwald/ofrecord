@@ -621,6 +621,44 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
     expect(theirs.effect).toBe("act");
   });
 
+  it("answers another person's own rule not found to remove or change, an administrator too, and leaves it as it was", async () => {
+    const mine = await h.run<{ rule_id: string; version: number }>(
+      "save-permission-rule",
+      "approver",
+      {
+        layer: "person",
+        effect: "deny",
+        name: "My client never deletes views",
+        operations: ["delete-view"],
+        examples: [example("delete-view", "deny")],
+      },
+    );
+    for (const person of ["admin", "reviewer"] as const) {
+      await expect(
+        h.run("remove-permission-rule", person, { rule_id: mine.rule_id }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+      await expect(
+        h.run("save-permission-rule", person, {
+          rule_id: mine.rule_id,
+          layer: "person",
+          effect: "act",
+          name: "Theirs now",
+          operations: ["delete-view"],
+          examples: [example("delete-view", "act")],
+        }),
+      ).rejects.toSatisfy((e) => isServiceError(e, "not_found"));
+    }
+    const listed = await h.run<{ rules: { rule_id: string; version: number; removed: boolean }[] }>(
+      "list-permission-rules",
+      "approver",
+      {},
+    );
+    expect(listed.rules.find((r) => r.rule_id === mine.rule_id)).toMatchObject({
+      version: 1,
+      removed: false,
+    });
+  });
+
   it("offers the organization's modes to lower layers, the strictest winning, and an approval never changes one", async () => {
     await h.run("set-permission-mode", "admin", {
       layer: "organization",
