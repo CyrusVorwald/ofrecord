@@ -184,6 +184,14 @@ const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
  */
 const holds = (permission: string) => `(SELECT holds_organization_permission('${permission}'))`;
 const ADMINISTERS = holds("org.manage");
+/**
+ * A Role's permissions, as `column` names them, hold no organization permission, tested on their
+ * joined text so the check is no subquery run per row (explain.test.ts).
+ */
+const ADMINISTERS_NOTHING = (column: string) => `array_to_string(${column}, ' ') !~ '(^| )org[.]'`;
+/** As `ADMINISTERS_NOTHING`, and manage nothing either: no `*.manage` permission. */
+const MANAGES_NOTHING = (column: string) =>
+  `array_to_string(${column}, ' ') !~ '(^| )(org[.][^ ]*|[^ ]*[.]manage)( |$)'`;
 /** A View of the audit log: of no Project, in the home Organization, to a reader of the audit log. */
 const AUDIT_VIEW = `(project_id IS NULL AND target = 'audit_events' AND (${HOME}) AND ${holds("org.audit.read")})`;
 const OWN_WEBHOOK = `(owner_actor_id = ${ACTOR} OR ${ADMINISTERS}) AND (${HOME})`;
@@ -415,6 +423,14 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    * October; the trigger `guard_role_update` keeps every other permission as it is).
    */
   roles: {
+    /**
+     * Made by whoever manages the Organization, or by whoever manages its definitions when it
+     * administers and manages nothing, as a template's roles do; the System through `holds`
+     * (owner, 28 October, review N11: a Member no grant lets administer made a role of `org.manage`).
+     */
+    insert: write(
+      `(${ADMINISTERS} OR (${holds("org.definitions.manage")} AND ${MANAGES_NOTHING("permissions")})) AND (${HOME})`,
+    ),
     update: both(`organization_id = (SELECT session_organization_id()) AND ${ADMINISTERS}`),
   },
   /**
@@ -439,6 +455,14 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   role_grants: {
     select: read(`${HOME} OR member_id IN (SELECT id FROM members WHERE actor_id = ${ACTOR})`),
+    /**
+     * Granted as the service grants (docs/tenancy-and-authorization.md, Administration): anywhere
+     * by whoever manages members across the Organization, and in a Project by its administrator, of
+     * a Role with no organization permission; the System through `holds` (review N11).
+     */
+    insert: write(
+      `(${holds("org.members.manage")} OR (${permitted("project.manage")} AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE ${ADMINISTERS_NOTHING("r.permissions")})))) AND (${HOME})`,
+    ),
   },
   /** An actor grant binds the Check Actor alone (A). */
   /**
