@@ -51,13 +51,11 @@ DROP POLICY "role_grants_insert" ON "role_grants";--> statement-breakpoint
 CREATE POLICY "role_grants_insert" ON "role_grants" FOR INSERT WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 -- The other ways to a grant, held by the database too (review R2-5): a grant is revoked only by
 -- whoever may make it; another member's sign-in and status are changed only by whoever manages
--- members; the join role is set only by whoever manages the Organization, and never to a role
+-- members, by trigger, the row staying lockable by whoever grants in a project; the join role is set only by whoever manages the Organization, and never to a role
 -- that administers or manages; and no change leaves the Organization without an active member
 -- who manages members.
 DROP POLICY IF EXISTS "role_grants_update" ON "role_grants";--> statement-breakpoint
 CREATE POLICY "role_grants_update" ON "role_grants" FOR UPDATE USING (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
-DROP POLICY IF EXISTS "members_update" ON "members";--> statement-breakpoint
-CREATE POLICY "members_update" ON "members" FOR UPDATE USING ((actor_id = (SELECT app_actor_id()) OR (SELECT holds_organization_permission('org.members.manage'))) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK ((actor_id = (SELECT app_actor_id()) OR (SELECT holds_organization_permission('org.members.manage'))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 CREATE FUNCTION guard_member_update() RETURNS trigger LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $fn$

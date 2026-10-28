@@ -517,7 +517,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toHaveLength(ids.length);
     // How a member signs in, and whether they are active: theirs to take, an administrator's to change.
     const identity = "UPDATE members SET idp_subject = 'taken' WHERE id = $1";
-    expect(await limited.state(identity, [fx.B.adminMemberId])).toBeNull();
+    expect(await limited.state(identity, [fx.B.adminMemberId])).toBe("42501");
     expect(
       await admin.rows<{ idp_subject: string }>("SELECT idp_subject FROM members WHERE id = $1", [
         fx.B.adminMemberId,
