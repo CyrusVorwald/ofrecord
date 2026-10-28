@@ -10,9 +10,11 @@ import type {
   RuleRef,
 } from "@ofrecord/schemas";
 import type { PermissionName } from "@ofrecord/schemas/lists";
+import type { SQL } from "drizzle-orm";
 import type { z } from "zod";
 import type { OutboundEvent } from "../events.ts";
 import type { EffectivePermissions } from "../permissions.ts";
+import type { Scope } from "../scope.ts";
 import type { BoundSession, Tx } from "../session/index.ts";
 
 /** The Actor a request or job acts as. Permissions are resolved per call; see permissions.ts. */
@@ -115,6 +117,25 @@ export interface WebhookDestinations {
   http: boolean;
 }
 
+/** What a transaction's events changed, as an event follower reads it. */
+export interface EventChange {
+  caseIds: readonly string[];
+  recordIds: readonly string[];
+  /** Whether any event is more than a logged try at a webhook delivery, which no webhook hears. */
+  deliverable: boolean;
+}
+
+/**
+ * Work the transaction that writes events queues when they concern it, such as the webhooks'
+ * dispatch: `createService` gives the list, so the registry names no feature (DECISIONS.md).
+ */
+export interface EventFollower {
+  /** What the System reads to tell whether the change concerns it, or null when it cannot. */
+  wanted(change: EventChange): SQL | null;
+  /** Queues its work in the writing transaction, once `wanted` read true. */
+  queue(tx: Tx, scope: Scope, change: EventChange): Promise<void>;
+}
+
 /** What the service runs on: the database, the ports, the clock, the profile's defaults, and its public origin. */
 export interface ServiceDeps {
   db: Db;
@@ -134,6 +155,8 @@ export interface ServiceDeps {
   observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
   /** The capture relay (wave 6): issues a capture's socket token and settles a paused or stopped one. */
   capture?: CaptureControl;
+  /** What a transaction that writes events queues beside them (`writeEvents`); `createService` gives it. */
+  followers: readonly EventFollower[];
 }
 
 /** Runs one registry operation as a caller, as a request does (`service.execute`). */

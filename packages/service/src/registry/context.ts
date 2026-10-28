@@ -11,13 +11,13 @@ import {
   systemPermissions,
 } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
-import { rows, type Tx, withSession } from "../session/index.ts";
+import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
-import { queueJudgement } from "../views/judge-queue.ts";
-import { queueDispatch } from "../webhooks/dispatch-queue.ts";
 import type {
   CallerContext,
   CallerPermissions,
+  EventChange,
+  EventFollower,
   OperationContext,
   ServiceDeps,
 } from "./definition.ts";
@@ -106,6 +106,7 @@ export async function runInContext<T>(
           tx,
           { organizationId: caller.session.organizationId, actorId: caller.actor.id, now },
           events,
+          deps.followers,
         );
         await options.settle?.(ctx, out, lastSequence);
         return out;
@@ -195,25 +196,41 @@ export async function writeEvents(
   tx: Tx,
   scope: Scope,
   events: readonly OutboundEvent[],
+  followers: readonly EventFollower[],
 ): Promise<number | null> {
   if (events.length === 0) return null;
-  // Read before the lock, so only the inserts are made while it is held.
-  const system = events.some((e) => e.system)
-    ? await systemActorOf(tx, scope.organizationId)
-    : undefined;
-  // Webhooks and callbacks read the feed in a job of their own (webhooks/dispatch.ts), queued
-  // before the lock so it is held for the inserts alone.
-  const caseIds = [...new Set(events.flatMap((e) => (e.caseId ? [e.caseId] : [])))];
-  // A logged try at a delivery is sent to no webhook (webhooks/dispatch.ts), so it queues none.
-  if (events.some((e) => !("delivery_id" in (e.payload ?? {}))))
-    await queueDispatch(tx, scope, caseIds);
-  // A change to a Case or a Record may make a Case newly match a View someone subscribes to.
-  await queueJudgement(tx, scope, {
-    caseIds,
+  const change: EventChange = {
+    caseIds: [...new Set(events.flatMap((e) => (e.caseId ? [e.caseId] : [])))],
     recordIds: [
       ...new Set(events.flatMap((e) => (e.type.startsWith("record.") ? [e.subjectId] : []))),
     ],
+    deliverable: events.some((e) => !("delivery_id" in (e.payload ?? {}))),
+  };
+  const asked = followers.flatMap((follower) => {
+    const wanted = follower.wanted(change);
+    return wanted ? [{ follower, wanted }] : [];
   });
+  // Read once, before the lock, so only the inserts are made while it is held.
+  const system =
+    asked.length > 0 || events.some((e) => e.system)
+      ? await systemActorOf(tx, scope.organizationId)
+      : undefined;
+  // The followers' work (webhooks' dispatch, Views' judgement) is queued before the lock too, each
+  // asked in one statement read as the System, which reads what the writer may not.
+  if (asked.length > 0) {
+    if (!system) throw new Error("The organization has no system actor.");
+    const found = await asActor(tx, system.id, (sys) =>
+      one<Record<string, boolean>>(
+        sys,
+        sql`SELECT ${sql.join(
+          asked.map(({ wanted }, i) => sql`(${wanted}) AS ${sql.raw(`f${i}`)}`),
+          sql`, `,
+        )}`,
+      ),
+    );
+    for (const [i, { follower }] of asked.entries())
+      if (found?.[`f${i}`]) await follower.queue(tx, scope, change);
+  }
   await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {

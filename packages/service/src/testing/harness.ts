@@ -20,6 +20,7 @@ import type { ResolvedLink } from "../auth/magic-links.ts";
 import type { CreatedOrganization } from "../bootstrap.ts";
 import type { ProjectionReport } from "../cases/projections.ts";
 import { isServiceError, type ServiceError } from "../errors.ts";
+import { eventFollowers } from "../event-followers.ts";
 import { createService, type Service, type Worker } from "../index.ts";
 import { ensureRole, REVOKE_HOLD_MS } from "../organization/writes.ts";
 import { asSystem } from "../permissions.ts";
@@ -378,6 +379,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ...(options.calendars && { calendars: options.calendars }),
     },
     clock,
+    followers: eventFollowers,
     defaults: {
       require_sign_in_for_decisions: false,
       sign_in: { provider: "oidc", issuer_host: "id.example.com" },

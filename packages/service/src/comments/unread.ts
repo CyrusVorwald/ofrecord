@@ -5,6 +5,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { inMyWork } from "../cases/eligibility.ts";
 import { caseIn } from "../cases/rows.ts";
+import { eventFollowers } from "../event-followers.ts";
 import { inboxChanged, readCaseGroup, writeStates } from "../inbox/state.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
@@ -43,7 +44,7 @@ async function announceRead(ctx: OperationContext, caseId: string) {
   const scope = scopeOf(ctx);
   const event = inboxChanged(ctx.actor.id, [`case:${caseId}`]);
   if (scope.emit) scope.emit([event]);
-  else await writeEvents(ctx.tx, scope, [event]);
+  else await writeEvents(ctx.tx, scope, [event], eventFollowers);
 }
 
 const markCaseRead = implement(contracts.markCaseRead, {

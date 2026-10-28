@@ -69,6 +69,7 @@ import { emailEvidenceUrl, emailLanding, emailOpened } from "./email/landing.ts"
 import { participantView } from "./email/participant.ts";
 import { type EmailSubmitInput, emailSubmit } from "./email/submit.ts";
 import { emailRejectedLink, emailUsedLink } from "./email/used-link.ts";
+import { eventFollowers } from "./event-followers.ts";
 import { definesOn, eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { listExportOperations } from "./exports/lists.ts";
 import { exportOperations } from "./exports/operations.ts";
@@ -245,8 +246,8 @@ export const operations = [
 const defaultRegistry = new Registry(operations);
 
 /** The clock is the ports' own, so the service and its adapters read one time. */
-export function createService(given: Omit<ServiceDeps, "clock">) {
-  const base: ServiceDeps = { ...given, clock: given.ports.clock };
+export function createService(given: Omit<ServiceDeps, "clock" | "followers">) {
+  const base: ServiceDeps = { ...given, clock: given.ports.clock, followers: eventFollowers };
   // The capture relay writes as the person capturing, through the same context every operation runs in.
   const capture = createCaptureRelay(base);
   const options: ServiceDeps = { ...base, capture };

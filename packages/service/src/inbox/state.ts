@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { InboxGroupState } from "@ofrecord/schemas/contracts/inbox";
 import { sql } from "drizzle-orm";
+import { eventFollowers } from "../event-followers.ts";
 import { asSystem } from "../permissions.ts";
 import { writeEvents } from "../registry/context.ts";
 import type { Scope } from "../scope.ts";
@@ -169,7 +170,7 @@ export async function writeStates(
     changed.map(([g]) => g.group_key),
   );
   if (scope.emit) scope.emit([event]);
-  else await writeEvents(tx, scope, [event]);
+  else await writeEvents(tx, scope, [event], eventFollowers);
   return changed.map(([g, after]) => stateOf(g.group_key, g.marks, after));
 }
 
