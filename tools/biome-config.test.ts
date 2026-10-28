@@ -286,6 +286,32 @@ describe("the interaction standard's lints", () => {
   });
 });
 
+describe("a promise nothing waits on", () => {
+  it("must handle its rejection in the API and the service, which run as one process", () => {
+    const source = (body: string) =>
+      `export const f = (p: Promise<number>, g: (n: number) => void) => {\n  ${body}\n};\n`;
+    const fixtures: [string, string, boolean][] = [
+      ["apps/api/src/zz_floating.ts", source("void p.then(g);"), true],
+      ["packages/service/src/zz_floating.ts", source("void p.then(g);"), true],
+      ["apps/api/src/zz_both.ts", source("void p.then(g, () => {});"), false],
+      ["apps/api/src/zz_caught.ts", source("void p.then(g).catch(() => {});"), false],
+      ["apps/api/src/zz_floating.test.ts", source("void p.then(g);"), false],
+    ];
+    const refused = new Set(
+      lintCopies(Object.fromEntries(fixtures.map(([path, text]) => [path, text])))
+        .diagnostics.filter((d) => d.category === "plugin" && d.severity === "error")
+        .map((d) => d.path),
+    );
+    assert.deepEqual(
+      [...refused].sort(),
+      fixtures
+        .filter(([, , bad]) => bad)
+        .map(([path]) => path)
+        .sort(),
+    );
+  });
+});
+
 describe("the complexity limit", () => {
   it("fails CI on a function over 15", () => {
     const ifs = Array.from(

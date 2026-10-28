@@ -10,7 +10,7 @@ import {
 } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
-import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./caller.ts";
+import { type CallerDeps, callerFrom, errorResponse, logFailure, notSignedIn } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
 /**
@@ -294,6 +294,51 @@ async function tellOwn(stream: SSEStreamingApi, notices: OwnNotice[], clock: Clo
   return notices.length;
 }
 
+/**
+ * Sends what waits apart from the change feed: the Member's own changes, and each draft notice of a
+ * definition where the reader may define, judged in memory (runtime R3-1); answers how many it sent.
+ */
+async function tellWaiting(
+  stream: SSEStreamingApi,
+  told: OwnNotice[],
+  drafts: VersionDraftNotice[],
+  defines: (projectId: string | null) => boolean,
+  clock: Clock,
+) {
+  const mine = await tellOwn(stream, told.splice(0), clock);
+  const definable = drafts.splice(0).filter((notice) => defines(notice.project_id));
+  return mine + (await tellDrafts(stream, definable, clock));
+}
+
+/**
+ * Sends every change after `last` the reader sees, a page at a time while the stream lives, and
+ * moves the cursor to the ceiling taken before the read: everything up to it has committed, and
+ * what the reader did not see up to it is another Project's. Answers the cursor and how many it sent.
+ */
+async function tellChanges(
+  stream: SSEStreamingApi,
+  session: BoundSession,
+  deps: StreamDeps,
+  at: { last: number | null; announced: number | null; polling: boolean },
+  alive: () => boolean,
+) {
+  let { last } = at;
+  let sent = 0;
+  const ceiling = at.polling
+    ? later(at.announced, await deps.service.events.newestInOrganization(session))
+    : at.announced;
+  let rows: Awaited<ReturnType<typeof deps.service.events.after>>;
+  do {
+    rows = await deps.service.events.after(session, last, deps.timing.page);
+    for (const { sequence, message } of rows) {
+      last = sequence;
+      sent += 1;
+      await stream.writeSSE({ id: String(sequence), data: JSON.stringify(message) });
+    }
+  } while (rows.length === deps.timing.page && alive());
+  return { last: later(last, ceiling), sent };
+}
+
 interface StreamDeps {
   service: Pick<Service, "events">;
   clock: Clock;
@@ -326,16 +371,15 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
       told.push(notice);
       wake?.();
     });
-    // Someone else's draft of a definition this reader may save versions of (AU-11): told with no
-    // id, never the words, once the reader's permission there is read.
+    // Someone else's draft of a definition (AU-11): told with no id, never the words, to a reader
+    // who may save its versions there. Where they may is read when the stream opens and at each
+    // session recheck, and each notice is judged against it in memory, never by a read of its own
+    // (runtime R3-1): a draft's notice goes to every stream in the Organization at each keystroke.
     const drafts: VersionDraftNotice[] = [];
     const unsubscribeDefiners = deps.hub.subscribeDefiners(session.organizationId, (notice) => {
       if (notice.actor_id === session.actorId) return;
-      void deps.service.events.definesOn(session, notice.project_id).then((may) => {
-        if (!may) return;
-        drafts.push(notice);
-        wake?.();
-      });
+      drafts.push(notice);
+      wake?.();
     });
     const stop = () => {
       alive = false;
@@ -344,36 +388,30 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
     stream.onAbort(stop);
     deps.hub.closing.addEventListener("abort", stop);
     try {
+      let defines = await deps.service.events.definer(session);
       let last = await startingPoint(stream, session, deps);
       let ticks = 0;
       let checked = performance.now();
       while (alive) {
-        let sent = await tellOwn(stream, told.splice(0), deps.clock);
-        sent += await tellDrafts(stream, drafts.splice(0), deps.clock);
+        let sent = await tellWaiting(stream, told, drafts, defines, deps.clock);
         const polling = ticks % deps.timing.pollEveryTicks === 0;
         // Sign-out or removal ends an open stream within a poll's time, woken or not.
         if (performance.now() - checked >= recheckMs) {
           if (!(await deps.signedIn())) break;
+          defines = await deps.service.events.definer(session);
           checked = performance.now();
         }
         if (woken || polling) {
           woken = false;
-          // Taken before the read, so every event up to it has committed and the read sees it.
-          let ceiling: number | null = announced;
-          if (polling) {
-            ceiling = later(ceiling, await deps.service.events.newestInOrganization(session));
-          }
-          let rows: Awaited<ReturnType<typeof deps.service.events.after>>;
-          do {
-            rows = await deps.service.events.after(session, last, deps.timing.page);
-            for (const { sequence, message } of rows) {
-              last = sequence;
-              sent += 1;
-              await stream.writeSSE({ id: String(sequence), data: JSON.stringify(message) });
-            }
-          } while (rows.length === deps.timing.page && alive);
-          // Everything visible up to the ceiling was sent; the rest up to it is another Project's.
-          last = later(last, ceiling);
+          const told = await tellChanges(
+            stream,
+            session,
+            deps,
+            { last, announced, polling },
+            () => alive,
+          );
+          last = told.last;
+          sent += told.sent;
         }
         if (sent === 0) {
           // The cursor as its id, so a reconnect resumes past what this Member cannot see.
@@ -396,6 +434,10 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
         wake = undefined;
         ticks += 1;
       }
+    } catch (error) {
+      // The stream ends, and the client's EventSource comes back; the failure is logged as every
+      // other is, a busy database in one line, never by Hono's raw console.error (quality api A-24).
+      logFailure(String(c.get("requestId")), error);
     } finally {
       unsubscribe();
       unsubscribeWriter();

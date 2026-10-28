@@ -1,0 +1,10 @@
+language js
+
+// A promise started with nothing waiting on it, `void p.then(f)`, and no rejection handler: a
+// rejection nothing handles ends the whole process (quality api B-1, runtime R3-1). Give `.then`
+// its second argument, or end the chain with `.catch`. It matches only that form: `void p?.then(f)`
+// and a bare `p.then(f);` statement pass it, outside the finding's scope.
+`void $promise.then($answered)` as $call where {
+  $call <: not `void $_.then($_, $_)`,
+  register_diagnostic(span=$call, message="Handle the rejection: a promise nothing waits on ends the process when it rejects. Give .then a second argument or end with .catch.", severity="error")
+}

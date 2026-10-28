@@ -70,7 +70,7 @@ import { participantView } from "./email/participant.ts";
 import { type EmailSubmitInput, emailSubmit } from "./email/submit.ts";
 import { emailRejectedLink, emailUsedLink } from "./email/used-link.ts";
 import { eventFollowers } from "./event-followers.ts";
-import { definesOn, eventsAfter, newestEventSequence, resumable } from "./events.ts";
+import { definerOf, eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { listExportOperations } from "./exports/lists.ts";
 import { exportOperations } from "./exports/operations.ts";
 import { formOperations } from "./forms/index.ts";
@@ -407,9 +407,8 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
       newestInOrganization: (session: BoundSession) => newestEventSequence(db, session),
       after: (session: BoundSession, after: number | null, limit?: number) =>
         eventsAfter(db, session, after, limit),
-      /** Whether the session hears a notice of a draft of a definition where `projectId` says (AU-11). */
-      definesOn: (session: BoundSession, projectId: string | null) =>
-        definesOn(db, session, projectId),
+      /** Where the session hears a notice of a draft of a definition: a test of a Project (AU-11). */
+      definer: (session: BoundSession) => definerOf(db, session),
       /** Whether a stream may replay what follows `after`, within the bound (ADR 0011). */
       resumable: (session: BoundSession, input: { after: number; events: number; since: Date }) =>
         resumable(db, session, input),
