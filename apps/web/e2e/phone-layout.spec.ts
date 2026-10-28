@@ -29,6 +29,7 @@ const NOT_HERE: Record<string, string> = {
   "/projects/$projectSlug/cases/$caseId/pages/$pageId": "Needs a page; pages.spec.ts.",
   "/projects/$projectSlug/objects/$objectSlug/imports/$importId":
     "Needs an import; import-records.spec.ts.",
+  "/exports/$exportId": "Needs a list export the reader asked for; list-export.spec.ts asks one.",
 };
 
 /** What the seeded organization holds that a pattern's parameters name. */
@@ -82,6 +83,7 @@ async function seedOf(ctx: Parameters<typeof api>[0]): Promise<Seed> {
     policySlug: await first(`/api/v1/policies?project_id=${project.id}`, "slug"),
     caseId: await first(`/api/v1/projects/${project.id}/cases?limit=1`, "id"),
     recordId,
+    memberId: await first("/api/v1/members", "id"),
   };
 }
 
@@ -96,6 +98,7 @@ const ANY_SEED: Seed = {
   policySlug: "po",
   caseId: "c",
   recordId: "r",
+  memberId: "m",
 };
 
 /** Whether the page scrolls sideways, and by how much. */
