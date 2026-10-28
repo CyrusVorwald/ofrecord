@@ -1,3 +1,4 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,6 +9,7 @@ import {
   type Harness,
   hasDatabase,
   type PurchaseRequest,
+  untilWaiting,
 } from "../testing/harness.ts";
 
 type Started = {
@@ -408,6 +410,50 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
       }),
     );
     expect(refused.code).toBe("not_found");
+  });
+
+  it("previews a start under the version a save made current while it waited for the process (runtime R1-4)", async () => {
+    const { processId } = purchase;
+    const saved = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    // A save in flight: a new version is current, and the process's row is locked until it commits.
+    const saving = h.sql("admin", async (tx) => {
+      const made = await one<{ id: string }>(
+        tx,
+        sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, created_by_actor_id)
+            SELECT ${uuidv7()}, v.organization_id, v.project_id, v.process_id,
+                   (SELECT max(version_number) + 1 FROM process_versions WHERE process_id = ${processId}),
+                   v.definition, v.definition_schema_version, v.verification_report, v.sentences, v.changes, v.created_by_actor_id
+              FROM process_versions v JOIN processes p ON p.current_version_id = v.id WHERE p.id = ${processId}
+            RETURNING id`,
+      );
+      await tx.execute(
+        sql`UPDATE processes SET current_version_id = ${made?.id} WHERE id = ${processId}`,
+      );
+      saved.resolve();
+      await release.promise;
+    });
+    await saved.promise;
+    // A preview runs the command's own read of the process, with no read before it.
+    const previewing = h.run<{ dry_run: boolean }>(
+      "start-case",
+      "requester",
+      {
+        project_id: purchase.projectId,
+        process_id: processId,
+        intake_values: {
+          item: "Waited",
+          vendor: "Waited",
+          reason: "R",
+          amount: { amount: "10", currency: "USD" },
+        },
+      },
+      { dryRun: true },
+    );
+    await untilWaiting(h, sql`wait_event_type = 'Lock' AND query LIKE '%FROM processes%'`);
+    release.resolve();
+    await saving;
+    expect((await previewing).dry_run).toBe(true);
   });
 
   it("refuses a reader without project.write, whatever the form holds", async () => {
