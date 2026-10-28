@@ -726,3 +726,17 @@ export const ExportPicked: Story = {
     await waitFor(() => expect(exportedPicked).toEqual([args.rows[0]?.id]));
   },
 };
+
+/**
+ * A reader whose role an administrator kept from exporting is given no onExport by the page
+ * (owner, 27 October): the bar offers no Export CSV.
+ */
+export const NoExportPicked: Story = {
+  name: "No export for a role without it",
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Case 14" }));
+    const bar = within(canvas.getByRole("region", { name: "Selected rows" }));
+    await expect(bar.queryByRole("button", { name: "Export CSV" })).toBeNull();
+  },
+};

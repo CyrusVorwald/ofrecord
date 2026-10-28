@@ -241,6 +241,7 @@ export const permissionNames = [
   "project.waive",
   "project.audit_package.generate",
   "project.override",
+  "project.export",
 ] as const;
 export type PermissionName = (typeof permissionNames)[number];
 

@@ -338,11 +338,12 @@ export const keepQueryRun = contract({
     why: z.enum(queryRunReasons).default("kept"),
   }),
   output: QueryRun,
+  // Kept to be exported (`why: exported`), it also needs project.export, which the handler checks.
   permissions: ["project.read"],
   // A run reads a Project as it stood; keeping one changes no record.
   archived: "allowed",
   description:
-    "Keeps a reading as a query run: computes it again at the instant it was about, under the caller's access, and stores the query, the rows it counted, the numbers, and their hashes, so it can be replayed. Kept when a number leaves the screen: copied, exported, cited, or read by an agent.",
+    "Keeps a reading as a query run: computes it again at the instant it was about, under the caller's access, and stores the query, the rows it counted, the numbers, and their hashes, so it can be replayed. Kept when a number leaves the screen: copied, exported, cited, or read by an agent. Kept to be exported, it needs project.export too.",
 });
 
 export const getQueryRun = contract({

@@ -113,6 +113,8 @@ const bindings: Record<string, () => void> = {
   outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
+  // What an administrator switches on a role is among the permissions (owner, 27 October).
+  switchablePermissions: within(schemas.switchablePermissions, schemas.permissionNames),
   renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),
   requirementKinds: same(schemas.requirementKinds, stored.requirementKinds),
   delegableKinds: same(schemas.delegableKinds, stored.delegableKinds),

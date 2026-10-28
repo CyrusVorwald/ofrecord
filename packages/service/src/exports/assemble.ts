@@ -61,10 +61,11 @@ interface ListFilters {
 }
 
 /**
- * Whether the requester still reads what a list export holds (second review S1): once built, every
- * project whose rows its file holds, and for a case list read whole, every case of it, not only
- * their own; before, the project its list names. An organization's object's records with no
- * project are read by every member, so they need nothing.
+ * Whether the requester still reads and may export what a list export holds (second review S1;
+ * `project.export`, owner, 27 October): once built, every project whose rows its file holds, and
+ * for a case list read whole, every case of it, not only their own; before, the project its list
+ * names. An organization's object's records with no project are read by every member, so they
+ * need only that the requester may export somewhere (`exportsAnywhere`), checked when asked.
  */
 export function readsList(
   permissions: EffectivePermissions,
@@ -75,11 +76,24 @@ export function readsList(
     project_ids: typeof projectId === "string" ? [projectId] : [],
   };
   const whole = scope.all_cases === true;
+  if (scope.project_ids.length === 0) return exportsAnywhere(permissions);
   return scope.project_ids.every((id) => {
     const held = permissions.project(id);
-    return held.has("project.read") && (!whole || held.has(readAllCases));
+    return (
+      held.has("project.read") &&
+      held.has("project.export") &&
+      (!whole || held.has(readAllCases))
+    );
   });
 }
+
+/**
+ * Whether a person may export anything: `project.export` across the organization or in a project,
+ * which an organization's records of no project need, since every member reads them.
+ */
+export const exportsAnywhere = (permissions: EffectivePermissions) =>
+  permissions.organization.has("project.export") ||
+  Object.values(permissions.projects()).some((held) => held.includes("project.export"));
 
 /** How many rows each page of a list export reads in the background, all in one snapshot. */
 const LIST_PAGE = 500;
@@ -485,6 +499,14 @@ async function readied(
     sql`SELECT status FROM exports WHERE id = ${id} FOR UPDATE`,
   );
   if (again?.status !== "queued" && again?.status !== "building") return;
+  // Who asked may have lost what the file holds while it was built: it is failed, never readied.
+  if (meta.scope && isListExport(row.kind)) {
+    const permissions = await effectivePermissions(ctx.tx, row.created_by_actor_id);
+    if (!readsList(permissions, { filters: row.filters, read_scope: meta.scope })) {
+      await markFailed(ctx, id, EXPORT_REVOKED_REASON);
+      return;
+    }
+  }
   const file = await storeReserved(ctx, reserved, stored, { originalName: meta.originalName });
   const expiresAt = new Date(ctx.now.getTime() + EXPORT_DAYS * 24 * 60 * 60 * 1000);
   await ctx.tx.execute(

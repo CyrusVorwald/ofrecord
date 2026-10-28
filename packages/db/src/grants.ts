@@ -88,7 +88,11 @@ export const tableGrants = {
    * correcting it after a delivery failure changes (wave 5).
    */
   external_participants: { policy: "home", update: ["email"], delete: false },
-  roles: { policy: "organization", update: [], delete: false },
+  /**
+   * A Role's permissions, changed by whoever manages the Organization, and by trigger only those
+   * an administrator may switch (`project.export`), never Admin's (owner, 27 October).
+   */
+  roles: { policy: "organization", update: ["permissions"], delete: false },
   /** Added, verified, and removed by whoever manages the Organization (owner, 22 October). */
   join_domains: { policy: "home", update: ["verified_by", "verified_at"], delete: true },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */

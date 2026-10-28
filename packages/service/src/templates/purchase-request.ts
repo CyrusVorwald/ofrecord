@@ -202,7 +202,7 @@ export const purchaseRequestTemplate = {
     namedBy: "item",
   },
   roles: {
-    Requester: ["project.read", "project.write", "project.assignments.complete"],
+    Requester: ["project.read", "project.write", "project.assignments.complete", "project.export"],
     Finance: builtinRoles.Contributor,
     Legal: builtinRoles.Contributor,
     Approver: builtinRoles.Contributor,

@@ -28,6 +28,7 @@ export const permissionText: Record<PermissionName, string> = {
   "project.waive": "Waives a mandatory or standard requirement, with a reason.",
   "project.audit_package.generate": "Generates audit packages.",
   "project.override": "Sets aside a veto, with a reason.",
+  "project.export": "Exports lists of cases and records, and their insights, as CSV.",
 };
 
 /**

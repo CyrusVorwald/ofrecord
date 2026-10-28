@@ -380,6 +380,46 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBe("42501");
   });
 
+  it("lets whoever manages the Organization switch export on a role, and nothing else (owner, 27 October)", async () => {
+    const roleId = uuidv7();
+    const reads = ["project.read", "project.export"];
+    expect(
+      await as(fx.B.admin).insert("roles", {
+        id: roleId,
+        organization_id: fx.B.id,
+        name: `Exporter ${roleId}`,
+        permissions: reads,
+        created_by_actor_id: fx.B.adminActorId,
+      }),
+    ).toBeNull();
+    const set = (who: Parameters<typeof as>[0], id: string, permissions: string[]) =>
+      as(who).state("UPDATE roles SET permissions = $2 WHERE id = $1", [id, permissions]);
+    const held = async () =>
+      (
+        await as(fx.B.admin).rows<{ permissions: string[] }>(
+          "SELECT permissions FROM roles WHERE id = $1",
+          [roleId],
+        )
+      )[0]?.permissions;
+    // A Member who does not manage the Organization finds no row to change.
+    expect(await set(fx.B.limited.session, roleId, ["project.read"])).toBeNull();
+    expect(await held()).toEqual(reads);
+    // Another Organization's administrator neither.
+    expect(await set(fx.A.admin, roleId, ["project.read"])).toBeNull();
+    expect(await held()).toEqual(reads);
+    expect(await set(fx.B.admin, roleId, ["project.read"])).toBeNull();
+    expect(await held()).toEqual(["project.read"]);
+    expect(await set(fx.B.admin, roleId, reads)).toBeNull();
+    expect(await held()).toEqual(reads);
+    // Any other permission is kept as it is, and the Admin Role holds every one.
+    expect(await set(fx.B.admin, roleId, [...reads, "project.write"])).toBe("23514");
+    expect(await set(fx.B.admin, roleId, ["project.export"])).toBe("23514");
+    expect(await set(fx.B.admin, fx.B.adminRoleId, ["project.read"])).toBe("23514");
+    expect(
+      await as(fx.B.admin).state("UPDATE roles SET name = 'x' WHERE id = $1", [roleId]),
+    ).toBe("42501");
+  });
+
   it("lets a mismatched pair write nothing", async () => {
     const s = as(mismatched());
     expect(

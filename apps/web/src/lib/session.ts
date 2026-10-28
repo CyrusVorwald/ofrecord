@@ -42,6 +42,15 @@ export function mayRun(session: Session, operation: OperationName, projectId?: s
 export const heldIn = ({ permissions: { organization, projects } }: Session, projectId?: string) =>
   new Set([...organization, ...((projectId && projects[projectId]) || [])]);
 
+/**
+ * Whether the reader may export a list as CSV (`project.export`; owner, 27 October): in the
+ * Project named, else anywhere, as an organization's records of no project need.
+ */
+export const mayExport = (session: Session, projectId?: string | null) =>
+  projectId
+    ? heldIn(session, projectId).has("project.export")
+    : holdsAnywhere(session, "project.export");
+
 /** Whether the reader may start a case in the Project, which none does once it is archived. */
 export const mayStartCase = (
   session: Session,

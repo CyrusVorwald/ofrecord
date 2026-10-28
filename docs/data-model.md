@@ -380,7 +380,8 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `pending_uploads` | its creator, the System Actor, which uploads for an External Participant (2), or the worker for expired rows | its creator or the System Actor, into a visible Project or none | `confirmed_at` once, by trigger | expired rows, by the worker |
 | `check_runs` (A) | rows with a Case, and own rows without one | yes | `case_id`, once, from null only, by trigger | no |
 | `audit_packages` | yes | yes | `status`, `failure_reason`, `file_id`, `package_hash`, `manifest_hash`, `generator_version`, `generated_at`, `case_numbers`, `signing_key_id`, `timestamped_at`, `timestamp_authority`, queued to ready or failed once, by trigger | no |
-| `organizations`, `roles`, `document_types` | yes | yes | no | no |
+| `organizations`, `document_types` | yes | yes | no | no |
+| `roles` | yes | yes | `permissions`, by its home Organization's `org.manage` holders, and by trigger only `project.export` added or removed, never on the built-in Admin (owner, 27 October) | no |
 | `actors` | yes | yes | `disabled_at` of an External Participant (2) or an App Actor (wave 5) | no |
 | `role_grants` | yes | yes | `revoked_at`, once, from null only, by trigger | no |
 | `delegations` (2) | in a visible Project | one's own `from_actor_id`, or with `project.assignments.manage` to someone else | `revoked_at`, once, from null only, never before the row was made, by trigger, by the delegator or with `project.assignments.manage` | no |

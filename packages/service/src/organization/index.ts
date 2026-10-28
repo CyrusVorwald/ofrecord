@@ -2,12 +2,14 @@ import type { ActorRow, MemberRow, ProjectRow, RoleRow } from "@ofrecord/schemas
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { notFound } from "../errors.ts";
+import { audit } from "../audit/log.ts";
+import { invalidFields, notFound } from "../errors.ts";
 import { idPage } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
-import { uuidArray, visibleProject } from "../sql.ts";
+import { scopeOf } from "../scope.ts";
+import { textArray, uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, memberColumns, projectColumns, seenBy } from "./admin.ts";
 import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
 import { calendarOf } from "./calendar.ts";
@@ -106,6 +108,48 @@ const listRoles = implement(contracts.listRoles, {
     ),
 });
 
+/**
+ * Switches a permission on a Role of the home Organization (owner, 27 October): `project.export`
+ * alone, never the Admin Role's, which holds every permission. Its holders are held to it from
+ * their next request, since each reads its permissions afresh; an export of theirs not yet
+ * downloaded is refused then. Recorded with what was added and what was taken away.
+ */
+const updateRole = implement(contracts.updateRole, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const role = await one<z.input<typeof RoleRow>>(
+      ctx.tx,
+      sql`SELECT id, name, permissions, is_builtin, created_at FROM roles
+           WHERE id = ${input.role_id} AND organization_id = ${ctx.session.organizationId} FOR UPDATE`,
+    );
+    if (!role) throw notFound("That role was not found.");
+    if (role.is_builtin && role.name === "Admin")
+      throw invalidFields([
+        { path: ["role_id"], message: "Admin holds every permission, so none is taken from it." },
+      ]);
+    const switched = Object.entries(input.permissions).filter(
+      (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+    );
+    const held = new Set(role.permissions);
+    const added = switched.filter(([p, on]) => on && !held.has(p)).map(([p]) => p);
+    const removed = switched.filter(([p, on]) => !on && held.has(p)).map(([p]) => p);
+    if (added.length === 0 && removed.length === 0) return role;
+    const permissions = [...role.permissions.filter((p) => !removed.includes(p)), ...added];
+    await ctx.tx.execute(
+      sql`UPDATE roles SET permissions = ${textArray(permissions)} WHERE id = ${role.id}`,
+    );
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "role.updated",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "role",
+      subjectId: role.id,
+      detail: { role_id: role.id, role_name: role.name, added, removed },
+    });
+    return { ...role, permissions };
+  },
+});
+
 const listProjects = implement(contracts.listProjects, {
   scope: "organization",
   handler: (ctx, input) =>
@@ -157,6 +201,7 @@ export const organizationOperations = [
   listMembers,
   listActors,
   listRoles,
+  updateRole,
   listProjects,
   listProjectCounts,
   getProject,

@@ -213,6 +213,8 @@ const keepQueryRun = implement(contracts.keepQueryRun, {
   scope: "project",
   async handler(ctx, input) {
     const { why, ...query } = input;
+    // An insight's table leaving as CSV is a list's export (owner, 27 October).
+    if (why === "exported") ctx.permissions.require("project.export", input.project_id);
     const { computed, hash } = await freshReading(ctx, query, query.as_of);
     const id = await keep(ctx, { computed, hash, why, basis: basisOf(ctx, input.project_id) });
     return runOf(ctx, input.project_id, id);

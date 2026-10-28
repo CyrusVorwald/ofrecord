@@ -89,8 +89,7 @@ export function CaseListMenu({
   const generate = useWrite("generate-cases-audit-package", { invalidates: [] });
   const trigger = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
-  const items: ListMenuItem[] = [
-    {
+  const exportItem: ListMenuItem = {
       id: "export-cases",
       label: picked.length
         ? `Export ${picked.length === 1 ? "1 case" : `${picked.length.toLocaleString("en-US")} cases`} as CSV`
@@ -102,7 +101,10 @@ export function CaseListMenu({
       pending: "Exporting…",
       sends: true,
       run: () => exportCases(picked),
-    },
+    };
+  const items: ListMenuItem[] = [
+    // Absent for a role an administrator kept export from (owner, 27 October).
+    ...(mayRun(session, "export-cases", projectId) ? [exportItem] : []),
     ...(packageFilter && mayRun(session, "generate-cases-audit-package", projectId)
       ? [
           {

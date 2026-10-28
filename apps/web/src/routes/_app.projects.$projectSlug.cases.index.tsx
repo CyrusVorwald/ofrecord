@@ -120,6 +120,8 @@ function CasesPage() {
   // The cases picked in the list, which its menu exports in place of the whole list (RL-1).
   const [picked, setPicked] = useState<readonly string[]>([]);
   const exportCases = useCaseExport(input, view.name);
+  // The selection bar's Export CSV, absent where the reader's role may not export (owner, 27 October).
+  const mayExportCases = mayRun(useSession(), "export-cases", project.id);
   const { mayStart, mayEnable } = useStart();
   const navigateTo = useNavigate();
   useActions(
@@ -270,7 +272,7 @@ function CasesPage() {
                 columnNames={Object.fromEntries(fields.map((f) => [f.key, f.name]))}
                 more={isPlaceholderData ? undefined : query}
                 onPicked={setPicked}
-                onExport={exportCases}
+                onExport={mayExportCases ? exportCases : undefined}
               />
               <HiddenByFilters
                 count={hidesRows}

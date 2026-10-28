@@ -1030,6 +1030,13 @@
       "when": 1793150628518,
       "tag": "0146_daily_work",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1793155348390,
+      "tag": "0147_project_export",
+      "breakpoints": true
     }
   ]
 }

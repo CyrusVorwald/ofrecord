@@ -52,6 +52,8 @@ export const auditKinds = [
   "role.granted",
   "role.revoked",
   "role.changed",
+  /** A permission switched on a Role, with what was added and taken away (owner, 27 October). */
+  "role.updated",
   "delegation.created",
   "delegation.revoked",
   "project.created",
