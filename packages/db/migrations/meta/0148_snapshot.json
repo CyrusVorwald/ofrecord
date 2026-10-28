@@ -1,5 +1,5 @@
 {
-  "id": "16a4d590-17d4-46b8-9224-d73e80640a2d",
+  "id": "ec51c54f-af66-4674-ad2f-ccb0e8789901",
   "prevId": "90b0d348-07ab-490f-a7a1-0f7ce4c1df6c",
   "version": "7",
   "dialect": "postgresql",
@@ -15540,6 +15540,20 @@
           "notNull": true,
           "default": "'skip'"
         },
+        "plan_version": {
+          "name": "plan_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "auto_mapping": {
+          "name": "auto_mapping",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "outcome": {
           "name": "outcome",
           "type": "jsonb",
@@ -15581,6 +15595,18 @@
         "undone_at": {
           "name": "undone_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "discarded_at": {
+          "name": "discarded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "discarded_by_actor_id": {
+          "name": "discarded_by_actor_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -15682,6 +15708,15 @@
           "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "import_jobs_discarded_by_actor_id_fk": {
+          "name": "import_jobs_discarded_by_actor_id_fk",
+          "tableFrom": "import_jobs",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "discarded_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -15713,6 +15748,10 @@
         "import_jobs_undone_check": {
           "name": "import_jobs_undone_check",
           "value": "(\"import_jobs\".\"status\" = 'undone') = (\"import_jobs\".\"undone_at\" IS NOT NULL AND \"import_jobs\".\"undone_by_actor_id\" IS NOT NULL)"
+        },
+        "import_jobs_discarded_check": {
+          "name": "import_jobs_discarded_check",
+          "value": "(\"import_jobs\".\"discarded_at\" IS NULL) = (\"import_jobs\".\"discarded_by_actor_id\" IS NULL) AND (\"import_jobs\".\"discarded_at\" IS NULL OR \"import_jobs\".\"status\" = 'draft')"
         }
       },
       "isRLSEnabled": false

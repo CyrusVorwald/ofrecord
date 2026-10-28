@@ -122,6 +122,7 @@ export const refusalCodes = [
   "transcript-present",
   "type-not-needed",
   "undo-closed",
+  "undo-unconfirmed",
   "unknown-attribute",
   "unknown-decision",
   "unknown-object",

@@ -4,7 +4,7 @@ import type { Issue } from "./envelope.ts";
 import { type FormField, type FormSchema, SelectOptions } from "./form.ts";
 import { currencyCode, instant, isoDate } from "./inputs.ts";
 import { addressParts } from "./lists.ts";
-import { isEmailAddress, isPhoneNumber } from "./value-flaws.ts";
+import { addressOf, isEmailAddress, isPhoneNumber } from "./value-flaws.ts";
 
 /**
  * How a value of each Attribute type is checked before it is stored (docs/data-model.md, Attribute
@@ -18,6 +18,15 @@ export interface TypedField {
   name: string;
   type: string;
   config: Record<string, unknown>;
+}
+
+/**
+ * How a check reads email and phone values: `strict` (API version 2026-10-21, records-lists 5.2)
+ * judges them; `lenient` stores any text, as 2026-10-11 did, for a caller pinned to it and for an
+ * import's Undo putting back a value stored before the check.
+ */
+export interface CheckOptions {
+  contacts?: "strict" | "lenient";
 }
 
 /** A value as it is stored, or the one problem with it. */
@@ -114,21 +123,25 @@ export const valueChecks = {
   text,
   // An address or a number is judged where every value is (records-lists 5.2): a record's edit, a
   // form's answer, and an import's row read the same sentence.
-  email(value, field) {
+  // Stored as the address alone, trimmed: "Jane Doe <jane@example.org>" is "jane@example.org".
+  email(value, field, opts = {}) {
     const checked = text(value, field);
-    if (!checked.ok || isEmailAddress(value as string)) return checked;
+    if (!checked.ok || opts.contacts === "lenient") return checked;
+    if (isEmailAddress(value as string)) return stored(addressOf(value as string));
     return bad(field, "an email address, such as name@example.org");
   },
-  phone(value, field) {
+  phone(value, field, opts = {}) {
     const said =
       typeof value === "string"
         ? value
         : value && typeof value === "object"
           ? (value as { e164?: unknown }).e164
           : undefined;
-    if (typeof said !== "string" || !isPhoneNumber(said))
+    const lenient = opts.contacts === "lenient";
+    if (typeof said !== "string" || (!lenient && !isPhoneNumber(said)))
       return bad(field, "a phone number, such as +1 202 555 0143");
-    return stored(typeof value === "string" ? value : only(value as object, phoneParts));
+    if (typeof value !== "string") return stored(only(value as object, phoneParts));
+    return stored(lenient ? value : value.trim());
   },
   number(value, field) {
     return typeof value === "number" && Number.isFinite(value)
@@ -164,14 +177,16 @@ export const valueChecks = {
   },
   record_reference: reference("record_id", "a record"),
   actor_reference: reference("actor_id", "a person"),
-} satisfies Record<string, (value: unknown, field: TypedField) => Checked>;
+} satisfies Record<string, (value: unknown, field: TypedField, opts?: CheckOptions) => Checked>;
 
 export type ValueTypeName = keyof typeof valueChecks;
 
 /** One element of a value, checked by its field's type. */
-export function checkElement(field: TypedField, value: unknown): Checked {
-  const check = (valueChecks as Record<string, (v: unknown, f: TypedField) => Checked>)[field.type];
-  return check ? check(value, field) : bad(field, "a supported value");
+export function checkElement(field: TypedField, value: unknown, opts: CheckOptions = {}): Checked {
+  const check = (
+    valueChecks as Record<string, (v: unknown, f: TypedField, o?: CheckOptions) => Checked>
+  )[field.type];
+  return check ? check(value, field, opts) : bad(field, "a supported value");
 }
 
 /** No answer: nothing, blank text, no option chosen, or an amount without one. */
@@ -192,9 +207,9 @@ const typed = (f: FormField): TypedField => ({
 });
 
 /** A field's value as stored, or its problem; nothing for an empty one the form does not require. */
-function checkField(f: FormField, v: unknown): Checked | null {
+function checkField(f: FormField, v: unknown, opts: CheckOptions): Checked | null {
   if (isEmptyAnswer(v, f.type)) return f.required ? problem(`${f.label} is required.`) : null;
-  if (f.type !== "multi_select") return checkElement(typed(f), v);
+  if (f.type !== "multi_select") return checkElement(typed(f), v, opts);
   if (!Array.isArray(v)) return problem(`${f.label} takes a list of options.`);
   const out: unknown[] = [];
   for (const e of v) {
@@ -214,11 +229,12 @@ export function checkFormValues(
   schema: Pick<FormSchema, "fields">,
   values: Record<string, unknown>,
   prefix: string,
+  opts: CheckOptions = {},
 ): { values: Record<string, unknown>; issues: Issue[] } {
   const out: Record<string, unknown> = {};
   const issues: Issue[] = [];
   for (const f of schema.fields) {
-    const checked = checkField(f, values[f.slug]);
+    const checked = checkField(f, values[f.slug], opts);
     if (checked && !checked.ok) issues.push({ path: [prefix, f.slug], message: checked.message });
     else if (checked) out[f.slug] = checked.value;
   }
@@ -257,6 +273,7 @@ export interface CheckedAttribute extends TypedField {
 export function checkAttributeValue(
   a: CheckedAttribute,
   value: unknown,
+  opts: CheckOptions = {},
 ): { ok: true; value: unknown[] } | { ok: false; message: string } {
   if (a.is_multi_value && value != null && !Array.isArray(value))
     return problem(`${a.name} takes a list of values.`) as { ok: false; message: string };
@@ -264,7 +281,7 @@ export function checkAttributeValue(
   const out: unknown[] = [];
   for (const v of given) {
     if (typeof v === "string" && v.trim() === "") continue;
-    const checked = checkElement(a, v);
+    const checked = checkElement(a, v, opts);
     if (!checked.ok) return checked;
     out.push(checked.value);
   }
@@ -280,7 +297,7 @@ export function checkAttributeValue(
 export function recordValueIssues(
   attributes: readonly CheckedAttribute[],
   values: Readonly<Record<string, unknown>>,
-  { partial = false } = {},
+  { partial = false, ...opts }: { partial?: boolean } & CheckOptions = {},
 ): Issue[] {
   const bySlug = new Map(attributes.map((a) => [a.slug, a]));
   const required = partial
@@ -288,7 +305,7 @@ export function recordValueIssues(
     : attributes.filter((a) => a.is_required && !a.archived_at).map((a) => a.slug);
   const issues: Issue[] = [];
   for (const slug of new Set([...Object.keys(values), ...required])) {
-    const message = attributeProblem(bySlug.get(slug), slug, values[slug]);
+    const message = attributeProblem(bySlug.get(slug), slug, values[slug], opts);
     if (message) issues.push({ path: ["values", slug], message });
   }
   return issues;
@@ -299,20 +316,28 @@ export function attributeProblem(
   a: CheckedAttribute | undefined,
   slug: string,
   value: unknown,
+  opts: CheckOptions = {},
 ): string | null {
   if (!a) return `There is no attribute named ${slug}.`;
   if (a.archived_at) return `${a.name} is archived.`;
-  const checked = checkAttributeValue(a, value);
+  const checked = checkAttributeValue(a, value, opts);
   return checked.ok ? null : checked.message;
 }
 
-/** A new Record's values, each Attribute not archived and given none taking its default. */
-export function withDefaults<
-  A extends { slug: string; archived_at: Date | string | null; default_value: unknown },
->(attributes: readonly A[], values: Readonly<Record<string, unknown>>): Record<string, unknown> {
+/**
+ * A new Record's values, each Attribute not archived and given none taking its default. A default
+ * its own check refuses, set before the check (an email default that is no address), is left out,
+ * so it never blocks a create; the Attributes page marks it (review S1).
+ */
+export function withDefaults<A extends CheckedAttribute & { default_value: unknown }>(
+  attributes: readonly A[],
+  values: Readonly<Record<string, unknown>>,
+  opts: CheckOptions = {},
+): Record<string, unknown> {
   const out = { ...values };
   for (const a of attributes) {
-    if (!a.archived_at && a.default_value != null && out[a.slug] == null)
+    if (a.archived_at || a.default_value == null || out[a.slug] != null) continue;
+    if (checkAttributeValue({ ...a, is_required: false }, a.default_value, opts).ok)
       out[a.slug] = a.default_value;
   }
   return out;

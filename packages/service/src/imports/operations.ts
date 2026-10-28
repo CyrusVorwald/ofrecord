@@ -4,11 +4,11 @@ import * as contracts from "@ofrecord/schemas/contracts/imports";
 import { addressPartNames } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { invalid, invalidFields, isServiceError } from "../errors.ts";
+import { invalid, invalidFields, isServiceError, refused } from "../errors.ts";
 import { idKey, pagedRowsBy } from "../pagination.ts";
 import { loadObject } from "../records/index.ts";
 import { type AttributeDef, attributesOfObject, checkNamed } from "../records/values.ts";
-import { implement } from "../registry/definition.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
 import { jsonb } from "../sql.ts";
 import { applyImport, undoImport } from "./apply.ts";
 import { notImportable, type Override } from "./cells.ts";
@@ -26,6 +26,8 @@ function mappingProblem(
   attributes: readonly AttributeDef[],
   other: number | undefined,
 ): string | null {
+  if (key === contracts.RECORD_ID_KEY)
+    return other === undefined ? null : `Column ${other + 1} already holds the Record ID.`;
   const { slug, part } = keyOf(key);
   const a = attributes.find((x) => x.slug === slug);
   if (!a) return `There is no attribute ${slug} on this object.`;
@@ -73,10 +75,14 @@ const createImport = implement(contracts.createImport, {
     }
     const id = uuidv7();
     const naming = (await namingOf(ctx.tx, object.id, attributes))?.slug ?? null;
+    const mapped = autoMap(sheet.header, attributes, naming, {
+      one: object.name,
+      many: object.plural_name,
+    });
     await ctx.tx.execute(
-      sql`INSERT INTO import_jobs (id, organization_id, project_id, target, object_id, file_name, columns, rows, line_numbers, row_count, mapping, created_at, created_by_actor_id)
+      sql`INSERT INTO import_jobs (id, organization_id, project_id, target, object_id, file_name, columns, rows, line_numbers, row_count, mapping, auto_mapping, created_at, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${object.project_id}, 'records', ${object.id}, ${input.file_name},
-                  ${jsonb(sheet.header)}, ${jsonb(sheet.rows)}, ${jsonb(sheet.lines)}, ${sheet.rows.length}, ${jsonb(autoMap(sheet.header, attributes, naming))}, ${ctx.now}, ${ctx.actor.id})`,
+                  ${jsonb(sheet.header)}, ${jsonb(sheet.rows)}, ${jsonb(sheet.lines)}, ${sheet.rows.length}, ${jsonb(mapped)}, ${jsonb(mapped)}, ${ctx.now}, ${ctx.actor.id})`,
     );
     return jobOut(ctx, await loadJob(ctx, id), attributes);
   },
@@ -86,14 +92,21 @@ const mapImport = implement(contracts.mapImport, {
   scope: "handler",
   async handler(ctx, input) {
     const { job, attributes } = await draftOf(ctx, input.import_id);
-    limitPlans(ctx);
+    limitPlans(ctx, job.id);
     const issues = mappingIssues(input.mapping, job.columns.length, attributes);
     if (issues.length) throw invalidFields(issues);
     const onMatch = input.on_match ?? job.on_match;
+    // Each change counts, so an apply proves which plan its importer saw (review B2).
+    const version = job.plan_version + 1;
     await ctx.tx.execute(
-      sql`UPDATE import_jobs SET mapping = ${jsonb(input.mapping)}, on_match = ${onMatch} WHERE id = ${job.id}`,
+      sql`UPDATE import_jobs SET mapping = ${jsonb(input.mapping)}, on_match = ${onMatch}, plan_version = ${version}
+           WHERE id = ${job.id}`,
     );
-    return jobOut(ctx, { ...job, mapping: input.mapping, on_match: onMatch }, attributes);
+    return jobOut(
+      ctx,
+      { ...job, mapping: input.mapping, on_match: onMatch, plan_version: version },
+      attributes,
+    );
   },
 });
 
@@ -126,7 +139,7 @@ const reviewImport = implement(contracts.reviewImport, {
   scope: "handler",
   async handler(ctx, input) {
     const { job, attributes } = await draftOf(ctx, input.import_id);
-    limitPlans(ctx);
+    limitPlans(ctx, job.id);
     const slug = job.mapping[input.column];
     const a = slug ? attributes.find((x) => x.slug === slug) : undefined;
     if (!a) {
@@ -140,10 +153,11 @@ const reviewImport = implement(contracts.reviewImport, {
     if (choice) kept[raw] = choice;
     else delete kept[raw];
     const overrides = { ...job.overrides, [column]: kept };
+    const version = job.plan_version + 1;
     await ctx.tx.execute(
-      sql`UPDATE import_jobs SET overrides = ${jsonb(overrides)} WHERE id = ${job.id}`,
+      sql`UPDATE import_jobs SET overrides = ${jsonb(overrides)}, plan_version = ${version} WHERE id = ${job.id}`,
     );
-    return jobOut(ctx, { ...job, overrides }, attributes);
+    return jobOut(ctx, { ...job, overrides, plan_version: version }, attributes);
   },
 });
 
@@ -163,7 +177,8 @@ const listImports = implement(contracts.listImports, {
         p,
       ) => sql`SELECT j.id, j.file_name, j.status, j.row_count, j.outcome, j.created_at, j.created_by_actor_id,
                         j.applied_at, j.applied_by_actor_id, j.undo_until, j.undone_at, j.undone_by_actor_id
-                   FROM import_jobs j WHERE j.object_id = ${object.id} AND ${p.after} ${p.tail}`,
+                   FROM import_jobs j WHERE j.object_id = ${object.id} AND j.discarded_at IS NULL
+                    AND ${p.after} ${p.tail}`,
     );
     return {
       ...page,
@@ -181,8 +196,42 @@ type ImportListed = Omit<
   "counts"
 > & { outcome: { rows?: { outcome: "create" | "update" | "skip" }[] } };
 
+/**
+ * A draft set aside, or brought back (owner, 28 October): soft, as a comment's delete is, so the
+ * list removes it at once with Undo, which is `restore-import`. A discarded draft may not be mapped,
+ * reviewed or applied, and the worker deletes it a day after.
+ */
+async function setDiscarded(ctx: OperationContext, importId: string, discarded: boolean) {
+  const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
+  const attributes = await writable(ctx, job.object_id, job.project_id);
+  if (job.status !== "draft")
+    throw refused({
+      code: "import-done",
+      message: "Only a draft import is discarded or restored; this one was applied.",
+    });
+  if (!!job.discarded_at !== discarded)
+    await ctx.tx.execute(
+      discarded
+        ? sql`UPDATE import_jobs SET discarded_at = ${ctx.now}, discarded_by_actor_id = ${ctx.actor.id} WHERE id = ${job.id}`
+        : sql`UPDATE import_jobs SET discarded_at = NULL, discarded_by_actor_id = NULL WHERE id = ${job.id}`,
+    );
+  return jobOut(ctx, await loadJob(ctx, job.id), attributes);
+}
+
+const discardImport = implement(contracts.discardImport, {
+  scope: "handler",
+  handler: (ctx, input) => setDiscarded(ctx, input.import_id, true),
+});
+
+const restoreImport = implement(contracts.restoreImport, {
+  scope: "handler",
+  handler: (ctx, input) => setDiscarded(ctx, input.import_id, false),
+});
+
 export const importOperations = [
   listImports,
+  discardImport,
+  restoreImport,
   createImport,
   mapImport,
   getImport,

@@ -300,11 +300,16 @@ async function objectColumns(ctx: OperationContext, objectId: string): Promise<C
   );
 }
 
-/** A records list's columns: each record's name, the Attribute columns in order, when it was made. */
+/**
+ * A records list's columns: each record's own id, which an import of the file matches exactly
+ * (owner, 28 October, as HubSpot's and Attio's "Record ID"), its name, the Attribute columns in
+ * order, and when it was made.
+ */
 const recordFileColumns = (
   columns: readonly Column[],
   text: (a: Column, value: unknown) => string,
 ): CsvColumn<RecordItem>[] => [
+  { name: "Record ID", value: (r) => r.id },
   { name: "Name", value: (r) => r.title },
   ...attributeColumns(columns, text, (r: RecordItem, a) => many(r.values[a.slug])),
   { name: "Created", value: (r) => iso(r.created_at) },

@@ -5,27 +5,65 @@
  */
 
 /**
- * An address as a person writes one: a local part, an @, and a domain with a dot and a top-level
- * name of letters, as zod's `email()` and HubSpot's importer read it; at most 320 characters.
+ * The local part as WHATWG's valid email address reads it (html.spec.whatwg.org, "valid e-mail
+ * address"), RFC 5322's atext and dots, with letters of any script, as an address in another
+ * language is written (review S1).
  */
-const ADDRESS =
-  /^(?!\.)(?!.*\.\.)[A-Za-z0-9_'+\-.]*[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
-
-export const isEmailAddress = (text: string) => text.length <= 320 && ADDRESS.test(text.trim());
-
-/** An extension after the number: "x 12", "ext. 12", "#12". */
-const EXTENSION = /\s*(?:ext\.?|x|#)\s*\d{1,6}$/i;
-/** The number itself: digits with the spaces, dots, dashes and brackets people group them by, one + first. */
-const DIALLED = /^\+?[\d\s().-]+$/;
+const LOCAL = /^[\p{L}\p{N}!#$%&'*+/=?^_`{|}~.-]+$/u;
+/** One label of a domain: letters of any script (an IDN) or punycode, digits, and inner hyphens. */
+const LABEL = /^[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]{0,61}[\p{L}\p{N}\p{M}])?$/u;
+/** The last label: a name of letters, or punycode (`xn--p1ai`), never digits alone. */
+const TOP = /^(?:[\p{L}\p{M}]{2,63}|xn--[a-z0-9-]{1,59})$/iu;
 
 /**
- * A phone number as a person writes one, in any country's grouping: 7 to 15 digits (the E.164
- * maximum), only grouping marks between them, and an extension at most.
+ * An address as a mail program exports a contact, "Jane Doe <jane@example.org>", read down to the
+ * address; anything else as it is, trimmed.
+ */
+export function addressOf(text: string): string {
+  const named = /<([^<>]+)>\s*$/.exec(text.trim());
+  return (named?.[1] ?? text).trim();
+}
+
+/**
+ * An address as people write one: a local part, an @, and a domain of at least two labels whose
+ * last is a name or punycode, at most 320 characters; read after `addressOf`.
+ */
+export function isEmailAddress(text: string) {
+  const address = addressOf(text);
+  if (address.length > 320) return false;
+  const at = address.lastIndexOf("@");
+  if (at < 1) return false;
+  const local = address.slice(0, at);
+  const labels = address.slice(at + 1).split(".");
+  return (
+    LOCAL.test(local) &&
+    !local.startsWith(".") &&
+    !local.endsWith(".") &&
+    !local.includes("..") &&
+    labels.length >= 2 &&
+    labels.every((l) => LABEL.test(l)) &&
+    TOP.test(labels.at(-1) ?? "")
+  );
+}
+
+/** An extension after the number: "x 12", "ext. 12", "extension 12", "#12". */
+const EXTENSION = /\s*(?:ext(?:ension)?\.?|x|#)\s*\d{1,6}$/i;
+/** The number itself: digits, the marks people group them by, one + first, and a vanity word. */
+const DIALLED = /^\+?[\d\s().\-/A-Z]+$/;
+
+/**
+ * A phone number in any country's way of writing it, a vanity number ("1-800-FLOWERS"), or an
+ * internal extension alone ("x1234"): at least three digits, at most 15 before an extension, and
+ * nothing but digits, grouping marks and capital letters. Only text that is plainly no number
+ * ("call me", "n/a") is refused (review S1).
  */
 export function isPhoneNumber(text: string) {
-  const number = text.trim().replace(EXTENSION, "");
+  const said = text.trim();
+  if (/^(?:ext(?:ension)?\.?|x|#)\s*\d{1,6}$/i.test(said)) return true;
+  const number = said.replace(EXTENSION, "");
   const digits = number.replace(/\D/g, "").length;
-  return DIALLED.test(number) && digits >= 7 && digits <= 15;
+  const letters = number.replace(/[^A-Z]/g, "").length;
+  return DIALLED.test(number) && digits >= 3 && digits + letters <= 15 && letters <= 10;
 }
 
 /** What a stored phone value's text is: the text itself, or its E.164 form. */
@@ -33,8 +71,9 @@ const phoneText = (value: unknown) =>
   typeof value === "string" ? value : String((value as { e164?: unknown } | null)?.e164 ?? "");
 
 /**
- * Why a value an Attribute holds is not what its type says, for a value kept from before the test,
- * or null: "Not an email address", "Not a phone number". A list is flawed when any element is.
+ * Why a value an Attribute holds is not what its type says, for a value kept from before the test
+ * or a default set before it, or null: "Not an email address", "Not a phone number". A list is
+ * flawed when any element is.
  */
 export function valueFlaw(type: string, value: unknown): string | null {
   const elements = Array.isArray(value) ? value : value == null ? [] : [value];

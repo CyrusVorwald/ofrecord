@@ -52,6 +52,7 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { clearIntake } from "../unsent/index.ts";
+import { valueCheckOptions } from "../value-era.ts";
 import { checkCallback, createCallback } from "../webhooks/callbacks.ts";
 import { actorFor } from "./actor.ts";
 import { bindThenDecide } from "./bind-files.ts";
@@ -172,6 +173,7 @@ async function readIntake(ctx: OperationContext, input: StartInput, definition: 
     formVersion.schema,
     input.intake_values ?? {},
     "intake_values",
+    valueCheckOptions(),
   );
   return { formId: form.id, formVersion, responseId: undefined, values, issues };
 }
@@ -235,7 +237,7 @@ async function resolveRecord(
   for (const field of fields) {
     if (field.attribute) given[field.attribute] ??= intake.values[field.slug];
   }
-  const values = withDefaults(objectAttributes, given);
+  const values = withDefaults(objectAttributes, given, valueCheckOptions());
   const issues: Issue[] = [...intake.issues];
   const recordProblems = input.record_id
     ? []

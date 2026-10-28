@@ -388,9 +388,9 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       }),
     );
     const [header, ...body] = cells(made.csv);
-    expect(header).toEqual(["Name", "Code", "Awarded", "Balance", "Created"]);
+    expect(header).toEqual(["Record ID", "Name", "Code", "Awarded", "Balance", "Created"]);
     // A negative number is its numeral, which the formula guard leaves as it is (review S3).
-    expect(body.map((r) => r.slice(0, 4))).toEqual([
+    expect(body.map((r) => r.slice(1, 5))).toEqual([
       ["Bridge repair", "B-2", "2026-05-03", "-1250.5"],
       ["Arts week", "'@SUM(A1)", "2026-05-03", "-1250.5"],
     ]);
@@ -452,6 +452,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       }),
     );
     expect(cells(made.csv)[0]).toEqual([
+      "Record ID",
       "Name",
       "Award amount",
       "Award amount currency",
@@ -463,7 +464,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       id: string;
       counts: Record<string, number>;
       rows: { problems: unknown[] }[];
-      possible_duplicates: unknown;
+      match_by: string | null;
       columns: { name: string; attribute: string | null; currency_of: string | null }[];
     }>("create-import", "admin", {
       object_id: award.id,
@@ -472,6 +473,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     });
     // The mapping step names what the currency columns do, though no Attribute takes them (R3-N3).
     expect(job.columns.map((c) => [c.name, c.attribute, c.currency_of])).toEqual([
+      ["Record ID", "@id", null],
       ["Name", "name", null],
       ["Award amount", "award_amount", null],
       ["Award amount currency", null, "award_amount"],
@@ -480,22 +482,11 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       ["Created", null, null],
     ]);
     expect(job.rows).toHaveLength(1);
-    // The file's row is the list's own record, met by its name (records-lists RL-5c): updating it
-    // reads the amounts back onto it.
-    expect(job.possible_duplicates).toMatchObject({ count: 1, names: ["Bridge repair"] });
-    const update = (id: string, mapping: (string | null)[]) =>
-      h.run<{ counts: Record<string, number>; rows: { problems: { message: string }[] }[] }>(
-        "map-import",
-        "admin",
-        { import_id: id, mapping, on_match: "update" },
-      );
-    const planned = await update(
-      job.id,
-      job.columns.map((c) => c.attribute),
-    );
-    expect(planned.rows[0]?.problems).toEqual([]);
-    expect(planned.counts).toMatchObject({ update: 1 });
-    await h.run("apply-import", "admin", { import_id: job.id, expected: planned.counts });
+    // The file's row is the list's own record, by its Record ID (owner decision a): with no choice
+    // made, it updates that record, and its amounts read back onto it.
+    expect(job).toMatchObject({ match_by: "record_id", counts: { create: 0, update: 1, skip: 0 } });
+    expect(job.rows[0]?.problems).toEqual([]);
+    await h.run("apply-import", "admin", { import_id: job.id, expected: job.counts });
     const back = await h.run<{ items: { values: Record<string, unknown> }[] }>(
       "list-records",
       "admin",
@@ -508,18 +499,13 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     });
     // A currency cell edited to another than its Attribute's is that row's problem, said.
     const [header, row] = cells(made.csv);
-    const edited = [header, row?.map((c, i) => (i === 4 ? "GBP" : c))]
+    const edited = [header, row?.map((c, i) => (i === 5 ? "GBP" : c))]
       .map((r) => r?.join(","))
       .join("\r\n");
     const refused = await h.run<{
-      id: string;
-      columns: { attribute: string | null }[];
+      rows: { problems: { message: string }[] }[];
     }>("create-import", "admin", { object_id: award.id, file_name: "edited.csv", text: edited });
-    const replanned = await update(
-      refused.id,
-      refused.columns.map((c) => c.attribute),
-    );
-    expect(replanned.rows[0]?.problems.map((p) => p.message)).toEqual([
+    expect(refused.rows[0]?.problems.map((p) => p.message)).toEqual([
       expect.stringContaining("USD"),
     ]);
   });

@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { isEmailAddress, isPhoneNumber, valueFlaw } from "./value-flaws.ts";
+import { addressOf, isEmailAddress, isPhoneNumber, valueFlaw } from "./value-flaws.ts";
 
 describe("isEmailAddress", () => {
-  it.each(["ada@example.org", "a.b+c@sub.example.co.uk", " ada@example.org "])(
-    "reads %s as one",
-    (t) => expect(isEmailAddress(t)).toBe(true),
-  );
+  it.each([
+    "ada@example.org",
+    "a.b+c@sub.example.co.uk",
+    " ada@example.org ",
+    "first&last@x.com",
+    "a/b@x.org",
+    "user@example.xn--p1ai",
+    "user@münchen.de",
+    "josé@example.es",
+    "Jane Doe <jane@example.org>",
+  ])("reads %s as one", (t) => expect(isEmailAddress(t)).toBe(true));
   it.each([
     "not-an-email",
     "ada@",
@@ -14,9 +21,15 @@ describe("isEmailAddress", () => {
     "ada@@example.org",
     "a b@example.org",
     "ada..b@example.org",
+    ".ada@example.org",
+    "ada@example.123",
   ])("refuses %s", (t) => expect(isEmailAddress(t)).toBe(false));
   it("refuses an address longer than 320 characters", () =>
     expect(isEmailAddress(`${"a".repeat(310)}@example.org`)).toBe(false));
+  it("reads a mail program's contact down to its address", () => {
+    expect(addressOf("Jane Doe <jane@example.org> ")).toBe("jane@example.org");
+    expect(addressOf(" ada@example.org ")).toBe("ada@example.org");
+  });
 });
 
 describe("isPhoneNumber", () => {
@@ -28,10 +41,14 @@ describe("isPhoneNumber", () => {
     "5550143",
     "202-555-0143 ext. 12",
     "202 555 0143 x12",
+    "x1234",
+    "ext. 204",
+    "1-800-FLOWERS",
+    "+49 (0)30 1234567",
+    "0049/30/1234567",
   ])("reads %s as one", (t) => expect(isPhoneNumber(t)).toBe(true));
-  it.each(["call me", "555-01", "1234567890123456", "202+555", "202 555 0143 then 2", ""])(
-    "refuses %s",
-    (t) => expect(isPhoneNumber(t)).toBe(false),
+  it.each(["call me", "n/a", "12", "1234567890123456", "202+555", ""])("refuses %s", (t) =>
+    expect(isPhoneNumber(t)).toBe(false),
   );
 });
 
