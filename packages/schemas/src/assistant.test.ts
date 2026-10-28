@@ -89,6 +89,7 @@ describe("the assistant field", () => {
         "update-comment",
         "update-organization-settings",
         "update-project-audit-watch",
+        "update-role",
         "install-app",
         "update-installation",
         "submit-app-version",
