@@ -851,7 +851,10 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`(${IMPORT_READER}) OR ${WORKER}`),
     insert: write(`${CREATED} AND (${NULLABLE_WRITE})`),
     update: both(`(${IMPORT_READER}) OR ${WORKER}`, `(${NULLABLE_WRITE}) OR ${WORKER}`),
-    delete: read(`${WORKER_STALE} AND status = 'draft'`),
+    // A draft untouched for 30 days goes, and one its importer discarded a day ago (owner).
+    delete: read(
+      `(${WORKER_STALE} AND status = 'draft') OR (${WORKER} AND status = 'draft' AND discarded_at < now() - interval '1 day')`,
+    ),
   },
   /**
    * A notice is read by its recipient alone, while they read its Case, and by the System Actor,

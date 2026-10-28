@@ -11,6 +11,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
+import { withLenientContacts } from "../value-era.ts";
 import {
   countsOf,
   draftOf,
@@ -123,8 +124,13 @@ async function applyRow(
     overAddresses(attributes, row.values, before),
   );
   if (changed.length) {
-    at.outcome.before[recordId] = Object.fromEntries(changed.map((s) => [s, before[s] ?? null]));
-    at.outcome.changed[recordId] = previous;
+    // A record two rows reach keeps the values from before the first (review B1), though the plan
+    // lets one row alone update a record.
+    at.outcome.before[recordId] = {
+      ...Object.fromEntries(changed.map((s) => [s, before[s] ?? null])),
+      ...at.outcome.before[recordId],
+    };
+    at.outcome.changed[recordId] = { ...previous, ...at.outcome.changed[recordId] };
     await afterRecordChange(ctx, recordId, previous);
     ctx.emit([
       {
@@ -142,7 +148,14 @@ export const applyImport = implement(contracts.applyImport, {
   scope: "handler",
   async handler(ctx, input) {
     const { job, attributes } = await draftOf(ctx, input.import_id);
-    limitPlans(ctx);
+    limitPlans(ctx, job.id);
+    // The plan the person saw, by its version: a mapping or review changed since is shown (B2).
+    if (input.plan_version !== undefined && input.plan_version !== job.plan_version)
+      throw new ServiceError(
+        "conflict",
+        "The columns or the choices changed since this preview. Look over the plan and import again.",
+        { current: await jobOut(ctx, job, attributes) },
+      );
     const plan = await planRows(ctx, job.object_id, attributes, planInput(job));
     const counts = countsOf(plan.rows);
     if (counts.create + counts.update === 0)
@@ -163,11 +176,18 @@ export const applyImport = implement(contracts.applyImport, {
       plan.rows.flatMap((r) => (r.outcome === "update" ? [r.record_id as string] : [])),
     );
     const now = ctx.clock.now();
-    const outcome: Outcome = { match: plan.match?.slug ?? null, rows: [], before: {}, changed: {} };
+    const outcome: Outcome = {
+      match: plan.match?.slug ?? null,
+      match_by: plan.match_by,
+      rows: [],
+      before: {},
+      changed: {},
+    };
     for (const row of plan.rows) {
       const record_id =
         row.outcome === "skip" ? null : await applyRow(ctx, job, attributes, row, { now, outcome });
-      outcome.rows.push({ row: row.row, outcome: row.outcome, record_id, problems: row.problems });
+      const { problems, skip_reason } = row;
+      outcome.rows.push({ row: row.row, outcome: row.outcome, record_id, problems, skip_reason });
     }
     const until = new Date(now.getTime() + contracts.IMPORT_UNDO_MS);
     await ctx.tx.execute(
@@ -275,10 +295,13 @@ async function undoRecord(
       continue;
     }
     try {
-      const done = await inSavepoint(ctx, (inner) =>
-        setValues(inner.tx, scope, { record_id: at.recordId }, attributes, {
-          [a.slug]: at.before[a.slug] ?? null,
-        }),
+      // A value stored before email and phone were checked goes back as it was (review S1).
+      const done = await withLenientContacts(() =>
+        inSavepoint(ctx, (inner) =>
+          setValues(inner.tx, scope, { record_id: at.recordId }, attributes, {
+            [a.slug]: at.before[a.slug] ?? null,
+          }),
+        ),
       );
       Object.assign(previous, done.previous);
     } catch (error) {
@@ -299,6 +322,26 @@ async function undoRecord(
       at: at.now,
     },
   ]);
+}
+
+/** An Undo of more than this many records is confirmed first (interaction standard FB-4). */
+const UNDO_CONFIRMS_OVER = 15;
+
+/**
+ * Refuses an Undo of more than 15 records the person did not confirm, saying what it would do, so a
+ * caller that never showed the confirmation is told it (review S6).
+ */
+function refuseUnconfirmed(confirm: boolean | undefined, created: number, updated: number) {
+  if (confirm || created + updated <= UNDO_CONFIRMS_OVER) return;
+  const parts = [
+    created && `archives the ${created === 1 ? "record" : `${created} records`} it created`,
+    updated &&
+      `puts back the values it changed on ${updated === 1 ? "1 record" : `${updated} records`}`,
+  ].filter(Boolean);
+  throw refused({
+    code: "undo-unconfirmed",
+    message: `Undoing this import ${parts.join(" and ")}. Confirm it to undo.`,
+  });
 }
 
 export const undoImport = implement(contracts.undoImport, {
@@ -326,6 +369,7 @@ export const undoImport = implement(contracts.undoImport, {
         message:
           "The day to undo this import has passed. Change or archive its records one by one.",
       });
+    refuseUnconfirmed(input.confirm, created.length, Object.keys(outcome.before).length);
     const archived = await undoCreated(ctx, job, created, now);
     const kept: Kept = { records: created.length - archived.length, values: 0, problems: [] };
     for (const recordId of Object.keys(outcome.before).sort())

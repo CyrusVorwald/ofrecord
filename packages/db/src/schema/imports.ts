@@ -50,6 +50,13 @@ export const importJobs = pgTable(
      * there: skipped (the default), made to update that Record, or created anyway.
      */
     onMatch: text("on_match", { enum: importOnMatch }).notNull().default("skip"),
+    /**
+     * Counts every change to the mapping, `on_match` and the review, so an apply proves it applies
+     * the plan its importer saw (records-lists review B2).
+     */
+    planVersion: integer("plan_version").notNull().default(0),
+    /** Each column's Attribute as its header named it when the file was read (review N4). */
+    autoMapping: jsonb("auto_mapping").notNull().default(sql`'[]'::jsonb`),
     /** Once applied, each row's outcome and its Record, and what each updated Record held before. */
     outcome: jsonb("outcome").notNull().default(emptyObject),
     status: text("status", { enum: importStatuses }).notNull().default("draft"),
@@ -58,6 +65,9 @@ export const importJobs = pgTable(
     undoUntil: timestamptz("undo_until"),
     undoneByActorId: uuid("undone_by_actor_id"),
     undoneAt: timestamptz("undone_at"),
+    /** A draft set aside by its importer, restorable, deleted by the worker a day after (owner). */
+    discardedAt: timestamptz("discarded_at"),
+    discardedByActorId: uuid("discarded_by_actor_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -69,6 +79,7 @@ export const importJobs = pgTable(
       c.ref(t.objectId, (): Scoped => objects),
       c.actor(t.appliedByActorId, "applied_by_actor_id"),
       c.actor(t.undoneByActorId, "undone_by_actor_id"),
+      c.actor(t.discardedByActorId, "discarded_by_actor_id"),
       c.oneOf(t.target, importTargets),
       c.oneOf(t.status, importStatuses),
       c.oneOf(t.onMatch, importOnMatch),
@@ -79,6 +90,10 @@ export const importJobs = pgTable(
       c.check(
         "undone",
         sql`(${t.status} = 'undone') = (${t.undoneAt} IS NOT NULL AND ${t.undoneByActorId} IS NOT NULL)`,
+      ),
+      c.check(
+        "discarded",
+        sql`(${t.discardedAt} IS NULL) = (${t.discardedByActorId} IS NULL) AND (${t.discardedAt} IS NULL OR ${t.status} = 'draft')`,
       ),
       c.index(t.objectId, t.createdAt),
     ];

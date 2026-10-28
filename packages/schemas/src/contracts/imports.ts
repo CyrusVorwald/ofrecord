@@ -32,13 +32,29 @@ const rowOutcomes = ["create", "update", "skip"] as const;
 export const importOnMatch = ["skip", "update", "create"] as const;
 
 /**
- * What a column fills: an attribute's key, or one part of an address, `<key>.<part>`, such as
- * `address.city` (records-lists 6.6), as Attio maps a column to "Name > Full".
+ * The mapping key of a column of record ids, a list's own export's "Record ID" (owner, 28 October):
+ * it fills no attribute; it names the record a row updates.
+ */
+export const RECORD_ID_KEY = "@id";
+
+/** How the plan finds the record a row updates: its Record ID, a unique attribute, or its name. */
+const matchBy = ["record_id", "unique", "name"] as const;
+
+/**
+ * Why a row is skipped: a problem with its cells, the importer's choice for a name already here
+ * (`on_match`), or merged into an earlier row of the file with the same new name.
+ */
+const skipReasons = ["problem", "chosen", "merged"] as const;
+
+/**
+ * What a column fills: an attribute's key, one part of an address, `<key>.<part>`, such as
+ * `address.city` (records-lists 6.6), as Attio maps a column to "Name > Full", or `@id`, the
+ * records' own ids.
  */
 const mappingKey = z
   .string()
   .regex(
-    new RegExp(`^[a-z][a-z0-9_-]*(\\.(${addressParts.join("|")}))?$`),
+    new RegExp(`^(@id|[a-z][a-z0-9_-]*(\\.(${addressParts.join("|")}))?)$`),
     "Choose an attribute, or a part of an address.",
   )
   // A key, and a part's name after it.
@@ -115,6 +131,8 @@ const ImportRow = z
     cells: z.array(z.string()),
     /** Why it is skipped, each at the column it is about where it is about one. */
     problems: z.array(z.object({ column: z.int().nullable(), message: z.string() })),
+    /** For a skipped row, whether a problem, the importer's choice, or a merge skips it; else null. */
+    skip_reason: since(z.enum(skipReasons).nullable(), "2026-10-21"),
   })
   .meta({ id: "ImportRow" });
 
@@ -130,8 +148,15 @@ export const ImportJob = z
     attributes: z.array(ImportAttribute),
     /** The unique Attribute rows are matched to existing Records by; null when none is mapped. */
     match_attribute: z.string().nullable(),
+    /** How rows find the records they update; null when every row makes a new one. */
+    match_by: since(z.enum(matchBy).nullable(), "2026-10-21"),
     /** What a row whose name matches a record already there does (records-lists RL-5c). */
     on_match: since(z.enum(importOnMatch), "2026-10-21"),
+    /**
+     * Counts every change to the mapping and the review, so `apply-import` applies the plan the
+     * person saw and no other (review B2).
+     */
+    plan_version: since(z.int(), "2026-10-21"),
     /**
      * While no unique attribute is mapped, the rows whose name matches a record the caller reads:
      * the naming attribute, how many rows, and the first five names; null when none matches.
@@ -162,6 +187,9 @@ export const ImportJob = z
     undo_until: z.string().nullable(),
     undone_at: z.string().nullable(),
     undone_by_actor_id: z.string().nullable(),
+    /** When a draft was discarded and by whom (owner, 28 October); null while it is not. */
+    discarded_at: since(z.string().nullable(), "2026-10-21"),
+    discarded_by_actor_id: since(z.string().nullable(), "2026-10-21"),
     /**
      * What an Undo kept: records someone changed since or that something names now, values
      * someone changed since, and each value it could not put back, with why.
@@ -263,6 +291,11 @@ export const applyImport = contract({
      * since someone changed the records it matches, answers 409 with the new one.
      */
     expected: z.strictObject({ create: z.int(), update: z.int(), skip: z.int() }),
+    /**
+     * The plan version the person saw: a mapping or a review changed since answers 409 with the
+     * plan as it is now (review B2).
+     */
+    plan_version: since(z.int().optional(), "2026-10-21"),
   }),
   output: ImportJob,
   permissions: ["project.write"],
@@ -280,12 +313,19 @@ export const undoImport = contract({
   since: "2026-10-21",
   method: "POST",
   path: "/imports/{import_id}/undo",
-  input: z.strictObject({ import_id: rowId }),
+  input: z.strictObject({
+    import_id: rowId,
+    /**
+     * The person confirmed it: an Undo that changes more than 15 records is refused without it
+     * (`undo-unconfirmed`), saying what it would do (interaction standard FB-4; review S6).
+     */
+    confirm: since(z.boolean().optional(), "2026-10-21"),
+  }),
   output: ImportJob,
   permissions: ["project.write"],
   confirmation:
     "Undo the import: archive the records it created and put back the values it changed.",
-  errors: ["project-archived", "import-done", "undo-closed"],
+  errors: ["project-archived", "import-done", "undo-closed", "undo-unconfirmed"],
   description:
     "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). A record someone changed since or that a case or another record names now is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`.",
 });
@@ -349,11 +389,49 @@ export const listImports = contract({
   output: page(ImportSummary),
   permissions: ["project.read"],
   description:
-    "The imports of an object's records, newest first, as an import history lists them: drafts, those applied with what they did and until when they may be undone, and those undone. Each is listed to whoever may read it: its importer, or who may import and reads every record.",
+    "The imports of an object's records, newest first, as an import history lists them: drafts not discarded, those applied with what they did and until when they may be undone, and those undone. Each is listed to whoever may read it: its importer, or who may import and reads every record.",
+});
+
+export const discardImport = contract({
+  name: "discard-import",
+  group: "data",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/imports/{import_id}/discard",
+  input: z.strictObject({ import_id: rowId }),
+  output: ImportJob,
+  permissions: ["project.write"],
+  confirmation: "Discard the draft import.",
+  errors: ["project-archived", "import-done"],
+  idempotent: true,
+  description:
+    "Discards a draft import (owner, 28 October): it leaves the object's list of imports and may not be mapped, reviewed or applied until restored. A soft change, restored by restore-import; the worker deletes a draft discarded a day ago. Refused once applied or undone.",
+});
+
+export const restoreImport = contract({
+  name: "restore-import",
+  group: "data",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/imports/{import_id}/restore",
+  input: z.strictObject({ import_id: rowId }),
+  output: ImportJob,
+  permissions: ["project.write"],
+  confirmation: "Restore the discarded import.",
+  errors: ["project-archived", "import-done"],
+  idempotent: true,
+  description:
+    "Restores a discarded draft import to the object's list, as it was. Restoring one not discarded changes nothing.",
 });
 
 export const importContracts = [
   listImports,
+  discardImport,
+  restoreImport,
   createImport,
   mapImport,
   getImport,

@@ -175,11 +175,43 @@ const optionalDocuments: ChangeModule = {
   forward: (_operation, input) => withOptionalDocuments(input) as Record<string, unknown>,
 };
 
+/**
+ * Where a request converted from 2026-10-11 says its email and phone values are judged as that
+ * version judged them. A symbol, so no JSON body can carry it: only this conversion sets it, and the
+ * registry reads it before the contract does (records-lists review S1).
+ */
+export const CHECKED_AT_2026_10_11: unique symbol = Symbol.for(
+  "ofrecord.values-checked-at-2026-10-11",
+);
+
+/**
+ * Wave 7, records-lists 5.2: an email value must be an address and a phone value a number, from
+ * API version 2026-10-21. A caller pinned to 2026-10-11 could store any text there; its requests
+ * keep that, so nothing it sent before is refused now. The answer is unchanged.
+ */
+const contactValuesChecked: ChangeModule = {
+  date: "2026-10-21",
+  title: "Email and phone values are checked",
+  reason:
+    "An email value is an address and a phone value a number, judged on every write; a caller pinned to 2026-10-11 stores any text there, as before.",
+  operations: [
+    "create-record",
+    "update-record",
+    "set-fact",
+    "start-case",
+    "submit-form",
+    "try-process",
+  ],
+  back: (_operation, body) => body,
+  forward: (_operation, input) => ({ ...input, [CHECKED_AT_2026_10_11]: true }),
+};
+
 /** Every change module, oldest first. */
 export const changeModules: readonly ChangeModule[] = [
   remindersGroup,
   chosenEvents,
   optionalDocuments,
+  contactValuesChecked,
 ];
 
 /**

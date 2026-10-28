@@ -76,7 +76,7 @@ test("a records list exports its records as CSV from its menu", async ({ page, s
     const download = await exportFrom(page, "Parties list actions");
     expect(download.suggestedFilename()).toMatch(/^parties-\d{4}-\d{2}-\d{2}\.csv$/);
     const [header] = await lines(download);
-    expect(header).toMatch(/^Name,.*Created$/);
+    expect(header).toMatch(/^Record ID,Name,.*Created$/);
     await expect(page.getByText(/^Exported \d+ part(y|ies)$/)).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, undefined, slug);

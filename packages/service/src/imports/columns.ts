@@ -1,3 +1,4 @@
+import { RECORD_ID_KEY } from "@ofrecord/schemas/contracts/imports";
 import { addressPartNames, addressParts } from "@ofrecord/schemas/lists";
 
 /**
@@ -17,8 +18,9 @@ export interface Mappable {
 
 type Part = (typeof addressParts)[number];
 
-/** A mapping key's attribute and, for an address, its part. */
+/** A mapping key's attribute and, for an address, its part; `@id`, the records' ids, has neither. */
 export function keyOf(key: string): { slug: string; part: Part | null } {
+  if (key === RECORD_ID_KEY) return { slug: RECORD_ID_KEY, part: null };
   const [slug = "", part] = key.split(".");
   return {
     slug,
@@ -26,8 +28,16 @@ export function keyOf(key: string): { slug: string; part: Part | null } {
   };
 }
 
-/** A name as a header and an attribute's are compared: its letters and digits, lowercase. */
-export const folded = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+/**
+ * A name as a header and an attribute's are compared: its letters and digits in any script,
+ * lowercase, accents set apart and dropped, so "Téléphone" is "telephone" and "Телефон" keeps its
+ * letters (review N1).
+ */
+export const folded = (name: string) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
 
 /** A header read as itself and, ending in s, as its singular: "Emails" names Email. */
 const readings = (header: string) => {
@@ -48,18 +58,24 @@ const byName: Record<string, readonly string[]> = {
   category: ["type", "kind"],
 };
 
-/** Common headers for the attribute that names a record, folded. */
+/**
+ * Common headers for the attribute that names a record, folded: only those that are a whole name,
+ * never "First name" or "Last name" (review S3).
+ */
 const naming = [
   "name",
+  "fullname",
   "organization",
   "organisation",
-  "company",
-  "companyname",
   "organizationname",
   "organisationname",
-  "fullname",
+  "company",
+  "companyname",
   "legalname",
 ];
+
+/** Headers of a list's own ids, as its export writes them and HubSpot's and Attio's do. */
+const recordIds = ["recordid", "record_id", "id"].map(folded);
 
 /** Common headers for each part of an address, folded. */
 const byPart: Record<Part, readonly string[]> = {
@@ -78,43 +94,59 @@ interface Candidate {
   common: readonly string[];
 }
 
-/** Every key the attributes offer, each with the headers that name it. */
-function candidates(attributes: readonly Mappable[], namingSlug: string | null): Candidate[] {
-  return attributes
-    .filter((a) => !a.archived_at)
-    .flatMap((a): Candidate[] => {
-      if (a.type === "location")
-        return addressParts.map((part) => ({
-          key: `${a.slug}.${part}`,
-          exact: [folded(`${a.name} ${addressPartNames[part]}`), folded(`${a.name} ${part}`)],
-          common: [folded(addressPartNames[part]), ...byPart[part]],
-        }));
-      return [
-        {
-          key: a.slug,
-          exact: [folded(a.name), folded(a.slug)],
-          common: [
-            ...(byType[a.type] ?? []),
-            ...(byName[folded(a.name)] ?? []),
-            ...(a.slug === namingSlug ? naming : []),
-          ],
-        },
-      ];
-    });
+/** The object's names, for "<object> name": "Party name", "Parties name", "Vendor name". */
+export interface ObjectNames {
+  one: string;
+  many: string;
+}
+
+/** Every key the attributes offer, each with the headers that name it, the records' ids first. */
+function candidates(
+  attributes: readonly Mappable[],
+  namingSlug: string | null,
+  object: ObjectNames | null,
+): Candidate[] {
+  const ownName = object ? [folded(`${object.one} name`), folded(`${object.many} name`)] : [];
+  const ids: Candidate = { key: RECORD_ID_KEY, exact: recordIds, common: [] };
+  return [
+    ids,
+    ...attributes
+      .filter((a) => !a.archived_at)
+      .flatMap((a): Candidate[] => {
+        if (a.type === "location")
+          return addressParts.map((part) => ({
+            key: `${a.slug}.${part}`,
+            exact: [folded(`${a.name} ${addressPartNames[part]}`), folded(`${a.name} ${part}`)],
+            common: [folded(addressPartNames[part]), ...byPart[part]],
+          }));
+        return [
+          {
+            key: a.slug,
+            exact: [folded(a.name), folded(a.slug)],
+            common: [
+              ...(byType[a.type] ?? []),
+              ...(byName[folded(a.name)] ?? []),
+              ...(a.slug === namingSlug ? [...naming, ...ownName] : []),
+            ],
+          },
+        ];
+      }),
+  ];
 }
 
 /**
  * Each column matched to what its header names, each key once: first the headers spelled as an
- * attribute's name or key, then those that use a common name for it ("E-mail", "Phone number",
- * "Organization name", "Type", "City"), then any other header ending in "name" for the attribute
- * that names a record ("Vendor name"). An earlier pass never loses its match to a later one.
+ * attribute's name or key ("Record ID" the records' ids), then those that use a common name for it
+ * ("E-mail", "Phone number", "Organization name", "Party name", "Type", "City"). An earlier pass
+ * never loses its match to a later one, and a header with no letters or digits matches nothing.
  */
 export function autoMap(
   header: readonly string[],
   attributes: readonly Mappable[],
   namingSlug: string | null,
+  object: ObjectNames | null = null,
 ): (string | null)[] {
-  const offered = candidates(attributes, namingSlug);
+  const offered = candidates(attributes, namingSlug, object);
   const mapping: (string | null)[] = header.map(() => null);
   const taken = new Set<string>();
   const pass = (names: (c: Candidate, header: string) => boolean) =>
@@ -125,9 +157,9 @@ export function autoMap(
       taken.add(found.key);
       mapping[n] = found.key;
     });
-  pass((c, name) => readings(name).some((r) => c.exact.includes(r)));
-  pass((c, name) => readings(name).some((r) => c.common.includes(r)));
-  pass((c, name) => c.key === namingSlug && folded(name).endsWith("name"));
+  const read = (name: string) => readings(name).filter((r) => r !== "");
+  pass((c, name) => read(name).some((r) => c.exact.includes(r)));
+  pass((c, name) => read(name).some((r) => c.common.includes(r)));
   return mapping;
 }
 

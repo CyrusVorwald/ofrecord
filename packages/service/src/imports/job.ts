@@ -10,7 +10,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { notImportable, type Override } from "./cells.ts";
-import { autoMap, partsOf } from "./columns.ts";
+import { partsOf } from "./columns.ts";
 import {
   currencyPartners,
   distinctValues,
@@ -29,6 +29,7 @@ const SKIPPED_SHOWN = 200;
 /** What became of each row once applied, and what an Undo needs to put it back. */
 export interface Outcome {
   match: string | null;
+  match_by?: Plan["match_by"];
   rows: Omit<PlannedRow, "cells" | "values">[];
   /** Each updated Record's values before, as stored, by Attribute key, for an Undo to put back. */
   before: Record<string, Record<string, unknown>>;
@@ -50,6 +51,8 @@ export interface JobRow {
   mapping: (string | null)[];
   overrides: Record<string, Record<string, Override>>;
   on_match: OnMatch;
+  plan_version: number;
+  auto_mapping: (string | null)[];
   outcome: Outcome | Record<string, never>;
   created_at: Date;
   created_by_actor_id: string;
@@ -58,6 +61,8 @@ export interface JobRow {
   undo_until: Date | null;
   undone_at: Date | null;
   undone_by_actor_id: string | null;
+  discarded_at: Date | null;
+  discarded_by_actor_id: string | null;
 }
 
 /** An import the caller may read (its importer, or who may import and reads every record), locked if asked. */
@@ -65,8 +70,9 @@ export async function loadJob(ctx: OperationContext, id: string, lock = sql``) {
   const job = await one<JobRow>(
     ctx.tx,
     sql`SELECT id, project_id, object_id, file_name, status, row_count, columns, rows, line_numbers, mapping,
-               overrides, on_match, outcome, created_at, created_by_actor_id, applied_at, applied_by_actor_id,
-               undo_until, undone_at, undone_by_actor_id
+               overrides, on_match, plan_version, auto_mapping, outcome, created_at, created_by_actor_id,
+               applied_at, applied_by_actor_id, undo_until, undone_at, undone_by_actor_id, discarded_at,
+               discarded_by_actor_id
           FROM import_jobs WHERE id = ${id} ${lock}`,
   );
   if (!job) throw notFound("That import was not found.");
@@ -86,17 +92,19 @@ export const planInput = (job: JobRow) => ({
 });
 
 /**
- * Each person's plans in a minute (review S3): a plan reads every unique value of a file against
- * the Organization's records, so no one plans without limit; 60 a minute is a person working.
+ * Each person's plans in a minute, of each import (review S3, part 4 review S4): a plan reads every
+ * unique value of a file against the Organization's records, so no one plans without limit; 60 a
+ * minute of one import is a person working, and remapping one file never spends another's.
  */
 const planning = windowLimiter(60, 60_000);
-export function limitPlans(ctx: OperationContext) {
-  if (planning.slowed(ctx.actor.id, ctx.now))
+export function limitPlans(ctx: OperationContext, importId = "new") {
+  const key = `${ctx.actor.id}:${importId}`;
+  if (planning.slowed(key, ctx.now))
     throw new ServiceError(
       "unavailable",
       "Imports are being planned faster than OfRecord reads them. Try again in a minute.",
     );
-  planning.count(ctx.actor.id, ctx.now);
+  planning.count(key, ctx.now);
 }
 
 /** The Object's Attributes, once the caller may write its records in an open Project. */
@@ -106,8 +114,13 @@ export async function writable(ctx: OperationContext, objectId: string, projectI
   return attributesOfObject(ctx.tx, objectId);
 }
 
-/** Refuses a change to an import already applied or undone: its rows are what they did. */
+/** Refuses a change to an import already applied or undone, or set aside until restored. */
 function requireDraft(job: JobRow) {
+  if (job.discarded_at)
+    throw refused({
+      code: "import-done",
+      message: "This import was discarded. Restore it to change it or import it.",
+    });
   if (job.status !== "draft")
     throw refused({
       code: "import-done",
@@ -157,16 +170,31 @@ async function readableRecords(ctx: OperationContext, ids: readonly (string | nu
 }
 
 /** The job's rows, its plan while a draft, else what it did, with its cells while it keeps them. */
-async function plannedOf(ctx: OperationContext, job: JobRow, attributes: readonly AttributeDef[]) {
+async function plannedOf(
+  ctx: OperationContext,
+  job: JobRow,
+  attributes: readonly AttributeDef[],
+  naming: AttributeDef | null,
+) {
   if (job.status === "draft") {
-    const plan = await planRows(ctx, job.object_id, attributes, planInput(job));
-    return { match: plan.match?.slug ?? null, planned: plan.rows, duplicates: plan.duplicates };
+    const plan = await planRows(ctx, job.object_id, attributes, planInput(job), naming);
+    return {
+      match: plan.match?.slug ?? null,
+      match_by: plan.match_by,
+      planned: plan.rows,
+      duplicates: plan.duplicates,
+    };
   }
   const outcome = job.outcome as Outcome;
   const at = new Map(job.line_numbers.map((line, i) => [line, i]));
   return {
     match: outcome.match,
-    planned: outcome.rows.map((r) => ({ ...r, cells: job.rows[at.get(r.row) ?? -1] ?? [] })),
+    match_by: outcome.match_by ?? null,
+    planned: outcome.rows.map((r) => ({
+      ...r,
+      skip_reason: r.skip_reason ?? (r.outcome === "skip" ? "problem" : null),
+      cells: job.rows[at.get(r.row) ?? -1] ?? [],
+    })),
     duplicates: null as Plan["duplicates"],
   };
 }
@@ -177,7 +205,9 @@ export async function jobOut(
   job: JobRow,
   attributes: readonly AttributeDef[],
 ): Promise<z.input<typeof contracts.ImportJob>> {
-  const { match, planned, duplicates } = await plannedOf(ctx, job, attributes);
+  // The naming Attribute read once for the plan and the answer (review S4).
+  const naming = await namingOf(ctx.tx, job.object_id, attributes);
+  const { match, match_by, planned, duplicates } = await plannedOf(ctx, job, attributes, naming);
   const listed = shown(planned);
   const readable = await readableRecords(
     ctx,
@@ -188,9 +218,9 @@ export async function jobOut(
       ? await distinctValues(ctx.tx, attributes, planInput(job), contracts.IMPORT_REVIEW_VALUES)
       : { values: [], totals: [] };
   const partners = currencyPartners(attributes, job.mapping, job.columns);
-  // What the header alone would have chosen, so a column still on it reads "Matched by name".
-  const naming = await namingOf(ctx.tx, job.object_id, attributes);
-  const auto = autoMap(job.columns, attributes, naming?.slug ?? null);
+  // What the header alone chose when the file was read, so a column still on it reads "Matched
+  // by name", kept on the job so a later rule never changes an old draft's marks (review N4).
+  const auto = job.auto_mapping;
   return {
     id: job.id,
     project_id: job.project_id,
@@ -218,15 +248,18 @@ export async function jobOut(
       parts: partsOf(a),
     })),
     match_attribute: match,
+    match_by,
     on_match: job.on_match,
+    plan_version: job.plan_version,
     possible_duplicates: duplicates,
     counts: countsOf(planned),
-    rows: listed.map(({ row, outcome, record_id, cells, problems }) => ({
+    rows: listed.map(({ row, outcome, record_id, cells, problems, skip_reason }) => ({
       row,
       outcome,
       record_id: record_id && readable.has(record_id) ? record_id : null,
       cells,
       problems,
+      skip_reason,
     })),
     values: review.values,
     value_totals: review.totals,
@@ -237,6 +270,8 @@ export async function jobOut(
     undo_until: iso(job.undo_until),
     undone_at: iso(job.undone_at),
     undone_by_actor_id: job.undone_by_actor_id,
+    discarded_at: iso(job.discarded_at),
+    discarded_by_actor_id: job.discarded_by_actor_id,
     kept: job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null,
   };
 }

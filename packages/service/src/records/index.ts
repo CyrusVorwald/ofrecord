@@ -41,6 +41,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from "../sql.ts";
 import { clearNewRecord } from "../unsent/index.ts";
+import { valueCheckOptions } from "../value-era.ts";
 import { archiveRefusal, clearedDefaultRefusal, listAttributeUses } from "./attribute-uses.ts";
 import { displayNameOf, recordDisplayNames } from "./display-name.ts";
 import {
@@ -1122,7 +1123,7 @@ const createRecord = implement(contracts.createRecord, {
     ctx.require("project.write", projectId);
     await refuseArchived(ctx.tx, projectId);
     const attributes = await attributesOfObject(ctx.tx, object.id);
-    const values = withDefaults(attributes, input.values);
+    const values = withDefaults(attributes, input.values, valueCheckOptions());
     const issues = recordIssues(attributes, values);
     if (issues.length) throw invalidFields(issues);
     const id = uuidv7();

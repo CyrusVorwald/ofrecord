@@ -1,6 +1,7 @@
 import { scryptSync } from "node:crypto";
 import { isPerson } from "@ofrecord/engine";
 import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
+import { CHECKED_AT_2026_10_11 } from "@ofrecord/schemas/api-changes";
 import { rowId } from "@ofrecord/schemas/inputs";
 import {
   inFlight,
@@ -19,6 +20,7 @@ import { limitDryRuns } from "../limiter.ts";
 import { caseIn, readProject, refuseIfArchived, seesProject } from "../projects.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
+import { withLenientContacts } from "../value-era.ts";
 import { runAs } from "./context.ts";
 import type {
   Boundary,
@@ -45,7 +47,23 @@ export interface Executor extends RegistryDeps {
  * operation's work that must not wait in a transaction, the transaction, and every failure mapped
  * to a ServiceError.
  */
-export async function execute(
+export function execute(
+  executor: Executor,
+  name: string,
+  asked: CallerContext,
+  rawInput: unknown,
+): Promise<Executed> {
+  // A request converted from API version 2026-10-11 keeps that version's value checks (S1).
+  const pinned =
+    !!rawInput &&
+    typeof rawInput === "object" &&
+    (rawInput as Record<symbol, unknown>)[CHECKED_AT_2026_10_11] === true;
+  return pinned
+    ? withLenientContacts(() => executeOne(executor, name, asked, rawInput))
+    : executeOne(executor, name, asked, rawInput);
+}
+
+async function executeOne(
   executor: Executor,
   name: string,
   asked: CallerContext,
