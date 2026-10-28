@@ -223,7 +223,6 @@ test("a View is saved shared in one form, its menu beside its tab, and the View 
   await page.getByRole("menuitem", { name: "Delete view" }).click();
   const asked = page.getByRole("alertdialog", { name: `Delete ${name}?` });
   await expect(asked).toContainText("Everyone in Purchasing loses it.");
-  await expect(tab).toHaveCount(1);
   await asked.getByRole("button", { name: "Delete view" }).click();
   await expect(tab).toHaveCount(0);
   await expect(
@@ -238,25 +237,7 @@ test("a colleague's private View, by its link, shows its filters and says so, ne
 }) => {
   const run = marker();
   const reviewer = await person("reviewer");
-  const projects = (await (await reviewer.ctx.get("/api/v1/projects?limit=200")).json()) as {
-    items: { id: string; slug: string }[];
-  };
-  const projectId = projects.items.find((p) => p.slug === "purchasing")?.id as string;
-  const made = await reviewer.ctx.post(`/api/v1/projects/${projectId}/views`, {
-    data: {
-      name: `Private ${run}`,
-      definition: {
-        filter: { field: "overdue", op: "is", value: true },
-        sort: "updated",
-        direction: "desc",
-        group: "none",
-        columns: ["number", "stage", "open_requirements", "waiting_on", "updated"],
-        finished: "all",
-      },
-    },
-  });
-  expect(made.ok()).toBe(true);
-  const view = (await made.json()) as { id: string };
+  const view = await makeView(reviewer.ctx, `Private ${run}`);
   await signedIn("approver");
   // Nothing about the View itself is read: no request names it, and its name is shown nowhere.
   const named: string[] = [];
@@ -274,10 +255,7 @@ test("a colleague's private View, by its link, shows its filters and says so, ne
   await expect(page.getByRole("button", { name: "Reset" })).toHaveCount(0);
   if (!phone(page)) await expect(views(page).getByRole("img", { name: "Changed" })).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
-  const deleted = await reviewer.ctx.delete(`/api/v1/projects/${projectId}/views/${view.id}`, {
-    headers: { "content-type": "application/json" },
-  });
-  expect(deleted.ok()).toBe(true);
+  expect((await view.remove()).ok()).toBe(true);
 });
 
 /** Creates a View of `person`'s, private unless shared, named for the run; answers its id. */

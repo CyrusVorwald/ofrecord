@@ -301,7 +301,7 @@ export function ViewMenu({ menu, unsent }: { menu: ViewMenuOf; unsent: object })
 }
 
 /** Items in runs: the acts alone, and each group's choices under its label. */
-export function sectionsOf(items: ViewItem[]) {
+function sectionsOf(items: ViewItem[]) {
   const sections: { group?: string | undefined; items: ViewItem[] }[] = [];
   for (const item of items) {
     const last = sections.at(-1);
@@ -449,7 +449,7 @@ function RenameView({
 }
 
 /** What a View's going takes from others, in words: "2 people lose their favorite or subscription." */
-export function reachWords(reach: ViewReach | undefined): string {
+function reachWords(reach: ViewReach | undefined): string {
   if (!reach) return "Checking who follows it…";
   const people =
     reach.people > 0

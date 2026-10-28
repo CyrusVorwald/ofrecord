@@ -113,6 +113,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "get-member",
         "get-sign-in-settings",
         "get-start-checklist",
+        "get-view-reach",
         "invite-members",
         "list-attribute-uses",
         "list-audit-views",

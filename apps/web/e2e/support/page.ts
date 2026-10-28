@@ -245,7 +245,7 @@ export async function tabTo(page: Page, matches: () => Promise<boolean>) {
 export async function viewActs(page: Page, view: string) {
   if (phone(page)) {
     await page.getByRole("button", { name: "Case list actions" }).click();
-    return page.getByRole("dialog", { name: view });
+    return page.getByRole("menu", { name: view });
   }
   await page
     .getByRole("navigation", { name: "Views" })
@@ -256,20 +256,12 @@ export async function viewActs(page: Page, view: string) {
 
 /** One of a View's acts as `viewActs` opened it: an act, a choice of Visible to, or a check. */
 export const viewItem = (
-  page: Page,
+  _page: Page,
   scope: Locator,
   kind: "act" | "choice" | "check",
   name: string,
 ) =>
   scope.getByRole(
-    phone(page)
-      ? kind === "choice"
-        ? "radio"
-        : "button"
-      : kind === "act"
-        ? "menuitem"
-        : kind === "choice"
-          ? "menuitemradio"
-          : "menuitemcheckbox",
+    kind === "act" ? "menuitem" : kind === "choice" ? "menuitemradio" : "menuitemcheckbox",
     { name, exact: true },
   );
