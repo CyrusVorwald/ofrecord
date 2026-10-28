@@ -90,13 +90,22 @@ const unionOfUnions: Rule = (json, def, _, io) => {
   if (def.type !== "union" || !Array.isArray(json.anyOf)) return;
   const members = json.anyOf;
   json.anyOf = (def.options as unknown[]).flatMap((option, i) =>
-    defOf(option).type === "union" ? (choicesOf(option, io) ?? [members[i]]) : [members[i]],
+    isUnion(option) ? (choicesOf(option, io) ?? [members[i]]) : [members[i]],
   );
 };
 
+/**
+ * A union, or a union behind a depth limit (`boundedDepth`, runtime R5-1): a pipe that checks the
+ * input and passes it on unchanged, which the document writes as the union it passes to.
+ */
+function isUnion(schema: unknown): boolean {
+  const def = defOf(schema);
+  if (def.type === "union") return true;
+  return def.type === "pipe" && defOf(def.in).type === "transform" && isUnion(def.out);
+}
+
 const nullableUnion: Rule = (json, def, _, io) => {
-  if (def.type !== "nullable" || defOf(def.innerType).type !== "union" || idOf(def.innerType))
-    return;
+  if (def.type !== "nullable" || !isUnion(def.innerType) || idOf(def.innerType)) return;
   const inner = choicesOf(def.innerType, io);
   if (inner) json.anyOf = [...inner, { type: "null" }];
 };
