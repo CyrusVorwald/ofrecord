@@ -703,4 +703,26 @@ test("the editor's panel holds a part's name still as it is typed, and J and K s
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
   }
+
+test("a bar of Insights narrows the list beside it, and the list does not move (review S7)", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "On a phone the pane is a sheet that closes after the press.");
+  await signedIn("admin");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reading = Buffer.from(JSON.stringify({ measure: "cases", slice: "stage" })).toString(
+    "base64url",
+  );
+  await page.goto(`/projects/purchasing/cases?view=active&insights=${reading}`);
+  const list = page.getByRole("list", { name: "Cases" });
+  await expect(list).toBeVisible();
+  const pane = page.getByRole("complementary", { name: "Insights" });
+  const bar = pane.getByRole("button", { name: /^Review/ }).first();
+  await expect(bar).toBeVisible();
+  const was = await boxOf(list);
+  await bar.click();
+  await expect(page).toHaveURL(/drill=/);
+  await expect(page.getByText(/^Stage includes Review$/)).toBeVisible();
+  await expectInPlace(list, was, "The case list");
 });
