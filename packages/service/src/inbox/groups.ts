@@ -71,7 +71,7 @@ export const addressedKinds = ["mentioned", "replied", "returned"] as const;
  * last came into the inbox: its newest notice, or the end of a snooze no newer notice woke. `kinds` and `bys` are of the notices still shown.
  */
 export const inboxGroups = (me: string, now: Date): SQL =>
-  sql`(SELECT g.*, s.snoozed_until, s.read_through, s.done_through, s.marked_unread_at,
+  sql`(SELECT g.*, s.snoozed_until, s.snoozed_at, s.unsnoozed_at, s.read_through, s.done_through, s.marked_unread_at,
               COALESCE(s.snoozed_until > ${now} AND g.newest <= s.snoozed_at, false) AS snoozed,
               GREATEST(g.newest, COALESCE(s.unsnoozed_at, CASE WHEN s.snoozed_until <= ${now} AND g.newest <= s.snoozed_at THEN s.snoozed_until END)) AS moved
          FROM (
@@ -105,6 +105,8 @@ export interface GroupRow {
   snoozed: boolean;
   moved: Date;
   snoozed_until: Date | null;
+  snoozed_at: Date | null;
+  unsnoozed_at: Date | null;
   read_through: Date | null;
   done_through: Date | null;
   marked_unread_at: Date | null;

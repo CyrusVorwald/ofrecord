@@ -50,19 +50,22 @@ async function groupsOf(
   now: Date,
   keys: readonly string[] | null,
 ): Promise<Group[]> {
-  const found = await rows<GroupRow & { marks: Record<keyof Marks, string | null> | null }>(
+  const found = await rows<GroupRow>(
     tx,
-    sql`SELECT g.*, to_jsonb(s) AS marks FROM ${inboxGroups(me, now)} g
-          LEFT JOIN (SELECT group_key, read_through, done_through, snoozed_until, snoozed_at, unsnoozed_at, marked_unread_at
-                       FROM inbox_states WHERE actor_id = ${me}) s ON s.group_key = g.group_key
+    sql`SELECT g.* FROM ${inboxGroups(me, now)} g
          WHERE ${keys === null ? sql`true` : sql`g.group_key = ANY(${textArray([...keys])})`}
          ORDER BY g.group_key`,
   );
   return found.map((g) => ({
     ...g,
-    marks: Object.fromEntries(
-      fields.map((f) => [f, g.marks?.[f] ? new Date(g.marks[f] as string) : null]),
-    ) as unknown as Marks,
+    marks: {
+      read_through: g.read_through,
+      done_through: g.done_through,
+      snoozed_until: g.snoozed_until,
+      snoozed_at: g.snoozed_at,
+      unsnoozed_at: g.unsnoozed_at,
+      marked_unread_at: g.marked_unread_at,
+    },
   }));
 }
 
