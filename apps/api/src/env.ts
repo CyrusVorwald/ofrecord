@@ -23,7 +23,19 @@ const devDefaults = {
   EMAIL_FROM: "OfRecord <no-reply@ofrecord.local>",
 } as const;
 
+const port = z.coerce.number().int().min(1).max(65535);
+
 export const envSchema = z.object({
+  /** The profile file the loader reads (`apps/api/profiles/<name>.json`), or a path to one. */
+  OFRECORD_PROFILE: z.string().min(1).default("dev"),
+  /** The HTTP listener's port, as a host or CI sets it; it wins over `API_PORT`. */
+  PORT: port.optional(),
+  /** The checkout's slot port in `.env` (tools/dev-slot.ts); 3001 when neither is set. */
+  API_PORT: port.optional(),
+  /** `production` serves the built web app in the same process. */
+  NODE_ENV: z.enum(["development", "production", "test"]).optional(),
+  /** Where `NODE_ENV=production` serves the built web app from; unset, `apps/web/dist`. */
+  WEB_DIST: dir.optional(),
   DATABASE_URL: z.string().min(1),
   /** How many database sessions this process holds at most (docs/deployment-profiles.md, Database pool). */
   DATABASE_POOL_MAX: z.coerce.number().int().min(2).max(200).default(10),

@@ -89,6 +89,10 @@ export interface Profile {
   publicUrl: string;
   /** The build this process runs (`OFRECORD_RELEASE`). */
   release: string;
+  /** The identity provider's issuer as configured (`OIDC_ISSUER`), which the demo signs its people in at. */
+  oidcIssuer: string;
+  /** Where the server listens and whether it serves the built web app, from the settings. */
+  server: { port: number; webDist: string | null };
   databaseUrl: string;
   /** The most database sessions the process holds (`DATABASE_POOL_MAX`). */
   databasePoolMax: number;
@@ -782,8 +786,8 @@ const signUpOf = (l: Loading): Profile["signUp"] => ({
 });
 
 export async function loadProfile({
-  name = process.env.OFRECORD_PROFILE ?? "dev",
   env = process.env,
+  name = env.OFRECORD_PROFILE || "dev",
   profilesDir = resolve(import.meta.dirname, "../profiles"),
 }: LoadProfileOptions = {}): Promise<Profile> {
   const spec = readProfileFile(name, profilesDir);
@@ -871,6 +875,8 @@ export async function loadProfile({
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     release: l.settings.OFRECORD_RELEASE,
+    oidcIssuer: l.settings.OIDC_ISSUER,
+    server: serverOf(l.settings),
     databaseUrl: l.settings.DATABASE_URL,
     databasePoolMax: l.settings.DATABASE_POOL_MAX,
     clock,
@@ -882,6 +888,16 @@ export async function loadProfile({
     ),
     ...(chat.teamsApp ? { teamsApp: chat.teamsApp } : {}),
     signUp,
+  };
+}
+
+/** Where the server listens, and the built web app it serves in production (docs/deployment-profiles.md). */
+function serverOf(settings: Env): Profile["server"] {
+  const production = settings.NODE_ENV === "production";
+  return {
+    // PORT, as a host or CI sets it, wins over API_PORT, the checkout's slot in .env.
+    port: settings.PORT ?? settings.API_PORT ?? 3001,
+    webDist: production ? (settings.WEB_DIST ?? resolve(repoRoot, "apps/web/dist")) : null,
   };
 }
 

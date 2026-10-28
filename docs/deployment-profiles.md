@@ -134,10 +134,12 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `TEAMS_APP_ID`, `TEAMS_TENANT_ID` | unset; the local fake Teams needs neither | the `teams` adapter: the app's Entra application id, the audience of every inbound token and of the tab's single sign-on, and the tenant it is registered in, whose Graph token the tab's notices use and whose sign-ins the tab takes; its secret is `OFRECORD_SECRET_TEAMS_APP_SECRET` (`teams-app-secret`) |
 | `SLACK_APP_ID`, `SLACK_CLIENT_ID` (wave 5) | unset; the local fake Slack needs neither | the `slack` adapter: the app's id, which every payload must name, and its OAuth client id; its secrets are `OFRECORD_SECRET_SLACK_CLIENT_SECRET` (`slack-client-secret`) and `OFRECORD_SECRET_SLACK_SIGNING_SECRET` (`slack-signing-secret`), each with a dev default for the fake |
 | `GOOGLE_CALENDAR_CLIENT_ID` (wave 6) | unset; the dev profile uses the local fake Google | the `google` calendar: the OAuth client people connect their Google calendar through, read only; its secret is `OFRECORD_SECRET_GOOGLE_CALENDAR_CLIENT_SECRET` (`google-calendar-client-secret`), with a dev default for the fake |
-| `PORT` | `API_PORT`, the checkout's slot in `.env`, else 3001 | the HTTP listener, as a host or CI sets it |
-| `NODE_ENV` | unset; `production` serves the built web app in the same process | the server's start |
-| `WEB_DIST` | unset: `apps/web/dist` | where `NODE_ENV=production` serves the built web app from |
+| `PORT` | `API_PORT`, the checkout's slot in `.env`, else 3001; a whole number from 1 to 65535, or the server refuses to start naming it | the HTTP listener, as a host or CI sets it |
+| `NODE_ENV` | unset; `production` serves the built web app in the same process; `development`, `production`, or `test`, any other value refused | the server's start |
+| `WEB_DIST` | unset: `apps/web/dist`; a relative path is read from the repository's root | where `NODE_ENV=production` serves the built web app from |
 | `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
+
+The API reads its environment only through this list (`apps/api/src/env.ts`), validated once at start, so a malformed value stops the start naming the variable; Biome's `noProcessEnv` holds `apps/api/src` to it outside `env.ts` and `profile.ts` (quality api A-23). `pnpm dev:demo` alone also reads `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD`, `admin` and `admin` when unset, the compose Keycloak's administrator it lists the realm's users as.
 
 ### Teams (ADR 0014)
 

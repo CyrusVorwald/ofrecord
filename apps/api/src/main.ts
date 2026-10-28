@@ -1,5 +1,4 @@
 import type { Server } from "node:http";
-import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { createDb, databaseTime, searchScanNote } from "@ofrecord/db";
@@ -36,8 +35,8 @@ worker.start();
 // entry for every remaining request, both with the web app's headers (web-app.ts). In development the
 // web app runs under Vite and proxies the server's own paths here: /api, /auth, /email, and the
 // adapters' surfaces.
-if (process.env.NODE_ENV === "production") {
-  const webDist = resolve(process.env.WEB_DIST || resolve(import.meta.dirname, "../../web/dist"));
+const { webDist } = profile.server;
+if (webDist) {
   const { default: start } = (await import(pathToFileURL(`${webDist}/server/server.js`).href)) as {
     default: StartEntry;
   };
@@ -52,8 +51,7 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-// PORT, as a host or CI sets it, wins over API_PORT, the checkout's slot in .env.
-const port = Number(process.env.PORT || process.env.API_PORT || 3001);
+const { port } = profile.server;
 const server = serve({ fetch: app.fetch, port }, () => {
   console.log(`ofrecord api listening on :${port} (profile ${profile.name})`);
 });

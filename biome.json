@@ -347,6 +347,16 @@
       "plugins": ["./tools/biome/floating-then.grit"]
     },
     {
+      "includes": [
+        "apps/api/src/**",
+        "!apps/api/src/env.ts",
+        "!apps/api/src/profile.ts",
+        "!**/*.test.ts",
+        "!**/testing/**"
+      ],
+      "linter": { "rules": { "style": { "noProcessEnv": "error" } } }
+    },
+    {
       "includes": ["apps/*/src/**", "!**/*.test.ts", "!**/*.test.tsx", "!**/*.gen.ts"],
       "linter": {
         "rules": {
