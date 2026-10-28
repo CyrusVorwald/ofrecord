@@ -250,7 +250,7 @@ export const builtInFields: Record<QuerySubject, readonly QueryField[]> = {
     field("opened", "Opened", "instant"),
     field("due", "Due", "instant"),
     field("closed", "Closed", "instant"),
-    field("timeliness", "Timeliness", "choice", { values: timelinessValues }),
+    field("timeliness", "On time or late", "choice", { values: timelinessValues }),
     field("waiting_on", "Waiting on", "person", { many: true, roles: true }),
     field("case", "Case", "case"),
   ],

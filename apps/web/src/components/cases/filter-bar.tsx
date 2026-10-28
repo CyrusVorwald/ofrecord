@@ -6,6 +6,7 @@ import {
   type QueryCondition,
   type QueryField,
   type QueryFilter,
+  roleOfValue,
   roleValue,
 } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
@@ -44,9 +45,12 @@ import { ConditionEditor, Counted, countWords } from "@/components/query/conditi
 import { fieldGroups, joined } from "@/components/query/field-menu";
 import { SearchField } from "@/components/search-field";
 import { bind, inGroup, useActions } from "@/lib/actions";
+import { apiFetch } from "@/lib/api";
 import {
   type CasesSearch,
   filterKeys,
+  listDefaults,
+  listInput,
   orders,
   sameList,
   savedOnlyKeys,
@@ -167,7 +171,7 @@ export function FilterBar({
   const [advanced, setAdvanced] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
-  const roles = useAskedRoles(projectId, choosing, search.waiting_on_role);
+  const roles = useAskedRoles(projectId, search, choosing, search.waiting_on_role);
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
@@ -614,18 +618,42 @@ function personOptions(
 }
 
 /**
- * The Roles the Project's processes ask, by name, each once, as Waiting on's values after the
- * people (wave 7, RL-4): read while the menu is open, and the one chosen, which names its chip.
+ * The Roles whose pools the list's cases wait on, by name, each once, as Waiting on's values after
+ * the people (wave 7, RL-4; review N9): read from the list's own grouping by whom a case waits on,
+ * its other filters kept, so a pool of an older process version with open cases is offered too;
+ * read while the menu is open, with the one chosen, which names its chip.
  */
-function useAskedRoles(projectId: string, choosing: boolean, chosen: string | undefined) {
-  const { definitions } = useProcessDefinitions(projectId, choosing);
+function useAskedRoles(
+  projectId: string,
+  search: CasesSearch,
+  choosing: boolean,
+  chosen: string | undefined,
+) {
+  const {
+    assignee_actor_id: _person,
+    waiting_on_role: _role,
+    no_one_able: _noOne,
+    ...others
+  } = search;
+  const input = listInput(
+    projectId,
+    { ...others, limit: 1 },
+    { ...listDefaults, group: "waiting_on" },
+  );
+  const totals = useQuery({
+    queryKey: ["waiting-on-roles", input],
+    queryFn: ({ signal }) => apiFetch("list-cases", input, { signal }),
+    enabled: choosing,
+  }).data?.group_totals;
   return useMemo(() => {
     const named = new Set<string>();
-    for (const d of definitions)
-      for (const r of d.requirements) if ("role" in r.assignment) named.add(r.assignment.role);
+    for (const g of totals ?? []) {
+      const role = roleOfValue(g.key);
+      if (role !== null) named.add(role);
+    }
     if (chosen) named.add(chosen);
     return [...named].sort((a, b) => a.localeCompare(b));
-  }, [definitions, chosen]);
+  }, [totals, chosen]);
 }
 
 /**

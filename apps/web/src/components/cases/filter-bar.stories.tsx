@@ -6,6 +6,7 @@ import type { ListField } from "@/lib/query-fields";
 import { objectList, recordOptions, records } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
 import {
+  caseListExtras,
   inPalette,
   listQueries,
   mockApi,
@@ -17,7 +18,6 @@ import {
   page,
   partyObject,
   people,
-  purchaseProcessQuery,
   recordRow,
   wide,
 } from "@/testing/stories";
@@ -143,9 +143,24 @@ export const WaitingOnARole: Story = {
   name: "Waiting on a role",
   globals: wide,
   args: { search: { assignee_actor_id: "me" } },
-  parameters: {
-    queries: [...listQueries(), purchaseProcessQuery()],
-  },
+  // The roles come from the list's own grouping by whom a case waits on (review N9).
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/cases\?/,
+        () =>
+          json(200, {
+            ...caseListExtras,
+            items: [],
+            next_cursor: null,
+            total: 7,
+            group_totals: [
+              { key: "role:Finance", name: "Finance role", total: 7, shared: 0 },
+              { key: "none", name: "No one can act", total: 1, shared: 0 },
+            ],
+          }),
+      ],
+    ]),
   play: async ({ canvas, args, userEvent }) => {
     const trigger = await openFilter(canvas, userEvent);
     await userEvent.keyboard("fin");
@@ -155,6 +170,9 @@ export const WaitingOnARole: Story = {
         name: "Finance role",
       }),
     ).toBe(option);
+    // The roles arrive with the list's grouping a moment after the menu opens; the first match
+    // is highlighted once they are in.
+    await waitFor(() => expect(option).toHaveAttribute("data-highlighted"));
     await userEvent.keyboard("{Enter}");
     await expect(args.go).toHaveBeenLastCalledWith(
       { assignee_actor_id: undefined, no_one_able: undefined, waiting_on_role: "Finance" },
