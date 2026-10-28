@@ -583,15 +583,13 @@ export const CardActions: Story = {
 export const DiscardFromThePalette: Story = {
   beforeEach: api([], { draft: changed }),
   decorators: [inPalette],
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     await openPalette(userEvent);
     await userEvent.click(await screen.findByRole("option", { name: "Discard changes" }));
+    // Asked in a dialog over the editor, Cancel focused.
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard changes?" });
     await waitFor(() =>
-      expect(
-        within(canvas.getByRole("group", { name: "Discard changes" })).getByRole("button", {
-          name: "Cancel",
-        }),
-      ).toHaveFocus(),
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
     );
   },
 };

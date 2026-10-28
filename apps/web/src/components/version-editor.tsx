@@ -5,10 +5,10 @@ import { CircleXIcon, TriangleAlertIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { type Crumb, PageHeader, PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { type Action, bind, inGroup, useActions } from "@/lib/actions";
@@ -82,16 +82,17 @@ export function useAskedRestore(
   const asking = restore !== undefined && answer === null && hadDraft;
   return {
     restore: answer === "keep" ? undefined : restore,
+    // Asked over the editor's empty frame, before the draft shows (Attio's warning).
     question: asking && (
-      <div className="px-4 py-6 md:px-8">
-        <InlineConfirm
-          text={`Your draft will be replaced with version ${restore}. Its unsaved changes will be lost.`}
-          action="Replace draft"
-          cancelId="replace-draft-cancel"
-          onConfirm={() => setAnswer("replace")}
-          onCancel={() => setAnswer("keep")}
-        />
-      </div>
+      <ConfirmDialog
+        open
+        title="Replace your draft?"
+        text={`Your draft will be replaced with version ${restore}. Its unsaved changes will be lost.`}
+        action="Replace draft"
+        onConfirm={() => setAnswer("replace")}
+        onCancel={() => setAnswer("keep")}
+        finalFocus={() => document.getElementById("main")}
+      />
     ),
   };
 }
@@ -657,10 +658,7 @@ function Editor<K extends Kind>({
   const discard = {
     id: "discard",
     label: "Discard changes",
-    run: () => {
-      setDiscarding(true);
-      focusOn("discard-cancel");
-    },
+    run: () => setDiscarding(true),
   };
   const publish = publishAction(next, why, [disabled, save.isPending], onSave);
   useActions([
@@ -715,19 +713,29 @@ function Editor<K extends Kind>({
             {/* First, so a change in its width moves nothing to its right (review S3). */}
             <ReportCount findings={findings} />
             {draft.changed && (
-              <Button
-                id="discard-changes"
-                variant="ghost"
-                touch
-                aria-expanded={discarding}
-                aria-label="Discard changes"
-                disabled={save.isPending}
-                onClick={() => setDiscarding(true)}
-              >
-                <span>
-                  Discard<span className="max-md:hidden"> changes</span>
-                </span>
-              </Button>
+              <ConfirmDialog
+                open={discarding && !save.isPending}
+                onOpen={() => setDiscarding(true)}
+                trigger={
+                  <Button
+                    id="discard-changes"
+                    variant="ghost"
+                    touch
+                    aria-label="Discard changes"
+                    disabled={save.isPending}
+                  >
+                    <span>
+                      Discard<span className="max-md:hidden"> changes</span>
+                    </span>
+                  </Button>
+                }
+                title="Discard changes?"
+                text={`Your changes to ${name} will be lost.`}
+                action="Discard changes"
+                onConfirm={onLeave}
+                onCancel={() => setDiscarding(false)}
+                finalFocus={() => document.getElementById("discard-changes")}
+              />
             )}
             <SaveButton
               next={next}
@@ -760,18 +768,6 @@ function Editor<K extends Kind>({
                 </p>
               )}
             </div>
-            {discarding && !save.isPending && (
-              <InlineConfirm
-                text={`Discard your changes to ${name}.`}
-                action="Discard changes"
-                cancelId="discard-cancel"
-                onConfirm={onLeave}
-                onCancel={() => {
-                  setDiscarding(false);
-                  focusOn("discard-changes");
-                }}
-              />
-            )}
             {save.error && !stale && (failure ?? <ErrorMessage error={save.error} />)}
             {draft.newer !== undefined && (
               <NewerNotice

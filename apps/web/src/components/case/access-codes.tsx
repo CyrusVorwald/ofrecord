@@ -1,8 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { type FormEvent, useId, useState } from "react";
-import { CommandButton } from "@/components/command-button";
-import { ErrorMessage } from "@/components/error-message";
+import { useId, useState } from "react";
+import { AnchoredForm } from "@/components/anchored-form";
 import { problemAt, TextField } from "@/components/fields";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
@@ -46,8 +45,9 @@ const standing = (code: Code): string =>
 /**
  * The access codes of the people invited for a party a requirement asks (wave 7; DECISIONS.md,
  * outside participants get an access-code level of identity proof), as DocuSign's sender sets one
- * per recipient: where each stands, and for whoever may set it, Set code, one field confirmed by
- * the server in place, and the reminder to give it another way, since OfRecord never emails it.
+ * per recipient: where each stands, and for whoever may set it, Set code, one field in a popover on
+ * its button (a sheet on a phone), confirmed by the server, and the reminder to give it another
+ * way, since OfRecord never emails it.
  * The code typed is never shown again.
  */
 export function AccessCodes({
@@ -95,22 +95,20 @@ function AccessCodeRow({
   const [typed, setTyped] = useState(() => (opened ? generatedCode() : ""));
   const set = useWrite("set-access-code", { invalidates: [keys.case(detail.case.id)] });
   const problem = problemAt(set.error, "code");
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    set.mutate(
-      {
-        project_id: detail.case.project_id,
-        case_id: detail.case.id,
-        actor_id: code.actor_id,
-        code: typed,
-      },
-      {
-        onSuccess: () => {
+  const form = {
+    handleSubmit: () =>
+      set
+        .mutateAsync({
+          project_id: detail.case.project_id,
+          case_id: detail.case.id,
+          actor_id: code.actor_id,
+          code: typed,
+        })
+        .then(() => {
           setTyped("");
           setOpen(false);
-        },
-      },
-    );
+        }),
+    reset: () => setTyped(""),
   };
   return (
     <li className="flex flex-col items-start gap-2 text-sm">
@@ -120,26 +118,25 @@ function AccessCodeRow({
           Access code set. Give it to {code.name} by phone or in person. OfRecord never emails it.
         </p>
       )}
-      {code.may_set && !open && (
-        <Button
-          variant="outline"
-          size="sm"
-          touch
-          onClick={() => {
-            setTyped(generatedCode());
-            setOpen(true);
+      {code.may_set && (
+        <AnchoredForm
+          open={open}
+          onOpenChange={(next) => {
+            // Each opening fills in a new code; Escape keeps the one typed until then.
+            if (next && !typed) setTyped(generatedCode());
+            setOpen(next);
           }}
-        >
-          {code.state === "unset" ? "Set code" : "Set a new code"}
-        </Button>
-      )}
-      {open && (
-        <form
-          noValidate
-          onSubmit={submit}
-          onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
-          aria-label={`Access code for ${code.name}`}
-          className="flex w-full max-w-md flex-col gap-3"
+          trigger={
+            <Button variant="outline" size="sm" touch>
+              {code.state === "unset" ? "Set code" : "Set a new code"}
+            </Button>
+          }
+          title={`Access code for ${code.name}`}
+          form={form}
+          act="Set code"
+          pending={set.isPending}
+          error={problem ? null : set.error}
+          initialFocus={() => document.getElementById(`${id}-code`)}
         >
           <TextField
             id={`${id}-code`}
@@ -151,21 +148,18 @@ function AccessCodeRow({
             onChange={(event) => setTyped(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            autoFocus
           />
-          {set.error && !problem && <ErrorMessage error={set.error} />}
-          <div className="flex flex-wrap gap-2">
-            <CommandButton type="submit" size="sm" touch pending={set.isPending}>
-              Set code
-            </CommandButton>
-            <Button variant="outline" size="sm" touch onClick={() => setTyped(generatedCode())}>
-              Generate
-            </Button>
-            <Button variant="ghost" size="sm" touch onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            touch
+            className="self-start"
+            onClick={() => setTyped(generatedCode())}
+          >
+            Generate
+          </Button>
+        </AnchoredForm>
       )}
     </li>
   );

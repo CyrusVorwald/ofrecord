@@ -38,7 +38,7 @@ const recordWords: Record<Found["records"][number]["kind"], string> = {
  * elsewhere are leads, held in this panel alone and gone when it closes; Attach brings one onto the
  * case, read again as the reader. The coverage note says what was searched, as whom.
  */
-export function ContextSearch({ at, onClose }: { at: OnCase; onClose: () => void }) {
+export function ContextSearch({ at }: { at: OnCase }) {
   const id = useId();
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found | null>(null);
@@ -56,7 +56,6 @@ export function ContextSearch({ at, onClose }: { at: OnCase; onClose: () => void
       setPending(false);
     }
   };
-  const close = onClose;
   return (
     <section aria-label="Search" className="flex w-full flex-col gap-3">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-1">
@@ -75,9 +74,6 @@ export function ContextSearch({ at, onClose }: { at: OnCase; onClose: () => void
           />
           <Button type="submit" size="sm" touch disabled={!q.trim() || pending}>
             {pending ? "Searching" : "Search"}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" touch onClick={close}>
-            Close
           </Button>
         </div>
         <FieldProblem id={id} problem={problem} alert />

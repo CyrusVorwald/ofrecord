@@ -1,13 +1,18 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { useNavigate } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { RadioChoice } from "@/components/radio-choice";
 import { type Act, closeAct } from "@/lib/case";
 import { useActorNames } from "@/lib/tables";
-import { useActActions } from "./case-actions";
-import { type RouteCommand, RouteCommandForm, useRouteCommand } from "./route-command";
+import { useActActions, useHeldAct } from "./case-actions";
+import {
+  type LayerState,
+  type RouteCommand,
+  RouteCommandLayer,
+  useRouteCommand,
+} from "./route-command";
 
 const MENU = "requirement-actions";
 
@@ -43,11 +48,20 @@ export function RequirementMenu({
   ) : null;
 }
 
+/** The requirement's "..." control, which Reassign opens beside and every form returns focus to. */
+const menuAnchor = {
+  get current() {
+    return document.getElementById(MENU);
+  },
+};
+
 /**
- * The form `act` opens on the requirement, when the engine offers it as the form opens; it stays
- * while open, so a conflict or refusal that ends the offer keeps its message and what was typed.
- * Once the command is applied the form closes and `onDone` hears the case as it now stands;
- * Cancel returns to the menu.
+ * The form `act` opens on the requirement, when the engine offers it as the form opens: Reassign in
+ * a popover on the requirement's "..." control, the others in a dialog over the page
+ * (docs/client-architecture.md, Changing a case's route). It stays while open, so a conflict or
+ * refusal that ends the offer keeps its message and what was typed; Escape and Back keep it too.
+ * Once the command is applied it closes and `onDone` hears the case as it now stands; Escape,
+ * Back, and Cancel return focus to the menu.
  */
 export function RequirementCommand({
   detail,
@@ -61,22 +75,48 @@ export function RequirementCommand({
   onDone: (result: CaseDetail) => void;
 }) {
   const navigate = useNavigate();
-  const [item] = useState(() => offeredActs(detail, requirement.id).find((i) => i.act === act));
-  if (!item) return null;
+  const { held, key, open, next } = useHeldAct(act, ACTS);
+  // The menu, unless an applied command moved focus on, as `onDone` does.
+  const returnTo = useRef<string | null>(MENU);
+  const [item] = useState(() => offeredActs(detail, requirement.id));
+  const offered = item.find((i) => i.act === held);
+  if (!offered) return null;
+  const layer: LayerState = {
+    open,
+    onOpenChange: (shown) => {
+      if (shown) return;
+      returnTo.current = MENU;
+      void closeAct(navigate);
+    },
+    onReset: next,
+    finalFocus: () => (returnTo.current ? document.getElementById(returnTo.current) : false),
+  };
   const done = async (result: CaseDetail) => {
+    returnTo.current = null;
     await closeAct(navigate);
+    next();
     onDone(result);
   };
-  return item.command === "reassign" ? (
-    <ReassignForm detail={detail} requirement={requirement} onDone={done} />
+  return offered.command === "reassign" ? (
+    <ReassignForm key={key} detail={detail} requirement={requirement} layer={layer} onDone={done} />
   ) : (
-    <ReasonForm item={item} detail={detail} requirement={requirement} onDone={done} />
+    <ReasonForm
+      key={key}
+      item={offered}
+      detail={detail}
+      requirement={requirement}
+      layer={layer}
+      onDone={done}
+    />
   );
 }
+
+const ACTS = items.map((i) => i.act);
 
 interface FormProps {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
+  layer: LayerState;
   onDone: (result: CaseDetail) => Promise<void>;
 }
 
@@ -85,6 +125,7 @@ function ReasonForm({
   item,
   detail,
   requirement,
+  layer,
   onDone,
 }: FormProps & { item: Exclude<Item, { act: "reassign" }> }) {
   const [reason, setReason] = useState("");
@@ -95,11 +136,11 @@ function ReasonForm({
     onDone,
   );
   return (
-    <RouteCommandForm
+    <RouteCommandLayer
       label={item.label}
       reason={{ value: reason, onChange: setReason, problem: command.missingReason }}
       command={command}
-      returnTo={MENU}
+      {...layer}
     />
   );
 }
@@ -109,7 +150,7 @@ function ReasonForm({
  * those a reassignment in force names. It is sent once something changed and someone is asked,
  * and its confirmation is asked for on open and on each change.
  */
-function ReassignForm({ detail, requirement, onDone }: FormProps) {
+function ReassignForm({ detail, requirement, layer, onDone }: FormProps) {
   const id = useId();
   const nameOf = useActorNames();
   // A pool's assignment names no one; one that names people, as a reassignment does, is in force.
@@ -136,8 +177,9 @@ function ReassignForm({ detail, requirement, onDone }: FormProps) {
     />
   );
   return (
-    <RouteCommandForm
+    <RouteCommandLayer
       label="Reassign"
+      layer={{ kind: "anchored", anchor: menuAnchor }}
       fields={
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-3 text-sm font-medium">Who is asked</legend>
@@ -158,7 +200,7 @@ function ReassignForm({ detail, requirement, onDone }: FormProps) {
       }
       command={command}
       disabled={JSON.stringify(chosen) === JSON.stringify(named) || chosen?.length === 0}
-      returnTo={MENU}
+      {...layer}
     />
   );
 }

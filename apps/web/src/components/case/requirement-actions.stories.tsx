@@ -83,12 +83,15 @@ type Story = StoryObj<typeof meta>;
 
 const menu = () => screen.getByRole("button", { name: "Actions for Budget review" });
 const waiving = { parameters: { url: "/?requirement=budget&act=waive" } };
+/** The layer the address opened, once it has faded in. */
+const settled = (name: string) =>
+  waitFor(() => expect(screen.getByRole("dialog", { name })).toBeVisible());
 const reassigning = { parameters: { url: "/?requirement=budget&act=reassign" } };
 
 /** Every command offered, Remove last below a separator; an item opens its form with focus in it. */
 export const AllFour: Story = {
   name: "All four",
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     await userEvent.click(menu());
     const items = await screen.findAllByRole("menuitem");
     await expect(items.map((i) => i.textContent)).toEqual([
@@ -103,11 +106,11 @@ export const AllFour: Story = {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("menuitem", { name: "Waive" }));
-    const reason = await canvas.findByRole("textbox", { name: "Reason" });
+    const reason = await screen.findByRole("textbox", { name: "Reason" });
     await waitFor(() => expect(reason).toHaveFocus());
-    await expect(canvas.getByRole("group", { name: "Waive" })).toBeVisible();
+    await settled("Waive");
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(canvas.queryByRole("group", { name: "Waive" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waive" })).toBeNull());
     await waitFor(() => expect(menu()).toHaveFocus());
   },
 };
@@ -128,27 +131,30 @@ export const NoMenu: Story = {
   name: "No menu",
   ...waiving,
   args: { detail: storyCase(), requirement: requirementOf(storyCase(), "budget") },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole("button", { name: /^Actions for/ })).toBeNull();
-    await expect(canvas.queryByRole("group", { name: "Waive" })).toBeNull();
+  play: async () => {
+    await expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
+    await expect(screen.queryByRole("dialog", { name: "Waive" })).toBeNull();
   },
 };
 
 /** The reason first, then the act and Cancel; nothing is asked until the act is approached. */
 const reasonForm = (act: "waive" | "override" | "reopen" | "remove", label: string): Story => ({
   parameters: { url: `/?requirement=budget&act=${act}` },
-  play: async ({ canvas, userEvent }) => {
-    const form = canvas.getByRole("group", { name: label });
+  play: async ({ userEvent }) => {
+    // A dialog over the page: its form, Cancel then the act at its foot.
+    const form = screen.getByRole("form", { name: label });
+    const dialog = screen.getByRole("dialog", { name: label });
+    await waitFor(() => expect(dialog).toBeVisible());
     await expect(
       within(form)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual([label, "Cancel"]);
+    ).toEqual(["Cancel", label]);
     const reason = within(form).getByRole("textbox", { name: "Reason" });
     await expect(reason).toHaveAttribute("aria-required", "true");
     await userEvent.type(reason, "Sentinel reason");
     await expect(asked).toEqual([]);
-    const button = canvas.getByRole("button", { name: label });
+    const button = screen.getByRole("button", { name: label });
     await userEvent.hover(button);
     await waitFor(() =>
       expect(button).toHaveAccessibleDescription("Sentinel confirm Sentinel reason."),
@@ -168,15 +174,15 @@ export const BackClosesTheForm: Story = {
       return <Story />;
     },
   ],
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     await userEvent.click(menu());
     await userEvent.click(await screen.findByRole("menuitem", { name: "Waive" }));
-    const form = await canvas.findByRole("group", { name: "Waive" });
+    const form = await screen.findByRole("dialog", { name: "Waive" });
     await waitFor(() =>
       expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
     );
     shown?.history.back();
-    await waitFor(() => expect(canvas.queryByRole("group", { name: "Waive" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waive" })).toBeNull());
     await waitFor(() => expect(menu()).toHaveFocus());
   },
 };
@@ -206,16 +212,16 @@ export const OverrideVetoOpen: Story = {
 export const ConfirmedAfterIntent: Story = {
   name: "Confirmed after intent",
   ...waiving,
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
+  play: async ({ userEvent }) => {
+    const reason = screen.getByRole("textbox", { name: "Reason" });
     await userEvent.type(reason, "Covered by annual budget");
-    const waive = canvas.getByRole("button", { name: "Waive" });
+    const waive = screen.getByRole("button", { name: "Waive" });
     await userEvent.hover(waive);
     const line = "Sentinel confirm Covered by annual budget.";
-    await expect(await canvas.findByText(line)).toBeVisible();
+    await expect(await screen.findByText(line)).toBeVisible();
     await expect(waive).toHaveAccessibleDescription(line);
     await userEvent.type(reason, " and more");
-    await expect(canvas.queryByText(line)).toBeNull();
+    await expect(screen.queryByText(line)).toBeNull();
     await expect(asked).toHaveLength(1);
   },
 };
@@ -224,15 +230,19 @@ export const ConfirmedAfterIntent: Story = {
 export const BlankReasonIntent: Story = {
   name: "Blank reason intent",
   ...waiving,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "   ");
-    const waive = canvas.getByRole("button", { name: "Waive" });
+  play: async ({ userEvent }) => {
+    await settled("Waive");
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "   ");
+    const waive = screen.getByRole("button", { name: "Waive" });
     await userEvent.hover(waive);
-    await userEvent.click(canvas.getByRole("textbox", { name: "Reason" }));
+    await userEvent.click(screen.getByRole("textbox", { name: "Reason" }));
+    // Past Cancel to the act, at the dialog's foot.
+    await userEvent.tab();
     await userEvent.tab();
     await expect(waive).toHaveFocus();
     await expect(asked).toEqual([]);
-    await expect(waive).toHaveAccessibleDescription("");
+    // No confirmation describes it; its title says its key.
+    await expect(waive).not.toHaveAccessibleDescription(/Sentinel/);
   },
 };
 
@@ -241,18 +251,18 @@ export const LateFirstPreview: Story = {
   name: "Late first preview",
   ...waiving,
   beforeEach: holding(1),
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
-    const waive = canvas.getByRole("button", { name: "Waive" });
+  play: async ({ userEvent }) => {
+    const reason = screen.getByRole("textbox", { name: "Reason" });
+    const waive = screen.getByRole("button", { name: "Waive" });
     await userEvent.type(reason, "First");
     await userEvent.hover(waive);
     await userEvent.unhover(waive);
     await userEvent.type(reason, " second");
     await userEvent.hover(waive);
-    await expect(await canvas.findByText("Sentinel confirm First second.")).toBeVisible();
+    await expect(await screen.findByText("Sentinel confirm First second.")).toBeVisible();
     release();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    await expect(canvas.queryByText("Sentinel confirm First.")).toBeNull();
+    await expect(screen.queryByText("Sentinel confirm First.")).toBeNull();
     await expect(waive).toHaveAccessibleDescription("Sentinel confirm First second.");
   },
 };
@@ -265,14 +275,14 @@ export const WaiveAsksFirst: Story = {
   name: "Waive asks first",
   ...waiving,
   beforeEach: holding(Number.POSITIVE_INFINITY),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Covered");
-    const waive = canvas.getByRole("button", { name: "Waive" });
+  play: async ({ userEvent }) => {
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Covered");
+    const waive = screen.getByRole("button", { name: "Waive" });
     await userEvent.click(waive);
     await waitFor(() => expect(asked).toHaveLength(1));
     await expect(posted).toEqual([]);
     release();
-    await expect(await canvas.findByText("Sentinel confirm Covered.")).toBeVisible();
+    await expect(await screen.findByText("Sentinel confirm Covered.")).toBeVisible();
     await userEvent.click(waive);
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ reason: "Covered", expected_version: 7 });
@@ -282,9 +292,9 @@ export const WaiveAsksFirst: Story = {
 /** Sends `label`'s command on its press, and checks the body it sent. */
 const sent = (act: "reopen" | "remove", label: string, versioned: boolean): Story => ({
   parameters: { url: `/?requirement=budget&act=${act}` },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Sentinel reason");
-    await userEvent.click(canvas.getByRole("button", { name: label }));
+  play: async ({ userEvent }) => {
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Sentinel reason");
+    await userEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ requirement_id: "budget", reason: "Sentinel reason" });
     await expect("expected_version" in (posted[0] ?? {})).toBe(versioned);
@@ -296,9 +306,9 @@ export const ReopenSent: Story = { name: "Reopen sent", ...sent("reopen", "Reope
 export const RemoveSent: Story = { name: "Remove sent", ...sent("remove", "Remove", false) };
 
 /** Writes a reason and waits on the waiver's confirmation, then presses Waive. */
-const waive = async ({ canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0]) => {
-  await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Covered by annual budget");
-  const button = canvas.getByRole("button", { name: "Waive" });
+const waive = async ({ userEvent }: Parameters<NonNullable<Story["play"]>>[0]) => {
+  await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Covered by annual budget");
+  const button = screen.getByRole("button", { name: "Waive" });
   await userEvent.hover(button);
   await waitFor(() => expect(button).not.toHaveAccessibleDescription(""));
   await userEvent.click(button);
@@ -309,10 +319,10 @@ export const Pending: Story = {
   ...waiving,
   play: async (context) => {
     await waive(context);
-    const sending = context.canvas.getByRole("button", { name: "Sending" });
+    const sending = screen.getByRole("button", { name: "Sending" });
     await expect(sending).toHaveAttribute("aria-busy", "true");
     await expect(sending).toHaveAttribute("aria-disabled", "true");
-    await expect(context.canvas.getAllByRole("status").at(-1)).toHaveTextContent("Sending");
+    await expect(screen.getAllByRole("status").at(-1)).toHaveTextContent("Sending");
   },
 };
 
@@ -328,11 +338,10 @@ export const Waived: Story = {
   }),
   play: async (context) => {
     await waive(context);
-    const { canvas } = context;
-    const heading = canvas.getByRole("heading", { level: 2, name: "Budget review" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Budget review" });
     await waitFor(() => expect(heading).toHaveFocus());
-    await expect(canvas.queryByRole("group", { name: "Waive" })).toBeNull();
-    await expect(canvas.getAllByRole("status").at(0)).toHaveTextContent("Sentinel waived.");
+    await expect(screen.queryByRole("dialog", { name: "Waive" })).toBeNull();
+    await expect(screen.getAllByRole("status").at(0)).toHaveTextContent("Sentinel waived.");
     await expect(posted[0]).toMatchObject({
       reason: "Covered by annual budget",
       expected_version: 7,
@@ -346,7 +355,7 @@ export const Refused: Story = {
   beforeEach: api(() => refusal("waive-blocked", "Sentinel Budget review waits on the documents.")),
   play: async (context) => {
     await waive(context);
-    const alert = await context.canvas.findByRole("alert");
+    const alert = await screen.findByRole("alert");
     await expect(alert).toHaveTextContent("Sentinel Budget review waits on the documents.");
     await expect(alert).not.toHaveTextContent("Reference");
   },
@@ -364,7 +373,7 @@ export const RefusedTwice: Story = {
     await waive(context);
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(
-      context.canvas.getAllByText("Sentinel Budget review waits on the documents."),
+      screen.getAllByText("Sentinel Budget review waits on the documents."),
     ).toHaveLength(1);
   },
 };
@@ -381,12 +390,11 @@ const conflict = (actions: Action[]) => () =>
 /** What changed, the reason kept to send again, and no reference. */
 const conflictKept = async (context: Parameters<NonNullable<Story["play"]>>[0]) => {
   await waive(context);
-  const { canvas } = context;
-  const notice = await canvas.findByText("Sentinel the case changed since you last saw it.");
+  const notice = await screen.findByText("Sentinel the case changed since you last saw it.");
   await expect(notice.closest("[role=status]")).not.toBeNull();
-  await expect(canvas.getByText("Sentinel Sam Lee chose Approve on Budget review.")).toBeVisible();
-  await expect(canvas.queryByText(/Reference/)).toBeNull();
-  await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue(
+  await expect(screen.getByText("Sentinel Sam Lee chose Approve on Budget review.")).toBeVisible();
+  await expect(screen.queryByText(/Reference/)).toBeNull();
+  await expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue(
     "Covered by annual budget",
   );
 };
@@ -408,7 +416,7 @@ export const ConflictEndsTheOffer: Story = {
   beforeEach: api(conflict([route("reassign")])),
   play: async (context) => {
     await conflictKept(context);
-    await expect(context.canvas.getByRole("group", { name: "Waive" })).toBeVisible();
+    await expect(screen.getByRole("dialog", { name: "Waive" })).toBeVisible();
   },
 };
 
@@ -427,14 +435,14 @@ export const ReasonProblem: Story = {
       }),
     ),
   ),
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
+  play: async ({ userEvent }) => {
+    const reason = screen.getByRole("textbox", { name: "Reason" });
     await userEvent.type(reason, "  ");
-    await userEvent.click(canvas.getByRole("button", { name: "Waive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Waive" }));
     await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
     await expect(reason).toHaveAccessibleDescription("Sentinel enter a reason.");
     await expect(reason).toHaveValue("  ");
-    await expect(canvas.getAllByRole("alert")).toHaveLength(1);
+    await expect(screen.getAllByRole("alert")).toHaveLength(1);
     await expect(posted).toEqual([]);
     await userEvent.type(reason, "Covered");
     await expect(reason).not.toHaveAttribute("aria-invalid", "true");
@@ -448,18 +456,18 @@ export const ReasonRefused: Story = {
   beforeEach: api(() =>
     refusal("reason-required", "Sentinel a reason is required to waive Budget review."),
   ),
-  play: async ({ canvas, userEvent }) => {
-    const reason = canvas.getByRole("textbox", { name: "Reason" });
+  play: async ({ userEvent }) => {
+    const reason = screen.getByRole("textbox", { name: "Reason" });
     await userEvent.type(reason, "Covered");
-    const waive = canvas.getByRole("button", { name: "Waive" });
+    const waive = screen.getByRole("button", { name: "Waive" });
     await userEvent.click(waive);
-    await expect(await canvas.findByText("Sentinel confirm Covered.")).toBeVisible();
+    await expect(await screen.findByText("Sentinel confirm Covered.")).toBeVisible();
     await userEvent.click(waive);
     await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
     await expect(reason).toHaveAccessibleDescription(
       "Sentinel a reason is required to waive Budget review.",
     );
-    await expect(canvas.getAllByRole("alert")).toHaveLength(1);
+    await expect(screen.getAllByRole("alert")).toHaveLength(1);
     await userEvent.type(reason, " again");
     await expect(reason).not.toHaveAttribute("aria-invalid", "true");
   },
@@ -469,11 +477,11 @@ export const ReasonRefused: Story = {
 export const Offline: Story = {
   ...waiving,
   beforeEach: offline,
-  play: async ({ canvas }) => {
-    const button = canvas.getByRole("button", { name: "Waive" });
+  play: async () => {
+    const button = screen.getByRole("button", { name: "Waive" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
     await expect(button).toHaveAccessibleDescription(
-      /^\s*You are offline\. Changes need a connection\.$/,
+      /^\s*You are offline\. Changes need a connection\.\s*$/,
     );
   },
 };
@@ -485,19 +493,20 @@ export const Offline: Story = {
 export const ReassignOpen: Story = {
   name: "Reassign open",
   ...reassigning,
-  play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByRole("radio", { name: "Whoever the process asks" })).toBeChecked();
-    await expect(canvas.queryByRole("textbox", { name: "Reason" })).toBeNull();
-    const button = canvas.getByRole("button", { name: "Reassign" });
+  play: async ({ userEvent }) => {
+    await settled("Reassign");
+    await expect(screen.getByRole("radio", { name: "Whoever the process asks" })).toBeChecked();
+    await expect(screen.queryByRole("textbox", { name: "Reason" })).toBeNull();
+    const button = screen.getByRole("button", { name: "Reassign" });
     await expect(
-      await canvas.findByText("Sentinel reassigning to whoever the process asks."),
+      await screen.findByText("Sentinel reassigning to whoever the process asks."),
     ).toBeVisible();
     await expect(button).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(canvas.getByRole("radio", { name: "These people" }));
-    await expect(canvas.getByRole("button", { name: `Remove ${people.ada.name}` })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: `Remove ${people.sam.name}` })).toBeVisible();
-    await expect(canvas.getByRole("combobox", { name: "People" })).toBeVisible();
-    await expect(await canvas.findByText("Sentinel reassigning to 2 people.")).toBeVisible();
+    await userEvent.click(screen.getByRole("radio", { name: "These people" }));
+    await expect(screen.getByRole("button", { name: `Remove ${people.ada.name}` })).toBeVisible();
+    await expect(screen.getByRole("button", { name: `Remove ${people.sam.name}` })).toBeVisible();
+    await expect(screen.getByRole("combobox", { name: "People" })).toBeVisible();
+    await expect(await screen.findByText("Sentinel reassigning to 2 people.")).toBeVisible();
     await expect(button).toHaveAttribute("aria-disabled", "false");
   },
 };
@@ -520,12 +529,13 @@ export const ReassignInForce: Story = {
     },
     requirement: requirementOf(detail, "budget", { waitingOn: [people.ada.id] }),
   },
-  play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByRole("radio", { name: "These people" })).toBeChecked();
-    await expect(canvas.getByRole("button", { name: `Remove ${people.ada.name}` })).toBeVisible();
-    const button = canvas.getByRole("button", { name: "Reassign" });
+  play: async ({ userEvent }) => {
+    await settled("Reassign");
+    await expect(screen.getByRole("radio", { name: "These people" })).toBeChecked();
+    await expect(screen.getByRole("button", { name: `Remove ${people.ada.name}` })).toBeVisible();
+    const button = screen.getByRole("button", { name: "Reassign" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(canvas.getByRole("radio", { name: "Whoever the process asks" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Whoever the process asks" }));
     await expect(button).toHaveAttribute("aria-disabled", "false");
   },
 };
@@ -534,12 +544,13 @@ export const ReassignInForce: Story = {
 export const ReassignRefused: Story = {
   name: "Reassign refused",
   ...reassigning,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("radio", { name: "These people" }));
-    await userEvent.click(canvas.getByRole("button", { name: `Remove ${people.ada.name}` }));
-    await userEvent.click(canvas.getByRole("button", { name: `Remove ${people.sam.name}` }));
-    await expect(await canvas.findByText("Sentinel Budget review asks someone.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Reassign" })).toHaveAttribute(
+  play: async ({ userEvent }) => {
+    await settled("Reassign");
+    await userEvent.click(screen.getByRole("radio", { name: "These people" }));
+    await userEvent.click(screen.getByRole("button", { name: `Remove ${people.ada.name}` }));
+    await userEvent.click(screen.getByRole("button", { name: `Remove ${people.sam.name}` }));
+    await expect(await screen.findByText("Sentinel Budget review asks someone.")).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Reassign" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
 import { useState } from "react";
-import { InlineConfirm } from "@/components/inline-confirm";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { textLink } from "@/components/tab-link";
 import {
   caseDrafts,
@@ -66,7 +66,8 @@ export function DraftWaits({ draft }: { draft: DraftSummary }) {
 
 /**
  * Above the panel the Draft opened, who drafted it in words beside a mark (never by colour alone),
- * and Discard, confirmed in place; pressing the drafted Outcome sends it as the reader.
+ * and Discard, asked first in a dialog since the drafter is told (an outside effect); pressing the
+ * drafted Outcome sends it as the reader.
  */
 export function DraftedHeader({ draft }: { draft: DraftDetail }) {
   const navigate = useNavigate();
@@ -79,24 +80,36 @@ export function DraftedHeader({ draft }: { draft: DraftDetail }) {
       to: ".",
       search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch => prev,
     });
-  if (confirming)
-    return (
-      <InlineConfirm
-        text={`Discard this draft. ${draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told.`}
-        action="Discard"
-        pending={discard.isPending}
-        error={discard.error}
-        onConfirm={() => discard.mutate({ draft_id: draft.id }, { onSuccess: leave })}
-        onCancel={() => setConfirming(false)}
-      />
-    );
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
       <SparklesIcon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1">{draftLabel(draft)}</span>
-      <Button variant="ghost" size="xs" touch onClick={() => setConfirming(true)}>
-        Discard draft
-      </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpen={() => setConfirming(true)}
+        trigger={
+          <Button variant="ghost" size="xs" touch>
+            Discard draft
+          </Button>
+        }
+        title="Discard this draft?"
+        text={`${draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told.`}
+        action="Discard"
+        pending={discard.isPending}
+        error={discard.error}
+        onConfirm={() =>
+          discard.mutate(
+            { draft_id: draft.id },
+            {
+              onSuccess: () => {
+                setConfirming(false);
+                leave();
+              },
+            },
+          )
+        }
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

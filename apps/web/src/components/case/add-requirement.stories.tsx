@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   caseQueries,
@@ -46,7 +46,11 @@ const meta = {
   title: "Case/Add requirement",
   component: AddRequirement,
   parameters: { queries: [...caseQueries(), definitionQueries[0]] },
-  args: { detail: withDiscretionary, onDone: fn() },
+  args: {
+    detail: withDiscretionary,
+    onDone: fn(),
+    layer: { open: true, onOpenChange: fn(), onReset: fn(), finalFocus: () => null },
+  },
   beforeEach: api(),
   decorators: [
     (Story) => (
@@ -65,24 +69,24 @@ type Story = StoryObj<typeof meta>;
  */
 export const DiscretionaryAndNew: Story = {
   name: "Discretionary and new",
-  play: async ({ canvas, userEvent }) => {
-    const which = canvas.getByRole("combobox", { name: "Requirement" });
+  play: async ({ userEvent }) => {
+    const which = screen.getByRole("combobox", { name: "Requirement" });
     await expect([...(which as HTMLSelectElement).options].map((o) => o.text)).toEqual([
       "Security review",
       "A new requirement",
     ]);
-    await expect(canvas.queryByRole("textbox", { name: "Name" })).toBeNull();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Vendor handles data.");
-    await userEvent.hover(canvas.getByRole("button", { name: "Add requirement" }));
-    await expect(await canvas.findByText("Sentinel adding security.")).toBeVisible();
+    await expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Vendor handles data.");
+    await userEvent.hover(screen.getByRole("button", { name: "Add requirement" }));
+    await expect(await screen.findByText("Sentinel adding security.")).toBeVisible();
     await expect(sent.at(-1)).toMatchObject({ requirement_id: "security" });
 
     await userEvent.selectOptions(which, "A new requirement");
-    await expect(canvas.getByRole("textbox", { name: "Name" })).toBeVisible();
-    await expect(canvas.getByRole("combobox", { name: "Kind" })).toHaveValue("review");
+    await expect(screen.getByRole("textbox", { name: "Name" })).toBeVisible();
+    await expect(screen.getByRole("combobox", { name: "Kind" })).toHaveValue("review");
     await expect(
       [
-        ...(canvas.getByRole("combobox", { name: "Who is asked" }) as HTMLSelectElement).options,
+        ...(screen.getByRole("combobox", { name: "Who is asked" }) as HTMLSelectElement).options,
       ].map((o) => o.text),
     ).toEqual(["Choose a role", "Requester", "Finance", "Legal"]);
   },
@@ -95,17 +99,17 @@ export const DiscretionaryAndNew: Story = {
 export const NewOnly: Story = {
   name: "New only",
   args: { detail: newOnly },
-  play: async ({ canvas, userEvent }) => {
-    await expect(canvas.queryByRole("combobox", { name: "Requirement" })).toBeNull();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), " Reviewed ");
+  play: async ({ userEvent }) => {
+    await expect(screen.queryByRole("combobox", { name: "Requirement" })).toBeNull();
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), " Reviewed ");
     await userEvent.selectOptions(
-      canvas.getByRole("combobox", { name: "Kind" }),
+      screen.getByRole("combobox", { name: "Kind" }),
       "Acknowledgement",
     );
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Who is asked" }), "Legal");
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
-    await userEvent.hover(canvas.getByRole("button", { name: "Add requirement" }));
-    await expect(await canvas.findByText("Sentinel adding Reviewed.")).toBeVisible();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Who is asked" }), "Legal");
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
+    await userEvent.hover(screen.getByRole("button", { name: "Add requirement" }));
+    await expect(await screen.findByText("Sentinel adding Reviewed.")).toBeVisible();
     // A milestone, a requirement, and a stage already hold reviewed to reviewed-3.
     await expect(sent.at(-1)).toMatchObject({
       requirement: {
@@ -137,13 +141,13 @@ export const Added: Story = {
       );
     },
   ],
-  play: async ({ canvas, userEvent }) => {
-    const entries = canvas.getByRole("status", { name: "Entries" }).textContent;
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Vendor handles data.");
-    await userEvent.click(canvas.getByRole("button", { name: "Add requirement" }));
-    const address = canvas.getByRole("status", { name: "Address" });
+  play: async ({ userEvent }) => {
+    const entries = screen.getByRole("status", { name: "Entries", hidden: true }).textContent;
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Vendor handles data.");
+    await userEvent.click(screen.getByRole("button", { name: "Add requirement" }));
+    const address = screen.getByRole("status", { name: "Address", hidden: true });
     await waitFor(() => expect(address).toHaveTextContent("?requirement=security"));
-    await expect(canvas.getByRole("status", { name: "Entries" })).toHaveTextContent(
+    await expect(screen.getByRole("status", { name: "Entries", hidden: true })).toHaveTextContent(
       entries as string,
     );
   },
@@ -164,13 +168,13 @@ export const NameProblem: Story = {
       );
     commandApi(refused, refused)();
   },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
-    await userEvent.click(canvas.getByRole("button", { name: "Add requirement" }));
-    const name = canvas.getByRole("textbox", { name: "Name" });
+  play: async ({ userEvent }) => {
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
+    await userEvent.click(screen.getByRole("button", { name: "Add requirement" }));
+    const name = screen.getByRole("textbox", { name: "Name" });
     await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
     await expect(name).toHaveAccessibleDescription("Enter a name.");
-    await expect(canvas.queryByText("Sentinel the request is not valid.")).toBeNull();
+    await expect(screen.queryByText("Sentinel the request is not valid.")).toBeNull();
   },
 };
 
@@ -192,14 +196,14 @@ export const InvalidRequirement: Story = {
       );
     commandApi(refusal, refusal)();
   },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Insurance check");
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
-    await userEvent.click(canvas.getByRole("button", { name: "Add requirement" }));
+  play: async ({ userEvent }) => {
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Insurance check");
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Insurer asks.");
+    await userEvent.click(screen.getByRole("button", { name: "Add requirement" }));
     // Said once, where the dry run's answer shows, beside the role the browser found missing.
     await expect(
-      await canvas.findByText("Sentinel Insurance check refers to Nobody, which does not exist."),
+      await screen.findByText("Sentinel Insurance check refers to Nobody, which does not exist."),
     ).toBeVisible();
-    await expect(canvas.queryByText(/Reference/)).toBeNull();
+    await expect(screen.queryByText(/Reference/)).toBeNull();
   },
 };

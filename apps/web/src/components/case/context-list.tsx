@@ -6,7 +6,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
-import { Input } from "@ofrecord/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
@@ -27,8 +26,10 @@ import {
   UsersIcon,
   VideoIcon,
 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
-import { FieldProblem } from "@/components/field-problem";
+import { useId, useState } from "react";
+import { AnchoredForm } from "@/components/anchored-form";
+import { TextField } from "@/components/fields";
+import { FormDialog } from "@/components/form-dialog";
 import {
   type MeetingAct,
   MeetingDialogs,
@@ -106,8 +107,19 @@ export function ContextList({ at, caseNumber }: { at: OnCase; caseNumber: number
         ]}
         onAct={setAdding}
       />
-      {adding === "link" && <LinkForm at={at} onClose={close} />}
-      {adding === "search" && <ContextSearch at={at} onClose={close} />}
+      {mayLink && <LinkForm at={at} open={adding === "link"} onClose={close} />}
+      {mayLink && (
+        <FormDialog
+          open={adding === "search"}
+          onOpenChange={(open) => !open && close()}
+          title="Search apps and OfRecord"
+          size="lg"
+          finalFocus={() => document.getElementById(ADD_CONTEXT)}
+        >
+          {/* What it finds is held while it is open and gone once it closes. */}
+          {adding === "search" && <ContextSearch at={at} />}
+        </FormDialog>
+      )}
       <MeetingDialogs
         at={at}
         caseNumber={caseNumber}
@@ -176,6 +188,7 @@ function AddToContext({
                 size="icon-sm"
                 touch
                 className="ml-auto text-muted-foreground"
+                id={ADD_CONTEXT}
                 aria-label="Add to the case's context"
               >
                 <PlusIcon aria-hidden />
@@ -339,48 +352,50 @@ function Suggestions({
   );
 }
 
-/** One field for a pasted link; the server says what it found or why not. */
-function LinkForm({ at, onClose }: { at: OnCase; onClose: () => void }) {
+/** The tab's "+" control, which Paste a link opens beside and every layer returns focus to. */
+const ADD_CONTEXT = "add-to-context";
+const addAnchor = {
+  get current() {
+    return document.getElementById(ADD_CONTEXT);
+  },
+};
+
+/**
+ * One field for a pasted link, in a popover on the tab's "+" control (a sheet on a phone); the
+ * server says what it found or why not.
+ */
+function LinkForm({ at, open, onClose }: { at: OnCase; open: boolean; onClose: () => void }) {
   const id = useId();
   const [url, setUrl] = useState("");
-  const [problem, setProblem] = useState<string | undefined>();
   const link = useWrite("link-context", { invalidates: [keys.context(at.case_id)] });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setProblem(undefined);
-    link.mutate(
-      { ...at, url },
-      {
-        onSuccess: () => {
-          setUrl("");
-          onClose();
-        },
-        onError: (error) => setProblem(error.message),
-      },
-    );
+  const form = {
+    handleSubmit: () =>
+      link.mutateAsync({ ...at, url }).then(() => {
+        setUrl("");
+        onClose();
+      }),
+    reset: () => setUrl(""),
   };
   return (
-    <form onSubmit={submit} className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <Input
-          id={id}
-          autoFocus
-          aria-label="Link to an item in a connected app"
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? `${id}-error` : undefined}
-          placeholder="Paste a link"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          className="max-w-md"
-        />
-        <Button type="submit" size="sm" touch disabled={!url.trim() || link.isPending}>
-          {link.isPending ? "Linking" : "Link"}
-        </Button>
-        <Button type="button" variant="ghost" size="sm" touch onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
-      <FieldProblem id={id} problem={problem} alert />
-    </form>
+    <AnchoredForm
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      anchor={addAnchor}
+      title="Paste a link"
+      form={form}
+      act="Link"
+      pending={link.isPending}
+      error={null}
+    >
+      <TextField
+        id={id}
+        label="Link to an item in a connected app"
+        placeholder="Paste a link"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        problem={link.error?.message}
+        alert
+      />
+    </AnchoredForm>
   );
 }

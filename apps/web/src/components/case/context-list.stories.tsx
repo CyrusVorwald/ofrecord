@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ContextItem } from "@/lib/context";
 import { keys } from "@/lib/keys";
 import { json } from "@/testing/fixtures";
@@ -224,11 +224,11 @@ export const LinkRefused: Story = {
   play: async ({ canvas }) => {
     await choose(canvas, "Paste a link");
     await userEvent.type(
-      canvas.getByRole("textbox", { name: "Link to an item in a connected app" }),
+      screen.getByRole("textbox", { name: "Link to an item in a connected app" }),
       "https://elsewhere.example/x",
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Link" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+    await userEvent.click(screen.getByRole("button", { name: "Link" }));
+    await expect(await screen.findByRole("alert")).toHaveTextContent(
       "No connected app recognizes that link.",
     );
   },
@@ -348,19 +348,23 @@ export const Search: Story = {
     ]),
   play: async ({ canvas }) => {
     await choose(canvas, "Search apps and OfRecord");
+    // A dialog over the page, the palette's shape: the field, then what it found.
+    const dialog = await screen.findByRole("dialog", { name: "Search apps and OfRecord" });
+    await waitFor(() => expect(dialog).toBeVisible());
+    const search = within(dialog);
     await userEvent.type(
-      canvas.getByRole("searchbox", { name: "Search connected apps and OfRecord" }),
+      search.getByRole("searchbox", { name: "Search connected apps and OfRecord" }),
       "retention",
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Search" }));
-    await expect(await canvas.findByRole("status")).toHaveTextContent(
+    await userEvent.click(search.getByRole("button", { name: "Search" }));
+    await expect(await search.findByRole("status")).toHaveTextContent(
       "Searched OfRecord, Outlook, and Microsoft Teams as Ada Approver; SharePoint not allowed.",
     );
-    await expect(canvas.getByRole("region", { name: "In OfRecord" })).toHaveTextContent(
+    await expect(search.getByRole("region", { name: "In OfRecord" })).toHaveTextContent(
       "Records retention",
     );
-    await userEvent.click(canvas.getByRole("button", { name: "Attach" }));
-    await expect(await canvas.findByRole("button", { name: "Attached" })).toBeDisabled();
+    await userEvent.click(search.getByRole("button", { name: "Attach" }));
+    await expect(await search.findByRole("button", { name: "Attached" })).toBeDisabled();
   },
 };
 
