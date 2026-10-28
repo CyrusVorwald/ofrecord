@@ -521,6 +521,30 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     expect(await failures(at.case.id)).toHaveLength(1);
   });
 
+  it("leaves an address cleared after a hard bounce cleared when that bounce is reported again (runtime R1-3)", async () => {
+    await clearApprover();
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const notice = await sentNotice(at.case.id, "approver");
+    if (!notice) throw new Error("The approver was not told.");
+    await h.service.recordDeliveryReports([reportOf(notice, "bounced", false)]);
+    await h.drain();
+    await h.service.recordDeliveryReports([reportOf(notice, "bounced", true)]);
+    await h.drain();
+    expect((await addressState(h.people.approver.email))?.permanent).toBe(true);
+    // An administrator clears the address, as sending again to it does.
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE email_addresses SET cleared_at = ${h.clock.now()}, cleared_by_actor_id = ${h.people.admin.id}
+             WHERE address = ${h.people.approver.email.toLowerCase()}`,
+      ),
+    );
+    // SNS delivers the hard bounce again.
+    await h.service.recordDeliveryReports([reportOf(notice, "bounced", true)]);
+    await h.drain();
+    expect((await addressState(h.people.approver.email))?.cleared_at).not.toBeNull();
+  });
+
   it("audits a notice about no Assignment undelivered once, however often it is reported (runtime R1-3)", async () => {
     await clearApprover();
     const at = await h.purchaseToApproval();
@@ -564,7 +588,10 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     await h.service.recordDeliveryReports([reportOf(mention, "bounced", true)]);
     await h.drain();
     expect((await addressState(h.people.approver.email))?.permanent).toBe(true);
-    expect(await h.auditDetails("notice.undelivered", mention.id)).toHaveLength(1);
+    // The escalation is an entry of its own, permanent.
+    expect(
+      (await h.auditDetails("notice.undelivered", mention.id)).map((d) => d.permanent),
+    ).toEqual([false, true]);
   });
 
   it("sends a failed notice again once, however often it is asked before it goes", async () => {
