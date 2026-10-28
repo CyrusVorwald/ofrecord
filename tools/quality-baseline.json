@@ -1,6 +1,6 @@
 {
   "date": "2026-10-28",
-  "reason": "records-lists part 2 rebased onto main 1315b6923: the two clones it accepted before (the stories' shared import header, and the fast gate's one import-line clone), on main's baseline",
+  "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -9,7 +9,6 @@
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({",
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({",
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({",
-    "apps/web/src/components/cases/views-bar.tsx: export function ViewsBar({",
     "apps/web/src/components/process/editor.tsx: function ProcessEditor({ project, slug, restore }: EditProcessProps) {",
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(",
     "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(",
@@ -36,7 +35,6 @@
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({": 19,
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({": 18,
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({": 16,
-    "apps/web/src/components/cases/views-bar.tsx: export function ViewsBar({": 18,
     "apps/web/src/components/process/editor.tsx: function ProcessEditor({ project, slug, restore }: EditProcessProps) {": 24,
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(": 18,
     "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(": 19,

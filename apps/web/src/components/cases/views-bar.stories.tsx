@@ -83,6 +83,25 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/**
+ * A server that saves Views: each made answers once `answered` does, with `fields` over what was
+ * sent, and the list read again after holds it, as the server's would.
+ */
+function savesViews(answered: Promise<void> = Promise.resolve(), fields: Partial<ViewRow> = {}) {
+  let made: ViewRow[] = [];
+  return mockApi([
+    [
+      /POST .*\/views$/,
+      async (_request, body) => {
+        await answered;
+        made = [viewRow({ ...(body as Pick<ViewRow, "id" | "name">), ...fields })];
+        return json(201, made[0]);
+      },
+    ],
+    [/GET .*\/views/, () => json(200, { items: [mine, shared, ...made], next_cursor: null })],
+  ]);
+}
+
 /** Presses Save as new view and types `name`: its popover. */
 async function nameView(
   canvas: ReturnType<typeof within>,
@@ -332,20 +351,7 @@ export const SavingANewView: Story = {
   name: "Saving a new view",
   globals: wide,
   parameters: { url: "/?view=active&final_state=active&overdue=true" },
-  beforeEach: () => {
-    // The list read again after the save holds the new View, as the server's would.
-    let made: ViewRow[] = [];
-    mockApi([
-      [
-        /POST .*\/views$/,
-        (_request, body) => {
-          made = [viewRow(body as Pick<ViewRow, "id" | "name">)];
-          return json(201, made[0]);
-        },
-      ],
-      [/GET .*\/views/, () => json(200, { items: [mine, shared, ...made], next_cursor: null })],
-    ]);
-  },
+  beforeEach: () => savesViews(),
   play: async ({ canvas, userEvent }) => {
     const named = await nameView(canvas, userEvent, "Sentinel late ones");
     // Every View the bar reads as current from the press on: never All, even for a render.
@@ -681,23 +687,13 @@ export const SaveSharedWithTheProject: Story = {
     url: "/?view=active&final_state=active&overdue=true",
     queries: [...listQueries([mine, shared]), [keys.session(), sharer]],
   },
-  beforeEach: () => {
-    let made: ViewRow[] = [];
-    const answered = new Promise<void>((resolve) => {
-      answerSave = resolve;
-    });
-    mockApi([
-      [
-        /POST .*\/views$/,
-        async (_request, body) => {
-          await answered;
-          made = [viewRow({ ...(body as Pick<ViewRow, "id" | "name">), is_shared: true })];
-          return json(201, made[0]);
-        },
-      ],
-      [/GET .*\/views/, () => json(200, { items: [mine, shared, ...made], next_cursor: null })],
-    ]);
-  },
+  beforeEach: () =>
+    savesViews(
+      new Promise<void>((resolve) => {
+        answerSave = resolve;
+      }),
+      { is_shared: true },
+    ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
     const form = await naming();
