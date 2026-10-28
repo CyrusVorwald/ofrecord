@@ -66,7 +66,8 @@ const KiB = 1024;
  * 650 KiB. Measured on 2026-10-22 (main 88820943): the heaviest first load is a page of a case,
  * 608 KiB with its stylesheets (588 KiB of it JavaScript, the editor's chunk included), and a
  * draft's is about the same; the inbox's is 539 KiB and the median route's 481 KiB. The largest
- * lazy chunk is the editor's, 90 KiB, and the PDF engine is 1,749 KiB. Measured on 2026-10-24
+ * lazy chunk was then the editor's, 90 KiB (Base UI's since 2026-10-28, beside `lazyChunk`), and
+ * the PDF engine is 1,749 KiB. Measured on 2026-10-24
  * with the manifest turned on (main 6a493a7c), which until then the build never wrote, so the
  * budget had not been checked: a page under a case loaded 659 KiB first, a draft's
  * 657 KiB and a meeting's 639 KiB. The browser's check of a form by its contract (owner, 24
@@ -92,6 +93,8 @@ export const budget = {
   route: 676 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
+  // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
+  // after the hashed names of the chunks it imports changed, so 91.
   /** PDFium's WebAssembly and the viewer chunk, loaded only when a document opens. */
   pdfEngine: 1749 * KiB,
 };
