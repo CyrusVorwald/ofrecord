@@ -36,9 +36,12 @@ import { meetingDefaults, meetingSettingsOf, settingsInForce } from "./settings.
 type Ctx = OperationContext;
 type Provider = (typeof calendarProviders)[number];
 
+/** The API path the provider sends the browser back to; the API mounts its route here. */
+export const calendarReturnPath = "/calendar/connected";
+
 /** Where the provider sends the browser back, on the API process. */
 const calendarReturn = (publicUrl: string) =>
-  new URL("/calendar/connected", new URL(publicUrl).origin).toString();
+  new URL(calendarReturnPath, new URL(publicUrl).origin).toString();
 
 /** Whether the Organization lets people connect a calendar, as set or by the deployment's default. */
 async function calendarAllowed(ctx: Ctx): Promise<boolean> {
