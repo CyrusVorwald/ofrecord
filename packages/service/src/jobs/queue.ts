@@ -120,6 +120,66 @@ export async function enqueueAll(
 }
 
 /**
+ * A UUIDv7 minted in SQL, as the migrations mint one (DECISIONS.md, "UUIDv7 is a bounded in-house
+ * implementation"): the millisecond clock, then random bits. Postgres 16 has no generator.
+ */
+const NEW_ID = sql.raw(
+  "encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid()) PLACING substring(int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3) FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid",
+);
+
+/**
+ * Inserts one keyed job of `kind` per row of `source`, a query yielding `(payload jsonb, key text)`
+ * with a key on every row, in `INSERT ... SELECT` statements, so a fan-out such as one job per open
+ * Case never carries its ids through the process (runtime audit R2-11). Keys merge as `enqueueAll`
+ * merges them, a source row per key: one statement may not propose a key twice to an upsert.
+ * Answers how many keys the source yielded, merged ones included.
+ *
+ * Under Read Committed each statement runs the source again, up to three times for `waiting`: a
+ * row that appears between them, such as a Case opened meanwhile, is either queued by a later
+ * statement or by the change that made it, so no row is missed and none is queued twice.
+ */
+export async function enqueueSelect(
+  tx: Tx,
+  scope: Scope,
+  job: { kind: string; source: SQL; keyMode?: "unfinished" | "waiting"; priority?: number },
+): Promise<number> {
+  const priority = job.priority ?? PRIORITY.person;
+  const insert = async (onConflict: SQL) =>
+    (
+      await rows<{ n: number }>(
+        tx,
+        sql`WITH source AS MATERIALIZED (
+              SELECT DISTINCT ON (s.key) s.payload, s.key FROM (${job.source}) AS s(payload, key) ORDER BY s.key
+            ), queued AS (
+              INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, priority, created_by_actor_id)
+              SELECT ${NEW_ID}, ${scope.organizationId}::uuid, ${job.kind}, source.payload, source.key,
+                     ${scope.now}::timestamptz, ${priority}::smallint, ${scope.actorId}::uuid
+                FROM source
+              ON CONFLICT (organization_id, key) WHERE completed_at IS NULL AND key IS NOT NULL ${onConflict}
+              RETURNING 1
+            )
+            SELECT count(*)::int AS n FROM source`,
+      )
+    )[0]?.n ?? 0;
+  if (job.keyMode !== "waiting") return insert(sql`DO NOTHING`);
+  const upsert = () =>
+    insert(
+      sql`DO UPDATE SET run_at = LEAST(jobs.run_at, EXCLUDED.run_at) WHERE jobs.locked_at IS NULL`,
+    );
+  const n = await upsert();
+  // A key held by a job already claimed, which read the world before this change: that job loses
+  // its key, and the source is upserted again to queue one behind it. A row merged the first time
+  // merges again, a no-op under this transaction's lock on it.
+  const freed = await tx.execute(
+    sql`UPDATE jobs SET key = NULL
+         WHERE organization_id = ${scope.organizationId} AND completed_at IS NULL AND locked_at IS NOT NULL
+           AND key IN (SELECT s.key FROM (${job.source}) AS s(payload, key))`,
+  );
+  if ((freed.rowCount ?? 0) > 0) await upsert();
+  return n;
+}
+
+/**
  * Claims up to `limit` due jobs for `workerId` under a worker session, by priority, then by time, as
  * graphile-worker's `getJobs` orders them. `now` comes from the clock port.
  */

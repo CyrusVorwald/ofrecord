@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
 import { caseLabel, jobFailure } from "@ofrecord/engine";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { repairProjections } from "../../cases/projections.ts";
 import { reevaluateCase as reevaluate } from "../../cases/reevaluate.ts";
 import type { OperationContext } from "../../registry/definition.ts";
 import { type Scope, scopeOf } from "../../scope.ts";
-import { one, rows, type Tx } from "../../session/index.ts";
+import { one, type Tx } from "../../session/index.ts";
 import { uuidArray } from "../../sql.ts";
 import { defineJobKind } from "../define.ts";
-import { PRIORITY } from "../queue.ts";
+import { enqueueSelect, PRIORITY } from "../queue.ts";
 
 /** What a job about one Case was for, raised by its number when it runs out of attempts. */
 export async function caseFailure(ctx: OperationContext, job: { payload: { case_id: string } }) {
@@ -26,6 +26,9 @@ export async function caseFailure(ctx: OperationContext, job: { payload: { case_
   };
 }
 
+/** A rebuild's key is this and its Case's id, in `key` and in `rebuildCases`' SQL alike. */
+const REBUILD_KEY = "rebuild-projections:";
+
 /**
  * Projections rebuild on request, under the Case lock (cases/projections.ts), in the background: one
  * waiting repair per Case, since it reads the grants and the Case when it runs; a change while one
@@ -34,7 +37,7 @@ export async function caseFailure(ctx: OperationContext, job: { payload: { case_
 export const rebuildProjections = defineJobKind({
   name: "rebuild-projections",
   payload: z.object({ case_id: z.string() }),
-  key: (p) => `rebuild-projections:${p.case_id}`,
+  key: (p) => `${REBUILD_KEY}${p.case_id}`,
   keyMode: "waiting",
   priority: PRIORITY.background,
   maxAttempts: 3,
@@ -46,21 +49,30 @@ export const rebuildProjections = defineJobKind({
 });
 
 /**
+ * Queues a `rebuild-projections` job for each Case id `caseIds` yields, a query of one uuid column,
+ * in SQL, so the ids never pass through the process (runtime audit R2-11); answers how many Cases.
+ */
+export const rebuildCases = (tx: Tx, scope: Scope, caseIds: SQL) =>
+  enqueueSelect(tx, scope, {
+    kind: rebuildProjections.name,
+    keyMode: "waiting",
+    priority: PRIORITY.background,
+    source: sql`SELECT jsonb_build_object('case_id', i.id), ${REBUILD_KEY} || i.id
+                  FROM (${caseIds}) AS i(id)`,
+  });
+
+/**
  * Repairs, each in a job, every open Case whose Record or own value holds a current reference to
  * the Record: a renamed Record's referencing Cases, which it titles again, and a Party's, whose
  * people changed.
  */
 export async function rebuildCasesReferencing(tx: Tx, scope: Scope, recordId: string) {
-  const open = await rows<{ id: string }>(
-    tx,
-    sql`SELECT DISTINCT c.id FROM cases c
-          JOIN attribute_values v ON (v.record_id = c.record_id OR v.case_id = c.id) AND v.active_until IS NULL
-         WHERE c.final_state IS NULL AND v.reference_record_id = ${recordId} ORDER BY c.id`,
-  );
-  await rebuildProjections.enqueueAll(
+  await rebuildCases(
     tx,
     scope,
-    open.map((c) => ({ case_id: c.id })),
+    sql`SELECT c.id FROM cases c
+          JOIN attribute_values v ON (v.record_id = c.record_id OR v.case_id = c.id) AND v.active_until IS NULL
+         WHERE c.final_state IS NULL AND v.reference_record_id = ${recordId}`,
   );
 }
 
@@ -111,15 +123,11 @@ export const reprojectOpenCases = defineJobKind({
   leaseSeconds: 300,
   async handler(ctx, job) {
     const ids = job.payload.project_ids;
-    const open = await rows<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM cases WHERE final_state IS NULL
-           ${ids === null ? sql`` : sql`AND project_id = ANY(${uuidArray(ids)})`} ORDER BY id`,
-    );
-    await rebuildProjections.enqueueAll(
+    await rebuildCases(
       ctx.tx,
       scopeOf(ctx),
-      open.map((c) => ({ case_id: c.id })),
+      sql`SELECT id FROM cases WHERE final_state IS NULL
+           ${ids === null ? sql`` : sql`AND project_id = ANY(${uuidArray(ids)})`}`,
     );
   },
   async failure() {

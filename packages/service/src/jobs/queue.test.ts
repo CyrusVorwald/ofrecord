@@ -7,10 +7,20 @@ import { notFound, ServiceError } from "../errors.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { jobById } from "../testing/jobs.ts";
+import { statementsRunBy } from "../testing/statements.ts";
 import { DISPATCH_JOB, dispatchFollower } from "../webhooks/dispatch-queue.ts";
 import type { JobKind } from "./kind.ts";
-import { rebuildProjections } from "./kinds/rebuild-projections.ts";
-import { claim, complete, enqueue, fail, lapsedBefore, lapsedLeases, renew } from "./queue.ts";
+import { rebuildProjections, reprojectOpenCases } from "./kinds/rebuild-projections.ts";
+import {
+  claim,
+  complete,
+  enqueue,
+  enqueueSelect,
+  fail,
+  lapsedBefore,
+  lapsedLeases,
+  renew,
+} from "./queue.ts";
 import { createWorker, ENDED, type WorkerOptions } from "./worker.ts";
 
 /** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */
@@ -191,6 +201,54 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     } finally {
       await h.run("delete-webhook", "admin", { webhook_id: made.id });
     }
+  });
+
+  // Runtime audit R2-11: a fan-out enqueues in SQL, from a query, merging keys as `enqueueAll` does.
+  it("enqueues from a query one job per key, merging into a waiting one and queuing behind a claimed one", async () => {
+    const kind = "test-set-enqueue";
+    const source = sql`SELECT * FROM (VALUES ('{"n":1}'::jsonb, 'set:a'), ('{"n":2}'::jsonb, 'set:a'),
+                                             ('{"n":3}'::jsonb, 'set:b')) AS v(payload, key)`;
+    const enqueueSet = () =>
+      h.sql("admin", (tx) => enqueueSelect(tx, scope(), { kind, source, keyMode: "waiting" }));
+    const pending = () =>
+      h.sql("admin", (tx) =>
+        rows<{ id: string; key: string | null; locked: boolean }>(
+          tx,
+          sql`SELECT id, key, locked_at IS NOT NULL AS locked FROM jobs
+               WHERE kind = ${kind} AND completed_at IS NULL ORDER BY key, id`,
+        ),
+      );
+    // A key the source yields twice is one job.
+    expect(await enqueueSet()).toBe(2);
+    expect((await pending()).map((j) => j.key)).toEqual(["set:a", "set:b"]);
+    // Again while both wait: both merge.
+    expect(await enqueueSet()).toBe(2);
+    expect(await pending()).toHaveLength(2);
+    const [running] = await withSession(h.db, workerSession, (tx) =>
+      claim(tx, { workerId: "w", now: h.clock.now(), limit: 1, kinds: [kind] }),
+    );
+    // Again with one running: it loses its key, a job queues behind it, and the other merges.
+    expect(await enqueueSet()).toBe(2);
+    const after = await pending();
+    expect(after.filter((j) => j.locked).map((j) => [j.id, j.key])).toEqual([[running?.id, null]]);
+    expect(after.filter((j) => !j.locked).map((j) => j.key)).toEqual(["set:a", "set:b"]);
+    await withSession(h.db, workerSession, (tx) =>
+      tx.execute(
+        sql`UPDATE jobs SET completed_at = ${h.clock.now()}, locked_at = NULL, locked_by = NULL
+             WHERE kind = ${kind} AND completed_at IS NULL`,
+      ),
+    );
+  });
+
+  it("holds a waiting job a query's enqueue merged into until the write commits", async () => {
+    const kind = "test-set-race";
+    await mergeRace(kind, (tx) =>
+      enqueueSelect(tx, scope(), {
+        kind,
+        keyMode: "waiting",
+        source: sql`SELECT '{}'::jsonb, 'set-race'`,
+      }),
+    );
   });
 
   it("claims due work by priority first, then by time", async () => {
@@ -954,5 +1012,63 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     const report = await worker.maintenance();
     expect(report?.keys).toBeGreaterThanOrEqual(1);
     expect((await stored()).rows.map((r) => r.key)).toEqual([`purge-fresh-${h.slug}`]);
+  });
+});
+
+/**
+ * Runtime audit R2-11: a Role grant's fan-out queued one rebuild per open Case by sending every id
+ * through the process, as one jsonb parameter of 15 to 20 MB for 100,000 Cases. It runs in SQL now.
+ */
+describe.skipIf(!hasDatabase())("fanning out to every open case", () => {
+  let h: Harness;
+  let scope: { organizationId: string; actorId: string; now: Date };
+  const workerSession = { worker: true };
+
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+    scope = {
+      organizationId: h.organization.organizationId,
+      actorId: h.people.admin.id,
+      now: h.clock.now(),
+    };
+  });
+  afterAll(async () => {
+    await h?.close();
+  });
+
+  it("fans a role change out to one rebuild per open Case without passing their ids through the process", async () => {
+    await h.startPurchase({ amount: "300", vendor: "Fan-out one" });
+    await h.startPurchase({ amount: "900", vendor: "Fan-out two" });
+    const open = (
+      await h.sql("admin", (tx) =>
+        rows<{ id: string }>(tx, sql`SELECT id FROM cases WHERE final_state IS NULL ORDER BY id`),
+      )
+    ).map((c) => c.id);
+    expect(open.length).toBeGreaterThanOrEqual(2);
+    await withSession(h.db, workerSession, (tx) =>
+      tx.execute(
+        sql`UPDATE jobs SET completed_at = ${h.clock.now()}, locked_at = NULL, locked_by = NULL
+             WHERE kind IN (${rebuildProjections.name}, ${reprojectOpenCases.name}) AND completed_at IS NULL`,
+      ),
+    );
+    await h.sql("admin", (tx) => reprojectOpenCases.enqueue(tx, scope, { project_ids: null }));
+    const fanOut = createWorker({
+      ...h.deps,
+      id: "w-fan-out",
+      kinds: { [reprojectOpenCases.name]: reprojectOpenCases },
+    });
+    const statements = await statementsRunBy(h, () => fanOut.runOnce());
+    const carried = statements.filter((s) =>
+      open.some((id) => JSON.stringify(s.values).includes(id)),
+    );
+    expect(carried.map((s) => s.text)).toEqual([]);
+    const queued = await h.sql("admin", (tx) =>
+      rows<{ key: string }>(
+        tx,
+        sql`SELECT key FROM jobs WHERE kind = ${rebuildProjections.name} AND completed_at IS NULL ORDER BY key`,
+      ),
+    );
+    expect(queued.map((j) => j.key)).toEqual(open.map((id) => `rebuild-projections:${id}`).sort());
   });
 });

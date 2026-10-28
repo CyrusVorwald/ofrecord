@@ -25,8 +25,8 @@ import {
 } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import {
+  rebuildCases,
   rebuildCasesReferencing,
-  rebuildProjections,
   reevaluateCase,
   reprojectOpenCases,
 } from "../jobs/kinds/rebuild-projections.ts";
@@ -348,18 +348,13 @@ async function changeNaming(
     sql`SELECT id, name FROM attributes WHERE id = ANY(${uuidArray([object.title_attribute_id, attributeId].filter((v): v is string => v !== null))})`,
   );
   const nameOf = (id: string | null) => names.find((a) => a.id === id)?.name ?? null;
-  const retitled = await asSystem(ctx.tx, ctx.session, async (tx, system) => {
-    const cases = await rows<{ id: string }>(
-      tx,
-      sql`SELECT c.id FROM cases c JOIN records r ON r.id = c.record_id WHERE r.object_id = ${object.id} ORDER BY c.id`,
-    );
-    await rebuildProjections.enqueueAll(
+  const retitled = await asSystem(ctx.tx, ctx.session, (tx, system) =>
+    rebuildCases(
       tx,
       { ...scopeOf(ctx), actorId: system.id },
-      cases.map((c) => ({ case_id: c.id })),
-    );
-    return cases.length;
-  });
+      sql`SELECT c.id FROM cases c JOIN records r ON r.id = c.record_id WHERE r.object_id = ${object.id}`,
+    ),
+  );
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "object.naming_changed",
     actorId: ctx.actor.id,
