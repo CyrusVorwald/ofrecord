@@ -455,6 +455,82 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).toBeNull();
   });
 
+  it("lets whoever manages definitions make only a template's kind of role, and no one but the System a built-in one (review R2-6)", async () => {
+    const admin = as(fx.B.admin);
+    const role = (name: string, permissions: string[], builtin = false) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      name: `${name} ${uuidv7()}`,
+      permissions,
+      is_builtin: builtin,
+      created_by_actor_id: fx.B.adminActorId,
+    });
+    expect(await admin.insert("roles", role("Built in", ["project.read"], true))).toBe("42501");
+    const definer = role("Definer", ["org.definitions.manage"]);
+    expect(await admin.insert("roles", definer)).toBeNull();
+    const grantId = uuidv7();
+    expect(
+      await admin.insert("role_grants", {
+        id: grantId,
+        organization_id: fx.B.id,
+        member_id: fx.B.limited.memberId,
+        role_id: definer.id,
+        project_id: null,
+        created_by_actor_id: fx.B.adminActorId,
+      }),
+    ).toBeNull();
+    try {
+      const limited = as(fx.B.limited.session);
+      const contributor = ["project.read", "project.cases.read_all", "project.write"];
+      expect(await limited.insert("roles", role("Template", contributor))).toBeNull();
+      for (const more of ["project.override", "project.waive", "project.route", "project.manage"])
+        expect(await limited.insert("roles", role("Wider", [...contributor, more])), more).toBe(
+          "42501",
+        );
+    } finally {
+      await admin.state("UPDATE role_grants SET revoked_at = now() WHERE id = $1", [grantId]);
+    }
+  });
+
+  it("holds the other ways to a grant: the join role, revoking, the last administrator, and how a member signs in (review R2-5)", async () => {
+    const limited = as(fx.B.limited.session);
+    const admin = as(fx.B.admin);
+    // The join role: only whoever manages the Organization sets it, never to a role that administers.
+    const join = "UPDATE organization_settings SET join_role_id = $1 WHERE organization_id = $2";
+    expect(await limited.state(join, [fx.B.adminRoleId, fx.B.id])).toBe("42501");
+    expect(await admin.state(join, [fx.B.adminRoleId, fx.B.id])).toBe("23514");
+    // Revoking: a Member who may not grant finds no grant to revoke, the Admin's included.
+    const held = await admin.rows<{ id: string }>(
+      "SELECT id FROM role_grants WHERE member_id = $1 AND project_id IS NULL AND revoked_at IS NULL",
+      [fx.B.adminMemberId],
+    );
+    const ids = held.map((g) => g.id);
+    const revoke = "UPDATE role_grants SET revoked_at = now() WHERE id = ANY($1::uuid[])";
+    expect(await limited.state(revoke, [ids])).toBeNull();
+    // The last administrator's own grant is never revoked, by anyone.
+    expect(await admin.state(revoke, [ids])).toBe("23514");
+    expect(
+      await admin.rows(
+        "SELECT id FROM role_grants WHERE id = ANY($1::uuid[]) AND revoked_at IS NULL",
+        [ids],
+      ),
+    ).toHaveLength(ids.length);
+    // How a member signs in, and whether they are active: theirs to take, an administrator's to change.
+    const identity = "UPDATE members SET idp_subject = 'taken' WHERE id = $1";
+    expect(await limited.state(identity, [fx.B.adminMemberId])).toBeNull();
+    expect(
+      await admin.rows<{ idp_subject: string }>("SELECT idp_subject FROM members WHERE id = $1", [
+        fx.B.adminMemberId,
+      ]),
+    ).not.toEqual([{ idp_subject: "taken" }]);
+    expect(await limited.state(identity, [fx.B.limited.memberId])).toBe("42501");
+    expect(
+      await limited.state("UPDATE members SET status = 'removed' WHERE id = $1", [
+        fx.B.limited.memberId,
+      ]),
+    ).toBe("42501");
+  });
+
   it("lets a mismatched pair write nothing", async () => {
     const s = as(mismatched());
     expect(

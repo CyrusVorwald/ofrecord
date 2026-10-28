@@ -189,9 +189,16 @@ const ADMINISTERS = holds("org.manage");
  * joined text so the check is no subquery run per row (explain.test.ts).
  */
 const ADMINISTERS_NOTHING = (column: string) => `array_to_string(${column}, ' ') !~ '(^| )org[.]'`;
-/** As `ADMINISTERS_NOTHING`, and manage nothing either: no `*.manage` permission. */
-const MANAGES_NOTHING = (column: string) =>
-  `array_to_string(${column}, ' ') !~ '(^| )(org[.][^ ]*|[^ ]*[.]manage)( |$)'`;
+/**
+ * Who may grant or revoke a Role's grant, as the service does: whoever manages members across the
+ * Organization, or a Project's administrator in it, of a Role with no organization permission.
+ */
+const GRANTS = `${holds("org.members.manage")} OR (${permitted("project.manage")} AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE ${ADMINISTERS_NOTHING("r.permissions")})))`;
+/**
+ * The permissions a template's Roles hold (review R2-6): reading, every case, writing, deciding
+ * what they are asked, and exporting, never overriding, waiving, routing, or managing anything.
+ */
+const TEMPLATE_ROLE = `permissions <@ ARRAY['project.read', 'project.cases.read_all', 'project.write', 'project.assignments.complete', 'project.export']::text[]`;
 /** A View of the audit log: of no Project, in the home Organization, to a reader of the audit log. */
 const AUDIT_VIEW = `(project_id IS NULL AND target = 'audit_events' AND (${HOME}) AND ${holds("org.audit.read")})`;
 const OWN_WEBHOOK = `(owner_actor_id = ${ACTOR} OR ${ADMINISTERS}) AND (${HOME})`;
@@ -424,12 +431,12 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   roles: {
     /**
-     * Made by whoever manages the Organization, or by whoever manages its definitions when it
-     * administers and manages nothing, as a template's roles do; the System through `holds`
-     * (owner, 28 October, review N11: a Member no grant lets administer made a role of `org.manage`).
+     * Made by whoever manages the Organization, or by whoever manages its definitions when it holds
+     * only what a template's Roles hold; built in only by the System (owner, 28 October, review N11
+     * and R2-6: a Member no grant lets administer made a role of `org.manage`).
      */
     insert: write(
-      `(${ADMINISTERS} OR (${holds("org.definitions.manage")} AND ${MANAGES_NOTHING("permissions")})) AND (${HOME})`,
+      `(${ADMINISTERS} OR (${holds("org.definitions.manage")} AND ${TEMPLATE_ROLE})) AND (NOT is_builtin OR ${SYSTEM_ACTOR}) AND (${HOME})`,
     ),
     update: both(`organization_id = (SELECT session_organization_id()) AND ${ADMINISTERS}`),
   },
@@ -449,6 +456,11 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     delete: read(`${ADMINISTERS} AND (${HOME})`),
   },
   members: {
+    /**
+     * Changed by the Member themself (their own preferences, taking their invitation) or by whoever
+     * manages members (review R2-5); a trigger keeps another's sign-in and status to the latter.
+     */
+    update: both(`(actor_id = ${ACTOR} OR ${holds("org.members.manage")}) AND (${HOME})`),
     select: read(
       `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")}) OR (${ANY_ORGANIZATION_IDENTITY})`,
     ),
@@ -460,9 +472,9 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
      * by whoever manages members across the Organization, and in a Project by its administrator, of
      * a Role with no organization permission; the System through `holds` (review N11).
      */
-    insert: write(
-      `(${holds("org.members.manage")} OR (${permitted("project.manage")} AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE ${ADMINISTERS_NOTHING("r.permissions")})))) AND (${HOME})`,
-    ),
+    insert: write(`(${GRANTS}) AND (${HOME})`),
+    /** Revoked by whoever may grant it (review R2-5); `revoked_at` once, by trigger. */
+    update: both(`(${GRANTS}) AND (${HOME})`),
   },
   /** An actor grant binds the Check Actor alone (A). */
   /**

@@ -234,6 +234,23 @@ async function grantedOrRefused(...args: Parameters<typeof addGrants>) {
   }
 }
 
+/**
+ * The database's own refusal of a change that leaves no active member who manages members (its
+ * `keep_an_administrator` trigger, review R2-5), said as the service says it.
+ */
+async function keepingAnAdministrator<T>(change: Promise<T>): Promise<T> {
+  try {
+    return await change;
+  } catch (error) {
+    if (databaseCode(error) === "23514" && /manage members/.test(String((error as Error).message)))
+      throw refused({
+        code: "last-administrator",
+        message: "This would leave no active member who can manage members.",
+      });
+    throw error;
+  }
+}
+
 /** Refuses unless an active Member still holds `org.members.manage` across the Organization. */
 async function requireAnAdministrator(tx: Tx): Promise<void> {
   if ((await holdersOf(tx, MANAGE_MEMBERS)).length === 0) {
@@ -364,8 +381,10 @@ async function inviteOne(
     const claims = placeholder(input.email);
     // A Member still invited is invited again, with the grants asked for added to theirs.
     await ctx.tx.execute(
+      // A Member still invited keeps their invitation as it is; only one removed is invited again,
+      // which takes managing members, as the database also holds (review R2-5).
       sql`UPDATE members SET status = 'invited', idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
-           WHERE id = ${existing.id} AND status IN ('removed', 'invited')`,
+           WHERE id = ${existing.id} AND status = 'removed'`,
     );
     await addGrants(ctx.tx, scope, existing.id, grants);
     memberId = existing.id;
@@ -483,15 +502,19 @@ const removeMember = implement(contracts.removeMember, {
     );
     if (!before) throw notFound("That member was not found.");
     if (before.status === "removed") return memberRow(ctx, input.member_id);
-    const removedActor = await exactlyOne<{ actor_id: string }>(
-      ctx.tx,
-      sql`UPDATE members SET status = 'removed' WHERE id = ${input.member_id} RETURNING actor_id`,
-      "member",
+    const removedActor = await keepingAnAdministrator(
+      exactlyOne<{ actor_id: string }>(
+        ctx.tx,
+        sql`UPDATE members SET status = 'removed' WHERE id = ${input.member_id} RETURNING actor_id`,
+        "member",
+      ),
     );
-    const revoked = await rows<{ id: string }>(
-      ctx.tx,
-      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
-           WHERE member_id = ${input.member_id} AND revoked_at IS NULL RETURNING id`,
+    const revoked = await keepingAnAdministrator(
+      rows<{ id: string }>(
+        ctx.tx,
+        sql`UPDATE role_grants SET revoked_at = ${ctx.now}
+             WHERE member_id = ${input.member_id} AND revoked_at IS NULL RETURNING id`,
+      ),
     );
     await ctx.tx.execute(
       sql`UPDATE sessions SET revoked_at = ${ctx.now}
@@ -599,10 +622,12 @@ const revokeRole = implement(contracts.revokeRole, {
     const { permissions, member_status, ...detail } = grant;
     requireAdministration(ctx, [{ projectId: grant.project_id }]);
     await lockAdministrators(ctx, [{ projectId: grant.project_id }]);
-    const revoked = await one(
-      ctx.tx,
-      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
-           WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
+    const revoked = await keepingAnAdministrator(
+      one(
+        ctx.tx,
+        sql`UPDATE role_grants SET revoked_at = ${ctx.now}
+             WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
+      ),
     );
     if (!revoked) return rowOf(ctx.tx, "role_grants", input.role_grant_id);
     if (grant.project_id === null && permissions.includes(MANAGE_MEMBERS))
@@ -676,10 +701,12 @@ const changeRole = implement(contracts.changeRole, {
       [to as { roleId: string; projectId: string | null }],
       hold,
     )) as [{ id: string; added: boolean }];
-    const revoked = await one(
-      ctx.tx,
-      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
-           WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
+    const revoked = await keepingAnAdministrator(
+      one(
+        ctx.tx,
+        sql`UPDATE role_grants SET revoked_at = ${ctx.now}
+             WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
+      ),
     );
     if (!revoked) throw new ServiceError("conflict", "That role grant changed. Try again.");
     if (grant.project_id === null && grant.permissions.includes(MANAGE_MEMBERS))

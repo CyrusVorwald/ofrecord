@@ -46,6 +46,84 @@ CREATE TRIGGER roles_guard_update BEFORE UPDATE ON "roles" FOR EACH ROW EXECUTE 
 -- members, and in a Project by its administrator, of a Role with no organization permission. The
 -- System holds every organization permission (`holds_organization_permission`).
 DROP POLICY "roles_insert" ON "roles";--> statement-breakpoint
-CREATE POLICY "roles_insert" ON "roles" FOR INSERT WITH CHECK (((SELECT holds_organization_permission('org.manage')) OR ((SELECT holds_organization_permission('org.definitions.manage')) AND array_to_string(permissions, ' ') !~ '(^| )(org[.][^ ]*|[^ ]*[.]manage)( |$)')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE POLICY "roles_insert" ON "roles" FOR INSERT WITH CHECK (((SELECT holds_organization_permission('org.manage')) OR ((SELECT holds_organization_permission('org.definitions.manage')) AND permissions <@ ARRAY['project.read', 'project.cases.read_all', 'project.write', 'project.assignments.complete', 'project.export']::text[])) AND (NOT is_builtin OR (SELECT app_actor_id()) = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (organization_id = (SELECT session_organization_id()))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
 DROP POLICY "role_grants_insert" ON "role_grants";--> statement-breakpoint
-CREATE POLICY "role_grants_insert" ON "role_grants" FOR INSERT WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id())));
+CREATE POLICY "role_grants_insert" ON "role_grants" FOR INSERT WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+-- The other ways to a grant, held by the database too (review R2-5): a grant is revoked only by
+-- whoever may make it; another member's sign-in and status are changed only by whoever manages
+-- members; the join role is set only by whoever manages the Organization, and never to a role
+-- that administers or manages; and no change leaves the Organization without an active member
+-- who manages members.
+DROP POLICY IF EXISTS "role_grants_update" ON "role_grants";--> statement-breakpoint
+CREATE POLICY "role_grants_update" ON "role_grants" FOR UPDATE USING (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+DROP POLICY IF EXISTS "members_update" ON "members";--> statement-breakpoint
+CREATE POLICY "members_update" ON "members" FOR UPDATE USING ((actor_id = (SELECT app_actor_id()) OR (SELECT holds_organization_permission('org.members.manage'))) AND (organization_id = (SELECT session_organization_id()))) WITH CHECK ((actor_id = (SELECT app_actor_id()) OR (SELECT holds_organization_permission('org.members.manage'))) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+CREATE FUNCTION guard_member_update() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $fn$
+BEGIN
+  IF current_user <> 'ofrecord_app'
+     OR (NEW.idp_issuer, NEW.idp_subject, NEW.status) IS NOT DISTINCT FROM (OLD.idp_issuer, OLD.idp_subject, OLD.status)
+     OR holds_organization_permission('org.members.manage') THEN
+    RETURN NEW;
+  END IF;
+  -- A Member's first sign-in takes their own invitation, and nothing else of theirs moves.
+  IF OLD.actor_id = app_actor_id() AND OLD.status = 'invited' AND NEW.status = 'active' THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'only whoever manages members changes how a member signs in or stands' USING ERRCODE = '42501';
+END
+$fn$;--> statement-breakpoint
+CREATE TRIGGER members_guard_update BEFORE UPDATE ON "members" FOR EACH ROW EXECUTE FUNCTION guard_member_update();--> statement-breakpoint
+CREATE FUNCTION guard_join_role() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $fn$
+BEGIN
+  IF current_user <> 'ofrecord_app' OR NEW.join_role_id IS NOT DISTINCT FROM OLD.join_role_id
+     OR NEW.join_role_id IS NULL AND holds_organization_permission('org.manage') THEN
+    RETURN NEW;
+  END IF;
+  IF NOT holds_organization_permission('org.manage') THEN
+    RAISE EXCEPTION 'only whoever manages the organization sets its join role' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (SELECT 1 FROM roles r WHERE r.id = NEW.join_role_id
+              AND array_to_string(r.permissions, ' ') ~ '(^| )(org[.][^ ]*|[^ ]*[.]manage)( |$)') THEN
+    RAISE EXCEPTION 'people who join are never granted a role that administers or manages' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$fn$;--> statement-breakpoint
+CREATE TRIGGER organization_settings_guard_join_role BEFORE UPDATE ON "organization_settings" FOR EACH ROW EXECUTE FUNCTION guard_join_role();--> statement-breakpoint
+CREATE FUNCTION keep_an_administrator() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $fn$
+DECLARE
+  member uuid;
+  grant_id uuid;
+BEGIN
+  IF current_user <> 'ofrecord_app' THEN
+    RETURN NULL;
+  END IF;
+  IF TG_TABLE_NAME = 'members' THEN
+    member := NEW.id;
+  ELSE
+    member := (to_jsonb(NEW) ->> 'member_id')::uuid;
+    grant_id := NEW.id;
+  END IF;
+  -- Only a change that took away an active member's organization-wide right to manage members.
+  IF NOT EXISTS (SELECT 1 FROM role_grants g JOIN roles r ON r.id = g.role_id
+                  WHERE g.member_id = member AND g.project_id IS NULL
+                    AND (g.revoked_at IS NULL OR g.id = grant_id)
+                    AND 'org.members.manage' = ANY(r.permissions)) THEN
+    RETURN NULL;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM role_grants g JOIN roles r ON r.id = g.role_id JOIN members m ON m.id = g.member_id
+                  WHERE g.organization_id = NEW.organization_id AND g.project_id IS NULL AND g.revoked_at IS NULL
+                    AND m.status = 'active' AND 'org.members.manage' = ANY(r.permissions)) THEN
+    RAISE EXCEPTION 'this would leave no active member who can manage members' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END
+$fn$;--> statement-breakpoint
+CREATE TRIGGER role_grants_keep_an_administrator AFTER UPDATE OF revoked_at ON "role_grants" FOR EACH ROW WHEN (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL) EXECUTE FUNCTION keep_an_administrator();--> statement-breakpoint
+CREATE TRIGGER members_keep_an_administrator AFTER UPDATE OF status ON "members" FOR EACH ROW WHEN (OLD.status = 'active' AND NEW.status <> 'active') EXECUTE FUNCTION keep_an_administrator();
