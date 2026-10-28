@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { enumSince } from "./api-versions.ts";
+import { boundedDepth } from "./bounded.ts";
 import { instant } from "./inputs.ts";
 import { caseGroups, caseSorts, sortDirections } from "./lists.ts";
 import {
@@ -52,8 +53,10 @@ export const QueryCondition = z
   .meta({ id: "QueryCondition" });
 
 export type QueryFilter = QueryFilterTree;
-export const QueryFilter: z.ZodType<QueryFilterTree, QueryFilterTree> = z
-  .union([
+// Bounded in depth at every level, so a body nested thousands deep is refused, not a stack
+// overflow; QUERY_LIMITS.depth then words the tree's own limit.
+export const QueryFilter: z.ZodType<QueryFilterTree, QueryFilterTree> = boundedDepth(
+  z.union([
     z.strictObject({
       get and() {
         return z.array(QueryFilter).max(QUERY_LIMITS.conditions);
@@ -71,8 +74,8 @@ export const QueryFilter: z.ZodType<QueryFilterTree, QueryFilterTree> = z
     }),
     // The condition names the tree inside its getter, which zod types as unknown; this is the tree it is.
     QueryCondition as unknown as z.ZodType<QueryConditionTree, QueryConditionTree>,
-  ])
-  .meta({ id: "QueryFilter" });
+  ]),
+).meta({ id: "QueryFilter" });
 
 /**
  * A subject's filter, its built-in conditions checked: an Attribute's are left to the service,

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { boundedRecord } from "../bounded.ts";
 import { oneFieldSet, optionalInstant, rowId, written } from "../inputs.ts";
-import { COMMENT_MAX } from "../limits.ts";
+import { COMMENT_MAX, VALUES_MAX } from "../limits.ts";
 import {
   checkOverrideReasonKinds,
   checkRunAttachments,
@@ -223,7 +224,7 @@ export const runChecks = contract({
         /** The slug of a Form the Process's checks are attached to. */
         form: z.string().min(1).optional(),
         /** The draft values, keyed by field slug, as a response would hold them. */
-        values: z.record(z.string(), z.unknown()).optional(),
+        values: boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(),
         case_id: rowId.optional(),
         requirement_id: z.string().min(1).optional(),
         document_version_id: rowId.optional(),
@@ -234,7 +235,7 @@ export const runChecks = contract({
         files: since(z.array(FormFile).max(INTAKE_FILES_MAX).optional(), "2026-10-21"),
         /** With a form's draft (wave 7): the values the person took from a file, as start-case takes them. */
         sources: since(
-          z.record(z.string(), z.strictObject({ check_run_id: rowId })).optional(),
+          boundedRecord(z.string(), z.strictObject({ check_run_id: rowId }), VALUES_MAX).optional(),
           "2026-10-21",
         ),
       })

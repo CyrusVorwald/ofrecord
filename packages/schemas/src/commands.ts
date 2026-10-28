@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { since } from "./api-versions.ts";
+import { boundedRecord } from "./bounded.ts";
 import { documentName, instantOf, named, rowId, written } from "./inputs.ts";
-import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
+import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX, IDS_MAX, VALUES_MAX } from "./limits.ts";
 import { checkOverrideReasonKinds, INTAKE_FILES_MAX, typeSources } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
 import { NewReturnAsk } from "./return-asks.ts";
@@ -103,13 +104,13 @@ export const StartCase = z
   .strictObject({
     process_id: rowId,
     record_id: rowId.optional(),
-    values: z
-      .record(z.string(), z.unknown(), { error: "Give the values by attribute." })
-      .optional(),
+    values: boundedRecord(z.string(), z.unknown(), VALUES_MAX, {
+      error: "Give the values by attribute.",
+    }).optional(),
     intake_form_response_id: rowId.optional(),
-    intake_values: z
-      .record(z.string(), z.unknown(), { error: "Give the intake values by field." })
-      .optional(),
+    intake_values: boundedRecord(z.string(), z.unknown(), VALUES_MAX, {
+      error: "Give the intake values by field.",
+    }).optional(),
     check_overrides: checkOverrides,
     /**
      * The request in the system that sent it (ADR 0014, section 3): a second `start-case` with the
@@ -149,11 +150,9 @@ export const StartCase = z
      * a value Check comparing that field, and found that very value.
      */
     intake_sources: since(
-      z
-        .record(z.string(), z.strictObject({ check_run_id: rowId }), {
-          error: "Give where each taken value came from, by field.",
-        })
-        .optional(),
+      boundedRecord(z.string(), z.strictObject({ check_run_id: rowId }), VALUES_MAX, {
+        error: "Give where each taken value came from, by field.",
+      }).optional(),
       "2026-10-21",
     ),
   })
@@ -171,7 +170,7 @@ export const Decide = z.strictObject({
   outcome: z.string({ error: "Choose an outcome." }),
   rationale: rationale.optional(),
   /** The items the caller was shown; the service cites the current ones and refuses when these differ. */
-  evidence_ids: z.array(rowId, { error: "Choose the evidence to cite." }).optional(),
+  evidence_ids: z.array(rowId, { error: "Choose the evidence to cite." }).max(IDS_MAX).optional(),
   check_overrides: checkOverrides,
   /** The delegator the caller decides for, under a delegation in force (2). */
   on_behalf_of: rowId.optional(),
@@ -251,7 +250,10 @@ export const AddRequirement = z
 const requirementWithReason = z.strictObject({ requirement_id: requirementId, reason });
 const Reassign = z.strictObject({
   requirement_id: requirementId,
-  assignee_actor_ids: z.array(rowId, { error: "Choose the people to ask, or null." }).nullable(),
+  assignee_actor_ids: z
+    .array(rowId, { error: "Choose the people to ask, or null." })
+    .max(IDS_MAX)
+    .nullable(),
 });
 /** Taking an open pool Assignment, or with `release` giving back one's own claim (2). */
 const ClaimAssignment = z.strictObject({

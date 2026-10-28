@@ -165,7 +165,7 @@ export const generateAuditPackage = contract({
     project_id: rowId,
     case_id: rowId,
     as_of: optionalInstant,
-    formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+    formats: z.array(z.enum(auditPackageFormats)).min(1).max(auditPackageFormats.length).optional(),
     /**
      * Whether the bytes of every Document Version cited as Evidence go in the package (default
      * true), each distinct file once (docs/audit-package.md, Files).
@@ -203,7 +203,11 @@ export const generateCasesAuditPackage = contract({
         /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
         filter: caseListFilter.optional(),
         as_of: optionalInstant,
-        formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+        formats: z
+          .array(z.enum(auditPackageFormats))
+          .min(1)
+          .max(auditPackageFormats.length)
+          .optional(),
         /**
          * Whether the bytes of every Document Version cited as Evidence go in the package (default
          * true), each distinct file once (docs/audit-package.md, Files).

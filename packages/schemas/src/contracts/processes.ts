@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { boundedRecord } from "../bounded.ts";
 import { requirementStatuses } from "../evaluation.ts";
 import { FormSchema } from "../form.ts";
 import { named, optionalInstant, queryBoolean, rowId, slug, versionReason } from "../inputs.ts";
+import { VALUES_MAX } from "../limits.ts";
 import { page, pageInput } from "../pagination.ts";
 import { NewProcessDefinition, ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
@@ -250,7 +252,7 @@ export const saveProcessVersion = contract({
     project_id: rowId,
     process_id: rowId,
     definition: NewProcessDefinition,
-    source: z.record(z.string(), z.unknown()).nullable().optional(),
+    source: boundedRecord(z.string(), z.unknown(), VALUES_MAX).nullable().optional(),
     /** The version the definition was edited from; null for a process with no version. A save after another version is refused. */
     base_version_id: rowId.nullable().optional(),
     /** The earlier version of this process the definition was restored from (wave 7, AU-3). */
@@ -455,7 +457,7 @@ export const tryProcess = contract({
     /** An open or closed case of the process, whose facts, decisions, and changes the draft is tried on. */
     case_id: rowId.optional(),
     /** Sample facts by attribute slug, as a new case would hold them; used when no case is named. */
-    values: z.record(z.string(), z.unknown()).optional(),
+    values: boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(),
   }),
   output: TryOut,
   permissions: ["project.definitions.manage"],

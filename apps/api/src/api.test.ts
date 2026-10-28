@@ -426,6 +426,55 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     });
   });
 
+  it("refuses a collection past its maximum, and a body nested past the limit, with one problem and never 500 (runtime R5-1)", async () => {
+    type Issued = Failure & { issues: { path: (string | number)[]; message: string }[] };
+    const send = async (path: string, body: unknown) => {
+      const response = await t.app.request(`/api/v1/projects/${projectId}${path}`, {
+        method: "POST",
+        headers: await t.headersFor("admin"),
+        body: typeof body === "string" ? body : JSON.stringify(body),
+      });
+      const failure = (await response.json()) as Issued;
+      return { status: response.status, code: failure.error?.code, issues: failure.issues ?? [] };
+    };
+    const under = (issues: Issued["issues"], ...path: (string | number)[]) =>
+      issues.filter((i) => path.every((p, n) => i.path[n] === p));
+    // A list of 100,000 is refused as a whole: one problem, not one per item.
+    const many = await send(`/processes/${processId}/versions`, {
+      base_version_id: null,
+      definition: { requirements: Array.from({ length: 100_000 }, () => ({})) },
+    });
+    expect(many).toMatchObject({ status: 400, code: "invalid" });
+    expect(under(many.issues, "definition", "requirements")).toEqual([
+      expect.objectContaining({ path: ["definition", "requirements"] }),
+    ]);
+    // A map of 100,000 keys is refused before any value is read.
+    const intake = JSON.parse(startBody("Many")) as { intake_values: Record<string, unknown> };
+    for (let i = 0; i < 100_000; i++) intake.intake_values[`field_${i}`] = { not: "a value" };
+    const keys = await send("/cases", intake);
+    expect(keys).toMatchObject({ status: 400, code: "invalid" });
+    expect(keys.issues).toEqual([expect.objectContaining({ path: ["intake_values"] })]);
+    // 10,000 levels of `not`, about 70 KB, overflowed zod's recursive parse: a 500 and a logged stack.
+    // Written as text: JSON.stringify recurses too, and would overflow first.
+    const nest = (inner: string) => `${'{"not":'.repeat(10_000)}${inner}${"}".repeat(10_000)}`;
+    const nested = await send(
+      `/processes/${processId}/versions`,
+      `{"base_version_id":null,"definition":{"requirements":[{"id":"deep","appliesWhen":${nest('{"table":"t","is":"-"}')}}]}}`,
+    );
+    expect(nested).toMatchObject({ status: 400, code: "invalid" });
+    expect(under(nested.issues, "definition", "requirements", 0, "appliesWhen")).toEqual([
+      expect.objectContaining({ path: ["definition", "requirements", 0, "appliesWhen"] }),
+    ]);
+    const view = await send(
+      "/views",
+      `{"name":"Deep","definition":{"filter":${nest('{"field":"title","op":"is","value":"x"}')}}}`,
+    );
+    expect(view).toMatchObject({ status: 400, code: "invalid" });
+    expect(under(view.issues, "definition", "filter")).toEqual([
+      expect.objectContaining({ path: ["definition", "filter"] }),
+    ]);
+  });
+
   it("refuses an Idempotency-Key longer than 255 characters as invalid", async () => {
     const response = await t.app.request(`/api/v1/projects/${projectId}/cases`, {
       method: "POST",

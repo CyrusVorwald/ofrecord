@@ -7,6 +7,7 @@ import {
   insightMeasures,
   insightPercentiles,
 } from "./insights.ts";
+import { IDS_MAX } from "./limits.ts";
 import { caseColumns, finishedWindows } from "./lists.ts";
 import { conditionsOf } from "./query.ts";
 
@@ -34,7 +35,7 @@ const caseDisplay = {
    * The columns beside the title: those `caseColumns` names, and Attributes as `attribute:<id>`.
    * One a list no longer shows is dropped when read.
    */
-  columns: z.array(z.string()).optional(),
+  columns: z.array(z.string()).max(IDS_MAX).optional(),
   finished: z.enum(finishedWindows).optional(),
 };
 

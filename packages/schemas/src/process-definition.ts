@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { enumSince, since } from "./api-versions.ts";
+import { boundedDepth, boundedRecord } from "./bounded.ts";
 import { dayOf, key, named } from "./inputs.ts";
+import { CHOICES_MAX, DEFINITION_LIST_MAX, IDS_MAX, TABLE_ROWS_MAX } from "./limits.ts";
 import { ProcessMeetingSettings } from "./meetings.ts";
 import { RetentionRules } from "./records.ts";
 
@@ -44,7 +46,14 @@ export const UnaryTest = z.union([
   Literal,
   z.strictObject({ op: z.enum(comparisons), value: Bound }),
   z
-    .strictObject({ from: Bound, to: Bound, open: z.array(z.enum(["from", "to"])).optional() })
+    .strictObject({
+      from: Bound,
+      to: Bound,
+      open: z
+        .array(z.enum(["from", "to"]))
+        .max(2)
+        .optional(),
+    })
     .refine((r) => !(order(r.from) > order(r.to)), "The range's start is after its end."),
 ]);
 export type UnaryTest = z.infer<typeof UnaryTest>;
@@ -52,8 +61,8 @@ export type UnaryTest = z.infer<typeof UnaryTest>;
 export const UnaryTests = z
   .union([
     z.literal("-"),
-    z.array(UnaryTest).min(1),
-    z.strictObject({ not: z.array(UnaryTest).min(1) }),
+    z.array(UnaryTest).min(1).max(CHOICES_MAX),
+    z.strictObject({ not: z.array(UnaryTest).min(1).max(CHOICES_MAX) }),
   ])
   .meta({ id: "UnaryTests" });
 export type UnaryTests = z.infer<typeof UnaryTests>;
@@ -69,13 +78,19 @@ export type Applicability =
   | { any: Applicability[] }
   | { not: Applicability }
   | { table: string; is: UnaryTests };
-export const Applicability: z.ZodType<Applicability, Applicability> = z
-  .union([
+// Bounded in depth at every level, so a body nested thousands deep is refused, not a stack overflow.
+export const Applicability: z.ZodType<Applicability, Applicability> = boundedDepth(
+  z.union([
     // Lazy, not a getter: a union under a getter recurses without end in the OpenAPI generator.
-    z.strictObject({ all: z.array(z.union([Test, z.lazy(() => Applicability)])).min(1) }),
+    z.strictObject({
+      all: z
+        .array(z.union([Test, z.lazy(() => Applicability)]))
+        .min(1)
+        .max(DEFINITION_LIST_MAX),
+    }),
     z.strictObject({
       get any() {
-        return z.array(Applicability).min(1);
+        return z.array(Applicability).min(1).max(DEFINITION_LIST_MAX);
       },
     }),
     z.strictObject({
@@ -84,8 +99,8 @@ export const Applicability: z.ZodType<Applicability, Applicability> = z
       },
     }),
     z.strictObject({ table: z.string().min(1, "Choose a table."), is: UnaryTests }),
-  ])
-  .meta({ id: "Applicability" });
+  ]),
+).meta({ id: "Applicability" });
 
 /** Shared logic for applicability (docs/process-definition.md, Rule tables); each rule tests every input once. */
 export const RuleTable = z
@@ -96,20 +111,27 @@ export const RuleTable = z
       .array(
         z.strictObject({
           attribute: z.string().min(1, "Choose an attribute."),
-          values: z.array(UnaryTest).optional(),
+          values: z.array(UnaryTest).max(CHOICES_MAX).optional(),
         }),
       )
-      .min(1),
+      .min(1)
+      .max(DEFINITION_LIST_MAX),
     output: z.strictObject({
       name: z.string().min(1, "Enter a name."),
-      values: z.array(Literal).optional(),
+      values: z.array(Literal).max(CHOICES_MAX).optional(),
       otherwise: Literal.optional(),
     }),
     hit: z.enum(["unique", "any", "first", "collect"]).optional(),
-    rules: z.array(
-      z.strictObject({ when: z.array(UnaryTests), result: Literal, reason: z.string().optional() }),
-    ),
-    cites: z.array(z.string().min(1)).optional(),
+    rules: z
+      .array(
+        z.strictObject({
+          when: z.array(UnaryTests).max(DEFINITION_LIST_MAX),
+          result: Literal,
+          reason: z.string().optional(),
+        }),
+      )
+      .max(TABLE_ROWS_MAX),
+    cites: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX).optional(),
   })
   .refine((t) => t.rules.every((r) => r.when.length === t.inputs.length), {
     message: "Each rule tests every input once.",
@@ -127,7 +149,9 @@ const Satisfaction = z.union([
 /** Who an assignment asks: people, by Role, by email, or as a Party's External Participants (2). */
 const peoplePolicies = [
   z.strictObject({ role: z.string().min(1, "Choose a role.") }),
-  z.strictObject({ members: z.array(z.string().min(1, "Enter a member's email.")) }),
+  z.strictObject({
+    members: z.array(z.string().min(1, "Enter a member's email.")).max(IDS_MAX),
+  }),
   /** The External Participants of the Party a `record_reference` Attribute names (2). */
   z.strictObject({ partyAttribute: z.string().min(1, "Choose a party attribute.") }),
 ] as const;
@@ -209,7 +233,7 @@ export const Outcome = z
   .strictObject({
     name: z.string().min(1),
     effect: z.enum(outcomeEffects),
-    returns: z.array(z.string().min(1)).optional(),
+    returns: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX).optional(),
     condition: ConditionSpec.optional(),
   })
   .meta({ id: "Outcome" });
@@ -249,7 +273,11 @@ const compared = z.string().min(1, "Choose a field or fact.");
 const checkAnswer = <C extends z.ZodType<z.infer<typeof choice>[]>>(choices: C) =>
   z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("yes_no"), expect: z.enum(["yes", "no"]).optional() }),
-    z.strictObject({ type: z.literal("choice"), choices, expect: z.array(z.string()) }),
+    z.strictObject({
+      type: z.literal("choice"),
+      choices,
+      expect: z.array(z.string()).max(CHOICES_MAX),
+    }),
     z.strictObject({
       type: z.literal("score"),
       min: bound,
@@ -266,7 +294,9 @@ const checkAnswer = <C extends z.ZodType<z.infer<typeof choice>[]>>(choices: C) 
       }),
     }),
   ]);
-export const CheckAnswer = checkAnswer(z.array(choice)).meta({ id: "CheckAnswer" });
+export const CheckAnswer = checkAnswer(z.array(choice).max(CHOICES_MAX)).meta({
+  id: "CheckAnswer",
+});
 export type CheckAnswer = z.infer<typeof CheckAnswer>;
 
 export const CheckInput = z
@@ -290,7 +320,7 @@ export const Check = z
     name: z.string().min(1, "Enter a name."),
     question: z.string().min(1, "Enter a question."),
     answer: CheckAnswer,
-    reads: z.array(CheckInput),
+    reads: z.array(CheckInput).max(DEFINITION_LIST_MAX),
     setting: z.enum(checkSettings),
     threshold: z.number().optional(),
     advice: z.string().optional(),
@@ -314,24 +344,24 @@ export const Requirement = z
       kind: z.enum(requirementKinds),
       description: z.string().optional(),
       appliesWhen: Applicability.optional(),
-      dependsOn: z.array(z.string().min(1)).optional(),
+      dependsOn: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX).optional(),
       satisfiedBy: Satisfaction,
       assignment: RequirementAssignment,
       requires: z
         .strictObject({
-          documents: z.array(DocumentRequirement).optional(),
+          documents: z.array(DocumentRequirement).max(DEFINITION_LIST_MAX).optional(),
           evidence: z.strictObject({ min: z.int().min(1) }).optional(),
-          forms: z.array(z.string().min(1)).optional(),
+          forms: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX).optional(),
         })
         .optional(),
-      cites: z.array(z.string().min(1)).optional(),
-      distinctFrom: z.array(z.string().min(1)).optional(),
+      cites: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX).optional(),
+      distinctFrom: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX).optional(),
       /** The person who submitted the case may not decide it (docs/process-definition.md, Separation of duties). */
       distinctFromSubmitter: z.boolean().optional(),
       enforcement: z.enum(enforcements).optional(),
       discretionary: z.boolean().optional(),
-      plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),
-      outcomes: z.array(Outcome).min(1).optional(),
+      plannableBy: z.array(z.string().min(1, "Choose a role.")).max(DEFINITION_LIST_MAX).optional(),
+      outcomes: z.array(Outcome).min(1).max(DEFINITION_LIST_MAX).optional(),
       reassignableByAssignee: z.boolean().optional(),
       /**
        * A nudge, not a gate (wave 4): an added Requirement the case's final Milestones do not wait
@@ -374,7 +404,7 @@ export const Requirement = z
         z.strictObject({ setAccessCode: z.string().min(1) }).optional(),
         "2026-10-21",
       ),
-      checks: z.array(Check).optional(),
+      checks: z.array(Check).max(DEFINITION_LIST_MAX).optional(),
     },
     { error: (issue) => (issue.code === "invalid_type" ? "Describe the requirement." : undefined) },
   )
@@ -385,7 +415,7 @@ export const Stage = z
   .strictObject({
     id: z.string().min(1),
     name: z.string().min(1, "Enter a name."),
-    requirements: z.array(z.string().min(1)),
+    requirements: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX),
     entersWhen: z.string().min(1).optional(),
     completesAt: z.string().min(1, "Choose a milestone."),
   })
@@ -396,7 +426,7 @@ export const Milestone = z
   .strictObject({
     id: z.string().min(1),
     name: z.string().min(1, "Enter a name."),
-    requires: z.array(z.string().min(1)),
+    requires: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX),
     final: z.enum(milestoneFinals).optional(),
   })
   .meta({ id: "Milestone" });
@@ -411,7 +441,11 @@ const ImpactTriggers = {
 export const ImpactPolicy = z
   .strictObject({
     ...ImpactTriggers,
-    perRequirement: z.record(z.string(), z.strictObject(ImpactTriggers)).optional(),
+    perRequirement: boundedRecord(
+      z.string(),
+      z.strictObject(ImpactTriggers),
+      DEFINITION_LIST_MAX,
+    ).optional(),
   })
   .meta({ id: "ImpactPolicy" });
 export type ImpactPolicy = z.infer<typeof ImpactPolicy>;
@@ -456,7 +490,7 @@ export const Outline = z
     /** The Requirement whose Evidence the frozen page is meant to be. */
     requirement: z.string().min(1).optional(),
     /** Attribute slugs filled as a facts block at the instant the page starts. */
-    facts: z.array(z.string().min(1)).optional(),
+    facts: z.array(z.string().min(1)).max(DEFINITION_LIST_MAX).optional(),
     sections: z
       .array(
         z.strictObject({
@@ -469,8 +503,14 @@ export const Outline = z
   .meta({ id: "Outline" });
 export type Outline = z.infer<typeof Outline>;
 
-const FormChecks = z.strictObject({ form: z.string().min(1), checks: z.array(Check) });
-const DocumentTypeChecks = z.strictObject({ type: z.string().min(1), checks: z.array(Check) });
+const FormChecks = z.strictObject({
+  form: z.string().min(1),
+  checks: z.array(Check).max(DEFINITION_LIST_MAX),
+});
+const DocumentTypeChecks = z.strictObject({
+  type: z.string().min(1),
+  checks: z.array(Check).max(DEFINITION_LIST_MAX),
+});
 
 export const ProcessDefinition = z
   .strictObject({
@@ -478,13 +518,13 @@ export const ProcessDefinition = z
     name: z.string().min(1),
     description: z.string().optional(),
     intake: z.string().min(1, "Choose an intake form."),
-    requirements: z.array(Requirement),
-    stages: z.array(Stage).optional(),
-    milestones: z.array(Milestone),
-    tables: z.array(RuleTable).optional(),
+    requirements: z.array(Requirement).max(DEFINITION_LIST_MAX),
+    stages: z.array(Stage).max(DEFINITION_LIST_MAX).optional(),
+    milestones: z.array(Milestone).max(DEFINITION_LIST_MAX),
+    tables: z.array(RuleTable).max(DEFINITION_LIST_MAX).optional(),
     impact: ImpactPolicy.optional(),
-    forms: z.array(FormChecks).optional(),
-    documentTypes: z.array(DocumentTypeChecks).optional(),
+    forms: z.array(FormChecks).max(DEFINITION_LIST_MAX).optional(),
+    documentTypes: z.array(DocumentTypeChecks).max(DEFINITION_LIST_MAX).optional(),
     returnAsks: z.strictObject({ setting: z.enum(["advise", "require"]) }).optional(),
     /**
      * The few Attributes a notice, a chat card, and the top of an emailed page show of a Case,
@@ -554,20 +594,22 @@ const newChecks = (place: string) =>
   z.array(NewCheck).max(20, `A ${place} takes at most 20 checks.`);
 export const NewRequirement = Requirement.extend({
   ...authored,
-  outcomes: z.array(Outcome.extend(authored)).min(1).optional(),
+  outcomes: z.array(Outcome.extend(authored)).min(1).max(DEFINITION_LIST_MAX).optional(),
   checks: newChecks("requirement").optional(),
 });
 export const NewProcessDefinition = ProcessDefinition.extend({
   ...authored,
-  requirements: z.array(NewRequirement),
-  stages: z.array(Stage.extend(authored)).optional(),
-  milestones: z.array(Milestone.extend(authored)),
+  requirements: z.array(NewRequirement).max(DEFINITION_LIST_MAX),
+  stages: z.array(Stage.extend(authored)).max(DEFINITION_LIST_MAX).optional(),
+  milestones: z.array(Milestone.extend(authored)).max(DEFINITION_LIST_MAX),
   forms: z
     .array(FormChecks.extend({ checks: newChecks("form") }))
+    .max(DEFINITION_LIST_MAX)
     .refine((list) => distinct(list.map((f) => f.form)), "Each form appears once.")
     .optional(),
   documentTypes: z
     .array(DocumentTypeChecks.extend({ checks: newChecks("document type") }))
+    .max(DEFINITION_LIST_MAX)
     .refine((list) => distinct(list.map((t) => t.type)), "Each document type appears once.")
     .optional(),
 });

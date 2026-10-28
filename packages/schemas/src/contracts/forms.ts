@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { boundedRecord } from "../bounded.ts";
 import { FormSchema, NewFormSchema } from "../form.ts";
 import { named, nullableProject, rowId, slug, versionReason } from "../inputs.ts";
+import { VALUES_MAX } from "../limits.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -223,7 +225,7 @@ export const submitForm = contract({
   input: z.strictObject({
     form_id: rowId,
     project_id: rowId,
-    values: z.record(z.string(), z.unknown()),
+    values: boundedRecord(z.string(), z.unknown(), VALUES_MAX),
   }),
   output: FormResponseRow,
   status: 201,
