@@ -1655,6 +1655,7 @@ export const valueRow = (n: number, fields: Partial<ValueRow> = {}): ValueRow =>
   case_number: null,
   project_id: null,
   reference: null,
+  import: null,
   ...fields,
 });
 

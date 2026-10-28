@@ -17,6 +17,7 @@ import {
   useValueEdits,
   type ValueEdits,
 } from "./value-edits";
+import { ValueFlaw } from "./value-flaw";
 import { AttributeHistory } from "./value-history";
 
 /** The id of a value's button, which "Edit record" and a closed field return focus to. */
@@ -151,6 +152,7 @@ function DetailValue({
             >
               <Shown fact={fact} link={link} projectSlug={projectSlug} />
             </ValueButton>
+            <ValueFlaw type={field.type} value={record.values[field.slug]} />
           </span>
           <AttributeHistory
             recordId={record.id}

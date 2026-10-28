@@ -128,24 +128,48 @@ export function ObjectPage({
       heading={object.plural_name}
       headingId="object-heading"
     >
-      <nav aria-label={object.plural_name} className="-mt-2 flex gap-4 border-b">
-        <Link
-          to="/projects/$projectSlug/objects/$objectSlug"
-          params={params}
-          className={tabLink}
-          activeOptions={{ exact: true }}
-        >
-          Records
-        </Link>
-        <Link
-          to="/projects/$projectSlug/objects/$objectSlug/attributes"
-          params={params}
-          className={tabLink}
-        >
-          Attributes
-        </Link>
-      </nav>
+      <ObjectTabs object={object} params={params} />
       <AttributeList owner={{ object_id: object.id }} projectId={project.id} editable={mayDefine} />
     </ProjectPage>
+  );
+}
+
+/**
+ * An object's pages as tabs under its heading: its records, its attributes, and its imports
+ * (records-lists RL-6, as Pipedrive keeps Import history beside New import).
+ */
+export function ObjectTabs({
+  object,
+  params,
+}: {
+  object: DataObject;
+  params: { projectSlug: string; objectSlug: string };
+}) {
+  return (
+    <nav aria-label={object.plural_name} className="-mt-2 flex gap-4 border-b">
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug"
+        params={params}
+        className={tabLink}
+        activeOptions={{ exact: true }}
+      >
+        Records
+      </Link>
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug/attributes"
+        params={params}
+        className={tabLink}
+      >
+        Attributes
+      </Link>
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug/imports"
+        params={params}
+        className={tabLink}
+        activeOptions={{ exact: true }}
+      >
+        Imports
+      </Link>
+    </nav>
   );
 }

@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components
 import { Sheet, SheetContent } from "@ofrecord/ui/components/sheet";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
@@ -27,6 +27,26 @@ const channels: Record<string, string> = {
 const how = (channel: string) => (channel === "web" ? "" : (channels[channel] ?? channel));
 
 type HistoryRow = ReturnType<typeof useHistory>["rows"][number];
+
+/**
+ * The import that wrote a value, after "by import", a link to its page (records-lists RL-6), so its
+ * Undo is found from the record; its file name alone where the page has no object to link under.
+ */
+function ImportLink({ value }: { value: HistoryRow | undefined }) {
+  const params = useParams({ strict: false }) as { projectSlug?: string; objectSlug?: string };
+  const job = value?.import;
+  if (!job) return null;
+  if (!params.projectSlug || !params.objectSlug) return <span>{job.file_name}</span>;
+  return (
+    <Link
+      to="/projects/$projectSlug/objects/$objectSlug/imports/$importId"
+      params={{ projectSlug: params.projectSlug, objectSlug: params.objectSlug, importId: job.id }}
+      className={textLink}
+    >
+      {job.file_name}
+    </Link>
+  );
+}
 
 /** The record's value history, newest first, 50 at a time, as `get-record-history` answers it. */
 function useHistory(recordId: string, asOf: string | undefined, attribute?: string) {
@@ -141,6 +161,7 @@ function ActLine({
             {how(act.channel) && <> {how(act.channel)}</>}
           </span>
         </button>
+        <ImportLink value={act.values[0]} />
         {act.caseId && caseProject && (
           <Link
             to="/projects/$projectSlug/cases/$caseId"
@@ -340,7 +361,7 @@ function AttributeValues({
                   )}
                   <span>
                     by <ActorName id={v.created_by_actor_id} />
-                    {how(v.channel) && ` ${how(v.channel)}`}
+                    {how(v.channel) && ` ${how(v.channel)}`} <ImportLink value={v} />
                   </span>
                   {v.case_id && caseProject && (
                     <Link
