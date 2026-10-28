@@ -5,6 +5,7 @@ import { buildBundle } from "../audit-package/bundle.ts";
 import { assemblePackage } from "../audit-package/job.ts";
 import { rows } from "../session/index.ts";
 import { asOwner, createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import { statementTextsOf } from "../testing/statements.ts";
 import { calendarOf } from "./calendar.ts";
 
 describe.skipIf(!hasDatabase())("organization settings", () => {
@@ -488,6 +489,26 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       const recount = history.items.at(-1)?.sentence ?? "";
       expect(recount).toMatch(/^The open deadlines were counted again/);
       expect(recount).not.toContain("Legal review is now due");
+    });
+
+    it("reads the Organization's names once for a recompute, not once per case (runtime R2-13)", async () => {
+      await setCalendar(newYork);
+      await h.submittedPurchase({ vendor: "Counted once, first" });
+      await h.submittedPurchase({ vendor: "Counted once, second" });
+      h.clock.advance(60_000);
+      await setCalendar({
+        time_zone: "Europe/Paris",
+        working_days: [1, 2, 3, 4, 5],
+        holidays: "none",
+      });
+      let preview = { cases: 0, moved: 0 };
+      const texts = await statementTextsOf(h, async () => {
+        preview = await h.run<{ cases: number; moved: number }>("recompute-deadlines", "admin", {
+          dry_run: true,
+        });
+      });
+      expect(preview.cases).toBeGreaterThanOrEqual(2);
+      expect(texts.filter((t) => /\bFROM actors\s*$/.test(t.trim()))).toHaveLength(1);
     });
   });
 
