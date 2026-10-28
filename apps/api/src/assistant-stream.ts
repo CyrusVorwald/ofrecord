@@ -30,6 +30,15 @@ const RUNNING_PER_PERSON = 3;
 type Sent = { seq: number; name: string; data: unknown };
 type Final = { name: "done" | "error" | "stopped"; data: unknown };
 
+/** How a turn ends for its listeners when the process shuts down: the body a 503 would carry. */
+const restarting: Final = {
+  name: "error",
+  data: {
+    status: 503,
+    error: { code: "unavailable", message: "OfRecord is restarting. Ask again.", request_id: null },
+  },
+};
+
 /** One turn being worked, or lately ended, and who may follow it. */
 interface Turn {
   id: string;
@@ -47,6 +56,9 @@ interface Turn {
 /** The turns this process is working; one process serves the API (ADR 0004). */
 export class TurnHub {
   private readonly turns = new Map<string, Turn>();
+  /** Each running turn's work, settled however it ends, for `close` to wait on. */
+  private readonly working = new Set<Promise<void>>();
+  private closing = false;
 
   running(actorId: string): number {
     return [...this.turns.values()].filter((t) => t.actorId === actorId && t.final === null).length;
@@ -71,10 +83,15 @@ export class TurnHub {
       listeners: new Set(),
     };
     this.turns.set(turn.id, turn);
+    // A process shutting down starts nothing it would have to cut short.
+    if (this.closing) {
+      this.end(turn, restarting);
+      return turn;
+    }
     const emit = (event: TurnEvent) => this.record(turn, event);
     // The request's key belongs to the request; the turn is its own.
     const { idempotencyKey: _key, ...person } = caller;
-    void service
+    const work = service
       .execute(operation, { ...person, stream: { emit, signal: turn.stop.signal } }, input)
       .then(
         // A turn stopped on purpose that the service kept ends `stopped`, carrying what it kept.
@@ -91,7 +108,25 @@ export class TurnHub {
           });
         },
       );
+    this.working.add(work);
+    void work.finally(() => this.working.delete(work));
     return turn;
+  }
+
+  /**
+   * The process is going away (quality api A-4): every running turn is stopped, so the service
+   * keeps what it did as a stopped turn, and every client following one hears it end now rather
+   * than holding the server's close open. Answers once each stopped turn's work has settled, so
+   * its write lands before the database pool closes.
+   */
+  async close(): Promise<void> {
+    this.closing = true;
+    for (const turn of this.turns.values()) {
+      if (turn.final !== null) continue;
+      this.end(turn, restarting);
+      turn.stop.abort();
+    }
+    await Promise.allSettled(this.working);
   }
 
   private record(turn: Turn, event: TurnEvent) {
@@ -110,6 +145,8 @@ export class TurnHub {
    * only this turn, never another kept under its id.
    */
   private end(turn: Turn, final: Final) {
+    // A turn ended by the process's close settles later; its listeners already heard its end.
+    if (turn.final !== null) return;
     turn.final = final;
     for (const hear of turn.listeners) hear(final);
     turn.listeners.clear();
@@ -192,7 +229,12 @@ const unknownTurn = {
   message: "That answer is no longer being followed. If it is not in the conversation, ask again.",
 } as const;
 
-export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new TurnHub()): void {
+/** Binds the assistant's streaming routes; answers their hub, which the app closes on shutdown. */
+export function bindAssistantStream(
+  app: Hono<Env>,
+  service: Service,
+  hub = new TurnHub(),
+): TurnHub {
   const signedIn = async (c: Context) => {
     const caller = await apiCallerFrom(c, service);
     return caller === null || caller === "bad_token" ? null : caller;
@@ -267,4 +309,5 @@ export function bindAssistantStream(app: Hono<Env>, service: Service, hub = new 
       202,
     );
   });
+  return hub;
 }

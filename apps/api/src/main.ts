@@ -1,3 +1,4 @@
+import type { Server } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
@@ -7,6 +8,7 @@ import { logFailure } from "./caller.ts";
 import { captureServer } from "./capture.ts";
 import { watchClock } from "./clock.ts";
 import { loadProfile } from "./profile.ts";
+import { stopServer } from "./shutdown.ts";
 import { signOutTarget } from "./sign-out.ts";
 import { mountWebApp, type StartEntry } from "./web-app.ts";
 
@@ -18,7 +20,7 @@ await clockWatch.ready;
 // Search scans rows under row security unless an administrator marked its text match leakproof.
 const searchNote = await searchScanNote(pool).catch(() => null);
 if (searchNote) console.log(searchNote);
-const { app, service, close } = createApp({
+const { app, service, drain, close } = createApp({
   profile,
   db,
   accessLog: (line) => console.log(line),
@@ -67,22 +69,27 @@ if ("keepAliveTimeout" in server) {
   server.headersTimeout = 66_000;
 }
 
-// One shutdown, however many signals arrive: a SIGINT after a SIGTERM finds it under way. The
-// event streams end first, so the server's close waits on no open stream, and a shutdown not done
-// in ten seconds exits anyway.
+// One shutdown, however many signals arrive: a SIGINT after a SIGTERM finds it under way
+// (quality api A-5). Traffic stops first: `/readyz` answers 503 draining and the server takes no
+// new connection. Then the long responses end (the assistant's turns, kept as stopped, MCP, the
+// event streams, and capture, which writes what it holds), so the server's close waits on none of
+// them. A request still running is let finish, its keep-alive connection closed once idle rather
+// than held for its 65 s; only at 15 s is every connection cut (shutdown.ts). Once the server has
+// closed, the worker, the clock watch, the PDF renderer, and the pool stop, so no handler is left
+// using the pool. A shutdown not done in twenty seconds exits anyway, inside a platform's usual
+// 30 s grace (docs/deployment-profiles.md).
 let stopping = false;
 const shutdown = async () => {
   if (stopping) return;
   stopping = true;
-  setTimeout(() => process.exit(1), 10_000).unref();
+  setTimeout(() => process.exit(1), 20_000).unref();
   try {
-    // Capture streams write what they hold and close first, so no final segment is lost.
+    drain();
+    const serverClosed = stopServer(server as Server, 15_000);
+    await close();
     capture.close();
     await service.capture.close();
-    await close();
-    await new Promise<void>((done, failed) =>
-      server.close((error) => (error ? failed(error) : done())),
-    );
+    await serverClosed;
     await worker.stop();
     clockWatch.stop();
     await profile.ports.pdfRenderer.close();
