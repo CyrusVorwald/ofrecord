@@ -84,7 +84,9 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
     },
   ],
   match_attribute: "code",
+  match_by: "unique",
   on_match: "skip",
+  plan_version: 1,
   possible_duplicates: null,
   counts: { create: 1, update: 1, skip: 1 },
   rows: [
@@ -94,14 +96,23 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       record_id: "r1",
       cells: ["Acme", "A-1", "call first"],
       problems: [],
+      skip_reason: null,
     },
-    { row: 3, outcome: "create", record_id: null, cells: ["Beta", "B-2", ""], problems: [] },
+    {
+      row: 3,
+      outcome: "create",
+      record_id: null,
+      cells: ["Beta", "B-2", ""],
+      problems: [],
+      skip_reason: null,
+    },
     {
       row: 4,
       outcome: "skip",
       record_id: null,
       cells: ["Gamma", "B-2", ""],
       problems: [{ column: 1, message: "Row 3 has the same Code, and it must be unique." }],
+      skip_reason: "problem",
     },
   ],
   created_at: "2026-10-22T12:00:00.000Z",
@@ -111,6 +122,8 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   undo_until: null,
   undone_at: null,
   undone_by_actor_id: null,
+  discarded_at: null,
+  discarded_by_actor_id: null,
   values: [],
   value_totals: [],
   kept: null,
@@ -493,5 +506,142 @@ export const Values: Story = {
     await userEvent.selectOptions(form.getByRole("combobox"), "silver");
     await userEvent.click(form.getByRole("button", { name: "Import as this" }));
     await expect(await values.findByText("Imports as Silver")).toBeVisible();
+  },
+};
+
+/**
+ * A choice the server refuses goes back to what the import holds, and says so (review S2).
+ */
+export const ChoiceRefused: Story = {
+  parameters: {
+    queries: seeded(
+      job({
+        match_attribute: null,
+        match_by: "name",
+        possible_duplicates: { attribute: "name", count: 2, names: ["Acme", "Beta"] },
+      }),
+    ),
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH .*\/imports\//,
+        () => json(422, failure("refused", "This import was discarded. Restore it to change it.")),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const choice = within(canvas.getByRole("group", { name: /^2 rows match vendors/ }));
+    await userEvent.click(choice.getByRole("radio", { name: "Update the vendors" }));
+    await expect(
+      await choice.findByText("That choice was not saved, so the plan is as it was."),
+    ).toBeVisible();
+    await expect(choice.getByRole("radio", { name: "Skip them" })).toBeChecked();
+  },
+};
+
+/**
+ * Changes made while a plan is asked for wait for it and go as one, so the server plans twice for
+ * three changes, in order, and Import sends the version of the plan on screen (review B2, S4).
+ */
+export const ReplansInOrder: Story = {
+  beforeEach: () => {
+    const sent: unknown[] = [];
+    mockApi([
+      [
+        /PATCH .*\/imports\//,
+        async (_request, body) => {
+          sent.push(body.mapping);
+          await new Promise((done) => setTimeout(done, 300));
+          return json(200, job({ plan_version: 1 + sent.length }));
+        },
+      ],
+      [
+        /POST .*\/imports\/.*\/apply$/,
+        (_request, body) => {
+          (window as unknown as { applied: unknown }).applied = body;
+          return json(200, applied());
+        },
+      ],
+    ]);
+    (window as unknown as { sent: unknown[] }).sent = sent;
+  },
+  play: async ({ canvas, userEvent }) => {
+    const notes = canvas.getByRole("combobox", { name: "Attribute for Notes" });
+    await userEvent.selectOptions(notes, "site.city");
+    await new Promise((done) => setTimeout(done, 350));
+    await userEvent.selectOptions(notes, "site.postal_code");
+    await userEvent.selectOptions(notes, "");
+    const importButton = await canvas.findByRole(
+      "button",
+      { name: "Import 2 vendors" },
+      { timeout: 4000 },
+    );
+    await waitFor(() => expect(importButton).not.toHaveAttribute("aria-busy"), { timeout: 4000 });
+    const sent = (window as unknown as { sent: unknown[] }).sent;
+    expect(sent).toHaveLength(2);
+    expect(sent.at(-1)).toEqual(["name", "code", null]);
+    await userEvent.click(importButton);
+    await waitFor(() =>
+      expect((window as unknown as { applied?: { plan_version: number } }).applied).toMatchObject({
+        plan_version: 3,
+      }),
+    );
+  },
+};
+
+/**
+ * A row skipped by the person's choice, or merged into another, reads neutral; one skipped by a
+ * problem reads as an error (review S9).
+ */
+export const SkippedByChoice: Story = {
+  parameters: {
+    queries: seeded(
+      job({
+        match_attribute: null,
+        match_by: "name",
+        possible_duplicates: { attribute: "name", count: 1, names: ["Acme"] },
+        rows: [
+          {
+            row: 2,
+            outcome: "skip",
+            record_id: null,
+            cells: ["Acme", "A-1", ""],
+            problems: [{ column: 0, message: "Already here, skipped as chosen above." }],
+            skip_reason: "chosen",
+          },
+          {
+            row: 3,
+            outcome: "skip",
+            record_id: null,
+            cells: ["Beta", "", ""],
+            problems: [{ column: 1, message: "Code is required." }],
+            skip_reason: "problem",
+          },
+        ],
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    const table = within(canvas.getByRole("region", { name: "Rows" }));
+    const [chosen, problem] = table.getAllByText("Skipped");
+    await expect(chosen?.closest("td")).toHaveClass("text-muted-foreground");
+    await expect(problem?.closest("td")).toHaveClass("text-destructive");
+  },
+};
+
+/** A draft discarded: it says so, and Restore brings it back (owner decision b). */
+export const Discarded: Story = {
+  parameters: {
+    queries: seeded(
+      job({ discarded_at: "2026-10-28T12:00:00.000Z", discarded_by_actor_id: people.ada.id }),
+    ),
+  },
+  beforeEach: () => mockApi([[/POST .*\/imports\/.*\/restore$/, () => json(200, job())]]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Discarded")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Restore" }));
+    await expect(
+      await canvas.findByRole("combobox", { name: "Attribute for Vendor name" }),
+    ).toBeVisible();
   },
 };

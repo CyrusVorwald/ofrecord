@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { ValueFlaw } from "./value-flaw";
 
 const meta = {
@@ -17,11 +17,13 @@ export const NotAnAddress: Story = {
   },
 };
 
-/** In a list's one-line cell, the glyph alone, the word its name. */
+/** In a list's one-line cell, the glyph is a button named by the word, which a press shows. */
 export const InACell: Story = {
   args: { type: "phone", value: ["call me"], compact: true },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("Not a phone number")).toHaveClass("sr-only");
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Not a phone number" }));
+    const word = await within(document.body).findByText("Not a phone number");
+    await waitFor(() => expect(word).toBeVisible());
   },
 };
 

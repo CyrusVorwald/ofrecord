@@ -4,7 +4,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
@@ -24,9 +24,11 @@ import {
   doneSentence,
   type ImportJob,
   importOptions,
+  matchChoices,
   matchSentence,
   missingRequired,
   planSentence,
+  undoAsks,
   undoUntilSentence,
 } from "@/lib/imports";
 import { keys } from "@/lib/keys";
@@ -40,6 +42,9 @@ type Names = { one: string; many: string };
 type Row = ImportJob["rows"][number];
 
 const APPLY = "import-apply";
+const STATUS = "import-status";
+/** The mapping key of a list's own Record ID column, which names the record a row updates. */
+const RECORD_ID = "@id";
 const UNDO = "import-undo";
 
 /** What a write to an import reads again: every import, and the records it may have changed. */
@@ -62,6 +67,7 @@ export function ImportJobView({
   const job = useSuspenseQuery(importOptions(importId)).data;
   const names = { one: object.name, many: object.plural_name };
   const records = { projectSlug: project.slug, objectSlug: object.slug };
+  if (job.discarded_at) return <DiscardedImport job={job} records={records} />;
   return job.status === "draft" ? (
     <DraftImport job={job} names={names} records={records} />
   ) : (
@@ -100,16 +106,19 @@ function DraftImport({
   const mayAddOption = mayRun(useSession(), "update-attribute", job.project_id ?? undefined);
   const id = useId();
   const queryClient = useQueryClient();
-  const map = useWrite("map-import", { invalidates: [] });
+  // One import's mappings are sent one after another, so the last one sent is the one stored (B2).
+  const map = useWrite("map-import", { invalidates: [], scope: `map-import:${job.id}` });
   const apply = useWrite("apply-import", reads);
   const replan = useReplan(job.id, map);
+  const navigate = useNavigate();
   const form = useForm({ defaultValues: { mapping: job.columns.map((c) => c.attribute ?? "") } });
   const run = () => {
     // A refused mapping is fixed first: its column has the sentence, and focus.
     const refused = job.columns.findIndex((_, n) => problemAt(map.error, `mapping.${n}`));
     if (refused !== -1) return document.getElementById(`${id}-column-${refused}`)?.focus();
     apply.mutate(
-      { import_id: job.id, expected: job.counts },
+      // The plan's version proves the import applies the plan on screen and no other (B2).
+      { import_id: job.id, expected: job.counts, plan_version: job.plan_version },
       {
         // A plan that moved since the preview answers 409 with the plan as it is now (review S2).
         onError: (error) => {
@@ -120,7 +129,18 @@ function DraftImport({
         onSuccess: (applied) => {
           queryClient.setQueryData(importOptions(job.id).queryKey, applied);
           say(`Imported ${countOf(applied.counts.create + applied.counts.update, names)}`, {
-            undo: () => undoImport(queryClient, applied.id),
+            // An Undo of more than 15 records asks first here too, on the import's page (S6).
+            undo: () => {
+              if (!undoAsks(applied.counts)) return undoImport(queryClient, applied.id);
+              const button = document.getElementById(UNDO);
+              if (button) button.click();
+              else
+                void navigate({
+                  to: "/projects/$projectSlug/objects/$objectSlug/imports/$importId",
+                  params: { ...records, importId: applied.id },
+                });
+              return true;
+            },
           });
         },
       },
@@ -181,7 +201,13 @@ function DraftImport({
         <h2 id={`${id}-preview`} className="font-medium">
           Preview
         </h2>
-        <Duplicates job={job} names={names} onChoose={choose} />
+        <Duplicates
+          job={job}
+          names={names}
+          choosing={replan.choosing}
+          error={replan.choiceError}
+          onChoose={choose}
+        />
         {/*
          * The last plan stays as it was, in full contrast, while the next is asked for, so the
          * page never jumps (ST-3); a thin bar in room kept for it says so after 350 ms (ST-5).
@@ -223,41 +249,73 @@ function DraftImport({
   );
 }
 
+/** One request for a plan: the columns' keys, and a choice for rows matched by name. */
+interface Ask {
+  mapping: readonly string[];
+  onMatch?: ImportJob["on_match"] | undefined;
+}
+
 /**
- * Asks for the plan again: `soon` after a run of changes settles, `send` at once; the newest answer
- * alone is kept, so a slow earlier plan never replaces a later one (SR-1). `planning` holds from the
- * change until its plan arrives.
+ * Asks for the plan again: `soon` after a run of changes settles, `send` at once. Asks are
+ * serialized: while one is out, the newest waits and goes when it settles, so a person remapping
+ * quickly asks the server for two plans, not one per change (review S4), and the last asked is the
+ * one stored (B2). `planning` holds from the change until its plan arrives. A choice of `on_match`
+ * shows at once as `choosing`, and a refused one goes back and says why (`choiceError`, S2).
  */
 function useReplan(importId: string, map: ReturnType<typeof useWrite<"map-import">>) {
   const queryClient = useQueryClient();
-  const sent = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const out = useRef(false);
+  const next = useRef<Ask | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [choosing, setChoosing] = useState<ImportJob["on_match"] | null>(null);
+  const [choiceError, setChoiceError] = useState<unknown>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const send = (mapping: readonly string[], onMatch?: ImportJob["on_match"]) => {
-    clearTimeout(timer.current);
-    setWaiting(false);
-    const n = ++sent.current;
+  const go = (ask: Ask) => {
+    out.current = true;
     map.mutate(
       {
         import_id: importId,
-        mapping: mapping.map((key) => key || null),
-        ...(onMatch ? { on_match: onMatch } : {}),
+        mapping: ask.mapping.map((key) => key || null),
+        ...(ask.onMatch ? { on_match: ask.onMatch } : {}),
       },
       {
         onSuccess: (planned) => {
-          if (n === sent.current)
-            queryClient.setQueryData(importOptions(importId).queryKey, planned);
+          if (!next.current) queryClient.setQueryData(importOptions(importId).queryKey, planned);
+        },
+        onError: (error) => {
+          if (ask.onMatch) setChoiceError(error);
+        },
+        onSettled: () => {
+          out.current = false;
+          if (ask.onMatch) setChoosing(null);
+          const waitingAsk = next.current;
+          next.current = null;
+          if (waitingAsk) go(waitingAsk);
+          // A change still waiting out its pause keeps the plan pending, so Import waits for it.
+          else if (timer.current === undefined) setWaiting(false);
         },
       },
     );
+  };
+  const send = (mapping: readonly string[], onMatch?: ImportJob["on_match"]) => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    setWaiting(true);
+    if (onMatch) {
+      setChoosing(onMatch);
+      setChoiceError(null);
+    }
+    const ask = { mapping, onMatch: onMatch ?? next.current?.onMatch };
+    if (out.current) next.current = ask;
+    else go(ask);
   };
   const soon = (mapping: readonly string[]) => {
     clearTimeout(timer.current);
     setWaiting(true);
     timer.current = setTimeout(() => send(mapping), REPLAN_MS);
   };
-  return { send, soon, planning: waiting || map.isPending };
+  return { send, soon, planning: waiting || map.isPending, choosing, choiceError };
 }
 
 /** One column: its header and first values, and the attribute or part of an address it fills. */
@@ -301,6 +359,7 @@ function ColumnRow({
           onChange={onChange}
         >
           <NativeSelectOption value="">Don't import</NativeSelectOption>
+          <NativeSelectOption value={RECORD_ID}>Record ID (match only)</NativeSelectOption>
           {job.attributes.flatMap((a) =>
             a.parts.length
               ? a.parts.map((part) => (
@@ -323,31 +382,30 @@ function ColumnRow({
 /**
  * The rows whose name a record already holds (records-lists RL-5c), said in one sentence with one
  * choice for all of them, as Airtable's "Merge with existing records" and HubSpot's create or
- * update: Skip it (the default), Update it, or Create anyway. Each choice plans again.
+ * update: Skip it (the default), Update the record, or Create anyway, said for several when there
+ * are several (S9). A choice shows at once while its plan is asked for; refused, it goes back to
+ * what the import holds and says why (S2).
  */
 function Duplicates({
   job,
   names,
+  choosing,
+  error,
   onChoose,
 }: {
   job: ImportJob;
   names: Names;
+  choosing: ImportJob["on_match"] | null;
+  error: unknown;
   onChoose: (onMatch: ImportJob["on_match"]) => void;
 }) {
   const id = useId();
-  // The choice shows at once while the plan for it is asked for; the answer then holds it.
-  const [picked, setPicked] = useState(job.on_match);
-  useEffect(() => setPicked(job.on_match), [job.on_match]);
   const found = job.possible_duplicates;
   if (!found) return null;
   const one = names.one.toLowerCase();
   const listed = new Intl.ListFormat("en", { type: "conjunction" }).format(found.names);
   const more = found.count > found.names.length ? ", and others" : "";
-  const choices = [
-    ["skip", "Skip it"],
-    ["update", `Update the ${one}`],
-    ["create", "Create anyway"],
-  ] as const;
+  const shown = choosing ?? job.on_match;
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 text-pretty">
@@ -356,20 +414,23 @@ function Duplicates({
           : `${found.count} rows match ${names.many.toLowerCase()} already here by name: ${listed}${more}.`}
       </legend>
       <div className="flex flex-wrap gap-x-6 gap-y-1">
-        {choices.map(([value, label]) => (
+        {matchChoices(found.count, names).map(([value, label]) => (
           <RadioChoice
             key={value}
             id={`${id}-${value}`}
             name={`${id}-on-match`}
             label={label}
-            checked={picked === value}
-            onChange={() => {
-              setPicked(value);
-              onChoose(value);
-            }}
+            checked={shown === value}
+            onChange={() => onChoose(value)}
           />
         ))}
       </div>
+      {error ? (
+        <div className="text-sm">
+          <p className="text-destructive">That choice was not saved, so the plan is as it was.</p>
+          <ErrorMessage error={error} />
+        </div>
+      ) : null}
     </fieldset>
   );
 }
@@ -481,7 +542,11 @@ function RowsTable({
               <td
                 className={cn(
                   "px-2 py-2 whitespace-nowrap",
-                  r.outcome === "skip" ? "text-destructive" : "text-muted-foreground",
+                  // A row skipped by a problem is an error; one the person chose to skip, or that
+                  // merged into another, is neutral, as HubSpot says "won't be updated" (S9).
+                  r.outcome === "skip" && r.skip_reason === "problem"
+                    ? "text-destructive"
+                    : "text-muted-foreground",
                 )}
               >
                 <OutcomeCell row={r} done={done} records={records} />
@@ -583,7 +648,8 @@ function DoneImport({
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <p className="font-medium">
+        {/* Focus lands here once the Undo that was pressed is gone (review S5). */}
+        <p id={STATUS} tabIndex={-1} className="font-medium outline-none">
           {job.status === "undone"
             ? "Undone"
             : `Imported ${countOf(job.counts.create + job.counts.update, names)}`}
@@ -601,6 +667,7 @@ function DoneImport({
         <div className="flex flex-wrap items-start gap-3">
           <UndoImport
             id={UNDO}
+            returnFocusTo={STATUS}
             importId={job.id}
             counts={job.counts}
             names={names}
@@ -624,6 +691,54 @@ function DoneImport({
         to="/projects/$projectSlug/objects/$objectSlug/imports"
         params={records}
         className={cn(textLink, "self-start text-sm")}
+      >
+        All imports
+      </Link>
+    </div>
+  );
+}
+
+/**
+ * A draft its importer discarded (owner, 28 October): it says so, and Restore brings it back to the
+ * list as it was. The worker deletes it a day after.
+ */
+function DiscardedImport({
+  job,
+  records,
+}: {
+  job: ImportJob;
+  records: { projectSlug: string; objectSlug: string };
+}) {
+  const queryClient = useQueryClient();
+  const restore = useWrite("restore-import", reads);
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="font-medium">Discarded</p>
+      <p className="text-sm text-muted-foreground">
+        <ActorName id={job.discarded_by_actor_id as string} /> discarded it{" "}
+        <RelativeTime at={job.discarded_at as string} />. It is deleted a day after.
+      </p>
+      <CommandButton
+        variant="outline"
+        touch
+        pending={restore.isPending}
+        onClick={() =>
+          restore.mutate(
+            { import_id: job.id },
+            {
+              onSuccess: (restored) =>
+                queryClient.setQueryData(importOptions(job.id).queryKey, restored),
+            },
+          )
+        }
+      >
+        Restore
+      </CommandButton>
+      {restore.error && <ErrorMessage error={restore.error} />}
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug/imports"
+        params={records}
+        className={cn(textLink, "text-sm")}
       >
         All imports
       </Link>

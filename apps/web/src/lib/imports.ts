@@ -40,14 +40,23 @@ export function undoConsequence({ create, update }: ImportJob["counts"], names: 
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}. Any ${names.many.toLowerCase()} someone changed since are kept.`;
 }
 
-/** An import as its list says it: "Imported 3 parties · 1 skipped", "Undone", "Not imported, 3 rows". */
-export function importSummary(item: ImportSummary, names: Names) {
-  if (item.status === "draft")
-    return `Not imported · ${n(item.row_count)} ${item.row_count === 1 ? "row" : "rows"}`;
-  if (item.status === "undone") return "Undone";
+/**
+ * An import as its list says it, as Attio and HubSpot count one, each with its rows so imports of
+ * one file name are told apart (review N5): "2 created · 1 updated · 1 skipped · 4 rows",
+ * "Undone: 2 created and 1 updated taken back · 4 rows", "Not imported · 4 rows".
+ */
+export function importSummary(item: ImportSummary) {
+  const rows = `${n(item.row_count)} ${item.row_count === 1 ? "row" : "rows"}`;
   const counts = item.counts ?? { create: 0, update: 0, skip: 0 };
-  const skipped = counts.skip ? ` · ${n(counts.skip)} skipped` : "";
-  return `Imported ${countOf(counts.create + counts.update, names)}${skipped}`;
+  if (item.status === "draft") return `Not imported · ${rows}`;
+  if (item.status === "undone") {
+    const back = [
+      counts.create && `${n(counts.create)} created`,
+      counts.update && `${n(counts.update)} updated`,
+    ].filter(Boolean);
+    return back.length ? `Undone: ${back.join(" and ")} taken back · ${rows}` : `Undone · ${rows}`;
+  }
+  return `${doneSentence(counts)} · ${rows}`;
 }
 
 const n = (count: number) => count.toLocaleString("en-GB");
@@ -85,14 +94,27 @@ export const doneSentence = ({ create, update, skip }: ImportJob["counts"]) =>
 
 /** How rows find the records they update, or that every row makes a new one. */
 export function matchSentence(job: ImportJob, names: Names) {
-  const match = job.attributes.find((a) => a.slug === job.match_attribute);
   const many = names.many.toLowerCase();
+  if (job.match_by === "record_id")
+    return `A row updates the ${names.one.toLowerCase()} with its Record ID. A row with none makes a new one.`;
+  const match = job.attributes.find((a) => a.slug === job.match_attribute);
   if (match) return `A row updates the ${names.one.toLowerCase()} with the same ${match.name}.`;
   const unique = job.attributes.filter((a) => a.is_unique);
   return unique.length
     ? `Every row makes a new ${names.one.toLowerCase()}. Choose a column for ${unique.map((a) => a.name).join(" or ")} to update ${many} that have it.`
     : `Every row makes a new ${names.one.toLowerCase()}.`;
 }
+
+/**
+ * The choice for the rows whose name a record already has (records-lists RL-5c), said for one or
+ * several (review S9): "Skip it" or "Skip them", "Update the party" or "Update the parties".
+ */
+export const matchChoices = (count: number, { one, many }: Names) =>
+  [
+    ["skip", count === 1 ? "Skip it" : "Skip them"],
+    ["update", `Update the ${(count === 1 ? one : many).toLowerCase()}`],
+    ["create", "Create anyway"],
+  ] as const;
 
 /** The button that applies the plan: "Import 196 vendors", counting the rows that write. */
 export const applyLabel = (counts: ImportJob["counts"], names: Names) =>
