@@ -19,9 +19,9 @@ import {
 } from "./organization/writes.ts";
 import { builtinRoles } from "./permissions.ts";
 import { insertAttribute } from "./records/index.ts";
+import { PARTY, partyKindOptions } from "./records/party.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 import { smallintArray } from "./sql.ts";
-import { options } from "./templates/build.ts";
 
 /**
  * Creating an Organization and provisioning Members are not registry operations: the first happens
@@ -40,10 +40,10 @@ const partyAttributes: {
   // A Party is named, so none reads as "Party" and no Case about one is titled by nothing (OR-9).
   { slug: "name", name: "Name", type: "text", is_required: true },
   {
-    slug: "kind",
+    slug: PARTY.kind.slug,
     name: "Kind",
     type: "select",
-    config: { options: options("Person", "Organization") },
+    config: { options: partyKindOptions },
   },
   { slug: "email", name: "Email", type: "email", is_multi_value: true },
   { slug: "phone", name: "Phone", type: "phone", is_multi_value: true },
@@ -174,7 +174,7 @@ export async function createOrganization(
     const partyObjectId = uuidv7();
     await tx.execute(
       sql`INSERT INTO objects (id, organization_id, project_id, name, plural_name, slug, is_builtin, created_by_actor_id)
-          VALUES (${partyObjectId}, ${organizationId}, NULL, 'Party', 'Parties', 'party', true, ${by})`,
+          VALUES (${partyObjectId}, ${organizationId}, NULL, 'Party', 'Parties', ${PARTY.slug}, true, ${by})`,
     );
     for (const a of partyAttributes) {
       await insertAttribute(tx, scope, null, { ...a, object_id: partyObjectId, is_builtin: true });

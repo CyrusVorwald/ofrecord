@@ -1,6 +1,7 @@
 import { participantLabel } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { recordDisplayNames } from "./records/display-name.ts";
+import { PARTY } from "./records/party.ts";
 import { one, rows, type Tx } from "./session/index.ts";
 import { textArray, uuidArray } from "./sql.ts";
 
@@ -123,8 +124,8 @@ export async function participantParties(
     tx,
     sql`SELECT ep.actor_id, ep.party_record_id, a.display_name,
                EXISTS (SELECT 1 FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
-                        WHERE v.record_id = ep.party_record_id AND a.slug = 'kind' AND a.is_builtin
-                          AND v.active_until IS NULL AND v.value->>'option_id' = 'person') AS person
+                        WHERE v.record_id = ep.party_record_id AND a.slug = ${PARTY.kind.slug} AND a.is_builtin
+                          AND v.active_until IS NULL AND v.value->>'option_id' = ${PARTY.kind.person}) AS person
           FROM external_participants ep JOIN actors a ON a.id = ep.actor_id
          WHERE ep.actor_id = ANY(${uuidArray(actorIds)})`,
   );

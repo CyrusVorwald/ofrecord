@@ -1,5 +1,6 @@
 import type { Check, FormSchema, Requirement } from "@ofrecord/schemas";
 import type { ObjectSeed } from "../records/index.ts";
+import { PARTY } from "../records/party.ts";
 
 /**
  * What every template is built with (quality service H-10): a Requirement any one eligible person
@@ -60,7 +61,7 @@ export const objectOf = (
     type: f.type,
     ...(f.required ? { required: true } : {}),
     ...configOf(f),
-    ...(f.type === "record_reference" ? { objectSlug: "party" } : {}),
+    ...(f.type === "record_reference" ? { objectSlug: PARTY.slug } : {}),
   })),
 });
 
