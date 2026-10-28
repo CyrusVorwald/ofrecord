@@ -295,9 +295,9 @@ export const updateAttribute = contract({
   output: AttributeRow,
   permissions: ["project.definitions.manage"],
   confirmation: "Change the attribute.",
-  errors: ["project-archived"],
+  errors: ["attribute-in-use", "project-archived"],
   description:
-    "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist.",
+    "Changes an attribute's name, requiredness, uniqueness, default, or options. Turning uniqueness on fails while duplicates exist, and clearing a default fails while a step of a current process would then never apply.",
 });
 
 export const archiveAttribute = contract({

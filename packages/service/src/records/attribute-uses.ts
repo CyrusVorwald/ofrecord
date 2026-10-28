@@ -1,4 +1,4 @@
-import { attributeUses, refusals } from "@ofrecord/engine";
+import { attributeUses, refusals, verify } from "@ofrecord/engine";
 import { ProcessDefinition } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/data";
 import { sql } from "drizzle-orm";
@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { asSystem } from "../permissions.ts";
+import { resolveReferences } from "../processes/references.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -156,6 +157,63 @@ export async function archiveRefusal(
     a.object_id !== null && a.project_id === null,
   );
   return inUse(uses) ? refusalOf(a.name, uses) : undefined;
+}
+
+/**
+ * The refusal `update-attribute` answers when clearing the Object Attribute `a`'s default would
+ * leave a step of an open process on that Object skipped on every case or asking no one (wave 7,
+ * the follow-up to authoring-fixes review S6, as `save-form-version` refuses a form version that
+ * would): each process's current version, verified as the System with the default and then
+ * without it; a blocking `never-applies` or `unsatisfiable` finding only the cleared default gives
+ * is refused, the process and its finding named where the caller sees the process, else counted.
+ */
+export async function clearedDefaultRefusal(
+  ctx: OperationContext,
+  a: { name: string; slug: string; object_id: string },
+) {
+  const found = await asSystem(ctx.tx, ctx.session, async (tx: Tx) => {
+    const processes = await rows<{
+      id: string;
+      name: string;
+      project_id: string;
+      definition: unknown;
+    }>(
+      tx,
+      sql`SELECT p.id, p.name, p.project_id, v.definition
+            FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+           WHERE p.object_id = ${a.object_id} AND p.archived_at IS NULL
+           ORDER BY p.name, p.id`,
+    );
+    const skips = (report: { findings: { code: string; level: string; message: string }[] }) =>
+      report.findings.filter(
+        (f) => f.level === "blocking" && (f.code === "never-applies" || f.code === "unsatisfiable"),
+      );
+    for (const p of processes) {
+      const definition = ProcessDefinition.parse(p.definition);
+      const references = await resolveReferences(tx, {
+        projectId: p.project_id,
+        objectId: a.object_id,
+        processId: p.id,
+      });
+      const before = new Set(skips(verify(definition, references)).map((f) => f.message));
+      const after = skips(
+        verify(definition, {
+          ...references,
+          attributes: references.attributes.map((r) =>
+            r.slug === a.slug && !r.own ? { ...r, hasDefault: false } : r,
+          ),
+        }),
+      ).find((f) => !before.has(f.message));
+      if (after) return { id: p.id, name: p.name, finding: after.message };
+    }
+    return undefined;
+  });
+  if (!found) return undefined;
+  const seen = await one<{ id: string }>(
+    ctx.tx,
+    sql`SELECT id FROM processes WHERE id = ${found.id}`,
+  );
+  return refusals.defaultSkipsStep(a.name, seen ? found.name : null, found.finding);
 }
 
 /**

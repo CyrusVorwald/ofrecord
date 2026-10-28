@@ -913,6 +913,8 @@ describe("how the engine writes", () => {
       ),
       refusals.attributeInUse(name.attribute, [], [name.policy], 2),
       refusals.attributeInUse(name.attribute, [], [], 1),
+      refusals.defaultSkipsStep(name.attribute, name.project, `${r} never applies.`),
+      refusals.defaultSkipsStep(name.attribute, null, `${r} never applies.`),
       refusals.projectArchived(name.project),
       refusals.projectHasOpenCases(name.project, 1),
       refusals.projectHasOpenCases(name.project, 3),
@@ -926,8 +928,8 @@ describe("how the engine writes", () => {
     // each for the person who submitted the case, and remind-no-one two, for waiting only on you
     // and on an Actor no reminder reaches, and form-archived one for a process naming an archived
     // form (review B1), and form-in-use one for a form version that would skip a step (authoring
-    // review S6).
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 8);
+    // review S6), and attribute-in-use one for a cleared default a step counts on (its follow-up).
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 9);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -1102,6 +1104,14 @@ describe("how the engine writes", () => {
       [
         "attribute-in-use",
         `${name.attribute} is used in 1 place you cannot see. Ask an administrator to remove it there to archive ${name.attribute}.`,
+      ],
+      [
+        "attribute-in-use",
+        `${name.project} counts on the default of ${name.attribute}, so it cannot be cleared. ${r} never applies.`,
+      ],
+      [
+        "attribute-in-use",
+        `A process you cannot see counts on the default of ${name.attribute}, so it cannot be cleared.`,
       ],
       [
         "project-archived",
