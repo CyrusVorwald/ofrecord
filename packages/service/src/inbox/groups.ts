@@ -17,7 +17,7 @@ import { urgent } from "./rank.ts";
  * stays with its case. A caller pinned to 2026-10-11 never sees the reminders' key (the API's
  * change module of 2026-10-21, `api-changes.ts`).
  */
-export const groupKeyOf = sql`CASE WHEN n.kind = 'reminder' AND NOT (n.detail ? 'by_actor_id') THEN 'reminders:' || n.actor_id
+const groupKeyOf = sql`CASE WHEN n.kind = 'reminder' AND NOT (n.detail ? 'by_actor_id') THEN 'reminders:' || n.actor_id
   WHEN n.case_id IS NOT NULL THEN 'case:' || n.case_id ELSE 'notice:' || n.id END`;
 
 /** The automatic reminders' group of a person. */
