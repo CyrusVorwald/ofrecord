@@ -1,5 +1,6 @@
 import {
   defaultPercentiles,
+  type InsightMeasure,
   insightBuckets,
   insightDisplays,
   insightMeasures,
@@ -29,8 +30,52 @@ export type InsightInput = Input<"get-insight">;
 type Group = Insight["groups"][number];
 type Point = Insight["points"][number];
 
-/** What the pane opens on before the reader chooses: how long decisions take, by requirement. */
-export const firstReading: Reading = { measure: "time_to_decide" };
+/**
+ * What the pane opens on before the reader chooses: how many cases are in each stage, the question
+ * everyone has of a list (wave 7, RL-11), as Linear's Insights opens on its issues counted.
+ */
+export const firstReading: Reading = { measure: "cases", slice: "stage" };
+
+/**
+ * The measures in plain groups, as the Measure select offers them (wave 7, RL-11): how many, how
+ * fast, what came of them, over time, and the checks on deciding well. A measure with nothing to
+ * read yet (`later`) is left out unless the reading already shows it.
+ */
+const measureGroups: [string, InsightMeasure[]][] = [
+  ["Counts", ["cases", "requirements", "decisions"]],
+  ["Speed", ["time_to_decide", "time_open", "time_in_stage"]],
+  ["Outcomes", ["returns"]],
+  ["Over time", ["opened_and_decided"]],
+  [
+    "Quality checks",
+    ["evidence_opened", "draft_outcomes", "decided_by_agent", "sampled_disagreed"],
+  ],
+];
+
+/** The Measure select's choices, each under its group, the reading's own always among them. */
+export const measureChoices = (shown: InsightMeasure): Choice[] =>
+  measureGroups.flatMap(([group, keys]) =>
+    keys
+      .filter((key) => key === shown || !measures[key].later)
+      .map((key) => ({ key, name: measures[key].name, group })),
+  );
+
+/**
+ * The slices few readers need, under More at the end of the Slice select (RL-11): a case's
+ * process version, milestone, and what is connected; a decision's effect, authority, how its
+ * decider was identified, its channel, and its policy version.
+ */
+const specialistSlices = new Set([
+  "process_version",
+  "milestone",
+  "context",
+  "context_from",
+  "effect",
+  "authority",
+  "how_identified",
+  "channel",
+  "policy_version",
+]);
 
 const oneOf = <T>(value: unknown, allowed: readonly T[]) =>
   allowed.includes(value as T) ? (value as T) : undefined;
@@ -103,7 +148,8 @@ export function insightInput(
     columns: _c,
     limit: _l,
     ...list
-  } = listInput(projectId, search, display) as Record<string, unknown>;
+    // A bar pressed narrows the list, never the reading, so every bar stays (RL-11).
+  } = listInput(projectId, { ...search, drill: undefined }, display) as Record<string, unknown>;
   const { display: _shown, log: _log, ...spec } = reading;
   return { ...list, ...spec } as InsightInput;
 }
@@ -130,10 +176,11 @@ export function useStageChoices(projectId: string, enabled: boolean): Choice[] {
   return [...named].map(([key, name]) => ({ key, name }));
 }
 
-/** A choice of a select: a field by key and name, or none. */
+/** A choice of a select: a field by key and name, or none, and the group it is listed under. */
 export interface Choice {
   key: string;
   name: string;
+  group?: string;
 }
 
 /** The fields a measure may be sliced or segmented by: its subject's built-in ones, and a Case's Attributes. */
@@ -147,11 +194,13 @@ export function choicesOf(
   const own = [...builtInFields[m.subject], ...(m.subject === "cases" ? attributes : [])];
   const fields = own.filter((f) => sliceable(f, as));
   const slice = sliceOf(reading);
+  const shown = fields.filter((f) => as === "slice" || f.key !== slice);
   return [
     { key: NO_SLICE, name: as === "slice" ? "No slice" : "No segment" },
-    ...fields
-      .filter((f) => as === "slice" || f.key !== slice)
-      .map((f) => ({ key: f.key, name: f.name })),
+    ...shown.filter((f) => !specialistSlices.has(f.key)).map((f) => ({ key: f.key, name: f.name })),
+    ...shown
+      .filter((f) => specialistSlices.has(f.key))
+      .map((f) => ({ key: f.key, name: f.name, group: "More" })),
   ];
 }
 

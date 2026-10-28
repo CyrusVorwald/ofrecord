@@ -579,3 +579,22 @@ export const CountedValues: Story = {
     await expect(countedValues.overdue).toContain("final_state");
   },
 };
+
+/** A bar of Insights pressed narrows the list as a chip of its own, cleared on its own (RL-11). */
+export const FromInsights: Story = {
+  name: "Filtered from Insights",
+  globals: wide,
+  args: {
+    search: {
+      drill: {
+        label: "Stage: Review",
+        filter: { field: "stage", op: "any_of", value: ["review"] },
+      },
+    },
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByText("Stage: Review (from Insights)")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Clear the insight's filter" }));
+    await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+  },
+};

@@ -21,10 +21,12 @@ import {
   type Choice,
   changeReading,
   choicesOf,
+  drillOf,
   type Insight,
   type InsightInput,
   isDateSlice,
   type Mark,
+  measureChoices,
   shownSegment,
   shownSlice,
   useInsight,
@@ -43,7 +45,9 @@ import { KeptRun, type RunActions } from "./kept-run";
  * of the details pane: the list's own filter is its data set, so it has no filter of its own. At
  * rest: the three choices (measure, slice, segment), the display (graph, table, or number), the
  * reading, and one coverage line; the rest is in its "⋯" menu, and nothing shows only on hover.
- * Pressing a mark lists the rows behind it under the reading.
+ * Pressing a bar of cases filters the list to them at once, a chip of its own, the bar marked
+ * (wave 7, RL-11; Linear's); pressing it again clears it. A mark with no condition (a date bucket,
+ * an empty value), or a measure of decisions or requirements, lists its rows under the reading.
  */
 export interface InsightsPaneProps {
   projectSlug: string;
@@ -55,8 +59,12 @@ export interface InsightsPaneProps {
   menu: MenuAction[];
   run: RunActions;
   onOpenCase: (caseId: string) => void;
-  /** Where a mark's rows open as a list: the case list filtered, or the decisions list. */
+  /** Where a mark's rows open as a list: the decisions or the requirements list. */
   onOpenList: (subject: Insight["subject"], drill: QueryFilter) => void;
+  /** The bar the case list is narrowed to now, by its condition, which the pane marks. */
+  drill?: QueryFilter | undefined;
+  /** Narrows the case list to a bar's cases, named as the bar is, or clears it (null). */
+  onDrill: (drill: { label: string; filter: QueryFilter } | null) => void;
   onClose: () => void;
   /** Whether the pane fills the page, its reading above the drilled rows (⌃⇧F, Linear's key). */
   fullscreen?: boolean;
@@ -74,6 +82,16 @@ export function InsightsPane(props: InsightsPaneProps) {
   const stages = useStageChoices(input.project_id, unstaged || wantStages || !!reading.stages);
   const [mark, setMark] = useState<Mark | null>(null);
   const insight = unstaged ? undefined : query.data;
+  const drilled = insight && props.drill ? markOfDrill(insight, props.drill) : null;
+  const press = (m: Mark) => {
+    const filter = insight && insight.subject === "cases" ? drillOf(insight, m) : null;
+    if (!insight || !filter) {
+      setMark(same(mark, m) ? null : m);
+      return;
+    }
+    setMark(null);
+    props.onDrill(same(drilled, m) ? null : { label: markLabel(insight, m), filter });
+  };
   const change = (part: Partial<Reading>) => {
     setMark(null);
     const first = stages[0]?.key;
@@ -127,8 +145,8 @@ export function InsightsPane(props: InsightsPaneProps) {
               insight={insight}
               display={reading.display ?? "graph"}
               log={reading.log === true}
-              mark={mark}
-              onMark={(m) => setMark(same(mark, m) ? null : m)}
+              mark={mark ?? drilled}
+              onMark={press}
               onOpenCase={props.onOpenCase}
             />
           ) : query.error ? (
@@ -153,6 +171,24 @@ export function InsightsPane(props: InsightsPaneProps) {
 }
 
 const same = (a: Mark | null, b: Mark) => a?.group === b.group && a.segment === b.segment;
+
+/** A bar as its chip names it: "Stage: Review", with its segment, "Stage: Review, Overdue". */
+function markLabel(insight: Insight, m: Mark): string {
+  const group = insight.groups.find((g) => g.key === m.group)?.name ?? m.group;
+  const segment = insight.segments.find((s) => s.key === m.segment)?.name;
+  const named = insight.slice ? `${insight.slice.name}: ${group}` : group;
+  return segment ? `${named}, ${segment}` : named;
+}
+
+/** The bar whose condition the list is narrowed to, among the reading's, or none. */
+function markOfDrill(insight: Insight, drill: QueryFilter): Mark | null {
+  const marks: Mark[] = insight.groups.flatMap((g) => [
+    { group: g.key },
+    ...g.segments.map((s) => ({ group: g.key, segment: s.key })),
+  ]);
+  const key = JSON.stringify(drill);
+  return marks.find((m) => JSON.stringify(drillOf(insight, m)) === key) ?? null;
+}
 
 /** Measure, slice, segment, a date slice's bucket, and the display. */
 function Choices({
@@ -181,7 +217,7 @@ function Choices({
         label="Measure"
         value={reading.measure}
         title={m.description}
-        choices={Object.entries(measures).map(([key, d]) => ({ key, name: d.name }))}
+        choices={measureChoices(reading.measure)}
         onChange={(measure) => onChange({ measure: measure as Reading["measure"] })}
         onOpen={onMeasureOpen}
       />
@@ -265,14 +301,35 @@ function Select({
         onKeyDown={onOpen}
         onChange={(event) => onChange(event.target.value)}
       >
-        {choices.map((c) => (
-          <NativeSelectOption key={c.key} value={c.key}>
-            {c.name}
-          </NativeSelectOption>
-        ))}
+        {grouped(choices).map(([group, list]) =>
+          group ? (
+            <optgroup key={group} label={group}>
+              {list.map(option)}
+            </optgroup>
+          ) : (
+            list.map(option)
+          ),
+        )}
       </NativeSelect>
     </div>
   );
+}
+
+const option = (c: Choice) => (
+  <NativeSelectOption key={c.key} value={c.key}>
+    {c.name}
+  </NativeSelectOption>
+);
+
+/** Choices in runs of their group, in order; those of no group in a run of their own. */
+function grouped(choices: Choice[]): [string | undefined, Choice[]][] {
+  const runs: [string | undefined, Choice[]][] = [];
+  for (const c of choices) {
+    const last = runs.at(-1);
+    if (last && last[0] === c.group) last[1].push(c);
+    else runs.push([c.group, [c]]);
+  }
+  return runs;
 }
 
 /**

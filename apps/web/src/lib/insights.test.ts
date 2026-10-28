@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { listDefaults, listInput } from "./case-list";
 import {
   changeReading,
   choicesOf,
@@ -6,11 +7,13 @@ import {
   decodeReading,
   drillOf,
   encodeReading,
+  firstReading,
   type Insight,
   insightInput,
   isDateSlice,
   logScaleOf,
   markTone,
+  measureChoices,
   pointsOf,
   readReading,
   scaleOf,
@@ -170,6 +173,44 @@ describe("insights in the browser", () => {
     expect(choicesOf({ measure: "returns" }, "segment")).toEqual([]);
     expect(isDateSlice({ measure: "time_to_decide", slice: "decided" })).toBe(true);
     expect(isDateSlice({ measure: "time_to_decide" })).toBe(false);
+  });
+
+  it("opens on cases by stage, offers the measures in plain groups, and keeps specialist slices under More (RL-11)", () => {
+    expect(firstReading).toEqual({ measure: "cases", slice: "stage" });
+    const groups = measureChoices("cases").map((c) => c.group);
+    expect([...new Set(groups)]).toEqual([
+      "Counts",
+      "Speed",
+      "Outcomes",
+      "Over time",
+      "Quality checks",
+    ]);
+    // A measure with nothing to read yet is offered only while shown.
+    expect(measureChoices("cases").map((c) => c.key)).not.toContain("sampled_disagreed");
+    expect(measureChoices("sampled_disagreed").map((c) => c.key)).toContain("sampled_disagreed");
+    const slices = choicesOf({ measure: "cases" }, "slice");
+    expect(slices.find((c) => c.key === "waiting_on")).toEqual({
+      key: "waiting_on",
+      name: "Waiting on",
+    });
+    expect(slices.find((c) => c.key === "process_version")?.group).toBe("More");
+    expect(slices.findIndex((c) => c.group === "More")).toBeGreaterThan(
+      slices.findIndex((c) => c.key === "waiting_on"),
+    );
+  });
+
+  it("reads the list's insight without the bar pressed, which narrows the list alone (RL-11)", () => {
+    const drill = { field: "stage", op: "any_of" as const, value: ["review"] };
+    const read = insightInput(
+      "p",
+      { final_state: "active", drill: { label: "Stage: Review", filter: drill } },
+      listDefaults,
+      { measure: "cases", slice: "stage" },
+    );
+    expect(read).not.toHaveProperty("filter");
+    expect(listInput("p", { drill: { label: "Stage: Review", filter: drill } })).toMatchObject({
+      filter: drill,
+    });
   });
 
   it("starts a new measure from its own slice and clears a segment the slice takes", () => {

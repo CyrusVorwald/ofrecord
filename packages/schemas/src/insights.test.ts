@@ -32,8 +32,15 @@ describe("an Insight's spec", () => {
     ["an Attribute's date by week", { measure: "cases", slice: due.key, bucket: "week" }, null],
     [
       "a field with no one value per row",
-      { measure: "cases", slice: "waiting_on" },
-      { path: "slice", message: "Cases cannot be sliced by Waiting on." },
+      { measure: "cases", slice: "party" },
+      { path: "slice", message: "Cases cannot be sliced by Party." },
+    ],
+    // By each Role's pool and each person named (RL-11), never a segment, since a case waits on several.
+    ["whom a case waits on", { measure: "cases", slice: "waiting_on" }, null],
+    [
+      "whom a case waits on as a segment",
+      { measure: "cases", slice: "state", segment: "waiting_on" },
+      { path: "segment", message: "Cases cannot be split by Waiting on." },
     ],
     [
       "a field the subject does not have",
@@ -59,7 +66,7 @@ describe("an Insight's spec", () => {
     [
       "a segment on a measure split by its own",
       { measure: "returns", segment: "state" },
-      { path: "segment", message: "Returns is already split by returned." },
+      { path: "segment", message: "Cases returned is already split by returned." },
     ],
     [
       "a date segment",
@@ -76,7 +83,7 @@ describe("an Insight's spec", () => {
       { measure: "opened_and_decided", slice: "state" },
       {
         path: "slice",
-        message: "Opened and closed is drawn over time; it takes no slice or segment.",
+        message: "Requirements opened and closed is drawn over time; it takes no slice or segment.",
       },
     ],
     [
@@ -84,7 +91,7 @@ describe("an Insight's spec", () => {
       { measure: "opened_and_decided", segment: "state" },
       {
         path: "slice",
-        message: "Opened and closed is drawn over time; it takes no slice or segment.",
+        message: "Requirements opened and closed is drawn over time; it takes no slice or segment.",
       },
     ],
     ["a burn-up as it is", { measure: "opened_and_decided" }, null],
