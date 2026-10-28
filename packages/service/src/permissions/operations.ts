@@ -78,10 +78,14 @@ export function actFromRegistry(
   };
 }
 
-/** Checks the caller may write at the layer, and answers where the row goes. */
+/**
+ * Checks the caller may write at the layer, and answers where the row goes. `owner` is the person
+ * layer's existing row's owner, absent for a new row, which is the caller's by construction.
+ */
 function placeFor(
   ctx: OperationContext,
   input: { layer: RuleLayer; project_id?: string | undefined },
+  owner?: string | null,
 ): { projectId: string | null; ownerActorId: string | null } {
   if (input.layer === "project") {
     if (!input.project_id)
@@ -97,8 +101,10 @@ function placeFor(
     ctx.require("org.manage", null);
     return { projectId: null, ownerActorId: null };
   }
-  // A person's own rule: row-level security holds its owner to the session's Actor.
-  ctx.permissions.owns(ctx.actor.id);
+  // A person's own rule or mode: an existing one must be the caller's; a new one is theirs, as it
+  // is written with the caller as owner (row-level security holds that too).
+  const ownerId = owner === undefined ? ctx.actor.id : owner;
+  if (!ownerId || !ctx.permissions.owns(ownerId)) throw notFound("That rule was not found.");
   return { projectId: null, ownerActorId: ctx.actor.id };
 }
 
@@ -160,7 +166,9 @@ const effectWords = { act: "act", draft: "a draft", deny: "a refusal" } as const
 const savePermissionRule = implement(contracts.savePermissionRule, {
   scope: "handler",
   async handler(ctx, input) {
-    const place = placeFor(ctx, input);
+    const previous = input.rule_id ? await newestOf(ctx.tx, input.rule_id) : null;
+    if (input.rule_id && !previous) throw notFound("That rule was not found.");
+    const place = placeFor(ctx, input, previous ? previous.owner_actor_id : undefined);
     const unknown = input.operations.find(
       (o) => o !== "*" && !(o.startsWith("group:") ? groups.has(o.slice(6)) : contractOf.has(o)),
     );
@@ -168,8 +176,6 @@ const savePermissionRule = implement(contracts.savePermissionRule, {
       throw invalid(`${unknown} is not an operation.`, [
         { path: ["operations"], message: `${unknown} is not an operation.` },
       ]);
-    const previous = input.rule_id ? await newestOf(ctx.tx, input.rule_id) : null;
-    if (input.rule_id && !previous) throw notFound("That rule was not found.");
     if (previous) refuseInstallationRule(previous);
     if (previous && (previous.layer !== input.layer || previous.project_id !== place.projectId))
       throw invalid("A rule stays at its layer. Save a new one instead.");
@@ -275,10 +281,11 @@ const removePermissionRule = implement(contracts.removePermissionRule, {
     const previous = await mustNewest(ctx.tx, input.rule_id);
     if (previous.removed) return asRule(previous);
     refuseInstallationRule(previous);
-    placeFor(ctx, {
-      layer: previous.layer as RuleLayer,
-      project_id: previous.project_id ?? undefined,
-    });
+    placeFor(
+      ctx,
+      { layer: previous.layer as RuleLayer, project_id: previous.project_id ?? undefined },
+      previous.owner_actor_id,
+    );
     await ctx.tx.execute(
       sql`INSERT INTO permission_rules (id, organization_id, rule_id, version, layer, project_id, owner_actor_id, effect, name,
             operations, channels, processes, fields, judge_required, examples, removed, created_by_actor_id)
