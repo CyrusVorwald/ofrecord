@@ -58,6 +58,9 @@ export const AUDIT_PACKAGE_JOB = "generate-audit-package";
 export const AUDIT_PACKAGE_FAILED_REASON = `The package could not be generated. ${ERROR_IN_AUDIT_LOG}`;
 export const AUDIT_PACKAGE_REVOKED_REASON =
   "The person who asked for this package may no longer generate one.";
+/** What a package of several cases says when its requester may no longer export (review R2-8). */
+export const AUDIT_PACKAGE_EXPORT_REVOKED_REASON =
+  "The person who asked for this package may no longer export from this project.";
 /** What a package past what a ZIP without ZIP64 holds says, failed at once (quality B-3). */
 export const AUDIT_PACKAGE_TOO_LARGE_REASON =
   "The package's files pass 4 GiB. Ask for fewer cases, or leave the file contents out.";
@@ -348,6 +351,14 @@ async function generateAuditPackageJob(
     );
     if (!permitted) {
       await markFailed(ctx, row.id, AUDIT_PACKAGE_REVOKED_REASON);
+      return null;
+    }
+    // A package of several cases is a bulk export: its requester must still export (review R2-8).
+    if (
+      row.case_id === null &&
+      !(await holds(ctx.tx, row.generated_by_actor_id, "project.export", row.project_id))
+    ) {
+      await markFailed(ctx, row.id, AUDIT_PACKAGE_EXPORT_REVOKED_REASON);
       return null;
     }
     const named = await exactlyOne<{ display_name: string; slug: string }>(

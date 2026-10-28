@@ -187,6 +187,8 @@ const getAuditPackage = implement(contracts.getAuditPackage, {
   async handler(ctx, input) {
     const row = await loadPackage(ctx, input.audit_package_id, input.project_id);
     if (!row) throw notFound("That audit package was not found.");
+    // A package of several cases leaves as a bulk export: read it so (review R2-8).
+    if (row.case_id === null) ctx.permissions.require("project.export", input.project_id);
     if (!row.file_id) {
       return {
         ...row,

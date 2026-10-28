@@ -7,11 +7,18 @@ import { type AuditEntry, type AuditKind, audit } from "../audit/log.ts";
 import { waitingOn } from "../cases/eligibility.ts";
 import { revokeIdentitiesOf } from "../chat/identities.ts";
 import { endConnectionsOf } from "../connections/grants.ts";
-import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
+import {
+  databaseCode,
+  invalidFields,
+  notFound,
+  notPermitted,
+  refused,
+  ServiceError,
+} from "../errors.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idPage } from "../pagination.ts";
 import { refuseInvited } from "../participants.ts";
-import { asActor, asSystem, holdersOf } from "../permissions.ts";
+import { asActor, asSystem, effectivePermissions, holdersOf } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -192,8 +199,40 @@ async function checkedGrants(
 }
 
 /** Serializes the writes that could leave no administrator, and invitations, so each sees the other's commit. */
-const lockAdministrators = (ctx: OperationContext) =>
-  lockTx(ctx.tx, "administrators", ctx.session.organizationId);
+/** What a member who lost the right to administer meanwhile is told: the last-administrator sentence. */
+const NO_LONGER_ADMINISTERS =
+  "This would leave no active member who can manage members, or you no longer administer this role.";
+
+/**
+ * Takes the Organization's administrators' lock, then, for the grants a write changes, reads again
+ * whether the caller still administers them (review R2-4): another administrator may have changed
+ * the caller's own grant while this one waited for the lock.
+ */
+async function lockAdministrators(
+  ctx: OperationContext,
+  grants?: readonly { projectId: string | null }[],
+) {
+  await lockTx(ctx.tx, "administrators", ctx.session.organizationId);
+  if (!grants) return;
+  const now = await effectivePermissions(ctx.tx, ctx.actor.id);
+  if (now.organization.has(MANAGE_MEMBERS)) return;
+  for (const g of grants)
+    if (g.projectId === null || !now.project(g.projectId).has("project.manage"))
+      throw notPermitted(NO_LONGER_ADMINISTERS);
+}
+
+/**
+ * Grants as `addGrants` does, the database's refusal of a grant the caller may no longer make
+ * (its insert rule, review N11) said as the service says it, never as a failed query (R2-4).
+ */
+async function grantedOrRefused(...args: Parameters<typeof addGrants>) {
+  try {
+    return await addGrants(...args);
+  } catch (error) {
+    if (databaseCode(error) === "42501") throw notPermitted(NO_LONGER_ADMINISTERS);
+    throw error;
+  }
+}
 
 /** Refuses unless an active Member still holds `org.members.manage` across the Organization. */
 async function requireAnAdministrator(tx: Tx): Promise<void> {
@@ -559,7 +598,7 @@ const revokeRole = implement(contracts.revokeRole, {
     if (!grant) throw notFound("That role grant was not found.");
     const { permissions, member_status, ...detail } = grant;
     requireAdministration(ctx, [{ projectId: grant.project_id }]);
-    await lockAdministrators(ctx);
+    await lockAdministrators(ctx, [{ projectId: grant.project_id }]);
     const revoked = await one(
       ctx.tx,
       sql`UPDATE role_grants SET revoked_at = ${ctx.now}
@@ -625,12 +664,12 @@ const changeRole = implement(contracts.changeRole, {
       [{ role_id: input.role_id, project_id: grant.project_id }],
       () => ["role_id"],
     );
-    await lockAdministrators(ctx);
+    await lockAdministrators(ctx, [{ projectId: grant.project_id }]);
     // Re-routed once the Undo could no longer come, for the grant and the revoke alike.
     const hold = { runAt: new Date(ctx.now.getTime() + REVOKE_HOLD_MS) };
     // Granted before the old grant is revoked, so an administrator changing their own grant still
     // holds the right to grant when the database checks it (review N11); one instant for both.
-    const [made] = (await addGrants(
+    const [made] = (await grantedOrRefused(
       ctx.tx,
       scopeOf(ctx),
       grant.member_id,

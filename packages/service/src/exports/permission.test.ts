@@ -138,6 +138,20 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
         permissions: { "project.export": false },
       }),
     ).rejects.toSatisfy((e: unknown) => isServiceError(e, "not_found"));
+    // A role that reads nothing is told so, never a failed query (review R2-9).
+    const auditor = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
+            VALUES (${auditor}, ${h.organization.organizationId}, 'Log reader',
+                    ARRAY['org.audit.read']::text[], ${h.people.admin.id})`,
+      ),
+    );
+    await expect(exportRole("admin", auditor, true)).rejects.toSatisfy(
+      (e: unknown) =>
+        isServiceError(e, "invalid") &&
+        (e as Error).message === "Log reader reads no project, so it has nothing to export.",
+    );
   });
 
   it("refuses a list at once, of cases, of records, or an insight's table, without it", async () => {
@@ -334,6 +348,60 @@ describe.skipIf(!hasDatabase())("a bulk export a role may not make", () => {
         case_ids: [first as string],
       }),
     ).toHaveProperty("id");
+  });
+
+  it("re-checks a package of a list when it is built and when it is read (review R2-8)", async () => {
+    const member = await h.addMember("r28-auditor", "Avi Auditor", "Viewer");
+    const memberId = (
+      await h.sql("admin", (tx) =>
+        one<{ id: string }>(tx, sql`SELECT id FROM members WHERE actor_id = ${member.actor.id}`),
+      )
+    )?.id;
+    const grants = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM role_grants WHERE member_id = ${memberId} AND revoked_at IS NULL`,
+      ),
+    );
+    for (const g of grants) await h.run("revoke-role", "admin", { role_grant_id: g.id });
+    // Reads, generates, and exports, until its export is taken away.
+    const role = await readerRole();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE roles SET permissions = array_append(permissions, 'project.export') WHERE id = ${role}`,
+      ),
+    );
+    await h.run("grant-role", "admin", {
+      member_id: memberId,
+      role_id: role,
+      project_id: purchase.projectId,
+    });
+    const asked = await h.run<{ id: string }>("generate-cases-audit-package", member, {
+      project_id: purchase.projectId,
+      filter: { final_state: "active" },
+    });
+    await h.run("update-role", "admin", {
+      role_id: role,
+      permissions: { "project.export": false },
+    });
+    await h.drain();
+    const built = await h.sql("system", (tx) =>
+      one<{ status: string; failure_reason: string | null }>(
+        tx,
+        sql`SELECT status, failure_reason FROM audit_packages WHERE id = ${asked.id}`,
+      ),
+    );
+    expect(built).toEqual({
+      status: "failed",
+      failure_reason:
+        "The person who asked for this package may no longer export from this project.",
+    });
+    await expect(
+      h.run("get-audit-package", member, {
+        project_id: purchase.projectId,
+        audit_package_id: asked.id,
+      }),
+    ).rejects.toSatisfy(refusedExport);
   });
 
   it("leaves out and names a project whose records its requester may not export, said when asked, never failed later (review S2)", async () => {
