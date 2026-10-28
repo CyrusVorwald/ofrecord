@@ -314,8 +314,40 @@ async function handled(
   prepared: unknown,
 ): Promise<unknown> {
   await admitted(ctx, op, input);
-  return op.output.parse(serialize(await op.handler(ctx, input, prepared)));
+  return answered(ctx, op, await op.handler(ctx, input, prepared));
 }
+
+/**
+ * The handler's answer read by its contract, once the check-ran guard has passed: a `handler`-scoped
+ * operation that needed a permission decision and recorded none throws, a 500 that rolls the
+ * transaction back, in production as in tests, and is logged with the operation's name. This is
+ * Pundit's `verify_authorized`, with the rollback Pundit cannot give.
+ *
+ * What it proves is that a decision ran (`require`, `requireOn`, `holds`, `holdsAnywhere`, `owns`),
+ * not that the decision guarded the row written: a `require` on another Project satisfies it, as
+ * `authorize` on any record satisfies Pundit. That stays with each operation's refusal tests and
+ * row-level security. It covers the transaction only: what `prepare` did before it, and a port
+ * called inside the handler, are not undone; and a handler called directly, not through the
+ * registry (records/audit-watch.ts, email/comment.ts), passes no guard.
+ */
+function answered(ctx: OperationContext, op: Operation, answer: unknown): unknown {
+  if (needsDecision(op) && !ctx.permissions.decided) {
+    console.error(`registry: ${op.name} ran no permission check`);
+    throw new Error(`${op.name} ran no permission check.`);
+  }
+  return op.output.parse(serialize(answer));
+}
+
+/**
+ * Whether an operation's handler must record a permission decision: a `handler`-scoped one that
+ * declares a permission row-level security does not enforce (anything but `project.read`), or a
+ * write that declares none. Reads of `project.read` alone, or of nothing, are filtered by row-level
+ * security; `own` writes act only on the caller's rows.
+ */
+const needsDecision = (op: Operation) =>
+  op.scope === "handler" &&
+  (op.permissions.some((p) => p !== "project.read") ||
+    (op.kind === "write" && op.permissions.length === 0));
 
 /**
  * What lets the caller run the operation at all: its scope, and an emailed link's use, made
@@ -450,7 +482,7 @@ async function rehearse(
   try {
     await runAs(executor, caller, op.name, async (ctx) => {
       await checkScope(ctx, op, input);
-      const body = op.output.parse(serialize(await op.handler(ctx, input, prepared)));
+      const body = answered(ctx, op, await op.handler(ctx, input, prepared));
       throw new Rehearsed({ body, ...(await executor.boundary.found(ctx)) });
     });
   } catch (error) {

@@ -15,7 +15,12 @@ import { rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
 import { queueJudgement } from "../views/judge-queue.ts";
 import { queueDispatch } from "../webhooks/dispatch-queue.ts";
-import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
+import type {
+  CallerContext,
+  CallerPermissions,
+  OperationContext,
+  ServiceDeps,
+} from "./definition.ts";
 
 interface ContextOptions<T> {
   /** The Actor's permissions; resolved from the caller's grants in the transaction when absent. */
@@ -66,11 +71,13 @@ export async function runInContext<T>(
       deps.db,
       caller.session,
       async (tx) => {
-        const permissions =
+        const permissions = recorded(
           options.permissions ??
-          (caller.actor.kind === "system"
-            ? systemPermissions()
-            : await effectivePermissions(tx, caller.actor.id));
+            (caller.actor.kind === "system"
+              ? systemPermissions()
+              : await effectivePermissions(tx, caller.actor.id)),
+          caller.actor.id,
+        );
         const ctx: OperationContext = {
           ...caller,
           tx,
@@ -126,6 +133,41 @@ export async function runInContext<T>(
     );
   }
   return result;
+}
+
+/**
+ * The caller's permissions with every decision recorded (`CallerPermissions`): what the registry's
+ * check-ran guard reads after a `handler`-scoped operation's handler (`execute.ts`).
+ */
+export function recorded(permissions: EffectivePermissions, actorId: string): CallerPermissions {
+  let decided = false;
+  const decide = <T>(answer: T): T => {
+    decided = true;
+    return answer;
+  };
+  return {
+    organization: permissions.organization,
+    project: permissions.project,
+    projectFilter: permissions.projectFilter,
+    projects: permissions.projects,
+    require: (permission, projectId) => decide(permissions.require(permission, projectId)),
+    requireOn: (projectId, access) => decide(permissions.requireOn(projectId, access)),
+    holds: (permission, projectId) =>
+      decide(
+        (projectId === null ? permissions.organization : permissions.project(projectId)).has(
+          permission,
+        ),
+      ),
+    holdsAnywhere: (permission) =>
+      decide(
+        permissions.organization.has(permission) ||
+          Object.values(permissions.projects()).some((held) => held.includes(permission)),
+      ),
+    owns: (id) => id === actorId && decide(true),
+    get decided() {
+      return decided;
+    },
+  };
 }
 
 /** Runs `fn` in a savepoint; the events it queues join the transaction's only if the savepoint holds. */

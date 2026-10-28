@@ -109,14 +109,17 @@ const statedRows = async (ctx: OperationContext, where: SQL) =>
 
 const administers = (ctx: OperationContext) => ctx.permissions.organization.has("org.manage");
 
+/** Whether the caller may change the webhook: its owner, or an administrator. */
+const mayChange = (ctx: OperationContext, row: WebhookDbRow) =>
+  ctx.permissions.owns(row.owner_actor_id) || ctx.permissions.holds("org.manage", null);
+
 /** A webhook the caller owns, or any for an administrator; not found otherwise, or once deleted. */
 async function ownWebhook(ctx: OperationContext, id: string): Promise<WebhookDbRow> {
   const row = await one<WebhookDbRow>(
     ctx.tx,
     sql`SELECT ${columns} FROM webhooks WHERE id = ${id} AND deleted_at IS NULL`,
   );
-  if (!row || (row.owner_actor_id !== ctx.actor.id && !administers(ctx)))
-    throw notFound("That webhook was not found.");
+  if (!row || !mayChange(ctx, row)) throw notFound("That webhook was not found.");
   return row;
 }
 
@@ -164,7 +167,7 @@ const getWebhook = implement(contracts.getWebhook, {
 });
 
 const createWebhook = implement(contracts.createWebhook, {
-  scope: "handler",
+  scope: "own",
   prepare: (deps, _caller, input) => checkDestination(deps, input.url),
   async handler(ctx, input) {
     await requireApprovedHost(ctx.tx, ctx.app?.installationId, input.url, ["url"]);
@@ -249,8 +252,7 @@ const deleteWebhook = implement(contracts.deleteWebhook, {
       ctx.tx,
       sql`SELECT ${columns} FROM webhooks WHERE id = ${input.webhook_id}`,
     );
-    if (!row || (row.owner_actor_id !== ctx.actor.id && !administers(ctx)))
-      throw notFound("That webhook was not found.");
+    if (!row || !mayChange(ctx, row)) throw notFound("That webhook was not found.");
     if (row.deleted_at) return reread(ctx, row.id);
     await ctx.tx.execute(
       sql`UPDATE webhooks SET deleted_at = ${ctx.now}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${row.id}`,

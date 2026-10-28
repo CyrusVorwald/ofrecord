@@ -93,8 +93,13 @@ function placeFor(
     throw invalid("Only a project's rule names a project.", [
       { path: ["project_id"], message: "Only a project's rule names a project." },
     ]);
-  if (input.layer === "organization") ctx.require("org.manage", null);
-  return { projectId: null, ownerActorId: input.layer === "person" ? ctx.actor.id : null };
+  if (input.layer === "organization") {
+    ctx.require("org.manage", null);
+    return { projectId: null, ownerActorId: null };
+  }
+  // A person's own rule: row-level security holds its owner to the session's Actor.
+  ctx.permissions.owns(ctx.actor.id);
+  return { projectId: null, ownerActorId: ctx.actor.id };
 }
 
 const asRule = (r: RuleRow) => ({

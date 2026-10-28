@@ -248,7 +248,7 @@ const listConnections = implement(contracts.listConnections, {
 
 /** Ends every token one client holds for the caller, at once; other members' connections stay. */
 const disconnectConnection = implement(contracts.disconnectConnection, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     const ended = await ctx.tx
       .update(oauthGrants)

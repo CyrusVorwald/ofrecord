@@ -104,7 +104,7 @@ function editedProvenance(
 }
 
 const updateDraft = implement(contracts.updateDraft, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     fromOwnSession(ctx);
     const row = await readDraft(ctx.tx, input.draft_id, true);
@@ -140,7 +140,7 @@ function mayDiscard(ctx: OperationContext, row: DraftRow): boolean {
 }
 
 const discardDraft = implement(contracts.discardDraft, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     const row = await readDraft(ctx.tx, input.draft_id, true);
     if (!mayDiscard(ctx, row))
@@ -226,7 +226,7 @@ const auditDraft = implement(contracts.auditDraft, {
 
 /** Answered by `execute` through send.ts, which runs the act in its own transaction. */
 const sendDraft = implement(contracts.sendDraft, {
-  scope: "handler",
+  scope: "own",
   handler() {
     return Promise.reject(invalid("A draft is sent through the registry."));
   },

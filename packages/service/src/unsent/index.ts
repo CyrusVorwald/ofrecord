@@ -126,7 +126,7 @@ const keptOrEmpty = (r: UnsentRow | undefined, empty: UnsentRow) =>
  * so a save sent before it that lands after it is still refused. The answer is what is kept now.
  */
 const saveUnsentText = implement(contracts.saveUnsentText, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     const subject = await subjectOf(ctx, input);
     const me = ctx.actor.id;

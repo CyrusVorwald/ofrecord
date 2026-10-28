@@ -6,7 +6,7 @@ import { isServiceError } from "../errors.ts";
 import { activeMembers, type Recipient } from "../members.ts";
 import { activeGrants, asSystem, systemPermissions } from "../permissions.ts";
 import { refuseArchived } from "../projects.ts";
-import { inSavepoint } from "../registry/context.ts";
+import { inSavepoint, recorded } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { caseRecipients } from "./raise.ts";
@@ -80,7 +80,7 @@ const asTheSystem = <T>(ctx: OperationContext, fn: (system: OperationContext) =>
       ...ctx,
       tx,
       actor: { id: system.id, kind: "system", displayName: system.displayName },
-      permissions: systemPermissions(),
+      permissions: recorded(systemPermissions(), system.id),
       channel: "system",
     }),
   );

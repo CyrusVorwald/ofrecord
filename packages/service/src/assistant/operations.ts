@@ -349,7 +349,7 @@ async function upsertConversation(ctx: OperationContext, input: AskInput, scope:
 }
 
 const askAssistant = implement(contracts.askAssistant, {
-  scope: "handler",
+  scope: "own",
   prepare: prepareTurn,
   // The answer is worked and paid for; a busy database waits a moment, not the person.
   retryWhenBusy: true,
