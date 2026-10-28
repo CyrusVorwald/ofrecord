@@ -53,7 +53,7 @@ test("the pane reads the list's own cases: time to decide by requirement, a dril
   await expect(insights.getByText("Replayed: same 2 decisions, same numbers.")).toBeVisible();
 });
 
-test("a count's bar filters the list at once, as a chip of its own, and Escape closes the pane (RL-11)", async ({
+test("a count's bar filters the list at once, as a chip of its own, again clears it, and a link carries it (RL-11)", async ({
   page,
   atApproval,
 }) => {
@@ -65,16 +65,30 @@ test("a count's bar filters the list at once, as a chip of its own, and Escape c
   // One press: no second list in the pane, no Show in the list (Linear's).
   await expectPresses(page, () => bar.click(), 1);
   await expect(page).toHaveURL(/drill=/);
-  // On a phone the chip is among the filters behind the sheet the pane covers.
-  if (!phone(page))
-    await expect(page.getByText("Process: Purchase request (from Insights)")).toBeVisible();
-  await expect(insights.getByRole("button", { name: "Show in the list" })).toHaveCount(0);
-  await expect(bar).toHaveAttribute("aria-pressed", "true");
-  if (!phone(page)) {
-    await page.keyboard.press("Escape");
+  const chip = page.getByText(/^Process is Purchase request$/);
+  if (phone(page)) {
+    // On a phone the pane, a sheet over the list, closes, so the narrowed list shows (review S5).
     await expect(pane(page)).toHaveCount(0);
-    await expect(page).not.toHaveURL(/insights=/);
+    await expect(page.getByRole("link").filter({ hasText: atApproval.run }).first()).toBeVisible();
+    return;
   }
+  await expect(chip).toBeVisible();
+  await expect(bar).toHaveAttribute("aria-pressed", "true");
+  // A link with the drill shows the same chip and list, named from its condition alone (S3).
+  const linked = page.url();
+  await page.goto(linked);
+  await expect(chip).toBeVisible();
+  await expect(page.getByRole("link").filter({ hasText: atApproval.run }).first()).toBeVisible();
+  // Pressed again, the bar clears it (N3).
+  await pane(page)
+    .getByRole("button", { name: /^Purchase request/ })
+    .first()
+    .click();
+  await expect(page).not.toHaveURL(/drill=/);
+  await expect(chip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(pane(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/insights=/);
 });
 
 test("time in stage reads the stages chosen, a dot per case, and a stage ticked joins them (CMP-9)", async ({

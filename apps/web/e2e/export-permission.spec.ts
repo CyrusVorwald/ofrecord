@@ -55,6 +55,17 @@ test("an administrator takes export from a role, and its holder is offered no Ex
     const bar = page.getByRole("region", { name: "Selected rows" });
     await expect(bar).toBeVisible();
     await expect(bar.getByRole("button", { name: "Export CSV" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // Nor do the records list's menu or Insights' menu (review N3).
+    await page.goto(`/projects/${slug}/objects/purchase-request`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("button", { name: /list actions$/ })).toHaveCount(0);
+    await page.goto(`/projects/${slug}/cases?view=all&insights=open`);
+    const insights = page.getByRole("complementary", { name: "Insights" });
+    await insights.getByRole("button", { name: "Insights options" }).click();
+    await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Export CSV" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     // The API says why.
     const project = (await projectId(admin.ctx, slug)) as string;
     const refused = await reviewer.ctx.post(`/api/v1/projects/${project}/case-export`, {
