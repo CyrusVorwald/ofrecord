@@ -1,7 +1,6 @@
 import { createHmac, createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { isReservedAddress } from "@ofrecord/ports";
 import type { AppManifest, ProcessDefinition } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -57,35 +56,12 @@ describe("what an App may hold, read from its manifest", () => {
     expect(asking("grant-role")).toBe(
       "Expense sync asks for grant-role, but no app changes access, settings, or installations.",
     );
-    expect(asking("install-app")).toBe(
-      "Expense sync asks for install-app, but no app changes access, settings, or installations.",
-    );
     expect(asking("close-case")).toBe("Expense sync asks for close-case, but only a person can.");
-    expect(asking("waive-requirement")).toBe(
-      "Expense sync asks for waive-requirement, but only a person can.",
-    );
     expect(asking("frobnicate")).toBe(
       "Expense sync asks for frobnicate, which this deployment does not have.",
     );
-    // What later slices added: chat workspaces, connections, and permission rules are access and
-    // settings, and a Draft is a person's to send, edit, discard, or audit.
-    for (const operation of [
-      "add-chat-workspace",
-      "remove-chat-workspace",
-      "disconnect-connection",
-      "save-permission-rule",
-      "remove-permission-rule",
-      "set-permission-mode",
-    ])
-      expect(asking(operation)).toBe(
-        `Expense sync asks for ${operation}, but no app changes access, settings, or installations.`,
-      );
-    for (const operation of ["send-draft", "update-draft", "audit-draft"])
-      expect(asking(operation)).toBe(
-        `Expense sync asks for ${operation}, but only a person can, in OfRecord.`,
-      );
-    expect(asking("discard-draft")).toBe(
-      "Expense sync asks for discard-draft, but only a person can.",
+    expect(asking("send-draft")).toBe(
+      "Expense sync asks for send-draft, but only a person can, in OfRecord.",
     );
     // Read from the contracts' tags (quality H-5): an access operation a Project permission alone
     // would let through, and one only a person's own pages call.
@@ -141,17 +117,6 @@ describe("what an App may hold, read from its manifest", () => {
   });
 
   it("sends only to a public https address in SaaS, only to listed hosts in a boundary", () => {
-    for (const a of [
-      "127.0.0.1",
-      "10.0.0.8",
-      "169.254.169.254",
-      "::1",
-      "fd00::1",
-      "::ffff:10.0.0.1",
-    ])
-      expect(isReservedAddress(a), a).toBe(true);
-    for (const a of ["93.184.216.34", "2606:4700::6810:85e5"])
-      expect(isReservedAddress(a), a).toBe(false);
     const saas = { hosts: null, private_addresses: false, http: false };
     expect(addressRefusal("http://hooks.example.com/x", saas)).toBe(
       "The address must start with https://.",

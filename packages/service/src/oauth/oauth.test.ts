@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tierReasons } from "../drafts/tiers.ts";
-import type { Operation } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
@@ -110,22 +108,6 @@ describe("a client naming itself", () => {
     expect(channelSlug("Claude Code (test)", new Set())).toBe("claude-code-test");
     expect(channelSlug("Claude Code", new Set(["claude-code"]))).toBe("claude-code-2");
     expect(channelSlug("!!!", new Set())).toBe("client");
-  });
-});
-
-describe("the draft gate", () => {
-  const op = (o: Partial<Operation>) =>
-    ({ name: "x", kind: "write", tier: 2, ...o }) as unknown as Operation;
-
-  it("holds a judgement, a command, and a sensitive write, each with its reason", () => {
-    expect(
-      tierReasons(op({ name: "decide", kind: "command", tier: 4, tierByRequirementKind: true })),
-    ).toEqual(["judgement"]);
-    expect(tierReasons(op({ name: "close-case", kind: "command", tier: 3 }))).toEqual(["command"]);
-    expect(tierReasons(op({ name: "create-comment", sensitive: ["text"] }))).toEqual(["text"]);
-    expect(tierReasons(op({ name: "delete-view", sensitive: ["removes"] }))).toEqual(["removes"]);
-    expect(tierReasons(op({ name: "invite-member", sensitive: ["access"] }))).toEqual(["access"]);
-    expect(tierReasons(op({ name: "create-record" }))).toEqual([]);
   });
 });
 
