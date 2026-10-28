@@ -22,6 +22,8 @@ import type { ProjectionReport } from "../cases/projections.ts";
 import { isServiceError, type ServiceError } from "../errors.ts";
 import { eventFollowers } from "../event-followers.ts";
 import { createService, type Service, type Worker } from "../index.ts";
+import { maintenanceTasks } from "../maintenance.ts";
+import { raiseFailedJob } from "../notifications/raise.ts";
 import { ensureRole, REVOKE_HOLD_MS } from "../organization/writes.ts";
 import { asSystem } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
@@ -380,6 +382,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     },
     clock,
     followers: eventFollowers,
+    maintenance: maintenanceTasks,
+    raiseFailedJob,
     defaults: {
       require_sign_in_for_decisions: false,
       sign_in: { provider: "oidc", issuer_host: "id.example.com" },

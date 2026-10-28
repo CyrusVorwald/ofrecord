@@ -1,19 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Channel } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import { startRenewals } from "../audit-package/renewal.ts";
-import { purgeAbandonedUploads } from "../documents/files.ts";
 import { cleanError } from "../errors.ts";
-import { purgeImports } from "../imports/purge.ts";
-import { startDigests } from "../notifications/digest.ts";
-import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { ActingActor, OperationContext, RegistryDeps } from "../registry/definition.ts";
-import { startDisposals } from "../retention/disposal.ts";
 import { one, withSession } from "../session/index.ts";
-import { idsOf, type PurgeBatch, purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
-import { endExpiredWaits } from "../webhooks/waits.ts";
+import { idsOf, type PurgeBatch } from "../sql.ts";
 import type { JobKind, WorkerView } from "./kind.ts";
 import {
   type ClaimedJob,
@@ -106,14 +99,9 @@ export interface Worker {
   /** Claims and runs up to `concurrency` due jobs once; returns how many ran. */
   runOnce(): Promise<number>;
   /**
-   * Settles each lease that lapsed as a failed attempt (G-1), deletes old succeeded jobs, expired
-   * idempotency keys, sessions, emailed links, App tokens a month past their expiry, unsent words
-   * and import drafts untouched for 30 days, applied imports' file copies once their Undo is over,
-   * webhook deliveries last tried 30 days ago, removes expired uploads with the bytes of those never
-   * confirmed, ends callbacks' waits past their expiry, tells each Organization of a changed profile ceiling (A), starts the hourly
-   * daily-summary run in each Organization with none waiting, and queues the renewal of each Audit
-   * package's archive timestamp that is due (audit-package/renewal.ts). One instance at a time;
-   * null when another holds the turn.
+   * Settles each lease that lapsed as a failed attempt (G-1), deletes old succeeded jobs and expired
+   * idempotency keys, then runs the features' tasks in order (src/maintenance.ts). One instance at
+   * a time; null when another holds the turn.
    */
   maintenance(): Promise<Maintenance | null>;
   start(): void;
@@ -125,21 +113,12 @@ export interface Worker {
   stop(): Promise<void>;
 }
 
-/** What one maintenance run did, by count. */
-type Maintenance = Awaited<ReturnType<typeof purge>> & {
-  /** Leases that lapsed, each settled as a failed attempt (G-1). */
-  lapsed: number;
-  /** A person's unsent words untouched for 30 days (wave 4). */
-  unsent: number;
-  /** Callbacks' waits ended at their expiry, each address forgotten (service D-1). */
-  waits: number;
-  ceilings: number;
-  digests: number;
-  /** Audit packages whose archive timestamp is due for renewal, queued (wave 5 fix phase). */
-  renewals: number;
-  /** Organizations whose daily disposal was queued (wave 6, slice F). */
-  disposals: number;
-};
+/**
+ * What one maintenance run did, by count: the worker's own (leases that lapsed, each settled as a
+ * failed attempt, G-1; old succeeded jobs; expired idempotency keys), then each feature task's under
+ * its name (src/maintenance.ts).
+ */
+type Maintenance = Record<string, number> & { lapsed: number; deleted: number; keys: number };
 
 export function createWorker(options: WorkerOptions): Worker {
   const id = options.id ?? `worker-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
@@ -167,8 +146,8 @@ export function createWorker(options: WorkerOptions): Worker {
   let maintenanceTimer: NodeJS.Timeout | undefined;
   /** The maintenance run in flight, or the last one settled. */
   let maintaining: Promise<unknown> = Promise.resolve();
-  /** When this worker last ended expired waits: once an hour is enough (`endExpiredWaits`). */
-  let waitsEndedAt: number | undefined;
+  /** The features' parts of its maintenance runs, made for this worker (`ServiceDeps.maintenance`). */
+  const tasks = options.maintenance();
 
   const systemActorFor = (organizationId: string) =>
     withSession(options.db, { organizationId }, (tx) => systemActorOf(tx, organizationId));
@@ -501,23 +480,6 @@ export function createWorker(options: WorkerOptions): Worker {
     }
   };
 
-  /**
-   * Ends expired waits once an hour: it opens a transaction per Organization, since the worker
-   * session cannot read callbacks, and an address kept up to an hour past its expiry is still
-   * forgotten once its wait is over (docs/security.md). Answers how many it ended.
-   */
-  const endWaitsHourly = async (signal: AbortSignal | undefined) => {
-    const now = options.clock.now();
-    if (waitsEndedAt !== undefined && now.getTime() - waitsEndedAt < 3_600_000) return 0;
-    waitsEndedAt = now.getTime();
-    return endExpiredWaits(
-      options.db,
-      now,
-      (error) => options.onError?.("worker: waits", error),
-      signal,
-    );
-  };
-
   // The ceilings are told after the purges commit, so no Organization's failure undoes them.
   const maintenance: Worker["maintenance"] = async () => {
     // A run the worker started ends between Organizations once it stops, so `stop()` returns
@@ -539,29 +501,27 @@ export function createWorker(options: WorkerOptions): Worker {
     });
     if (!lapsed) return null;
     await settleLapsed(lapsed);
-    const purged = await purge(options, options.clock.now(), signal);
-    const told = (error: unknown) => options.onError?.("worker: ceiling", error);
-    const started = (error: unknown) => options.onError?.("worker: digests", error);
-    return {
+    const run = batches(options, signal);
+    const now = options.clock.now();
+    const counts: Maintenance = {
       lapsed: lapsed.length,
-      ...purged,
-      unsent: await purgeUnsent(options.db, signal),
-      waits: await endWaitsHourly(signal),
-      ceilings: await noticeCeilingChanges(options, told, signal),
-      digests: await startDigests(options, options.clock.now(), started, signal),
-      renewals: await startRenewals(
-        options.db,
-        options.clock.now(),
-        (error) => options.onError?.("worker: renewals", error),
-        signal,
-      ),
-      disposals: await startDisposals(
-        options.db,
-        options.clock.now(),
-        (error) => options.onError?.("worker: disposals", error),
-        signal,
+      deleted: await run(purgeSucceededJobs({ now, days: options.retentionDays ?? 7 })),
+      // Expiry is judged by the database clock, as the policies that show the worker expired rows do.
+      keys: await run(
+        (limit) =>
+          sql`DELETE FROM idempotency_keys WHERE id IN (${idsOf("idempotency_keys", sql`expires_at < now()`, "expires_at", limit)})`,
       ),
     };
+    // In the list's order, so a task that tells people runs after the purges before it commit.
+    for (const task of tasks) {
+      counts[task.name] =
+        "purge" in task
+          ? await run(task.purge)
+          : await task.run(options, signal, (error) =>
+              options.onError?.(`worker: ${task.name}`, error),
+            );
+    }
+    return counts;
   };
 
   const worker: Worker = {
@@ -603,24 +563,22 @@ export function createWorker(options: WorkerOptions): Worker {
 }
 
 /**
- * The purges of one maintenance run, each a batch at a time in a transaction of its own under the
- * worker session, so no purge holds locks or WAL for a whole backlog, and a statement timeout in one
- * batch loses that batch alone (runtime audit R2-12): old succeeded jobs, expired keys, sessions,
- * links and App tokens, the delivery log, abandoned uploads and import drafts. Batches are started
- * until the run's time budget is spent, or the worker stops; each purge runs at least one.
- * Answers each count.
+ * Runs purges a batch at a time, each batch in a transaction of its own under the worker session, so
+ * no purge holds locks or WAL for a whole backlog, and a statement timeout in one batch loses that
+ * batch alone (runtime audit R2-12). Batches are started until the run's time budget, counted from
+ * this call, is spent, or the worker stops; each purge runs at least one. Answers each count.
  *
  * The maintenance lock covers only the listing of lapsed leases, so two processes may purge at
  * once. That is harmless: each batch's DELETE locks the rows it takes, a row the other deleted first
  * is skipped after a short wait, and both choose ids in the same order, so they do not deadlock.
  * The cost is a second scan, and a run that stops early when the other took its rows.
  */
-async function purge(options: WorkerOptions, now: Date, signal: AbortSignal | undefined) {
+function batches(options: WorkerOptions, signal: AbortSignal | undefined) {
   const size = options.purge?.batch ?? PURGE_BATCH;
   const until = performance.now() + (options.purge?.budgetMs ?? PURGE_BUDGET_MS);
-  const run = async (batches: PurgeBatch | PurgeBatch[]) => {
+  return async (purges: PurgeBatch | readonly PurgeBatch[]) => {
     let total = 0;
-    for (const batch of [batches].flat()) {
+    for (const batch of [purges].flat()) {
       for (;;) {
         const done = await withSession(options.db, { worker: true }, (tx) =>
           tx.execute(batch(size)),
@@ -631,25 +589,5 @@ async function purge(options: WorkerOptions, now: Date, signal: AbortSignal | un
       }
     }
     return total;
-  };
-  return {
-    deleted: await run(purgeSucceededJobs({ now, days: options.retentionDays ?? 7 })),
-    // Expiry is judged by the database clock, as the policies that show the worker expired rows do.
-    keys: await run(
-      (limit) =>
-        sql`DELETE FROM idempotency_keys WHERE id IN (${idsOf("idempotency_keys", sql`expires_at < now()`, "expires_at", limit)})`,
-    ),
-    sessions: await run(purgeExpired("sessions")),
-    magicLinks: await run(purgeExpired("magic_links")),
-    // An App's token a month after it expired, its last use long shown (static review B17).
-    appTokens: await run(purgeExpired("installation_tokens", 30)),
-    /** Webhook deliveries settled and last tried 30 days ago, with their tries (wave 5). */
-    deliveries: await run(purgeDeliveryLog),
-    // Already bounded by its own limit; its storage deletes roll its batch back when one fails.
-    uploads: await withSession(options.db, { worker: true }, (tx) =>
-      purgeAbandonedUploads(tx, options.ports.storage),
-    ),
-    /** Import drafts untouched for 30 days, and applied imports' file copies once their Undo is over (wave 7). */
-    imports: await run(purgeImports),
   };
 }

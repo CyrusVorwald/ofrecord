@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { cleanError } from "../errors.ts";
-import { raiseFailedJob } from "../notifications/raise.ts";
 import { inSavepoint } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -103,6 +102,6 @@ export const recordJobFailure = defineJobKind({
     );
     if (!auditEventId) return;
     const subject = await kind?.failure?.(ctx, failed);
-    if (subject) await raiseFailedJob(ctx, { job: failed, auditEventId, subject });
+    if (subject) await worker.deps.raiseFailedJob(ctx, { job: failed, auditEventId, subject });
   },
 });

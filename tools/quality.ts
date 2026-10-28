@@ -1,6 +1,6 @@
 /**
- * Duplication, complexity and import cycles only fall, and no shared ui module sits unused. Five
- * checks, each a
+ * Duplication, complexity and import cycles only fall, no shared ui module sits unused, and the
+ * service's kernel imports no feature. Six checks, each a
  * function that returns its failures:
  *
  * 1. Clones: jscpd finds every duplicated block of 50 tokens and 5 lines in the source and fails
@@ -24,6 +24,9 @@
  * 5. ui modules: each module in `packages/ui/src/{components,hooks,lib,classes,testing}` is
  *    imported from outside itself (packages/ui/README.md, "Delete a component nothing imports").
  *    knip cannot check this: every path ui's `exports` wildcards match is an entry to it.
+ * 6. The service's kernel (tools/lib/service-kernel.ts): each listed module exists and imports, by
+ *    value or by type, only listed modules. Biome's `noRestrictedImports` matches an import's text,
+ *    not the module it resolves to, so it cannot state this for relative imports.
  *
  * `--update` rewrites both baselines to what exists, and refuses a clone or a suppression site the
  * baselines do not hold, a swapped one included, or a score that rose, unless
@@ -36,6 +39,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { lintCopies } from "./lib/biome.ts";
 import { trackedFiles } from "./lib/files.ts";
+import { serviceKernel } from "./lib/service-kernel.ts";
 
 const JSCPD_BASELINE = "tools/jscpd-baseline.json";
 const BASELINE = "tools/quality-baseline.json";
@@ -300,6 +304,31 @@ function uiFailures(): string[] {
   return unused.length ? [`ui modules nothing imports:\n  ${unused.join("\n  ")}`] : [];
 }
 
+// 6. The service's kernel imports no feature.
+function kernelFailures(): string[] {
+  const kernel = new Set(serviceKernel);
+  const missing = serviceKernel.filter((f) => !existsSync(f));
+  const imports = /^\s*(?:import|export)\b[^;]*?\bfrom\s+["'](\.{1,2}\/[^"']+)["']/gm;
+  const crossing = serviceKernel
+    .filter((f) => existsSync(f))
+    .flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(imports)]
+        .map(([, spec = ""]) => normalize(join(dirname(file), spec)))
+        .filter((target) => !kernel.has(target))
+        .map((target) => `${file} imports ${target}`),
+    );
+  return [
+    ...(missing.length
+      ? [`tools/lib/service-kernel.ts lists modules that do not exist:\n  ${missing.join("\n  ")}`]
+      : []),
+    ...(crossing.length
+      ? [
+          `The service's kernel imports a module outside it (tools/lib/service-kernel.ts); hand it in through createService instead:\n  ${crossing.join("\n  ")}`,
+        ]
+      : []),
+  ];
+}
+
 if (flags.update) {
   const reason = flags["accept-growth"];
   const before = readFileSync(JSCPD_BASELINE, "utf8");
@@ -335,6 +364,7 @@ if (flags.update) {
     ...overrideFailures(),
     ...cycleFailures(),
     ...uiFailures(),
+    ...kernelFailures(),
   ];
   if (failures.length) {
     console.error(failures.join("\n\n"));

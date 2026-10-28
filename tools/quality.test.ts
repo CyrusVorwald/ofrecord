@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { describe, it } from "node:test";
+import { serviceKernel } from "./lib/service-kernel.ts";
 
 const SCRIPT = join(import.meta.dirname, "quality.ts");
 const RULE = ["lint", "complexity", "noExcessiveCognitiveComplexity"].join("/");
@@ -48,11 +49,15 @@ interface Baseline {
   complexityOff?: Record<string, string>;
 }
 
-/** `quality.ts` run in a repository of `files`, with this baseline; its exit status and output. */
-function quality(files: Record<string, string>, baseline: Baseline = {}, biome = realBiome) {
+/**
+ * `quality.ts` run in a repository of `files`, with this baseline; its exit status and output. Each
+ * kernel module exists, importing nothing, unless `files` gives it, or leaves it out with null.
+ */
+function quality(files: Record<string, string | null>, baseline: Baseline = {}, biome = realBiome) {
   const root = mkdtempSync(join(tmpdir(), "ofrecord-quality-"));
   try {
-    const all: Record<string, string> = {
+    const all: Record<string, string | null> = {
+      ...Object.fromEntries(serviceKernel.map((f) => [f, "export {};\n"])),
       "biome.json": biome,
       "tools/jscpd-baseline.json": `${JSON.stringify({ version: 1, fingerprints: {} })}\n`,
       "tools/quality-baseline.json": `${JSON.stringify({
@@ -70,6 +75,7 @@ function quality(files: Record<string, string>, baseline: Baseline = {}, biome =
       ...files,
     };
     for (const [path, text] of Object.entries(all)) {
+      if (text === null) continue;
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), text);
     }
@@ -212,3 +218,35 @@ describe("quality's cycle allowance", () => {
     );
   });
 });
+
+describe("quality's service kernel", () => {
+  const [kernel = "", other = ""] = serviceKernel;
+  it("passes a kernel module that imports only kernel modules", () => {
+    const { status, out } = quality({ [kernel]: `import "${relative(other, kernel)}";\n` });
+    assert.equal(status, 0, out);
+  });
+
+  it("fails a kernel module that imports a feature, by value or by type", () => {
+    const { status, out } = quality({
+      "packages/service/src/registry/context.ts":
+        'import type { A } from "../views/zz.ts";\nimport { b } from "../webhooks/zz.ts";\nexport const c: A = b;\n',
+      "packages/service/src/views/zz.ts": "export type A = number;\n",
+      "packages/service/src/webhooks/zz.ts": "export const b = 1;\n",
+    });
+    assert.equal(status, 1);
+    assert.match(out, /registry\/context\.ts imports packages\/service\/src\/views\/zz\.ts/);
+    assert.match(out, /registry\/context\.ts imports packages\/service\/src\/webhooks\/zz\.ts/);
+  });
+
+  it("fails a listed kernel module that does not exist, so a rename keeps the rule", () => {
+    const { status, out } = quality({ [kernel]: null });
+    assert.equal(status, 1);
+    assert.match(out, /lists modules that do not exist:\n {2}packages\/service\/src\//);
+  });
+});
+
+/** The import of `to` written from `from`, as a relative specifier. */
+function relative(to: string, from: string): string {
+  const path = posix.relative(posix.dirname(from), to);
+  return path.startsWith(".") ? path : `./${path}`;
+}

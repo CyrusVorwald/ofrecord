@@ -8,8 +8,8 @@ import {
 import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/context";
 import * as contracts from "@ofrecord/schemas/contracts/context";
 import { sql } from "drizzle-orm";
-import { caseIn } from "../cases/rows.ts";
 import { notFound, refused } from "../errors.ts";
+import { caseIn } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, ServiceDeps } from "../registry/definition.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
