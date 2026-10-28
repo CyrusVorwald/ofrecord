@@ -1,4 +1,5 @@
 import { Button } from "@ofrecord/ui/components/button";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -12,7 +13,8 @@ import { CaseListMenu, usePermittedCaseExport } from "@/components/cases/case-li
 import type { DisplayProps } from "@/components/cases/display-menu";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
-import { ViewsBar } from "@/components/cases/views-bar";
+import type { ViewMenuOf } from "@/components/cases/view-menu";
+import { useViewsBar, ViewsBar } from "@/components/cases/views-bar";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError, RouteLoadError } from "@/components/error-message";
 import { type Beyond, HiddenByFilters } from "@/components/hidden-by-filters";
@@ -22,6 +24,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { NEW_CASE_KEY, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import {
+  all,
   bareViewLink,
   type CasesSearch,
   displayOf,
@@ -30,6 +33,7 @@ import {
   type ListDisplay,
   listInput,
   openView,
+  outsideInput,
   packageFilter,
   sameList,
   searchEverywhere,
@@ -114,6 +118,16 @@ function CasesPage() {
   );
   const { display, displayProps, fields } = useDisplay(project.id, view, search, go);
   useFilterMemory(project.id, view, search, go);
+  const phone = useIsMobile();
+  // The views bar's acts and its View's menu: the bar's, the phone's list menu's (S9), the palette's.
+  const viewsBar = useViewsBar({
+    projectId: project.id,
+    projectName: project.name,
+    search,
+    go,
+    display,
+    phone,
+  });
   const input = listInput(project.id, search, display);
   const query = useInfiniteQuery({
     ...cases.infiniteListOptions(input),
@@ -239,10 +253,11 @@ function CasesPage() {
             projectId={project.id}
             search={search}
             go={go}
-            display={display}
             projectName={project.name}
             draftName={draftViewName(words, search.q)}
+            {...viewsBar}
           />
+          {viewsBar.menu.layers}
           <QueryWhenContext value={when}>
             <FilterBar
               projectId={project.id}
@@ -262,6 +277,7 @@ function CasesPage() {
                   picked={picked}
                   asOf={search.as_of}
                   onAsOf={(as_of) => go(as_of ? { ...search, as_of } : unlinkedAsOf(search))}
+                  lead={leadOf(phone, viewsBar.menu)}
                 />
               }
             />
@@ -449,8 +465,10 @@ function useDisplay(
 
 /**
  * How many cases the filters added to the View hide, and, while a search is typed, how many more
- * it finds outside the View's own filters, with the way to them (RL-19): two count reads, one row
- * to a page. `shown` is the list's own count, unknown while it is being read.
+ * it finds outside the View's own filters, as All lists them, with the way to them (RL-19): two
+ * count reads of one row. The second carries only the search, the instant and All's finished
+ * cases, and waits until the list's own read has answered, kept a minute per search, so typing
+ * adds no full read per key (review S5). `shown` is the list's own count, unknown while read.
  */
 function useHiddenRows(
   projectId: string,
@@ -461,12 +479,13 @@ function useHiddenRows(
 ): { hidesRows: number; beyond: Beyond | undefined } {
   const ofView = viewInput(projectId, search, view.search, display);
   const viewCount = useListCount("list-cases", ofView);
+  const allDisplay = useListDisplay(projectId, all).display;
   const everywhere = searchEverywhere(search, view.search);
   const outside = hiddenCount(
-    useListCount(
-      "list-cases",
-      everywhere && listInput(projectId, everywhere, { ...display, finished: "all" }),
-    ),
+    useListCount("list-cases", outsideInput(projectId, search, view.search, allDisplay.finished), {
+      enabled: shown !== undefined,
+      staleTime: 60_000,
+    }),
     ofView ? viewCount : shown,
   );
   return {
@@ -477,6 +496,7 @@ function useHiddenRows(
             count: outside,
             where: view.name,
             onShowAll: () => {
+              // All, as it was counted: with the finished cases its display keeps (N13).
               go(everywhere);
               focusFilter();
             },
@@ -488,6 +508,10 @@ function useHiddenRows(
 /** What an empty search says the View's filters leave out: "2 cases outside Active match." */
 const outsideWords = ({ count, where }: Beyond) =>
   `${count} ${count === 1 ? "case" : "cases"} outside ${where} ${count === 1 ? "matches" : "match"}.`;
+
+/** On a phone, the current saved View's acts, first in the list's own "…" (review S9). */
+const leadOf = (phone: boolean, { view, items }: ViewMenuOf) =>
+  phone && view ? { title: view.name, items } : undefined;
 
 const unlinkedAsOf = ({ as_of: _gone, ...search }: CasesSearch) => search;
 

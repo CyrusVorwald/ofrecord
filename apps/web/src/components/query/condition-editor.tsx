@@ -13,7 +13,15 @@ import { Field, FieldLabel, FieldLegend, FieldSet } from "@ofrecord/ui/component
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { inputOfInstant, instantOfInput } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
@@ -31,15 +39,16 @@ const valueIn = (form: HTMLFormElement | null | undefined) =>
       )
     : undefined;
 
-/** The class a condition's form carries, by which its popover finds it as it opens. */
-const EDITOR = "condition-editor";
-
 /**
- * Where a condition's popover puts focus as it opens: its value, so typing goes there and Enter
- * applies, as Linear's filter opens on its value (RL-9); the popover's first control without one.
+ * Where a condition's popover puts focus as it opens: the value of the editor it holds, so typing
+ * goes there and Enter applies, as Linear's filter opens on its value (RL-9); the popover's first
+ * control without one. The editor takes `form`, and the popover `initialFocus`, from one call, so
+ * each popover finds its own editor, never another on the page (review N1).
  */
-export const focusValue = () =>
-  valueIn(document.getElementsByClassName(EDITOR)[0] as HTMLFormElement | undefined) ?? true;
+export function useValueFocus() {
+  const form = useRef<HTMLFormElement>(null);
+  return { form, initialFocus: () => valueIn(form.current) ?? true };
+}
 
 /** How many cases hold a value, where the list counted it (`count-case-values`). */
 export type ValueCount = (value: string) => number | undefined;
@@ -57,12 +66,18 @@ export function ConditionEditor({
   onApply,
   onCancel,
   counts,
+  formRef,
+  autoFocus = false,
 }: {
   field: ListField;
   initial?: QueryCondition | undefined;
   onApply: (condition: QueryCondition) => void;
   onCancel: () => void;
   counts?: ValueCount | undefined;
+  /** The form, which its popover's `useValueFocus` finds the value in. */
+  formRef?: RefObject<HTMLFormElement | null> | undefined;
+  /** Mounted with no popover to place focus, it focuses its value itself. */
+  autoFocus?: boolean;
 }) {
   const ops = operatorsOf(field);
   const [op, setOp] = useState<QueryOperator>(initial?.op ?? (ops[0] as QueryOperator));
@@ -71,11 +86,12 @@ export function ConditionEditor({
   );
   const [problem, setProblem] = useState<string>();
   const id = useId();
-  const form = useRef<HTMLFormElement>(null);
-  // Mounted outside a popover, as in the Advanced filter, the value takes focus all the same.
-  useEffect(() => {
-    valueIn(form.current)?.focus();
-  }, []);
+  const own = useRef<HTMLFormElement>(null);
+  const form = formRef ?? own;
+  const focusOnMount = useEffectEvent(() => {
+    if (autoFocus) valueIn(form.current)?.focus();
+  });
+  useEffect(() => focusOnMount(), []);
   const apply = (event: FormEvent) => {
     event.preventDefault();
     const condition: QueryCondition = {
@@ -96,7 +112,7 @@ export function ConditionEditor({
       ref={form}
       onSubmit={apply}
       aria-label={`Filter by ${field.name}`}
-      className={`${EDITOR} flex w-72 flex-col gap-3 p-1`}
+      className="flex w-72 flex-col gap-3 p-1"
     >
       <p className="text-sm font-medium">{field.name}</p>
       <OperatorSelect

@@ -1,5 +1,7 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import type { Input, Output } from "./api";
+import { queryOptions } from "@tanstack/react-query";
+import { apiFetch, type Input, type Output } from "./api";
+import { keys } from "./keys";
 import { useStoredRows } from "./replica";
 import { mayShareViews, type Session } from "./session";
 import { views } from "./tables";
@@ -160,11 +162,25 @@ export function useViewWrites(
 }
 
 /**
- * The View writes that change who sees a View, which wait for the server (FB-2; RL-8): a View
- * saved shared, and Visible to. Nothing is painted before the answer; the list of Views is read
- * again with it, which shows the change.
+ * The View writes that change what others see, which wait for the server and offer no Undo
+ * (FB-2; review B1, S2): a View saved shared, Visible to, and deleting a shared View or one whose
+ * owner follows it. On the server, making a View private or deleting it removes other people's
+ * favourites, subscriptions and pins, which nothing brings back. Nothing is painted before the
+ * answer; the list of Views is read again with it, which shows the change.
  */
 export function useConfirmedViewWrites(projectId: string) {
   const reads = { invalidates: [viewList(projectId).queryKey], scope: `views:${projectId}` };
-  return { create: useWrite("create-view", reads), share: useWrite("update-view", reads) };
+  return {
+    create: useWrite("create-view", reads),
+    share: useWrite("update-view", reads),
+    remove: useWrite("delete-view", reads),
+  };
 }
+
+/** Whom a View reaches beyond its owner, read as its confirmation opens (`get-view-reach`). */
+export const viewReach = (projectId: string, viewId: string) =>
+  queryOptions({
+    queryKey: keys.viewReach(projectId, viewId),
+    queryFn: ({ signal }) =>
+      apiFetch("get-view-reach", { project_id: projectId, view_id: viewId }, { signal }),
+  });

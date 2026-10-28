@@ -1,7 +1,16 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
-import { axe, openView, phone, stepTwoRows, tabTo, toast } from "./support/page.ts";
+import {
+  axe,
+  openView,
+  phone,
+  stepTwoRows,
+  tabTo,
+  toast,
+  viewActs,
+  viewItem,
+} from "./support/page.ts";
 import { projectId } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
@@ -195,58 +204,75 @@ test("a shared View appears for another member and they cannot change it", async
   try {
     await page.goto(`${list}?view=active&final_state=active&overdue=true`);
     await saveNewView(page, `Team ${run}`);
-    const shared = page.waitForResponse(
-      (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
-    );
-    await page.getByRole("button", { name: `Actions for Team ${run}` }).click();
-    await page.getByRole("menuitemradio", { name: "Everyone in Purchasing" }).click();
+    const patched = () =>
+      page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/views/"));
+    const name = `Team ${run}`;
+    const shared = patched();
+    const acts = await viewActs(page, name);
+    await viewItem(page, acts, "choice", "Everyone in Purchasing").click();
     expect((await shared).status()).toBe(200);
+    // Sharing waits for the server and offers no Undo (review B1).
+    await expect(toast(page, `Shared ${name} with everyone in Purchasing`)).toBeVisible();
+    await expect(
+      toast(page, `Shared ${name} with everyone in Purchasing`).getByRole("button", {
+        name: "Undo",
+      }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
+    // Listed for everyone, a tab only for whoever keeps it (owner, 28 October).
     await other.goto(list);
-    const more = other.getByRole("button", { name: "More views" });
-    if (!phone(other) && (await more.count()) > 0) {
-      await more.click();
-      await other.getByRole("menuitem", { name: new RegExp(`Team ${run}`) }).click();
+    if (!phone(other)) {
+      await expect(
+        other
+          .getByRole("navigation", { name: "Views" })
+          .getByRole("link", { name: new RegExp(name) }),
+      ).toHaveCount(0);
+      await other.getByRole("button", { name: "More views" }).click();
+      await other.getByRole("menuitem", { name: new RegExp(name) }).click();
     } else {
-      await openView(other, `Team ${run}`);
+      await openView(other, name);
     }
     await expect(other).toHaveURL(/overdue=true/);
     // Another reader may keep it as a favourite or subscribe to it, but not share or delete it.
-    await other.getByRole("button", { name: `Actions for Team ${run}` }).click();
-    await expect(other.getByRole("menuitemcheckbox", { name: "Favorite" })).toBeVisible();
-    await expect(other.getByRole("menuitem", { name: "Delete view" })).toHaveCount(0);
+    const theirs = await viewActs(other, name);
+    await expect(viewItem(other, theirs, "check", "Favorite")).toBeVisible();
+    await expect(viewItem(other, theirs, "act", "Delete view")).toHaveCount(0);
     await other.keyboard.press("Escape");
     await other.goto(`${other.url()}&assignee_actor_id=me`);
     await expect(other.getByRole("button", { name: "Save as new view" })).toBeVisible();
     await expect(other.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
-    // Its owner deletes it, with no question, and the list goes back to Active; the toast's Undo
-    // makes it again under its id and opens it, and a reload finds it. Sharing left the menu open,
-    // as a radio item does.
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toHaveCount(0);
+    // Making it private asks first, with no Undo after (review B1).
+    const privately = patched();
+    await viewItem(page, await viewActs(page, name), "choice", "Only me").click();
+    const asked = page.getByRole("alertdialog", { name: `Make ${name} private?` });
+    await expect(asked).toContainText("Everyone else in Purchasing loses it from their views.");
+    await asked.getByRole("button", { name: "Make private" }).click();
+    expect((await privately).status()).toBe(200);
+    await expect(toast(page, `Made ${name} private`)).toBeVisible();
+
+    // A private View no one follows is deleted with no question, and the list goes back to
+    // Active; the toast's Undo makes it again under its id and opens it, and a reload finds it.
     const deleteIt = async () => {
       const deleted = page.waitForResponse(
         (r) => r.request().method() === "DELETE" && r.url().includes("/views/"),
       );
-      await page.getByRole("button", { name: `Actions for Team ${run}` }).click();
-      await page.getByRole("menuitem", { name: "Delete view" }).click();
+      await viewItem(page, await viewActs(page, name), "act", "Delete view").click();
       expect((await deleted).status()).toBe(200);
       await viewIsCurrent(page, "Active");
-      await expect(page.getByRole("button", { name: `Actions for Team ${run}` })).toHaveCount(0);
     };
     const viewId = new URL(page.url()).searchParams.get("view");
     await deleteIt();
     const made = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
     );
-    await toast(page, `View Team ${run} deleted`).getByRole("button", { name: "Undo" }).click();
+    await toast(page, `View ${name} deleted`).getByRole("button", { name: "Undo" }).click();
     expect((await made).status()).toBe(201);
-    await expect(page.getByRole("button", { name: `Actions for Team ${run}` })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`view=${viewId}`));
-    await viewIsCurrent(page, `Team ${run}`);
+    await viewIsCurrent(page, name);
     await page.reload();
-    await expect(page.getByRole("button", { name: `Actions for Team ${run}` })).toBeVisible();
+    await viewIsCurrent(page, name);
     await deleteIt();
   } finally {
     await deleteViews(requester.ctx, run);

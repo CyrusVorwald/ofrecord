@@ -9,6 +9,7 @@ import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "@/lib/case-list";
+import { copyLink } from "@/lib/copy-link";
 import { type Reading, useOwnReading } from "@/lib/display";
 import {
   csvOf,
@@ -265,8 +266,7 @@ function useMenu({
         await keepThen("copied");
         const url = new URL(window.location.href);
         url.searchParams.set("insights", encodeReading(reading));
-        await navigator.clipboard.writeText(url.href);
-        say("Copied a link to this insight.");
+        await copyLink(url.href, "Copied a link to this insight.");
       },
     },
     { label: "Keep this run", run: () => void keepThen("kept").then(() => say("Kept this run.")) },

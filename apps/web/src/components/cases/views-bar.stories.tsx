@@ -1,10 +1,12 @@
 import type { ViewRow } from "@ofrecord/schemas";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { Toaster } from "@/components/toaster";
 import {
+  type CasesSearch,
   DELIVERY_FAILED_VIEW,
   FOLLOWING_VIEW,
   NO_ONE_VIEW,
@@ -25,7 +27,7 @@ import {
   viewRow,
   wide,
 } from "@/testing/stories";
-import { ViewsBar } from "./views-bar";
+import { useViewsBar, ViewsBar } from "./views-bar";
 
 const mine = viewRow({
   id: "0190a000-0000-7000-8000-00000000e001",
@@ -58,28 +60,48 @@ const manager = session(people.ada, {
   projects: { [PROJECT_ID]: ["project.read", "project.assignments.manage"] },
 });
 
+/**
+ * The bar as the page draws it: its acts and its View's menu from `useViewsBar`, the layers the
+ * menu opens beside it, reading the address and writing a new one.
+ */
+function Bar({
+  projectId,
+  projectName = "the project",
+  draftName,
+}: {
+  projectId: string;
+  projectName?: string;
+  draftName?: string;
+}) {
+  const location = useRouterState({ select: (state) => state.location });
+  const navigate = useNavigate();
+  const search = validateCasesSearch(location.search);
+  const go = (next: CasesSearch, options?: { replace?: boolean }) =>
+    void navigate({ to: ".", search: next, ...options });
+  const bar = useViewsBar({ projectId, projectName, search, go, phone: useIsMobile() });
+  return (
+    <main className="flex flex-col">
+      <Toaster />
+      <ViewsBar
+        projectId={projectId}
+        projectName={projectName}
+        {...(draftName ? { draftName } : {})}
+        search={search}
+        go={go}
+        {...bar}
+      />
+      {bar.menu.layers}
+      <output aria-label="Address">{decodeURIComponent(location.searchStr)}</output>
+    </main>
+  );
+}
+
 const meta = {
   title: "Cases/Views",
-  component: ViewsBar,
+  component: Bar,
   parameters: { layout: "fullscreen", queries: listQueries([mine, shared]) },
-  args: { projectId: PROJECT_ID, search: {}, go: fn() },
-  // The bar reads the address and writes a new one, as the page has it do.
-  render: function Render(args) {
-    const location = useRouterState({ select: (state) => state.location });
-    const navigate = useNavigate();
-    return (
-      <main className="flex flex-col">
-        <Toaster />
-        <ViewsBar
-          {...args}
-          search={validateCasesSearch(location.search)}
-          go={(next, options) => void navigate({ to: ".", search: next, ...options })}
-        />
-        <output aria-label="Address">{decodeURIComponent(location.searchStr)}</output>
-      </main>
-    );
-  },
-} satisfies Meta<typeof ViewsBar>;
+  args: { projectId: PROJECT_ID },
+} satisfies Meta<typeof Bar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -135,14 +157,7 @@ export const BuiltInAndSaved: Story = {
       tabs(canvas)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([
-      "Active",
-      "Waiting on me",
-      "Overdue",
-      "All",
-      "Sentinel my open cases",
-      "Sentinel team overdue",
-    ]);
+    ).toEqual(["Active", "Waiting on me", "Overdue", "All", "Sentinel my open cases"]);
     await expect(tabs(canvas).getByRole("link", { name: "All" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -151,9 +166,9 @@ export const BuiltInAndSaved: Story = {
       "href",
       "/?view=active&final_state=active",
     );
-    await expect(
-      tabs(canvas).getByRole("link", { name: "Sentinel team overdue Shared" }),
-    ).toBeVisible();
+    // Another's shared View is listed for everyone, a tab only for whoever keeps it (owner, 28 October).
+    await expect(tabs(canvas).queryByRole("link", { name: /Sentinel team overdue/ })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "More views" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /Save|Reset/ })).toBeNull();
   },
 };
@@ -168,7 +183,13 @@ export const Changed: Story = {
     await expect(tab).toHaveAttribute("aria-current", "page");
     await expect(
       canvas.getAllByRole("button").map((button) => button.textContent || button.ariaLabel),
-    ).toEqual(["Actions for Sentinel my open cases", "Reset", "Save changes", "Save as new view"]);
+    ).toEqual([
+      "Actions for Sentinel my open cases",
+      "More views",
+      "Reset",
+      "Save changes",
+      "Save as new view",
+    ]);
   },
 };
 
@@ -263,9 +284,9 @@ export const FavoriteAndSubscribe: Story = {
     // A checkbox item leaves the menu open, so both are chosen in one opening.
     const menu = await open();
     await userEvent.click(menu.getByRole("menuitemcheckbox", { name: "Favorite" }));
-    await userEvent.click(menu.getByRole("menuitemcheckbox", { name: "Subscribe to new matches" }));
+    await userEvent.click(menu.getByRole("menuitemcheckbox", { name: "A case newly matches" }));
     await userEvent.click(
-      menu.getByRole("menuitemcheckbox", { name: "Subscribe to state changes" }),
+      menu.getByRole("menuitemcheckbox", { name: "A matching case changes state" }),
     );
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
@@ -634,8 +655,9 @@ export const MoreViews: Story = {
     const menu = within(await within(document.body).findByRole("menu"));
     const yours = menu.getByRole("group", { name: "Your views" });
     const others = menu.getByRole("group", { name: "Shared" });
-    await expect(within(yours).getAllByRole("menuitem")).toHaveLength(6);
-    await expect(within(others).getAllByRole("menuitem")).toHaveLength(3);
+    // The reader's own first three are tabs; the shared ones are all listed here.
+    await expect(within(yours).getAllByRole("menuitem")).toHaveLength(5);
+    await expect(within(others).getAllByRole("menuitem")).toHaveLength(4);
   },
 };
 
@@ -725,10 +747,28 @@ export const SaveSharedWithTheProject: Story = {
 let answerShare: () => void = () => {};
 const sentShares: unknown[] = [];
 
+/** The words of each of a menu's items, its label alone, in order. */
+const itemLabels = (menu: HTMLElement) =>
+  [...menu.querySelectorAll("[role^=menuitem]")].map(
+    (item) => item.querySelector(".flex-col > span")?.textContent ?? item.textContent,
+  );
+
+/** Opens the current saved View's menu, beside its tab. */
+async function viewMenu(
+  canvas: Canvas,
+  userEvent: Parameters<NonNullable<Story["play"]>>[0]["userEvent"],
+  name: string,
+) {
+  await userEvent.click(tabs(canvas).getByRole("button", { name: `Actions for ${name}` }));
+  const element = await within(document.body).findByRole("menu");
+  await waitFor(() => expect(element).toBeVisible());
+  return { element, menu: within(element) };
+}
+
 /**
- * The View's menu sits beside its tab: Rename, Copy link, Visible to, Favorite, Subscribe, and
- * Delete last (RL-8b). Visible to waits for the server: "Saving…" on the choice, the menu open,
- * the tab's shared mark only with the answer, then a toast whose Undo sends the opposite.
+ * The View's menu sits beside its tab: Rename, Copy link, Visible to, Favorite, Tell me in Inbox
+ * when, and Delete last (RL-8b). Sharing waits for the server: "Sending" on the choice, the menu
+ * open, the tab's Shared mark only with the answer, and a toast that offers no Undo (review B1).
  */
 export const VisibleTo: Story = {
   name: "Visible to, from the view's menu",
@@ -748,58 +788,176 @@ export const VisibleTo: Story = {
       [
         /PATCH .*\/views\//,
         async (_request, body) => {
-          sentShares.push(body.is_shared);
+          sentShares.push(body);
           await answered;
-          now = {
-            ...mine,
-            is_shared: body.is_shared === true,
-            updated_at: "2026-09-21T09:00:00.000Z",
-          };
+          now = { ...mine, is_shared: body.is_shared === true };
           return json(200, now);
         },
       ],
     ]);
   },
   play: async ({ canvas, userEvent }) => {
-    const trigger = tabs(canvas).getByRole("button", {
-      name: "Actions for Sentinel my open cases",
-    });
-    await userEvent.click(trigger);
-    const menuElement = await within(document.body).findByRole("menu");
-    const menu = within(menuElement);
+    const { element, menu } = await viewMenu(canvas, userEvent, "Sentinel my open cases");
     await waitFor(() =>
-      expect(
-        [...menuElement.querySelectorAll("[role^=menuitem]")].map((item) =>
-          item.textContent?.replace(/\s+/g, " ").trim(),
-        ),
-      ).toEqual([
+      expect(itemLabels(element)).toEqual([
         "Rename…",
         "Copy link",
         "Only me",
         "Everyone in Sentinel purchasing",
         "Favorite",
-        "Subscribe to new matches",
-        "Subscribe to state changes",
+        "A case newly matches",
+        "A matching case changes state",
         "Delete view",
       ]),
     );
+    await expect(menu.getByRole("group", { name: "Tell me in Inbox when" })).toBeVisible();
     await userEvent.click(
       menu.getByRole("menuitemradio", { name: "Everyone in Sentinel purchasing" }),
     );
-    await expect(
-      await menu.findByRole("menuitemradio", { name: /Everyone in Sentinel purchasing · Saving…/ }),
-    ).toHaveAttribute("aria-disabled", "true");
+    const everyone = menu.getByRole("menuitemradio", { name: "Everyone in Sentinel purchasing" });
+    await waitFor(() => expect(everyone).toHaveAttribute("aria-description", "Sending"));
+    await expect(everyone).toHaveAttribute("aria-disabled", "true");
     const tab = tabs(canvas).getByRole("link", { name: /^Sentinel my open cases/ });
     await expect(within(tab).queryByRole("img", { name: "Shared" })).toBeNull();
     answerShare();
     await waitFor(() => expect(within(tab).getByRole("img", { name: "Shared" })).toBeVisible());
-    await expect(sentShares).toEqual([true]);
+    // Who sees it is not what it holds: no version is asked for.
+    await expect(sentShares).toEqual([{ is_shared: true }]);
     const toast = await within(toasts()).findByRole("dialog", {
       name: "Shared Sentinel my open cases with everyone in Sentinel purchasing",
     });
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(sentShares).toEqual([true, false]));
+    await expect(within(toast).queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
+const mineShared = { ...mine, is_shared: true };
+let removed: string[] = [];
+
+/** A shared View of the reader's, its people and pages counted, its link bare. */
+const sharedOwn = (): Route[] => [
+  [
+    /GET .*\/views\?/,
+    () => json(200, { items: removed.length ? [shared] : [mineShared, shared], next_cursor: null }),
+  ],
+  [/GET .*\/view-favourites/, () => json(200, { items: [] })],
+  [/GET .*\/view-subscriptions/, () => json(200, { items: [] })],
+  [/GET .*\/reach$/, () => json(200, { people: 4, pages: 1 })],
+];
+
+/**
+ * Making a shared View private asks first, naming how many people lose their favorite or
+ * subscription and the pages it leaves, and offers no Undo after (review B1).
+ */
+export const MakePrivate: Story = {
+  name: "Making a shared view private asks first",
+  globals: wide,
+  args: { projectName: "Sentinel purchasing" },
+  parameters: {
+    url: `/?view=${mine.id}&final_state=active`,
+    queries: listQueries([mineShared, shared]),
+  },
+  beforeEach: () => {
+    sentShares.length = 0;
+    removed = [];
+    mockApi([
+      ...sharedOwn(),
+      [
+        /PATCH .*\/views\//,
+        (_request, body) => {
+          sentShares.push(body.is_shared);
+          return json(200, { ...mine, is_shared: false });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const { menu } = await viewMenu(canvas, userEvent, "Sentinel my open cases");
+    await userEvent.click(menu.getByRole("menuitemradio", { name: "Only me" }));
+    const asked = within(
+      await screen.findByRole("alertdialog", { name: "Make Sentinel my open cases private?" }),
+    );
+    await expect(
+      await asked.findByText(
+        "Everyone else in Sentinel purchasing loses it from their views. 4 people lose their favorite or subscription. It leaves the page it is pinned on.",
+      ),
+    ).toBeVisible();
+    await expect(asked.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await expect(sentShares).toEqual([]);
+    await userEvent.click(asked.getByRole("button", { name: "Make private" }));
+    await waitFor(() => expect(sentShares).toEqual([false]));
+    const toast = await within(toasts()).findByRole("dialog", {
+      name: "Made Sentinel my open cases private",
+    });
+    await expect(within(toast).queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
+/** Deleting a shared View asks first, waits for the server, and offers no Undo (review S2). */
+export const DeleteShared: Story = {
+  name: "Deleting a shared view asks first",
+  globals: wide,
+  args: { projectName: "Sentinel purchasing" },
+  parameters: {
+    url: `/?view=${mine.id}&final_state=active`,
+    queries: listQueries([mineShared, shared]),
+  },
+  beforeEach: () => {
+    removed = [];
+    mockApi([
+      ...sharedOwn(),
+      [
+        /DELETE .*\/views\//,
+        () => {
+          removed.push(mine.id);
+          return json(200, { id: mine.id, deleted: true });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, userEvent }) => {
+    const { menu } = await viewMenu(canvas, userEvent, "Sentinel my open cases");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Delete view" }));
+    const asked = within(
+      await screen.findByRole("alertdialog", { name: "Delete Sentinel my open cases?" }),
+    );
+    await expect(
+      await asked.findByText(/^Everyone in Sentinel purchasing loses it\. 4 people/),
+    ).toBeVisible();
+    // Nothing is taken from anyone before the answer: the tab is there, behind the question.
+    await expect(
+      within(canvas.getByRole("navigation", { name: "Views", hidden: true })).getByRole("link", {
+        name: /^Sentinel my open cases/,
+        hidden: true,
+      }),
+    ).toBeInTheDocument();
+    await userEvent.click(asked.getByRole("button", { name: "Delete view" }));
+    await waitFor(() =>
+      expect(tabs(canvas).queryByRole("link", { name: /^Sentinel my open cases/ })).toBeNull(),
+    );
+    await expect(removed).toEqual([mine.id]);
+    const toast = await within(toasts()).findByRole("dialog", {
+      name: "View Sentinel my open cases deleted",
+    });
+    await expect(within(toast).queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
+/** A shared View's link is its bare address, which opens it as it then is (review S7). */
+export const CopySharedLink: Story = {
+  name: "Copy link to a shared view",
+  globals: wide,
+  parameters: {
+    url: `/?view=${mine.id}&final_state=active`,
+    queries: listQueries([mineShared, shared]),
+  },
+  beforeEach: () => mockApi(sharedOwn()),
+  play: async ({ canvas, userEvent }) => {
+    const copied = spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const { menu } = await viewMenu(canvas, userEvent, "Sentinel my open cases");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Copy link" }));
+    await waitFor(() =>
+      expect(copied).toHaveBeenCalledWith(`${window.location.origin}/?view=${mine.id}`),
+    );
   },
 };
 
@@ -844,11 +1002,51 @@ export const AnotherPrivateView: Story = {
   parameters: { url: "/?view=0190a000-0000-7000-8000-00000000e0ff&overdue=true" },
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText("This view is private or was deleted. Showing its filters."),
+      canvas.getByText(
+        "This view is private or was deleted. Showing the filters its link carries.",
+      ),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Save as my view" })).toBeVisible();
     await expect(canvas.queryByRole("img", { name: "Changed" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Reset" })).toBeNull();
     await expect(tabs(canvas).queryByRole("link", { current: "page" })).toBeNull();
+  },
+};
+
+/** A bare link to a View the reader cannot open shows all cases and says so, offering nothing to save (S6). */
+export const AnotherPrivateViewBare: Story = {
+  name: "Another's private view, by its bare link",
+  globals: wide,
+  parameters: { url: "/?view=0190a000-0000-7000-8000-00000000e0ff" },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("This view is private or was deleted. Showing all cases."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Save as my view" })).toBeNull();
+  },
+};
+
+const other = viewRow({ id: "0190a000-0000-7000-8000-00000000e003", name: "Sentinel second view" });
+
+/** Rename starts from the current View's own name, whichever View was renamed or shown before (S1). */
+export const RenameAnother: Story = {
+  name: "Rename a second view",
+  globals: wide,
+  parameters: {
+    url: `/?view=${mine.id}&final_state=active`,
+    queries: listQueries([mine, other, shared]),
+  },
+  play: async ({ canvas, userEvent }) => {
+    let { menu } = await viewMenu(canvas, userEvent, "Sentinel my open cases");
+    await userEvent.click(menu.getByRole("menuitem", { name: "Rename…" }));
+    let layer = within(await screen.findByRole("dialog", { name: "Rename view" }));
+    await userEvent.type(layer.getByRole("textbox", { name: "Name" }), " draft");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Rename view" })).toBeNull());
+    await userEvent.click(tabs(canvas).getByRole("link", { name: "Sentinel second view" }));
+    ({ menu } = await viewMenu(canvas, userEvent, "Sentinel second view"));
+    await userEvent.click(menu.getByRole("menuitem", { name: "Rename…" }));
+    layer = within(await screen.findByRole("dialog", { name: "Rename view" }));
+    await expect(layer.getByRole("textbox", { name: "Name" })).toHaveValue("Sentinel second view");
   },
 };

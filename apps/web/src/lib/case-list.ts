@@ -316,6 +316,30 @@ export function draftViewName(phrases: readonly string[], q?: string): string {
   return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : DRAFT_MAX).trimEnd()}…`;
 }
 
+/**
+ * What counts the search over every case, as All would list it (review S5, N13): the search, the
+ * instant, and the finished cases All's display keeps, and nothing else, so the server reads one
+ * row's count and no grouping, columns or order. None while no search is typed or the View
+ * filters nothing.
+ */
+export function outsideInput(
+  projectId: string,
+  search: CasesSearch,
+  viewSearch: CasesSearch,
+  finished: ListDisplay["finished"],
+): Omit<Input<"list-cases">, "cursor"> | undefined {
+  const everywhere = searchEverywhere(search, viewSearch);
+  if (!everywhere?.q) return undefined;
+  const filter = finishedFilter(finished);
+  return {
+    project_id: projectId,
+    q: caseQuery(everywhere.q),
+    ...(everywhere.as_of ? { as_of: everywhere.as_of } : {}),
+    ...(filter ? { filter } : {}),
+    limit: 1,
+  } as Omit<Input<"list-cases">, "cursor">;
+}
+
 /** Whether two searches hold the same filter, the View's: display and search aside. */
 export const sameList = (a: CasesSearch, b: CasesSearch) =>
   treeKey(treeOf(a)) === treeKey(treeOf(b));
@@ -423,7 +447,7 @@ export function searchOf(view: Pick<ViewRow, "process_id" | "definition">): Case
 }
 
 export type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
-const all: View = { id: "all", name: "All", search: {} };
+export const all: View = { id: "all", name: "All", search: {} };
 
 /** The built-in Views shown only while a Project holds a case they list (`useShownBuiltInViews`). */
 export const DELIVERY_FAILED_VIEW = "delivery-failed";

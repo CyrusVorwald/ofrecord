@@ -12,6 +12,8 @@ const meta = {
     field: { key: "attribute:amount", name: "Sentinel amount", kind: "number", many: false },
     onApply: fn(),
     onCancel: fn(),
+    // No popover places focus in a story, so the editor does (review N1).
+    autoFocus: true,
   },
 } satisfies Meta<typeof ConditionEditor>;
 export default meta;

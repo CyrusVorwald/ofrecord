@@ -12,6 +12,7 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { type ReactElement, type ReactNode, useMemo, useRef } from "react";
 import { KeyHint } from "@/components/key-hint";
 import { type Action, bind, useActions } from "@/lib/actions";
+import { copyLink } from "@/lib/copy-link";
 
 /** The key that opens the current row's menu; the menu key does too. */
 const MENU_KEY = bind("F10", { shift: true });
@@ -29,10 +30,6 @@ export function openMenu(row: HTMLElement | null) {
     }),
   );
 }
-
-/** Copies the address of `href`, on this origin, for the reader to paste. */
-const copyLink = (href: string) =>
-  navigator.clipboard.writeText(new URL(href, window.location.origin).href);
 
 /** "Copy link", which takes no width in the row. */
 export const copyLinkAction = (href: string): Action => ({

@@ -318,6 +318,7 @@ No operation submits past a held Check by itself: the reason travels on the subm
 | `mark-case-read`, `mark-case-unread` (wave 7), `list-unread-cases` | 1 / 1 / 1 | 1 |
 | `get-notification-preferences`, `update-notification-preferences` | 1 / 1 | wave 2 |
 | `list-views`, `get-view`, `create-view`, `update-view`, `delete-view` | 1 / 1 / 2 / 2 / 2 | 1 |
+| `get-view-reach` (`GET /projects/{project_id}/views/{view_id}/reach`, since 2026-10-21): `{ people, pages }`, the other people who keep the View among their favourites or subscribe to it, each once, and the pages it is pinned on, which making it private or deleting it removes; only for whoever may change the View | 1 | wave 7 |
 | `list-unsent-texts`, `save-unsent-text` | 1 / 1 | wave 4 |
 | `search-comments` | 1 | 3 |
 
