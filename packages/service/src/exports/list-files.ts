@@ -329,12 +329,7 @@ export async function* recordListCsv(
   yield csvHead(recordFileColumns(columns, unnamed));
   for await (const items of pagesOf<RecordItem>(
     (cursor) =>
-      readRecordList(
-        ctx,
-        { ...input, limit: options.size, cursor },
-        options.only,
-        options.leftOut,
-      ),
+      readRecordList(ctx, { ...input, limit: options.size, cursor }, options.only, options.leftOut),
     file,
   )) {
     const text = await texterFor(

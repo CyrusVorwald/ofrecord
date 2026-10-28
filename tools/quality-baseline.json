@@ -1,6 +1,6 @@
 {
   "date": "2026-10-28",
-  "reason": "lowered",
+  "reason": "roles.stories.tsx imports the same stories helpers as member-page.stories.tsx (records-lists part 2, the export switch's stories): import lines, nothing to share",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
