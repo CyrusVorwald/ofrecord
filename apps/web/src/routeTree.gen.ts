@@ -67,6 +67,7 @@ import { Route as AppProjectsProjectSlugCasesCaseIdMeetingsMeetingIdRouteImport 
 import { Route as AppProjectsProjectSlugCasesCaseIdPagesPageIdRouteImport } from './routes/_app.projects.$projectSlug.cases.$caseId_.pages.$pageId'
 import { Route as AppProjectsProjectSlugFormsFormSlugVersionsIndexRouteImport } from './routes/_app.projects.$projectSlug.forms.$formSlug.versions.index'
 import { Route as AppProjectsProjectSlugFormsFormSlugVersionsNumberRouteImport } from './routes/_app.projects.$projectSlug.forms.$formSlug.versions.$number'
+import { Route as AppProjectsProjectSlugObjectsObjectSlugImportsIndexRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.imports.index'
 import { Route as AppProjectsProjectSlugObjectsObjectSlugImportsImportIdRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.imports.$importId'
 import { Route as AppProjectsProjectSlugObjectsObjectSlugRecordsRecordIdRouteImport } from './routes/_app.projects.$projectSlug.objects.$objectSlug.records.$recordId'
 import { Route as AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRouteImport } from './routes/_app.projects.$projectSlug.policies.$policySlug.versions.$number'
@@ -391,6 +392,12 @@ const AppProjectsProjectSlugFormsFormSlugVersionsNumberRoute =
     path: '/forms/$formSlug/versions/$number',
     getParentRoute: () => AppProjectsProjectSlugRoute,
   } as any)
+const AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute =
+  AppProjectsProjectSlugObjectsObjectSlugImportsIndexRouteImport.update({
+    id: '/objects/$objectSlug/imports/',
+    path: '/objects/$objectSlug/imports/',
+    getParentRoute: () => AppProjectsProjectSlugRoute,
+  } as any)
 const AppProjectsProjectSlugObjectsObjectSlugImportsImportIdRoute =
   AppProjectsProjectSlugObjectsObjectSlugImportsImportIdRouteImport.update({
     id: '/objects/$objectSlug/imports/$importId',
@@ -484,6 +491,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/policies/$policySlug/versions/$number': typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
   '/projects/$projectSlug/forms/$formSlug/versions/': typeof AppProjectsProjectSlugFormsFormSlugVersionsIndexRoute
+  '/projects/$projectSlug/objects/$objectSlug/imports/': typeof AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute
   '/projects/$projectSlug/processes/$processSlug/versions/': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -547,6 +555,7 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug/policies/$policySlug/versions/$number': typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
   '/projects/$projectSlug/forms/$formSlug/versions': typeof AppProjectsProjectSlugFormsFormSlugVersionsIndexRoute
+  '/projects/$projectSlug/objects/$objectSlug/imports': typeof AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute
   '/projects/$projectSlug/processes/$processSlug/versions': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsIndexRoute
 }
 export interface FileRoutesById {
@@ -613,6 +622,7 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug/policies/$policySlug/versions/$number': typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
   '/_app/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
   '/_app/projects/$projectSlug/forms/$formSlug/versions/': typeof AppProjectsProjectSlugFormsFormSlugVersionsIndexRoute
+  '/_app/projects/$projectSlug/objects/$objectSlug/imports/': typeof AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute
   '/_app/projects/$projectSlug/processes/$processSlug/versions/': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsIndexRoute
 }
 export interface FileRouteTypes {
@@ -679,6 +689,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/policies/$policySlug/versions/$number'
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
     | '/projects/$projectSlug/forms/$formSlug/versions/'
+    | '/projects/$projectSlug/objects/$objectSlug/imports/'
     | '/projects/$projectSlug/processes/$processSlug/versions/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -742,6 +753,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/policies/$policySlug/versions/$number'
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
     | '/projects/$projectSlug/forms/$formSlug/versions'
+    | '/projects/$projectSlug/objects/$objectSlug/imports'
     | '/projects/$projectSlug/processes/$processSlug/versions'
   id:
     | '__root__'
@@ -807,6 +819,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug/policies/$policySlug/versions/$number'
     | '/_app/projects/$projectSlug/processes/$processSlug/versions/$number'
     | '/_app/projects/$projectSlug/forms/$formSlug/versions/'
+    | '/_app/projects/$projectSlug/objects/$objectSlug/imports/'
     | '/_app/projects/$projectSlug/processes/$processSlug/versions/'
   fileRoutesById: FileRoutesById
 }
@@ -1223,6 +1236,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectSlugFormsFormSlugVersionsNumberRouteImport
       parentRoute: typeof AppProjectsProjectSlugRoute
     }
+    '/_app/projects/$projectSlug/objects/$objectSlug/imports/': {
+      id: '/_app/projects/$projectSlug/objects/$objectSlug/imports/'
+      path: '/objects/$objectSlug/imports'
+      fullPath: '/projects/$projectSlug/objects/$objectSlug/imports/'
+      preLoaderRoute: typeof AppProjectsProjectSlugObjectsObjectSlugImportsIndexRouteImport
+      parentRoute: typeof AppProjectsProjectSlugRoute
+    }
     '/_app/projects/$projectSlug/objects/$objectSlug/imports/$importId': {
       id: '/_app/projects/$projectSlug/objects/$objectSlug/imports/$importId'
       path: '/objects/$objectSlug/imports/$importId'
@@ -1347,6 +1367,7 @@ interface AppProjectsProjectSlugRouteChildren {
   AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute: typeof AppProjectsProjectSlugPoliciesPolicySlugVersionsNumberRoute
   AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute: typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
   AppProjectsProjectSlugFormsFormSlugVersionsIndexRoute: typeof AppProjectsProjectSlugFormsFormSlugVersionsIndexRoute
+  AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute: typeof AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute
   AppProjectsProjectSlugProcessesProcessSlugVersionsIndexRoute: typeof AppProjectsProjectSlugProcessesProcessSlugVersionsIndexRoute
 }
 
@@ -1404,6 +1425,8 @@ const AppProjectsProjectSlugRouteChildren: AppProjectsProjectSlugRouteChildren =
       AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute,
     AppProjectsProjectSlugFormsFormSlugVersionsIndexRoute:
       AppProjectsProjectSlugFormsFormSlugVersionsIndexRoute,
+    AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute:
+      AppProjectsProjectSlugObjectsObjectSlugImportsIndexRoute,
     AppProjectsProjectSlugProcessesProcessSlugVersionsIndexRoute:
       AppProjectsProjectSlugProcessesProcessSlugVersionsIndexRoute,
   }
@@ -1446,12 +1469,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

@@ -1,18 +1,20 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
+import { LoadingBar } from "@ofrecord/ui/components/loading-bar";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, Select } from "@/components/fields";
+import { UndoImport, useUndoOpen } from "@/components/imports/import-list";
 import { ValueReview } from "@/components/imports/value-review";
 import { RelativeTime } from "@/components/list-rows";
-import { useNow } from "@/hooks/use-now";
+import { RadioChoice } from "@/components/radio-choice";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import {
@@ -22,12 +24,12 @@ import {
   type ImportJob,
   importOptions,
   matchSentence,
-  mayUndo,
   missingRequired,
   planSentence,
   undoUntilSentence,
 } from "@/lib/imports";
 import { keys } from "@/lib/keys";
+import { useAfter } from "@/lib/pending";
 import { mayRun, useSession } from "@/lib/session";
 import type { DataObject, Project } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -39,10 +41,8 @@ type Row = ImportJob["rows"][number];
 const APPLY = "import-apply";
 const UNDO = "import-undo";
 
-/** What a write to an import reads again: the import, and the records it may have changed. */
-const reads = (id: string) => ({
-  invalidates: [importOptions(id).queryKey, keys.lists("records")],
-});
+/** What a write to an import reads again: every import, and the records it may have changed. */
+const reads = { invalidates: [keys.lists("imports"), keys.lists("records")] };
 
 /**
  * An import's page (wave 7, OR-7): while a draft, its columns matched to attributes and the plan,
@@ -68,7 +68,15 @@ export function ImportJobView({
   );
 }
 
-/** The columns' attributes as a form, then the plan for the columns as last previewed. */
+/** How long a run of mapping changes waits for the next before the plan is asked again. */
+const REPLAN_MS = 300;
+
+/**
+ * The columns' attributes as a form, then the plan, asked again after each change (records-lists
+ * RL-5b) as Airtable's summary follows its mapping: the last plan stays until the next arrives,
+ * with a thin bar meanwhile, so nothing moves and no second press is asked for; Import says "Checking…" meanwhile
+ * and sends nothing, so it never applies a plan the person has not seen.
+ */
 function DraftImport({
   job,
   names,
@@ -81,21 +89,14 @@ function DraftImport({
   const mayAddOption = mayRun(useSession(), "update-attribute", job.project_id ?? undefined);
   const id = useId();
   const queryClient = useQueryClient();
-  const previewed = job.columns.map((c) => c.attribute ?? "");
   const map = useWrite("map-import", { invalidates: [] });
-  const apply = useWrite("apply-import", reads(job.id));
-  const form = useForm({
-    defaultValues: { mapping: previewed },
-    // A refused mapping shows at its columns from `map.error`; nothing else waits on the answer.
-    onSubmit: ({ value }) =>
-      map.mutate(
-        { import_id: job.id, mapping: value.mapping.map((slug) => slug || null) },
-        {
-          onSuccess: (planned) => queryClient.setQueryData(importOptions(job.id).queryKey, planned),
-        },
-      ),
-  });
-  const run = () =>
+  const apply = useWrite("apply-import", reads);
+  const replan = useReplan(job.id, map);
+  const form = useForm({ defaultValues: { mapping: job.columns.map((c) => c.attribute ?? "") } });
+  const run = () => {
+    // A refused mapping is fixed first: its column has the sentence, and focus.
+    const refused = job.columns.findIndex((_, n) => problemAt(map.error, `mapping.${n}`));
+    if (refused !== -1) return document.getElementById(`${id}-column-${refused}`)?.focus();
     apply.mutate(
       { import_id: job.id, expected: job.counts },
       {
@@ -113,7 +114,11 @@ function DraftImport({
         },
       },
     );
+  };
   const writes = job.counts.create + job.counts.update;
+  const late = useAfter(350, replan.planning);
+  const choose = (onMatch?: ImportJob["on_match"]) =>
+    replan.send(form.state.values.mapping, onMatch);
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {/* The columns are the form; the review's own forms sit beside it, never inside. */}
@@ -121,10 +126,7 @@ function DraftImport({
         noValidate
         aria-labelledby={`${id}-columns`}
         className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
+        onSubmit={(event) => event.preventDefault()}
       >
         <h2 id={`${id}-columns`} className="font-medium">
           Columns
@@ -133,46 +135,17 @@ function DraftImport({
           {job.columns.map((column, n) => (
             <form.Field key={column.name + String(n)} name={`mapping[${n}]`}>
               {(field) => (
-                <li className="flex flex-col gap-x-4 gap-y-1 py-2 md:flex-row md:items-center">
-                  <div className="min-w-0 md:flex-1">
-                    <p className="truncate font-medium">{column.name}</p>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {column.samples.join(", ") || "No values"}
-                    </p>
-                    {column.currency_of && field.state.value === "" && (
-                      <p className="text-sm">
-                        Gives{" "}
-                        {job.attributes.find((a) => a.slug === column.currency_of)?.name ??
-                          "its amount"}{" "}
-                        its currency
-                      </p>
-                    )}
-                  </div>
-                  <ArrowRightIcon
-                    aria-hidden
-                    className="size-4 text-muted-foreground max-md:hidden"
-                  />
-                  <Select
-                    id={`${id}-column-${n}`}
-                    label={`Attribute for ${column.name}`}
-                    hideLabel
-                    className="md:w-64 md:shrink-0"
-                    value={field.state.value}
-                    problem={problemAt(map.error, `mapping.${n}`)}
-                    onChange={(slug) => {
-                      field.handleChange(slug);
-                      // After a refused preview, each change is checked again as it is made.
-                      if (map.error) void form.handleSubmit();
-                    }}
-                  >
-                    <NativeSelectOption value="">Don't import</NativeSelectOption>
-                    {job.attributes.map((a) => (
-                      <NativeSelectOption key={a.slug} value={a.slug} disabled={!!a.not_importable}>
-                        {a.not_importable ? `${a.name}, cannot be imported` : a.name}
-                      </NativeSelectOption>
-                    ))}
-                  </Select>
-                </li>
+                <ColumnRow
+                  id={`${id}-column-${n}`}
+                  job={job}
+                  column={column}
+                  value={field.state.value}
+                  problem={problemAt(map.error, `mapping.${n}`)}
+                  onChange={(key) => {
+                    field.handleChange(key);
+                    replan.soon(form.state.values.mapping);
+                  }}
+                />
               )}
             </form.Field>
           ))}
@@ -182,62 +155,210 @@ function DraftImport({
         )}
       </form>
       <ValueReview job={job} objectId={job.object_id} mayAddOption={mayAddOption} />
-      {/* A string, so a change to any one column reaches it whatever the array's identity. */}
-      <form.Subscribe selector={(state) => state.values.mapping.join("\n")}>
-        {(mapping) => {
-          const stale = mapping !== previewed.join("\n");
-          return (
-            <section aria-labelledby={`${id}-preview`} className="flex min-w-0 flex-col gap-3">
-              <h2 id={`${id}-preview`} className="font-medium">
-                Preview
-              </h2>
-              {stale ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-muted-foreground">
-                    The preview is for the columns as they were.
-                  </p>
-                  <CommandButton
-                    size="sm"
-                    variant="outline"
-                    touch
-                    pending={map.isPending}
-                    onClick={() => void form.handleSubmit()}
-                  >
-                    Update preview
-                  </CommandButton>
-                </div>
-              ) : (
-                <Plan job={job} names={names} />
-              )}
-              {apply.error && <ErrorMessage error={apply.error} />}
-              <div className="flex flex-wrap gap-2">
-                <CommandButton
-                  id={APPLY}
-                  touch
-                  pending={apply.isPending}
-                  disabled={stale || writes === 0}
-                  onClick={run}
-                >
-                  {applyLabel(job.counts, names)}
-                </CommandButton>
-                <Link
-                  to="/projects/$projectSlug/objects/$objectSlug"
-                  params={records}
-                  className={buttonVariants({ variant: "ghost", touch: true })}
-                >
-                  Cancel
-                </Link>
-              </div>
-              <ApplyAction
-                label={applyLabel(job.counts, names)}
-                enabled={!stale && writes > 0}
-                run={run}
-              />
-            </section>
-          );
-        }}
-      </form.Subscribe>
+      <section
+        aria-labelledby={`${id}-preview`}
+        aria-busy={replan.planning || undefined}
+        className="flex min-w-0 flex-col gap-3"
+      >
+        <h2 id={`${id}-preview`} className="font-medium">
+          Preview
+        </h2>
+        <Duplicates job={job} names={names} onChoose={choose} />
+        {/*
+         * The last plan stays as it was, in full contrast, while the next is asked for, so the
+         * page never jumps (ST-3); a thin bar in room kept for it says so after 350 ms (ST-5).
+         */}
+        <div className="h-0.5">
+          {late && (
+            <LoadingBar aria-label="Planning the import again" className="relative z-auto" />
+          )}
+        </div>
+        <Plan job={job} names={names} />
+        {apply.error && <ErrorMessage error={apply.error} />}
+        <div className="flex flex-wrap gap-2">
+          <CommandButton
+            id={APPLY}
+            touch
+            steady
+            pending={apply.isPending}
+            checking={replan.planning}
+            disabled={writes === 0}
+            onClick={run}
+          >
+            {applyLabel(job.counts, names)}
+          </CommandButton>
+          <Link
+            to="/projects/$projectSlug/objects/$objectSlug"
+            params={records}
+            className={buttonVariants({ variant: "ghost", touch: true })}
+          >
+            Cancel
+          </Link>
+        </div>
+        <ApplyAction
+          label={applyLabel(job.counts, names)}
+          enabled={!replan.planning && writes > 0}
+          run={run}
+        />
+      </section>
     </div>
+  );
+}
+
+/**
+ * Asks for the plan again: `soon` after a run of changes settles, `send` at once; the newest answer
+ * alone is kept, so a slow earlier plan never replaces a later one (SR-1). `planning` holds from the
+ * change until its plan arrives.
+ */
+function useReplan(importId: string, map: ReturnType<typeof useWrite<"map-import">>) {
+  const queryClient = useQueryClient();
+  const sent = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const send = (mapping: readonly string[], onMatch?: ImportJob["on_match"]) => {
+    clearTimeout(timer.current);
+    setWaiting(false);
+    const n = ++sent.current;
+    map.mutate(
+      {
+        import_id: importId,
+        mapping: mapping.map((key) => key || null),
+        ...(onMatch ? { on_match: onMatch } : {}),
+      },
+      {
+        onSuccess: (planned) => {
+          if (n === sent.current)
+            queryClient.setQueryData(importOptions(importId).queryKey, planned);
+        },
+      },
+    );
+  };
+  const soon = (mapping: readonly string[]) => {
+    clearTimeout(timer.current);
+    setWaiting(true);
+    timer.current = setTimeout(() => send(mapping), REPLAN_MS);
+  };
+  return { send, soon, planning: waiting || map.isPending };
+}
+
+/**
+ * One column: its header and first values, the attribute or part of an address it fills, and,
+ * while that is what its header named, "Matched by name" (records-lists RL-5a).
+ */
+function ColumnRow({
+  id,
+  job,
+  column,
+  value,
+  problem,
+  onChange,
+}: {
+  id: string;
+  job: ImportJob;
+  column: ImportJob["columns"][number];
+  value: string;
+  problem: string | undefined;
+  onChange: (key: string) => void;
+}) {
+  const matched = column.auto_mapped && value === column.attribute;
+  return (
+    <li className="flex flex-col gap-x-4 gap-y-1 py-2 md:flex-row md:items-center">
+      <div className="min-w-0 md:flex-1">
+        <p className="truncate font-medium">{column.name}</p>
+        <p className="truncate text-sm text-muted-foreground">
+          {column.samples.join(", ") || "No values"}
+        </p>
+        {column.currency_of && value === "" && (
+          <p className="text-sm">
+            Gives {job.attributes.find((a) => a.slug === column.currency_of)?.name ?? "its amount"}{" "}
+            its currency
+          </p>
+        )}
+      </div>
+      <ArrowRightIcon aria-hidden className="size-4 text-muted-foreground max-md:hidden" />
+      <div className="md:w-64 md:shrink-0">
+        <Select
+          id={id}
+          label={`Attribute for ${column.name}`}
+          hideLabel
+          value={value}
+          problem={problem}
+          // Under the select, so it moves only what lies below it (ST-2).
+          description={matched ? "Matched by name" : undefined}
+          onChange={onChange}
+        >
+          <NativeSelectOption value="">Don't import</NativeSelectOption>
+          {job.attributes.flatMap((a) =>
+            a.parts.length
+              ? a.parts.map((part) => (
+                  <NativeSelectOption key={part.key} value={part.key}>
+                    {`${a.name} › ${part.name}`}
+                  </NativeSelectOption>
+                ))
+              : [
+                  <NativeSelectOption key={a.slug} value={a.slug} disabled={!!a.not_importable}>
+                    {a.not_importable ? `${a.name}, cannot be imported` : a.name}
+                  </NativeSelectOption>,
+                ],
+          )}
+        </Select>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The rows whose name a record already holds (records-lists RL-5c), said in one sentence with one
+ * choice for all of them, as Airtable's "Merge with existing records" and HubSpot's create or
+ * update: Skip it (the default), Update it, or Create anyway. Each choice plans again.
+ */
+function Duplicates({
+  job,
+  names,
+  onChoose,
+}: {
+  job: ImportJob;
+  names: Names;
+  onChoose: (onMatch: ImportJob["on_match"]) => void;
+}) {
+  const id = useId();
+  // The choice shows at once while the plan for it is asked for; the answer then holds it.
+  const [picked, setPicked] = useState(job.on_match);
+  useEffect(() => setPicked(job.on_match), [job.on_match]);
+  const found = job.possible_duplicates;
+  if (!found) return null;
+  const one = names.one.toLowerCase();
+  const listed = new Intl.ListFormat("en", { type: "conjunction" }).format(found.names);
+  const more = found.count > found.names.length ? ", and others" : "";
+  const choices = [
+    ["skip", "Skip it"],
+    ["update", `Update the ${one}`],
+    ["create", "Create anyway"],
+  ] as const;
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-pretty">
+        {found.count === 1
+          ? `1 row matches a ${one} already here by name: ${listed}.`
+          : `${found.count} rows match ${names.many.toLowerCase()} already here by name: ${listed}${more}.`}
+      </legend>
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        {choices.map(([value, label]) => (
+          <RadioChoice
+            key={value}
+            id={`${id}-${value}`}
+            name={`${id}-on-match`}
+            label={label}
+            checked={picked === value}
+            onChange={() => {
+              setPicked(value);
+              onChoose(value);
+            }}
+          />
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -270,7 +391,7 @@ function ApplyAction({
 /** Sends the Undo of an applied import from its toast; says the server's sentence when it cannot. */
 async function undoImport(queryClient: ReturnType<typeof useQueryClient>, id: string) {
   try {
-    const undone = await sendWrite(queryClient, "undo-import", { import_id: id }, reads(id));
+    const undone = await sendWrite(queryClient, "undo-import", { import_id: id }, reads);
     queryClient.setQueryData(importOptions(id).queryKey, undone);
     return true;
   } catch (error) {
@@ -423,15 +544,19 @@ function DoneImport({
   records: { projectSlug: string; objectSlug: string };
 }) {
   const queryClient = useQueryClient();
-  const undo = useWrite("undo-import", reads(job.id));
   const open = useUndoOpen(job);
-  const send = () =>
-    undo.mutate(
-      { import_id: job.id },
-      { onSuccess: (undone) => queryClient.setQueryData(importOptions(job.id).queryKey, undone) },
-    );
+  // The palette's Undo presses the button, so a confirmation it asks for shows there too.
   useActions(
-    open ? inGroup("Import", [{ id: UNDO, label: "Undo import", kind: "soft", run: send }]) : [],
+    open
+      ? inGroup("Import", [
+          {
+            id: UNDO,
+            label: "Undo import",
+            kind: "soft",
+            run: () => document.getElementById(UNDO)?.click(),
+          },
+        ])
+      : [],
   );
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -451,11 +576,15 @@ function DoneImport({
       {job.status === "undone" ? (
         <Undone job={job} names={names} />
       ) : open ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <CommandButton id={UNDO} variant="outline" touch pending={undo.isPending} onClick={send}>
-            Undo import
-          </CommandButton>
-          <p className="text-sm text-muted-foreground">{undoUntilSentence(job)}</p>
+        <div className="flex flex-wrap items-start gap-3">
+          <UndoImport
+            id={UNDO}
+            importId={job.id}
+            counts={job.counts}
+            names={names}
+            onUndone={(undone) => queryClient.setQueryData(importOptions(job.id).queryKey, undone)}
+          />
+          <p className="text-sm text-muted-foreground md:pt-1.5">{undoUntilSentence(job)}</p>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
@@ -463,13 +592,19 @@ function DoneImport({
           one.
         </p>
       )}
-      {undo.error && <ErrorMessage error={undo.error} />}
       {job.status === "applied" && (
         <>
           <RowsTable job={job} records={records} />
           <Skipped job={job} level={2} />
         </>
       )}
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug/imports"
+        params={records}
+        className="self-start text-sm underline-offset-4 hover:underline"
+      >
+        All imports
+      </Link>
     </div>
   );
 }
@@ -505,21 +640,4 @@ function Undone({ job, names }: { job: ImportJob; names: Names }) {
       )}
     </div>
   );
-}
-
-/**
- * Whether the import may still be undone, drawn again the moment its day ends rather than at the
- * next minute's tick (review N8).
- */
-function useUndoOpen(job: ImportJob): boolean {
-  const now = useNow();
-  const [, ended] = useState(0);
-  const until = job.undo_until ? new Date(job.undo_until).getTime() : 0;
-  useEffect(() => {
-    const left = until - Date.now();
-    if (job.status !== "applied" || left <= 0 || left > 2 ** 31 - 1) return;
-    const timer = setTimeout(() => ended((n) => n + 1), left);
-    return () => clearTimeout(timer);
-  }, [until, job.status]);
-  return mayUndo(job, new Date(Math.max(now.getTime(), Date.now())));
 }

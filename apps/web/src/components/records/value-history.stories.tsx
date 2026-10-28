@@ -105,6 +105,43 @@ export const Acts: Story = {
   },
 };
 
+/**
+ * A change an import made names the file after "by import" (records-lists RL-6), a link to the
+ * import's page where the record's address names its object; here, with none, its name alone.
+ */
+export const ByImport: Story = {
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [projectList.queryKey, { items: [], next_cursor: null }],
+      [
+        recordHistory.infiniteListOptions({ record_id: id, limit: 50 }).queryKey,
+        {
+          pages: [
+            {
+              items: [
+                valueRow(6, {
+                  attribute: "amount",
+                  attribute_name: "Sentinel amount",
+                  active_from: "2026-09-05T09:00:00.000Z",
+                  channel: "import",
+                  import: { id: "0190a000-0000-7000-8000-00000000f101", file_name: "parties.csv" },
+                }),
+              ],
+              next_cursor: null,
+            },
+          ],
+          pageParams: [undefined],
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const act = within(canvas.getByRole("list", { name: "History" })).getByRole("listitem");
+    await expect(act).toHaveTextContent(/changed Sentinel amount by import\s*parties\.csv/);
+  },
+};
+
 /** One attribute's values from its clock: newest first, Current, and Use this value on an older one. */
 export const OneAttribute: Story = {
   name: "One attribute",

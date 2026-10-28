@@ -34,9 +34,22 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       samples: ["Acme", "Beta", "Gamma"],
       attribute: "name",
       currency_of: null,
+      auto_mapped: true,
     },
-    { name: "Code", samples: ["A-1", "B-2"], attribute: "code", currency_of: null },
-    { name: "Notes", samples: ["call first"], attribute: null, currency_of: null },
+    {
+      name: "Code",
+      samples: ["A-1", "B-2"],
+      attribute: "code",
+      currency_of: null,
+      auto_mapped: true,
+    },
+    {
+      name: "Notes",
+      samples: ["call first"],
+      attribute: null,
+      currency_of: null,
+      auto_mapped: false,
+    },
   ],
   attributes: [
     {
@@ -46,6 +59,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       is_required: true,
       is_unique: false,
       not_importable: null,
+      parts: [],
     },
     {
       slug: "code",
@@ -54,6 +68,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       is_required: false,
       is_unique: true,
       not_importable: null,
+      parts: [],
     },
     {
       slug: "site",
@@ -61,10 +76,16 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       type: "location",
       is_required: false,
       is_unique: false,
-      not_importable: "An address cannot be imported from a spreadsheet yet.",
+      not_importable: "Choose a part of Site, such as City.",
+      parts: [
+        { key: "site.city", name: "City" },
+        { key: "site.postal_code", name: "Postal code" },
+      ],
     },
   ],
   match_attribute: "code",
+  on_match: "skip",
+  possible_duplicates: null,
   counts: { create: 1, update: 1, skip: 1 },
   rows: [
     {
@@ -126,18 +147,17 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The plan, as Attio's preview counts it: each column matched to an attribute, an address not
- * importable, how rows find the records they update, the first rows, and every skipped row with why.
+ * The plan, as Attio's preview counts it: each column matched to an attribute, the ones its header
+ * named marked so, an address offered by its parts, how rows find the records they update, the
+ * first rows, and every skipped row with why.
  */
 export const Plan: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("combobox", { name: "Attribute for Vendor name" })).toHaveValue(
-      "name",
-    );
+    const vendor = canvas.getByRole("combobox", { name: "Attribute for Vendor name" });
+    await expect(vendor).toHaveValue("name");
+    await expect(vendor).toHaveAccessibleDescription("Matched by name");
     await expect(canvas.getByRole("combobox", { name: "Attribute for Notes" })).toHaveValue("");
-    await expect(
-      canvas.getAllByRole("option", { name: "Site, cannot be imported" })[0],
-    ).toBeDisabled();
+    await expect(canvas.getAllByRole("option", { name: "Site › City" })[0]).toBeEnabled();
     await expect(
       canvas.getByText("1 vendor will be created · 1 will be updated · 1 will be skipped"),
     ).toBeVisible();
@@ -160,9 +180,27 @@ export const CurrencyColumn: Story = {
     queries: seeded(
       job({
         columns: [
-          { name: "Vendor name", samples: ["Acme"], attribute: "name", currency_of: null },
-          { name: "Code", samples: ["A-1"], attribute: "code", currency_of: null },
-          { name: "Code currency", samples: ["USD"], attribute: null, currency_of: "code" },
+          {
+            name: "Vendor name",
+            samples: ["Acme"],
+            attribute: "name",
+            currency_of: null,
+            auto_mapped: true,
+          },
+          {
+            name: "Code",
+            samples: ["A-1"],
+            attribute: "code",
+            currency_of: null,
+            auto_mapped: true,
+          },
+          {
+            name: "Code currency",
+            samples: ["USD"],
+            attribute: null,
+            currency_of: "code",
+            auto_mapped: false,
+          },
         ],
       }),
     ),
@@ -173,8 +211,51 @@ export const CurrencyColumn: Story = {
 };
 
 /**
- * A changed column holds Import until the preview is updated; the server's problem shows at its
- * select, and after it each change is checked again as it is made.
+ * A change plans again with no other press (records-lists RL-5b): the last plan stays, busy, with
+ * a thin bar, and Import reads "Checking…" until the new one arrives, which then says what Import does.
+ */
+export const Replans: Story = {
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH .*\/imports\//,
+        async () => {
+          await new Promise((done) => setTimeout(done, 400));
+          return json(
+            200,
+            job({
+              columns: job().columns.map((c, n) =>
+                n === 2 ? { ...c, attribute: "site.city" } : c,
+              ),
+              counts: { create: 2, update: 1, skip: 0 },
+            }),
+          );
+        },
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Attribute for Notes" }),
+      "site.city",
+    );
+    const preview = canvas.getByRole("region", { name: "Preview" });
+    await expect(preview).toHaveAttribute("aria-busy", "true");
+    await expect(canvas.getByRole("button", { name: "Checking…" })).toBeVisible();
+    await expect(
+      await canvas.findByRole("progressbar", { name: "Planning the import again" }),
+    ).toBeVisible();
+    await expect(canvas.queryByText("The preview is for the columns as they were.")).toBeNull();
+    await expect(
+      await canvas.findByRole("button", { name: "Import 3 vendors" }, { timeout: 3000 }),
+    ).toBeEnabled();
+    await expect(preview).not.toHaveAttribute("aria-busy");
+    await expect(canvas.getByText("2 vendors will be created · 1 will be updated")).toBeVisible();
+  },
+};
+
+/**
+ * A refused mapping shows at its select in the server's words and keeps the last plan; Import then
+ * sends nothing and takes focus to the column to fix, and a change after it is checked again.
  */
 export const MappingRefused: Story = {
   beforeEach: () =>
@@ -189,25 +270,58 @@ export const MappingRefused: Story = {
                   issues: [{ path: ["mapping", 2], message: "Column 1 already fills Name." }],
                 }),
               )
-            : json(
-                200,
-                job({ columns: job().columns.map((c) => ({ ...c, attribute: c.attribute })) }),
-              ),
+            : json(200, job()),
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
     const notes = canvas.getByRole("combobox", { name: "Attribute for Notes" });
     await userEvent.selectOptions(notes, "name");
-    await expect(canvas.getByText("The preview is for the columns as they were.")).toBeVisible();
-    // Disabled, and still focusable, as every command button is.
-    await expect(canvas.getByRole("button", { name: "Import 2 vendors" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    await userEvent.click(canvas.getByRole("button", { name: "Update preview" }));
     await waitFor(() => expect(notes).toHaveAccessibleDescription("Column 1 already fills Name."));
+    await userEvent.click(canvas.getByRole("button", { name: "Import 2 vendors" }));
+    await expect(notes).toHaveFocus();
     await userEvent.selectOptions(notes, "");
     await waitFor(() => expect(notes).not.toHaveAttribute("aria-invalid"));
+  },
+};
+
+/**
+ * Rows whose name a vendor already has (records-lists RL-5c): one sentence, one choice for all of
+ * them, skipped by default; choosing plans again with that choice.
+ */
+export const Duplicates: Story = {
+  parameters: {
+    queries: seeded(
+      job({
+        match_attribute: null,
+        possible_duplicates: { attribute: "name", count: 1, names: ["Acme"] },
+        counts: { create: 1, update: 0, skip: 2 },
+      }),
+    ),
+  },
+  beforeEach: () =>
+    mockApi([
+      [
+        /PATCH .*\/imports\//,
+        (_request, body) =>
+          json(
+            200,
+            job({
+              match_attribute: null,
+              on_match: body.on_match as ImportJob["on_match"],
+              possible_duplicates: { attribute: "name", count: 1, names: ["Acme"] },
+              counts: { create: 2, update: 0, skip: 1 },
+            }),
+          ),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const choice = within(
+      canvas.getByRole("group", { name: "1 row matches a vendor already here by name: Acme." }),
+    );
+    await expect(choice.getByRole("radio", { name: "Skip it" })).toBeChecked();
+    await userEvent.click(choice.getByRole("radio", { name: "Create anyway" }));
+    await expect(choice.getByRole("radio", { name: "Create anyway" })).toBeChecked();
+    await expect(await canvas.findByRole("button", { name: "Import 2 vendors" })).toBeEnabled();
   },
 };
 
@@ -252,6 +366,39 @@ export const AppliedOnAPhone: Story = {
   },
 };
 
+/**
+ * An Undo that changes more than 15 records asks first, with what it does and focus on Cancel
+ * (interaction standard FB-4); one of fewer acts at once, as Applied shows.
+ */
+export const UndoAsksFirst: Story = {
+  name: "Undo of many asks first",
+  parameters: {
+    queries: seeded(
+      job({
+        status: "applied",
+        applied_at: new Date(Date.now() - 60_000).toISOString(),
+        applied_by_actor_id: people.ada.id,
+        undo_until: new Date(Date.now() + 9 * 60_000).toISOString(),
+        counts: { create: 18, update: 2, skip: 0 },
+      }),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Undo import" }));
+    const dialog = within(await within(document.body).findByRole("alertdialog"));
+    await waitFor(() =>
+      expect(
+        dialog.getByText(
+          "The 18 vendors it created are archived, and the values it changed on 2 vendors are put back. Any vendors someone changed since are kept.",
+        ),
+      ).toBeVisible(),
+    );
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Undo import" })).toHaveFocus());
+  },
+};
+
 /** Undone: who undid it, and what was kept since someone changed it. */
 export const Undone: Story = {
   parameters: {
@@ -281,8 +428,20 @@ export const Undone: Story = {
  * many rows hold it and why it cannot be read, opened for a choice that every such row takes.
  */
 const tierColumns: ImportJob["columns"] = [
-  { name: "Vendor name", samples: ["Acme"], attribute: "name", currency_of: null },
-  { name: "Tier", samples: ["Gold", "Bronze"], attribute: "tier", currency_of: null },
+  {
+    name: "Vendor name",
+    samples: ["Acme"],
+    attribute: "name",
+    currency_of: null,
+    auto_mapped: true,
+  },
+  {
+    name: "Tier",
+    samples: ["Gold", "Bronze"],
+    attribute: "tier",
+    currency_of: null,
+    auto_mapped: true,
+  },
 ];
 const bronze = (override: ImportJob["values"][number]["override"]) => ({
   column: 1,

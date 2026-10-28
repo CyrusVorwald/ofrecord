@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Output } from "./api";
+import { defineCollection } from "./collections";
 import { formatDateTime } from "./format";
 import { keys } from "./keys";
 
@@ -13,6 +14,41 @@ export const importOptions = (id: string) =>
     queryKey: keys.lists("imports", { import_id: id }),
     queryFn: ({ signal }) => apiFetch("get-import", { import_id: id }, { signal }),
   });
+
+/** An object's imports, newest first, page by page (records-lists RL-6). */
+export const importList = defineCollection("imports", "list-imports");
+export type ImportSummary = Output<"list-imports">["items"][number];
+
+/**
+ * An Undo that changes more than this many records asks first, with what it does (interaction
+ * standard FB-4: a confirmation is for an act that changes more than 15 items).
+ */
+const UNDO_ASKS_OVER = 15;
+export const undoAsks = (counts: ImportJob["counts"] | null) =>
+  !!counts && counts.create + counts.update > UNDO_ASKS_OVER;
+
+/**
+ * What an Undo does, as its confirmation says it: "The 18 parties it created are archived, and
+ * the values it changed on 2 parties are put back. Records someone changed since are kept."
+ */
+export function undoConsequence({ create, update }: ImportJob["counts"], names: Names) {
+  const parts = [
+    create && `The ${countOf(create, names)} it created ${create === 1 ? "is" : "are"} archived`,
+    update && `the values it changed on ${countOf(update, names)} are put back`,
+  ].filter(Boolean);
+  const said = parts.join(", and ");
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}. Any ${names.many.toLowerCase()} someone changed since are kept.`;
+}
+
+/** An import as its list says it: "Imported 3 parties · 1 skipped", "Undone", "Not imported, 3 rows". */
+export function importSummary(item: ImportSummary, names: Names) {
+  if (item.status === "draft")
+    return `Not imported · ${n(item.row_count)} ${item.row_count === 1 ? "row" : "rows"}`;
+  if (item.status === "undone") return "Undone";
+  const counts = item.counts ?? { create: 0, update: 0, skip: 0 };
+  const skipped = counts.skip ? ` · ${n(counts.skip)} skipped` : "";
+  return `Imported ${countOf(counts.create + counts.update, names)}${skipped}`;
+}
 
 const n = (count: number) => count.toLocaleString("en-GB");
 /** "1 vendor", "196 vendors": a count with the object's name, lowercase as the glossary writes it. */
@@ -67,7 +103,7 @@ export const undoUntilSentence = (job: ImportJob) =>
   job.undo_until ? `You can undo it until ${formatDateTime(job.undo_until)}.` : null;
 
 /** Whether an applied import may still be undone at `now`. */
-export const mayUndo = (job: ImportJob, now: Date) =>
+export const mayUndo = (job: Pick<ImportJob, "status" | "undo_until">, now: Date) =>
   job.status === "applied" && !!job.undo_until && new Date(job.undo_until) > now;
 
 /**
@@ -75,7 +111,8 @@ export const mayUndo = (job: ImportJob, now: Date) =>
  * "Choose a column for Name. Every new vendor needs one." Null when none is missing.
  */
 export function missingRequired(job: ImportJob, names: Names): string | null {
-  const filled = new Set(job.columns.map((c) => c.attribute));
+  // A part of an address, `site.city`, fills its attribute (records-lists 6.6).
+  const filled = new Set(job.columns.map((c) => c.attribute?.split(".")[0]));
   const missing = job.attributes.filter((a) => a.is_required && !filled.has(a.slug));
   if (missing.length === 0) return null;
   const list = new Intl.ListFormat("en", { type: "disjunction" }).format(

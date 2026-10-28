@@ -4,10 +4,13 @@ import {
   decodeSpreadsheet,
   doneSentence,
   type ImportJob,
+  importSummary,
   matchSentence,
   mayUndo,
   missingRequired,
   planSentence,
+  undoAsks,
+  undoConsequence,
 } from "./imports";
 
 const names = { one: "Vendor", many: "Vendors" };
@@ -27,6 +30,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       is_required: true,
       is_unique: false,
       not_importable: null,
+      parts: [],
     },
     {
       slug: "code",
@@ -35,9 +39,12 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       is_required: false,
       is_unique: true,
       not_importable: null,
+      parts: [],
     },
   ],
   match_attribute: null,
+  on_match: "skip",
+  possible_duplicates: null,
   counts: { create: 0, update: 0, skip: 0 },
   rows: [],
   created_at: "2026-10-22T12:00:00Z",
@@ -51,6 +58,42 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   value_totals: [],
   kept: null,
   ...patch,
+});
+
+describe("an import's list and its Undo (records-lists RL-6)", () => {
+  const summary = {
+    id: "i",
+    file_name: "vendors.csv",
+    row_count: 3,
+    created_at: "2026-10-22T12:00:00Z",
+    created_by_actor_id: "a",
+    applied_at: null,
+    applied_by_actor_id: null,
+    undo_until: null,
+    undone_at: null,
+    undone_by_actor_id: null,
+  };
+  it("says what each import did", () => {
+    expect(importSummary({ ...summary, status: "draft", counts: null }, names)).toBe(
+      "Not imported · 3 rows",
+    );
+    const counts = { create: 2, update: 1, skip: 1 };
+    expect(importSummary({ ...summary, status: "applied", counts }, names)).toBe(
+      "Imported 3 vendors · 1 skipped",
+    );
+    expect(importSummary({ ...summary, status: "undone", counts }, names)).toBe("Undone");
+  });
+  it("asks before an Undo of more than 15 records, saying what it does", () => {
+    expect(undoAsks({ create: 15, update: 0, skip: 9 })).toBe(false);
+    expect(undoAsks({ create: 15, update: 1, skip: 0 })).toBe(true);
+    expect(undoAsks(null)).toBe(false);
+    expect(undoConsequence({ create: 18, update: 0, skip: 0 }, names)).toBe(
+      "The 18 vendors it created are archived. Any vendors someone changed since are kept.",
+    );
+    expect(undoConsequence({ create: 0, update: 1, skip: 0 }, names)).toBe(
+      "The values it changed on 1 vendor are put back. Any vendors someone changed since are kept.",
+    );
+  });
 });
 
 describe("an import's sentences", () => {
@@ -83,12 +126,30 @@ describe("an import's sentences", () => {
   });
 
   it("name a required attribute no column fills", () => {
-    const columns = [{ name: "Code", samples: [], attribute: "code", currency_of: null }];
+    const column = (name: string, attribute: string) => ({
+      name,
+      samples: [],
+      attribute,
+      currency_of: null,
+      auto_mapped: false,
+    });
+    const columns = [column("Code", "code")];
     expect(missingRequired(job({ columns }), names)).toBe(
       "Choose a column for Name. Every new vendor needs one.",
     );
-    const named = [...columns, { name: "Name", samples: [], attribute: "name", currency_of: null }];
-    expect(missingRequired(job({ columns: named }), names)).toBeNull();
+    expect(
+      missingRequired(job({ columns: [...columns, column("Name", "name")] }), names),
+    ).toBeNull();
+    // A part of a required address fills it (records-lists 6.6).
+    const site = {
+      ...(job().attributes[0] as ImportJob["attributes"][number]),
+      slug: "site",
+      name: "Site",
+      type: "location" as const,
+    };
+    expect(
+      missingRequired(job({ attributes: [site], columns: [column("City", "site.city")] }), names),
+    ).toBeNull();
   });
 
   it("offer Undo only while the window is open", () => {

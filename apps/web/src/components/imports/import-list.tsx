@@ -1,0 +1,194 @@
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useId, useState } from "react";
+import { ActorName } from "@/components/actor-name";
+import { CommandButton } from "@/components/command-button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ErrorMessage, Pending } from "@/components/error-message";
+import { RelativeTime } from "@/components/list-rows";
+import { ShowMore } from "@/components/show-more";
+import { useNow } from "@/hooks/use-now";
+import {
+  type ImportJob,
+  type ImportSummary,
+  importList,
+  importOptions,
+  importSummary,
+  mayUndo,
+  undoAsks,
+  undoConsequence,
+} from "@/lib/imports";
+import { keys } from "@/lib/keys";
+import { useWrite } from "@/lib/writes";
+
+type Names = { one: string; many: string };
+
+/** What an import's Undo reads again: every import, and the records it may have changed. */
+export const undoReads = { invalidates: [keys.lists("imports"), keys.lists("records")] };
+
+/**
+ * Whether an import may still be undone, drawn again the moment its day ends rather than at the
+ * next minute's tick (review N8).
+ */
+export function useUndoOpen(job: Pick<ImportJob, "status" | "undo_until">): boolean {
+  const now = useNow();
+  const [, ended] = useState(0);
+  const until = job.undo_until ? new Date(job.undo_until).getTime() : 0;
+  useEffect(() => {
+    const left = until - Date.now();
+    if (job.status !== "applied" || left <= 0 || left > 2 ** 31 - 1) return;
+    const timer = setTimeout(() => ended((n) => n + 1), left);
+    return () => clearTimeout(timer);
+  }, [until, job.status]);
+  return mayUndo(job, new Date(Math.max(now.getTime(), Date.now())));
+}
+
+/**
+ * An import's Undo (records-lists RL-6): a compensating write, server-confirmed, so its button reads
+ * pending until the answer and nothing is painted first (interaction standard FB-2); one that
+ * changes more than 15 records asks first with what it does, focus on Cancel (FB-4). Its refusal
+ * shows under it in the server's words.
+ */
+export function UndoImport({
+  id,
+  importId,
+  counts,
+  names,
+  onUndone,
+}: {
+  /** The button's id, which the palette's Undo presses and focus returns to. */
+  id?: string;
+  importId: string;
+  counts: ImportJob["counts"] | null;
+  names: Names;
+  onUndone?: (undone: ImportJob) => void;
+}) {
+  const undo = useWrite("undo-import", undoReads);
+  const [asking, setAsking] = useState(false);
+  const buttonId = id ?? `undo-${importId}`;
+  const send = () =>
+    undo.mutate(
+      { import_id: importId },
+      {
+        onSuccess: (undone) => {
+          setAsking(false);
+          onUndone?.(undone);
+        },
+      },
+    );
+  const button = (
+    <CommandButton
+      id={buttonId}
+      size="sm"
+      variant="outline"
+      touch
+      pending={undo.isPending && !asking}
+      onClick={() => (undoAsks(counts) ? setAsking(true) : send())}
+    >
+      Undo import
+    </CommandButton>
+  );
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {button}
+      {undoAsks(counts) && counts && (
+        <ConfirmDialog
+          open={asking}
+          title="Undo this import?"
+          text={undoConsequence(counts, names)}
+          action="Undo import"
+          pending={undo.isPending}
+          error={undo.error}
+          finalFocus={() => document.getElementById(buttonId)}
+          onConfirm={send}
+          onCancel={() => setAsking(false)}
+        />
+      )}
+      {undo.error && !asking && <ErrorMessage error={undo.error} />}
+    </div>
+  );
+}
+
+/**
+ * An object's imports, newest first (records-lists RL-6), as Attio's and Pipedrive's import history
+ * list them: each file with what it did, who and when, and Undo while its day lasts, so an import
+ * is undone after leaving its page. A draft is listed too, so one left at its mapping is found again.
+ */
+export function ImportList({
+  objectId,
+  names,
+  params,
+  heading = "shown",
+}: {
+  objectId: string;
+  names: Names;
+  params: { projectSlug: string; objectSlug: string };
+  /** Under the Imports tab, which names the list, its heading is for assistive technology alone. */
+  heading?: "shown" | "sr-only";
+}) {
+  const id = useId();
+  const query = useInfiniteQuery(importList.infiniteListOptions({ object_id: objectId }));
+  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+      <h2 id={id} className={heading === "sr-only" ? "sr-only" : "font-medium"}>
+        Past imports
+      </h2>
+      {!query.data ? (
+        <Pending error={query.error} what="imports" />
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No {names.many.toLowerCase()} have been imported yet.
+        </p>
+      ) : (
+        <>
+          <ul className="flex flex-col divide-y border-y">
+            {items.map((item) => (
+              <ImportListRow key={item.id} item={item} names={names} params={params} />
+            ))}
+          </ul>
+          <ShowMore pages={query} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function ImportListRow({
+  item,
+  names,
+  params,
+}: {
+  item: ImportSummary;
+  names: Names;
+  params: { projectSlug: string; objectSlug: string };
+}) {
+  const queryClient = useQueryClient();
+  const open = useUndoOpen(item);
+  const by = item.undone_by_actor_id ?? item.applied_by_actor_id ?? item.created_by_actor_id;
+  const at = item.undone_at ?? item.applied_at ?? item.created_at;
+  return (
+    <li className="flex min-h-11 flex-col gap-x-4 gap-y-1 py-2 md:flex-row md:items-center">
+      <div className="min-w-0 md:flex-1">
+        <Link
+          to="/projects/$projectSlug/objects/$objectSlug/imports/$importId"
+          params={{ ...params, importId: item.id }}
+          className="block truncate font-medium underline-offset-4 hover:underline"
+        >
+          {item.file_name}
+        </Link>
+        <p className="text-sm text-muted-foreground">
+          {importSummary(item, names)} · <ActorName id={by} /> <RelativeTime at={at} />
+        </p>
+      </div>
+      {open && (
+        <UndoImport
+          importId={item.id}
+          counts={item.counts}
+          names={names}
+          onUndone={(undone) => queryClient.setQueryData(importOptions(item.id).queryKey, undone)}
+        />
+      )}
+    </li>
+  );
+}
