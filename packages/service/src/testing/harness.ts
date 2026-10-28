@@ -381,6 +381,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ...(options.calendars && { calendars: options.calendars }),
     },
     clock,
+    release: "development",
     followers: eventFollowers,
     maintenance: maintenanceTasks,
     raiseFailedJob,

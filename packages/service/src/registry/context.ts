@@ -86,7 +86,7 @@ export async function runInContext<T>(
           ports: deps.ports,
           defaults: deps.defaults,
           publicUrl: deps.publicUrl,
-          release: deps.release ?? "development",
+          release: deps.release,
           ...(deps.capture && { capture: deps.capture }),
           permissions,
           require: permissions.require,
