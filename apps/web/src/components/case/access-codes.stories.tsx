@@ -32,6 +32,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Presses Set code: its popover and the code's field. */
+async function openSetCode(
+  canvas: ReturnType<typeof within>,
+  userEvent: Parameters<NonNullable<Story["play"]>>[0]["userEvent"],
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
+  const open = await layer();
+  return { open, field: open.getByRole("textbox", { name: "Access code" }) };
+}
+
 /** Set code's popover, once it has opened beside its button. */
 const layer = async () => {
   const found = await screen.findByRole("dialog", { name: "Access code for Dana Reyes" });
@@ -62,9 +72,7 @@ export const EmailWaits: Story = {
 /** Set code fills in a generated code of clear characters, and Generate makes another. */
 export const Generated: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
-    const open = await layer();
-    const field = open.getByRole("textbox", { name: "Access code" });
+    const { open, field } = await openSetCode(canvas, userEvent);
     const first = (field as HTMLInputElement).value;
     await expect(first).toMatch(/^[2-9A-HJKMNP-Z]{8}$/);
     await userEvent.click(open.getByRole("button", { name: "Generate" }));
@@ -151,9 +159,7 @@ export const Refused: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
-    const open = await layer();
-    const field = open.getByRole("textbox", { name: "Access code" });
+    const { open, field } = await openSetCode(canvas, userEvent);
     await expect(field).toHaveAccessibleDescription(
       "A new one is filled in; change it if you like, 6 to 32 letters and digits. Give it to Dana Reyes by phone or in person. OfRecord never emails it.",
     );
@@ -172,9 +178,7 @@ export const Saved: Story = {
   beforeEach: () => mockApi([[/POST .*\/access-codes\//, () => json(200, code("set"))]]),
   args: { detail: detailWith(code("unset")) },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Set code" }));
-    const open = await layer();
-    const field = open.getByRole("textbox", { name: "Access code" });
+    const { open, field } = await openSetCode(canvas, userEvent);
     await userEvent.clear(field);
     await userEvent.type(field, "RIVER42");
     await userEvent.click(open.getByRole("button", { name: "Set code" }));

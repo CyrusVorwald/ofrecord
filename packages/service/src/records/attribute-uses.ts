@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { asSystem } from "../permissions.ts";
-import { resolveReferences } from "../processes/references.ts";
+import { resolveReferences, skippedSteps } from "../processes/references.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -184,10 +184,6 @@ export async function clearedDefaultRefusal(
            WHERE p.object_id = ${a.object_id} AND p.archived_at IS NULL
            ORDER BY p.name, p.id`,
     );
-    const skips = (report: { findings: { code: string; level: string; message: string }[] }) =>
-      report.findings.filter(
-        (f) => f.level === "blocking" && (f.code === "never-applies" || f.code === "unsatisfiable"),
-      );
     for (const p of processes) {
       const definition = ProcessDefinition.parse(p.definition);
       const references = await resolveReferences(tx, {
@@ -195,8 +191,8 @@ export async function clearedDefaultRefusal(
         objectId: a.object_id,
         processId: p.id,
       });
-      const before = new Set(skips(verify(definition, references)).map((f) => f.message));
-      const after = skips(
+      const before = new Set(skippedSteps(verify(definition, references)).map((f) => f.message));
+      const after = skippedSteps(
         verify(definition, {
           ...references,
           attributes: references.attributes.map((r) =>

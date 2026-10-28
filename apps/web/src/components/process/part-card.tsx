@@ -118,10 +118,10 @@ export const Marks = ({ problems }: { problems: Problem[] }) =>
   ));
 
 /**
- * A stage's heading in the stack, or a milestone's card at its end, opening in place into its name
- * and `fields`; a stage that holds no requirement, and any milestone, can be removed.
+ * A stage's heading in the stack, or a milestone's card at its end, opening into its name and
+ * `fields` in the editor's side panel while its row stays; a stage that holds no requirement, and
+ * any milestone, can be removed.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function PartCard<S extends Part>({
   section,
   id,

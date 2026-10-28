@@ -87,13 +87,22 @@ const waiving = { parameters: { url: "/?requirement=budget&act=waive" } };
 const settled = (name: string) =>
   waitFor(() => expect(screen.getByRole("dialog", { name })).toBeVisible());
 const reassigning = { parameters: { url: "/?requirement=budget&act=reassign" } };
+/** Opens the requirement's menu: its items. */
+async function menuItems(userEvent: Parameters<NonNullable<Story["play"]>>[0]["userEvent"]) {
+  await userEvent.click(menu());
+  return screen.findAllByRole("menuitem");
+}
+/** The layer `name` gone, and focus back on the menu that opened it. */
+async function closedToMenu(name: string) {
+  await waitFor(() => expect(screen.queryByRole("dialog", { name })).toBeNull());
+  await waitFor(() => expect(menu()).toHaveFocus());
+}
 
 /** Every command offered, Remove last below a separator; an item opens its form with focus in it. */
 export const AllFour: Story = {
   name: "All four",
   play: async ({ userEvent }) => {
-    await userEvent.click(menu());
-    const items = await screen.findAllByRole("menuitem");
+    const items = await menuItems(userEvent);
     await expect(items.map((i) => i.textContent)).toEqual([
       "Reassign",
       "Waive",
@@ -110,8 +119,7 @@ export const AllFour: Story = {
     await waitFor(() => expect(reason).toHaveFocus());
     await settled("Waive");
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waive" })).toBeNull());
-    await waitFor(() => expect(menu()).toHaveFocus());
+    await closedToMenu("Waive");
   },
 };
 
@@ -120,8 +128,7 @@ export const OnlyReassign: Story = {
   name: "Only reassign",
   args: { detail: offering([route("reassign")]) },
   play: async ({ userEvent }) => {
-    await userEvent.click(menu());
-    const items = await screen.findAllByRole("menuitem");
+    const items = await menuItems(userEvent);
     await expect(items.map((i) => i.textContent)).toEqual(["Reassign"]);
   },
 };
@@ -182,8 +189,7 @@ export const BackClosesTheForm: Story = {
       expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
     );
     shown?.history.back();
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waive" })).toBeNull());
-    await waitFor(() => expect(menu()).toHaveFocus());
+    await closedToMenu("Waive");
   },
 };
 
@@ -198,8 +204,7 @@ export const VetoedMenu: Story = {
   name: "Vetoed menu",
   args: { detail: vetoed },
   play: async ({ userEvent }) => {
-    await userEvent.click(menu());
-    const items = await screen.findAllByRole("menuitem");
+    const items = await menuItems(userEvent);
     await expect(items.map((i) => i.textContent)).toEqual(["Override veto", "Reopen"]);
   },
 };

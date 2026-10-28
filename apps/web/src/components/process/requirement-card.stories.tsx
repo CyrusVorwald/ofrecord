@@ -656,6 +656,14 @@ export const RemovePrunes: Story = {
  * focus on it, and names what it undid; Move up is said and undone the same way, and Undo of an
  * act is closed once another change follows it.
  */
+/** Presses the toast's Undo of removing the legal review: the toasts. */
+async function undoTheRemoval() {
+  const notices = within(document.body);
+  const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
+  await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+  return notices;
+}
+
 export const RemoveThenUndo: Story = {
   decorators: [withShell, withToaster],
   play: async ({ canvas }) => {
@@ -664,9 +672,7 @@ export const RemoveThenUndo: Story = {
     await waitFor(() =>
       expect(canvas.queryByRole("group", { name: "Sentinel legal review" })).toBeNull(),
     );
-    const notices = within(document.body);
-    const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
-    await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+    const notices = await undoTheRemoval();
     // Its row comes back where it was, with focus on it; its card closed as it was removed.
     await waitFor(() => expect(card(canvas, "legal")).toHaveFocus());
     await expect(
@@ -693,9 +699,7 @@ export const RemoveThenUndoStrict: Story = {
   play: async ({ canvas }) => {
     await openLegal(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Remove" }));
-    const notices = within(document.body);
-    const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
-    await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+    const notices = await undoTheRemoval();
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
     await expect(notices.queryByText(/Not undone/)).toBeNull();
   },
@@ -827,9 +831,7 @@ export const DeleteKey: Story = {
     card(canvas, "legal").focus();
     await userEvent.keyboard("{Delete}");
     await waitFor(() => expect(canvas.queryByRole("button", { name: sentences.legal })).toBeNull());
-    const notices = within(document.body);
-    const removed = await notices.findByRole("dialog", { name: "Removed Sentinel legal review" });
-    await userEvent.click(within(removed).getByRole("button", { name: "Undo" }));
+    await undoTheRemoval();
     await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
   },
 };

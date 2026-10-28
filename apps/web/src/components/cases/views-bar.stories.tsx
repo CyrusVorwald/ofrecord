@@ -83,6 +83,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Presses Save as new view and types `name`: its popover. */
+async function nameView(
+  canvas: ReturnType<typeof within>,
+  userEvent: Parameters<NonNullable<Story["play"]>>[0]["userEvent"],
+  name: string,
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
+  const named = await naming();
+  await userEvent.type(named.getByRole("textbox", { name: "Name" }), name);
+  return named;
+}
+
 /** Save as new view's popover, once it has opened beside its button. */
 const naming = async () => {
   const layer = await screen.findByRole("dialog", { name: "Save as new view" });
@@ -335,9 +347,7 @@ export const SavingANewView: Story = {
     ]);
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
-    const named = await naming();
-    await userEvent.type(named.getByRole("textbox", { name: "Name" }), "Sentinel late ones");
+    const named = await nameView(canvas, userEvent, "Sentinel late ones");
     // Every View the bar reads as current from the press on: never All, even for a render.
     const nav = canvas.getByRole("navigation", { name: "Views" });
     const currents: (string | null | undefined)[] = [];
@@ -371,9 +381,7 @@ export const SaveFails: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
-    const named = await naming();
-    await userEvent.type(named.getByRole("textbox", { name: "Name" }), "Sentinel late ones");
+    const named = await nameView(canvas, userEvent, "Sentinel late ones");
     await userEvent.click(named.getByRole("button", { name: "Save view" }));
     await expect(await canvas.findByText("Sentinel you may not save views here.")).toBeVisible();
     // A refusal is the reader's to act on, so it gives no reference to report.

@@ -241,9 +241,7 @@ export const Refused: Story = {
   ),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Migrate to version 2" }));
-    const act = await screen.findByRole("button", { name: "Migrate Case 4" });
-    await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
-    await userEvent.click(act);
+    await migrateWhenConfirmed(userEvent);
     const alert = await screen.findByRole("alert");
     await expect(alert).toHaveTextContent(
       "Sentinel this case already runs under version 2 or later.",
@@ -252,6 +250,15 @@ export const Refused: Story = {
     await expect(canvas.getByRole("link", { name: /^Case 4/, hidden: true })).toBeVisible();
   },
 };
+
+/** Presses Migrate Case 4 in its dialog once its confirmation describes it. */
+async function migrateWhenConfirmed(
+  userEvent: Parameters<NonNullable<Story["play"]>>[0]["userEvent"],
+) {
+  const act = await screen.findByRole("button", { name: "Migrate Case 4" });
+  await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
+  await userEvent.click(act);
+}
 
 /** One of two cases moved: it leaves, and focus goes to the next row's button. */
 export const OneOfTwoMoved: Story = {
@@ -262,9 +269,7 @@ export const OneOfTwoMoved: Story = {
     await userEvent.click(
       canvas.getAllByRole("button", { name: "Migrate to version 2" })[0] as HTMLElement,
     );
-    const act = await screen.findByRole("button", { name: "Migrate Case 4" });
-    await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
-    await userEvent.click(act);
+    await migrateWhenConfirmed(userEvent);
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Migrate to version 2" })).toHaveFocus(),
     );
@@ -289,9 +294,7 @@ export const EmptyAfterMigration: Story = {
   }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Migrate to version 2" }));
-    const act = await screen.findByRole("button", { name: "Migrate Case 4" });
-    await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
-    await userEvent.click(act);
+    await migrateWhenConfirmed(userEvent);
     await waitFor(() =>
       expect(canvas.getByRole("heading", { level: 3, name: "Open cases" })).toHaveFocus(),
     );

@@ -90,7 +90,7 @@ type RouteCommandState = ReturnType<typeof useRouteCommand<RouteCommand>>;
 const destructive: RouteCommand[] = ["remove-requirement", "close-case"];
 
 /** The id of a route command's act, which takes focus in a layer with no field (Migrate). */
-export const ROUTE_ACT = "route-command-act";
+const ROUTE_ACT = "route-command-act";
 
 /** How a route command's layer opens and closes: its open state, Cancel's discard, and its focus. */
 export interface LayerState {

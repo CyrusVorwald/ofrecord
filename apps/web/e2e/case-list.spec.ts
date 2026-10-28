@@ -14,6 +14,26 @@ const list = "/projects/purchasing/cases";
 const rowOf = (page: Page, caseNumber: number) =>
   page.getByRole("link").filter({ hasText: new RegExp(`^Case ${caseNumber}\\D`) });
 
+/** Saves the list as a new View named `name`, made by the server and current. */
+async function saveNewView(page: Page, name: string) {
+  await nameNewView(page, name);
+  const created = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
+  );
+  await page.getByRole("button", { name: "Save view" }).click();
+  await viewIsCurrent(page, name);
+  expect((await created).status()).toBe(201);
+}
+
+/** Save as new view, then the name in its popover, as a person names the view. */
+async function nameNewView(page: Page, name: string) {
+  await page.getByRole("button", { name: "Save as new view" }).click();
+  await page
+    .getByRole("dialog", { name: "Save as new view" })
+    .getByRole("textbox", { name: "Name" })
+    .fill(name);
+}
+
 /** Sets a filter as a person would: the Filter menu on a desktop, the sheet's select on a phone. */
 async function chooseFilter(page: Page, filter: string, value: string) {
   if (phone(page)) {
@@ -136,17 +156,7 @@ test("a View is saved, reopened after a reload, changed, and saved again", async
     await page.goto(`${list}?view=active&final_state=active&q=${run}`);
     await chooseFilter(page, "Overdue", "Overdue");
     await expect(page).toHaveURL(/overdue=true/);
-    await page.getByRole("button", { name: "Save as new view" }).click();
-    await page
-      .getByRole("dialog", { name: "Save as new view" })
-      .getByRole("textbox", { name: "Name" })
-      .fill(`Late ${run}`);
-    const created = page.waitForResponse(
-      (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
-    );
-    await page.getByRole("button", { name: "Save view" }).click();
-    await viewIsCurrent(page, `Late ${run}`);
-    expect((await created).status()).toBe(201);
+    await saveNewView(page, `Late ${run}`);
 
     await page.reload();
     await viewIsCurrent(page, `Late ${run}`);
@@ -184,17 +194,7 @@ test("a shared View appears for another member and they cannot change it", async
   const approver = await signedInPage({ playwright, page: other, baseURL: origin }, "approver");
   try {
     await page.goto(`${list}?view=active&final_state=active&overdue=true`);
-    await page.getByRole("button", { name: "Save as new view" }).click();
-    await page
-      .getByRole("dialog", { name: "Save as new view" })
-      .getByRole("textbox", { name: "Name" })
-      .fill(`Team ${run}`);
-    const created = page.waitForResponse(
-      (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
-    );
-    await page.getByRole("button", { name: "Save view" }).click();
-    await viewIsCurrent(page, `Team ${run}`);
-    expect((await created).status()).toBe(201);
+    await saveNewView(page, `Team ${run}`);
     const shared = page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/views/"),
     );
@@ -294,11 +294,7 @@ test("focus stays on the control a person used", async ({ page, signedIn }, test
     await expect(filter).toBeFocused();
 
     await page.goto(`${list}?view=active&final_state=active&q=${run}&overdue=true`);
-    await page.getByRole("button", { name: "Save as new view" }).click();
-    await page
-      .getByRole("dialog", { name: "Save as new view" })
-      .getByRole("textbox", { name: "Name" })
-      .fill(`Focus ${run}`);
+    await nameNewView(page, `Focus ${run}`);
     const created = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
     );
