@@ -155,7 +155,8 @@ export const Plan: Story = {
   play: async ({ canvas }) => {
     const vendor = canvas.getByRole("combobox", { name: "Attribute for Vendor name" });
     await expect(vendor).toHaveValue("name");
-    await expect(vendor).toHaveAccessibleDescription("Matched by name");
+    // Said once for the file: two columns kept what their headers named.
+    await expect(canvas.getByText("Matched by name: 2 of 3 columns.")).toBeVisible();
     await expect(canvas.getByRole("combobox", { name: "Attribute for Notes" })).toHaveValue("");
     await expect(canvas.getAllByRole("option", { name: "Site › City" })[0]).toBeEnabled();
     await expect(
