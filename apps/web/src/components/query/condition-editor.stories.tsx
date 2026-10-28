@@ -210,3 +210,40 @@ export const Counted: Story = {
     await expect(canvas.getByText("3 cases")).toBeVisible();
   },
 };
+
+/** A text condition opens on its value, its operator set to contains: typing and Enter apply it (RL-9). */
+export const AText: Story = {
+  name: "A text value takes the typing",
+  args: { field: { key: "attribute:vendor", name: "Sentinel vendor", kind: "text", many: false } },
+  play: async ({ canvas, args, userEvent }) => {
+    const value = canvas.getByRole("textbox", { name: "Value" });
+    await expect(value).toHaveFocus();
+    await expect(canvas.getByRole("combobox", { name: "Operator" })).toHaveValue("contains");
+    await userEvent.keyboard("north{Enter}");
+    await expect(args.onApply).toHaveBeenCalledWith({
+      field: "attribute:vendor",
+      op: "contains",
+      value: "north",
+    });
+  },
+};
+
+/** A choice opens on its first value, so Space ticks it (RL-9). */
+export const AChoiceFocus: Story = {
+  name: "A choice opens on its first value",
+  args: {
+    field: {
+      key: "attribute:category",
+      name: "Sentinel category",
+      kind: "choice",
+      many: false,
+      options: [
+        { id: "a", label: "Sentinel equipment" },
+        { id: "b", label: "Sentinel services" },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("checkbox", { name: "Sentinel equipment" })).toHaveFocus();
+  },
+};

@@ -17,7 +17,7 @@ import { ListFilterIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import type { ListField } from "@/lib/query-fields";
-import { ConditionEditor, Counted, countWords } from "./condition-editor";
+import { ConditionEditor, Counted, countWords, focusValue } from "./condition-editor";
 
 /** A field's choice in the Filter menu: one of its values, or the field, which opens its editor. */
 export type FieldOption = {
@@ -151,7 +151,13 @@ export function FieldMenu({
         </ComboboxContent>
       </Combobox>
       <Popover open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <PopoverContent anchor={button} align="start" aria-label="Filter" className="w-auto">
+        <PopoverContent
+          initialFocus={focusValue}
+          anchor={button}
+          align="start"
+          aria-label="Filter"
+          className="w-auto"
+        >
           {editing && (
             <ConditionEditor
               field={editing}
