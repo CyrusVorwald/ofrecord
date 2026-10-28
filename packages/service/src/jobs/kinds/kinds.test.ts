@@ -14,7 +14,7 @@ import {
   CHECK_NOTICE_OPENED_JOB,
   RECORD_DELIVERY_FAILURE_JOB,
 } from "../../notifications/delivery-queue.ts";
-import { SEND_DIGESTS_JOB } from "../../notifications/digest.ts";
+import { SEND_DIGESTS_JOB, sendDigest } from "../../notifications/digest.ts";
 import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
 import { rows } from "../../session/index.ts";
 import { lockTx } from "../../sql.ts";
@@ -58,6 +58,9 @@ describe("job kinds", () => {
       // notice to them about their own reminder (wave 7, IW-7).
       selfReminder.name,
       SEND_DIGESTS_JOB,
+      // One person's summary that fails leaves their notices held for the next day's, as the hourly
+      // run's own failure does; telling an admin by mail would be mail about mail (quality D-5).
+      sendDigest.name,
       RECORD_JOB_FAILURE_JOB,
       versionChecks.name,
       decideChecks.name,
