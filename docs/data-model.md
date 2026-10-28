@@ -388,8 +388,8 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `project_audit_watches` (2) | in a visible Project | with `project.manage` | `process_id`, `starts_cases`, with `project.manage` | with `project.manage`, which turns the watch off |
 | `actor_grants` (A) | yes | yes | `revoked_at`, once, from null only, by trigger | no |
 | `projects` | yes | yes | `next_case_number`, `name`, `archived_at` | no |
-| `organization_settings` (A) | in a visible Organization, or the worker across Organizations | its home Organization | `checks_ceiling`, `profile_ceiling_seen`, the four calendar columns, and the four reminder columns, in its home Organization | no |
-| `members` | yes | yes | `idp_issuer`, `idp_subject`, `status`, `time_zone`, `time_zone_chosen`, `home_view`, `home_view_target_id`, `work_seen_at`, `single_key_shortcuts`, `time_format`, `theme` | no |
+| `organization_settings` (A) | in a visible Organization, or the worker across Organizations | its home Organization | `checks_ceiling`, `profile_ceiling_seen`, the four calendar columns, and the four reminder columns, in its home Organization; `join_role_id` only by whoever manages the Organization, never a role that administers or manages, by trigger (review R2-5) | no |
+| `members` | yes | yes | `idp_issuer`, `idp_subject`, `status` (another member's only by whoever manages members, or a member taking their own invitation, by trigger, review R2-5), `time_zone`, `time_zone_chosen`, `home_view`, `home_view_target_id`, `work_seen_at`, `single_key_shortcuts`, `time_format`, `theme` | no |
 | `join_domains` | in its home Organization, or the worker across Organizations | with `org.manage` | `verified_by`, `verified_at`, with `org.manage` | with `org.manage` |
 | `objects` | yes | yes | `name`, `plural_name`, `title_attribute_id` | no |
 | `object_namings` | yes | yes | `active_until` | no |
