@@ -9917,6 +9917,12 @@
               "null"
             ]
           },
+          "currency_of": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -9930,7 +9936,8 @@
         "required": [
           "name",
           "samples",
-          "attribute"
+          "attribute",
+          "currency_of"
         ],
         "type": "object"
       },

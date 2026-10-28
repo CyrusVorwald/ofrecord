@@ -191,7 +191,10 @@ export const Background: Story = {
     ]),
   play: async ({ userEvent }) => {
     await exportFromMenu(userEvent);
-    await expect(await body.findByText("Export ready · Overdue, 12,340 cases")).toBeVisible();
+    // The list as it stood when it was built, the instant it was made ready (re-check R3-S2).
+    await expect(
+      await body.findByText(/^Export ready · Overdue, 12,340 cases · as it stood at \d\d:\d\d$/),
+    ).toBeVisible();
     await expect(body.getByRole("button", { name: "Download" })).toBeVisible();
   },
 };
