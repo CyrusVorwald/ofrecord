@@ -80,7 +80,9 @@ const roots = [
   ...readdirSync("packages/adapters").map((p) => `packages/adapters/${p}/src`),
 ].filter((root) => sourceFiles.some((f) => f.startsWith(`${root}/`)));
 const ignores = [
-  // A test states its setup in full; a story and a browser test are held to the rest's rule.
+  // A test's setup repeated in three files moves to src/testing/ by review (CLAUDE.md, Tests), not
+  // by this scan, which would also count a test's assertions; a story and a browser test are held
+  // to the rest's rule.
   "**/*.test.ts",
   "**/*.test.tsx",
   // Test support.
