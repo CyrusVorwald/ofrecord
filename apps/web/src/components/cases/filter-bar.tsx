@@ -522,7 +522,7 @@ export function FilterBar({
         onScroll={measureStrip}
         className={cn(
           "contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-1 md:overflow-x-auto md:py-0.5",
-          hiddenChips > 0 && "md:[mask-image:linear-gradient(to_right,black_80%,transparent)]",
+          hiddenChips > 0 && "md:mask-r-from-80%",
         )}
       >
         {setKeys.map((key) => (
