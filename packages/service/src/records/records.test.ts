@@ -1214,12 +1214,17 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       object_id: objectId,
       title_attribute_id: ids.label,
     });
-    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    const choiceWaits = sql`wait_event_type = 'Lock' AND query LIKE '%object_namings%'`;
+    await untilWaiting(h, choiceWaits);
     const archiving = h.run("archive-attribute", "admin", { attribute_id: ids.label });
-    // The archive either finishes, or waits behind the choice.
+    // The archive either finishes, or waits behind the choice for the Object.
     await Promise.race([
       archiving.catch(() => {}),
-      untilWaiting(h, sql`wait_event_type = 'Lock'`, 2),
+      untilWaiting(
+        h,
+        sql`wait_event_type = 'Lock' AND (query LIKE '%object_namings%' OR query LIKE '%FROM objects%')`,
+        2,
+      ),
     ]);
     release.resolve();
     await holding;
