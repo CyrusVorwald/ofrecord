@@ -340,7 +340,8 @@ function MenuSection({
           aria-description={note}
           value={item.id}
           disabled={item.disabledReason !== undefined}
-          closeOnClick={false}
+          // A choice that asks first closes the menu for its question; sharing keeps it open.
+          closeOnClick={item.opens === true}
         >
           {words}
         </DropdownMenuRadioItem>
