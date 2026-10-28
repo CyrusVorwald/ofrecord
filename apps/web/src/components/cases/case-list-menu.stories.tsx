@@ -391,7 +391,8 @@ export const AsOf: Story = {
     await expect(field).toHaveFocus();
     await userEvent.type(field, "2026-05-03T14:05");
     await userEvent.click(body.getByRole("button", { name: "Show" }));
-    await expect(args.onAsOf).toHaveBeenCalledWith(new Date("2026-05-03T14:05").toISOString());
+    // In the zone times are shown in, UTC for a story (review R2-S5).
+    await expect(args.onAsOf).toHaveBeenCalledWith("2026-05-03T14:05:00.000Z");
     await waitFor(() =>
       expect(body.getByRole("button", { name: "Case list actions" })).toHaveFocus(),
     );
