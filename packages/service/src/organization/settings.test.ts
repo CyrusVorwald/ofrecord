@@ -152,6 +152,39 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     expect(first.body).toMatchObject({ checks_ceiling: "off", checks_ceiling_in_force: "off" });
   });
 
+  it("records nothing when a save repeats the reminders, a meeting setting, or the home view", async () => {
+    const reminders = { first_after_days: 2, every_days: 3, warn_before_days: 1, max: 4 };
+    const meetings = {
+      ai: "off",
+      capture_rules: [
+        {
+          id: "outside-ok",
+          version: 1,
+          name: "Outside",
+          when: { outside_attendees: true },
+          action: "override",
+        },
+      ],
+    };
+    const default_home_view = { kind: "work", id: null };
+    const save = () =>
+      h.run("update-organization-settings", "admin", { reminders, meetings, default_home_view });
+    const before = (await changes()).length;
+    await save();
+    await save();
+    expect((await changes()).slice(before).map((c) => c.setting)).toEqual([
+      "reminders",
+      "meeting_ai",
+      "meeting_capture_rules",
+      "default_home_view",
+    ]);
+    await h.run("update-organization-settings", "admin", {
+      reminders: null,
+      meetings: { ai: null, capture_rules: null },
+      default_home_view: null,
+    });
+  });
+
   describe("the working calendar", () => {
     const newYork = {
       time_zone: "America/New_York",
