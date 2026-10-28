@@ -18,7 +18,7 @@ import { textLink } from "@/components/tab-link";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import { remindedText } from "@/lib/calendar";
-import { type Act, type CaseSearch, openAct, submitting } from "@/lib/case";
+import { type Act, type CaseSearch, closeAct, openAct, submitting } from "@/lib/case";
 import type { LostRace } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -235,13 +235,7 @@ export function RequirementDetail({
       </div>
 
       <div className="flex flex-col gap-6 empty:hidden">
-        <RequirementCommand
-          key={act}
-          detail={detail}
-          requirement={requirement}
-          act={act}
-          onDone={announce}
-        />
+        <RequirementCommand detail={detail} requirement={requirement} act={act} onDone={announce} />
 
         {[...cited, ...own].length > 0 && (
           <Section title="Evidence" level={3}>
@@ -424,16 +418,7 @@ function DeliveryFailed({
 }) {
   const navigate = useNavigate();
   const on = failed.reassign_requirement_id;
-  const reassign = on && (
-    <Button
-      variant="outline"
-      size="sm"
-      touch
-      onClick={() => void openAct(navigate, "reassign", on)}
-    >
-      Reassign
-    </Button>
-  );
+  const reassign = on ? () => void openAct(navigate, "reassign", on) : undefined;
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-pretty">{failed.sentence}</p>
@@ -442,10 +427,14 @@ function DeliveryFailed({
           failed={failed}
           projectId={detail.case.project_id}
           caseId={detail.case.id}
-          beside={reassign}
+          onReassign={reassign}
         />
       ) : (
-        reassign
+        reassign && (
+          <Button variant="outline" size="sm" touch onClick={reassign}>
+            Reassign
+          </Button>
+        )
       )}
     </div>
   );
@@ -472,6 +461,7 @@ function Where({
 }) {
   // A task to set a code is about its participant, and opens on their field (wave 7).
   const task = requirement.completedBy?.setAccessCode;
+  const navigate = useNavigate();
   return (
     <div className="flex flex-col gap-2">
       <Explanation detail={detail} requirement={requirement} />
@@ -497,6 +487,8 @@ function Where({
         detail={detail}
         actorIds={task ? [task] : requirement.waitingOn}
         openFirst={setCode || task !== undefined}
+        // Closed, the address no longer opens it, so a reload or Back does not ask again.
+        onClosed={setCode ? () => void closeAct(navigate) : undefined}
       />
     </div>
   );

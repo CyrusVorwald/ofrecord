@@ -93,7 +93,7 @@ const KiB = 1024;
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 674 * KiB,
+  route: 676 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli

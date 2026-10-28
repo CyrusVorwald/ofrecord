@@ -1,17 +1,18 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { useNavigate } from "@tanstack/react-router";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
 import { ReferencePicker } from "@/components/process/reference-picker";
 import { RadioChoice } from "@/components/radio-choice";
-import { type Act, closeAct } from "@/lib/case";
+import type { Act } from "@/lib/case";
 import { useActorNames } from "@/lib/tables";
-import { useActActions, useHeldAct } from "./case-actions";
+import { useActActions } from "./case-actions";
 import {
   type LayerState,
+  ReasonForm,
   type RouteCommand,
   RouteCommandLayer,
   useRouteCommand,
+  useRouteLayer,
 } from "./route-command";
 
 const MENU = "requirement-actions";
@@ -24,7 +25,6 @@ const items = [
   { act: "reopen", label: "Reopen", command: "reopen-requirement" },
   { act: "remove", label: "Remove", command: "remove-requirement" },
 ] as const satisfies { act: Act; label: string; phrase?: string; command: RouteCommand }[];
-type Item = (typeof items)[number];
 
 /** The forms the engine offers the reader on this requirement. */
 export const offeredActs = (detail: CaseDetail, requirementId: string) =>
@@ -56,12 +56,12 @@ const menuAnchor = {
 };
 
 /**
- * The form `act` opens on the requirement, when the engine offers it as the form opens: Reassign in
- * a popover on the requirement's "..." control, the others in a dialog over the page
- * (docs/client-architecture.md, Changing a case's route). It stays while open, so a conflict or
- * refusal that ends the offer keeps its message and what was typed; Escape and Back keep it too.
- * Once the command is applied it closes and `onDone` hears the case as it now stands; Escape,
- * Back, and Cancel return focus to the menu.
+ * The form `act` opens on the requirement, when the engine offers it as the form's round begins:
+ * Reassign in a popover on the requirement's "..." control, the others in a dialog over the page
+ * (docs/client-architecture.md, Changing a case's route). It stays mounted while closed, so
+ * Escape and Back keep what was typed, and while open, so a conflict or refusal that ends the offer
+ * keeps its message. Once the command is applied it closes and `onDone` hears the case as it now
+ * stands; Escape, Back, and Cancel return focus to the menu.
  */
 export function RequirementCommand({
   detail,
@@ -74,39 +74,20 @@ export function RequirementCommand({
   act: Act | undefined;
   onDone: (result: CaseDetail) => void;
 }) {
-  const navigate = useNavigate();
-  const { held, key, open, next } = useHeldAct(act, ACTS);
-  // The menu, unless an applied command moved focus on, as `onDone` does.
-  const returnTo = useRef<string | null>(MENU);
-  const [item] = useState(() => offeredActs(detail, requirement.id));
-  const offered = item.find((i) => i.act === held);
-  if (!offered) return null;
-  const layer: LayerState = {
-    open,
-    onOpenChange: (shown) => {
-      if (shown) return;
-      returnTo.current = MENU;
-      void closeAct(navigate);
-    },
-    onReset: next,
-    finalFocus: () => (returnTo.current ? document.getElementById(returnTo.current) : false),
-  };
-  const done = async (result: CaseDetail) => {
-    returnTo.current = null;
-    await closeAct(navigate);
-    next();
-    onDone(result);
-  };
-  return offered.command === "reassign" ? (
-    <ReassignForm key={key} detail={detail} requirement={requirement} layer={layer} onDone={done} />
-  ) : (
-    <ReasonForm
+  const { held, key, layer, done } = useRouteLayer(act, ACTS, MENU);
+  if (!held) return null;
+  return (
+    <RequirementForm
       key={key}
-      item={offered}
+      act={held}
       detail={detail}
       requirement={requirement}
       layer={layer}
-      onDone={done}
+      onDone={(result) => {
+        // `onDone` moves focus to the requirement's name once the case reads as it now stands.
+        void done(null);
+        onDone(result);
+      }}
     />
   );
 }
@@ -117,30 +98,24 @@ interface FormProps {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   layer: LayerState;
-  onDone: (result: CaseDetail) => Promise<void>;
+  onDone: (result: CaseDetail) => void;
 }
 
-/** Waive, override a veto, reopen, or remove: a reason, then the act. */
-function ReasonForm({
-  item,
-  detail,
-  requirement,
-  layer,
-  onDone,
-}: FormProps & { item: Exclude<Item, { act: "reassign" }> }) {
-  const [reason, setReason] = useState("");
-  const command = useRouteCommand(
-    item.command,
-    detail.case,
-    { requirement_id: requirement.id, reason },
-    onDone,
+/** The round's form, when the engine offers its act as the round begins. */
+function RequirementForm({ act, ...props }: FormProps & { act: Act }) {
+  const [item] = useState(() =>
+    offeredActs(props.detail, props.requirement.id).find((i) => i.act === act),
   );
+  if (!item) return null;
+  if (item.command === "reassign") return <ReassignForm {...props} />;
   return (
-    <RouteCommandLayer
+    <ReasonForm
+      name={item.command}
+      row={props.detail.case}
+      requirementId={props.requirement.id}
       label={item.label}
-      reason={{ value: reason, onChange: setReason, problem: command.missingReason }}
-      command={command}
-      {...layer}
+      layer={props.layer}
+      onDone={props.onDone}
     />
   );
 }
@@ -184,6 +159,8 @@ function ReassignForm({ detail, requirement, layer, onDone }: FormProps) {
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-3 text-sm font-medium">Who is asked</legend>
           {choice(true, "These people")}
+          {choice(false, "Whoever the process asks")}
+          {/* After both choices, so choosing "These people" moves neither (ST-1). */}
           {some && (
             <ReferencePicker
               id={`${id}-people`}
@@ -192,10 +169,8 @@ function ReassignForm({ detail, requirement, layer, onDone }: FormProps) {
               options={requirement.eligible.map((p) => ({ value: p, label: nameOf(p) ?? p }))}
               value={people}
               onChange={setPeople}
-              className="pl-6"
             />
           )}
-          {choice(false, "Whoever the process asks")}
         </fieldset>
       }
       command={command}

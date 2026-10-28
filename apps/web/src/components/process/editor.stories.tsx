@@ -37,6 +37,7 @@ const answer = (fields: object = {}) => ({
   sentences: sentinelSentences(changed),
   outcomes: sentinelOutcomes(changed),
   changes: [],
+  change_parts: [],
   checks_unavailable: null,
   role_holders: {},
   starts_with: null,

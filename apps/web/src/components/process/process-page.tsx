@@ -215,6 +215,7 @@ export function ProcessPage({
   const navigate = useNavigate();
   const lifecycle = useDefinitionLifecycle({
     kind: "process",
+    headingId: "process-heading",
     row: process,
     projectId: project.id,
     editable: useDefines(project, process, "process"),
@@ -248,6 +249,7 @@ export function ProcessPage({
       crumbs={crumbs}
       heading={process.name}
       headingId="process-heading"
+      headingEditor={lifecycle.heading}
       subtitle={<OtherDrafts kind="process" id={process.id} enabled={editable} />}
       actions={
         <>

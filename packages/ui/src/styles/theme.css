@@ -136,7 +136,7 @@
   --accent-foreground: oklch(0.96 0.004 268);
   --brand: oklch(0.72 0.15 268);
   --brand-foreground: oklch(0.17 0.02 268);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.76 0.16 22.216);
   --overlay: oklch(0 0 0 / 40%);
   --success: oklch(0.725 0.15 150);
   --success-foreground: oklch(0.17 0.008 268);

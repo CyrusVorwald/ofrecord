@@ -31,6 +31,7 @@ export function ProjectPage({
   crumbs,
   heading,
   headingId,
+  headingEditor,
   subtitle,
   actions,
   missing,
@@ -39,6 +40,8 @@ export function ProjectPage({
   crumbs: Crumb[];
   heading?: string;
   headingId?: string;
+  /** The heading as a field, in its place and at its size, while it is renamed. */
+  headingEditor?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
   missing?: string | undefined;
@@ -58,7 +61,7 @@ export function ProjectPage({
           {heading ? (
             <>
               <div className="flex flex-col gap-1">
-                <PageHeading id={headingId}>{heading}</PageHeading>
+                {headingEditor || <PageHeading id={headingId}>{heading}</PageHeading>}
                 {subtitle}
               </div>
               {children}
@@ -188,9 +191,7 @@ export function PageHeader({
         </BreadcrumbList>
       </Breadcrumb>
       {children}
-      {/* Closer on a phone, so the editor's count, Discard, Publish and the palette fit 390 px
-          beside the crumbs with no sideways scroll (PH-2; inline-reveal-2, found measuring). */}
-      <div className="ml-auto flex items-center gap-2 max-md:gap-1">
+      <div className="ml-auto flex items-center gap-2">
         {actions}
         <PaletteButton className={palette} header />
       </div>

@@ -93,6 +93,7 @@ const answer = (findings: object[] = []) =>
     sentences,
     outcomes: sentinelOutcomes(checked),
     changes: [],
+    change_parts: [],
     checks_unavailable: null,
     starts_with: null,
     role_holders: {},
@@ -349,7 +350,9 @@ export const WithFindings: Story = {
     await userEvent.keyboard("{Escape}");
     await userEvent.keyboard("{Escape}");
     await userEvent.click(canvas.getByRole("button", { name: /^Sentinel documents/ }));
-    await expect(box(canvas, "Sentinel documents").getByText(separation.message)).toBeVisible();
+    // A step's own findings lead its panel, over its fields (review S9).
+    const panel = within(document.querySelector("[data-card-panel]") as HTMLElement);
+    await expect(panel.getByText(separation.message)).toBeVisible();
   },
 };
 

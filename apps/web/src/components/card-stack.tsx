@@ -36,7 +36,16 @@ export interface CardStack {
  * The process editor; Layers, not reveals): the panel's element, null until it is drawn. Absent, a
  * card opens in place of its row, as an object's attributes and a form's fields do.
  */
-export const CardPanelSlot = createContext<{ slot: HTMLElement | null } | null>(null);
+export const CardPanelSlot = createContext<{
+  slot: HTMLElement | null;
+  /** The panel's top, above the card, where the open card's findings show (`CardFindings`). */
+  top: HTMLElement | null;
+} | null>(null);
+/**
+ * Where the open card's own findings show: the panel's top for the card the panel holds, none
+ * (in place, under its fields) for any other card, a step's check in it included.
+ */
+export const FindingsSlot = createContext<HTMLElement | null>(null);
 /** Inside the panel: a card nested in the open one, a step's checks, opens in place there. */
 const InPanel = createContext(false);
 
@@ -296,8 +305,16 @@ export function OpenCard({
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
-  if (!panel || nested) return card;
-  return panel.slot && createPortal(<InPanel.Provider value>{card}</InPanel.Provider>, panel.slot);
+  if (!panel || nested) return <FindingsSlot.Provider value={null}>{card}</FindingsSlot.Provider>;
+  return (
+    panel.slot &&
+    createPortal(
+      <InPanel.Provider value>
+        <FindingsSlot.Provider value={panel.top}>{card}</FindingsSlot.Provider>
+      </InPanel.Provider>,
+      panel.slot,
+    )
+  );
 }
 
 /** A change to a draft: its edit, and for Remove, Move, and Add, its act, said with Undo (AU-2). */

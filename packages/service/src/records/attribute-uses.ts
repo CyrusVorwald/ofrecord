@@ -160,35 +160,40 @@ export async function archiveRefusal(
 }
 
 /**
- * The refusal `update-attribute` answers when clearing the Object Attribute `a`'s default would
- * leave a step of an open process on that Object skipped on every case or asking no one (wave 7,
- * the follow-up to authoring-fixes review S6, as `save-form-version` refuses a form version that
- * would): each process's current version, verified as the System with the default and then
- * without it; a blocking `never-applies` or `unsatisfiable` finding only the cleared default gives
- * is refused, the process and its finding named where the caller sees the process, else counted.
+ * The refusal `update-attribute` answers when clearing the Attribute `a`'s default would leave a
+ * step of an open process skipped on every case or asking no one (wave 7, the follow-up to
+ * authoring-fixes review S6, as `save-form-version` refuses a form version that would): each open
+ * process on its Object, or the one process that owns it, verified as the System with the default
+ * and then without it; a blocking `never-applies` or `unsatisfiable` finding only the cleared
+ * default gives is refused. Every process it breaks is told: those the caller sees named, with
+ * their finding, the rest counted (review N3).
  */
 export async function clearedDefaultRefusal(
   ctx: OperationContext,
-  a: { name: string; slug: string; object_id: string },
+  a: { name: string; slug: string; object_id: string | null; process_id: string | null },
 ) {
-  const found = await asSystem(ctx.tx, ctx.session, async (tx: Tx) => {
+  const own = a.process_id !== null;
+  const broken = await asSystem(ctx.tx, ctx.session, async (tx: Tx) => {
     const processes = await rows<{
       id: string;
       name: string;
       project_id: string;
+      object_id: string;
       definition: unknown;
     }>(
       tx,
-      sql`SELECT p.id, p.name, p.project_id, v.definition
+      sql`SELECT p.id, p.name, p.project_id, p.object_id, v.definition
             FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-           WHERE p.object_id = ${a.object_id} AND p.archived_at IS NULL
+           WHERE ${own ? sql`p.id = ${a.process_id}` : sql`p.object_id = ${a.object_id}`}
+             AND p.archived_at IS NULL
            ORDER BY p.name, p.id`,
     );
+    const found: { id: string; name: string; finding: string }[] = [];
     for (const p of processes) {
       const definition = ProcessDefinition.parse(p.definition);
       const references = await resolveReferences(tx, {
         projectId: p.project_id,
-        objectId: a.object_id,
+        objectId: p.object_id,
         processId: p.id,
       });
       const before = new Set(skippedSteps(verify(definition, references)).map((f) => f.message));
@@ -196,20 +201,29 @@ export async function clearedDefaultRefusal(
         verify(definition, {
           ...references,
           attributes: references.attributes.map((r) =>
-            r.slug === a.slug && !r.own ? { ...r, hasDefault: false } : r,
+            r.slug === a.slug && r.own === own ? { ...r, hasDefault: false } : r,
           ),
         }),
       ).find((f) => !before.has(f.message));
-      if (after) return { id: p.id, name: p.name, finding: after.message };
+      if (after) found.push({ id: p.id, name: p.name, finding: after.message });
     }
-    return undefined;
+    return found;
   });
-  if (!found) return undefined;
-  const seen = await one<{ id: string }>(
-    ctx.tx,
-    sql`SELECT id FROM processes WHERE id = ${found.id}`,
+  if (!broken.length) return undefined;
+  const seen = new Set(
+    (
+      await rows<{ id: string }>(
+        ctx.tx,
+        sql`SELECT id FROM processes WHERE id = ANY(${uuidArray(broken.map((p) => p.id))})`,
+      )
+    ).map((p) => p.id),
   );
-  return refusals.defaultSkipsStep(a.name, seen ? found.name : null, found.finding);
+  const named = broken.filter((p) => seen.has(p.id));
+  return refusals.defaultSkipsStep(
+    a.name,
+    named.map((p) => ({ process: p.name, finding: p.finding })),
+    broken.length - named.length,
+  );
 }
 
 /**

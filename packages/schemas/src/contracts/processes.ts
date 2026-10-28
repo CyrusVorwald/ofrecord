@@ -169,6 +169,11 @@ export const checkProcess = contract({
     sentences: DefinitionSentences,
     /** What saving the definition over `base_version_id` changes, a sentence each; empty without it. */
     changes: z.array(z.string()),
+    /**
+     * The part each of `changes` is about, by its id, in the same order: a requirement, stage,
+     * milestone, or rule table; null for the order of a list, the checks, and the process itself.
+     */
+    change_parts: since(z.array(z.string().nullable()), "2026-10-21"),
     /** "Checks are unavailable in this deployment." while no Check would run, else null. */
     checks_unavailable: z.string().nullable(),
     /**

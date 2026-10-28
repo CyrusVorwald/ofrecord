@@ -54,6 +54,7 @@ export function AccessCodes({
   detail,
   actorIds,
   openFirst = false,
+  onClosed,
 }: {
   detail: CaseDetail;
   /** The people this requirement asks, so only their codes show here. */
@@ -63,6 +64,8 @@ export function AccessCodes({
    * it: the task to set it, or a case just started (wave 7).
    */
   openFirst?: boolean;
+  /** A code's popover closed, by its act or otherwise. */
+  onClosed?: (() => void) | undefined;
 }) {
   const codes = detail.access_codes.filter((c) => actorIds.includes(c.actor_id));
   if (!codes.length) return null;
@@ -75,6 +78,7 @@ export function AccessCodes({
           code={code}
           detail={detail}
           opened={code.actor_id === first}
+          onClosed={onClosed}
         />
       ))}
     </ul>
@@ -85,10 +89,12 @@ function AccessCodeRow({
   code,
   detail,
   opened,
+  onClosed,
 }: {
   code: Code;
   detail: CaseDetail;
   opened: boolean;
+  onClosed?: (() => void) | undefined;
 }) {
   const id = useId();
   const [open, setOpen] = useState(opened);
@@ -107,6 +113,7 @@ function AccessCodeRow({
         .then(() => {
           setTyped("");
           setOpen(false);
+          onClosed?.();
         }),
     reset: () => setTyped(""),
   };
@@ -125,6 +132,7 @@ function AccessCodeRow({
             // Each opening fills in a new code; Escape keeps the one typed until then.
             if (next && !typed) setTyped(generatedCode());
             setOpen(next);
+            if (!next) onClosed?.();
           }}
           trigger={
             <Button variant="outline" size="sm" touch>

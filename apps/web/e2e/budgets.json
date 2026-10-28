@@ -4,7 +4,10 @@
     "create a project, by pointer": 2,
     "create a project, by keys": 2,
     "close a case, by pointer": 3,
-    "open a step to edit, by pointer": 1
+    "open a step to edit, by pointer": 1,
+    "close a case, by keys": 3,
+    "add a requirement, by pointer": 7,
+    "waive a requirement, by pointer": 3
   },
   "cls": {
     "/settings/projects desktop": 0.005,

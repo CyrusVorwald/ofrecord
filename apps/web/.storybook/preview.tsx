@@ -77,7 +77,11 @@ const preview: Preview = {
   decorators: [withApp, withTheme],
   loaders: [contractsLoaded],
   // The palette's recent choices last as long as the tab; each story is a new one.
-  beforeEach: forgetRecents,
+  // Each story starts with no recents and nothing a form kept for the tab (a route command's reason).
+  beforeEach: () => {
+    forgetRecents();
+    window.sessionStorage.clear();
+  },
   globalTypes: {
     theme: {
       description: "Colour theme",

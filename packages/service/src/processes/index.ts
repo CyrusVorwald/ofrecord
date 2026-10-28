@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import {
   byCodeUnit,
   definitionChanges,
+  definitionChangesByPart,
   definitionSentences,
   offeredOutcomes,
   refusals,
@@ -125,11 +126,13 @@ async function check(
     startsWith: startsWith(definition, references),
     unavailable: unavailableSentence(references.checks),
     sentences: definitionSentences(definition, references),
-    changes:
-      base === undefined
-        ? []
-        : definitionChanges(before as ProcessDefinition | null, definition, references),
+    ...changesOf(base === undefined ? undefined : (before as ProcessDefinition | null)),
   };
+  /** What saving changes, a sentence each, and the part each is about; none without a base. */
+  function changesOf(from: ProcessDefinition | null | undefined) {
+    const told = from === undefined ? [] : definitionChangesByPart(from, definition, references);
+    return { changes: told.map((c) => c.sentence), changeParts: told.map((c) => c.part) };
+  }
 }
 
 /**
@@ -407,6 +410,7 @@ const checkProcess = implement(contracts.checkProcess, {
       report,
       sentences,
       changes,
+      changeParts,
       unavailable,
       holders,
       startsWith: start,
@@ -424,6 +428,7 @@ const checkProcess = implement(contracts.checkProcess, {
       ...report,
       sentences,
       changes,
+      change_parts: changeParts,
       checks_unavailable: unavailable,
       outcomes: offeredOutcomes(definition),
       role_holders: holders,

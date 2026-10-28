@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
-import { openCard, opened } from "./support/editor.ts";
+import { openCard, opened, toStack } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
@@ -104,8 +104,10 @@ test.describe("a process's lifecycle", () => {
 
       await more.click();
       await page.getByRole("menuitem", { name: "Rename" }).click();
-      await page.getByRole("textbox", { name: "Name" }).fill(`Purchases ${run}`);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      // The heading turns into its field, at its size; Enter sends it.
+      const name = page.getByRole("textbox", { name: "Name" });
+      await name.fill(`Purchases ${run}`);
+      await name.press("Enter");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Purchases ${run}`);
 
       await more.click();
@@ -167,6 +169,8 @@ test.describe("a process's lifecycle", () => {
         /^Legal · (no one|\d+ (person|people))$/,
       );
       await expect(opened(page, "Legal review").getByText(/^Asked now:/)).toBeVisible();
+      // Try it is in the rail, under the open card's panel: a press away.
+      await toStack(page);
 
       const tryIt = page.getByRole("region", { name: "Try it" });
       await tryIt.getByRole("textbox", { name: /^Amount/ }).fill("30000");
@@ -245,6 +249,8 @@ test("a step every case would skip blocks the save once the intake form no longe
     await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toBeVisible();
 
     await intake.selectOption("equipment-loan-request");
+    // The report is in the rail, under the open card's panel: a press away.
+    await toStack(page);
     await expect(skipped).toBeVisible();
     await expect(report.getByRole("heading", { name: "Blocks saving" })).toBeVisible();
     await expect(report).not.toContainText("You can publish now.");
@@ -264,8 +270,10 @@ test("a step every case would skip blocks the save once the intake form no longe
     await expect(opened(page, "Legal review").getByRole("textbox", { name: "Name" })).toBeFocused();
 
     // Back on the purchase request form, which saves Amount, nothing blocks.
+    await toStack(page);
     await page.getByRole("button", { name: /^Intake: / }).click();
     await intake.selectOption("purchase-request");
+    await toStack(page);
     await expect(skipped).toHaveCount(0);
     await expect(later).toHaveCount(0);
     await expect(tryIt.getByRole("textbox", { name: /^Amount/ })).toBeVisible();

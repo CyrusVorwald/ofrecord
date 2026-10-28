@@ -73,6 +73,22 @@ await client.end();`;
 }
 
 /**
+ * Clears the failing standing of the address a case's bounced notice went to, as a corrected or
+ * verified address does, so the notice may go again now. Run as the database's owner.
+ */
+export async function clearBouncedAddress(databaseUrl: string, caseId: string): Promise<void> {
+  const script = `import pg from "pg";
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await client.connect();
+await client.query("UPDATE email_addresses e SET cleared_at = now(), cleared_by_actor_id = df.actor_id FROM delivery_failures df JOIN members m ON m.actor_id = df.actor_id WHERE df.case_id = $1 AND lower(e.address) = lower(m.email) AND e.organization_id = df.organization_id", [process.env.CASE_ID]);
+await client.end();`;
+  await run(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: dbPackage,
+    env: { ...process.env, DATABASE_URL: databaseUrl, CASE_ID: caseId },
+  });
+}
+
+/**
  * Writes now an automatic reminder to Ada Approver on each open assignment of the cases, as the
  * reminder job would once its days had passed (wave 7, IW-2): recorded as the System, its email
  * already dropped, so only the Inbox shows it. Run as the database's owner, as above.

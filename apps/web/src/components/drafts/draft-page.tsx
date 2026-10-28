@@ -7,7 +7,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { CommandButton } from "@/components/command-button";
-import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
 import { PageEditor } from "@/components/pages/page-editor";
 import { Section } from "@/components/section";
@@ -27,9 +26,11 @@ import {
   STALE_LINE,
   sendLabel,
   shown,
+  useDiscardDraft,
 } from "@/lib/act-drafts";
 import type { Input } from "@/lib/api";
 import { casePreviewOptions } from "@/lib/case";
+import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
 import { useWrite } from "@/lib/writes";
@@ -42,11 +43,13 @@ type Field = DraftDetail["fields"][number];
  * Drafts): what it acts on, the act in its confirmation's words, who drafted it in words until it is
  * sent, each field labelled with what the record holds now and what the Draft sets, which the reader
  * may untick or edit, what sending does, and why it waits for them. Send runs the act as the reader
- * from this page alone; Discard keeps it, marked, with an optional reason. A Draft whose case moved
+ * from this page alone; Discard keeps it, marked, done at once with Undo. A Draft whose case moved
  * on says so first and sends only once the reader reviews it again.
  */
 export function DraftPage({ draftId }: { draftId: string }) {
   const draft = useSuspenseQuery(draftOptions(draftId)).data;
+  // Discarded under its toast's Undo: shown as discarded until the discard is sent or undone.
+  const { discarding } = useDiscardDraft(draft.id);
   const home = subjectHome(draft);
   const crumbs = [
     { label: "My work", link: <Link to="/work" /> },
@@ -69,7 +72,9 @@ export function DraftPage({ draftId }: { draftId: string }) {
           <p className="text-pretty">{draft.confirmation}</p>
           <DraftedLabel draft={draft} />
         </div>
-        {sendable(draft) ? (
+        {discarding ? (
+          <Resolved draft={{ ...draft, status: "discarded", discard_reason: null }} />
+        ) : sendable(draft) ? (
           <OpenDraft key={draft.amended_input ? "edited" : "proposed"} draft={draft} />
         ) : unsendable(draft) ? (
           <Unsendable draft={draft} />
@@ -518,34 +523,25 @@ function Actions({
   );
 }
 
-/** Discard, with an optional reason the drafter is told, confirmed in place. */
+/**
+ * Discard, done at once with Undo in a toast (`useDiscardDraft`): the page reads as discarded
+ * meanwhile, and focus goes to its heading.
+ */
 function DiscardDraft({ draft, primary }: { draft: DraftDetail; primary: boolean }) {
-  const [open, setOpen] = useState(false);
-  const discard = useWrite("discard-draft", {
-    invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
-  });
+  const discard = useDiscardDraft(draft.id);
   return (
-    <ConfirmDialog
-      open={open}
-      onOpen={() => setOpen(true)}
-      trigger={
-        <Button variant={primary ? "ghost" : "outline"} touch>
-          Discard
-        </Button>
-      }
-      title="Discard this draft?"
-      text={`${draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told, so it can do better next time.`}
-      action="Discard"
-      reason="Why, if you want to say (optional)"
-      pending={discard.isPending}
-      error={discard.error}
-      onConfirm={(reason) =>
-        discard.mutate(
-          { draft_id: draft.id, ...(reason ? { reason } : {}) },
-          { onSuccess: () => setOpen(false) },
-        )
-      }
-      onCancel={() => setOpen(false)}
-    />
+    <>
+      <Button
+        variant={primary ? "ghost" : "outline"}
+        touch
+        onClick={() => {
+          discard.hold();
+          focusShown(document.getElementById(HEADING));
+        }}
+      >
+        Discard
+      </Button>
+      {discard.error && <ErrorMessage error={discard.error} />}
+    </>
   );
 }

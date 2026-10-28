@@ -61,6 +61,7 @@ export const Unavailable: Story = {
             sentences: sentinelSentences(withCheck),
             outcomes: sentinelOutcomes(withCheck),
             changes: [],
+            change_parts: [],
             checks_unavailable: unavailable,
             starts_with: null,
             role_holders: {},

@@ -194,6 +194,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
   const editable = useSaveRefusal(project, policy, "policy") === null;
   const lifecycle = useDefinitionLifecycle({
     kind: "policy",
+    headingId: "policy-heading",
     row: policy,
     projectId: project.id,
     editable: useDefines(project, policy, "policy"),
@@ -214,6 +215,7 @@ export function PolicyPage({ project, slug }: { project: Project; slug: string }
       crumbs={useDefinitionCrumbs(project, crumb)}
       heading={policy.name}
       headingId="policy-heading"
+      headingEditor={lifecycle.heading}
       subtitle={
         <>
           {policy.citation && <p className="text-muted-foreground">{policy.citation}</p>}

@@ -15,7 +15,7 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { OFFLINE_REASON } from "@/components/command-button";
+import { OFFLINE_REASON, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { SaveAsNewView } from "@/components/save-as-new-view";
 import { tabLink } from "@/components/tab-link";
@@ -274,10 +274,12 @@ export function ViewsBar({
         </NativeSelect>
         {(changed || mode !== "idle" || row) && (
           <div className="flex flex-wrap items-center gap-1 max-md:order-last max-md:w-full md:ml-auto">
+            {/* Said beside the control just used, so a popover open over the bar says its own
+                once, not twice (OfflineNote). */}
             {offline && (
-              <p id={offlineId} className="text-xs text-muted-foreground">
+              <OfflineNote id={offlineId}>
                 You are offline. Saving a view needs a connection.
-              </p>
+              </OfflineNote>
             )}
             {actions.map((action) =>
               action.id === "save-new" ? (

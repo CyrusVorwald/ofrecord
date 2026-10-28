@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { SparklesIcon } from "lucide-react";
 import { useState } from "react";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ErrorMessage } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
 import {
   caseDrafts,
@@ -13,12 +13,11 @@ import {
   draftLabel,
   draftLink,
   draftOptions,
+  useDiscardDraft,
 } from "@/lib/act-drafts";
 import type { ApiError } from "@/lib/api";
 import type { CaseSearch } from "@/lib/case";
 import { draftedOutcome } from "@/lib/draft-decision";
-import { keys } from "@/lib/keys";
-import { useWrite } from "@/lib/writes";
 
 /**
  * A decision the reader's outside client or the assistant drafted on this requirement (P-A4;
@@ -66,50 +65,35 @@ export function DraftWaits({ draft }: { draft: DraftSummary }) {
 
 /**
  * Above the panel the Draft opened, who drafted it in words beside a mark (never by colour alone),
- * and Discard, asked first in a dialog since the drafter is told (an outside effect); pressing the
- * drafted Outcome sends it as the reader.
+ * and Discard, done at once with Undo, the drafter told only once the Undo has passed
+ * (`useDiscardDraft`); pressing the drafted Outcome sends it as the reader.
  */
 export function DraftedHeader({ draft }: { draft: DraftDetail }) {
   const navigate = useNavigate();
-  const [confirming, setConfirming] = useState(false);
-  const discard = useWrite("discard-draft", {
-    invalidates: [keys.lists("drafts"), keys.draft(draft.id)],
-  });
-  const leave = () =>
+  const discard = useDiscardDraft(draft.id);
+  const withDraft = (to: string | undefined) =>
     void navigate({
       to: ".",
-      search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch => prev,
+      search: ({ draft: _draft, ...prev }: CaseSearch): CaseSearch =>
+        to ? { ...prev, draft: to } : prev,
     });
   return (
     <div className="flex items-center gap-2 text-sm text-muted-foreground">
       <SparklesIcon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1">{draftLabel(draft)}</span>
-      <ConfirmDialog
-        open={confirming}
-        onOpen={() => setConfirming(true)}
-        trigger={
-          <Button variant="ghost" size="xs" touch>
-            Discard draft
-          </Button>
-        }
-        title="Discard this draft?"
-        text={`${draft.drafted_by === "the assistant" ? "The assistant" : draft.drafted_by} is told.`}
-        action="Discard"
-        pending={discard.isPending}
-        error={discard.error}
-        onConfirm={() =>
-          discard.mutate(
-            { draft_id: draft.id },
-            {
-              onSuccess: () => {
-                setConfirming(false);
-                leave();
-              },
-            },
-          )
-        }
-        onCancel={() => setConfirming(false)}
-      />
+      {discard.error && <ErrorMessage error={discard.error} />}
+      <Button
+        variant="ghost"
+        size="xs"
+        touch
+        onClick={() => {
+          // Done at once, with Undo: the panel leaves the draft, and Undo brings it back.
+          discard.hold(() => withDraft(draft.id));
+          withDraft(undefined);
+        }}
+      >
+        Discard draft
+      </Button>
     </div>
   );
 }

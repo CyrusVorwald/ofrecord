@@ -195,6 +195,7 @@ const checking = api(
           sentences: sentinelSentences(parallel),
           outcomes: sentinelOutcomes(definition),
           changes: [],
+          change_parts: [],
           checks_unavailable: null,
           role_holders: {},
           starts_with: null,
@@ -862,6 +863,7 @@ export const AccessCodeForAParty: Story = {
             sentences: sentinelSentences(byParty),
             outcomes: sentinelOutcomes(byParty),
             changes: [],
+            change_parts: [],
             checks_unavailable: null,
             role_holders: {},
             starts_with: null,
@@ -912,6 +914,7 @@ export const WhoIsAskedCounts: Story = {
             sentences: sentinelSentences(body.definition as ProcessDefinition),
             outcomes: sentinelOutcomes(body.definition as ProcessDefinition),
             changes: [],
+            change_parts: [],
             checks_unavailable: null,
             role_holders: {
               Requester: [people.rowan.id],

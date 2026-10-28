@@ -431,6 +431,10 @@ interface EditorProps<K extends Kind> {
   head?: ReactNode;
   stack: ReactNode;
   rail: ReactNode;
+  /** What lies over the editor's right side, the process editor's side panel from 1024 px. */
+  overlay?: ReactNode;
+  /** That panel's state, while it covers the rail: the report's count stays one press away. */
+  panel?: { open: boolean; close: () => void } | undefined;
 }
 
 /**
@@ -535,8 +539,11 @@ const SaveButton = ({
  */
 function ReportCount({
   findings,
+  panel,
 }: {
   findings: { blocking: number; warnings: number } | undefined;
+  /** A side panel over the rail from 1024 px, which the count closes to reach the report. */
+  panel?: { open: boolean; close: () => void } | undefined;
 }) {
   const { blocking, warnings } = findings ?? { blocking: 0, warnings: 0 };
   const words = [
@@ -548,12 +555,18 @@ function ReportCount({
     <Button
       variant="ghost"
       touch
-      className="xl:hidden"
+      className={panel?.open ? undefined : "xl:hidden"}
       aria-label={`${words}: go to the verification report`}
       onClick={() => {
-        const heading = document.getElementById("report-heading");
-        heading?.scrollIntoView({ block: "start" });
-        focusShown(heading);
+        const toReport = () => {
+          const heading = document.getElementById("report-heading");
+          heading?.scrollIntoView({ block: "start" });
+          focusShown(heading);
+        };
+        if (!panel?.open) return toReport();
+        panel.close();
+        // Once the panel has given the report back its place.
+        requestAnimationFrame(toReport);
       }}
     >
       {/* On a phone each count alone with its mark, blocking apart from warnings, so the
@@ -644,6 +657,8 @@ function Editor<K extends Kind>({
   head,
   stack,
   rail,
+  overlay,
+  panel,
 }: EditorProps<K>) {
   const focusOn = useFocusOn();
   const [discarding, setDiscarding] = useState(false);
@@ -709,9 +724,11 @@ function Editor<K extends Kind>({
       <PageHeader
         crumbs={crumbs}
         actions={
-          <>
+          // Closer on a phone, so the count, Discard, and Publish fit 390 px beside the crumbs and
+          // the palette's control with no sideways scroll (PH-2).
+          <div className="flex items-center gap-2 max-md:gap-1">
             {/* First, so a change in its width moves nothing to its right (review S3). */}
-            <ReportCount findings={findings} />
+            <ReportCount findings={findings} panel={panel} />
             {draft.changed && (
               <ConfirmDialog
                 open={discarding && !save.isPending}
@@ -744,49 +761,53 @@ function Editor<K extends Kind>({
               disabled={disabled}
               onClick={onSave}
             />
-          </>
+          </div>
         }
       />
-      <div
-        className={`${columns} px-4 py-6 text-sm md:min-h-0 md:flex-1 md:overflow-y-auto md:px-8`}
-      >
-        <div className="flex max-w-3xl min-w-0 flex-col gap-6 xl:flex-1">
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <PageHeading id="editor-heading">{name}</PageHeading>
-              <SaveNotes confirmation={confirmation} why={why} />
-              {draft.restored && (
-                <p className="text-xs text-muted-foreground">
-                  Restored from version {draft.restored.version_number}.
-                </p>
+      {/* The scrolling columns, with what lies over their right side (`overlay`). */}
+      <div className="md:relative md:flex md:min-h-0 md:flex-1 md:flex-col">
+        <div
+          className={`${columns} px-4 py-6 text-sm md:min-h-0 md:flex-1 md:overflow-y-auto md:px-8`}
+        >
+          <div className="flex max-w-3xl min-w-0 flex-col gap-6 xl:flex-1">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <PageHeading id="editor-heading">{name}</PageHeading>
+                <SaveNotes confirmation={confirmation} why={why} />
+                {draft.restored && (
+                  <p className="text-xs text-muted-foreground">
+                    Restored from version {draft.restored.version_number}.
+                  </p>
+                )}
+                <OtherDrafts kind={draft.kind} id={draft.id} />
+                {draft.arrived && <ArrivedNotice arrived={draft.arrived} />}
+                {draft.tooLong && (
+                  <p className="text-xs text-muted-foreground">
+                    This draft is too long to keep. Save it, or it is lost when you leave.
+                  </p>
+                )}
+              </div>
+              {save.error && !stale && (failure ?? <ErrorMessage error={save.error} />)}
+              {draft.newer !== undefined && (
+                <NewerNotice
+                  base={draft.baseNumber}
+                  newer={draft.newer}
+                  see={see}
+                  // After a newer version refused the save, the notice opens with focus on its keep.
+                  refused={stale}
+                  onKeep={() => {
+                    draft.keep();
+                    focusOn("editor-heading");
+                  }}
+                />
               )}
-              <OtherDrafts kind={draft.kind} id={draft.id} />
-              {draft.arrived && <ArrivedNotice arrived={draft.arrived} />}
-              {draft.tooLong && (
-                <p className="text-xs text-muted-foreground">
-                  This draft is too long to keep. Save it, or it is lost when you leave.
-                </p>
-              )}
+              {head}
             </div>
-            {save.error && !stale && (failure ?? <ErrorMessage error={save.error} />)}
-            {draft.newer !== undefined && (
-              <NewerNotice
-                base={draft.baseNumber}
-                newer={draft.newer}
-                see={see}
-                // After a newer version refused the save, the notice opens with focus on its keep.
-                refused={stale}
-                onKeep={() => {
-                  draft.keep();
-                  focusOn("editor-heading");
-                }}
-              />
-            )}
-            {head}
+            {stack}
           </div>
-          {stack}
+          {rail}
         </div>
-        {rail}
+        {overlay}
       </div>
     </>
   );

@@ -135,8 +135,8 @@ export const isCaseTab = (value: unknown): value is NonNullable<CaseSearch["tab"
 
 /**
  * Reads the case page's search, each field falling back to its absence on a value it cannot read;
- * a requirement's form without its requirement is dropped, and so is the requirement under a
- * case's form.
+ * a requirement's form without its requirement is dropped. A case's form keeps the tab, the
+ * document, and the requirement it opened over, since it is a layer over them.
  */
 export function validateCaseSearch(search: Record<string, unknown>): CaseSearch {
   const { tab, requirement, file, act, via, draft, opened } = search;
@@ -144,8 +144,8 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
   const caseAct = isAct(act) && !isRequirementAct(act);
   return {
     ...(isCaseTab(tab) ? { tab } : {}),
-    ...(named && !caseAct ? { requirement } : {}),
-    ...(named && !caseAct && typeof draft === "string" && draft ? { draft } : {}),
+    ...(named ? { requirement } : {}),
+    ...(named && typeof draft === "string" && draft ? { draft } : {}),
     ...(typeof file === "string" && file ? { file } : {}),
     ...(isAct(act) && (named || caseAct) ? { act } : {}),
     ...(via === "teams" || via === "slack" ? { via } : {}),
@@ -153,10 +153,19 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
   };
 }
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The entry `openAct` pushed for a route command's form, which closing it takes back. */
+    routeForm?: boolean;
+  }
+}
+
 /**
- * Opens a form that changes the case's route over the requirements, closing any document and, for
- * the case's own forms, the requirement; its layer, over the page, puts focus in its first field,
- * or on its act when it has none (docs/client-architecture.md, Changing a case's route).
+ * Opens a form that changes the case's route as a layer over the page as the person left it
+ * (interaction standard ST-6): a case's form keeps the tab, the document, and the requirement; a
+ * requirement's opens that requirement, where its menu is, on the Requirements. It pushes an entry
+ * of its own, so Back closes it; its layer puts focus in its first field, or on its act when it
+ * has none (docs/client-architecture.md, Changing a case's route).
  */
 export async function openAct(
   navigate: UseNavigateResult<string>,
@@ -165,14 +174,33 @@ export async function openAct(
 ) {
   await navigate({
     to: ".",
-    search: ({ tab: _tab, file: _file, requirement, ...prev }: CaseSearch): CaseSearch => {
-      const on = isRequirementAct(act) ? (requirementId ?? requirement) : undefined;
-      return { ...prev, ...(on ? { requirement: on } : {}), act };
+    search: (prev: CaseSearch): CaseSearch => {
+      if (!isRequirementAct(act)) return { ...prev, act };
+      const { tab: _tab, file: _file, requirement, ...rest } = prev;
+      const on = requirementId ?? requirement;
+      return { ...rest, ...(on ? { requirement: on } : {}), act };
     },
+    state: { routeForm: true },
   });
 }
 
-/** Closes the open form in place of its history entry, then puts focus on the element `focusId`. */
+/**
+ * Closes the open form as Escape, Back, and Cancel do: by taking back the entry `openAct` pushed,
+ * so no Back is left that does nothing; a form a link or a reload opened has none, and leaves the
+ * address in place of its entry instead.
+ */
+export async function dismissAct(navigate: UseNavigateResult<string>) {
+  if (window.history.state?.routeForm) {
+    window.history.back();
+    return;
+  }
+  await navigate({ to: ".", search: ({ act: _act, ...prev }: CaseSearch) => prev, replace: true });
+}
+
+/**
+ * Closes the open form once its command is applied, in place of its history entry, so Back does
+ * not reopen it, then puts focus on the element `focusId`.
+ */
 export async function closeAct(navigate: UseNavigateResult<string>, focusId?: string) {
   await navigate({ to: ".", search: ({ act: _act, ...prev }: CaseSearch) => prev, replace: true });
   if (focusId) focusShown(document.getElementById(focusId));

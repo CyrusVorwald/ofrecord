@@ -2,14 +2,18 @@ import type { CaseRow } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, useId, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { problemAt, TextareaField } from "@/components/fields";
 import { DialogForm, type FinalFocus, FormDialog } from "@/components/form-dialog";
+import { onScreen } from "@/lib/actions";
 import { ApiError, type Input } from "@/lib/api";
-import { awaitsConfirmation, casePreviewOptions } from "@/lib/case";
+import { type Act, awaitsConfirmation, casePreviewOptions, closeAct, dismissAct } from "@/lib/case";
 import { type Body, type Result, useCommand } from "@/lib/command";
+import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
+import { useHeldAct } from "./case-actions";
 
 /** The commands that change a case's route, each sent from this form. */
 export type RouteCommand =
@@ -203,6 +207,7 @@ export function RouteCommandLayer({
         open={open}
         onOpenChange={onOpenChange}
         anchor={layer.anchor}
+        finalFocus={finalFocus}
         title={label}
         form={form}
         act={label}
@@ -250,4 +255,129 @@ export function Unattended({ sentences = [] }: { sentences?: string[] | undefine
       </AlertTitle>
     </Alert>
   ) : null;
+}
+
+/**
+ * A route command's layer as the address holds it: the form `act` names among `acts`, held mounted
+ * while closed so Escape and Back keep what was typed, a new round after Cancel or an applied
+ * command (`useHeldAct`). Escape, Back, and Cancel close it by taking back the entry its opening
+ * pushed, with focus on `menuId`, the control that opens it; `done` closes it for an applied
+ * command in place of that entry, focus on `focusId` (the first shown, where it names several), or
+ * left where the caller moves it (null).
+ */
+export function useRouteLayer<A extends Act>(
+  act: Act | undefined,
+  acts: readonly A[],
+  menuId: string,
+) {
+  const navigate = useNavigate();
+  const { held, key, open, next } = useHeldAct(act, acts);
+  const returnTo = useRef<string | null>(menuId);
+  const layer: LayerState = {
+    open,
+    onOpenChange: (shown) => {
+      if (shown) return;
+      returnTo.current = menuId;
+      void dismissAct(navigate);
+    },
+    onReset: next,
+    finalFocus: () => (returnTo.current ? document.getElementById(returnTo.current) : false),
+  };
+  // Focus for the applied command, put once the next round's form has replaced the one sent from:
+  // that form unmounts open, so its own close gives focus nowhere, and the page under it was inert.
+  // `focusId` may name places of which one is shown at a width; the first shown takes it.
+  const focusNext = useRef<string[]>([]);
+  useEffect(() => {
+    const ids = focusNext.current;
+    focusNext.current = [];
+    if (ids.length === 0 || !key) return;
+    const at = ids.map((id) => document.getElementById(id));
+    focusShown(at.find(onScreen) ?? at[0]);
+  }, [key]);
+  const done = async (focusId: string | string[] | null, closeIt = true) => {
+    const ids = focusId === null ? [] : [focusId].flat();
+    returnTo.current = ids[0] ?? null;
+    if (closeIt) await closeAct(navigate);
+    focusNext.current = ids;
+    next();
+  };
+  return { held, key, layer, done };
+}
+
+/** The route commands that take a reason and nothing else. */
+type ReasonCommand =
+  | "close-case"
+  | "reopen-case"
+  | "waive-requirement"
+  | "override-veto"
+  | "reopen-requirement"
+  | "remove-requirement";
+
+/** What a reason typed into a route command's form holds across a reload of its address (IN-2). */
+const keptReason = {
+  read: (key: string) => {
+    try {
+      return sessionStorage.getItem(key) ?? "";
+    } catch {
+      return "";
+    }
+  },
+  write: (key: string, value: string) => {
+    try {
+      if (value) sessionStorage.setItem(key, value);
+      else sessionStorage.removeItem(key);
+    } catch {
+      // Without storage, what was typed lasts as long as the page.
+    }
+  },
+};
+
+/**
+ * Close case, Reopen case, or a requirement's Waive, Override veto, Reopen, or Remove: a reason,
+ * then the act. The reason is kept for this tab across a reload of the form's address, and goes
+ * once the command is applied or Cancel discards it.
+ */
+export function ReasonForm({
+  name,
+  row,
+  requirementId,
+  label,
+  layer,
+  onDone,
+}: {
+  name: ReasonCommand;
+  row: CaseRow;
+  requirementId?: string;
+  label: string;
+  layer: LayerState;
+  onDone: (result: Result) => void;
+}) {
+  const kept = `ofrecord:route-reason:${row.id}:${name}:${requirementId ?? ""}`;
+  const [reason, setReason] = useState(() => keptReason.read(kept));
+  const body = (requirementId ? { requirement_id: requirementId, reason } : { reason }) as Body<
+    typeof name
+  >;
+  const command = useRouteCommand(name, row, body, (result) => {
+    keptReason.write(kept, "");
+    onDone(result);
+  });
+  return (
+    <RouteCommandLayer
+      label={label}
+      reason={{
+        value: reason,
+        onChange: (value) => {
+          setReason(value);
+          keptReason.write(kept, value);
+        },
+        problem: command.missingReason,
+      }}
+      command={command}
+      {...layer}
+      onReset={() => {
+        keptReason.write(kept, "");
+        layer.onReset();
+      }}
+    />
+  );
 }

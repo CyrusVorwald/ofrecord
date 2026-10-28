@@ -2,13 +2,15 @@ import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton } from "@/components/command-button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, TextField, useProblems } from "@/components/fields";
+import { FieldProblem } from "@/components/field-problem";
+import { TextField, useProblems } from "@/components/fields";
+import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { focusShown } from "@/lib/focus";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
@@ -108,9 +110,11 @@ export function useEditFromVersion({
 }
 
 /**
- * The header's More menu of a definition's page and what it opens under the heading (AU-4): Rename
- * in place, Duplicate (a process) as a short form, and Archive at once with Undo; once archived, a
- * line that says since when and what it stops, with Restore. `duplicated` opens the copy.
+ * The header's More menu of a definition's page and what it opens (AU-4; Layers, not reveals):
+ * Rename edits the heading in place at its own size (`heading`, which the page shows in its
+ * heading's place), Duplicate (a process) opens a small dialog, and Archive acts at once with
+ * Undo; once archived, a line that says since when and what it stops, with Restore. `duplicated`
+ * opens the copy; `headingId` is the page heading's id, which a rename gives focus back to.
  */
 export function useDefinitionLifecycle({
   kind,
@@ -118,14 +122,18 @@ export function useDefinitionLifecycle({
   projectId,
   editable,
   duplicated,
+  headingId,
 }: {
   kind: DefinitionKind;
   row: DefinitionHeader;
   projectId: string;
   editable: boolean;
   duplicated?: (slug: string) => Promise<unknown>;
-}): { menu: ReactNode; panel: ReactNode } {
+  headingId: string;
+}): { menu: ReactNode; panel: ReactNode; heading: ReactNode } {
   const [opened, setOpened] = useState<"rename" | "duplicate" | null>(null);
+  // The copy just made, opened as its dialog finishes closing.
+  const copied = useRef<string | null>(null);
   const { input, invalidates } = target(kind, row.id, projectId);
   const archive = useUndoableWrite(`archive-${kind}`, {
     invalidates,
@@ -151,6 +159,19 @@ export function useDefinitionLifecycle({
         { label: "Archive", run: () => archive.mutate(input as never) },
       ];
   return {
+    heading: editable && opened === "rename" && (
+      <RenameHeading
+        kind={kind}
+        row={row}
+        projectId={projectId}
+        onClose={(renamed) => {
+          setOpened(null);
+          requestAnimationFrame(() =>
+            renamed ? focusShown(document.getElementById(headingId)) : focusMenu(),
+          );
+        }}
+      />
+    ),
     menu: editable && actions.length > 0 && (
       <ActionsMenu id="definition-more" label={`More actions for ${row.name}`} actions={actions} />
     ),
@@ -183,19 +204,42 @@ export function useDefinitionLifecycle({
             {restore.error && <ErrorMessage error={restore.error} />}
           </div>
         )}
-        {editable && opened === "rename" && (
-          <RenameForm kind={kind} row={row} projectId={projectId} onClose={close} />
-        )}
-        {editable && opened === "duplicate" && duplicated && (
-          <DuplicateForm row={row} projectId={projectId} onClose={close} onDone={duplicated} />
+        {editable && duplicated && (
+          <FormDialog
+            open={opened === "duplicate"}
+            onOpenChange={(open) => !open && close()}
+            // The copy opens once the dialog is closed and its Back entry taken off (useBackCloses).
+            onOpenChangeComplete={(open) => {
+              const slug = copied.current;
+              copied.current = null;
+              if (!open && slug) void duplicated(slug);
+            }}
+            title={`Duplicate ${row.name}`}
+            size="sm"
+            finalFocus={() => (copied.current ? false : document.getElementById("definition-more"))}
+          >
+            <DuplicateForm
+              row={row}
+              projectId={projectId}
+              onDone={(slug) => {
+                copied.current = slug;
+                setOpened(null);
+              }}
+            />
+          </FormDialog>
         )}
       </>
     ),
   };
 }
 
-/** The name in place, with Save, and Cancel or Escape; renamed, a toast with Undo names it as it was. */
-function RenameForm({
+/**
+ * The heading as a field at the heading's own size (Layers, not reveals), as Linear renames an
+ * issue's title where it stands: Enter or leaving it sends what was typed, Escape puts the name
+ * back, with no Save or Cancel row; renamed, a toast with Undo names it as it was. The server
+ * alone checks it, its problem under the field.
+ */
+function RenameHeading({
   kind,
   row,
   projectId,
@@ -204,7 +248,8 @@ function RenameForm({
   kind: DefinitionKind;
   row: DefinitionHeader;
   projectId: string;
-  onClose: () => void;
+  /** Closes the field: `renamed` once the name was sent and taken. */
+  onClose: (renamed: boolean) => void;
 }) {
   const { input, invalidates } = target(kind, row.id, projectId);
   const rename = useUndoableWrite(`rename-${kind}`, {
@@ -214,38 +259,42 @@ function RenameForm({
       revert: (send) => send(`rename-${kind}`, { ...input, name: row.name } as never),
     }),
   });
+  const [typed, setTyped] = useState(row.name);
   const { problems, unshown } = useProblems(rename.error, [["name", "definition-name"]]);
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name") ?? "");
-    rename.mutate({ ...input, name } as never, { onSuccess: onClose });
+  const send = () => {
+    if (rename.isPending) return;
+    if (typed === row.name) return onClose(false);
+    rename.mutate({ ...input, name: typed } as never, { onSuccess: () => onClose(true) });
   };
+  const problem = problems.name;
   return (
-    <form
-      noValidate
-      aria-label={`Rename ${row.name}`}
-      className="flex flex-col gap-2 md:flex-row md:items-end"
-      onSubmit={submit}
-      onKeyDown={(event) => event.key === "Escape" && onClose()}
-    >
-      <TextField
+    <div className="flex flex-col gap-1">
+      <label htmlFor="definition-name" className="sr-only">
+        Name
+      </label>
+      <input
         id="definition-name"
-        name="name"
-        label="Name"
-        defaultValue={row.name}
-        problem={problems.name}
+        // biome-ignore lint/a11y/noAutofocus: Rename was asked for; the field it opens takes focus.
         autoFocus
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        onBlur={send}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            send();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            onClose(false);
+          }
+        }}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? "definition-name-error" : undefined}
+        className="min-w-0 rounded-sm border-0 bg-transparent p-0 text-lg leading-7 font-semibold tracking-tight outline-none ring-1 ring-ring/50 ring-offset-2 ring-offset-background focus-visible:ring-3"
       />
-      <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={rename.isPending}>
-          Save
-        </CommandButton>
-        <Button variant="ghost" touch onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
+      <FieldProblem id="definition-name" problem={problem} />
       {unshown && <ErrorMessage error={unshown} />}
-    </form>
+    </div>
   );
 }
 
@@ -256,99 +305,72 @@ function RenameForm({
 function DuplicateForm({
   row,
   projectId,
-  onClose,
   onDone,
 }: {
   row: DefinitionHeader;
   projectId: string;
-  onClose: () => void;
-  onDone: (slug: string) => Promise<unknown>;
+  onDone: (slug: string) => void;
 }) {
   const duplicate = useWrite("duplicate-process", {
     invalidates: [keys.lists("processes", { project_id: projectId })],
   });
-  // Each field's problem from the last refused send, until that field changes.
-  const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
   const [slugEdited, setSlugEdited] = useState(false);
   const form = useForm({
     defaultValues: { name: `Copy of ${row.name}`, slug: `${row.slug}-copy` },
-    listeners: {
-      onChange: ({ fieldApi }) => setEdited((was) => new Set(was).add(fieldApi.name)),
-    },
     onSubmit: ({ value }) =>
-      duplicate.mutate(
-        { project_id: projectId, process_id: row.id, name: value.name, slug: value.slug },
-        {
-          onSuccess: (copy) => void onDone(copy.slug),
-          onError: (error) => {
-            setEdited(new Set());
-            const first = (["name", "slug"] as const).find((p) => problemAt(error, p));
-            if (first) focusShown(document.getElementById(`duplicate-${first}`));
-          },
-        },
-      ),
+      duplicate
+        .mutateAsync({
+          project_id: projectId,
+          process_id: row.id,
+          name: value.name,
+          slug: value.slug,
+        })
+        .then((copy) => onDone(copy.slug)),
   });
-  const problem = (path: "name" | "slug") =>
-    edited.has(path) ? undefined : problemAt(duplicate.error, path);
-  const unshown =
-    duplicate.error && !problemAt(duplicate.error, "name") && !problemAt(duplicate.error, "slug")
-      ? duplicate.error
-      : null;
+  const { problems, unshown } = useProblems(duplicate.error, [
+    ["name", "duplicate-name"],
+    ["slug", "duplicate-slug"],
+  ]);
   return (
-    <form
-      noValidate
-      aria-label={`Duplicate ${row.name}`}
-      className="flex flex-col gap-3 rounded-lg border p-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-      onKeyDown={(event) => event.key === "Escape" && onClose()}
+    <DialogForm
+      form={form}
+      label={`Duplicate ${row.name}`}
+      act="Duplicate"
+      pending={duplicate.isPending}
+      error={unshown}
     >
-      <div className="flex flex-col gap-3 md:flex-row">
-        <form.Field name="name">
-          {(field) => (
-            <TextField
-              id="duplicate-name"
-              label="Name"
-              value={field.state.value}
-              problem={problem("name")}
-              autoFocus
-              onChange={(event) => {
-                field.handleChange(event.target.value);
-                if (!slugEdited) form.setFieldValue("slug", slugOf(event.target.value, "process"));
-              }}
-            />
-          )}
-        </form.Field>
-        <form.Field name="slug">
-          {(field) => (
-            <TextField
-              id="duplicate-slug"
-              label="Slug"
-              value={field.state.value}
-              problem={problem("slug")}
-              onChange={(event) => {
-                setSlugEdited(true);
-                field.handleChange(event.target.value);
-              }}
-            />
-          )}
-        </form.Field>
-      </div>
+      <form.Field name="name">
+        {(field) => (
+          <TextField
+            id="duplicate-name"
+            label="Name"
+            value={field.state.value}
+            problem={problems.name}
+            onChange={(event) => {
+              field.handleChange(event.target.value);
+              if (!slugEdited) form.setFieldValue("slug", slugOf(event.target.value, "process"));
+            }}
+          />
+        )}
+      </form.Field>
+      <form.Field name="slug">
+        {(field) => (
+          <TextField
+            id="duplicate-slug"
+            label="Slug"
+            value={field.state.value}
+            problem={problems.slug}
+            onChange={(event) => {
+              setSlugEdited(true);
+              field.handleChange(event.target.value);
+            }}
+          />
+        )}
+      </form.Field>
       <p className="text-xs text-muted-foreground">
         A new process for the same object, its first version a copy of the current one. No case
         moves to it.
       </p>
-      <div className="flex gap-2">
-        <CommandButton type="submit" touch pending={duplicate.isPending}>
-          Duplicate
-        </CommandButton>
-        <Button variant="ghost" touch onClick={onClose}>
-          Cancel
-        </Button>
-      </div>
-      {unshown && <ErrorMessage error={unshown} />}
-    </form>
+    </DialogForm>
   );
 }

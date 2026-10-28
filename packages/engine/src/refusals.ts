@@ -368,17 +368,32 @@ export const refusals = {
   formSkipsStep: (process: string, finding: string) =>
     refusal("form-in-use", `${process} takes this form in, so this version is refused. ${finding}`),
   /**
-   * Clearing an Object Attribute's default that a step of a current process counts on (wave 7,
-   * authoring-fixes review S6, follow-up): the process named with the finding, which names the
-   * step; a process the reader cannot see is counted, never named, and its finding left out.
+   * Clearing an Attribute's default that a step of a current process counts on (wave 7,
+   * authoring-fixes review S6, follow-up): each process the reader sees named, with its finding,
+   * which names the step; those the reader cannot see counted, never named, their findings left out.
    */
-  defaultSkipsStep: (attribute: string, process: string | null, finding: string) =>
-    refusal(
+  defaultSkipsStep: (
+    attribute: string,
+    processes: { process: string; finding: string }[],
+    hidden = 0,
+  ) => {
+    const named = processes.map((p) => p.process);
+    const who = named.length
+      ? `${joinNames(named)} ${named.length === 1 ? "counts" : "count"}`
+      : `${count(hidden, "process", "processes")} you cannot see ${hidden === 1 ? "counts" : "count"}`;
+    return refusal(
       "attribute-in-use",
-      process
-        ? `${process} counts on the default of ${attribute}, so it cannot be cleared. ${finding}`
-        : `A process you cannot see counts on the default of ${attribute}, so it cannot be cleared.`,
-    ),
+      [
+        `${who} on the default of ${attribute}, so it cannot be cleared.`,
+        ...processes.map((p) => p.finding),
+        ...(named.length && hidden
+          ? [
+              `${count(hidden, "process", "processes")} you cannot see ${hidden === 1 ? "counts" : "count"} on it too.`,
+            ]
+          : []),
+      ].join(" "),
+    );
+  },
   /** A form a current process still takes in or asks for, each named, refused archiving (AU-4). */
   formInUse: (form: string, processes: string[]) =>
     refusal(

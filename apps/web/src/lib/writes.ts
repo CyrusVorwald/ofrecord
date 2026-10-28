@@ -457,8 +457,11 @@ export function useHeldWrite<N extends OperationName>(
   );
   const { invalidates, idOf, store } = options;
   const keyOf = (id: string) => `${operation}:${id}`;
-  /** Holds `input` under a toast saying `title`, which names what it changes. */
-  const hold = (input: Input<N>, title: string) => {
+  /**
+   * Holds `input` under a toast saying `title`, which names what it changes; `onUndo` puts back
+   * what the caller changed beside the store, as a page left for the change.
+   */
+  const hold = (input: Input<N>, title: string, onUndo?: () => void) => {
     const key = keyOf(idOf(input));
     // One key for the send however it goes, so a page restored after an unload sends it once.
     const idempotencyKey = uuidv7();
@@ -473,6 +476,7 @@ export function useHeldWrite<N extends OperationName>(
         unloading.delete(key);
         setHeld(key, undefined);
         applied.settle?.reject(new Error("Undone"));
+        onUndo?.();
       },
       onClose: () => {
         unloading.delete(key);

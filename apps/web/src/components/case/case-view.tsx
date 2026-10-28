@@ -37,7 +37,7 @@ import { type Comment, commentList, objectList, packageList, processList } from 
 import { focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CaseBrief } from "./case-brief";
-import { CASE_HEADING, CaseCommand } from "./case-command";
+import { CASE_HEADING, CASE_HEADING_OVER, CaseCommand } from "./case-command";
 import { useFactCells } from "./case-facts";
 import { Comments } from "./comments";
 import { ContextList } from "./context-list";
@@ -363,7 +363,7 @@ export function CaseView({
           {selected ? (
             <>
               <div className="flex flex-col gap-6 @5xl/case:hidden">
-                <CaseTitle detail={detail} />
+                <CaseTitle detail={detail} headingId={CASE_HEADING_OVER} />
                 {evaluation.ended && <Standing detail={detail} />}
               </div>
               <RequirementDetail

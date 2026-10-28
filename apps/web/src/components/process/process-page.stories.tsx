@@ -483,7 +483,8 @@ export const Rename: Story = {
 export const Duplicate: Story = {
   play: async ({ canvas, userEvent }) => {
     await chooseMore(canvas, userEvent, "Duplicate");
-    const form = within(await canvas.findByRole("form", { name: "Duplicate Purchase request" }));
+    // A small dialog over the page (inline-reveal-2), portalled out of the canvas.
+    const form = within(await screen.findByRole("form", { name: "Duplicate Purchase request" }));
     const name = form.getByRole("textbox", { name: "Name" });
     await expect(name).toHaveValue("Copy of Purchase request");
     await expect(form.getByRole("textbox", { name: "Slug" })).toHaveValue("purchase-request-copy");
