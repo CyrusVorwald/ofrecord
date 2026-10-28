@@ -129,14 +129,23 @@ const intakeScope = (
 async function startableProcess(ctx: OperationContext, input: StartInput) {
   ctx.require("project.write", input.project_id);
   // Shared with `archive-process`'s lock, so no case starts under a process as it is archived.
-  const process = await one<Process & { definition: unknown; archived_at: Date | null }>(
+  // Locked alone: a start that waited for a save re-reads only the locked row, so its current
+  // version is read by the next statement, which starts once the lock is held (runtime R1-4).
+  const process = await one<Process & { archived_at: Date | null }>(
     ctx.tx,
-    sql`SELECT p.id, p.object_id, p.current_version_id, p.name, p.archived_at, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-         WHERE p.id = ${input.process_id} AND p.project_id = ${input.project_id} FOR SHARE OF p`,
+    sql`SELECT id, object_id, current_version_id, name, archived_at FROM processes
+         WHERE id = ${input.process_id} AND project_id = ${input.project_id} FOR SHARE`,
   );
-  if (!process) throw notFound("That process was not found, or cannot start cases yet.");
+  const version = process?.current_version_id
+    ? await one<{ definition: unknown }>(
+        ctx.tx,
+        sql`SELECT definition FROM process_versions WHERE id = ${process.current_version_id}`,
+      )
+    : null;
+  if (!process || !version)
+    throw notFound("That process was not found, or cannot start cases yet.");
   if (process.archived_at) throw refused(refusals.processArchived(process.name));
-  return { process, definition: ProcessDefinition.parse(process.definition) };
+  return { process, definition: ProcessDefinition.parse(version.definition) };
 }
 
 /**
