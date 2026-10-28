@@ -28,7 +28,24 @@ BEGIN
      ARRAY(SELECT DISTINCT p FROM unnest(OLD.permissions) p WHERE p <> 'project.export' ORDER BY p) THEN
     RAISE EXCEPTION 'only project.export is switched on a role' USING ERRCODE = '23514';
   END IF;
+  -- Each permission once, and exporting only where the Role reads (review N1).
+  IF cardinality(NEW.permissions) <> (SELECT count(DISTINCT p) FROM unnest(NEW.permissions) p) THEN
+    RAISE EXCEPTION 'a role holds each permission once' USING ERRCODE = '23514';
+  END IF;
+  IF 'project.export' = ANY(NEW.permissions) AND NOT 'project.read' = ANY(NEW.permissions) THEN
+    RAISE EXCEPTION 'a role exports only where it reads' USING ERRCODE = '23514';
+  END IF;
   RETURN NEW;
 END
 $fn$;--> statement-breakpoint
 CREATE TRIGGER roles_guard_update BEFORE UPDATE ON "roles" FOR EACH ROW EXECUTE FUNCTION guard_role_update();
+--> statement-breakpoint
+-- Who may make a Role or a grant, beside the service's own checks (owner, 28 October; review N11):
+-- a Role by whoever manages the Organization, or by whoever manages its definitions when the Role
+-- administers and manages nothing, as a template's do; a grant anywhere by whoever manages
+-- members, and in a Project by its administrator, of a Role with no organization permission. The
+-- System holds every organization permission (`holds_organization_permission`).
+DROP POLICY "roles_insert" ON "roles";--> statement-breakpoint
+CREATE POLICY "roles_insert" ON "roles" FOR INSERT WITH CHECK (((SELECT holds_organization_permission('org.manage')) OR ((SELECT holds_organization_permission('org.definitions.manage')) AND array_to_string(permissions, ' ') !~ '(^| )(org[.][^ ]*|[^ ]*[.]manage)( |$)')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+DROP POLICY "role_grants_insert" ON "role_grants";--> statement-breakpoint
+CREATE POLICY "role_grants_insert" ON "role_grants" FOR INSERT WITH CHECK (((SELECT holds_organization_permission('org.members.manage')) OR (project_id = ANY((SELECT permitted_project_ids('project.manage'))::uuid[]) AND role_id = ANY(ARRAY(SELECT r.id FROM roles r WHERE array_to_string(r.permissions, ' ') !~ '(^| )org[.]')))) AND (organization_id = (SELECT session_organization_id())));

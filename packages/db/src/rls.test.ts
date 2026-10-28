@@ -418,6 +418,41 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await as(fx.B.admin).state("UPDATE roles SET name = 'x' WHERE id = $1", [roleId])).toBe(
       "42501",
     );
+    // Each permission once, and export only where the Role reads (review N1).
+    expect(await set(fx.B.admin, roleId, [...reads, "project.export"])).toBe("23514");
+    expect(await set(fx.B.admin, roleId, ["project.export"])).toBe("23514");
+  });
+
+  it("lets only an administrator make a role, and only grants a member may make (review N11)", async () => {
+    const role = (name: string, permissions: string[]) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      name: `${name} ${uuidv7()}`,
+      permissions,
+      created_by_actor_id: fx.B.adminActorId,
+    });
+    const limited = as(fx.B.limited.session);
+    // The reviewer's probe: a Member no grant lets administer makes a role that administers.
+    expect(await limited.insert("roles", role("Escalated", ["org.manage"]))).toBe("42501");
+    expect(await limited.insert("roles", role("Plain", ["project.read"]))).toBe("42501");
+    const made = role("Made", ["project.read"]);
+    expect(await as(fx.B.admin).insert("roles", made)).toBeNull();
+    // Nor does that Member grant a role, to themselves or anyone.
+    const grant = (roleId: string, projectId: string | null) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      member_id: fx.B.limited.memberId,
+      role_id: roleId,
+      project_id: projectId,
+      created_by_actor_id: fx.B.adminActorId,
+    });
+    expect(await limited.insert("role_grants", grant(fx.B.adminRoleId, null))).toBe("42501");
+    expect(await limited.insert("role_grants", grant(made.id, fx.B.limited.projectId))).toBe(
+      "42501",
+    );
+    expect(
+      await as(fx.B.admin).insert("role_grants", grant(made.id, fx.B.limited.projectId)),
+    ).toBeNull();
   });
 
   it("lets a mismatched pair write nothing", async () => {

@@ -867,6 +867,7 @@ async function seedOrganization(
       name: "Admin",
       permissions: [
         "org.manage",
+        "org.members.manage",
         "org.audit.read",
         "org.records.manage",
         "project.read",

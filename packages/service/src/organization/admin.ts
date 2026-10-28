@@ -626,14 +626,10 @@ const changeRole = implement(contracts.changeRole, {
       () => ["role_id"],
     );
     await lockAdministrators(ctx);
-    const revoked = await one(
-      ctx.tx,
-      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
-           WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
-    );
-    if (!revoked) throw new ServiceError("conflict", "That role grant changed. Try again.");
     // Re-routed once the Undo could no longer come, for the grant and the revoke alike.
     const hold = { runAt: new Date(ctx.now.getTime() + REVOKE_HOLD_MS) };
+    // Granted before the old grant is revoked, so an administrator changing their own grant still
+    // holds the right to grant when the database checks it (review N11); one instant for both.
     const [made] = (await addGrants(
       ctx.tx,
       scopeOf(ctx),
@@ -641,6 +637,12 @@ const changeRole = implement(contracts.changeRole, {
       [to as { roleId: string; projectId: string | null }],
       hold,
     )) as [{ id: string; added: boolean }];
+    const revoked = await one(
+      ctx.tx,
+      sql`UPDATE role_grants SET revoked_at = ${ctx.now}
+           WHERE id = ${input.role_grant_id} AND revoked_at IS NULL RETURNING id`,
+    );
+    if (!revoked) throw new ServiceError("conflict", "That role grant changed. Try again.");
     if (grant.project_id === null && grant.permissions.includes(MANAGE_MEMBERS))
       await requireAnAdministrator(ctx.tx);
     if (grant.member_status === "active")
