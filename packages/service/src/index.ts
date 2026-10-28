@@ -1,4 +1,5 @@
 import type { ChatInbound, ChatPlatform, DeliveryReport, IdentityClaims } from "@ofrecord/ports";
+import type { Channel } from "@ofrecord/schemas";
 import { installationOperations } from "./apps/installations.ts";
 import {
   issueInstallationToken,
@@ -350,7 +351,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
         claims: IdentityClaims;
         form: unknown;
         signUpId: string;
-        channel: string;
+        channel: Channel;
         blocked?: readonly string[];
         perDay?: { identity: number; mailbox: number; domain: number };
       }) => signUp(db, { ...input, now: clock.now(), ceilingSeen: offeredCeiling(options) }),
@@ -361,7 +362,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       join: (input: {
         claims: IdentityClaims;
         slug: string;
-        channel: string;
+        channel: Channel;
         blocked?: readonly string[];
         perDay?: number;
         perDomain?: number;
@@ -379,14 +380,14 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
         signedIn: SignedIn;
         idToken?: string | undefined;
         signIn?: SignIn | undefined;
-        channel: string;
+        channel: Channel;
       }) => createSession(db, options.ports.kms, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveSession(db, token, clock.now()),
       revoke: (input: {
         resolved: Pick<ResolvedSession, "id" | "session" | "actor">;
-        channel: string;
+        channel: Channel;
       }) => revokeSession(db, options.ports.kms, { ...input, now: clock.now() }),
-      recordFailure: (input: { organizationSlug: string; reason: string; channel: string }) =>
+      recordFailure: (input: { organizationSlug: string; reason: string; channel: Channel }) =>
         recordSignInFailure(db, { ...input, now: clock.now() }),
     },
     /** The change feed as the stream reads it, under the caller's session. */

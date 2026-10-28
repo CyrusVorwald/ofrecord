@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import type { Channel } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { Scope } from "../scope.ts";
 import type { Tx } from "../session/index.ts";
@@ -186,7 +187,7 @@ export type AuditKind = (typeof auditKinds)[number];
 export interface AuditEntry {
   kind: AuditKind;
   actorId: string | null;
-  channel: string;
+  channel: Channel;
   subjectKind?: string;
   subjectId?: string;
   /**

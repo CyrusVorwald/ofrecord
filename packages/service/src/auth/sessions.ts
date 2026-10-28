@@ -1,6 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { KmsPort } from "@ofrecord/ports";
+import type { Channel } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -39,7 +40,7 @@ export async function createSession(
     idToken?: string | undefined;
     /** How the person signed in, as the provider said; kept for the Decisions they record. */
     signIn?: SignIn | undefined;
-    channel: string;
+    channel: Channel;
     now: Date;
   },
 ): Promise<CreatedSession> {
@@ -151,7 +152,7 @@ export async function revokeSession(
   kms: KmsPort,
   input: {
     resolved: Pick<ResolvedSession, "id" | "session" | "actor">;
-    channel: string;
+    channel: Channel;
     now: Date;
   },
 ): Promise<{ idToken: string | null }> {
@@ -189,7 +190,7 @@ export async function revokeSession(
  */
 export async function recordSignInFailure(
   db: Db,
-  input: { organizationSlug: string; reason: string; channel: string; now: Date },
+  input: { organizationSlug: string; reason: string; channel: Channel; now: Date },
 ): Promise<void> {
   const organization = await findOrganization(db, input.organizationSlug);
   if (!organization) return;

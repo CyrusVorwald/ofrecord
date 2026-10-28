@@ -7,7 +7,7 @@ import {
   groupDigits,
   type Scalar,
 } from "@ofrecord/engine";
-import { type Issue, optionsIssue, SelectOptions } from "@ofrecord/schemas";
+import { type Channel, type Issue, optionsIssue, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
 import { currencyCode } from "@ofrecord/schemas/inputs";
 import { addressParts } from "@ofrecord/schemas/lists";
@@ -339,7 +339,7 @@ export async function foreignRecordIssues(
 }
 
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
-type ValueScope = Scope & { channel: string; projectId: string | null };
+type ValueScope = Scope & { channel: Channel; projectId: string | null };
 
 /** The column naming a value's owner, and the owner's id. */
 const ownerKey = (owner: { record_id: string } | { case_id: string }) =>

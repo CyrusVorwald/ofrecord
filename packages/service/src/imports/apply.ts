@@ -62,7 +62,7 @@ async function lockRecords(ctx: OperationContext, ids: readonly string[]) {
 const importScope = (ctx: OperationContext, job: JobRow, now: Date) => ({
   ...scopeOf(ctx),
   now,
-  channel: "import",
+  channel: "import" as const,
   projectId: job.project_id,
 });
 

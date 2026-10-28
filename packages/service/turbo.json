@@ -8,8 +8,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/ui/src/styles/theme.css",
         "$TURBO_ROOT$/docs/api-surface.md",
-        "$TURBO_ROOT$/docs/security.md",
-        "$TURBO_ROOT$/apps/api/src/**"
+        "$TURBO_ROOT$/docs/security.md"
       ]
     }
   }

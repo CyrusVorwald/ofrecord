@@ -9,7 +9,7 @@ import {
   organizationSlugFrom,
 } from "@ofrecord/engine";
 import type { IdentityClaims } from "@ofrecord/ports";
-import type { ChecksCeiling, Issue } from "@ofrecord/schemas";
+import type { Channel, ChecksCeiling, Issue } from "@ofrecord/schemas";
 import { isReservedSlug, SignUpForm } from "@ofrecord/schemas/sign-up";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
@@ -193,7 +193,7 @@ async function makeOne(
     signUpId: string;
     now: Date;
     ceilingSeen: ChecksCeiling;
-    channel: string;
+    channel: Channel;
     perDay?: Record<SignUpLimit, number> | undefined;
   },
   made: {
@@ -267,7 +267,7 @@ export async function signUp(
     signUpId: string;
     now: Date;
     ceilingSeen: ChecksCeiling;
-    channel: string;
+    channel: Channel;
     /** The deployment's own throwaway domains, beside the vendored list. */
     blocked?: readonly string[];
     /** Organizations a day per key; the owner's unless the profile raises them. */

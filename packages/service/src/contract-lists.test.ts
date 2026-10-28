@@ -85,21 +85,6 @@ const bindings: Record<string, () => void> = {
   },
   contextLinkModes: same(context.contextLinkModes, stored.contextLinkModes),
   contextVisibilities: same(context.contextVisibilities, stored.contextVisibilities),
-  // The columns are free text; every channel the service and the API write is one of the list.
-  channels: () => {
-    const written = [
-      ...sources(join(import.meta.dirname, ".")),
-      ...sources(join(import.meta.dirname, "../../../apps/api/src")),
-    ].flatMap((path) =>
-      [
-        ...readFileSync(path, "utf8").matchAll(
-          /(?:\bchannel|(?<!EVENTS)_CHANNEL)\s*[:=]\s*"([^"]+)"/g,
-        ),
-      ].map((m) => m[1]),
-    );
-    expect(written.length).toBeGreaterThan(5);
-    within(written as string[], schemas.channels)();
-  },
   enforcements: same(schemas.enforcements, stored.enforcements),
   evidenceKinds: same(schemas.evidenceKinds, stored.evidenceKinds),
   typeSources: same(schemas.typeSources, stored.typeSources),
@@ -167,6 +152,8 @@ const bindings: Record<string, () => void> = {
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  channels:
+    "Where a change came from; every writer takes it typed as Channel (history.ts), so the compiler checks each one, and the columns are free text.",
   inviteOutcomes:
     "What inviting one address of a batch did, answered by invite-members and derived from the member's standing as it is invited; nothing stores it.",
   authorities:
