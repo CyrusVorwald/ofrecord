@@ -1193,6 +1193,47 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect([stored?.name, stored?.config.options]).toEqual(["Renamed", options]);
   });
 
+  it("leaves no object named by an attribute archived as it is chosen (runtime R1-13)", async () => {
+    const { objectId, ids } = await objectWith("parcel", [
+      { name: "Code", slug: "code", type: "text" },
+      { name: "Label", slug: "label", type: "text" },
+    ]);
+    // The first text attribute names the object, so the choice below closes that naming.
+    const release = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const holding = h.sql("admin", async (tx) => {
+      await tx.execute(
+        sql`SELECT 1 FROM object_namings WHERE object_id = ${objectId} AND active_until IS NULL FOR UPDATE`,
+      );
+      held.resolve();
+      await release.promise;
+    });
+    await held.promise;
+    // The choice of Label waits at closing the naming, after it read Label as live.
+    const choosing = h.run("update-object", "admin", {
+      object_id: objectId,
+      title_attribute_id: ids.label,
+    });
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    const archiving = h.run("archive-attribute", "admin", { attribute_id: ids.label });
+    // The archive either finishes, or waits behind the choice.
+    await Promise.race([
+      archiving.catch(() => {}),
+      untilWaiting(h, sql`wait_event_type = 'Lock'`, 2),
+    ]);
+    release.resolve();
+    await holding;
+    await Promise.all([choosing, archiving]);
+    const [stored] = await h.sql("admin", (tx) =>
+      rows<{ title_attribute_id: string | null; archived: boolean }>(
+        tx,
+        sql`SELECT o.title_attribute_id, a.archived_at IS NOT NULL AS archived
+              FROM objects o, attributes a WHERE o.id = ${objectId} AND a.id = ${ids.label}`,
+      ),
+    );
+    expect(stored).toEqual({ title_attribute_id: null, archived: true });
+  });
+
   it("names the attribute when records already share the value it is made unique on", async () => {
     const { objectId: crate, ids } = await objectWith("crate", [
       { name: "Label", slug: "label", type: "text" },
