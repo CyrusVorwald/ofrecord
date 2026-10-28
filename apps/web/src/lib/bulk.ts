@@ -11,7 +11,7 @@ import {
 } from "./command";
 import { uuidv7 } from "./ids";
 import { say } from "./toasts";
-import { sendWrite } from "./writes";
+import { applyEdit, type StoreEdit, sendWrite } from "./writes";
 
 // Acting on many rows at once (docs/client-architecture.md, Selection and bulk actions): one
 // request per row, a few at a time, each with its own idempotency key, as Linear's and Gmail's
@@ -111,8 +111,11 @@ export async function sendEach<T, N extends "claim-assignment" | "decide" | "rem
 export type Wrote<T, O> = { row: T; ok: true; output: O } | { row: T; ok: false; error: unknown };
 
 /**
- * Sends one soft write for every row, `limit` at a time, each with its own idempotency key, each by
- * the path a single soft write takes (`sendWrite`), then reads `invalidates` again once.
+ * Sends one soft write for every row, a few at a time, each with its own idempotency key, each by
+ * the path a single soft write takes (`sendWrite`), then reads `invalidates` again once. With
+ * `store`, each row's change is painted in the client store as the call begins, before any answer
+ * (FB-1, RL-2): a refused row's is rolled back at its answer, and the rest stand once the lists
+ * are read again, so nothing flickers back while its own change is on its way.
  */
 export async function writeEach<T, N extends OperationName>(
   queryClient: QueryClient,
@@ -120,12 +123,22 @@ export async function writeEach<T, N extends OperationName>(
   operation: N,
   inputOf: (row: T) => Input<N>,
   invalidates: readonly QueryKey[] = [],
-  limit = SOFT_LIMIT,
+  options: { store?: StoreEdit<Input<N>> } = {},
 ): Promise<Wrote<T, Output<N>>[]> {
-  const settled = await eachLimited(rows, limit, (row) =>
-    sendWrite(queryClient, operation, inputOf(row), { invalidates: [] }),
-  );
+  const { store } = options;
+  const painted = store ? rows.map((row) => applyEdit(queryClient, store, inputOf(row))) : [];
+  const settled = await eachLimited(rows, SOFT_LIMIT, async (row, index) => {
+    try {
+      return await sendWrite(queryClient, operation, inputOf(row), { invalidates: [] });
+    } catch (error) {
+      painted[index]?.settle?.reject(error);
+      throw error;
+    }
+  });
   await Promise.all(invalidates.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  settled.forEach((result, index) => {
+    if (result.status === "fulfilled") painted[index]?.settle?.resolve();
+  });
   return settled.map((result, index) => {
     const row = rows[index] as T;
     return result.status === "fulfilled"
@@ -231,20 +244,51 @@ export function sortRows<T extends { id: string }>(
   return { ok, skipped };
 }
 
+/** Cases by number, together: "Case 35", "Cases 35 and 38", "Cases 33, 35, 38 and 2 more". */
+export function caseNumbers(numbers: readonly number[]): string {
+  const sorted = [...numbers].sort((a, b) => a - b);
+  if (sorted.length === 1) return `Case ${sorted[0]}`;
+  const named = sorted.slice(0, 3);
+  const more = sorted.length - named.length;
+  const last = more > 0 ? `${more} more` : String(named.pop());
+  return `Cases ${named.join(", ")} and ${last}`;
+}
+
 /**
- * Whether an action on the rows selected is enabled, and what its control says beyond its label:
- * disabled with the first row's reason when it applies to none; for how many when to some.
+ * How an act names the rows it leaves, all at once, in the reader's words: `some` given them by
+ * number ("You already follow Cases 35 and 38."), `all` given how many ("You already follow all 3.").
  */
-export function availability(sorted: Sorted<unknown>, total: number) {
+export interface Leaves {
+  some: (cases: string) => string;
+  all: (n: number) => string;
+}
+
+/**
+ * Whether an action on the rows selected is enabled, and what its control
+ * says beyond its label: disabled with why when it applies to none; for how many when to some. With
+ * `leaves`, the rows left are named together (RL-14), else by the first one's reason.
+ */
+export function availability(sorted: Sorted<unknown>, total: number, leaves?: Leaves) {
   const first = sorted.skipped[0]?.reason;
-  if (sorted.ok.length === 0)
+  const applies = sorted.ok.length;
+  if (applies === 0)
     return {
       enabled: false,
-      disabledReason: total === 1 ? first : `None of these. ${first ?? ""}`.trim(),
+      disabledReason:
+        total === 1 ? first : leaves ? leaves.all(total) : `None of these. ${first ?? ""}`.trim(),
     };
   if (sorted.skipped.length === 0) return { enabled: true };
-  return { enabled: true, detail: `${sorted.ok.length} of ${total}. ${first}` };
+  return {
+    enabled: true,
+    detail: leaves
+      ? leaves.some(caseNumbers(sorted.skipped.map((s) => s.caseNumber)))
+      : `${applies} of ${total}. ${first}`,
+  };
 }
+
+/** An act's count as its label says it: "3 cases", or "1 of 3 cases" when it applies to some. */
+export const countOf = (applies: number, total: number, noun: readonly [string, string]) =>
+  `${applies > 0 && applies < total ? `${applies} of ` : ""}${total} ${total === 1 ? noun[0] : noun[1]}`;
 
 /**
  * Sorts what a bulk action sent into the rows it changed and those the server refused, each with

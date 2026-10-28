@@ -20,8 +20,11 @@ import { say, unsay } from "./toasts";
 // A soft write (docs/client-architecture.md, Write paths): for a replicated model, applied in the
 // store before the server answers, and undone there if the server refuses it.
 
-/** The models a soft write changes in the store before the server answers (ADR 0003). */
-type SoftModel = "comment" | "view" | "inbox";
+/**
+ * The models a soft write changes in the store before the server answers (ADR 0003): a case's row
+ * for the reader's own marks on it, following and unread, which a list's bulk act paints (RL-2).
+ */
+type SoftModel = "comment" | "view" | "inbox" | "case";
 
 /** The changes a soft write makes in the store as it is sent. */
 export interface StoreEdits<M extends SoftModel> {
@@ -31,12 +34,15 @@ export interface StoreEdits<M extends SoftModel> {
 }
 
 /** A soft write's change in the store, for a replicated model, typed by that model. */
-type StoreEdit<I> = {
+export type StoreEdit<I> = {
   [M in SoftModel]: { model: M; edit: (edits: StoreEdits<M>, input: I) => void };
 }[SoftModel];
 
-/** Makes a write's store edits, whichever model it names. */
-const applyEdit = <I>(queryClient: QueryClient, store: StoreEdit<I>, input: I) =>
+/**
+ * Makes a write's store edits, whichever model it names, in one transaction that ends when the
+ * answer's `settle` says: resolved, the server's rows stand; rejected, the edits roll back.
+ */
+export const applyEdit = <I>(queryClient: QueryClient, store: StoreEdit<I>, input: I) =>
   editStore(
     queryClient,
     store.model as SoftModel,

@@ -5,7 +5,7 @@ import { decideOn, SelectedRows } from "@/components/selection/selected-rows";
 import { type BarAction, barAction } from "@/components/selection/selection-bar";
 import type { RowSelection } from "@/hooks/use-list-navigation";
 import { ApiError } from "@/lib/api";
-import { availability, type Sorted, sortRows } from "@/lib/bulk";
+import { availability, countOf, type Leaves, type Sorted, sortRows } from "@/lib/bulk";
 import type { BulkRow } from "@/lib/bulk-decide";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
@@ -40,6 +40,23 @@ const bulkRowOf = (row: CaseListItem): BulkRow => {
     fact: undefined,
   };
 };
+
+/** How each act names the cases it leaves, together (RL-14). */
+const leavesOf = {
+  follow: {
+    some: (cases: string) => `You already follow ${cases}.`,
+    all: (n: number) => `You already follow all ${n}.`,
+  },
+  unfollow: {
+    some: (cases: string) => `You do not follow ${cases}.`,
+    all: (n: number) => `You follow none of these ${n}.`,
+  },
+  read: {
+    some: (cases: string) =>
+      `${cases} ${cases.startsWith("Cases") ? "have" : "has"} no comments you have not read.`,
+    all: (n: number) => `All ${n} have no comments you have not read.`,
+  },
+} satisfies Record<string, Leaves>;
 
 /**
  * The cases selected on a Project's list and what may be done to all of them
@@ -78,12 +95,14 @@ export function CaseSelection({
         ? undefined
         : `Case ${row.number} does not wait on you.`,
   );
-  const of = (s: Sorted<CaseListItem>) =>
+  const of = (s: Sorted<CaseListItem>, leaves?: Leaves) =>
     busy
       ? { enabled: false, disabledReason: "Sending" }
       : online
-        ? availability(s, n)
+        ? availability(s, n, leaves)
         : { enabled: false, disabledReason: OFFLINE_REASON };
+  /** "3 cases", or "1 of 3 cases" when the act applies to some (RL-14). */
+  const counted = (s: Sorted<CaseListItem>) => countOf(s.ok.length, n, ["case", "cases"]);
   const running = (run: () => Promise<void>) => async () => {
     setBusy(true);
     try {
@@ -131,28 +150,28 @@ export function CaseSelection({
   const more: BarAction[] = [
     barAction({
       id: "bulk-follow",
-      label: `Follow ${cases}`,
+      label: `Follow ${counted(follow)}`,
       keywords: ["follow", "subscribe", "inbox"],
-      ...of(follow),
+      ...of(follow, leavesOf.follow),
       run: running(() => acts.follow(follow.ok, true)),
     }),
     barAction({
       id: "bulk-unfollow",
-      label: `Unfollow ${cases}`,
+      label: `Unfollow ${counted(unfollow)}`,
       keywords: ["unfollow", "unsubscribe", "inbox"],
-      ...of(unfollow),
+      ...of(unfollow, leavesOf.unfollow),
       run: running(() => acts.follow(unfollow.ok, false)),
     }),
     barAction({
       id: "bulk-read",
-      label: `Mark ${cases} as read`,
+      label: `Mark ${counted(read)} as read`,
       keywords: ["read", "comments", "unread"],
-      ...of(read),
+      ...of(read, leavesOf.read),
       run: running(() => acts.markRead(read.ok)),
     }),
     barAction({
       id: "bulk-remind",
-      label: `Remind people on ${cases}…`,
+      label: `Remind people on ${counted(remind)}…`,
       keywords: ["remind", "nudge", "chase"],
       kind: "focus",
       opens: true,
