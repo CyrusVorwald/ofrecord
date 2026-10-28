@@ -1,11 +1,13 @@
+import { builtInField } from "@ofrecord/schemas/query";
 import { describe, expect, it } from "vitest";
-import { listDefaults, listInput } from "./case-list";
+import { listDefaults, listInput, validateCasesSearch } from "./case-list";
 import {
   changeReading,
   choicesOf,
   csvOf,
   decodeReading,
   drillOf,
+  drillWords,
   encodeReading,
   firstReading,
   type Insight,
@@ -201,16 +203,31 @@ describe("insights in the browser", () => {
 
   it("reads the list's insight without the bar pressed, which narrows the list alone (RL-11)", () => {
     const drill = { field: "stage", op: "any_of" as const, value: ["review"] };
-    const read = insightInput(
-      "p",
-      { final_state: "active", drill: { label: "Stage: Review", filter: drill } },
-      listDefaults,
-      { measure: "cases", slice: "stage" },
-    );
-    expect(read).not.toHaveProperty("filter");
-    expect(listInput("p", { drill: { label: "Stage: Review", filter: drill } })).toMatchObject({
-      filter: drill,
+    const read = insightInput("p", { final_state: "active", drill }, listDefaults, {
+      measure: "cases",
+      slice: "stage",
     });
+    expect(read).not.toHaveProperty("filter");
+    expect(listInput("p", { drill })).toMatchObject({ filter: drill });
+  });
+
+  it("names a drill's chip from its condition alone, so no address can make it say another (review S3)", () => {
+    const stage = builtInField("cases", "stage");
+    const named = (v: string) => ({ review: "Review", overdue: "Overdue" })[v] ?? v;
+    const fieldOf = (key: string) => builtInField("cases", key);
+    expect(drillWords({ field: "stage", op: "any_of", value: ["review"] }, fieldOf, named)).toBe(
+      "Stage includes Review",
+    );
+    expect(stage?.many).toBe(true);
+    expect(
+      drillWords({ and: [{ field: "state", op: "any_of", value: ["approved"] }] }, fieldOf, (v) =>
+        v === "approved" ? "Approved" : v,
+      ),
+    ).toBe("State is Approved");
+    // A link carrying anything else beside the condition is not read as a drill at all.
+    expect(
+      validateCasesSearch({ drill: { label: "Stage: Review", filter: { field: "state" } } }).drill,
+    ).toBeUndefined();
   });
 
   it("starts a new measure from its own slice and clears a segment the slice takes", () => {

@@ -562,20 +562,17 @@ export const CountedValues: Story = {
   },
 };
 
-/** A bar of Insights pressed narrows the list as a chip of its own, cleared on its own (RL-11). */
+/**
+ * A bar of Insights pressed narrows the list as a chip of its own, named from its condition, an
+ * icon saying where it came from (RL-11, review S3 and S7), cleared on its own.
+ */
 export const FromInsights: Story = {
   name: "Filtered from Insights",
   globals: wide,
-  args: {
-    search: {
-      drill: {
-        label: "Stage: Review",
-        filter: { field: "stage", op: "any_of", value: ["review"] },
-      },
-    },
-  },
+  args: { search: { drill: { field: "state", op: "any_of", value: ["approved"] } } },
   play: async ({ canvas, args, userEvent }) => {
-    await expect(canvas.getByText("Stage: Review (from Insights)")).toBeVisible();
+    await expect(canvas.getByText("State is Approved")).toBeVisible();
+    await expect(canvas.getByText(", from Insights")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Clear the insight's filter" }));
     await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
   },

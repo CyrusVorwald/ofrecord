@@ -549,10 +549,7 @@ export const BarFiltersTheList: Story = {
     ).toEqual(["Counts", "Speed", "Outcomes", "Over time", "Quality checks"]);
     const [review] = canvas.getAllByRole("button", { name: /^Review/ });
     await userEvent.click(review as HTMLElement);
-    await expect(args.onDrill).toHaveBeenCalledWith({
-      label: "Stage: Review",
-      filter: reviewDrill,
-    });
+    await expect(args.onDrill).toHaveBeenCalledWith(reviewDrill);
     await expect(canvas.queryByRole("button", { name: "Show in the list" })).toBeNull();
   },
 };

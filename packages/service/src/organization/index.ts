@@ -144,7 +144,15 @@ const updateRole = implement(contracts.updateRole, {
       channel: ctx.channel,
       subjectKind: "role",
       subjectId: role.id,
-      detail: { role_id: role.id, role_name: role.name, added, removed },
+      // The whole set before and after, so who could do what on a day reads from one entry (N2).
+      detail: {
+        role_id: role.id,
+        role_name: role.name,
+        added,
+        removed,
+        permissions_before: role.permissions,
+        permissions_after: permissions,
+      },
     });
     return { ...role, permissions };
   },

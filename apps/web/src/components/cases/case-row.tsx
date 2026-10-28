@@ -11,10 +11,11 @@ import { caseStateLabels } from "@/lib/format";
 /**
  * One case (product principle 1): its number and title, its process when the list holds several,
  * its active stages, every open requirement with whom it waits on in the engine's short words and
- * its deadline, and how long since it last changed. A line where the row is 672 px wide or more, so it stays one beside the Insights pane (wave 7, RL-11c), each requirement on one
- * line of its own length, a new one starting a new line only when it does not fit; two lines on a
- * phone, the second the marks, the first requirement, and how many more are open. An ended case
- * is quieter than work in progress.
+ * its deadline, and how long since it last changed. A line where the row is 672 px wide or more,
+ * so it stays one beside the Insights pane (wave 7, RL-11c), each requirement on one line of its
+ * own length, a new one starting a new line only when it does not fit; two lines on a phone, the
+ * second the marks, the first requirement, and how many more are open. An ended case is quieter
+ * than work in progress.
  */
 export function CaseRow({
   row,
@@ -51,6 +52,7 @@ export function CaseRow({
   const shown = shows("open_requirements") ? requirements : [];
   // Beside the title from 672 px of row, and first on the second line below it.
   const marks = caseMarks(row);
+  const compactMarks = caseMarks(row, true, true);
   // On a record's page a title that repeats the record's name says nothing; the process leads.
   const leadsWithProcess = subject !== undefined && row.title === subject;
   return (
@@ -78,13 +80,22 @@ export function CaseRow({
         />
         Case {row.number}
       </span>
-      <span className="flex min-w-0 flex-1 items-baseline gap-2 @2xl:w-52 @2xl:flex-none @4xl:w-72">
+      {/*
+       * The title takes the room the row has (review S6): from 672 px it shares the line with the
+       * requirements, at least 10rem, and from 896 px it is 18rem; between, its marks are icons.
+       */}
+      <span className="flex min-w-0 flex-1 items-baseline gap-2 @2xl:min-w-40 @4xl:w-72 @4xl:flex-none">
         <span className={cn("min-w-0 truncate", ended ? "text-muted-foreground" : "font-medium")}>
           {leadsWithProcess ? row.process_name : row.title}
         </span>
         {marks && (
-          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-2xl:hidden">
+          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-4xl:hidden">
             {marks}
+          </span>
+        )}
+        {compactMarks && (
+          <span className="flex shrink-0 items-baseline gap-1 text-muted-foreground @max-2xl:hidden @4xl:hidden">
+            {compactMarks}
           </span>
         )}
       </span>
@@ -192,7 +203,7 @@ function RequirementLine({
       >
         {/*
          * The name keeps up to its share of the line; whom it waits on takes the rest, and where
-         * narrower than 48rem wraps rather than being cut (product principle 1).
+         * narrower than 42rem wraps rather than being cut (product principle 1).
          */}
         <span className="max-w-1/3 shrink-0 truncate text-foreground @2xl:max-w-64 @2xl:shrink-4">
           {r.name}
@@ -237,7 +248,7 @@ function RequirementLine({
  * open requirement (CL-1), whether it is overdue where no requirement shown beside it says so, and
  * how it ended; false when none holds.
  */
-export function caseMarks(row: CaseListItem, requirementsShown = true) {
+export function caseMarks(row: CaseListItem, requirementsShown = true, compact = false) {
   const requirements = row.summary.open_requirements;
   const waitsOnYou = requirements.some((r) => r.waiting_on_you);
   // The server says why only to whoever manages assignments, who alone sees the mark (CL-1).
@@ -247,7 +258,7 @@ export function caseMarks(row: CaseListItem, requirementsShown = true) {
   return (
     (waitsOnYou || noOne || overdue || row.final_state !== null) && (
       <>
-        {waitsOnYou && <WaitingOnYou />}
+        {waitsOnYou && <WaitingOnYou compact={compact} />}
         {noOne && <NoOneCanAct />}
         {overdue && <Overdue />}
         {row.final_state && <span>{caseStateLabels[row.final_state]}</span>}

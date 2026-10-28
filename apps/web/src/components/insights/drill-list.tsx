@@ -9,9 +9,10 @@ const SHOWN = 50;
 
 /**
  * The rows behind a mark (docs/client-architecture.md, Insights), as Linear lists a drilled bar's
- * issues under its chart: each row's case, its requirement, and its hours for a duration. Where the
- * mark is a field's value, "Show in the list" opens them as a list with the mark's condition as one
- * more filter, so Back, Save, and Clear behave as they do everywhere.
+ * issues under its chart: each row's case, its requirement, and its hours for a duration. Shown for
+ * a measure of decisions or requirements, a mark with no condition, and in fullscreen, where the
+ * list is hidden; there "Show in the list" narrows the list as a bar does and leaves fullscreen
+ * (review S4), and for decisions and requirements opens their list.
  */
 export function DrillList({
   insight,
