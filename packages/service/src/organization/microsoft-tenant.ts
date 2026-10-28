@@ -145,6 +145,8 @@ export async function finishMicrosoftTenant(
 }
 
 async function claim(ctx: OperationContext, tenantId: string, nonce: string, account: string) {
+  // Held to the permission when the tenant is bound, not only when the trip began (quality H-7).
+  ctx.require("org.manage", null);
   const organizationId = ctx.session.organizationId;
   await lockTx(ctx.tx, "organization_settings", organizationId);
   const used = await one<{ id: string }>(
@@ -157,7 +159,7 @@ async function claim(ctx: OperationContext, tenantId: string, nonce: string, acc
   await ctx.tx
     .execute(
       sql`UPDATE organization_settings
-             SET teams_tenant_id = ${tenantId}, teams_tenant_claimed_at = now(),
+             SET teams_tenant_id = ${tenantId}, teams_tenant_claimed_at = ${ctx.now},
                  teams_tenant_claimed_by_actor_id = ${ctx.actor.id}, teams_tenant_state_nonce = ${nonce}
            WHERE organization_id = ${organizationId}`,
     )
