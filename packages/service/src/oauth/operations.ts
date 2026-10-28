@@ -1,12 +1,13 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { oauthClients, oauthGrants } from "@ofrecord/db/schema";
 import { newestApiVersion } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/oauth";
-import { sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, max, min, ne } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { databaseCode, databaseConstraint, notFound, ServiceError } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { one, rows, type Tx } from "../session/index.ts";
+import type { Tx } from "../session/index.ts";
 import { type DescribedClient, describeClient } from "./clients.ts";
 
 /**
@@ -15,21 +16,21 @@ import { type DescribedClient, describeClient } from "./clients.ts";
  * its tokens stop at once.
  */
 
-interface ClientRow {
-  id: string;
-  client_id: string;
-  kind: "metadata_document" | "registered";
-  name: string;
-  slug: string;
-  redirect_uris: string[];
-  access: "read" | "write";
-  api_version: string;
-  created_by_actor_id: string;
-  created_at: Date;
-  revoked_at: Date | null;
-}
+const columns = {
+  id: oauthClients.id,
+  client_id: oauthClients.clientId,
+  kind: oauthClients.kind,
+  name: oauthClients.name,
+  slug: oauthClients.slug,
+  redirect_uris: oauthClients.redirectUris,
+  access: oauthClients.access,
+  api_version: oauthClients.apiVersion,
+  created_by_actor_id: oauthClients.createdByActorId,
+  created_at: oauthClients.createdAt,
+  revoked_at: oauthClients.revokedAt,
+};
 
-const columns = sql`id, client_id, kind, name, slug, redirect_uris, access, api_version, created_by_actor_id, created_at, revoked_at`;
+type ClientRow = Awaited<ReturnType<typeof byId>>[number];
 
 const asRow = (r: ClientRow) => ({
   id: r.id,
@@ -46,7 +47,7 @@ const asRow = (r: ClientRow) => ({
 });
 
 const byId = (tx: Tx, id: string) =>
-  one<ClientRow>(tx, sql`SELECT ${columns} FROM oauth_clients WHERE id = ${id}`);
+  tx.select(columns).from(oauthClients).where(eq(oauthClients.id, id));
 
 /**
  * The client's channel name: its name in lowercase words joined by hyphens, at most 40 characters,
@@ -69,10 +70,10 @@ export function channelSlug(name: string, taken: ReadonlySet<string>): string {
 const listOauthClients = implement(contracts.listOauthClients, {
   scope: "organization",
   async handler(ctx) {
-    const found = await rows<ClientRow>(
-      ctx.tx,
-      sql`SELECT ${columns} FROM oauth_clients ORDER BY created_at DESC, id DESC`,
-    );
+    const found = await ctx.tx
+      .select(columns)
+      .from(oauthClients)
+      .orderBy(desc(oauthClients.createdAt), desc(oauthClients.id));
     return { items: found.map(asRow) };
   },
 });
@@ -88,28 +89,38 @@ const ALREADY_ALLOWED = () => new ServiceError("conflict", "This client is alrea
  */
 async function insertClient(
   ctx: OperationContext,
-  row: { id: string; described: DescribedClient; access: string },
+  row: { id: string; described: DescribedClient; access: "read" | "write" },
 ): Promise<string> {
   const { described } = row;
-  const own = await one<{ slug: string }>(
-    ctx.tx,
-    sql`SELECT slug FROM oauth_clients WHERE client_id = ${described.clientId} ORDER BY created_at DESC, id DESC LIMIT 1`,
-  );
-  const others = await rows<{ slug: string }>(
-    ctx.tx,
-    sql`SELECT slug FROM oauth_clients WHERE client_id <> ${described.clientId}`,
-  );
+  const [own] = await ctx.tx
+    .select({ slug: oauthClients.slug })
+    .from(oauthClients)
+    .where(eq(oauthClients.clientId, described.clientId))
+    .orderBy(desc(oauthClients.createdAt), desc(oauthClients.id))
+    .limit(1);
+  const others = await ctx.tx
+    .select({ slug: oauthClients.slug })
+    .from(oauthClients)
+    .where(ne(oauthClients.clientId, described.clientId));
   const taken = new Set(others.map((o) => o.slug));
   for (let tries = 0; tries < 20; tries++) {
     const slug = own?.slug ?? channelSlug(described.name, taken);
     try {
       await ctx.tx.transaction((inner) =>
-        inner.execute(
-          sql`INSERT INTO oauth_clients (id, organization_id, client_id, kind, name, slug, redirect_uris, access, api_version,
-                created_at, updated_at, created_by_actor_id)
-              VALUES (${row.id}, ${ctx.session.organizationId}, ${described.clientId}, ${described.kind}, ${described.name}, ${slug},
-                ${sql.param(described.redirectUris)}::text[], ${row.access}, ${newestApiVersion}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
-        ),
+        inner.insert(oauthClients).values({
+          id: row.id,
+          organizationId: ctx.session.organizationId,
+          clientId: described.clientId,
+          kind: described.kind,
+          name: described.name,
+          slug,
+          redirectUris: described.redirectUris,
+          access: row.access,
+          apiVersion: newestApiVersion,
+          createdAt: ctx.now,
+          updatedAt: ctx.now,
+          createdByActorId: ctx.actor.id,
+        }),
       );
       return slug;
     } catch (error) {
@@ -130,11 +141,11 @@ const allowOauthClient = implement(contracts.allowOauthClient, {
       ...(deps.fetchClientMetadata ? { fetch: deps.fetchClientMetadata } : {}),
     }),
   async handler(ctx: OperationContext, input, described: DescribedClient) {
-    const live = await one(
-      ctx.tx,
-      sql`SELECT 1 FROM oauth_clients WHERE client_id = ${described.clientId} AND revoked_at IS NULL`,
-    );
-    if (live) throw ALREADY_ALLOWED();
+    const live = await ctx.tx
+      .select({ id: oauthClients.id })
+      .from(oauthClients)
+      .where(and(eq(oauthClients.clientId, described.clientId), isNull(oauthClients.revokedAt)));
+    if (live.length > 0) throw ALREADY_ALLOWED();
     const id = uuidv7();
     const access = input.access ?? "write";
     const slug = await insertClient(ctx, { id, described, access });
@@ -146,7 +157,7 @@ const allowOauthClient = implement(contracts.allowOauthClient, {
       subjectId: id,
       detail: { client_id: described.clientId, access, slug },
     });
-    const row = await byId(ctx.tx, id);
+    const [row] = await byId(ctx.tx, id);
     if (!row) throw notFound();
     return asRow(row);
   },
@@ -155,16 +166,18 @@ const allowOauthClient = implement(contracts.allowOauthClient, {
 const revokeOauthClient = implement(contracts.revokeOauthClient, {
   scope: "organization",
   async handler(ctx, input) {
-    const row = await byId(ctx.tx, input.oauth_client_id);
+    const [row] = await byId(ctx.tx, input.oauth_client_id);
     if (!row) throw notFound("That client was not found.");
     if (row.revoked_at) return asRow(row);
-    await ctx.tx.execute(
-      sql`UPDATE oauth_clients SET revoked_at = ${ctx.now}, revoked_by_actor_id = ${ctx.actor.id} WHERE id = ${row.id}`,
-    );
-    const ended = await rows<{ id: string }>(
-      ctx.tx,
-      sql`UPDATE oauth_grants SET revoked_at = ${ctx.now} WHERE oauth_client_id = ${row.id} AND revoked_at IS NULL RETURNING id`,
-    );
+    await ctx.tx
+      .update(oauthClients)
+      .set({ revokedAt: ctx.now, revokedByActorId: ctx.actor.id })
+      .where(eq(oauthClients.id, row.id));
+    const ended = await ctx.tx
+      .update(oauthGrants)
+      .set({ revokedAt: ctx.now })
+      .where(and(eq(oauthGrants.oauthClientId, row.id), isNull(oauthGrants.revokedAt)))
+      .returning({ id: oauthGrants.id });
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "oauth_client.revoked",
       actorId: ctx.actor.id,
@@ -173,7 +186,7 @@ const revokeOauthClient = implement(contracts.revokeOauthClient, {
       subjectId: row.id,
       detail: { client_id: row.client_id, connections_ended: ended.length },
     });
-    const after = await byId(ctx.tx, row.id);
+    const [after] = await byId(ctx.tx, row.id);
     if (!after) throw notFound();
     return asRow(after);
   },
@@ -188,32 +201,48 @@ const revokeOauthClient = implement(contracts.revokeOauthClient, {
 const listConnections = implement(contracts.listConnections, {
   scope: "handler",
   async handler(ctx) {
-    const found = await rows<{
-      oauth_client_id: string;
-      name: string;
-      slug: string;
-      scope: string;
-      connected_at: Date;
-      last_used_at: Date;
-    }>(
-      ctx.tx,
-      sql`SELECT c.id AS oauth_client_id, c.name, c.slug, max(g.scope) AS scope,
-                 min(g.created_at) AS connected_at, max(g.updated_at) AS last_used_at
-            FROM oauth_grants g JOIN oauth_clients c ON c.id = g.oauth_client_id
-           WHERE g.actor_id = ${ctx.actor.id} AND g.revoked_at IS NULL AND c.revoked_at IS NULL
-             AND g.code_used_at IS NOT NULL AND g.refresh_expires_at > ${ctx.now}
-           GROUP BY c.id, c.name, c.slug
-           ORDER BY last_used_at DESC, c.id`,
-    );
+    const g = oauthGrants;
+    const c = oauthClients;
+    const lastUsed = max(g.updatedAt);
+    const found = await ctx.tx
+      .select({
+        oauth_client_id: c.id,
+        name: c.name,
+        slug: c.slug,
+        scope: max(g.scope),
+        connected_at: min(g.createdAt),
+        last_used_at: lastUsed,
+      })
+      .from(g)
+      .innerJoin(c, eq(c.id, g.oauthClientId))
+      .where(
+        and(
+          eq(g.actorId, ctx.actor.id),
+          isNull(g.revokedAt),
+          isNull(c.revokedAt),
+          isNotNull(g.codeUsedAt),
+          gt(g.refreshExpiresAt, ctx.now),
+        ),
+      )
+      .groupBy(c.id, c.name, c.slug)
+      .orderBy(desc(lastUsed), c.id);
+    // Each group holds at least one grant, so its max and min are never null; the check says so
+    // to the compiler, which types an aggregate as nullable.
     return {
-      items: found.map((r) => ({
-        oauth_client_id: r.oauth_client_id,
-        name: r.name,
-        channel: `mcp:${r.slug}`,
-        scope: r.scope,
-        connected_at: r.connected_at.toISOString(),
-        last_used_at: r.last_used_at.toISOString(),
-      })),
+      items: found.flatMap((r) =>
+        r.scope && r.connected_at && r.last_used_at
+          ? [
+              {
+                oauth_client_id: r.oauth_client_id,
+                name: r.name,
+                channel: `mcp:${r.slug}`,
+                scope: r.scope,
+                connected_at: r.connected_at.toISOString(),
+                last_used_at: r.last_used_at.toISOString(),
+              },
+            ]
+          : [],
+      ),
     };
   },
 });
@@ -222,12 +251,17 @@ const listConnections = implement(contracts.listConnections, {
 const disconnectConnection = implement(contracts.disconnectConnection, {
   scope: "handler",
   async handler(ctx, input) {
-    const ended = await rows<{ id: string }>(
-      ctx.tx,
-      sql`UPDATE oauth_grants SET revoked_at = ${ctx.now}
-           WHERE oauth_client_id = ${input.oauth_client_id} AND actor_id = ${ctx.actor.id} AND revoked_at IS NULL
-          RETURNING id`,
-    );
+    const ended = await ctx.tx
+      .update(oauthGrants)
+      .set({ revokedAt: ctx.now })
+      .where(
+        and(
+          eq(oauthGrants.oauthClientId, input.oauth_client_id),
+          eq(oauthGrants.actorId, ctx.actor.id),
+          isNull(oauthGrants.revokedAt),
+        ),
+      )
+      .returning({ id: oauthGrants.id });
     if (ended.length > 0)
       await audit(ctx.tx, scopeOf(ctx), {
         kind: "oauth.disconnected",

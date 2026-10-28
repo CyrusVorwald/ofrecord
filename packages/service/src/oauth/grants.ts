@@ -1,11 +1,18 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { sql } from "drizzle-orm";
+import {
+  actors,
+  members,
+  oauthClients,
+  oauthGrants,
+  oauthRetiredTokens,
+} from "@ofrecord/db/schema";
+import { and, eq, isNotNull, isNull, or, type SQL } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { hashSecret, newSecret } from "../auth/secrets.ts";
 import { sameBytes, sha256Base64Url } from "../hash.ts";
 import type { ActingActor } from "../registry/definition.ts";
-import { type BoundSession, one, type Tx, withSession } from "../session/index.ts";
+import { type BoundSession, type Tx, withSession } from "../session/index.ts";
 import { redirectAllowed } from "./clients.ts";
 
 /**
@@ -23,28 +30,34 @@ const ACCESS_SECONDS = 60 * 60;
 const REFRESH_SECONDS = 30 * 24 * 60 * 60;
 const FAMILY_SECONDS = 90 * 24 * 60 * 60;
 
-export type OAuthScope = "read" | "read write";
+export type OAuthScope = (typeof oauthGrants.scope.enumValues)[number];
+
+const clientColumns = {
+  id: oauthClients.id,
+  client_id: oauthClients.clientId,
+  kind: oauthClients.kind,
+  name: oauthClients.name,
+  slug: oauthClients.slug,
+  access: oauthClients.access,
+  redirect_uris: oauthClients.redirectUris,
+  api_version: oauthClients.apiVersion,
+};
+
+/** A live allowlist entry of the session's Organization, by the condition given, or undefined. */
+const liveClient = async (tx: Tx, which: SQL) => {
+  const [found] = await tx
+    .select(clientColumns)
+    .from(oauthClients)
+    .where(and(which, isNull(oauthClients.revokedAt)));
+  return found;
+};
 
 /** An allowed client as the token path reads it. */
-export interface AllowedClient {
-  id: string;
-  client_id: string;
-  kind: "metadata_document" | "registered";
-  name: string;
-  slug: string;
-  access: "read" | "write";
-  redirect_uris: string[];
-  api_version: string;
-}
+export type AllowedClient = NonNullable<Awaited<ReturnType<typeof liveClient>>>;
 
-const clientColumns = sql`id, client_id, kind, name, slug, access, redirect_uris, api_version`;
-
-/** The live allowlist entry for a client id in the session's Organization, or null. */
+/** The live allowlist entry for a client id in the session's Organization, or undefined. */
 export const allowedClient = (tx: Tx, clientId: string) =>
-  one<AllowedClient>(
-    tx,
-    sql`SELECT ${clientColumns} FROM oauth_clients WHERE client_id = ${clientId} AND revoked_at IS NULL`,
-  );
+  liveClient(tx, eq(oauthClients.clientId, clientId));
 
 /**
  * The scope a connection holds: what was asked, narrowed to what the allowlist entry grants, as
@@ -82,12 +95,21 @@ export async function issueCode(
   const id = uuidv7();
   const expires = new Date(input.now.getTime() + CODE_SECONDS * 1000);
   await withSession(db, session, async (tx) => {
-    await tx.execute(
-      sql`INSERT INTO oauth_grants (id, organization_id, oauth_client_id, actor_id, scope, resource, redirect_uri, code_hash,
-            code_challenge, code_expires_at, created_at, updated_at, created_by_actor_id)
-          VALUES (${id}, ${session.organizationId}, ${input.client.id}, ${session.actorId}, ${input.scope}, ${input.resource},
-            ${input.redirectUri}, ${hashSecret(code)}, ${input.codeChallenge}, ${expires}, ${input.now}, ${input.now}, ${session.actorId})`,
-    );
+    await tx.insert(oauthGrants).values({
+      id,
+      organizationId: session.organizationId,
+      oauthClientId: input.client.id,
+      actorId: session.actorId,
+      scope: input.scope,
+      resource: input.resource,
+      redirectUri: input.redirectUri,
+      codeHash: hashSecret(code),
+      codeChallenge: input.codeChallenge,
+      codeExpiresAt: expires,
+      createdAt: input.now,
+      updatedAt: input.now,
+      createdByActorId: session.actorId,
+    });
     await audit(
       tx,
       { ...session, now: input.now },
@@ -104,44 +126,57 @@ export async function issueCode(
   return code;
 }
 
-interface GrantRow {
-  id: string;
-  organization_id: string;
-  oauth_client_id: string;
-  actor_id: string;
-  scope: OAuthScope;
-  resource: string;
-  redirect_uri: string;
-  code_hash: string;
-  code_challenge: string;
-  code_expires_at: Date;
-  code_used_at: Date | null;
-  access_hash: string | null;
-  access_expires_at: Date | null;
-  refresh_hash: string | null;
-  refresh_expires_at: Date | null;
-  revoked_at: Date | null;
-  created_at: Date;
-}
+const grantColumns = {
+  id: oauthGrants.id,
+  organization_id: oauthGrants.organizationId,
+  oauth_client_id: oauthGrants.oauthClientId,
+  actor_id: oauthGrants.actorId,
+  scope: oauthGrants.scope,
+  resource: oauthGrants.resource,
+  redirect_uri: oauthGrants.redirectUri,
+  code_hash: oauthGrants.codeHash,
+  code_challenge: oauthGrants.codeChallenge,
+  code_expires_at: oauthGrants.codeExpiresAt,
+  code_used_at: oauthGrants.codeUsedAt,
+  access_hash: oauthGrants.accessHash,
+  access_expires_at: oauthGrants.accessExpiresAt,
+  refresh_hash: oauthGrants.refreshHash,
+  refresh_expires_at: oauthGrants.refreshExpiresAt,
+  revoked_at: oauthGrants.revokedAt,
+  created_at: oauthGrants.createdAt,
+};
 
 /** The connection a secret's hash names, found before any Actor is bound, as a session is. */
 const grantByHash = (db: Db, hash: string) =>
-  withSession(db, { oauthSecretHash: hash }, (tx) =>
-    one<GrantRow>(
-      tx,
-      sql`SELECT * FROM oauth_grants
-           WHERE code_hash = ${hash} OR access_hash = ${hash} OR refresh_hash = ${hash}`,
-    ),
-  );
+  withSession(db, { oauthSecretHash: hash }, async (tx) => {
+    const [found] = await tx
+      .select(grantColumns)
+      .from(oauthGrants)
+      .where(
+        or(
+          eq(oauthGrants.codeHash, hash),
+          eq(oauthGrants.accessHash, hash),
+          eq(oauthGrants.refreshHash, hash),
+        ),
+      );
+    return found;
+  });
 
-/** The connection a refresh token it replaced belonged to, and its Member, or null. */
+type GrantRow = NonNullable<Awaited<ReturnType<typeof grantByHash>>>;
+
+/** The connection a refresh token it replaced belonged to, and its Member, or undefined. */
 const retiredByHash = (db: Db, hash: string) =>
-  withSession(db, { oauthSecretHash: hash }, (tx) =>
-    one<{ oauth_grant_id: string; organization_id: string; created_by_actor_id: string }>(
-      tx,
-      sql`SELECT oauth_grant_id, organization_id, created_by_actor_id FROM oauth_retired_tokens WHERE token_hash = ${hash}`,
-    ),
-  );
+  withSession(db, { oauthSecretHash: hash }, async (tx) => {
+    const [found] = await tx
+      .select({
+        oauth_grant_id: oauthRetiredTokens.oauthGrantId,
+        organization_id: oauthRetiredTokens.organizationId,
+        created_by_actor_id: oauthRetiredTokens.createdByActorId,
+      })
+      .from(oauthRetiredTokens)
+      .where(eq(oauthRetiredTokens.tokenHash, hash));
+    return found;
+  });
 
 const sessionOf = (grant: GrantRow): BoundSession => ({
   organizationId: grant.organization_id,
@@ -179,15 +214,18 @@ function pkceMatches(verifier: string, challenge: string): boolean {
 
 /** The client and Member a connection stands on, both still live, read under its own session. */
 async function standing(tx: Tx, grant: GrantRow, now: Date) {
-  const client = await one<AllowedClient>(
-    tx,
-    sql`SELECT ${clientColumns} FROM oauth_clients WHERE id = ${grant.oauth_client_id} AND revoked_at IS NULL`,
-  );
-  const member = await one<{ id: string; email: string; display_name: string }>(
-    tx,
-    sql`SELECT m.id, m.email, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
-         WHERE m.actor_id = ${grant.actor_id} AND m.status = 'active' AND a.disabled_at IS NULL`,
-  );
+  const client = await liveClient(tx, eq(oauthClients.id, grant.oauth_client_id));
+  const [member] = await tx
+    .select({ id: members.id, email: members.email, display_name: actors.displayName })
+    .from(members)
+    .innerJoin(actors, eq(actors.id, members.actorId))
+    .where(
+      and(
+        eq(members.actorId, grant.actor_id),
+        eq(members.status, "active"),
+        isNull(actors.disabledAt),
+      ),
+    );
   if (!client || !member || grant.revoked_at) return null;
   if (grant.refresh_expires_at && grant.refresh_expires_at.getTime() <= now.getTime()) return null;
   if (familyEnds(grant).getTime() <= now.getTime()) return null;
@@ -210,24 +248,35 @@ async function rotate(tx: Tx, grant: GrantRow, now: Date, presented: "code" | "r
   const refreshExpires = new Date(
     Math.min(now.getTime() + REFRESH_SECONDS * 1000, familyEnds(grant).getTime()),
   );
+  // The rotation that spends the code stamps `code_used_at`; a refresh leaves it as it was.
   const still =
     presented === "code"
-      ? sql`code_used_at IS NULL`
-      : sql`refresh_hash = ${grant.refresh_hash} AND code_used_at IS NOT NULL`;
-  const won = await one<{ id: string }>(
-    tx,
-    sql`UPDATE oauth_grants SET access_hash = ${hashSecret(access)}, access_expires_at = ${accessExpires},
-          refresh_hash = ${hashSecret(refresh)}, refresh_expires_at = ${refreshExpires},
-          code_used_at = COALESCE(code_used_at, ${now})
-         WHERE id = ${grant.id} AND revoked_at IS NULL AND ${still}
-        RETURNING id`,
-  );
-  if (!won) return null;
+      ? isNull(oauthGrants.codeUsedAt)
+      : and(
+          eq(oauthGrants.refreshHash, grant.refresh_hash ?? ""),
+          isNotNull(oauthGrants.codeUsedAt),
+        );
+  const won = await tx
+    .update(oauthGrants)
+    .set({
+      accessHash: hashSecret(access),
+      accessExpiresAt: accessExpires,
+      refreshHash: hashSecret(refresh),
+      refreshExpiresAt: refreshExpires,
+      ...(presented === "code" ? { codeUsedAt: now } : {}),
+    })
+    .where(and(eq(oauthGrants.id, grant.id), isNull(oauthGrants.revokedAt), still))
+    .returning({ id: oauthGrants.id });
+  if (won.length === 0) return null;
   if (presented === "refresh" && grant.refresh_hash)
-    await tx.execute(
-      sql`INSERT INTO oauth_retired_tokens (id, organization_id, oauth_grant_id, token_hash, created_at, created_by_actor_id)
-          VALUES (${uuidv7()}, ${grant.organization_id}, ${grant.id}, ${grant.refresh_hash}, ${now}, ${grant.actor_id})`,
-    );
+    await tx.insert(oauthRetiredTokens).values({
+      id: uuidv7(),
+      organizationId: grant.organization_id,
+      oauthGrantId: grant.id,
+      tokenHash: grant.refresh_hash,
+      createdAt: now,
+      createdByActorId: grant.actor_id,
+    });
   return {
     ok: true as const,
     tokens: {
@@ -252,11 +301,12 @@ async function revokeReplayed(
   what: "code" | "refresh_token",
 ) {
   await withSession(db, grant.session, async (tx) => {
-    const ended = await one<{ id: string }>(
-      tx,
-      sql`UPDATE oauth_grants SET revoked_at = ${now} WHERE id = ${grant.id} AND revoked_at IS NULL RETURNING id`,
-    );
-    if (!ended) return;
+    const ended = await tx
+      .update(oauthGrants)
+      .set({ revokedAt: now })
+      .where(and(eq(oauthGrants.id, grant.id), isNull(oauthGrants.revokedAt)))
+      .returning({ id: oauthGrants.id });
+    if (ended.length === 0) return;
     await audit(
       tx,
       { ...grant.session, now },
@@ -401,11 +451,17 @@ export async function revokeToken(
   const grant = await grantByHash(db, hash);
   if (!grant || (grant.access_hash !== hash && grant.refresh_hash !== hash)) return;
   await withSession(db, sessionOf(grant), (tx) =>
-    tx.execute(
-      sql`UPDATE oauth_grants g SET revoked_at = ${input.now}
-           FROM oauth_clients c
-          WHERE g.id = ${grant.id} AND g.revoked_at IS NULL
-            AND c.id = g.oauth_client_id AND c.client_id = ${input.clientId}`,
-    ),
+    tx
+      .update(oauthGrants)
+      .set({ revokedAt: input.now })
+      .from(oauthClients)
+      .where(
+        and(
+          eq(oauthGrants.id, grant.id),
+          isNull(oauthGrants.revokedAt),
+          eq(oauthClients.id, oauthGrants.oauthClientId),
+          eq(oauthClients.clientId, input.clientId),
+        ),
+      ),
   );
 }
