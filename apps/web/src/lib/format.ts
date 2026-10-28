@@ -60,31 +60,52 @@ export const heldZone = (): string | null => chosenZone;
 export const readerFormat = (): "24h" | "12h" => (hourCycle === "h12" ? "12h" : "24h");
 
 /**
- * The wall clock of `timeZone` (null, the device's) at `instant`, as a Date whose local fields read
- * it (review S6): the When chooser works out "tomorrow 9am" on it, in the zone every time is shown
- * in. One reading of a zone's wall clock with the engine's (`wallTime`, review R2-N3).
+ * The wall clock of `timeZone` (null, the device's) at `instant`, as a Date whose UTC fields read
+ * it (review S6, R3-S1): the When chooser works out "tomorrow 9am" on it with UTC arithmetic, in
+ * the zone every time is shown in, and no device-local Date is ever made of another zone's wall
+ * time, which the device's own clock change would shift. One reading of a zone's wall clock with
+ * the engine's (`wallTime`, review R2-N3).
  */
 export function wallOf(instant: Date, timeZone: string | null): Date {
-  if (timeZone === null) return new Date(instant);
-  const w = new Date(wallTime(instant, timeZone));
+  if (timeZone !== null) return new Date(wallTime(instant, timeZone));
   return new Date(
-    w.getUTCFullYear(),
-    w.getUTCMonth(),
-    w.getUTCDate(),
-    w.getUTCHours(),
-    w.getUTCMinutes(),
-    w.getUTCSeconds(),
-    instant.getMilliseconds(),
+    Date.UTC(
+      instant.getFullYear(),
+      instant.getMonth(),
+      instant.getDate(),
+      instant.getHours(),
+      instant.getMinutes(),
+      instant.getSeconds(),
+      instant.getMilliseconds(),
+    ),
+  );
+}
+
+/**
+ * The instant whose wall clock in `timeZone` (null, the device's) reads what `wall`'s UTC fields
+ * read; a wall time a clock change skips or repeats is read by `instantOfWallTime`'s rule, and on
+ * the device's own clock as the device reads it.
+ */
+export function instantOfWall(wall: Date, timeZone: string | null): Date {
+  if (timeZone !== null) return instantOfWallTime(wall.getTime(), timeZone);
+  return new Date(
+    wall.getUTCFullYear(),
+    wall.getUTCMonth(),
+    wall.getUTCDate(),
+    wall.getUTCHours(),
+    wall.getUTCMinutes(),
+    wall.getUTCSeconds(),
+    wall.getUTCMilliseconds(),
   );
 }
 
 /**
  * An instant as a `datetime-local` field holds it, "2026-10-16T14:30", on the wall clock of the zone
- * every time is shown in, so the field and the time shown beside it agree (review R2-S5).
+ * every time is shown in, so the field and the time shown beside it agree (review R2-S5, R3-S1).
  */
 export function inputOfInstant(instant: Date | string): string {
   const d = wallOf(new Date(instant), pinnedZone());
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+  return `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}T${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
 }
 
 /** The instant a `datetime-local` field's "2026-10-16T14:30" names in that zone; none when unread. */
@@ -92,21 +113,7 @@ export function instantOfInput(text: string): Date | undefined {
   const found = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(text);
   if (!found) return undefined;
   const [y, mo, d, h, mi] = found.slice(1).map(Number) as [number, number, number, number, number];
-  return instantOfWall(new Date(y, mo - 1, d, h, mi), pinnedZone());
-}
-
-/** The instant whose wall clock in `timeZone` (null, the device's) reads what `wall`'s local fields read. */
-export function instantOfWall(wall: Date, timeZone: string | null): Date {
-  if (timeZone === null) return new Date(wall);
-  const at = Date.UTC(
-    wall.getFullYear(),
-    wall.getMonth(),
-    wall.getDate(),
-    wall.getHours(),
-    wall.getMinutes(),
-    wall.getSeconds(),
-  );
-  return new Date(instantOfWallTime(at, timeZone).getTime() + wall.getMilliseconds());
+  return instantOfWall(new Date(Date.UTC(y, mo - 1, d, h, mi)), pinnedZone());
 }
 
 /** A time of day by its hour and minute as the reader reads times: "09:00", or "9:00 am". */

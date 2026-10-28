@@ -1,7 +1,8 @@
 // A time a person types for a snooze or a reminder, as Linear's command input reads "in 2 minutes"
-// (wave 7, review of p2-inbox; `linear/flows/triage-remind.md`). Pure and small: the reader's local
-// time, `Date` setters for days and months so a daylight-saving change never shifts the hour, and
-// no guess at anything it does not know.
+// (wave 7, review of p2-inbox; `linear/flows/triage-remind.md`). Pure and small: worked out on the
+// wall clock of the zone times are shown in, held as a Date whose UTC fields read it (`wallOf`), so
+// neither that zone's nor the device's daylight-saving change ever shifts the hour (review R3-S1);
+// and no guess at anything it does not know.
 
 import { clockWords, instantOfWall, pinnedZone, readerFormat, wallOf } from "./format";
 
@@ -14,25 +15,25 @@ export interface When {
 /** The latest a snooze or a reminder may come: a year on. */
 export const latestWhen = (now: Date) => {
   const d = new Date(now);
-  d.setFullYear(d.getFullYear() + 1);
+  d.setUTCFullYear(d.getUTCFullYear() + 1);
   return d;
 };
 
 /** `d` moved by `n` months, the day held to the month's last ("31 Jan" and a month is 28 or 29 Feb). */
 export function addMonths(d: Date, n: number): Date {
   const out = new Date(d);
-  const day = out.getDate();
-  out.setDate(1);
-  out.setMonth(out.getMonth() + n);
-  const last = new Date(out.getFullYear(), out.getMonth() + 1, 0).getDate();
-  out.setDate(Math.min(day, last));
+  const day = out.getUTCDate();
+  out.setUTCDate(1);
+  out.setUTCMonth(out.getUTCMonth() + n);
+  const last = new Date(Date.UTC(out.getUTCFullYear(), out.getUTCMonth() + 1, 0)).getUTCDate();
+  out.setUTCDate(Math.min(day, last));
   return out;
 }
 
 const at = (base: Date, days: number, hours: number, minutes = 0) => {
   const d = new Date(base);
-  d.setDate(d.getDate() + days);
-  d.setHours(hours, minutes, 0, 0);
+  d.setUTCDate(d.getUTCDate() + days);
+  d.setUTCHours(hours, minutes, 0, 0);
   return d;
 };
 
@@ -103,17 +104,24 @@ const UNITS: [RegExp, "minute" | "hour" | "day" | "week" | "month"][] = [
 ];
 
 /** "in 2 minutes", "2h", "30m", "in 3 days": from now. */
-function relative(text: string, now: Date): When | undefined {
+function relative(text: string, now: Date): (When & { elapsed?: number }) | undefined {
   const found = /^(?:in\s+)?(\d+)\s*([a-z]+)$/.exec(text);
   if (!found) return undefined;
   const n = Number(found[1]);
   const unit = UNITS.find(([pattern]) => pattern.test(found[2] ?? ""))?.[1];
   if (!unit || n < 1) return undefined;
   const until = new Date(now);
-  if (unit === "minute") until.setTime(until.getTime() + n * 60_000);
-  else if (unit === "hour") until.setTime(until.getTime() + n * 3_600_000);
-  else if (unit === "day") until.setDate(until.getDate() + n);
-  else if (unit === "week") until.setDate(until.getDate() + 7 * n);
+  // Minutes and hours are time that passes, whatever the clock says: counted on the instant.
+  if (unit === "minute" || unit === "hour") {
+    const ms = n * (unit === "minute" ? 60_000 : 3_600_000);
+    return {
+      until: new Date(now.getTime() + ms),
+      label: `In ${n} ${n === 1 ? unit : `${unit}s`}`,
+      elapsed: ms,
+    };
+  }
+  if (unit === "day") until.setUTCDate(until.getUTCDate() + n);
+  else if (unit === "week") until.setUTCDate(until.getUTCDate() + 7 * n);
   else return { until: addMonths(now, n), label: `In ${n} ${n === 1 ? "month" : "months"}` };
   return { until, label: `In ${n} ${n === 1 ? unit : `${unit}s`}` };
 }
@@ -130,7 +138,7 @@ const DAY_WORDS = new Map<string, [number, number, string]>([
 ]);
 
 /** Days to the coming Monday, never today. */
-const toMonday = (now: Date) => (8 - now.getDay()) % 7 || 7;
+const toMonday = (now: Date) => (8 - now.getUTCDay()) % 7 || 7;
 
 /** A weekday by its name, "friday", or "next friday": that day of next week, Monday to Sunday. */
 function weekdayOf(
@@ -142,7 +150,9 @@ function weekdayOf(
   if (weekday === -1) return undefined;
   const name = capital(WEEKDAYS[weekday] as string);
   // Plain, the next one strictly after today; with "next", in the week after this one.
-  const ahead = next ? toMonday(now) + ((weekday + 6) % 7) : (weekday - now.getDay() + 7) % 7 || 7;
+  const ahead = next
+    ? toMonday(now) + ((weekday + 6) % 7)
+    : (weekday - now.getUTCDay() + 7) % 7 || 7;
   return { day: at(now, ahead, 0), hour: 9, label: next ? `Next ${name}` : name };
 }
 
@@ -168,11 +178,11 @@ function dateOf(text: string, now: Date): When | undefined {
   if (month === -1) return undefined;
   const time = rest === undefined ? { h: 9, m: 0 } : timeOf(rest.replace(/^at\s+/, ""), true);
   if (!time) return undefined;
-  const make = (year: number) => new Date(year, month, day, time.h, time.m, 0, 0);
-  let until = make(now.getFullYear());
+  const make = (year: number) => new Date(Date.UTC(year, month, day, time.h, time.m, 0, 0));
+  let until = make(now.getUTCFullYear());
   // A day the month does not have (31 Feb) rolls on; that is a guess, so refuse it.
-  if (until.getMonth() !== month) return undefined;
-  if (until <= now) until = make(now.getFullYear() + 1);
+  if (until.getUTCMonth() !== month) return undefined;
+  if (until <= now) until = make(now.getUTCFullYear() + 1);
   const label = `${day} ${capital((MONTHS[month] as string).slice(0, 3))}${rest === undefined ? "" : ` at ${clock(time.h, time.m)}`}`;
   return { until, label };
 }
@@ -191,13 +201,13 @@ function endOf(text: string, now: Date): When | undefined {
   }
   const week = /^end of (this |the |next )?week$/.exec(text);
   if (!week) return undefined;
-  const friday = at(now, (5 - now.getDay() + 7) % 7, 17);
+  const friday = at(now, (5 - now.getUTCDay() + 7) % 7, 17);
   // Once this week's working days are over (Friday after 17:00, or a weekend), the coming Friday
   // is next week's end, whichever was asked (review N8).
-  const over = friday <= now || now.getDay() === 6 || now.getDay() === 0;
+  const over = friday <= now || now.getUTCDay() === 6 || now.getUTCDay() === 0;
   if (over) return { until: friday <= now ? at(now, 7, 17) : friday, label: "End of next week" };
   return week[1] === "next "
-    ? { until: at(now, ((5 - now.getDay() + 7) % 7) + 7, 17), label: "End of next week" }
+    ? { until: at(now, ((5 - now.getUTCDay() + 7) % 7) + 7, 17), label: "End of next week" }
     : { until: friday, label: "End of this week" };
 }
 
@@ -212,8 +222,8 @@ function timeAlone(text: string, now: Date): When | undefined {
     const next = [0, 1]
       .flatMap((days) => [at(now, days, morning, alone.m), at(now, days, morning + 12, alone.m)])
       .find((d) => d > now) as Date;
-    const label = clock(next.getHours(), next.getMinutes());
-    return next.getDate() === now.getDate()
+    const label = clock(next.getUTCHours(), next.getUTCMinutes());
+    return next.getUTCDate() === now.getUTCDate()
       ? { until: next, label: `Today at ${label}` }
       : { until: next, label: `Tomorrow at ${label}` };
   }
@@ -241,7 +251,7 @@ function dayWithTime(text: string, now: Date): When | undefined {
   };
 }
 
-const parsed = (text: string, now: Date): When | undefined =>
+const parsed = (text: string, now: Date): (When & { elapsed?: number }) | undefined =>
   relative(text, now) ??
   endOf(text, now) ??
   timeAlone(text, now) ??
@@ -264,5 +274,7 @@ export function parseWhen(
   const wall = wallOf(now, zone);
   const found = parsed(typed, wall);
   if (!found || found.until <= wall || found.until > latestWhen(wall)) return undefined;
-  return { ...found, until: instantOfWall(found.until, zone) };
+  const { elapsed, ...chosen } = found;
+  if (elapsed !== undefined) return { ...chosen, until: new Date(now.getTime() + elapsed) };
+  return { ...chosen, until: instantOfWall(found.until, zone) };
 }

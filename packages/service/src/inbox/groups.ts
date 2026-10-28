@@ -1,6 +1,7 @@
 import { inboxNoticeKinds } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { textArray } from "../sql.ts";
+import { urgent } from "./rank.ts";
 
 /**
  * The inbox's groups (ADR 0012): the caller's notices of the kinds it lists, one group per case,
@@ -57,6 +58,9 @@ export const mine = (me: string, now: Date): SQL =>
           AND (n.kind <> ALL(${textArray([...heldForUndo])})
                OR (n.send_after <= ${now} AND n.drop_reason IS DISTINCT FROM 'closed')))`;
 
+/** The kinds a viewing of the case does not read: what asks the reader to act, and the System's. */
+const important = [...urgent, "reminder", "self_reminder", "job_failed", "checks_ceiling_raised"];
+
 /** What someone said to the reader, which deciding does not answer (wave 7, review B2). */
 export const addressedKinds = ["mentioned", "replied", "returned"] as const;
 
@@ -77,6 +81,7 @@ export const inboxGroups = (me: string, now: Date): SQL =>
                   max(m.created_at) AS newest,
                   bool_and(m.created_at <= COALESCE(t.done_through, '-infinity')) AS done,
                   COALESCE(bool_or(m.created_at > COALESCE(t.done_through, '-infinity') AND m.created_at > COALESCE(t.read_through, '-infinity')), false) AS unread,
+                  COALESCE(bool_or(m.kind = ANY(${textArray(important)}) AND m.created_at > COALESCE(t.done_through, '-infinity') AND m.created_at > COALESCE(t.read_through, '-infinity')), false) AS important_unread,
                   COALESCE(bool_or(m.kind = ANY(${textArray([...addressedKinds])}) AND m.created_at > COALESCE(t.done_through, '-infinity') AND m.created_at > COALESCE(t.read_through, '-infinity')), false) AS addressed_unread,
                   array_agg(DISTINCT m.kind) FILTER (WHERE m.created_at > COALESCE(t.done_through, '-infinity')) AS kinds,
                   array_agg(DISTINCT m.by_actor_id) FILTER (WHERE m.created_at > COALESCE(t.done_through, '-infinity')) AS bys
@@ -95,6 +100,8 @@ export interface GroupRow {
   unread: boolean;
   /** An unread mention, reply, or Return, read in the same statement as `newest` (review R2-S3). */
   addressed_unread: boolean;
+  /** An unread notice a viewing does not read (`readCaseGroup`), read with the marks (R3-N5). */
+  important_unread: boolean;
   snoozed: boolean;
   moved: Date;
   snoozed_until: Date | null;

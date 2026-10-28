@@ -26,8 +26,7 @@ import { useRoundKey, useWrite } from "@/lib/writes";
 
 /** The day `instant` falls on in `zone`, "YYYY-MM-DD". */
 const dayOf = (instant: Date, zone: string | null) => {
-  const d = wallOf(instant, zone);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return wallOf(instant, zone).toISOString().slice(0, 10);
 };
 
 /** The day after `day`, "YYYY-MM-DD". */
@@ -37,8 +36,8 @@ const nextDay = (day: string) =>
 /** Noon in `zone` of the day `days` after `wall`'s, a day as the list holds one. */
 const noonIn = (wall: Date, days: number, zone: string | null) => {
   const d = new Date(wall);
-  d.setDate(d.getDate() + days);
-  d.setHours(12, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + days);
+  d.setUTCHours(12, 0, 0, 0);
   return instantOfWall(d, zone);
 };
 
@@ -50,8 +49,8 @@ const noonIn = (wall: Date, days: number, zone: string | null) => {
 function awayOptions(now: Date, zone: string | null = pinnedZone()): SnoozeOption[] {
   const wall = wallOf(now, zone);
   // Days to Friday: today on a Friday, the coming one on a weekend.
-  const friday = (5 - wall.getDay() + 7) % 7;
-  const weekend = wall.getDay() === 0 || wall.getDay() === 6;
+  const friday = (5 - wall.getUTCDay() + 7) % 7;
+  const weekend = wall.getUTCDay() === 0 || wall.getUTCDay() === 6;
   return [
     {
       id: "week",
