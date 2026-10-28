@@ -10,6 +10,7 @@ import {
   type CallerContext,
   implement,
   type OperationContext,
+  type RegistryDeps,
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { one, rows, withSession } from "../session/index.ts";
@@ -274,14 +275,13 @@ function taskOf(scope: TurnScopeJson, input: AskInput) {
 }
 
 /** Works the turn as the person on the assistant's channel, before any transaction opens. */
-async function prepareTurn(deps: ServiceDeps, caller: CallerContext, input: AskInput) {
+async function prepareTurn(deps: RegistryDeps, caller: CallerContext, input: AskInput) {
   refuseOffOwnPage(caller.channel);
   refuseUnlessServed(
     await withSession(deps.db, caller.session, (tx) =>
       assistantSetting(tx, deps, caller.session.organizationId),
     ),
   );
-  if (!deps.registryCall) throw new Error("The assistant needs the registry to call.");
   const { scope, history, leftOut, readOutsideText } = await priorOf(deps, caller, input);
   const task = taskOf(scope, input);
   const { idempotencyKey: _key, ...person } = caller;

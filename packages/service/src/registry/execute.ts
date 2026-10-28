@@ -29,13 +29,13 @@ import type {
   GatewayDeps,
   Operation,
   OperationContext,
+  RegistryDeps,
   Rehearsal,
-  ServiceDeps,
 } from "./definition.ts";
 import { claimKey, completeKey, releaseKey, requestHash } from "./idempotency.ts";
 import type { Registry } from "./index.ts";
 
-export interface Executor extends ServiceDeps {
+export interface Executor extends RegistryDeps {
   registry: Registry;
   /** The boundary stages, given by `createService` (drafts/boundary.ts). */
   boundary: Boundary;

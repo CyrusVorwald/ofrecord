@@ -40,12 +40,6 @@ import {
 } from "./view.ts";
 import { accessFor, workspaceLost } from "./workspaces.ts";
 
-/** The chat core's view of a worker: its deps with the registry, which every chat job needs. */
-function chatDeps(worker: WorkerView): ChatDeps {
-  if (!worker.execute) throw new Error("This worker cannot run registry operations.");
-  return { ...worker.deps, execute: worker.execute };
-}
-
 /** Moves a copy still being recorded to where its job left it, and queues its rewrite. */
 async function settle(
   ctx: OperationContext,
@@ -84,7 +78,7 @@ export const chatDecide = defineJobKind({
   maxAttempts: 4,
   leaseSeconds: 60,
   async perform(job, worker) {
-    const deps = chatDeps(worker);
+    const { deps } = worker;
     const { card_id, interaction_id, outcome, version, evidence_ids } = job.payload;
     const found = await worker.transaction(async (ctx) => {
       const card = await cardById(ctx.tx, card_id, true);
@@ -110,7 +104,7 @@ export const chatDecide = defineJobKind({
       return;
     }
     try {
-      await deps.execute(
+      await deps.registryCall(
         "decide",
         {
           session: target.session,
@@ -320,7 +314,7 @@ const chatPostCard = defineJobKind({
   maxAttempts: 4,
   leaseSeconds: 60,
   async perform(job, worker) {
-    const deps = chatDeps(worker);
+    const { deps } = worker;
     const port = deps.ports.chat?.[job.payload.platform];
     if (!port) return;
     const found = await worker.transaction((ctx) => copyToPost(ctx, job.payload));
@@ -480,7 +474,7 @@ const chatCardsSync = defineJobKind({
   maxAttempts: 5,
   leaseSeconds: 120,
   async perform(job, worker) {
-    const deps = chatDeps(worker);
+    const { deps } = worker;
     if (!deps.ports.chat) return;
     let systemId = "";
     const due = await worker.transaction(async (ctx) => {

@@ -28,8 +28,8 @@ import type {
   ActingActor,
   CallerContext,
   OperationContext,
+  RegistryDeps,
   ServiceDefaults,
-  ServiceDeps,
 } from "../registry/definition.ts";
 import { exactlyOne, rows, type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
@@ -46,8 +46,11 @@ export type Person = "admin" | "requester" | "reviewer" | "approver";
  */
 export interface Harness {
   db: Db;
-  /** What the service was built with, for a test that runs an operation or a worker directly. */
-  deps: ServiceDeps;
+  /**
+   * What the service was built with, and its registry, for a test that runs an operation or a
+   * worker directly.
+   */
+  deps: RegistryDeps;
   service: Service;
   clock: FakeClock;
   ports: ReturnType<typeof fakePorts>;
@@ -361,7 +364,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const clock = fakeClock(new Date(databaseNow()));
   const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
-  const deps: ServiceDeps = {
+  const deps: RegistryDeps = {
     db,
     ports: {
       ...ports.ports,
@@ -402,6 +405,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     observeEvents: (subject, written) => {
       if (written > 0) recordCovered(`${EMITTED}${subject.kind}:${subject.name}`);
     },
+    // A worker a test builds directly runs operations through the service's own registry.
+    registryCall: (name, caller, input) => service.execute(name, caller, input),
   };
   const service = createService(deps);
   let claimedTenant = false;

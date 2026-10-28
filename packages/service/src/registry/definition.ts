@@ -131,10 +131,24 @@ export interface ServiceDeps {
    * emit-coverage check listens (registry-coverage.test.ts), and nothing else does.
    */
   observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
-  /** The registry itself, as `createService` binds it: the assistant's turn calls it as the person. */
-  registryCall?: (name: string, caller: CallerContext, input: unknown) => Promise<Executed>;
   /** The capture relay (wave 6): issues a capture's socket token and settles a paused or stopped one. */
   capture?: CaptureControl;
+}
+
+/** Runs one registry operation as a caller, as a request does (`service.execute`). */
+export type RegistryCall = (
+  name: string,
+  caller: CallerContext,
+  input: unknown,
+) => Promise<Executed>;
+
+/**
+ * The service's dependencies with the registry bound, as `createService` builds them once: what
+ * `prepare`, a worker and the chat core run on, since the assistant's turn and a press on an
+ * approval card call the registry as the person.
+ */
+export interface RegistryDeps extends ServiceDeps {
+  registryCall: RegistryCall;
 }
 
 /** What `start-capture` grants: one connection, as this person, to this Meeting's stream (wave 6). */
@@ -294,7 +308,11 @@ type PermissionScope = "project" | "organization" | "handler";
  * transaction or lock waits on it; what it answers reaches the handler. It runs once the
  * idempotency key is claimed, so a replay does none of it.
  */
-type Prepare<In, P = unknown> = (deps: ServiceDeps, caller: CallerContext, input: In) => Promise<P>;
+type Prepare<In, P = unknown> = (
+  deps: RegistryDeps,
+  caller: CallerContext,
+  input: In,
+) => Promise<P>;
 
 export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType>
   extends OperationDefinition<In, Out>,
@@ -400,7 +418,7 @@ export interface Boundary {
     deps: GatewayDeps,
     caller: CallerContext,
     input: Record<string, unknown>,
-    run: (name: string, caller: CallerContext, input: unknown) => Promise<Executed>,
+    run: RegistryCall,
   ): Promise<Executed>;
   /** What the rehearsal's transaction so far caused, read before it rolls back. */
   found(ctx: OperationContext): Promise<Omit<Rehearsal, "body">>;

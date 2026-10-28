@@ -82,7 +82,7 @@ export const caseBriefAfterTranscript = defineJobKind({
       ),
     );
     // A deployment with no text adapter makes no brief (ADR 0005, section 7).
-    if (!person || !worker.execute || !worker.deps.ports.text) return;
+    if (!person || !worker.deps.ports.text) return;
     const actor = { id: person.id, kind: person.kind, displayName: person.display_name };
     const caller = {
       session: { organizationId: job.organization_id, actorId: person.id },
@@ -92,7 +92,6 @@ export const caseBriefAfterTranscript = defineJobKind({
     try {
       const prepared = await makeBrief(
         worker.deps,
-        worker.execute,
         caller,
         { projectId: project_id, caseId: case_id },
         "transcript",

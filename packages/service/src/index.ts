@@ -250,14 +250,16 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
   // The capture relay writes as the person capturing, through the same context every operation runs in.
   const capture = createCaptureRelay(base);
   const options: ServiceDeps = { ...base, capture };
-  const executor: Executor = { ...options, registry: defaultRegistry, boundary };
-  // The assistant calls the registry itself, as the person, from its turn (ADR 0013, section 2).
-  executor.registryCall = (name, caller, input) => execute(executor, name, caller, input);
-  const chatDeps = {
+  // The one call into the registry as a caller: requests, the assistant's turn (ADR 0013,
+  // section 2), the chat core and the worker all run operations through it.
+  const executor: Executor = {
     ...options,
-    execute: (name: string, caller: CallerContext, input: unknown) =>
-      execute(executor, name, caller, input),
+    registry: defaultRegistry,
+    boundary,
+    registryCall: (name, caller, input) => execute(executor, name, caller, input),
   };
+  const { registryCall } = executor;
+  const chatDeps = { ...options, registryCall };
   const { db, clock } = options;
   return {
     registry: defaultRegistry,
@@ -294,8 +296,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     },
     /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
     deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
-    execute: (name: string, caller: CallerContext, input: unknown) =>
-      execute(executor, name, caller, input),
+    execute: registryCall,
     /**
      * Records that an outside client read an MCP resource as its person (ADR 0016, section 6): the
      * address, the operation that served it, and the ids it read, in the audit log.
@@ -327,7 +328,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     worker: (extra: Partial<Omit<WorkerOptions, keyof ServiceDeps>> = {}) =>
       createWorker({
         ...options,
-        execute: (name, caller, input) => execute(executor, name, caller, input),
+        registryCall,
         ...extra,
         kinds: { ...jobKinds, ...(extra.kinds ?? {}) },
       }),
