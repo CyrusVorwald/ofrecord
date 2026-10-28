@@ -1,5 +1,6 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { bindSession } from "./bind.ts";
 import { type TableName, tableNames } from "./grants.ts";
 import { uuidv7 } from "./ids.ts";
 import { grantShape, tableConfig } from "./policies.ts";
@@ -7,7 +8,13 @@ import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
 import { expectedVisible, type OracleSession } from "./testing/oracle.ts";
 import { inHours, rowOf } from "./testing/rows.ts";
-import { actingAs, applySession, type Session } from "./testing/session.ts";
+import {
+  actingAs,
+  applySession,
+  insertStatement,
+  type Row,
+  type Session,
+} from "./testing/session.ts";
 
 describe.skipIf(!databaseUrl())("row-level security", () => {
   let client: Client;
@@ -529,6 +536,231 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         fx.B.limited.memberId,
       ]),
     ).toBe("42501");
+  });
+
+  it("makes a member only by whoever manages members, and leaves a member's preferences theirs (review R3-4)", async () => {
+    const limited = as(fx.B.limited.session);
+    const admin = as(fx.B.admin);
+    const base = { organization_id: fx.B.id };
+    // Riley's probe: an Actor and an active member of her own identity, a sign-in that outlives her.
+    const planted = uuidv7();
+    expect(
+      await limited.insert("actors", {
+        id: planted,
+        kind: "member",
+        display_name: "Planted",
+        created_by_actor_id: fx.B.limited.session.actorId,
+        ...base,
+      }),
+    ).toBe("42501");
+    const member = (actorId: string, by: string, status: string) => ({
+      id: uuidv7(),
+      actor_id: actorId,
+      email: `planted-${actorId.slice(-6)}@b.example`,
+      idp_issuer: "https://idp.example",
+      idp_subject: `planted-${actorId}`,
+      status,
+      created_by_actor_id: by,
+      ...base,
+    });
+    const actor = (by: string) => ({
+      id: uuidv7(),
+      kind: "member",
+      display_name: "Made",
+      created_by_actor_id: by,
+      ...base,
+    });
+    // An administrator who manages members makes one; another kind of Actor stays open as before.
+    const made = actor(fx.B.adminActorId);
+    expect(await admin.insert("actors", made)).toBeNull();
+    expect(
+      await limited.insert("members", member(made.id, fx.B.limited.session.actorId, "active")),
+    ).toBe("42501");
+    expect(
+      await limited.insert("members", member(made.id, fx.B.limited.session.actorId, "invited")),
+    ).toBe("42501");
+    expect(await admin.insert("members", member(made.id, fx.B.adminActorId, "invited"))).toBeNull();
+    // Riley's other probe: the administrator's preferences, and anyone's but her own.
+    for (const set of [
+      "theme = 'dark'",
+      "time_zone = 'Pacific/Auckland'",
+      "single_key_shortcuts = NOT single_key_shortcuts",
+      "work_seen_at = now()",
+      "time_format = '12h'",
+    ]) {
+      const statement = `UPDATE members SET ${set} WHERE id = $1`;
+      expect(await limited.state(statement, [fx.B.adminMemberId]), set).toBe("42501");
+      expect(await admin.state(statement, [fx.B.limited.memberId]), set).toBe("42501");
+    }
+    expect(
+      await limited.state("UPDATE members SET theme = 'dark' WHERE id = $1", [
+        fx.B.limited.memberId,
+      ]),
+    ).toBeNull();
+    await limited.query("UPDATE members SET theme = 'system' WHERE id = $1", [
+      fx.B.limited.memberId,
+    ]);
+  });
+
+  it("makes no role holding a permission twice, or exporting where it does not read (review R3-5)", async () => {
+    const admin = as(fx.B.admin);
+    const role = (permissions: string[]) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      name: `Shape ${uuidv7()}`,
+      permissions,
+      created_by_actor_id: fx.B.adminActorId,
+    });
+    expect(await admin.insert("roles", role(["project.read", "project.read"]))).toBe("23514");
+    expect(await admin.insert("roles", role(["project.export"]))).toBe("23514");
+    expect(await admin.insert("roles", role(["project.read", "project.export"]))).toBeNull();
+  });
+
+  describe("two administrators taking each other away at once (review R3-1)", () => {
+    /** A fresh Organization whose two active Members each hold an organization-wide Admin grant. */
+    async function twoAdministrators() {
+      const organizationId = uuidv7();
+      const systemActorId = uuidv7();
+      const roleId = uuidv7();
+      const base = { organization_id: organizationId, created_by_actor_id: systemActorId };
+      const slug = `race-${organizationId.slice(-12)}`;
+      const people = ["one", "two"].map((handle) => ({
+        handle,
+        actorId: uuidv7(),
+        memberId: uuidv7(),
+        grantId: uuidv7(),
+      }));
+      await as({ actorId: systemActorId, organizationId }).tx(async (c) => {
+        const put = (table: TableName, row: Row) => {
+          const { text, values } = insertStatement(table, row);
+          return c.query(text, values);
+        };
+        await put("organizations", {
+          id: organizationId,
+          name: slug,
+          slug,
+          system_actor_id: systemActorId,
+          created_by_actor_id: systemActorId,
+        });
+        await put("actors", { id: systemActorId, kind: "system", display_name: "System", ...base });
+        await put("roles", {
+          id: roleId,
+          name: "Admin",
+          permissions: ["org.manage", "org.members.manage", "project.read"],
+          is_builtin: true,
+          ...base,
+        });
+        for (const p of people) {
+          await put("actors", { id: p.actorId, kind: "member", display_name: p.handle, ...base });
+          await put("members", {
+            id: p.memberId,
+            actor_id: p.actorId,
+            email: `${p.handle}@${slug}.example`,
+            idp_issuer: "https://idp.example",
+            idp_subject: `${p.handle}-${slug}`,
+            status: "active",
+            ...base,
+          });
+          await put("role_grants", {
+            id: p.grantId,
+            member_id: p.memberId,
+            role_id: roleId,
+            project_id: null,
+            ...base,
+          });
+        }
+      });
+      const [one, two] = people.map((p) => ({
+        ...p,
+        session: { actorId: p.actorId, organizationId },
+      }));
+      if (!one || !two) throw new Error("two administrators");
+      return { organizationId, systemActorId, one, two };
+    }
+
+    /** The advisory locks this database's sessions wait on. */
+    async function waiting(): Promise<number> {
+      const r = await client.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      );
+      return r.rows[0]?.n ?? 0;
+    }
+
+    /**
+     * Two sessions, each its own administrator, run `first` and `second` in open transactions: the
+     * first commits only once the second waits, and the second then fails, never both succeeding.
+     */
+    async function race(
+      org: Awaited<ReturnType<typeof twoAdministrators>>,
+      first: [string, unknown[]],
+      second: [string, unknown[]],
+    ): Promise<string | undefined> {
+      const sessions = [
+        new Client({ connectionString: databaseUrl() }),
+        new Client({ connectionString: databaseUrl() }),
+      ] as const;
+      await Promise.all(sessions.map((s) => s.connect()));
+      const [a, b] = sessions;
+      try {
+        await a.query("BEGIN");
+        await bindSession(a, org.one.session, "ofrecord_app");
+        await a.query(...first);
+        await b.query("BEGIN");
+        await bindSession(b, org.two.session, "ofrecord_app");
+        const blocked = b.query(...second).then(
+          () => undefined,
+          (error: { code?: string }) => error.code,
+        );
+        await expect.poll(waiting, { timeout: 5000 }).toBe(1);
+        await a.query("COMMIT");
+        const code = await blocked;
+        await b.query(code === undefined ? "COMMIT" : "ROLLBACK");
+        return code;
+      } finally {
+        await Promise.all(sessions.map((s) => s.end()));
+      }
+    }
+
+    /** The active Members of `org` who still hold the right to manage members organization-wide. */
+    const managers = async (org: Awaited<ReturnType<typeof twoAdministrators>>) =>
+      (
+        await as({ actorId: org.systemActorId, organizationId: org.organizationId }).rows<{
+          id: string;
+        }>(
+          `SELECT DISTINCT m.id FROM members m JOIN role_grants g ON g.member_id = m.id
+             JOIN roles r ON r.id = g.role_id
+            WHERE m.status = 'active' AND g.project_id IS NULL AND g.revoked_at IS NULL
+              AND 'org.members.manage' = ANY(r.permissions)`,
+        )
+      ).map((r) => r.id);
+
+    const revoke = "UPDATE role_grants SET revoked_at = now() WHERE id = $1";
+    const remove = "UPDATE members SET status = 'removed' WHERE id = $1";
+
+    it("keeps one when each revokes the other's grant", async () => {
+      const org = await twoAdministrators();
+      expect(await race(org, [revoke, [org.two.grantId]], [revoke, [org.one.grantId]])).toBe(
+        "23514",
+      );
+      expect(await managers(org)).toEqual([org.one.memberId]);
+    });
+
+    it("keeps one when each revokes their own grant", async () => {
+      const org = await twoAdministrators();
+      expect(await race(org, [revoke, [org.one.grantId]], [revoke, [org.two.grantId]])).toBe(
+        "23514",
+      );
+      expect(await managers(org)).toEqual([org.two.memberId]);
+    });
+
+    it("keeps one when each removes the other", async () => {
+      const org = await twoAdministrators();
+      expect(await race(org, [remove, [org.two.memberId]], [remove, [org.one.memberId]])).toBe(
+        "23514",
+      );
+      expect(await managers(org)).toEqual([org.one.memberId]);
+    });
   });
 
   it("lets a mismatched pair write nothing", async () => {

@@ -371,6 +371,103 @@ describe.skipIf(!hasDatabase())("members as one act each", () => {
     if (extra) await h.run("revoke-role", "admin", { role_grant_id: extra.id });
   });
 
+  /** A new active member granted Admin across the organization, and their member id. */
+  const anotherAdministrator = async (subject: string) => {
+    const caller = await h.addMember(subject, `Admin ${subject}`);
+    const member = (await members()).find((m) => m.actor_id === caller.actor.id) as Member;
+    await h.run("grant-role", "admin", {
+      member_id: member.id,
+      role_id: roles.Admin,
+      project_id: null,
+    });
+    return { caller, memberId: member.id };
+  };
+  /** A refusal said as the service says it: never a failed query of the database's own refusal. */
+  const saidPlainly = (results: PromiseSettledResult<unknown>[]) =>
+    results
+      .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+      .map((r) =>
+        isServiceError(r.reason, "not_permitted") || isServiceError(r.reason, "refused")
+          ? r.reason.message
+          : String(r.reason),
+      );
+
+  it("two administrators removing each other at once: one is removed, the other told plainly (review R3-2)", async () => {
+    const one = await anotherAdministrator(`remove-one-${uuidv7().slice(-6)}`);
+    const two = await anotherAdministrator(`remove-two-${uuidv7().slice(-6)}`);
+    const results = await Promise.allSettled([
+      h.run("remove-member", one.caller, { member_id: two.memberId }),
+      h.run("remove-member", two.caller, { member_id: one.memberId }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(saidPlainly(results)).toEqual(["You no longer manage members."]);
+    const standing = (await members())
+      .filter((m) => m.id === one.memberId || m.id === two.memberId)
+      .map((m) => m.status)
+      .sort();
+    expect(standing).toEqual(["active", "removed"]);
+  });
+
+  it("an invitation crossed with its inviter's demotion is made first or refused plainly (review R3-2)", async () => {
+    for (const run of [1, 2, 3]) {
+      const inviter = await anotherAdministrator(`demoted-${run}-${uuidv7().slice(-6)}`);
+      const [held] = (await grantsOf(inviter.memberId)).filter((g) => g.role_id === roles.Admin);
+      const results = await Promise.allSettled([
+        h.run("invite-member", inviter.caller, {
+          email: `crossed-${run}-${uuidv7().slice(-6)}@example.com`,
+          grants: grants("Viewer", null),
+        }),
+        h.run("change-role", "admin", { role_grant_id: held?.id, role_id: roles.Viewer }),
+      ]);
+      expect(results[1]?.status).toBe("fulfilled");
+      for (const said of saidPlainly(results))
+        expect(said).toBe("You no longer administer this role.");
+    }
+  });
+
+  it("an invitation to an address planted as still invited resets its sign-in to the address's own (review R3-4)", async () => {
+    const email = `planted-${uuidv7().slice(-6)}@example.com`;
+    const actorId = uuidv7();
+    const memberId = uuidv7();
+    const { organizationId } = h.organization;
+    const by = h.people.admin.id;
+    // Planted as the owner, the way no member may now (review R3-4), its checks at once so the
+    // tables' row security is put back in the same transaction.
+    await h.db.transaction(async (tx) => {
+      await tx.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`);
+      for (const t of ["actors", "members"])
+        await tx.execute(sql.raw(`ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY`));
+      await tx.execute(
+        sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
+            VALUES (${actorId}, ${organizationId}, 'member', 'Planted', ${by})`,
+      );
+      await tx.execute(
+        sql`INSERT INTO members (id, organization_id, actor_id, email, idp_issuer, idp_subject, status, created_by_actor_id)
+            VALUES (${memberId}, ${organizationId}, ${actorId}, ${email}, 'https://idp.test', 'someone-else', 'invited', ${by})`,
+      );
+      for (const t of ["actors", "members"])
+        await tx.execute(sql.raw(`ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY`));
+    });
+    await h.run("invite-member", "admin", { email, grants: grants("Viewer") });
+    const claims = await h.sql("admin", (tx) =>
+      rows<{ idp_issuer: string; idp_subject: string }>(
+        tx,
+        sql`SELECT idp_issuer, idp_subject FROM members WHERE id = ${memberId}`,
+      ),
+    );
+    expect(claims).toEqual([{ idp_issuer: "invited", idp_subject: email }]);
+  });
+
+  it("a project's administrator still invites, the System writing the member (review R3-4)", async () => {
+    const email = `by-project-admin-${uuidv7().slice(-6)}@example.com`;
+    const made = await h.run<Member>("invite-member", "reviewer", {
+      email,
+      grants: grants("Viewer"),
+    });
+    expect(made.status).toBe("invited");
+    expect(await rolesHeld(made.id)).toEqual([roles.Viewer]);
+  });
+
   it("a change inside the Undo window and its Undo re-route nothing and send nothing", async () => {
     const at = await h.purchaseToApproval();
     await h.run("reassign", "admin", {
