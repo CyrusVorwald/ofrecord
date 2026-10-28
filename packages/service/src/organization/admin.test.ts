@@ -642,8 +642,8 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     ).toHaveLength(1);
     const changes = async () => (await eventsOf("project.changed", facilities)).length;
     const before = await changes();
-    const start = () =>
-      h.run<{ case: { id: string } }>("start-case", "admin", {
+    const start = (as: Person = "admin") =>
+      h.run<{ case: { id: string } }>("start-case", as, {
         project_id: facilities,
         process_id: facilitiesProcess,
         intake_values: {
@@ -693,6 +693,11 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     ).rejects.toMatchObject({ code: "not_found" });
     // A command with no outside work, checked at its handler, answers the same (quality E-7).
     await fails(h.run("close-case", "requester", { ...at, reason: "Mine?" }), "not_found");
+    // So does a write that names the Project and no Case: a start there.
+    await expect(start("requester")).rejects.toMatchObject({
+      code: "not_found",
+      message: "That project was not found.",
+    });
     await fails(
       h.run("enable-template", "admin", { project_id: facilities, template: "purchase-request" }),
       "project-archived",

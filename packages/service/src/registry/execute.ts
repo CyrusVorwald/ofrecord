@@ -379,10 +379,10 @@ async function checkScope(
 }
 
 /**
- * The archived guard. Its refusal names the Project, so a caller who cannot see the Project hears
- * first that the Case the input names is not found, as the handler's read would answer, however
- * early the registry checks (DECISIONS.md, 2026-09-13); one who reaches the Case another way, by an
- * emailed link, is told it is archived.
+ * The archived guard. Its refusal names the Project, so a caller who cannot see the Project is told
+ * it is not found, however early the registry checks (DECISIONS.md, 2026-09-13): the Case the input
+ * names is read as them first, so one who reaches it another way, by an emailed link, is told it is
+ * archived; with no Case, the Project is not found.
  */
 async function archivedGuard(
   ctx: OperationContext,
@@ -391,8 +391,10 @@ async function archivedGuard(
   projectSeen: boolean,
 ): Promise<void> {
   const { project_id, case_id } = input;
-  if (project.archived_at && typeof case_id === "string" && !projectSeen)
-    if (!(await seesProject(ctx.tx, project_id))) await caseIn(ctx.tx, { project_id, case_id });
+  if (project.archived_at && !projectSeen && !(await seesProject(ctx.tx, project_id))) {
+    if (typeof case_id !== "string") throw notFound("That project was not found.");
+    await caseIn(ctx.tx, { project_id, case_id });
+  }
   refuseIfArchived(project);
 }
 
