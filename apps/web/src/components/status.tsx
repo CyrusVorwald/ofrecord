@@ -11,6 +11,7 @@ import {
   ClockAlertIcon,
   type LucideIcon,
   MinusIcon,
+  UserRoundIcon,
   UserRoundXIcon,
 } from "lucide-react";
 import { caseStateLabels, requirementStatusLabels } from "@/lib/format";
@@ -128,4 +129,13 @@ export const NoOneCanAct = () => (
 );
 
 /** The one accent: what is waiting on the reader. */
-export const WaitingOnYou = () => <Badge variant="brand">Waiting on you</Badge>;
+export const WaitingOnYou = ({ compact = false }: { compact?: boolean }) =>
+  compact ? (
+    // Where a row is narrow, as beside Insights, the mark is its icon; its words are still heard.
+    <Badge variant="brand" title="Waiting on you" className="px-1">
+      <UserRoundIcon aria-hidden />
+      <span className="sr-only">Waiting on you</span>
+    </Badge>
+  ) : (
+    <Badge variant="brand">Waiting on you</Badge>
+  );

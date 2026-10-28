@@ -12,7 +12,14 @@ import {
   sliceable,
   sliceOf,
 } from "@ofrecord/schemas/insights";
-import { allOf, builtInFields, type QueryField, type QueryFilter } from "@ofrecord/schemas/query";
+import {
+  allOf,
+  builtInFields,
+  conditionsOf,
+  type QueryField,
+  type QueryFilter,
+} from "@ofrecord/schemas/query";
+import { conditionWords } from "@ofrecord/schemas/query-check";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import { type CasesSearch, caseQuery, type ListDisplay, listInput } from "./case-list";
@@ -386,6 +393,27 @@ export function scaleOf(most: number): Scale {
   const ticks: number[] = [];
   for (let t = 0; t <= max + step / 2; t += step) ticks.push(Math.round(t * 1000) / 1000);
   return { max, ticks, at: linear(max) };
+}
+
+/**
+ * A bar's condition as its chip says it, from the condition alone (review S3): "Stage is Review",
+ * each part of a bar with a segment after a comma; a field the list does not know says its key.
+ */
+export function drillWords(
+  drill: QueryFilter,
+  fieldOf: (key: string) => QueryField | undefined,
+  label: (value: string) => string,
+): string {
+  return conditionsOf(drill)
+    .map((c) => {
+      const field = fieldOf(c.field);
+      if (!field) return c.field;
+      const words = conditionWords(c, field, label);
+      const one = Array.isArray(c.value) && c.value.length === 1;
+      const op = one ? words.op.replace(/ any of$/, "").replace(/^is any of$/, "is") : words.op;
+      return `${words.field} ${op} ${words.value}`;
+    })
+    .join(", ");
 }
 
 /** The decisions or requirements on the list's cases that a drill keeps: `case matches` the list's filter. */

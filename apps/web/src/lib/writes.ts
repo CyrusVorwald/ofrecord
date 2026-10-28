@@ -11,6 +11,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ApiError, apiFetch, type Input, type Output, refuseInvalid, retryTransient } from "./api";
 import { useAnswer } from "./form-answer";
 import { uuidv7 } from "./ids";
+import { keys } from "./keys";
 import { replicaOf } from "./replica";
 import { type DataOf, scopeOf } from "./store";
 import { ECHO_MS } from "./sync";
@@ -195,6 +196,10 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
     // server's sentence is said in a toast, since there is nowhere else to say it.
     onError: (error) => {
       if (!shown.current) say(refusedSentence(error));
+      // A permission refused may be one an administrator took away since the session was read,
+      // such as export (review N13): the session is read again, so the control goes too.
+      if (error instanceof ApiError && error.code === "not_permitted")
+        void queryClient.invalidateQueries({ queryKey: keys.session() });
     },
     onSettled: async (_output, error, { key }, applied) => {
       const echoed = echoes.current.delete(key);

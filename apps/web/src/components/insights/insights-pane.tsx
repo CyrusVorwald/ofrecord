@@ -63,8 +63,8 @@ export interface InsightsPaneProps {
   onOpenList: (subject: Insight["subject"], drill: QueryFilter) => void;
   /** The bar the case list is narrowed to now, by its condition, which the pane marks. */
   drill?: QueryFilter | undefined;
-  /** Narrows the case list to a bar's cases, named as the bar is, or clears it (null). */
-  onDrill: (drill: { label: string; filter: QueryFilter } | null) => void;
+  /** Narrows the case list to a bar's cases, or clears it (null). */
+  onDrill: (drill: QueryFilter | null) => void;
   onClose: () => void;
   /** Whether the pane fills the page, its reading above the drilled rows (⌃⇧F, Linear's key). */
   fullscreen?: boolean;
@@ -183,17 +183,9 @@ function useMarks(
       return;
     }
     setMark(null);
-    onDrill(same(drilled, m) ? null : { label: markLabel(insight, m), filter });
+    onDrill(same(drilled, m) ? null : filter);
   };
   return { mark, drilled, press, setMark };
-}
-
-/** A bar as its chip names it: "Stage: Review", with its segment, "Stage: Review, Overdue". */
-function markLabel(insight: Insight, m: Mark): string {
-  const group = insight.groups.find((g) => g.key === m.group)?.name ?? m.group;
-  const segment = insight.segments.find((s) => s.key === m.segment)?.name;
-  const named = insight.slice ? `${insight.slice.name}: ${group}` : group;
-  return segment ? `${named}, ${segment}` : named;
 }
 
 /** The bar whose condition the list is narrowed to, among the reading's, or none. */

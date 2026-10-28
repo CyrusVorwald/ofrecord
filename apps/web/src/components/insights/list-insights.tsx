@@ -1,4 +1,4 @@
-import { allOf } from "@ofrecord/schemas/query";
+import { allOf, type QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { Sheet, SheetContent } from "@ofrecord/ui/components/sheet";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -8,7 +8,7 @@ import type { MenuAction } from "@/components/actions-menu";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
-import { type CasesSearch, type ListDisplay, treeOf, type View, withTree } from "@/lib/case-list";
+import { type CasesSearch, type ListDisplay, treeOf, type View } from "@/lib/case-list";
 import { type Reading, useOwnReading } from "@/lib/display";
 import {
   csvOf,
@@ -63,10 +63,24 @@ function ListInsights({
   const input = (r: Reading) => insightInput(project.id, search, display, r);
   const shown = useInsight(input(reading));
   const runs = useRuns(project.id);
+  const wide = useWide();
+  /**
+   * A bar narrows the list, or clears it; on a phone the pane, a sheet over the list, closes, so
+   * the narrowed list and its chip are what the person sees (review S5).
+   */
+  const onDrill = (drill: QueryFilter | null) => {
+    const { drill: _was, insights: open, ...rest } = search;
+    go({ ...rest, ...(wide ? { insights: open } : {}), ...(drill ? { drill } : {}) });
+  };
   const onReading = (next: Reading) => {
     own.change(next);
     runs.forget();
-    if (linked) go({ ...search, insights: OPEN }, { replace: true });
+    // A bar of another measure or slice is no bar of this one: its narrowing goes (review N12).
+    const moved = next.measure !== reading.measure || next.slice !== reading.slice;
+    const { drill: _gone, ...kept } = search;
+    const base = moved && search.drill ? kept : search;
+    if (linked) go({ ...base, insights: OPEN }, { replace: true });
+    else if (base !== search) go(base, { replace: true });
   };
   const keepThen = async (why: "kept" | "copied" | "exported") => {
     const at = shown.data?.as_of;
@@ -150,25 +164,26 @@ function ListInsights({
             params: { projectSlug: project.slug, caseId },
           })
         }
-        drill={search.drill?.filter}
-        onDrill={(drill) => {
-          const { drill: _was, ...rest } = search;
-          go(drill ? { ...rest, drill } : rest);
+        drill={search.drill}
+        onDrill={onDrill}
+        onOpenList={(subject, drill) => {
+          if (subject === "cases") {
+            // From fullscreen, the list beside it narrowed as a bar does, never its View (S4).
+            onFullscreen(false);
+            onDrill(drill);
+            return;
+          }
+          void navigate({
+            to:
+              subject === "decisions"
+                ? "/projects/$projectSlug/decisions"
+                : "/projects/$projectSlug/requirements",
+            params: { projectSlug: project.slug },
+            search: {
+              filter: withListCases(allOf(treeOf(search), searchCondition(search.q)), drill),
+            },
+          });
         }}
-        onOpenList={(subject, drill) =>
-          subject === "cases"
-            ? go(withTree(search, allOf(treeOf(search), drill)))
-            : void navigate({
-                to:
-                  subject === "decisions"
-                    ? "/projects/$projectSlug/decisions"
-                    : "/projects/$projectSlug/requirements",
-                params: { projectSlug: project.slug },
-                search: {
-                  filter: withListCases(allOf(treeOf(search), searchCondition(search.q)), drill),
-                },
-              })
-        }
         onClose={() => {
           const { insights: _closed, ...rest } = search;
           go(rest);

@@ -105,7 +105,12 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
     const on = await exportRole("admin", contributor, true);
     expect(on.permissions).toContain("project.export");
     expect(await h.auditDetails("role.updated", contributor)).toEqual([
-      expect.objectContaining({ role_name: "Contributor", added: [], removed: ["project.export"] }),
+      expect.objectContaining({
+        role_name: "Contributor",
+        added: [],
+        removed: ["project.export"],
+        permissions_after: off.permissions,
+      }),
       expect.objectContaining({ role_name: "Contributor", added: ["project.export"], removed: [] }),
     ]);
   });
@@ -119,6 +124,14 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
         (e as Error).message === "Admin holds every permission, so none is taken from it.",
     );
     await expect(exportRole("reviewer", contributor, false)).rejects.toSatisfy(isNotPermitted);
+    // A project's administrator administers its grants, never the roles themselves (N3).
+    const manager = await h.addMember("pa-roles", "Pat Manager", "Project admin");
+    await expect(
+      h.run("update-role", manager, {
+        role_id: contributor,
+        permissions: { "project.export": false },
+      }),
+    ).rejects.toSatisfy(isNotPermitted);
     await expect(
       h.run("update-role", "admin", {
         role_id: uuidv7(),

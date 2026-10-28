@@ -5,6 +5,7 @@ import {
   conditionsOf,
   type QueryCondition,
   type QueryField,
+  type QueryFilter,
   roleValue,
 } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
@@ -34,7 +35,7 @@ import {
   SheetTrigger,
 } from "@ofrecord/ui/components/sheet";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { ListFilterIcon, XIcon } from "lucide-react";
+import { ChartColumnIcon, ListFilterIcon, XIcon } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { selectOptions } from "@/components/fields";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
@@ -54,6 +55,7 @@ import {
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
+import { drillWords } from "@/lib/insights";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
@@ -166,6 +168,7 @@ export function FilterBar({
   const filterButton = useRef<HTMLButtonElement>(null);
   const parties = useParties(projectId, choosing || advanced, search.party_record_id);
   const roles = useAskedRoles(projectId, choosing, search.waiting_on_role);
+  const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -297,8 +300,12 @@ export function FilterBar({
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
   // Back to the View's own filter, which forgets the reader's (src/lib/filter-memory.ts).
-  const changed = !sameList(search, cleared);
-  const clear = () => go(withTree(search, treeOf(cleared)));
+  // A bar of Insights pressed is a filter too, which Clear takes away with the rest (review N12).
+  const changed = !sameList(search, cleared) || search.drill !== undefined;
+  const clear = () => {
+    const { drill: _drilled, ...rest } = search;
+    go(withTree(rest, treeOf(cleared)));
+  };
   const clearAll = () => {
     clear();
     focusFilter();
@@ -490,7 +497,8 @@ export function FilterBar({
       {search.drill && (
         // A bar of Insights pressed (RL-11), its own chip, which a View does not save.
         <Chip
-          label={`${search.drill.label} (from Insights)`}
+          label={drillLabel}
+          from="from Insights"
           clear="Clear the insight's filter"
           onClear={() => {
             unset("drill");
@@ -531,7 +539,7 @@ export function FilterBar({
         search={search}
         display={display}
         options={options.filter((g) => g.items.every(isFlat)) as FlatGroup[]}
-        count={setKeys.length + (savedOnly ? 1 : 0)}
+        count={setKeys.length + (savedOnly ? 1 : 0) + (search.drill ? 1 : 0)}
         changed={changed}
         set={set}
         clearAll={clearAll}
@@ -620,6 +628,35 @@ function useAskedRoles(projectId: string, choosing: boolean, chosen: string | un
   }, [definitions, chosen]);
 }
 
+/**
+ * A bar of Insights' condition said as its chip says it, from the condition alone (review S3):
+ * each value by the name the list knows it by, a process's, a stage's or requirement's, a
+ * person's, a state's, or an Attribute's option; read only while a drill is set.
+ */
+function useDrillLabel(
+  projectId: string,
+  drill: QueryFilter | undefined,
+  fields: ListField[],
+  processes: readonly { id: string; name: string }[],
+  actors: readonly { id: string; display_name: string }[],
+): string {
+  const { definitions } = useProcessDefinitions(projectId, drill !== undefined);
+  if (!drill) return "";
+  const parts = new Map<string, string>();
+  for (const d of definitions)
+    for (const p of [...(d.stages ?? []), ...d.requirements, ...(d.milestones ?? [])])
+      if (!parts.has(p.id)) parts.set(p.id, p.name);
+  const fieldOf = (key: string) => fields.find((f) => f.key === key) ?? builtInField("cases", key);
+  const label = (v: string) =>
+    parts.get(v) ??
+    processes.find((p) => p.id === v)?.name ??
+    actors.find((a) => a.id === v)?.display_name ??
+    caseStateLabels[v as keyof typeof caseStateLabels] ??
+    fields.flatMap((f) => f.options ?? []).find((o) => o.id === v)?.label ??
+    v;
+  return drillWords(drill, fieldOf, label);
+}
+
 const partyOption = (r: { id: string; title: string | null }): Option => ({
   key: "party_record_id",
   label: r.title ?? "Party",
@@ -651,11 +688,24 @@ export const focusFilter = () =>
   );
 
 /** A set filter: its name and value, and a control that clears it; a View's own is only named. */
-function Chip({ label, clear, onClear }: { label: string; clear?: string; onClear?: () => void }) {
+function Chip({
+  label,
+  from,
+  clear,
+  onClear,
+}: {
+  label: string;
+  /** Where a chip came from, said by an icon and heard in words: Insights' (review S7). */
+  from?: string;
+  clear?: string;
+  onClear?: () => void;
+}) {
   return (
     <ButtonGroup className="max-w-64 shrink-0 max-md:hidden">
       <ButtonGroupText className="min-w-0 text-xs font-normal">
+        {from && <ChartColumnIcon aria-hidden className="size-3.5 text-muted-foreground" />}
         <span className="truncate">{label}</span>
+        {from && <span className="sr-only">, {from}</span>}
       </ButtonGroupText>
       {onClear && (
         <Button variant="outline" size="icon-sm" aria-label={clear} onClick={onClear}>

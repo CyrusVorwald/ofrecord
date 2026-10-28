@@ -90,17 +90,11 @@ export interface CasesSearch extends FlatKeys, LinkedDisplay {
    */
   insights?: string;
   /**
-   * A bar of Insights pressed (wave 7, RL-11): the list narrowed to its cases as a chip of its
-   * own, named as the bar is ("Stage: Review"), which the reading itself does not read, so the
-   * pane keeps every bar; like the search, a View does not save it.
+   * A bar of Insights pressed (wave 7, RL-11): its condition, the list narrowed to its cases as a
+   * chip of its own, named from the condition itself (review S3), which the reading does not read,
+   * so the pane keeps every bar; like the search, a View does not save it.
    */
-  drill?: Drill | undefined;
-}
-
-/** A bar's condition and its name, as the address carries it. */
-interface Drill {
-  label: string;
-  filter: QueryFilter;
+  drill?: QueryFilter | undefined;
 }
 
 /** The flat filters a control sets. */
@@ -199,21 +193,13 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     filter: isFilter(search.filter) ? search.filter : undefined,
     as_of: readInstant(search.as_of),
     insights: text(search.insights, 800),
-    drill: readDrill(search.drill),
+    drill: isFilter(search.drill) ? search.drill : undefined,
     ...readLinkedDisplay(search),
     limit:
       typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE
         ? limit
         : undefined,
   } as CasesSearch;
-}
-
-/** A bar's drill as an address carries it, or none where it is not one. */
-function readDrill(value: unknown): Drill | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const { label, filter } = value as Record<string, unknown>;
-  const name = text(label, 200);
-  return name && isFilter(filter) ? { label: name, filter } : undefined;
 }
 
 /** The display an address carries, the list's defaults left out. */
@@ -312,9 +298,7 @@ export function listInput(
 ): Omit<Input<"list-cases">, "cursor"> {
   const { flat, rest } = splitFlat(treeOf(search));
   const filter = allOf(
-    ...[rest, finishedFilter(display.finished), search.drill?.filter].filter(
-      (f) => f !== undefined,
-    ),
+    ...[rest, finishedFilter(display.finished), search.drill].filter((f) => f !== undefined),
   );
   const columns = display.columns.filter((c) => ATTRIBUTE.test(c));
   return {
@@ -336,8 +320,7 @@ export function packageFilter(
   const { flat, rest } = splitFlat(treeOf(search));
   const q = search.q ? caseQuery(search.q) : undefined;
   // A bar's drill narrows the package as it narrows the list.
-  const tree =
-    rest && search.drill ? allOf(rest, search.drill.filter) : (rest ?? search.drill?.filter);
+  const tree = rest && search.drill ? allOf(rest, search.drill) : (rest ?? search.drill);
   const given = { ...flat, ...(tree ? { filter: tree } : {}), ...(q ? { q } : {}) };
   return Object.keys(given).length
     ? (given as Input<"generate-cases-audit-package">["filter"])
