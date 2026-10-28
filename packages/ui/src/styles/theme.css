@@ -197,7 +197,8 @@
   body {
     @apply bg-background text-foreground;
   }
-  /* A reader who asks for less motion gets none; important in this layer outranks utilities. */
+  /* A reader who asks for less motion gets none, an endless animation stopped after one still
+     frame (motion.browser.test.tsx); important in this layer outranks utilities. */
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
@@ -205,7 +206,11 @@
       /* biome-ignore lint/complexity/noImportantStyles: the one way past the utilities' durations */
       animation-duration: 0.01ms !important;
       /* biome-ignore lint/complexity/noImportantStyles: the one way past the utilities' durations */
+      animation-iteration-count: 1 !important;
+      /* biome-ignore lint/complexity/noImportantStyles: the one way past the utilities' durations */
       transition: none !important;
+      /* biome-ignore lint/complexity/noImportantStyles: the one way past a smooth scroll a utility sets */
+      scroll-behavior: auto !important;
     }
   }
 }
