@@ -28,7 +28,19 @@ BEGIN
      ARRAY(SELECT DISTINCT p FROM unnest(OLD.permissions) p WHERE p <> 'project.export' ORDER BY p) THEN
     RAISE EXCEPTION 'only project.export is switched on a role' USING ERRCODE = '23514';
   END IF;
-  -- Each permission once, and exporting only where the Role reads (review N1).
+  RETURN NEW;
+END
+$fn$;--> statement-breakpoint
+CREATE TRIGGER roles_guard_update BEFORE UPDATE ON "roles" FOR EACH ROW EXECUTE FUNCTION guard_role_update();--> statement-breakpoint
+-- A Role, made or changed, holds each permission once, and exports only where it reads (review N1
+-- and R3-5), so no such Role can be made.
+CREATE FUNCTION guard_role_shape() RETURNS trigger LANGUAGE plpgsql
+  SET search_path = pg_catalog, public, pg_temp
+  AS $fn$
+BEGIN
+  IF current_user <> 'ofrecord_app' THEN
+    RETURN NEW;
+  END IF;
   IF cardinality(NEW.permissions) <> (SELECT count(DISTINCT p) FROM unnest(NEW.permissions) p) THEN
     RAISE EXCEPTION 'a role holds each permission once' USING ERRCODE = '23514';
   END IF;
@@ -38,7 +50,7 @@ BEGIN
   RETURN NEW;
 END
 $fn$;--> statement-breakpoint
-CREATE TRIGGER roles_guard_update BEFORE UPDATE ON "roles" FOR EACH ROW EXECUTE FUNCTION guard_role_update();
+CREATE TRIGGER roles_guard_shape BEFORE INSERT OR UPDATE OF permissions ON "roles" FOR EACH ROW EXECUTE FUNCTION guard_role_shape();
 --> statement-breakpoint
 -- Who may make a Role or a grant, beside the service's own checks (owner, 28 October; review N11):
 -- a Role by whoever manages the Organization, or by whoever manages its definitions when the Role
@@ -60,8 +72,19 @@ CREATE FUNCTION guard_member_update() RETURNS trigger LANGUAGE plpgsql
   SET search_path = pg_catalog, public, pg_temp
   AS $fn$
 BEGIN
-  IF current_user <> 'ofrecord_app'
-     OR (NEW.idp_issuer, NEW.idp_subject, NEW.status) IS NOT DISTINCT FROM (OLD.idp_issuer, OLD.idp_subject, OLD.status)
+  IF current_user <> 'ofrecord_app' THEN
+    RETURN NEW;
+  END IF;
+  -- A Member's own preferences are theirs alone to change, whoever else manages them (review R3-4).
+  IF OLD.actor_id IS DISTINCT FROM app_actor_id()
+     AND (NEW.theme, NEW.time_zone, NEW.time_zone_chosen, NEW.time_format, NEW.single_key_shortcuts,
+          NEW.work_seen_at, NEW.home_view, NEW.home_view_target_id)
+         IS DISTINCT FROM
+         (OLD.theme, OLD.time_zone, OLD.time_zone_chosen, OLD.time_format, OLD.single_key_shortcuts,
+          OLD.work_seen_at, OLD.home_view, OLD.home_view_target_id) THEN
+    RAISE EXCEPTION 'only the member changes their own preferences' USING ERRCODE = '42501';
+  END IF;
+  IF (NEW.idp_issuer, NEW.idp_subject, NEW.status) IS NOT DISTINCT FROM (OLD.idp_issuer, OLD.idp_subject, OLD.status)
      OR holds_organization_permission('org.members.manage') THEN
     RETURN NEW;
   END IF;
@@ -115,6 +138,9 @@ BEGIN
                     AND 'org.members.manage' = ANY(r.permissions)) THEN
     RETURN NULL;
   END IF;
+  -- The service's own lock, so two sessions taking away the last two managers cannot both read the
+  -- other's as still there (review R3-1); a service transaction already holds it, and it is re-entrant.
+  PERFORM pg_advisory_xact_lock(hashtextextended('administrators:' || NEW.organization_id::text, 0));
   IF NOT EXISTS (SELECT 1 FROM role_grants g JOIN roles r ON r.id = g.role_id JOIN members m ON m.id = g.member_id
                   WHERE g.organization_id = NEW.organization_id AND g.project_id IS NULL AND g.revoked_at IS NULL
                     AND m.status = 'active' AND 'org.members.manage' = ANY(r.permissions)) THEN
@@ -124,4 +150,11 @@ BEGIN
 END
 $fn$;--> statement-breakpoint
 CREATE TRIGGER role_grants_keep_an_administrator AFTER UPDATE OF revoked_at ON "role_grants" FOR EACH ROW WHEN (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL) EXECUTE FUNCTION keep_an_administrator();--> statement-breakpoint
-CREATE TRIGGER members_keep_an_administrator AFTER UPDATE OF status ON "members" FOR EACH ROW WHEN (OLD.status = 'active' AND NEW.status <> 'active') EXECUTE FUNCTION keep_an_administrator();
+CREATE TRIGGER members_keep_an_administrator AFTER UPDATE OF status ON "members" FOR EACH ROW WHEN (OLD.status = 'active' AND NEW.status <> 'active') EXECUTE FUNCTION keep_an_administrator();--> statement-breakpoint
+-- A Member, and a Member's Actor, are made only by whoever manages members across the
+-- Organization, or by the System: signing up, joining by domain, and the invitations a Project's
+-- administrator asks it to make (review R3-4).
+DROP POLICY "members_insert" ON "members";--> statement-breakpoint
+CREATE POLICY "members_insert" ON "members" FOR INSERT WITH CHECK ((SELECT holds_organization_permission('org.members.manage')) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint
+DROP POLICY "actors_insert" ON "actors";--> statement-breakpoint
+CREATE POLICY "actors_insert" ON "actors" FOR INSERT WITH CHECK (organization_id = (SELECT app_organization_id()) AND (organization_id = (SELECT session_organization_id()) OR (id = (SELECT app_actor_id()) AND id = (SELECT system_actor_id FROM organizations WHERE id = (SELECT app_organization_id())))) AND (kind <> 'member' OR (SELECT holds_organization_permission('org.members.manage'))));

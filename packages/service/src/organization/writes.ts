@@ -114,6 +114,24 @@ export async function insertMember(
   tx: Tx,
   input: MemberInput & { organizationId: string; by: string },
 ): Promise<{ actorId: string; memberId: string }> {
+  const made = await insertMemberRows(tx, input);
+  await addGrants(
+    tx,
+    { organizationId: input.organizationId, actorId: input.by, now: input.now },
+    made.memberId,
+    input.grants,
+  );
+  return made;
+}
+
+/**
+ * A new Member's Actor and row, without grants: what only whoever manages members, or the System,
+ * may write (review R3-4), so a Project's administrator's invitation writes them as the System.
+ */
+export async function insertMemberRows(
+  tx: Tx,
+  input: Omit<MemberInput, "grants"> & { organizationId: string; by: string },
+): Promise<{ actorId: string; memberId: string }> {
   const actorId = uuidv7();
   const memberId = uuidv7();
   const claims =
@@ -127,12 +145,6 @@ export async function insertMember(
   await tx.execute(
     sql`INSERT INTO members (id, organization_id, actor_id, email, idp_issuer, idp_subject, status, created_by_actor_id)
         VALUES (${memberId}, ${input.organizationId}, ${actorId}, ${input.email}, ${claims.issuer}, ${claims.subject}, ${input.status ?? "invited"}, ${input.by})`,
-  );
-  await addGrants(
-    tx,
-    { organizationId: input.organizationId, actorId: input.by, now: input.now },
-    memberId,
-    input.grants,
   );
   return { actorId, memberId };
 }

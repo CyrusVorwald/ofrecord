@@ -184,6 +184,8 @@ const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
  */
 const holds = (permission: string) => `(SELECT holds_organization_permission('${permission}'))`;
 const ADMINISTERS = holds("org.manage");
+/** Whoever manages members across the Organization, the System included (`holds`). */
+const MANAGES_MEMBERS = holds("org.members.manage");
 /**
  * A Role's permissions, as `column` names them, hold no organization permission, tested on their
  * joined text so the check is no subquery run per row (explain.test.ts).
@@ -271,11 +273,14 @@ const classPolicies = {
     ),
     insert: write(`id = ${ORGANIZATION} AND system_actor_id = ${ACTOR}`),
   },
-  /** `actors`: the raw Organization setting, because the session binding is derived from it. */
+  /**
+   * `actors`: the raw Organization setting, because the session binding is derived from it. A
+   * Member's Actor is made only as a Member is, by whoever manages members or the System (review R3-4).
+   */
   actors: {
     select: read(`organization_id = ${ORGANIZATION}`),
     insert: write(
-      `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION})))`,
+      `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION}))) AND (kind <> 'member' OR ${MANAGES_MEMBERS})`,
     ),
   },
   /** The bound session's home Organization, never a set function. */
@@ -459,6 +464,12 @@ const ownExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(
       `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")}) OR (${ANY_ORGANIZATION_IDENTITY})`,
     ),
+    /**
+     * Made only by whoever manages members across the Organization, or by the System: signing up,
+     * joining by domain, and the invitations a Project's administrator asks it to make (review R3-4:
+     * a Member inserted an active member of their own identity, a sign-in that outlived them).
+     */
+    insert: write(`${MANAGES_MEMBERS} AND (${HOME})`),
   },
   role_grants: {
     select: read(`${HOME} OR member_id IN (SELECT id FROM members WHERE actor_id = ${ACTOR})`),

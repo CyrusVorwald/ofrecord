@@ -26,7 +26,7 @@ import { lockTx, uuidArray } from "../sql.ts";
 import { turnOffWebhooksOf } from "../webhooks/owners.ts";
 import {
   addGrants,
-  insertMember,
+  insertMemberRows,
   insertProject,
   nameFromEmail,
   placeholder,
@@ -198,10 +198,15 @@ async function checkedGrants(
   return checked;
 }
 
-/** Serializes the writes that could leave no administrator, and invitations, so each sees the other's commit. */
-/** What a member who lost the right to administer meanwhile is told: the last-administrator sentence. */
-const NO_LONGER_ADMINISTERS =
-  "This would leave no active member who can manage members, or you no longer administer this role.";
+/**
+ * What a member who lost the right to administer a grant meanwhile is told, by another
+ * administrator's change made while they waited (review R3-6: only the true reason).
+ */
+const NO_LONGER_ADMINISTERS = "You no longer administer this role.";
+/** What a member who lost the right to manage members meanwhile is told. */
+const NO_LONGER_MANAGES = "You no longer manage members.";
+/** What a change that would leave no one to manage members is told, the database's refusal too. */
+const LAST_ADMINISTRATOR = "This would leave no active member who can manage members.";
 
 /**
  * Takes the Organization's administrators' lock, then, for the grants a write changes, reads again
@@ -210,44 +215,52 @@ const NO_LONGER_ADMINISTERS =
  */
 async function lockAdministrators(
   ctx: OperationContext,
-  grants?: readonly { projectId: string | null }[],
+  grants: readonly { projectId: string | null }[],
+  message = NO_LONGER_ADMINISTERS,
 ) {
   await lockTx(ctx.tx, "administrators", ctx.session.organizationId);
-  if (!grants) return;
   const now = await effectivePermissions(ctx.tx, ctx.actor.id);
   if (now.organization.has(MANAGE_MEMBERS)) return;
   for (const g of grants)
     if (g.projectId === null || !now.project(g.projectId).has("project.manage"))
-      throw notPermitted(NO_LONGER_ADMINISTERS);
+      throw notPermitted(message);
+}
+
+/**
+ * The database's refusal of a write the caller may no longer make (its insert and update rules
+ * and `guard_member_update`, reviews N11 and R2-5) said as the service says it, never as a
+ * failed query (R2-4, R3-2).
+ */
+async function permittedOrRefused<T>(change: Promise<T>, message: string): Promise<T> {
+  try {
+    return await change;
+  } catch (error) {
+    if (databaseCode(error) === "42501") throw notPermitted(message);
+    throw error;
+  }
 }
 
 /**
  * Grants as `addGrants` does, the database's refusal of a grant the caller may no longer make
  * (its insert rule, review N11) said as the service says it, never as a failed query (R2-4).
  */
-async function grantedOrRefused(...args: Parameters<typeof addGrants>) {
-  try {
-    return await addGrants(...args);
-  } catch (error) {
-    if (databaseCode(error) === "42501") throw notPermitted(NO_LONGER_ADMINISTERS);
-    throw error;
-  }
-}
+const grantedOrRefused = (...args: Parameters<typeof addGrants>) =>
+  permittedOrRefused(addGrants(...args), NO_LONGER_ADMINISTERS);
 
 /**
  * The database's own refusal of a change that leaves no active member who manages members (its
  * `keep_an_administrator` trigger, review R2-5), said as the service says it.
  */
-async function keepingAnAdministrator<T>(change: Promise<T>): Promise<T> {
+async function keepingAnAdministrator<T>(
+  change: Promise<T>,
+  message = NO_LONGER_ADMINISTERS,
+): Promise<T> {
   try {
-    return await change;
+    return await permittedOrRefused(change, message);
   } catch (error) {
     const said = (error as { cause?: { message?: string } })?.cause?.message ?? String(error);
     if (databaseCode(error) === "23514" && /manage members/.test(said))
-      throw refused({
-        code: "last-administrator",
-        message: "This would leave no active member who can manage members.",
-      });
+      throw refused({ code: "last-administrator", message: LAST_ADMINISTRATOR });
     throw error;
   }
 }
@@ -257,7 +270,7 @@ async function requireAnAdministrator(tx: Tx): Promise<void> {
   if ((await holdersOf(tx, MANAGE_MEMBERS)).length === 0) {
     throw refused({
       code: "last-administrator",
-      message: "This would leave no active member who can manage members.",
+      message: LAST_ADMINISTRATOR,
     });
   }
 }
@@ -356,9 +369,15 @@ async function invitationProblem(
   return undefined;
 }
 
-/** The locks every invitation takes, so two never both find an address free. */
-async function lockInvitations(ctx: OperationContext) {
-  await lockAdministrators(ctx);
+/**
+ * The locks every invitation takes, so two never both find an address free, then whether the caller
+ * still administers the grants asked for (review R3-2).
+ */
+async function lockInvitations(
+  ctx: OperationContext,
+  grants: readonly { projectId: string | null }[],
+) {
+  await lockAdministrators(ctx, grants);
   await lockTx(ctx.tx, "participants", ctx.session.organizationId);
 }
 
@@ -381,23 +400,42 @@ async function inviteOne(
   if (existing) {
     const claims = placeholder(input.email);
     // A Member still invited is invited again, with the grants asked for added to theirs.
-    await ctx.tx.execute(
-      // A Member still invited keeps their invitation as it is; only one removed is invited again,
-      // which takes managing members, as the database also holds (review R2-5).
-      sql`UPDATE members SET status = 'invited', idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
-           WHERE id = ${existing.id} AND status = 'removed'`,
-    );
-    await addGrants(ctx.tx, scope, existing.id, grants);
+    // One removed is invited again, which takes managing members, as the database also holds
+    // (review R2-5).
+    if (existing.status === "removed")
+      await permittedOrRefused(
+        ctx.tx.execute(
+          sql`UPDATE members SET status = 'invited', idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
+               WHERE id = ${existing.id} AND status = 'removed'`,
+        ),
+        NO_LONGER_MANAGES,
+      );
+    // One still invited is the address's invitation: whoever signs in by other claims than the
+    // address's, as a row planted for it would, takes none of these grants (review R3-4). The
+    // System resets them, the invitation being the caller's to make.
+    else
+      await asSystem(ctx.tx, ctx.session, (tx) =>
+        tx.execute(
+          sql`UPDATE members SET idp_issuer = ${claims.issuer}, idp_subject = ${claims.subject}
+               WHERE id = ${existing.id} AND status = 'invited'
+                 AND (idp_issuer, idp_subject) IS DISTINCT FROM (${claims.issuer}, ${claims.subject})`,
+        ),
+      );
+    await grantedOrRefused(ctx.tx, scope, existing.id, grants);
     memberId = existing.id;
   } else {
-    const created = await insertMember(ctx.tx, {
-      email: input.email,
-      displayName: input.display_name ?? nameFromEmail(input.email),
-      grants,
-      now: ctx.now,
-      organizationId: scope.organizationId,
-      by: ctx.actor.id,
-    });
+    // A Member is made only by whoever manages members or the System (review R3-4): the System
+    // writes it for whoever the service let invite, and the caller grants as they may.
+    const created = await asSystem(ctx.tx, ctx.session, (tx) =>
+      insertMemberRows(tx, {
+        email: input.email,
+        displayName: input.display_name ?? nameFromEmail(input.email),
+        now: ctx.now,
+        organizationId: scope.organizationId,
+        by: ctx.actor.id,
+      }),
+    );
+    await grantedOrRefused(ctx.tx, scope, created.memberId, grants);
     memberId = created.memberId;
   }
   // Recorded first, so the row answered says when they were last invited.
@@ -444,7 +482,7 @@ const inviteMember = implement(contracts.inviteMember, {
   scope: "handler",
   async handler(ctx, input) {
     const grants = await checkedGrants(ctx, input.grants, (i) => ["grants", i, "project_id"]);
-    await lockInvitations(ctx);
+    await lockInvitations(ctx, grants);
     await refuseInvited(ctx.tx, input.email.toLowerCase());
     const existing = await existingMember(ctx, input.email);
     if (existing?.status === "removed" && !ctx.permissions.holds(MANAGE_MEMBERS, null))
@@ -473,7 +511,7 @@ const inviteMembers = implement(contracts.inviteMembers, {
     const issues: Issue[] = [];
     if (input.display_name !== undefined && firsts.size > 1)
       issues.push({ path: ["display_name"], message: "A name is for one address." });
-    await lockInvitations(ctx);
+    await lockInvitations(ctx, grants);
     const checked: { email: string; existing: Existing }[] = [];
     for (const [, i] of firsts) {
       const email = input.emails[i] as string;
@@ -496,7 +534,7 @@ const inviteMembers = implement(contracts.inviteMembers, {
 const removeMember = implement(contracts.removeMember, {
   scope: "organization",
   async handler(ctx, input) {
-    await lockAdministrators(ctx);
+    await lockAdministrators(ctx, [{ projectId: null }], NO_LONGER_MANAGES);
     const before = await one<{ status: string }>(
       ctx.tx,
       sql`SELECT status FROM members WHERE id = ${input.member_id}`,
@@ -509,6 +547,7 @@ const removeMember = implement(contracts.removeMember, {
         sql`UPDATE members SET status = 'removed' WHERE id = ${input.member_id} RETURNING actor_id`,
         "member",
       ),
+      NO_LONGER_MANAGES,
     );
     const revoked = await keepingAnAdministrator(
       rows<{ id: string }>(
@@ -516,6 +555,7 @@ const removeMember = implement(contracts.removeMember, {
         sql`UPDATE role_grants SET revoked_at = ${ctx.now}
              WHERE member_id = ${input.member_id} AND revoked_at IS NULL RETURNING id`,
       ),
+      NO_LONGER_MANAGES,
     );
     await ctx.tx.execute(
       sql`UPDATE sessions SET revoked_at = ${ctx.now}
@@ -587,7 +627,7 @@ const grantRole = implement(contracts.grantRole, {
         { path: ["member_id"], message: "That member was removed. Invite them again." },
       ]);
     }
-    const [done] = (await addGrants(ctx.tx, scopeOf(ctx), input.member_id, grants)) as [
+    const [done] = (await grantedOrRefused(ctx.tx, scopeOf(ctx), input.member_id, grants)) as [
       { id: string; added: boolean },
     ];
     const { member_id, role_id, project_id } = input;
