@@ -1075,6 +1075,7 @@ const WorkingCalendar = z
     working_days: z
       .array(z.int().min(0).max(6))
       .min(1, "Choose at least one working day.")
+      .max(7, "Name each working day once.")
       .refine((days) => new Set(days).size === days.length, "Name each working day once."),
     holidays: z.enum(holidaySets),
     /**

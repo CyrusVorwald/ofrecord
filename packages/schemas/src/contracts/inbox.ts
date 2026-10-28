@@ -163,6 +163,7 @@ export const listInbox = contract({
           delegation_ended: "2026-10-21",
         }),
       )
+      .max(inboxNoticeKinds.length)
       .optional(),
     /** Only groups with a notice caused by this member. */
     from_actor_id: rowId.optional(),

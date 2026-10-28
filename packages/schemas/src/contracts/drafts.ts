@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { boundedRecord } from "../bounded.ts";
 import { PermissionDecision } from "../drafts.ts";
 import { rowId } from "../inputs.ts";
+import { VALUES_MAX } from "../limits.ts";
 import { draftReasons, draftStatuses } from "../lists.ts";
 import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -122,7 +124,7 @@ const DraftDetail = DraftSummary.extend({
 }).meta({ id: "Draft" });
 
 /** The input a send or an edit names: the act's input as the page shows it. */
-const shownInput = z.record(z.string(), z.unknown());
+const shownInput = boundedRecord(z.string(), z.unknown(), VALUES_MAX);
 
 export const listDrafts = contract({
   name: "list-drafts",

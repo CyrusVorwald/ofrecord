@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { boundedRecord } from "../bounded.ts";
 import { calendarProviders } from "../context.ts";
 import { emailAddress, instant, named, rowId } from "../inputs.ts";
+import { VALUES_MAX } from "../limits.ts";
 import {
   attendeeKinds,
   CaptureRuleRef,
@@ -470,9 +472,10 @@ export const savePersonalNotes = contract({
   path: `${meetingPath}/notes`,
   input: z.strictObject({
     ...inMeeting,
-    content: z
-      .record(z.string(), z.unknown())
-      .refine((c) => JSON.stringify(c).length <= 500_000, "Your notes are too long."),
+    content: boundedRecord(z.string(), z.unknown(), VALUES_MAX).refine(
+      (c) => JSON.stringify(c).length <= 500_000,
+      "Your notes are too long.",
+    ),
     /** When the caller's device saved them; a save older than the one stored is ignored. */
     client_at: instant,
   }),

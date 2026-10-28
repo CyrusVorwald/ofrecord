@@ -443,18 +443,40 @@ async function archivedGuard(
   refuseIfArchived(project);
 }
 
+/** A field reached in the body, and the one that holds it. */
+type NulAt = { key: string | number; parent: NulAt | undefined } | undefined;
+
+/** The path a chain of fields names, from the body's root. */
+const nulPath = (at: NulAt) => {
+  const path: (string | number)[] = [];
+  for (let a = at; a; a = a.parent) path.unshift(a.key);
+  return path;
+};
+
+/** Whether a field's name, or its value as text, holds a NUL character. */
+const holdsNul = (node: unknown, at: NulAt) =>
+  (typeof at?.key === "string" && at.key.includes("\u0000")) ||
+  (typeof node === "string" && node.includes("\u0000"));
+
 /**
  * The path of the first string, a key or a value, that holds a NUL character, which Postgres text
  * and jsonb cannot store: every channel's input is refused at that field before any contract reads it.
+ * Walked with a stack, not recursion, so a body nested thousands deep reaches its contract, which
+ * refuses it, rather than overflowing here (runtime R5-1).
  */
-function nulAt(value: unknown, path: (string | number)[] = []): (string | number)[] | undefined {
-  if (typeof value === "string") return value.includes("\u0000") ? path : undefined;
-  if (typeof value !== "object" || value === null) return undefined;
-  for (const [k, v] of Object.entries(value)) {
-    const at = [...path, Array.isArray(value) ? Number(k) : k];
-    if (k.includes("\u0000")) return at;
-    const found = nulAt(v, at);
-    if (found) return found;
+function nulAt(value: unknown): (string | number)[] | undefined {
+  const stack: [unknown, NulAt][] = [[value, undefined]];
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const [node, at] = next;
+    // A field's name is checked before its value, as each field is reached.
+    if (holdsNul(node, at)) return nulPath(at);
+    if (typeof node !== "object" || node === null) continue;
+    const entries = Object.entries(node);
+    // Pushed last first, so the first field is checked first.
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const [k, v] = entries[i] as [string, unknown];
+      stack.push([v, { key: Array.isArray(node) ? Number(k) : k, parent: at }]);
+    }
   }
   return undefined;
 }

@@ -18,6 +18,32 @@ export const UNSENT_TEXT_MAX = 20_000;
 export const VERSION_DRAFT_MAX = 200_000;
 
 /**
+ * Every list and map a request carries has a maximum (runtime R5-1), so an oversized one is refused
+ * at once with one problem rather than read item by item. Each is set at least ten times above the
+ * largest of its kind in the templates, the demo and the fixtures (measured 2026-10-28, in
+ * brackets). A stored definition is read through the same schema, so a limit below real use would
+ * also refuse a read.
+ */
+/** A definition's parts (requirements, stages, milestones, tables) and their lists [21]. */
+export const DEFINITION_LIST_MAX = 300;
+/** A decision table's rules [11]. */
+export const TABLE_ROWS_MAX = 1000;
+/** The values a choice offers or a test matches: a form field's options, a test's values [5]. */
+export const CHOICES_MAX = 1000;
+/** A form's fields [24]. */
+export const FORM_FIELDS_MAX = 300;
+/** A request's values by name: an Attribute's settings, a Record's or form's values [17]. */
+export const VALUES_MAX = 1000;
+/** A list of ids or names in a request: the people asked, the evidence cited, the columns shown. */
+export const IDS_MAX = 500;
+/**
+ * How deeply a request's JSON may nest inside a recursive part, such as a Requirement's
+ * `appliesWhen` or a case filter: past it the parse would overflow the stack (runtime R5-1). Deep
+ * enough for 30 levels of `all` or `not`; System.Text.Json's default is 64 too.
+ */
+export const NESTING_MAX = 64;
+
+/**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never
  * pass since they go to storage by signed URL; a form, on `/auth`, the web app, and the emailed
  * resend and access-code forms; an emailed form that carries one long text, the comment, "I can't

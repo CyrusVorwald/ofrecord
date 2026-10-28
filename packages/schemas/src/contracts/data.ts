@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { boundedRecord } from "../bounded.ts";
 import { attributeKey, filterFor } from "../case-query.ts";
 import {
   named,
@@ -11,6 +12,7 @@ import {
   searchQuery,
   slug,
 } from "../inputs.ts";
+import { VALUES_MAX } from "../limits.ts";
 import {
   attributeOwnerKinds,
   attributeTypeNames,
@@ -167,7 +169,7 @@ const attributeBody = {
   is_unique: z.boolean().optional(),
   is_multi_value: z.boolean().optional(),
   default_value: z.unknown().optional(),
-  config: z.record(z.string(), z.unknown()).optional(),
+  config: boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(),
 };
 
 export const listObjects = contract({
@@ -295,7 +297,7 @@ export const updateAttribute = contract({
     is_required: z.boolean().optional(),
     is_unique: z.boolean().optional(),
     default_value: z.unknown().optional(),
-    config: z.record(z.string(), z.unknown()).optional(),
+    config: boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(),
   }),
   output: AttributeRow,
   permissions: ["project.definitions.manage"],
@@ -540,7 +542,7 @@ export const createRecord = contract({
   path: "/records",
   input: z.strictObject({
     object_id: rowId,
-    values: z.record(z.string(), z.unknown()).default({}),
+    values: boundedRecord(z.string(), z.unknown(), VALUES_MAX).prefault({}),
   }),
   output: RecordRow.extend({
     /**
@@ -570,12 +572,12 @@ export const updateRecord = contract({
   path: "/records/{record_id}",
   input: z.strictObject({
     record_id: rowId,
-    values: z.record(z.string(), z.unknown()),
+    values: boundedRecord(z.string(), z.unknown(), VALUES_MAX),
     /**
      * What each named value must hold now for the change to apply, as an Undo sends it (wave 7):
      * a value someone changed since answers 409, naming who.
      */
-    expected: since(z.record(z.string(), z.unknown()).optional(), "2026-10-21"),
+    expected: since(boundedRecord(z.string(), z.unknown(), VALUES_MAX).optional(), "2026-10-21"),
   }),
   output: RecordRow,
   permissions: ["project.write"],
