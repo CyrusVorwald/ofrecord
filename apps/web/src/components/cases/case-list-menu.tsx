@@ -6,6 +6,7 @@ import { type RefObject, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { ListMenu, type ListMenuItem } from "@/components/list-menu";
 import type { Input as OperationInput } from "@/lib/api";
+import { inputOfInstant, instantOfInput } from "@/lib/format";
 import { deliverExport } from "@/lib/list-export";
 import { watchPackage } from "@/lib/package-toast";
 import { mayRun, useSession } from "@/lib/session";
@@ -146,12 +147,8 @@ export function CaseListMenu({
   );
 }
 
-/** The instant a list is read at, as a date and time field holds it in the reader's zone. */
-const localOf = (iso: string | undefined) => {
-  if (!iso) return "";
-  const at = new Date(iso);
-  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
+/** The instant a list is read at, as a date and time field holds it, in the zone times are shown in. */
+const localOf = (iso: string | undefined) => (iso ? inputOfInstant(iso) : "");
 
 /**
  * "See this list as of a date": one date and time, in the reader's zone, beside the menu that
@@ -184,7 +181,8 @@ function AsOfForm({
       form={{
         handleSubmit: () => {
           const value = field.current?.value;
-          onAsOf(value ? new Date(value).toISOString() : undefined);
+          // Read in the zone the field shows (review R2-S5).
+          onAsOf(value ? instantOfInput(value)?.toISOString() : undefined);
           onOpenChange(false);
         },
       }}

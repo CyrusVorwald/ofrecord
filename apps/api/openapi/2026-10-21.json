@@ -4986,6 +4986,16 @@
               "null"
             ]
           },
+          "inbox": {
+            "enum": [
+              "done",
+              "read",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true,
+            "x-ofrecord-since": "2026-10-21"
+          },
           "no_one_able": {
             "items": {
               "properties": {
@@ -10501,10 +10511,14 @@
               "view_matched",
               "no_one_able",
               "self_reminder",
+              "delegated",
+              "delegation_ended",
               "unknown"
             ],
             "type": "string",
             "x-ofrecord-enum-since": {
+              "delegated": "2026-10-21",
+              "delegation_ended": "2026-10-21",
               "export_ready": "2026-10-21",
               "no_one_able": "2026-10-21",
               "self_reminder": "2026-10-21"
@@ -13433,10 +13447,14 @@
                 "meeting_invited",
                 "no_one_able",
                 "export_ready",
+                "delegated",
+                "delegation_ended",
                 "unknown"
               ],
               "type": "string",
               "x-ofrecord-enum-since": {
+                "delegated": "2026-10-21",
+                "delegation_ended": "2026-10-21",
                 "export_ready": "2026-10-21",
                 "no_one_able": "2026-10-21"
               },
@@ -13503,6 +13521,10 @@
               "null"
             ]
           },
+          "time_zone_chosen": {
+            "type": "boolean",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "view_matched": {
             "enum": [
               "immediate",
@@ -13523,6 +13545,7 @@
           "view_matched",
           "always_at_once",
           "time_zone",
+          "time_zone_chosen",
           "summary_hour"
         ],
         "type": "object"
@@ -23720,19 +23743,47 @@
                 "type": "boolean",
                 "x-ofrecord-since": "2026-10-21"
               },
+              "theme": {
+                "enum": [
+                  "system",
+                  "light",
+                  "dark",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true,
+                "x-ofrecord-since": "2026-10-21"
+              },
+              "time_format": {
+                "enum": [
+                  "24h",
+                  "12h",
+                  "unknown"
+                ],
+                "type": "string",
+                "x-ofrecord-open-enum": true,
+                "x-ofrecord-since": "2026-10-21"
+              },
               "time_zone": {
                 "type": [
                   "string",
                   "null"
                 ]
+              },
+              "time_zone_chosen": {
+                "type": "boolean",
+                "x-ofrecord-since": "2026-10-21"
               }
             },
             "required": [
               "id",
               "email",
               "time_zone",
+              "time_zone_chosen",
               "home_view",
-              "single_key_shortcuts"
+              "single_key_shortcuts",
+              "time_format",
+              "theme"
             ],
             "type": [
               "object",
@@ -23918,7 +23969,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 7 admin-members: invite-members, change-role, get-member, added on a grant's answer, about_actor_id on the audit log; wave 7 records-lists: export-cases and export-records, the case_list and record_list exports, an export's filename, and the export an Inbox notice is about; an import column's currency_of",
+      "reason": "Wave 7 daily-work after rebasing onto records-lists: time_zone_chosen, theme, time_format, delegation notice kinds and a decision's inbox outcome",
       "date": "2026-10-28"
     }
   },
@@ -40356,10 +40407,14 @@
                   "checks_ceiling_raised",
                   "view_matched",
                   "no_one_able",
-                  "self_reminder"
+                  "self_reminder",
+                  "delegated",
+                  "delegation_ended"
                 ],
                 "type": "string",
                 "x-ofrecord-enum-since": {
+                  "delegated": "2026-10-21",
+                  "delegation_ended": "2026-10-21",
                   "export_ready": "2026-10-21",
                   "no_one_able": "2026-10-21",
                   "self_reminder": "2026-10-21"
@@ -41450,7 +41505,7 @@
     },
     "/api/v1/inbox/reminders": {
       "get": {
-        "description": "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), newest first and one per assignment, at most 50: each with its assignment as My work lists it and where its ask stands now.",
+        "description": "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), one per assignment, the soonest due first and those with no deadline last, at most 50: each with its assignment as My work lists it and where its ask stands now.",
         "operationId": "list-inbox-reminders",
         "parameters": [
           {
@@ -45109,7 +45164,7 @@
     },
     "/api/v1/me/preferences": {
       "patch": {
-        "description": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; and whether the page's single-character keys act for them. Answers the choices and where they land now.",
+        "description": "Sets the caller's own preferences: the home view they land on, the Inbox, My work, a project's cases, or a saved view of cases they can read, null returning them to the organization's default; whether the page's single-character keys act for them; how they read times, on a 24-hour or a 12-hour clock; and their theme, their system's light or dark, or always light or dark. Answers the choices and where they land now.",
         "operationId": "update-my-preferences",
         "parameters": [
           {
@@ -45143,6 +45198,23 @@
                   "single_key_shortcuts": {
                     "type": "boolean",
                     "x-ofrecord-since": "2026-10-21"
+                  },
+                  "theme": {
+                    "enum": [
+                      "system",
+                      "light",
+                      "dark"
+                    ],
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
+                  },
+                  "time_format": {
+                    "enum": [
+                      "24h",
+                      "12h"
+                    ],
+                    "type": "string",
+                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "type": "object"
@@ -45168,12 +45240,35 @@
                         "single_key_shortcuts": {
                           "type": "boolean",
                           "x-ofrecord-since": "2026-10-21"
+                        },
+                        "theme": {
+                          "enum": [
+                            "system",
+                            "light",
+                            "dark",
+                            "unknown"
+                          ],
+                          "type": "string",
+                          "x-ofrecord-open-enum": true,
+                          "x-ofrecord-since": "2026-10-21"
+                        },
+                        "time_format": {
+                          "enum": [
+                            "24h",
+                            "12h",
+                            "unknown"
+                          ],
+                          "type": "string",
+                          "x-ofrecord-open-enum": true,
+                          "x-ofrecord-since": "2026-10-21"
                         }
                       },
                       "required": [
                         "home_view",
                         "home",
-                        "single_key_shortcuts"
+                        "single_key_shortcuts",
+                        "time_format",
+                        "theme"
                       ],
                       "type": "object"
                     },
@@ -47025,6 +47120,10 @@
                     "maxLength": 64,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "time_zone_chosen": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
                   },
                   "view_matched": {
                     "enum": [
