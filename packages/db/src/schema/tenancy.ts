@@ -169,6 +169,8 @@ export function constraints<T extends Constrained>(table: string, t: T) {
       ref(column, actorsTable, name === undefined ? {} : { name }),
     oneOf: (column: AnyPgColumn, values: readonly string[]) =>
       check(`${table}_${column.name}_check`, inList(column, values)),
+    /** `column in (...values)`, for a CHECK that says more than the column's own list. */
+    within: inList,
     check: (suffix: string, expr: SQL) => check(`${table}_${suffix}_check`, expr),
     index: (...cols: [AnyPgColumn, ...AnyPgColumn[]]) =>
       index(`${table}_${names(cols)}_idx`).on(...cols),
