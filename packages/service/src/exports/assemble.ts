@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { crc32 } from "node:zlib";
 import { canonical, jobFailure } from "@ofrecord/engine";
 import {
   EXPORT_DAYS,
@@ -12,8 +10,8 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import type { AuditFilter } from "../audit/read.ts";
-import { reserveStored, storeReserved } from "../audit-package/stored.ts";
-import { type Written, zipWriter } from "../audit-package/zip.ts";
+import { putStreamed, type Reserved, storeReserved } from "../audit-package/stored.ts";
+import { measure, type Written, zipWriter } from "../audit-package/zip.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/kind.ts";
 import { createNotice } from "../notifications/index.ts";
@@ -217,19 +215,6 @@ async function begin(ctx: OperationContext, id: string) {
   };
 }
 
-/** A stream read whole once, as storage answers it, for its size, CRC-32 and SHA-256. */
-async function measure(body: ReadableStream<Uint8Array>) {
-  const hash = createHash("sha256");
-  let size = 0;
-  let crc = 0;
-  for await (const chunk of body) {
-    size += chunk.byteLength;
-    crc = crc32(chunk, crc);
-    hash.update(chunk);
-  }
-  return { size, crc, sha256: hash.digest("hex") };
-}
-
 /**
  * Each ready package's ZIP, stored in the archive as it is read (runtime audit R2-6): a first read
  * checks its bytes against the File's SHA-256 and size and takes their CRC, which the entry's
@@ -408,30 +393,6 @@ function contents(
 }
 
 /**
- * The archive's bytes on their way to storage: hashed and counted as they pass, and refused once
- * past the export's limit (`TooLarge`), which ends the upload. A write waits for storage to take
- * the chunk, so the archive is made as fast as it is stored.
- */
-function archiveSink(limit: number) {
-  const hash = createHash("sha256");
-  let size = 0;
-  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-  const writer = writable.getWriter();
-  return {
-    readable,
-    async write(chunk: Uint8Array) {
-      size += chunk.byteLength;
-      if (size > limit) throw new TooLarge();
-      hash.update(chunk);
-      await writer.write(chunk);
-    },
-    close: () => writer.close(),
-    abort: (reason: unknown) => writer.abort(reason).catch(() => undefined),
-    stored: () => ({ sha256: hash.digest("hex"), size }),
-  };
-}
-
-/**
  * Writes an export's file straight to storage as `write` makes it (runtime audit R2-6; second
  * review B1): a place reserved in a commit of its own, the bytes hashed and counted as they pass,
  * the upload ended past the export's limit and its bytes left to the sweep, when the export is
@@ -443,33 +404,21 @@ async function storedAs<T>(
   read: { row: Row; storage: OperationContext["ports"]["storage"] },
   contentType: string,
   tooBig: string,
-  write: (sink: ReturnType<typeof archiveSink>) => Promise<T>,
+  write: (sink: { write: (chunk: Uint8Array) => Promise<void> }) => Promise<T>,
 ) {
-  const reserved = await reserveStored(worker.transaction, {
-    projectId: null,
-    contentType,
-    sizeBytes: 0,
-  });
-  const sink = archiveSink(exportLimits.bytes);
-  const upload = read.storage.put(reserved.key, sink.readable, reserved.contentType).then(
-    () => null,
-    (error: unknown) => error ?? new Error("The export could not be stored."),
-  );
-  let made: T;
   try {
-    made = await write(sink);
-    await sink.close();
-    const failed = await upload;
-    if (failed) throw failed;
+    return await putStreamed(
+      worker.transaction,
+      read.storage,
+      { projectId: null, contentType, limit: exportLimits.bytes, over: () => new TooLarge() },
+      (chunk) => write({ write: chunk }),
+    );
   } catch (error) {
-    await sink.abort(error);
     // The upload ended unfinished; whatever storage kept of it stays unconfirmed, for the sweep.
-    await upload;
     if (!(error instanceof TooLarge)) throw error;
     await worker.transaction((ctx) => markFailed(ctx, read.row.id, tooBig));
     return null;
   }
-  return { reserved, stored: sink.stored(), made };
 }
 
 /**
@@ -525,7 +474,7 @@ async function build(worker: Pick<WorkerView, "transaction" | "actingAs">, id: s
 async function readied(
   ctx: OperationContext,
   row: Row,
-  reserved: Awaited<ReturnType<typeof reserveStored>>,
+  reserved: Reserved,
   stored: { sha256: string; size: number },
   filled: Pick<Filled, "counts" | "leftOut">,
   meta: { originalName: string; said: string; scope?: ReadScope; readAt?: Date },
