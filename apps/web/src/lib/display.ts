@@ -11,6 +11,7 @@ import {
   viewKeyOf,
 } from "./case-list";
 import { keys } from "./keys";
+import { useOnline } from "./online";
 import { useSession } from "./session";
 import { useViewWrites } from "./views";
 import { useWrite } from "./writes";
@@ -135,11 +136,13 @@ export function useKeyedDisplay<D extends object>(projectId: string, key: string
 /**
  * The filter the reader last used on a list, which its plain address brings back, as Linear
  * remembers a view's last filter; `remember` keeps another, and null forgets it, back to the
- * View's own.
+ * View's own. Offline it is kept in this tab alone and not queued: a filter is a convenience, not a
+ * change waiting to be sent, so it is not counted as one or asked about on leaving.
  */
 export function useRememberedFilter(projectId: string, view: View) {
   const remembered = usePreference(projectId, viewKeyOf(view))?.filter ?? null;
   const store = useStore(projectId, viewKeyOf(view));
+  const online = useOnline();
   const save = useWrite("set-view-preference", {
     invalidates: [keys.viewPreferences(projectId)],
   });
@@ -147,7 +150,7 @@ export function useRememberedFilter(projectId: string, view: View) {
     remembered,
     remember(filter: QueryFilter | null) {
       store({ filter });
-      save.mutate({ project_id: projectId, view_key: viewKeyOf(view), filter });
+      if (online) save.mutate({ project_id: projectId, view_key: viewKeyOf(view), filter });
     },
     error: save.error,
   };

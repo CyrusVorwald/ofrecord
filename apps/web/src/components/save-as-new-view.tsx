@@ -1,72 +1,143 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@ofrecord/ui/components/field";
-import { Input } from "@ofrecord/ui/components/input";
-import { type ComponentProps, useId, useRef, useState } from "react";
+import { useForm } from "@tanstack/react-form";
+import { type ComponentProps, useId, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
+import { Select, selectOptions, TextField } from "@/components/fields";
+
+/** Who a View saved shared is for, as the save form and the View's menu name them. */
+export const everyoneIn = (project: string) => `Everyone in ${project}`;
 
 /**
  * Save as new view, in a records list's views bar and the case list's: the name asked beside its
  * control, a sheet on a phone, so Escape cancels and nothing in the bar is cut off or moved (wave
  * 7, inline-reveal phases 3 and 4); a name left empty is said at the field, the one problem the
  * browser knows before sending (IN-4). Open by its button, or by `open` where the palette asks.
+ *
+ * The name starts as `draft`, what the list's filter says it is, selected so typing replaces it,
+ * as Linear drafts a new view's name from its filter; and, where the reader may share Views
+ * (`shareTo`, the Project's name), who sees it is asked in the same form (RL-8). A save that
+ * returns a promise, one shared, waits for the server's answer with its act saying so, and a
+ * refusal stays in the form; one that does not closes at once, its View already the list's.
  */
 export function SaveAsNewView({
   onSave,
   open,
   onOpenChange,
   triggerProps,
+  draft = "",
+  shareTo,
+  label = "Save as new view",
 }: {
-  onSave: (name: string) => void;
+  /** Saves the View; a promise, for a View saved shared, is waited on (FB-2). */
+  onSave: (name: string, shared: boolean) => unknown;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** The button's own state, as offline's disabled and its reason. */
   triggerProps?: ComponentProps<typeof Button>;
+  /** The name the form starts with, drafted from the list's filter. */
+  draft?: string;
+  /** The Project's name, where the reader may share a View with it. */
+  shareTo?: string | undefined;
+  /** The button's and the form's words: "Save as my view" for a View the reader cannot open. */
+  label?: string;
 }) {
   const [own, setOwn] = useState(false);
   const naming = open ?? own;
   const setNaming = onOpenChange ?? setOwn;
   const [unnamed, setUnnamed] = useState(false);
+  const [refused, setRefused] = useState<Error | null>(null);
+  const [pending, setPending] = useState(false);
   const nameId = useId();
-  const nameField = useRef<HTMLInputElement>(null);
-  const save = () => {
-    const name = nameField.current?.value.trim();
-    if (!name) {
-      setUnnamed(true);
-      return nameField.current?.focus();
-    }
-    onSave(name);
+  const visibleId = useId();
+  const form = useForm({
+    defaultValues: { name: draft, visible: "me" },
+    onSubmit: async ({ value }) => {
+      const name = value.name.trim();
+      if (!name) {
+        setUnnamed(true);
+        document.getElementById(nameId)?.focus();
+        return;
+      }
+      const sent = onSave(name, value.visible === "project");
+      if (!(sent instanceof Promise)) return close();
+      setPending(true);
+      try {
+        await sent;
+        close();
+      } catch (error) {
+        setRefused(error instanceof Error ? error : new Error("The view could not be saved."));
+      } finally {
+        setPending(false);
+      }
+    },
+  });
+  function close() {
     setNaming(false);
-  };
+  }
   return (
     <AnchoredForm
       open={naming}
       onOpenChange={(next) => {
         setUnnamed(false);
+        setRefused(null);
+        // Each opening starts from the list's own draft.
+        if (next) form.reset({ name: draft, visible: "me" });
         setNaming(next);
       }}
       trigger={
         <Button variant="ghost" size="sm" touch {...triggerProps}>
-          Save as new view
+          {label}
         </Button>
       }
-      title="Save as new view"
+      title={label}
       act="Save view"
-      pending={false}
-      form={{ handleSubmit: save }}
+      pending={pending}
+      error={refused}
+      form={form}
+      initialFocus={() => {
+        const field = document.getElementById(nameId) as HTMLInputElement | null;
+        // Typing replaces the drafted name; an arrow key keeps it.
+        field?.select();
+        return field;
+      }}
     >
-      <Field>
-        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-        <Input
-          ref={nameField}
-          id={nameId}
-          name="name"
-          className="max-md:h-11"
-          aria-invalid={unnamed || undefined}
-          aria-describedby={unnamed ? `${nameId}-problem` : undefined}
-          onChange={() => setUnnamed(false)}
-        />
-        {unnamed && <FieldError id={`${nameId}-problem`}>Name the view to save it.</FieldError>}
-      </Field>
+      <form.Field name="name">
+        {(field) => (
+          <TextField
+            id={nameId}
+            name="name"
+            label="Name"
+            value={field.state.value}
+            onChange={(event) => {
+              setUnnamed(false);
+              field.handleChange(event.target.value);
+            }}
+            problem={unnamed ? "Name the view to save it." : undefined}
+          />
+        )}
+      </form.Field>
+      {shareTo && (
+        <form.Field name="visible">
+          {(field) => (
+            <Select
+              id={visibleId}
+              label="Visible to"
+              value={field.state.value}
+              onChange={(value) => field.handleChange(value)}
+              description={
+                field.state.value === "project"
+                  ? "Everyone in the project sees it among the views."
+                  : "Only you see it. Its link shows others its filters."
+              }
+            >
+              {selectOptions([
+                ["me", "Only me"],
+                ["project", everyoneIn(shareTo)],
+              ])}
+            </Select>
+          )}
+        </form.Field>
+      )}
     </AnchoredForm>
   );
 }

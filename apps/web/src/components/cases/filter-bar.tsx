@@ -3,11 +3,13 @@ import {
   builtInField,
   builtInFields,
   conditionsOf,
+  isCondition,
   type QueryCondition,
   type QueryField,
   roleOfValue,
   roleValue,
 } from "@ofrecord/schemas/query";
+import { conditionWords } from "@ofrecord/schemas/query-check";
 import { Button } from "@ofrecord/ui/components/button";
 import { ButtonGroup, ButtonGroupText } from "@ofrecord/ui/components/button-group";
 import {
@@ -37,11 +39,24 @@ import {
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, ListFilterIcon, XIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { selectOptions } from "@/components/fields";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
-import { ConditionEditor, Counted, countWords } from "@/components/query/condition-editor";
+import {
+  ConditionEditor,
+  Counted,
+  countWords,
+  focusValue,
+} from "@/components/query/condition-editor";
 import { fieldGroups, joined } from "@/components/query/field-menu";
 import { SearchField } from "@/components/search-field";
 import { bind, inGroup, useActions } from "@/lib/actions";
@@ -57,11 +72,13 @@ import {
   treeOf,
   withTree,
 } from "@/lib/case-list";
+import { partsOf } from "@/lib/filter-groups";
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
 import { drillWords } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
+import { useQueryWhen } from "@/lib/query-when";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
 import { type CountedField, useValueCounts } from "@/lib/value-counts";
@@ -153,6 +170,7 @@ export function FilterBar({
   display,
   fields,
   menu,
+  onWords,
 }: {
   projectId: string;
   search: CasesSearch;
@@ -163,6 +181,8 @@ export function FilterBar({
   fields: ListField[];
   /** The list's own menu, at the toolbar's end beside Display (wave 7, RL-1). */
   menu?: ReactNode;
+  /** Told what the filter adds to the View's, in words, as they change: a new View's draft name. */
+  onWords?: (phrases: string[]) => void;
 }) {
   const reader = useSession().actor.id;
   const { items: processRows } = useSuspenseQuery(processList(projectId)).data;
@@ -175,6 +195,7 @@ export function FilterBar({
   // Read once the person reaches for Filter, before the menu opens (review N9).
   const [reaching, setReaching] = useState(false);
   const roles = useAskedRoles(projectId, search, reaching || choosing, search.waiting_on_role);
+  const when = useQueryWhen();
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
   const { strip, hiddenChips, measureStrip } = useChipStrip();
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
@@ -306,6 +327,18 @@ export function FilterBar({
     return value === filterNames[key] ? value : `${filterNames[key]}: ${value}`;
   };
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
+  useAddedWords(
+    [
+      ...setKeys
+        .filter((key) => search[key] !== cleared[key])
+        // "Waiting on Ada Approver"; a state alone by its name, "Approved".
+        .map((key) =>
+          key === "final_state" ? chipOf(key).replace(/^.*: /, "") : chipOf(key).replace(": ", " "),
+        ),
+      ...addedConditions(search, cleared, fields, actors, when),
+    ],
+    onWords,
+  );
   const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
   // Back to the View's own filter, which forgets the reader's (src/lib/filter-memory.ts).
   // A bar of Insights pressed is a filter too: Clear filters shows for it and takes it away (N12, R2-10).
@@ -508,6 +541,7 @@ export function FilterBar({
         {/* An Attribute's condition, edited beside the Filter control that offered it. */}
         <Popover open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
           <PopoverContent
+            initialFocus={focusValue}
             anchor={filterButton}
             align="start"
             aria-label="Filter"
@@ -957,4 +991,32 @@ function FilterSheet({
       </SheetContent>
     </Sheet>
   );
+}
+
+/** The conditions `search` adds to the View's, each in the words its chip says. */
+function addedConditions(
+  search: CasesSearch,
+  cleared: CasesSearch,
+  fields: ListField[],
+  actors: { id: string; display_name: string }[],
+  when: ReturnType<typeof useQueryWhen>,
+): string[] {
+  const own = new Set(partsOf(cleared.filter).map((part) => JSON.stringify(part)));
+  return partsOf(search.filter).flatMap((part) => {
+    const field = isCondition(part) ? fields.find((f) => f.key === part.field) : undefined;
+    if (!field || !isCondition(part) || own.has(JSON.stringify(part))) return [];
+    const label = (v: string) =>
+      field.options?.find((o) => o.id === v)?.label ??
+      actors.find((a) => a.id === v)?.display_name ??
+      v;
+    const words = conditionWords(part, field, label, when);
+    return [`${words.field} ${words.op} ${words.value}`];
+  });
+}
+
+/** Tells `onWords` the filter's added words each time they change. */
+function useAddedWords(phrases: string[], onWords: ((phrases: string[]) => void) | undefined) {
+  const tell = useEffectEvent((key: string) => onWords?.(key ? key.split("\n") : []));
+  const key = phrases.join("\n");
+  useEffect(() => tell(key), [key]);
 }

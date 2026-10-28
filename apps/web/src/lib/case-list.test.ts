@@ -5,6 +5,7 @@ import {
   builtInViews,
   type CasesSearch,
   displayOf,
+  draftViewName,
   emptyTitle,
   finishedFilter,
   listDefaults,
@@ -12,6 +13,7 @@ import {
   openView,
   packageFilter,
   sameList,
+  searchEverywhere,
   searchOf,
   treeOf,
   type View,
@@ -342,5 +344,42 @@ describe("a package of the list's cases", () => {
       party_record_id: party,
     });
     expect(packageFilter(validateCasesSearch({ view: "all", group: "process" }))).toBeUndefined();
+  });
+});
+
+describe("draftViewName (RL-8)", () => {
+  it("names a View by what its filter adds, two phrases at most, else by its search", () => {
+    expect(draftViewName(["Waiting on Ada Approver"])).toBe("Waiting on Ada Approver");
+    expect(draftViewName(["Overdue", "Vendor contains north"])).toBe(
+      "Overdue, Vendor contains north",
+    );
+    expect(draftViewName(["Overdue", "Urgent is yes", "Category includes any of Software"])).toBe(
+      "Overdue, Urgent is yes and 1 more",
+    );
+    expect(draftViewName([], " desk ")).toBe("Matching “desk”");
+    expect(draftViewName([])).toBe("");
+  });
+
+  it("cuts a long draft at a word", () => {
+    const long = draftViewName([
+      "Title contains a very long phrase that goes on and on and on past it",
+    ]);
+    expect(long).toBe("Title contains a very long phrase that goes on and on and…");
+  });
+});
+
+describe("searchEverywhere (RL-19)", () => {
+  it("is the search alone over every case, while one is typed in a View that filters", () => {
+    expect(
+      searchEverywhere(
+        { q: "desk", final_state: "active", view: "active" },
+        { final_state: "active" },
+      ),
+    ).toEqual({ q: "desk" });
+    expect(
+      searchEverywhere({ q: "desk", as_of: "2026-10-01T00:00:00.000Z" }, { overdue: true }),
+    ).toEqual({ q: "desk", as_of: "2026-10-01T00:00:00.000Z" });
+    expect(searchEverywhere({ final_state: "active" }, { final_state: "active" })).toBeUndefined();
+    expect(searchEverywhere({ q: "desk" }, {})).toBeUndefined();
   });
 });
