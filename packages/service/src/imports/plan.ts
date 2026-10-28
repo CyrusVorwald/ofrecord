@@ -412,7 +412,7 @@ function nameMatch(
   if (onMatch === "skip")
     return {
       record_id: null,
-      problem: { column, message: `${named.name} is already here, so this row is skipped.` },
+      problem: { column, message: `${named.name} is already here.` },
     };
   return named.ids.length === 1
     ? { record_id: named.ids[0] as string, problem: null }

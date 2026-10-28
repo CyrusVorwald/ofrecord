@@ -68,6 +68,16 @@ export function ImportJobView({
   );
 }
 
+/**
+ * How many columns still fill what their headers named (records-lists RL-5a): "Matched by name: 4
+ * of 5 columns." Null when none was.
+ */
+function matchedSentence(job: ImportJob, mapping: readonly string[]) {
+  const matched = job.columns.filter((c, n) => c.auto_mapped && mapping[n] === c.attribute).length;
+  if (!matched) return null;
+  return `Matched by name: ${matched} of ${job.columns.length} ${job.columns.length === 1 ? "column" : "columns"}.`;
+}
+
 /** How long a run of mapping changes waits for the next before the plan is asked again. */
 const REPLAN_MS = 300;
 
@@ -131,6 +141,13 @@ function DraftImport({
         <h2 id={`${id}-columns`} className="font-medium">
           Columns
         </h2>
+        {/* Said once for the file, not on every row, as HubSpot's mapping counts its columns. */}
+        <form.Subscribe selector={(state) => state.values.mapping.join("\n")}>
+          {() => {
+            const said = matchedSentence(job, form.state.values.mapping);
+            return said && <p className="-mt-2 text-sm text-muted-foreground">{said}</p>;
+          }}
+        </form.Subscribe>
         <ol className="flex flex-col divide-y border-y">
           {job.columns.map((column, n) => (
             <form.Field key={column.name + String(n)} name={`mapping[${n}]`}>
@@ -242,10 +259,7 @@ function useReplan(importId: string, map: ReturnType<typeof useWrite<"map-import
   return { send, soon, planning: waiting || map.isPending };
 }
 
-/**
- * One column: its header and first values, the attribute or part of an address it fills, and,
- * while that is what its header named, "Matched by name" (records-lists RL-5a).
- */
+/** One column: its header and first values, and the attribute or part of an address it fills. */
 function ColumnRow({
   id,
   job,
@@ -261,7 +275,6 @@ function ColumnRow({
   problem: string | undefined;
   onChange: (key: string) => void;
 }) {
-  const matched = column.auto_mapped && value === column.attribute;
   return (
     <li className="flex flex-col gap-x-4 gap-y-1 py-2 md:flex-row md:items-center">
       <div className="min-w-0 md:flex-1">
@@ -284,8 +297,6 @@ function ColumnRow({
           hideLabel
           value={value}
           problem={problem}
-          // Under the select, so it moves only what lies below it (ST-2).
-          description={matched ? "Matched by name" : undefined}
           onChange={onChange}
         >
           <NativeSelectOption value="">Don't import</NativeSelectOption>
@@ -406,7 +417,10 @@ function Plan({ job, names }: { job: ImportJob; names: Names }) {
   return (
     <>
       <p>{planSentence(job.counts, names)}</p>
-      <p className="text-sm text-muted-foreground">{matchSentence(job, names)}</p>
+      {/* Rows matched by name say so above, with their choice, so this does not say "every row". */}
+      {!job.possible_duplicates && (
+        <p className="text-sm text-muted-foreground">{matchSentence(job, names)}</p>
+      )}
       {missing && <p className="text-sm text-destructive">{missing}</p>}
       <RowsTable job={job} />
       <Skipped job={job} />
@@ -432,7 +446,12 @@ function RowsTable({
   const done = job.status !== "draft";
   const rows = job.rows.filter((r) => r.row <= 21);
   return (
-    <div className="-mx-4 overflow-x-auto md:mx-0">
+    // A table wider than the screen scrolls inside itself, by keyboard too, as Insights' table does.
+    <section
+      tabIndex={0}
+      aria-label="Rows"
+      className="relative -mx-4 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring md:mx-0"
+    >
       <table className="w-full text-sm">
         <caption className="sr-only">
           {done ? "The first rows and what each did" : "The first rows and what each will do"}
@@ -473,7 +492,7 @@ function RowsTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
 
