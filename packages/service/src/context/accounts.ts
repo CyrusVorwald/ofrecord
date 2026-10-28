@@ -20,11 +20,12 @@ import { CONTEXT_PURPOSE, organizationTenant } from "./access.ts";
  */
 
 const PURPOSE = CONTEXT_PURPOSE;
-const RETURN_PATH = "/accounts/connected";
+/** The API path the provider sends the browser back to; the API mounts its route here. */
+export const contextAccountReturnPath = "/accounts/connected";
 
 /** Where the provider sends the browser back, on the API process. */
 const accountReturn = (publicUrl: string) =>
-  new URL(RETURN_PATH, new URL(publicUrl).origin).toString();
+  new URL(contextAccountReturnPath, new URL(publicUrl).origin).toString();
 
 /**
  * The providers a person may connect, each once for everything read as them there: its sign-in

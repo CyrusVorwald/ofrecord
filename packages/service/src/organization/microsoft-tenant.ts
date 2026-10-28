@@ -32,8 +32,11 @@ import { ensureRow, shown } from "./settings.ts";
  */
 const MINUTES = 10;
 const PURPOSE = { purpose: "microsoft-tenant" };
-const CONSENTED_PATH = "/microsoft/consented";
-const SIGNED_IN_PATH = "/microsoft/signed-in";
+/** The API paths Entra sends the browser back to, consent first; the API mounts its routes here. */
+export const microsoftTenantPaths = {
+  consented: "/microsoft/consented",
+  signedIn: "/microsoft/signed-in",
+} as const;
 const TAKEN = "That Microsoft tenant is already connected to another OfRecord organization.";
 const EXPIRED = "This Microsoft sign-in has expired or is not yours. Choose Connect again.";
 
@@ -84,7 +87,7 @@ const connectMicrosoftTenant = implement(contracts.connectMicrosoftTenant, {
     return {
       authorize_url: port.consentUrl({
         state: await seal(ctx.ports.kms, state, PURPOSE),
-        redirectUri: at(ctx.publicUrl, CONSENTED_PATH),
+        redirectUri: at(ctx.publicUrl, microsoftTenantPaths.consented),
       }),
     };
   },
@@ -109,7 +112,7 @@ export async function consentedMicrosoftTenant(
     state: await seal(deps.ports.kms, next, PURPOSE),
     challenge: sha256Base64Url(verifier),
     nonce: state.nonce,
-    redirectUri: at(deps.publicUrl, SIGNED_IN_PATH),
+    redirectUri: at(deps.publicUrl, microsoftTenantPaths.signedIn),
   });
 }
 
@@ -128,7 +131,7 @@ export async function finishMicrosoftTenant(
       code: input.code,
       verifier: state.verifier,
       nonce: state.nonce,
-      redirectUri: at(deps.publicUrl, SIGNED_IN_PATH),
+      redirectUri: at(deps.publicUrl, microsoftTenantPaths.signedIn),
     })
     .catch((error: unknown) => {
       if (isPortError(error, "invalid_input") || isPortError(error, "not_consented"))

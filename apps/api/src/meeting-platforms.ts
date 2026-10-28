@@ -1,4 +1,10 @@
-import { isServiceError, type Service } from "@ofrecord/service";
+import {
+  calendarReturnPath,
+  contextAccountReturnPath,
+  isServiceError,
+  microsoftTenantPaths,
+  type Service,
+} from "@ofrecord/service";
 import type { Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { callerFrom } from "./caller.ts";
@@ -15,11 +21,7 @@ import { callerFrom } from "./caller.ts";
  * state OfRecord sealed, under their own session cookie.
  */
 const TEAMS_NOTIFICATIONS_PATH = "/platforms/teams/notifications/:organization";
-const CALENDAR_RETURN_PATH = "/calendar/connected";
-const ACCOUNT_RETURN_PATH = "/accounts/connected";
 const ACCOUNT_SETTINGS = "/settings/accounts";
-const TENANT_CONSENTED_PATH = "/microsoft/consented";
-const TENANT_SIGNED_IN_PATH = "/microsoft/signed-in";
 const ORGANIZATION_SETTINGS = "/settings/organization";
 
 /** A notification post holds a batch of small JSON objects; Graph batches at most a few hundred. */
@@ -63,17 +65,17 @@ export function bindMeetingPlatforms(app: Hono<Env>, deps: { service: Service })
         return c.redirect(`${settings}?${param}=expired`, 302);
       }
     });
-  providerReturn(CALENDAR_RETURN_PATH, CALENDAR_SETTINGS, "calendar", (caller, input) =>
+  providerReturn(calendarReturnPath, CALENDAR_SETTINGS, "calendar", (caller, input) =>
     deps.service.calendar.finish(caller, input),
   );
   // A person's own mailbox for context (wave 6, slice K2).
-  providerReturn(ACCOUNT_RETURN_PATH, ACCOUNT_SETTINGS, "account", (caller, input) =>
+  providerReturn(contextAccountReturnPath, ACCOUNT_SETTINGS, "account", (caller, input) =>
     deps.service.contextAccounts.finish(caller, input),
   );
 
   // The Organization's Microsoft tenant (static review SB-1): Entra's admin consent page returns
   // the tenant it was granted in, and the administrator then signs in to it, which proves it.
-  app.get(TENANT_CONSENTED_PATH, async (c) => {
+  app.get(microsoftTenantPaths.consented, async (c) => {
     const caller = await callerFrom(c, deps);
     if (!caller)
       return c.redirect(
@@ -95,7 +97,7 @@ export function bindMeetingPlatforms(app: Hono<Env>, deps: { service: Service })
       return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=expired`, 302);
     }
   });
-  app.get(TENANT_SIGNED_IN_PATH, async (c) => {
+  app.get(microsoftTenantPaths.signedIn, async (c) => {
     const caller = await callerFrom(c, deps);
     if (!caller)
       return c.redirect(

@@ -139,6 +139,7 @@ export { type ResolvedSession, SESSION_TTL_SECONDS } from "./auth/sessions.ts";
 export { organizationSlug } from "./bootstrap.ts";
 export { type CaseHeading, startedSentence } from "./cases/summary.ts";
 export { commentHtml } from "./comments/html.ts";
+export { contextAccountReturnPath } from "./context/accounts.ts";
 export { fileSizeText, fileTooLarge } from "./documents/files.ts";
 export type { AccessGate } from "./email/access-codes.ts";
 export type { Blocked, LandingComment, LandingView } from "./email/landing.ts";
@@ -159,6 +160,7 @@ export {
 } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export { windowLimiter } from "./limiter.ts";
+export { calendarReturnPath } from "./meetings/calendar.ts";
 export {
   type CaptureConnection,
   type CaptureSocket,
@@ -167,6 +169,7 @@ export {
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
 export type { Joinable } from "./organization/join.ts";
+export { microsoftTenantPaths } from "./organization/microsoft-tenant.ts";
 export {
   SIGN_UP_PER_DAY,
   type SignUpOutcome,
