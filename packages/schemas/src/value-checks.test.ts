@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { FormField } from "./form.ts";
-import { checkFormValues, formValuesSchema, recordValueIssues } from "./value-checks.ts";
+import {
+  checkElement,
+  checkFormValues,
+  formValuesSchema,
+  recordValueIssues,
+} from "./value-checks.ts";
 
 const field = (f: Partial<FormField> & Pick<FormField, "slug" | "type">): FormField =>
   ({ label: f.slug, required: false, ...f }) as FormField;
@@ -71,5 +76,31 @@ describe("a record's values", () => {
     expect(
       recordValueIssues([attribute("name", { is_required: true })], {}, { partial: true }),
     ).toEqual([]);
+  });
+});
+
+describe("an email or phone value (records-lists 5.2)", () => {
+  const email = { name: "Email", type: "email", config: {} };
+  const phone = { name: "Phone", type: "phone", config: {} };
+
+  it("is stored when it is an address or a number", () => {
+    expect(checkElement(email, "ada@example.org")).toEqual({ ok: true, value: "ada@example.org" });
+    expect(checkElement(phone, "+1 202 555 0143")).toEqual({ ok: true, value: "+1 202 555 0143" });
+    expect(checkElement(phone, { e164: "+12025550143", raw: "202 555 0143", x: 1 })).toEqual({
+      ok: true,
+      value: { e164: "+12025550143", raw: "202 555 0143" },
+    });
+  });
+
+  it("is refused in one sentence when it is not", () => {
+    expect(checkElement(email, "not-an-email")).toEqual({
+      ok: false,
+      message: "Email must be an email address, such as name@example.org.",
+    });
+    expect(checkElement(phone, "call me")).toEqual({
+      ok: false,
+      message: "Phone must be a phone number, such as +1 202 555 0143.",
+    });
+    expect(checkElement(phone, { e164: "nope" }).ok).toBe(false);
   });
 });
