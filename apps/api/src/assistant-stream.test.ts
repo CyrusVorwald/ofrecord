@@ -262,6 +262,24 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     }
   });
 
+  it("refuses a stream asked with a token that no longer works 401 with the bearer challenge (A-25)", async () => {
+    for (const [path, method] of [
+      ["/api/v1/conversations/ask/stream", "POST"],
+      ["/api/v1/conversations/turns/01a13f9e-0000-7000-8000-000000000000/stream", "GET"],
+    ] as const) {
+      const response = await t.app.request(path, {
+        method,
+        headers: { authorization: "Bearer no-longer-works", "content-type": "application/json" },
+        ...(method === "POST" ? { body: "{}" } : {}),
+      });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toBe('Bearer error="invalid_token"');
+      expect(await response.json()).toMatchObject({
+        error: { code: "not_signed_in", message: "This token no longer works. Ask for a new one." },
+      });
+    }
+  });
+
   it("answers a turn it does not know, or another person's, as not found", async () => {
     const response = await reattach("01a13f9e-0000-7000-8000-000000000000", 0);
     expect(response.status).toBe(404);
