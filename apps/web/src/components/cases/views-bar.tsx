@@ -87,7 +87,7 @@ export function ViewsBar({
     settle(restored.id);
   });
   const [mode, setMode] = useState<"idle" | "naming">("idle");
-  const { tabs, tabsOverflow } = useTabsOverflow();
+  const { tabs, tabsClass } = useTabsOverflow();
   const focusOn = useFocusOn();
   const phone = useIsMobile();
 
@@ -233,13 +233,7 @@ export function ViewsBar({
            * The tabs scroll sideways inside the room the row leaves them, their end fading, so a
            * changed View's Reset and Save as new view never lie over them (review R3-7).
            */}
-          <div
-            ref={tabs}
-            className={cn(
-              "flex min-w-0 items-center gap-4 overflow-x-auto [scrollbar-width:none]",
-              tabsOverflow && "mask-r-from-85%",
-            )}
-          >
+          <div ref={tabs} className={tabsClass}>
             {inline.map((view) => (
               <Link
                 key={view.id}
@@ -470,7 +464,7 @@ function ViewMenu({
   );
 }
 
-/** Whether the View tabs run past the room the row leaves them, measured as it resizes. */
+/** The View tabs' row, its end fading while they run past the room it has, measured as it resizes. */
 function useTabsOverflow() {
   const tabs = useRef<HTMLDivElement>(null);
   const [tabsOverflow, setOverflow] = useState(false);
@@ -488,5 +482,9 @@ function useTabsOverflow() {
       changes.disconnect();
     };
   }, []);
-  return { tabs, tabsOverflow };
+  const tabsClass = cn(
+    "flex min-w-0 items-center gap-4 no-scrollbar overflow-x-auto",
+    tabsOverflow && "mask-r-from-85%",
+  );
+  return { tabs, tabsClass };
 }

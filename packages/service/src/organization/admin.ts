@@ -219,6 +219,8 @@ async function lockAdministrators(
   message = NO_LONGER_ADMINISTERS,
 ) {
   await lockTx(ctx.tx, "administrators", ctx.session.organizationId);
+  // The System holds every permission, by no grant anyone could change meanwhile (the seed's invitations).
+  if (ctx.actor.kind === "system") return;
   const now = await effectivePermissions(ctx.tx, ctx.actor.id);
   if (now.organization.has(MANAGE_MEMBERS)) return;
   for (const g of grants)

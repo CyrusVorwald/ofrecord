@@ -550,7 +550,7 @@ export function FilterBar({
         ref={strip}
         onScroll={measureStrip}
         className={cn(
-          "contents md:flex md:min-w-0 md:flex-[1_1_12rem] md:items-center md:gap-1 md:overflow-x-auto md:py-0.5",
+          "contents md:flex md:min-w-0 md:grow md:basis-48 md:items-center md:gap-1 md:overflow-x-auto md:py-0.5",
           hiddenChips > 0 && "md:mask-r-from-80%",
         )}
       >
