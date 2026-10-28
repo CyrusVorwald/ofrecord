@@ -388,7 +388,7 @@ const inviteMember = implement(contracts.inviteMember, {
     await lockInvitations(ctx);
     await refuseInvited(ctx.tx, input.email.toLowerCase());
     const existing = await existingMember(ctx, input.email);
-    if (existing?.status === "removed" && !ctx.permissions.organization.has(MANAGE_MEMBERS))
+    if (existing?.status === "removed" && !ctx.permissions.holds(MANAGE_MEMBERS, null))
       throw notPermitted();
     if (existing?.status === "active") {
       const message = `${existing.display_name} is already a member. Grant them a role instead.`;

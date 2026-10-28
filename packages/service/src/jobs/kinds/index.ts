@@ -30,7 +30,7 @@ import { reminder } from "./reminder.ts";
 
 /**
  * Every job kind the service runs, each declared beside the work it does. A kind that runs out of
- * attempts is raised to a person, but for those whose own failure would only make more mail or
+ * attempts is raised to a person, except those whose own failure would only make more mail or
  * whose card says it (the notice, the snooze, the summary, and the approval card's jobs). Recording
  * a failure is built into every worker (jobs/worker.ts), so it is not listed here.
  */
