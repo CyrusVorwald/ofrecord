@@ -291,7 +291,8 @@ async function requireNamingAttribute(
 ) {
   const a = await one<{ type: string; archived_at: Date | null; is_multi_value: boolean }>(
     ctx.tx,
-    sql`SELECT type, archived_at, is_multi_value FROM attributes WHERE id = ${attributeId} AND object_id = ${objectId}`,
+    // Shared, so an archive waits for this choice to commit, then finds it (runtime R1-13).
+    sql`SELECT type, archived_at, is_multi_value FROM attributes WHERE id = ${attributeId} AND object_id = ${objectId} FOR SHARE`,
   );
   const fail = (message: string) => invalid(message, [{ path: ["title_attribute_id"], message }]);
   if (!a) throw fail("That attribute is not one of this object's.");
@@ -675,6 +676,11 @@ function fixedConfig(
 const archiveAttribute = implement(contracts.archiveAttribute, {
   scope: "handler",
   async handler(ctx, input) {
+    // Its Object first, then the Attribute, the order update-object takes them in, so a choice of
+    // it as the naming that is in flight commits first and is then cleared below (runtime R1-13).
+    await ctx.tx.execute(
+      sql`SELECT 1 FROM objects WHERE id = (SELECT object_id FROM attributes WHERE id = ${input.attribute_id}) FOR UPDATE`,
+    );
     // Locked, and the instant read after the lock, as every instant an `as_of` read compares is.
     const row = await loadAttributeRow(ctx, input.attribute_id, sql`FOR UPDATE`);
     await mayDefine(ctx, row.project_id);
