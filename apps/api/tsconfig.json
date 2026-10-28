@@ -1,1 +1,6 @@
-{ "extends": "@ofrecord/typescript-config/node.json", "include": ["src"] }
+{
+  "extends": "@ofrecord/typescript-config/node.json",
+  // The test-only page-styles generator renders the design system's components (.tsx).
+  "compilerOptions": { "jsx": "react-jsx" },
+  "include": ["src"]
+}

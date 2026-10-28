@@ -1,8 +1,8 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { badgeVariants } from "../classes/badge.ts";
-import { buttonVariants } from "../classes/button.ts";
+import { badgeVariants } from "../components/badge.tsx";
+import { buttonVariants } from "../components/button.tsx";
 
 /**
  * The palette meets WCAG 2.2 AA in both modes: 4.5:1 for every text pair the product uses and
