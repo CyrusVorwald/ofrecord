@@ -10027,6 +10027,20 @@
           "created_by_actor_id": {
             "type": "string"
           },
+          "discarded_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "discarded_by_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "file_name": {
             "type": "string"
           },
@@ -10080,6 +10094,21 @@
               "null"
             ]
           },
+          "match_by": {
+            "enum": [
+              "record_id",
+              "unique",
+              "name",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-open-enum": true,
+            "x-ofrecord-since": "2026-10-21"
+          },
           "object_id": {
             "type": "string"
           },
@@ -10092,6 +10121,10 @@
             ],
             "type": "string",
             "x-ofrecord-open-enum": true,
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "plan_version": {
+            "type": "integer",
             "x-ofrecord-since": "2026-10-21"
           },
           "possible_duplicates": {
@@ -10198,7 +10231,9 @@
           "columns",
           "attributes",
           "match_attribute",
+          "match_by",
           "on_match",
+          "plan_version",
           "possible_duplicates",
           "counts",
           "rows",
@@ -10211,6 +10246,8 @@
           "undo_until",
           "undone_at",
           "undone_by_actor_id",
+          "discarded_at",
+          "discarded_by_actor_id",
           "kept"
         ],
         "type": "object"
@@ -10262,6 +10299,21 @@
           },
           "row": {
             "type": "integer"
+          },
+          "skip_reason": {
+            "enum": [
+              "problem",
+              "chosen",
+              "merged",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-open-enum": true,
+            "x-ofrecord-since": "2026-10-21"
           }
         },
         "required": [
@@ -10269,7 +10321,8 @@
           "outcome",
           "record_id",
           "cells",
-          "problems"
+          "problems",
+          "skip_reason"
         ],
         "type": "object"
       },
@@ -10358,14 +10411,14 @@
           "file_name",
           "status",
           "row_count",
-          "counts",
           "created_at",
           "created_by_actor_id",
           "applied_at",
           "applied_by_actor_id",
           "undo_until",
           "undone_at",
-          "undone_by_actor_id"
+          "undone_by_actor_id",
+          "counts"
         ],
         "type": "object"
       },
@@ -19131,6 +19184,7 @@
               "transcript-present",
               "type-not-needed",
               "undo-closed",
+              "undo-unconfirmed",
               "unknown-attribute",
               "unknown-decision",
               "unknown-object",
@@ -24168,7 +24222,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "records-lists part 2 rebased onto main 1315b6923: update-role, the waiting_on_role filter, and export's left_out, on main's snapshot; records-lists part 4: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names",
+      "reason": "records-lists part 2 rebased onto main 1315b6923: update-role, the waiting_on_role filter, and export's left_out, on main's snapshot; records-lists part 4: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; records-lists part 4 after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key",
       "date": "2026-10-28"
     }
   },
@@ -39759,7 +39813,7 @@
                   "mapping": {
                     "items": {
                       "maxLength": 112,
-                      "pattern": "^[a-z][a-z0-9_-]*(\\.(line1|line2|city|region|postal_code|country))?$",
+                      "pattern": "^(@id|[a-z][a-z0-9_-]*(\\.(line1|line2|city|region|postal_code|country))?)$",
                       "type": [
                         "string",
                         "null"
@@ -39943,7 +39997,7 @@
     },
     "/api/v1/imports/{import_id}/apply": {
       "post": {
-        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected` answers 409 with the plan as it is now. It may be undone as one batch for a day.",
+        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. It may be undone as one batch for a day.",
         "operationId": "apply-import",
         "parameters": [
           {
@@ -39999,6 +40053,10 @@
                       "skip"
                     ],
                     "type": "object"
+                  },
+                  "plan_version": {
+                    "type": "integer",
+                    "x-ofrecord-since": "2026-10-21"
                   }
                 },
                 "required": [
@@ -40164,10 +40222,10 @@
         "x-ofrecord-tier": 2
       }
     },
-    "/api/v1/imports/{import_id}/undo": {
+    "/api/v1/imports/{import_id}/discard": {
       "post": {
-        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). A record someone changed since or that a case or another record names now is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`.",
-        "operationId": "undo-import",
+        "description": "Discards a draft import (owner, 28 October): it leaves the object's list of imports and may not be mapped, reviewed or applied until restored. A soft change, restored by restore-import; the worker deletes a draft discarded a day ago. Refused once applied or undone.",
+        "operationId": "discard-import",
         "parameters": [
           {
             "in": "path",
@@ -40340,12 +40398,404 @@
           "data"
         ],
         "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Discard the draft import.",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived",
+          "import-done"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/imports/{import_id}/restore": {
+      "post": {
+        "description": "Restores a discarded draft import to the object's list, as it was. Restoring one not discarded changes nothing.",
+        "operationId": "restore-import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportJob"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "data"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Restore the discarded import.",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived",
+          "import-done"
+        ],
+        "x-ofrecord-since": "2026-10-21",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/imports/{import_id}/undo": {
+      "post": {
+        "description": "Undoes an applied import as one compensating change for a day after it: each record it created is archived (`record.archived`) and each value it changed is put back (`record.updated`, its open cases evaluated again). A record someone changed since or that a case or another record names now is kept, so is a value someone changed or cleared since, and a value that cannot be put back, such as an old value another record now holds, is kept and named in `kept.problems`; a value stored before email and phone were checked is put back as it was. One that changes more than 15 records is refused `undo-unconfirmed`, saying what it would do, unless `confirm` says the person confirmed it.",
+        "operationId": "undo-import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API versions 2026-10-11 to 2026-10-21.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confirm": {
+                    "type": "boolean",
+                    "x-ofrecord-since": "2026-10-21"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ImportJob"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "data"
+        ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Undo the import: archive the records it created and put back the values it changed.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived",
           "import-done",
-          "undo-closed"
+          "undo-closed",
+          "undo-unconfirmed"
         ],
         "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 2
@@ -48592,7 +49042,7 @@
     },
     "/api/v1/objects/{object_id}/imports": {
       "get": {
-        "description": "The imports of an object's records, newest first, as an import history lists them: drafts, those applied with what they did and until when they may be undone, and those undone. Each is listed to whoever may read it: its importer, or who may import and reads every record.",
+        "description": "The imports of an object's records, newest first, as an import history lists them: drafts not discarded, those applied with what they did and until when they may be undone, and those undone. Each is listed to whoever may read it: its importer, or who may import and reads every record.",
         "operationId": "list-imports",
         "parameters": [
           {
