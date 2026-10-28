@@ -115,6 +115,11 @@ export const noticeKey = {
   repaired: (kind: NoticeKind, assignmentId: string, actorId: string, n: number) =>
     `${kind}:${assignmentId}:${actorId}:${n}`,
   resent: (linkId: string) => `resent:${linkId}`,
+  /**
+   * A failed notice sent again (send-again.ts), by its failure and how many sent again already went,
+   * so a request while one still waits keys that one.
+   */
+  sentAgain: (failureId: string, gone: number) => `sent-again:${failureId}:${gone}`,
   jobFailed: (jobId: string, actorId: string) => `job_failed:${jobId}:${actorId}`,
   /** By the invitation's audit entry, or by the Member the operator's new organization invited. */
   invited: (id: string) => `invited:${id}`,

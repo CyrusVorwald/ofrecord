@@ -6,8 +6,10 @@ import { invalid, notFound, ServiceError } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
-import { addressStanding, clearAddress, SOFT_RETRY_WAIT_MS } from "./addresses.ts";
-import { createNotice } from "./index.ts";
+import { asSystem } from "../permissions.ts";
+import { addressStanding, clearAddress } from "./addresses.ts";
+import { resendStanding } from "./delivery-notes.ts";
+import { createNotice, noticeKey } from "./index.ts";
 
 /**
  * Sending an Assignment's notice again after its delivery failed (wave 5; docs/api-surface.md,
@@ -61,18 +63,19 @@ const loadFailure = (
  * soft failure goes again unchanged, after the wait `SOFT_RETRY_WAIT_MS` names.
  */
 function refusalOf(f: FailureRow, correcting: boolean, now: Date): string | null {
-  if (f.failure === "complained")
+  const standing = resendStanding({ ...f, participant: f.participant_email !== null }, now);
+  if (standing.may === "never")
     return "They marked the notice as spam. Ask them another way before sending it again.";
   if (f.status !== "open") return "This assignment is closed, so there is nothing to send again.";
   if (f.disabled) return "This person is disabled, so nothing can be sent to them.";
-  if (f.address_failing && !correcting)
-    return f.participant_email === null
-      ? "Their address still bounces. Check it with them, then invite them at the right one, or reassign."
-      : "Their address still bounces. Check it with them and correct it, or reassign.";
+  if (correcting) return null;
+  if (standing.may === "invite")
+    return "Their address still bounces. Check it with them, then invite them at the right one, or reassign.";
+  if (standing.may === "correct")
+    return "Their address still bounces. Check it with them and correct it, or reassign.";
   // A soft failure (a full mailbox) goes again unchanged once the provider's retries have had time.
-  const after = f.soft_failed_at ? f.soft_failed_at.getTime() + SOFT_RETRY_WAIT_MS : 0;
-  if (!correcting && after > now.getTime())
-    return `Their notice could not be delivered for now. Send it again after ${formatInstant(new Date(after))}, or reassign.`;
+  if (standing.may === "later")
+    return `Their notice could not be delivered for now. Send it again after ${formatInstant(standing.after)}, or reassign.`;
   return null;
 }
 
@@ -117,6 +120,35 @@ async function addressOf(
   return { address: wanted, changed: true };
 }
 
+/**
+ * How many of a failure's notices sent again have gone, sent or dropped, which keys the next: a
+ * second request while one still waits, from a second tab or a second manager, keys the same notice
+ * and is answered with it, as a request repeated with its Idempotency-Key is replayed; one after it
+ * went is sent again. Read as the System, since a notice is its recipient's alone.
+ */
+const resendsGone = async (ctx: OperationContext, failureId: string) =>
+  Number(
+    (
+      await asSystem(ctx.tx, scopeOf(ctx), (inner) =>
+        one<{ n: string }>(
+          inner,
+          sql`SELECT count(*) AS n FROM notifications
+               WHERE kind = 'resent' AND detail->>'delivery_failure_id' = ${failureId}
+                 AND (sent_at IS NOT NULL OR dropped_at IS NOT NULL)`,
+        ),
+      )
+    )?.n ?? 0,
+  );
+
+/** The id of the notice `key` names, read as the System. */
+const noticeKeyed = async (ctx: OperationContext, key: string): Promise<string> => {
+  const found = await asSystem(ctx.tx, scopeOf(ctx), (inner) =>
+    one<{ id: string }>(inner, sql`SELECT id FROM notifications WHERE key = ${key}`),
+  );
+  if (!found) throw new Error(`No notice has the key ${key}.`);
+  return found.id;
+};
+
 const sendNoticeAgain = implement(contracts.sendNoticeAgain, {
   scope: "project",
   async handler(ctx, input) {
@@ -126,16 +158,19 @@ const sendNoticeAgain = implement(contracts.sendNoticeAgain, {
     if (refusal) throw new ServiceError("conflict", refusal);
     const { address, changed } = await addressOf(ctx, f, input.email);
     await clearAddress(ctx, address);
+    const key = noticeKey.sentAgain(f.id, await resendsGone(ctx, f.id));
     const notificationId = await createNotice(ctx.tx, scopeOf(ctx), {
       kind: "resent",
-      key: `sent-again:${f.id}:${ctx.now.toISOString()}`,
+      key,
       actorId: f.actor_id,
       projectId: input.project_id,
       caseId: input.case_id,
       assignmentId: f.assignment_id,
       detail: { sent_again: true, delivery_failure_id: f.id },
     });
-    if (!notificationId) throw invalid("The notice could not be sent again.");
+    // Asked again while its notice still waits: that notice is the answer, and nothing more goes.
+    if (!notificationId)
+      return { notification_id: await noticeKeyed(ctx, key), address, address_changed: changed };
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "notice.sent_again",
       actorId: ctx.actor.id,

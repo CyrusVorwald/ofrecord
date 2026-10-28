@@ -486,6 +486,46 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     expect((await addressState(h.people.approver.email))?.cleared_at).not.toBeNull();
   });
 
+  it("sends a failed notice again once, however often it is asked before it goes", async () => {
+    await clearApprover();
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const notice = await sentNotice(at.case.id, "approver");
+    if (!notice) throw new Error("The approver was not told.");
+    await h.service.recordDeliveryReports([reportOf(notice, "bounced", false)]);
+    await h.drain();
+    const [failure] = await failures(at.case.id);
+    h.clock.advance(3_600_001);
+    const send = () =>
+      h.run<{ notification_id: string }>("send-notice-again", "admin", {
+        project_id: h.organization.projectId,
+        case_id: at.case.id,
+        delivery_failure_id: failure?.id,
+      });
+    const resent = () =>
+      h.sql("system", (tx) =>
+        rows<{ id: string }>(
+          tx,
+          sql`SELECT id FROM notifications WHERE kind = 'resent' AND detail->>'delivery_failure_id' = ${failure?.id as string}`,
+        ),
+      );
+    const mailed = async () => (await h.mailTo("approver")).length;
+    const before = await mailed();
+    // A second press a second later, after the first answered, before its notice went.
+    const first = await send();
+    h.clock.advance(1_000);
+    expect(await send()).toEqual(first);
+    await h.drain();
+    expect(await resent()).toHaveLength(1);
+    expect(await mailed()).toBe(before + 1);
+    // Once it went, asking again sends it again.
+    const second = await send();
+    expect(second.notification_id).not.toBe(first.notification_id);
+    await h.drain();
+    expect(await resent()).toHaveLength(2);
+    expect(await mailed()).toBe(before + 2);
+  });
+
   it("stops chasing an address after three soft bounces in a row, and a hard one stops it at once", async () => {
     await clearApprover();
     // Three notices on three cases, each soft-bounced: three in a row reach the address.

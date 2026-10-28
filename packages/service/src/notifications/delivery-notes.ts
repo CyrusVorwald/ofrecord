@@ -36,11 +36,21 @@ const resendOf = (f: {
   return f.soft_failed_at ? "later" : "again";
 };
 
-/** When a soft failure's notice may go again unchanged, or null when it may now. */
-const sendAgainAfter = (softFailedAt: Date | null, now: Date) => {
-  const after = softFailedAt ? softFailedAt.getTime() + SOFT_RETRY_WAIT_MS : 0;
-  return after > now.getTime() ? new Date(after).toISOString() : null;
-};
+/**
+ * Whether a failure's notice may go again, the one rule the case's notes offer and
+ * `send-notice-again` holds to: never after a complaint; to an address that fails for good, only
+ * once it is corrected (a party's) or the person is invited at another (a member's); after a soft
+ * failure, unchanged once `SOFT_RETRY_WAIT_MS` has passed since it was reported; else now.
+ */
+export function resendStanding(
+  f: { failure: string; participant: boolean; address_failing: boolean; soft_failed_at: Date | null },
+  now: Date,
+): { may: "never" | "correct" | "invite" | "now" } | { may: "later"; after: Date } {
+  if (f.failure === "complained") return { may: "never" };
+  if (f.address_failing) return { may: f.participant ? "correct" : "invite" };
+  const after = f.soft_failed_at ? f.soft_failed_at.getTime() + SOFT_RETRY_WAIT_MS : 0;
+  return after > now.getTime() ? { may: "later", after: new Date(after) } : { may: "now" };
+}
 
 /** The failures behind the Case's raised acknowledgements, oldest first. */
 const raisedFailures = (tx: Tx, caseId: string) =>
@@ -101,7 +111,8 @@ export async function deliveryNotes(
       mayReassign,
       resend,
     );
-    const mayResend = mayReassign && f.failure !== "complained" && resend !== "invite";
+    const standing = resendStanding(f, input.now);
+    const mayResend = mayReassign && standing.may !== "never" && standing.may !== "invite";
     notes[f.raised_requirement_id] = {
       sentence: `${happened} ${next} ${deliveryFailure.acknowledge}`,
       address,
@@ -110,7 +121,8 @@ export async function deliveryNotes(
       may_send_again: mayResend,
       address_correctable: mayResend && f.participant,
       address_failing: mayResend && f.address_failing,
-      send_again_after: mayResend ? sendAgainAfter(f.soft_failed_at, input.now) : null,
+      send_again_after:
+        mayResend && standing.may === "later" ? standing.after.toISOString() : null,
     };
   }
   return notes;
