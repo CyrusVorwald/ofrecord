@@ -486,6 +486,62 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     expect((await addressState(h.people.approver.email))?.cleared_at).not.toBeNull();
   });
 
+  it("counts one soft bounce once on the address, however often the provider reports it (runtime R1-3)", async () => {
+    await clearApprover();
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const notice = await sentNotice(at.case.id, "approver");
+    if (!notice) throw new Error("The approver was not told.");
+    // SNS delivers at least once: the same report again, after the first was recorded.
+    for (let i = 0; i < 2; i++) {
+      await h.service.recordDeliveryReports([reportOf(notice, "bounced", false)]);
+      await h.drain();
+    }
+    expect((await addressState(h.people.approver.email))?.transient_failures).toBe(1);
+    expect(await failures(at.case.id)).toHaveLength(1);
+  });
+
+  it("audits a notice about no Assignment undelivered once, however often it is reported (runtime R1-3)", async () => {
+    await clearApprover();
+    const at = await h.purchaseToApproval();
+    // A notice about the case but no Assignment, sent: a reply in a comment thread, say.
+    const [system] = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT system_actor_id AS id FROM organizations WHERE id = ${h.organization.organizationId}`,
+      ),
+    );
+    const mention = await h.sql("system", async (tx) => {
+      const id = await createNotice(
+        tx,
+        {
+          organizationId: h.organization.organizationId,
+          actorId: system?.id as string,
+          now: h.clock.now(),
+        },
+        {
+          kind: "replied",
+          key: `test:replied:${crypto.randomUUID()}`,
+          actorId: h.people.approver.id,
+          projectId: h.organization.projectId,
+          caseId: at.case.id,
+          assignmentId: null,
+        },
+      );
+      const sent = { id: id as string, provider_message_id: `test-${crypto.randomUUID()}` };
+      await tx.execute(
+        sql`UPDATE notifications SET sent_at = ${h.clock.now()}, provider_message_id = ${sent.provider_message_id} WHERE id = ${sent.id}`,
+      );
+      return sent;
+    });
+    for (let i = 0; i < 2; i++) {
+      await h.service.recordDeliveryReports([reportOf(mention, "bounced", false)]);
+      await h.drain();
+    }
+    expect(await h.auditDetails("notice.undelivered", mention.id)).toHaveLength(1);
+    expect((await addressState(h.people.approver.email))?.transient_failures).toBe(1);
+  });
+
   it("sends a failed notice again once, however often it is asked before it goes", async () => {
     await clearApprover();
     const at = await h.purchaseToApproval();

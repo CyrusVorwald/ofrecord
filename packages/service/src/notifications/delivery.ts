@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type DeliveryFailureKind, deliveryFailure, evaluate, SOMEONE } from "@ofrecord/engine";
-import { type DeliveryReport, deliveryFailures } from "@ofrecord/ports";
+import { type DeliveryFailure, type DeliveryReport, deliveryFailures } from "@ofrecord/ports";
 import { isRowId } from "@ofrecord/schemas/uuid";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -175,6 +175,29 @@ async function recordFailure(ctx: OperationContext, f: Failure): Promise<boolean
   return true;
 }
 
+/**
+ * Whether a notice's failure was recorded already (runtime R1-3): its `delivery_failures` row, or,
+ * for a notice about no Assignment, its `notice.undelivered` audit entry, read by the affected
+ * person's index, as `recordFailureOnce` reads its own (jobs/record-failure.ts). Read in the job
+ * that records it, so the check and the effect commit together; two jobs with one key never run
+ * at once, so the second report's job runs after the first committed.
+ */
+async function recordedBefore(
+  ctx: OperationContext,
+  notice: { id: string; assignment_id: string | null; actor_id: string },
+  failure: DeliveryFailure,
+): Promise<boolean> {
+  const found = await one(
+    ctx.tx,
+    notice.assignment_id
+      ? sql`SELECT 1 FROM delivery_failures WHERE notification_id = ${notice.id} AND failure = ${failure}`
+      : sql`SELECT 1 FROM audit_events
+             WHERE affected_actor_id = ${notice.actor_id} AND kind = 'notice.undelivered'
+               AND subject_id = ${notice.id} AND detail->>'failure' = ${failure} LIMIT 1`,
+  );
+  return found !== undefined;
+}
+
 /** A notice's failure, as the provider reported it or refused it at `send`. */
 export const recordDeliveryFailure = defineJobKind({
   name: RECORD_DELIVERY_FAILURE_JOB,
@@ -196,6 +219,8 @@ export const recordDeliveryFailure = defineJobKind({
       sql`SELECT assignment_id, actor_id FROM notifications WHERE id = ${p.notification_id}`,
     );
     if (!notice) return;
+    // SNS delivers at least once: a report recorded before adds nothing, not even to the address.
+    if (await recordedBefore(ctx, { id: p.notification_id, ...notice }, p.failure)) return;
     // The address carries the failure, whatever the notice was about (addresses.ts).
     await markAddress(ctx, {
       actorId: notice.actor_id,
@@ -279,8 +304,8 @@ export const checkNoticeOpened = defineJobKind({
  * The provider's reports, from the API's `/hooks/email`: each names its notice by the reference
  * the message carried, read as that Organization's System, and is taken only when the notice was
  * sent as that provider message, so a stray or replayed report changes nothing. Each is recorded
- * by a job, keyed per notice and failure, so a provider's retry adds nothing. Answers how many it
- * took.
+ * by a job, keyed per notice and failure, which adds nothing for a failure recorded before, so a
+ * provider's retry adds nothing, even once the first job has run. Answers how many it took.
  */
 export async function recordDeliveryReports(
   db: Db,
