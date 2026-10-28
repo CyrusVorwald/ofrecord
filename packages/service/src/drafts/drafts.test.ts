@@ -643,6 +643,36 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
     ).toEqual(["permission-rule-changed"]);
   });
 
+  it("saves two saves of one rule at once, one after the other, when neither names a base (runtime R1-6)", async () => {
+    const first = await viewsRule("Views go, twice with no base");
+    const release = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    // The rule's lock, held so both saves start before either reads the rule.
+    const holding = h.sql("admin", async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`permission_rule:${first.rule_id}`}, 0))`,
+      );
+      held.resolve();
+      await release.promise;
+    });
+    await held.promise;
+    const saves = Promise.allSettled(
+      ["one", "the other"].map((who) =>
+        viewsRule(`Views go, said with no base by ${who}`, { rule_id: first.rule_id }),
+      ),
+    );
+    await Promise.race([saves, untilWaiting(h, sql`wait_event_type = 'Lock'`, 2)]);
+    release.resolve();
+    await holding;
+    const settled = await saves;
+    // Without the lock the two collide on the version's key and one answers 409 conflict.
+    expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(
+      settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.version] : [])).sort(),
+    ).toEqual([2, 3]);
+    expect(await newestRule(first.rule_id)).toMatchObject({ version: 3 });
+  });
+
   it("refuses an outside client's call a rule denies, records it, and explains it by the same code", async () => {
     const c = await h.purchaseToApproval();
     await h.run("save-permission-rule", "approver", {
