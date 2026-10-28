@@ -1,3 +1,4 @@
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
@@ -130,7 +131,10 @@ export function ImportList({
   const query = useInfiniteQuery(importList.infiniteListOptions({ object_id: objectId }));
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+    <section
+      aria-labelledby={id}
+      className={cn("flex min-w-0 flex-col", heading === "shown" ? "gap-2" : "-mt-2")}
+    >
       <h2 id={id} className={heading === "sr-only" ? "sr-only" : "font-medium"}>
         Past imports
       </h2>
@@ -142,7 +146,8 @@ export function ImportList({
         </p>
       ) : (
         <>
-          <ul className="flex flex-col divide-y border-y">
+          {/* Under the tabs, whose own rule heads it, the list draws no second one. */}
+          <ul className={cn("flex flex-col divide-y border-b", heading === "shown" && "border-t")}>
             {items.map((item) => (
               <ImportListRow key={item.id} item={item} names={names} params={params} />
             ))}

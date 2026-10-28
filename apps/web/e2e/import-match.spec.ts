@@ -1,4 +1,5 @@
 import { api } from "./support/api.ts";
+import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
@@ -125,10 +126,9 @@ test("a spreadsheet maps by itself, skips a duplicate and a bad email, imports i
       2,
     );
     await page.goto(`/projects/${project.slug}/objects/vendor/imports`);
-    await expect(page.getByRole("link", { name: "Imports" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(
+      page.getByRole("navigation", { name: "Vendors" }).getByRole("link", { name: "Imports" }),
+    ).toHaveAttribute("aria-current", "page");
     await expect(page.getByText(/^Undone · /)).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
@@ -170,6 +170,26 @@ test("each mapping change plans again with no second press, a duplicate may upda
       .first()
       .click();
     await expect(page.getByText("12 Mill Road, Fairfax")).toBeVisible();
+  } finally {
+    await cleanUp(admin.ctx, undefined, project.slug);
+  }
+});
+
+test("the Import page with its past imports, and an import's page, load within the layout shift budget", async ({
+  page,
+  signedIn,
+}) => {
+  const { admin, project, file } = await vendors(signedIn);
+  try {
+    const upload = await measureCls(page, () =>
+      page.goto(`/projects/${project.slug}/objects/vendor/import`).then(() => undefined),
+    );
+    expect(upload).toBeLessThanOrEqual(0.02);
+    await page.getByLabel("CSV file", { exact: true }).setInputFiles(file);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("vendors.csv");
+    const job = page.url();
+    const planned = await measureCls(page, () => page.goto(job).then(() => undefined));
+    expect(planned).toBeLessThanOrEqual(0.02);
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
   }

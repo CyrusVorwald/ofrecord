@@ -15,6 +15,7 @@ import { UndoImport, useUndoOpen } from "@/components/imports/import-list";
 import { ValueReview } from "@/components/imports/value-review";
 import { RelativeTime } from "@/components/list-rows";
 import { RadioChoice } from "@/components/radio-choice";
+import { textLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import {
@@ -461,33 +462,34 @@ function RowsTable({
             <th scope="col" className="px-4 py-2 font-normal md:pl-0">
               Row
             </th>
+            {/* What each row does, beside its number, so a wide file never scrolls it away. */}
+            <th scope="col" className="px-2 py-2 font-normal">
+              <span className="sr-only">Outcome</span>
+            </th>
             {shown.map((c) => (
               <th key={c.n} scope="col" className="px-2 py-2 font-normal whitespace-nowrap">
                 {c.name}
               </th>
             ))}
-            <th scope="col" className="px-4 py-2 font-normal md:pr-0">
-              <span className="sr-only">Outcome</span>
-            </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.row} className="border-b">
               <td className="px-4 py-2 text-muted-foreground tabular-nums md:pl-0">{r.row}</td>
-              {shown.map((c) => (
-                <td key={c.n} className="max-w-48 truncate px-2 py-2">
-                  {r.cells[c.n]}
-                </td>
-              ))}
               <td
                 className={cn(
-                  "px-4 py-2 whitespace-nowrap md:pr-0",
+                  "px-2 py-2 whitespace-nowrap",
                   r.outcome === "skip" ? "text-destructive" : "text-muted-foreground",
                 )}
               >
                 <OutcomeCell row={r} done={done} records={records} />
               </td>
+              {shown.map((c) => (
+                <td key={c.n} className="max-w-48 truncate px-2 py-2">
+                  {r.cells[c.n]}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -620,7 +622,7 @@ function DoneImport({
       <Link
         to="/projects/$projectSlug/objects/$objectSlug/imports"
         params={records}
-        className="self-start text-sm underline-offset-4 hover:underline"
+        className={cn(textLink, "self-start text-sm")}
       >
         All imports
       </Link>
