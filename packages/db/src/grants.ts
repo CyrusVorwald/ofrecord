@@ -139,6 +139,8 @@ export const tableGrants = {
       "plan_version",
       "discarded_at",
       "discarded_by_actor_id",
+      "applying_at",
+      "apply_error",
       "outcome",
       "status",
       "applied_by_actor_id",

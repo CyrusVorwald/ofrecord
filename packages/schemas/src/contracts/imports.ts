@@ -15,6 +15,13 @@ import { MAX_SLUG_LENGTH } from "../slug.ts";
  * `import-tracker` (Cases) will plan and apply through the same job.
  */
 
+/**
+ * The most rows that write an import applies at once, while the person waits: about 6 seconds at
+ * the 24 ms a row measured (records-lists R2-S4), well inside a proxy's 30. A larger import is
+ * applied in the background as one transaction, and its importer told in their Inbox.
+ */
+export const IMPORT_APPLY_AT_ONCE_ROWS = 250;
+
 /** The most rows and columns a file may hold; its size is `IMPORT_MAX_BYTES`. */
 export const IMPORT_MAX_ROWS = 5000;
 export const IMPORT_MAX_COLUMNS = 100;
@@ -133,6 +140,11 @@ const ImportRow = z
     problems: z.array(z.object({ column: z.int().nullable(), message: z.string() })),
     /** For a skipped row, whether a problem, the importer's choice, or a merge skips it; else null. */
     skip_reason: since(z.enum(skipReasons).nullable(), "2026-10-21"),
+    /**
+     * For a row that updates a record, the rule that found it: its Record ID, a unique value, or
+     * its name; null otherwise. Rows with no Record ID go on to the other rules (review R2-N7).
+     */
+    matched_by: since(z.enum(matchBy).nullable(), "2026-10-21"),
   })
   .meta({ id: "ImportRow" });
 
@@ -148,7 +160,11 @@ export const ImportJob = z
     attributes: z.array(ImportAttribute),
     /** The unique Attribute rows are matched to existing Records by; null when none is mapped. */
     match_attribute: z.string().nullable(),
-    /** How rows find the records they update; null when every row makes a new one. */
+    /**
+     * The first rule a row is tried by: a Record ID column, a unique attribute, or the name; null
+     * when no rule applies and every row makes a new record. A row a rule does not reach (a blank
+     * Record ID) goes on to the next, so each row says its own in `matched_by` (review R2-N7).
+     */
     match_by: since(z.enum(matchBy).nullable(), "2026-10-21"),
     /** What a row whose name matches a record already there does (records-lists RL-5c). */
     on_match: since(z.enum(importOnMatch), "2026-10-21"),
@@ -187,6 +203,13 @@ export const ImportJob = z
     undo_until: z.string().nullable(),
     undone_at: z.string().nullable(),
     undone_by_actor_id: z.string().nullable(),
+    /**
+     * When its importer pressed Import for an import of more than `IMPORT_APPLY_AT_ONCE_ROWS` rows
+     * that write, which is being applied in the background; null otherwise (R2-S4).
+     */
+    applying_at: since(z.string().nullable(), "2026-10-21"),
+    /** Why the background apply did not happen, in plain words; null otherwise. */
+    apply_error: since(z.string().nullable(), "2026-10-21"),
     /** When a draft was discarded and by whom (owner, 28 October); null while it is not. */
     discarded_at: since(z.string().nullable(), "2026-10-21"),
     discarded_by_actor_id: since(z.string().nullable(), "2026-10-21"),
@@ -292,17 +315,18 @@ export const applyImport = contract({
      */
     expected: z.strictObject({ create: z.int(), update: z.int(), skip: z.int() }),
     /**
-     * The plan version the person saw: a mapping or a review changed since answers 409 with the
-     * plan as it is now (review B2).
+     * The plan version the person saw, which every caller sends, so the plan applied is the one
+     * shown on every surface: a mapping or a review changed since answers 409 with the plan as it
+     * is now (reviews B2, R2-N5).
      */
-    plan_version: since(z.int().optional(), "2026-10-21"),
+    plan_version: since(z.int(), "2026-10-21"),
   }),
   output: ImportJob,
   permissions: ["project.write"],
   confirmation: "Import the rows as the plan says.",
   errors: ["project-archived", "import-done", "import-empty"],
   description:
-    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. It may be undone as one batch for a day.",
+    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. An import of more than 250 rows that write is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import is refused other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. It may be undone as one batch for a day.",
 });
 
 export const undoImport = contract({
@@ -407,7 +431,7 @@ export const discardImport = contract({
   errors: ["project-archived", "import-done"],
   idempotent: true,
   description:
-    "Discards a draft import (owner, 28 October): it leaves the object's list of imports and may not be mapped, reviewed or applied until restored. A soft change, restored by restore-import; the worker deletes a draft discarded a day ago. Refused once applied or undone.",
+    "Discards a draft import (owner, 28 October), its importer's own: anyone else is refused 403. It leaves the object's list of imports and may not be mapped, reviewed or applied until restored. A soft change, restored by restore-import; the worker deletes a draft discarded a day ago. Refused once applied or undone.",
 });
 
 export const restoreImport = contract({
@@ -425,7 +449,7 @@ export const restoreImport = contract({
   errors: ["project-archived", "import-done"],
   idempotent: true,
   description:
-    "Restores a discarded draft import to the object's list, as it was. Restoring one not discarded changes nothing.",
+    "Restores a discarded draft import to the object's list, as it was, by its importer alone (403 for anyone else). Restoring one not discarded changes nothing.",
 });
 
 export const importContracts = [

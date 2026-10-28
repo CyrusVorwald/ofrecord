@@ -51,6 +51,7 @@ export const InboxNotice = z
       no_one_able: "2026-10-21",
       self_reminder: "2026-10-21",
       export_ready: "2026-10-21",
+      import_done: "2026-10-21",
       delegated: "2026-10-21",
       delegation_ended: "2026-10-21",
     }),
@@ -79,6 +80,14 @@ export const InboxNotice = z
      * titled by (wave 7, RL-1; second review S3); else null.
      */
     export: since(z.object({ id: z.string(), kind: z.enum(exportKinds) }).nullable(), "2026-10-21"),
+    /**
+     * The import a done notice is about, which its row opens, and the file's name; else null
+     * (records-lists R2-S4).
+     */
+    import: since(
+      z.object({ id: z.string(), file_name: z.string() }).nullable().optional(),
+      "2026-10-21",
+    ),
   })
   .meta({ id: "InboxNotice" });
 export type InboxNotice = z.infer<typeof InboxNotice>;
@@ -149,6 +158,7 @@ export const listInbox = contract({
           no_one_able: "2026-10-21",
           self_reminder: "2026-10-21",
           export_ready: "2026-10-21",
+          import_done: "2026-10-21",
           delegated: "2026-10-21",
           delegation_ended: "2026-10-21",
         }),

@@ -314,6 +314,27 @@ const notices: Record<string, NoticeContent> = {
       url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fexports%2F0190a000-0000-7000-8000-0000000e0001",
     },
   },
+  // An import applied in the background (records-lists R2-S4), done or not.
+  import_done: {
+    kind: "import_done",
+    ...addressed,
+    fileName: "parties.csv",
+    applied: true,
+    said: "parties.csv is done: 300 created · 2 skipped",
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fimports%2F0190a000-0000-7000-8000-0000000e0002",
+    },
+  },
+  "import_done-not-applied": {
+    kind: "import_done",
+    ...addressed,
+    fileName: "parties.csv",
+    applied: false,
+    said: "parties.csv could not be applied: The columns or the choices changed since this preview. Look over the plan and import again.",
+    link: {
+      url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fimports%2F0190a000-0000-7000-8000-0000000e0002",
+    },
+  },
   "checks_ceiling_raised-from-off": ceiling({ from: "off", to: "advise" }),
   delegated: {
     kind: "delegated",

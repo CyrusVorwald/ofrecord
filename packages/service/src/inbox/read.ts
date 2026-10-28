@@ -257,7 +257,9 @@ function requirementOf(n: NoticeRow, page: Page): { id: string; name: string } |
 function whatOf(n: NoticeRow, page: Page, requirement: { id: string } | null) {
   if (n.kind === "no_one_able")
     return page.requirements.causes.get(`${n.case_id}:${requirement?.id}`);
-  return text(n.kind === "export_ready" ? n.detail.said : n.detail.what);
+  return text(
+    n.kind === "export_ready" || n.kind === "import_done" ? n.detail.said : n.detail.what,
+  );
 }
 
 /** The export a ready notice is about, and its kind; null for any other notice. */
@@ -265,6 +267,13 @@ function exportOf(n: NoticeRow): InboxNotice["export"] {
   const id = text(n.detail.export_id);
   const kind = exportKinds.find((k) => k === n.detail.what);
   return n.kind === "export_ready" && id && kind ? { id, kind } : null;
+}
+
+/** The import a done notice is about, which its row opens; null for any other notice (R2-S4). */
+function importOf(n: NoticeRow) {
+  const id = text(n.detail.import_id);
+  const fileName = text(n.detail.file_name);
+  return n.kind === "import_done" && id && fileName ? { id, file_name: fileName } : null;
 }
 
 /** One notice as the inbox shows it, with the engine's reason line. */
@@ -308,6 +317,7 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
     assignment_id: n.assignment_id,
     outcome,
     export: exportOf(n),
+    import: importOf(n),
   };
 }
 

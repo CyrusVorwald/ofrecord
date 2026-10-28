@@ -297,6 +297,8 @@ export const atOnceNoticeKinds = [
   "no_one_able",
   /** An export the person asked for is ready to download (wave 7, SET-X6). */
   "export_ready",
+  /** An import the person applied in the background is done, or could not be (records-lists R2-S4). */
+  "import_done",
   /**
    * Someone's decisions are the person's while they are away, and back with them once it ends
    * early: it hands over authority, so it is never held (wave 7, daily walkthrough D-5).
@@ -325,6 +327,8 @@ export const inboxNoticeKinds = [
   "job_failed",
   /** An export the reader asked for is ready to download (wave 7, RL-1). */
   "export_ready",
+  /** An import the reader applied in the background is done, or could not be (R2-S4). */
+  "import_done",
   "checks_ceiling_raised",
   "view_matched",
   "no_one_able",

@@ -63,6 +63,8 @@ export interface JobRow {
   undone_by_actor_id: string | null;
   discarded_at: Date | null;
   discarded_by_actor_id: string | null;
+  applying_at: Date | null;
+  apply_error: string | null;
 }
 
 /** An import the caller may read (its importer, or who may import and reads every record), locked if asked. */
@@ -72,7 +74,7 @@ export async function loadJob(ctx: OperationContext, id: string, lock = sql``) {
     sql`SELECT id, project_id, object_id, file_name, status, row_count, columns, rows, line_numbers, mapping,
                overrides, on_match, plan_version, auto_mapping, outcome, created_at, created_by_actor_id,
                applied_at, applied_by_actor_id, undo_until, undone_at, undone_by_actor_id, discarded_at,
-               discarded_by_actor_id
+               discarded_by_actor_id, applying_at, apply_error
           FROM import_jobs WHERE id = ${id} ${lock}`,
   );
   if (!job) throw notFound("That import was not found.");
@@ -97,14 +99,17 @@ export const planInput = (job: JobRow) => ({
  * minute of one import is a person working, and remapping one file never spends another's.
  */
 const planning = windowLimiter(60, 60_000);
+/** And each person's plans of every import together, so many imports are no way round (R2-N6). */
+const personPlanning = windowLimiter(300, 60_000);
 export function limitPlans(ctx: OperationContext, importId = "new") {
   const key = `${ctx.actor.id}:${importId}`;
-  if (planning.slowed(key, ctx.now))
+  if (planning.slowed(key, ctx.now) || personPlanning.slowed(ctx.actor.id, ctx.now))
     throw new ServiceError(
       "unavailable",
       "Imports are being planned faster than OfRecord reads them. Try again in a minute.",
     );
   planning.count(key, ctx.now);
+  personPlanning.count(ctx.actor.id, ctx.now);
 }
 
 /** The Object's Attributes, once the caller may write its records in an open Project. */
@@ -116,6 +121,11 @@ export async function writable(ctx: OperationContext, objectId: string, projectI
 
 /** Refuses a change to an import already applied or undone, or set aside until restored. */
 function requireDraft(job: JobRow) {
+  if (job.applying_at)
+    throw refused({
+      code: "import-done",
+      message: "This import is being applied. Its result is in your Inbox when it is done.",
+    });
   if (job.discarded_at)
     throw refused({
       code: "import-done",
@@ -193,6 +203,7 @@ async function plannedOf(
     planned: outcome.rows.map((r) => ({
       ...r,
       skip_reason: r.skip_reason ?? (r.outcome === "skip" ? "problem" : null),
+      matched_by: r.matched_by ?? null,
       cells: job.rows[at.get(r.row) ?? -1] ?? [],
     })),
     duplicates: null as Plan["duplicates"],
@@ -253,13 +264,14 @@ export async function jobOut(
     plan_version: job.plan_version,
     possible_duplicates: duplicates,
     counts: countsOf(planned),
-    rows: listed.map(({ row, outcome, record_id, cells, problems, skip_reason }) => ({
+    rows: listed.map(({ row, outcome, record_id, cells, problems, skip_reason, matched_by }) => ({
       row,
       outcome,
       record_id: record_id && readable.has(record_id) ? record_id : null,
       cells,
       problems,
       skip_reason,
+      matched_by,
     })),
     values: review.values,
     value_totals: review.totals,
@@ -270,6 +282,8 @@ export async function jobOut(
     undo_until: iso(job.undo_until),
     undone_at: iso(job.undone_at),
     undone_by_actor_id: job.undone_by_actor_id,
+    applying_at: iso(job.applying_at),
+    apply_error: job.apply_error,
     discarded_at: iso(job.discarded_at),
     discarded_by_actor_id: job.discarded_by_actor_id,
     kept: job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null,

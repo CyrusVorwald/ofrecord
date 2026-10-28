@@ -1,0 +1,9 @@
+Your import of parties.csv could not be applied
+Your import of parties.csv could not be applied: The columns or the choices changed since this preview. Look over the plan and import again.
+
+Open the import
+https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fimports%2F0190a000-0000-7000-8000-0000000e0002
+
+Do not reply to this email; use the link.
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.

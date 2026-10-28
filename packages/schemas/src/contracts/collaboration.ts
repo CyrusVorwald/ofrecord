@@ -338,6 +338,7 @@ export const NotificationPreferences = z
       enumSince(z.enum(atOnceNoticeKinds), {
         no_one_able: "2026-10-21",
         export_ready: "2026-10-21",
+        import_done: "2026-10-21",
         delegated: "2026-10-21",
         delegation_ended: "2026-10-21",
       }),

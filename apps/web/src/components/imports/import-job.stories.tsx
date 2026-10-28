@@ -97,6 +97,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       cells: ["Acme", "A-1", "call first"],
       problems: [],
       skip_reason: null,
+      matched_by: "unique",
     },
     {
       row: 3,
@@ -105,6 +106,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       cells: ["Beta", "B-2", ""],
       problems: [],
       skip_reason: null,
+      matched_by: null,
     },
     {
       row: 4,
@@ -113,6 +115,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
       cells: ["Gamma", "B-2", ""],
       problems: [{ column: 1, message: "Row 3 has the same Code, and it must be unique." }],
       skip_reason: "problem",
+      matched_by: null,
     },
   ],
   created_at: "2026-10-22T12:00:00.000Z",
@@ -608,6 +611,7 @@ export const SkippedByChoice: Story = {
             cells: ["Acme", "A-1", ""],
             problems: [{ column: 0, message: "Already here, skipped as chosen above." }],
             skip_reason: "chosen",
+            matched_by: null,
           },
           {
             row: 3,
@@ -616,6 +620,7 @@ export const SkippedByChoice: Story = {
             cells: ["Beta", "", ""],
             problems: [{ column: 1, message: "Code is required." }],
             skip_reason: "problem",
+            matched_by: null,
           },
         ],
       }),

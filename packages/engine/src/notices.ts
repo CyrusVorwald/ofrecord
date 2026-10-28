@@ -521,6 +521,7 @@ export type InboxReasonKind =
   | "decided"
   | "job_failed"
   | "export_ready"
+  | "import_done"
   | "checks_ceiling_raised"
   | "view_matched"
   | "no_one_able"
@@ -582,6 +583,9 @@ export function inboxReason(
     // `what` names what was exported: a list's name and how many it holds, or the organization.
     export_ready: () =>
       `Your export of ${input.what ?? "a list"} is ready${input.readAt ? `, the list as it stood at ${formatInstant(input.readAt)}` : ""}`,
+    // An import applied in the background (records-lists R2-S4): `what` is what it did, or why it
+    // could not be, as the service words it ("parties.csv: 300 created · 2 skipped").
+    import_done: () => `Your import of ${input.what ?? "a file"}`,
     checks_ceiling_raised: () =>
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
     // A case that newly matches a View the reader subscribes to (wave 6), as Linear's

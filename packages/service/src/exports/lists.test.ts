@@ -465,6 +465,7 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
       counts: Record<string, number>;
       rows: { problems: unknown[] }[];
       match_by: string | null;
+      plan_version: number;
       columns: { name: string; attribute: string | null; currency_of: string | null }[];
     }>("create-import", "admin", {
       object_id: award.id,
@@ -486,7 +487,11 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
     // made, it updates that record, and its amounts read back onto it.
     expect(job).toMatchObject({ match_by: "record_id", counts: { create: 0, update: 1, skip: 0 } });
     expect(job.rows[0]?.problems).toEqual([]);
-    await h.run("apply-import", "admin", { import_id: job.id, expected: job.counts });
+    await h.run("apply-import", "admin", {
+      import_id: job.id,
+      expected: job.counts,
+      plan_version: job.plan_version,
+    });
     const back = await h.run<{ items: { values: Record<string, unknown> }[] }>(
       "list-records",
       "admin",

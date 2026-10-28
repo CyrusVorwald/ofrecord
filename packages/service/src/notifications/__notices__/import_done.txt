@@ -1,0 +1,9 @@
+Your import of parties.csv is done
+Your import of parties.csv is done: 300 created · 2 skipped.
+
+Open the import
+https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fimports%2F0190a000-0000-7000-8000-0000000e0002
+
+Do not reply to this email; use the link.
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.
