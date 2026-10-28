@@ -5,7 +5,7 @@ import { type ContextSource, contextSourceWords } from "@ofrecord/schemas/contex
 import { sql } from "drizzle-orm";
 import { isServiceError } from "../errors.ts";
 import { meetingsWithAiOff } from "../meetings/operations.ts";
-import type { CallerContext, Executed, ServiceDeps } from "../registry/definition.ts";
+import type { CallerContext, RegistryCall, ServiceDeps } from "../registry/definition.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import {
@@ -33,12 +33,6 @@ import {
  * Organization taints the turn (section 8).
  */
 
-export type Execute = (
-  name: string,
-  caller: CallerContext,
-  input: unknown,
-) => Promise<Pick<Executed, "status" | "body">>;
-
 export interface WorkEntry {
   operation: string;
   sentence: string;
@@ -50,7 +44,7 @@ export interface WorkEntry {
 /** One turn's running state: the person, what it read, its work log, and the Drafts it made. */
 export interface TurnRun {
   deps: ServiceDeps;
-  execute: Execute;
+  execute: RegistryCall;
   /** The person on the assistant's channel, with the turn the gateway reads. */
   caller: CallerContext & { turn: { personText: string; readOutsideText: boolean } };
   sources: Map<string, Source>;

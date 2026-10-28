@@ -1,10 +1,5 @@
 import type { Channel } from "@ofrecord/schemas";
-import type {
-  ActingActor,
-  CallerContext,
-  OperationContext,
-  ServiceDeps,
-} from "../registry/definition.ts";
+import type { ActingActor, OperationContext, RegistryDeps } from "../registry/definition.ts";
 import type { ClaimedJob } from "./queue.ts";
 
 /**
@@ -94,22 +89,13 @@ export interface WorkerView {
     options?: { snapshot?: boolean },
   ): Promise<T>;
   /**
-   * Runs a registry operation as `caller`, as a request does: a press on an approval card decides
-   * through the registry as the person (ADR 0014). Absent from a worker built without the registry.
+   * What the service runs on, for a kind that reads as a person outside the worker's transactions,
+   * with the registry, which a press on an approval card decides through as the person (ADR 0014).
    */
-  execute?: RegistryExecute;
-  /** What the service runs on, for a kind that reads as a person outside the worker's transactions. */
-  deps: ServiceDeps;
+  deps: RegistryDeps;
   /**
    * Aborted when the attempt passes its time limit (`JobKind.timeoutSeconds`) or the worker stops
    * past its grace; a kind hands it to a port call that takes one, so the call ends with it.
    */
   signal: AbortSignal;
 }
-
-/** Runs one registry operation as a caller, as `service.execute` does. */
-export type RegistryExecute = (
-  name: string,
-  caller: CallerContext,
-  input: unknown,
-) => Promise<{ status: number; body: unknown; replayed: boolean }>;

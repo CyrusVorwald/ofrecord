@@ -33,7 +33,7 @@ export async function slackAuthorizeUrl(
   expect?: OAuthState["expect"],
 ): Promise<string> {
   const oauth = slackOAuth(deps);
-  if (kind === "install") await deps.execute("list-chat-workspaces", caller, {});
+  if (kind === "install") await deps.registryCall("list-chat-workspaces", caller, {});
   const { state, nonce } = await sealState(deps.ports.kms, {
     kind,
     platform: "slack",
@@ -95,6 +95,6 @@ export async function slackSignedIn(
     provenFor: caller.actor.id,
     ...(state.expect ? { nonce: state.expect.nonce } : {}),
   });
-  const connected = await deps.execute("connect-chat-identity", caller, { token });
+  const connected = await deps.registryCall("connect-chat-identity", caller, { token });
   return connected.body as ChatIdentityRow;
 }

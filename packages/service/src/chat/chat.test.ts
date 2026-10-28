@@ -613,7 +613,7 @@ describeDb("approval cards in Teams", () => {
     const away = h.service.worker({
       id: `test-away-${h.slug}`,
       organizations: [h.organization.organizationId],
-      execute: async () => {
+      registryCall: async () => {
         throw new Error("The registry is away.");
       },
     });

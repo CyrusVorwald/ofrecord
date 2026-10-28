@@ -9,12 +9,12 @@ import { startDigests } from "../notifications/digest.ts";
 import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
-import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
+import type { ActingActor, OperationContext, RegistryDeps } from "../registry/definition.ts";
 import { startDisposals } from "../retention/disposal.ts";
 import { one, withSession } from "../session/index.ts";
 import { idsOf, type PurgeBatch, purgeDeliveryLog, purgeExpired, purgeUnsent } from "../sql.ts";
 import { endExpiredWaits } from "../webhooks/waits.ts";
-import type { JobKind, RegistryExecute, WorkerView } from "./kind.ts";
+import type { JobKind, WorkerView } from "./kind.ts";
 import {
   type ClaimedJob,
   claim,
@@ -73,7 +73,7 @@ const timeoutMs = (kind: JobKind) => (kind.timeoutSeconds ?? kind.leaseSeconds *
  * requests too.
  */
 
-export interface WorkerOptions extends ServiceDeps {
+export interface WorkerOptions extends RegistryDeps {
   kinds: Record<string, JobKind>;
   /** Kinds it leaves waiting for another worker, as the demo seed holds its notices until the end. */
   hold?: readonly string[];
@@ -99,8 +99,6 @@ export interface WorkerOptions extends ServiceDeps {
   purge?: { batch?: number; budgetMs?: number };
   /** Told of a claim, a settle, or a maintenance run that failed; each is tried again later. */
   onError?: (where: string, error: unknown) => void;
-  /** The registry, for a kind that runs an operation as a person (`WorkerView.execute`). */
-  execute?: RegistryExecute;
 }
 
 export interface Worker {
@@ -229,7 +227,6 @@ export function createWorker(options: WorkerOptions): Worker {
     transaction: (fn, channel) => inTransaction(job, system, now, fn, undefined, channel, signal),
     actingAs: (actor, fn, options) =>
       inTransaction(job, system, now, fn, actor, undefined, signal, options?.snapshot),
-    ...(options.execute ? { execute: options.execute } : {}),
     deps: options,
     signal,
   });

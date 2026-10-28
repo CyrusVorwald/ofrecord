@@ -5,15 +5,12 @@ import { loadRequirementSpec } from "../cases/catalog.ts";
 import { readCaseHeading } from "../cases/summary.ts";
 import { type LandingTarget, landingFor } from "../email/landing.ts";
 import { isServiceError } from "../errors.ts";
-import type { RegistryExecute } from "../jobs/kind.ts";
-import type { ServiceDeps } from "../registry/definition.ts";
+import type { RegistryDeps, ServiceDeps } from "../registry/definition.ts";
 import { one, type Tx, withSession } from "../session/index.ts";
 import { type CardData, type CardFrame, type CardView, offeredOutcomes, openCard } from "./card.ts";
 
 /** What the chat core runs on: the service's dependencies and its registry. */
-export interface ChatDeps extends ServiceDeps {
-  execute: RegistryExecute;
-}
+export type ChatDeps = RegistryDeps;
 
 /** A card's copy as the core reads it. */
 export interface CardRow {
@@ -156,7 +153,7 @@ async function cardContent(
   const confirmations: Record<string, string> = {};
   for (const outcome of view.outcomes.filter((o) => o.effect === "satisfies")) {
     try {
-      const preview = await deps.execute(
+      const preview = await deps.registryCall(
         "decide",
         { ...caller, dryRun: true },
         {

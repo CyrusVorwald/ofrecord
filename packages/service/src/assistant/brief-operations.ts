@@ -19,13 +19,13 @@ import {
   type CallerContext,
   implement,
   type OperationContext,
+  type RegistryDeps,
   type ServiceDeps,
 } from "../registry/definition.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { type BriefMade, type BriefPlan, briefTask } from "./brief.ts";
 import { assistantSetting, refuseOffOwnPage, refuseUnlessServed } from "./enabled.ts";
-import type { Execute } from "./reads.ts";
 import { failure, runTurn, type TurnOutcome } from "./turn.ts";
 
 /**
@@ -132,8 +132,7 @@ async function planOf(
  * refused where the assistant does not serve them, or the Outline or the meeting is not the case's.
  */
 export async function makeBrief(
-  deps: ServiceDeps,
-  execute: Execute,
+  deps: RegistryDeps,
   caller: CallerContext,
   at: BriefAt,
   trigger: Trigger,
@@ -147,7 +146,7 @@ export async function makeBrief(
   const { idempotencyKey: _key, ...person } = caller;
   const outcome = await runTurn({
     deps,
-    execute,
+    execute: deps.registryCall,
     caller: { ...person, channel: "assistant", turn: { personText: "", readOutsideText: false } },
     scope: { kind: "case", projectId: at.projectId, caseId: at.caseId },
     history: [],
@@ -347,8 +346,7 @@ const draftCaseBrief = implement(contracts.draftCaseBrief, {
   scope: "project",
   async prepare(deps, caller, input) {
     refuseOffOwnPage(caller.channel);
-    if (!deps.registryCall) throw new Error("The assistant needs the registry to call.");
-    return makeBrief(deps, deps.registryCall, caller, atOf(input), "person");
+    return makeBrief(deps, caller, atOf(input), "person");
   },
   retryWhenBusy: true,
   async handler(ctx, _input, prepared) {

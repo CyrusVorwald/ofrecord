@@ -17,7 +17,6 @@ import { ServiceError } from "../errors.ts";
 import { IN_FLIGHT_TAKEOVER_MS } from "../registry/idempotency.ts";
 import {
   call,
-  type Execute,
   listCasesFor,
   openDocument,
   readCase,
@@ -273,7 +272,7 @@ function shareOf(scope: TurnScope, citations: TurnOutcome["citations"]): TurnOut
 
 export interface TurnInput {
   deps: TurnRun["deps"];
-  execute: Execute;
+  execute: TurnRun["execute"];
   caller: TurnRun["caller"];
   scope: TurnScope;
   /** Earlier turns of the conversation, as text: the assistant's never become sources. */
