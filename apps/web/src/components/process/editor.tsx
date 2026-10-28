@@ -401,8 +401,9 @@ function ProcessEditor({ project, slug, restore }: EditProcessProps) {
       }
       rail={
         // From 1280 px the open card's side panel heads the rail's column, which scrolls on its
-        // own, so the report and What changes stay beside the card being edited (A20).
-        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-8rem)] xl:w-[26rem] xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain">
+        // own, so the report and What changes stay beside the card being edited (A20); as tall as
+        // the screen, its foot padded by what sits above it, so its last line scrolls into view.
+        <div className="flex flex-col gap-4 xl:sticky xl:top-6 xl:max-h-svh xl:w-104 xl:pb-32 xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain">
           <CardPanel {...panel} />
           <section aria-labelledby="report-heading" className="flex flex-col gap-1">
             <div className="flex items-baseline gap-2">

@@ -699,16 +699,13 @@ export const CaseActionsMenu: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Add requirement" }));
-    const name = await canvas.findByRole("textbox", { name: "Name" });
+    // A dialog over the page, its first field focused.
+    const form = await screen.findByRole("dialog", { name: "Add requirement" });
+    const name = within(form).getByRole("textbox", { name: "Name" });
     await waitFor(() => expect(name).toHaveFocus());
-    const form = canvas.getByRole("group", { name: "Add requirement" });
-    const list = canvas.getByRole("link", { name: /Approval/ });
-    await expect(
-      list.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
     await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
-      expect(canvas.queryByRole("group", { name: "Add requirement" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "Add requirement" })).toBeNull(),
     );
     await waitFor(() => expect(canvas.getByRole("button", { name: "Case actions" })).toHaveFocus());
   },
@@ -756,7 +753,9 @@ export const NoOneCanActForAManager: Story = {
     ).toBeVisible();
     await expect(canvas.getByText("Sentinel no one holds the Finance role.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Reassign Budget review" }));
-    await expect(await canvas.findByRole("group", { name: "Reassign" })).toBeVisible();
+    // A popover on the requirement's "..." control.
+    const reassign = await screen.findByRole("dialog", { name: "Reassign" });
+    await waitFor(() => expect(reassign).toBeVisible());
   },
 };
 
@@ -775,21 +774,23 @@ export const NoOneCanActForARequester: Story = {
   },
 };
 
-/** Another tab, chosen while the form is open, shows and closes the form. */
-export const TabWhileAdding: Story = {
-  name: "Tab while adding",
+/** The address's `act=add` opens the dialog over the page; Escape closes it and the address forgets it. */
+export const AddingFromTheAddress: Story = {
+  name: "Adding from the address",
   globals: wide,
   args: { detail: routable },
   parameters: { url: "/?act=add", queries: [...meta.parameters.queries, definitionQueries[0]] },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByRole("group", { name: "Add requirement" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("tab", { name: /Evidence/ }));
-    await expect(canvas.getByRole("tab", { name: /Evidence/ })).toHaveAttribute(
+    const form = await screen.findByRole("dialog", { name: "Add requirement" });
+    await waitFor(() => expect(form).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Add requirement" })).toBeNull(),
+    );
+    await expect(canvas.getByRole("tab", { name: "Requirements" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    await userEvent.click(canvas.getByRole("tab", { name: "Requirements" }));
-    await expect(canvas.queryByRole("group", { name: "Add requirement" })).toBeNull();
   },
 };
 
@@ -830,7 +831,7 @@ export const RequirementAdded: Story = {
     () => json(200, commandResult(withSecurity)),
   ),
   play: async ({ canvas, userEvent }) => {
-    const form = canvas.getByRole("group", { name: "Add requirement" });
+    const form = await screen.findByRole("dialog", { name: "Add requirement" });
     await userEvent.type(within(form).getByRole("textbox", { name: "Name" }), "Security review");
     await userEvent.selectOptions(
       within(form).getByRole("combobox", { name: "Who is asked" }),
@@ -872,7 +873,7 @@ export const RouteCommandsFromThePalette: Story = {
     await userEvent.keyboard("excuse");
     await waitFor(() => expect(options()[0]).toBe("Waive Budget review"));
     await userEvent.keyboard("{Enter}");
-    const form = await canvas.findByRole("group", { name: "Waive" });
+    const form = await screen.findByRole("dialog", { name: "Waive" });
     await waitFor(() =>
       expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
     );
@@ -1041,14 +1042,11 @@ export const CaseActionsAll: Story = {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("menuitem", { name: "Close case" }));
-    const reason = await canvas.findByRole("textbox", { name: "Reason" });
-    await waitFor(() => expect(reason).toHaveFocus());
-    // Under where the case stands, before the tabs.
-    await expect(
-      canvas
-        .getByRole("group", { name: "Close case" })
-        .compareDocumentPosition(canvas.getByRole("tablist")) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // A dialog over the page, its reason focused.
+    const form = await screen.findByRole("dialog", { name: "Close case" });
+    await waitFor(() =>
+      expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
+    );
     // The details name the version the case runs under.
     await expect(canvas.getByText("Version", { selector: "dt" }).nextSibling).toHaveTextContent(
       "Version 1",
@@ -1087,7 +1085,7 @@ export const CaseCommandsFromThePalette: Story = {
     await userEvent.keyboard("end");
     await waitFor(() => expect(options()[0]).toBe("Close case"));
     await userEvent.keyboard("{Enter}");
-    const form = await canvas.findByRole("group", { name: "Close case" });
+    const form = await screen.findByRole("dialog", { name: "Close case" });
     await waitFor(() =>
       expect(within(form).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
     );
@@ -1120,7 +1118,7 @@ export const MigrateOpen: Story = {
     },
   ),
   play: async ({ canvas, userEvent }) => {
-    const form = canvas.getByRole("group", { name: "Migrate to version 2" });
+    const form = await screen.findByRole("dialog", { name: "Migrate to version 2" });
     await expect(within(form).queryByRole("textbox", { name: "Reason" })).toBeNull();
     const act = within(form).getByRole("button", { name: "Migrate to version 2" });
     await waitFor(() =>
@@ -1140,7 +1138,7 @@ export const MigrateOpen: Story = {
         canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
       ).toHaveFocus(),
     );
-    await expect(canvas.queryByRole("group", { name: "Migrate to version 2" })).toBeNull();
+    await expect(screen.queryByRole("dialog", { name: "Migrate to version 2" })).toBeNull();
     await expect(
       canvas.getAllByRole("status").find((s) => s.textContent?.includes("Security review")),
     ).toHaveTextContent("Sentinel Security review was added.");
@@ -1160,7 +1158,7 @@ export const MigrateNotNewer: Story = {
     () => refused("not-newer", "Sentinel this case already runs under version 2 or later."),
   ),
   play: async ({ canvas, userEvent }) => {
-    const act = canvas.getByRole("button", { name: "Migrate to version 2" });
+    const act = await screen.findByRole("button", { name: "Migrate to version 2" });
     await waitFor(() =>
       expect(act).toHaveAccessibleDescription(
         "Sentinel this case already runs under version 2 or later.",
@@ -1169,7 +1167,7 @@ export const MigrateNotNewer: Story = {
     await userEvent.click(act);
     await waitFor(() => expect(sent).toHaveLength(2));
     await expect(
-      canvas.getAllByText("Sentinel this case already runs under version 2 or later."),
+      screen.getAllByText("Sentinel this case already runs under version 2 or later."),
     ).toHaveLength(1);
   },
 };
@@ -1196,8 +1194,8 @@ export const CloseOpen: Story = {
       ),
   ),
   play: async ({ canvas, userEvent }) => {
-    const act = canvas.getByRole("button", { name: "Close case" });
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "No longer needed");
+    const act = await screen.findByRole("button", { name: "Close case" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "No longer needed");
     await expect(sent).toEqual([]);
     await userEvent.hover(act);
     await waitFor(() =>
@@ -1211,7 +1209,7 @@ export const CloseOpen: Story = {
         canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
       ).toHaveFocus(),
     );
-    await expect(canvas.queryByRole("group", { name: "Close case" })).toBeNull();
+    await expect(screen.queryByRole("dialog", { name: "Close case" })).toBeNull();
     await expect(
       canvas.getByText("Sentinel this case ended as closed.", { selector: "p:not(.sr-only *)" }),
     ).toBeVisible();
@@ -1256,8 +1254,8 @@ export const ReopenOpen: Story = {
     () => json(200, commandResult(storyCase())),
   ),
   play: async ({ canvas, userEvent }) => {
-    const act = canvas.getByRole("button", { name: "Reopen case" });
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "New facts");
+    const act = await screen.findByRole("button", { name: "Reopen case" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "New facts");
     await userEvent.hover(act);
     await waitFor(() =>
       expect(act).toHaveAccessibleDescription(
@@ -1270,7 +1268,7 @@ export const ReopenOpen: Story = {
         canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
       ).toHaveFocus(),
     );
-    await expect(canvas.queryByRole("group", { name: "Reopen case" })).toBeNull();
+    await expect(screen.queryByRole("dialog", { name: "Reopen case" })).toBeNull();
     await expect(sent.at(-1)).toMatchObject({ reason: "New facts" });
   },
 };
@@ -1285,15 +1283,15 @@ export const CloseBlocked: Story = {
     () => refused("close-blocked", "Sentinel Security review was added and is still open."),
   ),
   play: async ({ canvas, userEvent }) => {
-    const act = canvas.getByRole("button", { name: "Close case" });
-    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Done");
+    const act = await screen.findByRole("button", { name: "Close case" });
+    await userEvent.type(screen.getByRole("textbox", { name: "Reason" }), "Done");
     await userEvent.hover(act);
     await waitFor(() => expect(act).not.toHaveAccessibleDescription(""));
     await userEvent.click(act);
-    const alert = await canvas.findByRole("alert");
+    const alert = await screen.findByRole("alert");
     await expect(alert).toHaveTextContent("Sentinel Security review was added and is still open.");
     await expect(alert).not.toHaveTextContent("Reference");
-    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue("Done");
+    await expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Done");
   },
 };
 
