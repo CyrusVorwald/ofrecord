@@ -304,6 +304,8 @@ function DiscardDraft({
       variant="ghost"
       touch
       aria-label={`Discard ${item.file_name}`}
+      // Where an applied import's Undo sits: under the line on a phone, at the row's end beside it.
+      className="self-start max-md:-ml-2.5 md:self-auto"
       onClick={() => void discard()}
     >
       Discard
