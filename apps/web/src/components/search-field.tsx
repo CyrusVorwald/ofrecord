@@ -80,7 +80,12 @@ export function SearchField({
         </Button>
       )}
       <InputGroup
-        className={shown ? "w-full max-md:order-last max-md:h-11 md:w-64" : "w-64 max-md:hidden"}
+        // Beside other controls on a row it gives way first, down to its icon (review R3-3).
+        className={
+          shown
+            ? "w-full max-md:order-last max-md:h-11 md:w-64 md:min-w-9 md:shrink-[8]"
+            : "w-64 max-md:hidden"
+        }
       >
         <InputGroupAddon>
           <SearchIcon aria-hidden />

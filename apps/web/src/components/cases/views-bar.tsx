@@ -11,6 +11,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
@@ -86,6 +87,7 @@ export function ViewsBar({
     settle(restored.id);
   });
   const [mode, setMode] = useState<"idle" | "naming">("idle");
+  const { tabs, tabsOverflow } = useTabsOverflow();
   const focusOn = useFocusOn();
   const phone = useIsMobile();
 
@@ -227,29 +229,41 @@ export function ViewsBar({
     <div className="contents md:flex md:flex-col md:border-b md:px-4">
       <div className="contents md:flex md:items-center md:gap-4">
         <nav aria-label="Views" className="flex min-w-0 items-center gap-4 max-md:hidden">
-          {inline.map((view) => (
-            <Link
-              key={view.id}
-              id={tabId(view.id)}
-              to="."
-              search={() => openView(view.id, view.search)}
-              onClick={clear}
-              // The router would mark All's tab under every View; the tab is the View the list came from.
-              activeOptions={{ exact: true }}
-              aria-current={view.id === current.id ? "page" : undefined}
-              className={`${tabLink} max-w-48 shrink-0`}
-            >
-              <span className="truncate">{view.name}</span>
-              {view.row?.is_shared && <SharedMark />}
-              {view.id === current.id && changed && (
-                <span
-                  role="img"
-                  aria-label="Changed"
-                  className="size-1.5 shrink-0 rounded-full bg-foreground"
-                />
-              )}
-            </Link>
-          ))}
+          {/*
+           * The tabs scroll sideways inside the room the row leaves them, their end fading, so a
+           * changed View's Reset and Save as new view never lie over them (review R3-7).
+           */}
+          <div
+            ref={tabs}
+            className={cn(
+              "flex min-w-0 items-center gap-4 overflow-x-auto [scrollbar-width:none]",
+              tabsOverflow && "mask-r-from-85%",
+            )}
+          >
+            {inline.map((view) => (
+              <Link
+                key={view.id}
+                id={tabId(view.id)}
+                to="."
+                search={() => openView(view.id, view.search)}
+                onClick={clear}
+                // The router would mark All's tab under every View; the tab is the View the list came from.
+                activeOptions={{ exact: true }}
+                aria-current={view.id === current.id ? "page" : undefined}
+                className={`${tabLink} max-w-48 shrink-0`}
+              >
+                <span className="truncate">{view.name}</span>
+                {view.row?.is_shared && <SharedMark />}
+                {view.id === current.id && changed && (
+                  <span
+                    role="img"
+                    aria-label="Changed"
+                    className="size-1.5 shrink-0 rounded-full bg-foreground"
+                  />
+                )}
+              </Link>
+            ))}
+          </div>
           {overflow.length > 0 && (
             <MoreViews views={overflow} reader={session.actor.id} open={open} />
           )}
@@ -273,7 +287,7 @@ export function ViewsBar({
           ))}
         </NativeSelect>
         {(changed || mode !== "idle" || row) && (
-          <div className="flex flex-wrap items-center gap-1 max-md:order-last max-md:w-full md:ml-auto">
+          <div className="flex flex-wrap items-center gap-1 max-md:order-last max-md:w-full md:ml-auto md:shrink-0 md:flex-nowrap">
             {/* Said beside the control just used, so a popover open over the bar says its own
                 once, not twice (OfflineNote). */}
             {offline && (
@@ -454,4 +468,25 @@ function ViewMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** Whether the View tabs run past the room the row leaves them, measured as it resizes. */
+function useTabsOverflow() {
+  const tabs = useRef<HTMLDivElement>(null);
+  const [tabsOverflow, setOverflow] = useState(false);
+  useEffect(() => {
+    const row = tabs.current;
+    if (!row) return;
+    const measure = () => setOverflow(row.scrollWidth > row.clientWidth + 1);
+    const watch = new ResizeObserver(measure);
+    watch.observe(row);
+    const changes = new MutationObserver(measure);
+    changes.observe(row, { childList: true, subtree: true, characterData: true });
+    measure();
+    return () => {
+      watch.disconnect();
+      changes.disconnect();
+    };
+  }, []);
+  return { tabs, tabsOverflow };
 }
