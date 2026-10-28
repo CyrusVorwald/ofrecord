@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
 import { ONLY_YOU, STALE } from "./send.ts";
 
 /**
@@ -562,6 +562,85 @@ describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
       {},
     );
     expect(listed.rules.map((r) => r.rule_id)).not.toContain(saved.rule_id);
+  });
+
+  /** An organization rule letting `delete-view` act, saved by the admin; `name` tells versions apart. */
+  const viewsRule = (name: string, more: Record<string, unknown> = {}) =>
+    h.run<{ rule_id: string; version: number; name: string; removed: boolean }>(
+      "save-permission-rule",
+      "admin",
+      {
+        layer: "organization",
+        effect: "act",
+        name,
+        operations: ["delete-view"],
+        examples: [example("delete-view", "act")],
+        ...more,
+      },
+    );
+  const newestRule = async (ruleId: string) =>
+    (
+      await h.run<{ rules: { rule_id: string; name: string; version: number }[] }>(
+        "list-permission-rules",
+        "admin",
+        {},
+      )
+    ).rules.find((r) => r.rule_id === ruleId);
+  const refusalCode = (error: unknown) =>
+    isServiceError(error)
+      ? (error.details.refusal as { code?: string } | undefined)?.code
+      : undefined;
+
+  it("refuses a save from a version another save replaced, and keeps that save (runtime R1-6)", async () => {
+    const first = await viewsRule("Views may go");
+    await viewsRule("Views may go, said by one", { rule_id: first.rule_id, base_version: 1 });
+    const stale = await viewsRule("Views may go, said by another", {
+      rule_id: first.rule_id,
+      base_version: 1,
+    }).catch((error: unknown) => error);
+    expect(refusalCode(stale)).toBe("permission-rule-changed");
+    expect(await newestRule(first.rule_id)).toMatchObject({
+      name: "Views may go, said by one",
+      version: 2,
+    });
+  });
+
+  it("refuses a save of a removed rule, which stays removed (runtime R1-6)", async () => {
+    const first = await viewsRule("Views go, until removed");
+    await h.run("remove-permission-rule", "admin", { rule_id: first.rule_id });
+    const after = await viewsRule("Views go, saved after", { rule_id: first.rule_id }).catch(
+      (error: unknown) => error,
+    );
+    expect(refusalCode(after)).toBe("permission-rule-changed");
+    expect(await newestRule(first.rule_id)).toBeUndefined();
+  });
+
+  it("saves one of two saves from one version at once, and refuses the other as changed (runtime R1-6)", async () => {
+    const first = await viewsRule("Views go, twice at once");
+    const release = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    // The rule's lock, held so both saves start before either reads the rule.
+    const holding = h.sql("admin", async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`permission_rule:${first.rule_id}`}, 0))`,
+      );
+      held.resolve();
+      await release.promise;
+    });
+    await held.promise;
+    const saves = Promise.allSettled(
+      ["one", "the other"].map((who) =>
+        viewsRule(`Views go, said by ${who}`, { rule_id: first.rule_id, base_version: 1 }),
+      ),
+    );
+    await Promise.race([saves, untilWaiting(h, sql`wait_event_type = 'Lock'`, 2)]);
+    release.resolve();
+    await holding;
+    const settled = await saves;
+    expect(settled.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+    expect(
+      settled.flatMap((s) => (s.status === "rejected" ? [refusalCode(s.reason)] : [])),
+    ).toEqual(["permission-rule-changed"]);
   });
 
   it("refuses an outside client's call a rule denies, records it, and explains it by the same code", async () => {

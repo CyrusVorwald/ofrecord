@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { since } from "../api-versions.ts";
 import { PermissionDecision, RuleRef } from "../drafts.ts";
 import { named, rowId } from "../inputs.ts";
 import { channelKinds, channelModes, permissionEffects, ruleLayers } from "../lists.ts";
@@ -122,6 +123,8 @@ export const savePermissionRule = contract({
   input: z.strictObject({
     /** The rule a new version replaces; absent for a new rule. */
     rule_id: rowId.optional(),
+    /** The rule's version when its editor opened; a save over a newer one is refused. */
+    base_version: since(z.int().min(1).optional(), "2026-10-21"),
     ...layerInput,
     effect: z.enum(permissionEffects),
     name: named(),
@@ -136,8 +139,9 @@ export const savePermissionRule = contract({
   permissions: [],
   confirmation: "Save the rule {name}.",
   archived: "allowed",
+  errors: ["permission-rule-changed"],
   description:
-    "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused.",
+    "Saves a permission rule as a new version: the organization's under org.manage, a project's under project.manage there, or the caller's own. A lower layer may only tighten, so a rule that would loosen what the layer above set is refused, naming it. Each example must get the effect it expects from the whole set with this rule in it, or the rule is refused. A removed rule is not saved again, and with `base_version`, a save is refused when another version was saved since.",
 });
 
 export const removePermissionRule = contract({
