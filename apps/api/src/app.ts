@@ -284,7 +284,7 @@ export function createApp(options: AppOptions): App {
   const mcp = bindMcp(app, {
     service,
     publicUrl: profile.publicUrl,
-    release: profile.release ?? "development",
+    release: profile.release,
     enabled: profile.defaults.mcp_enabled,
     judgements: profile.defaults.mcp_tier4_enabled,
   });
