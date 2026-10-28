@@ -1,18 +1,18 @@
 import { Drafted } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { OPENAPI_FILE, servedOpenApi, stableJson } from "./openapi-write.ts";
+import { contractsDocument, OPENAPI_FILE, stableJson } from "./openapi-write.ts";
 
-/** The served OpenAPI document is the committed one, so every contract change is reviewed as a diff. */
+/** The contracts' OpenAPI document is the committed one, so every contract change is reviewed as a diff. */
 describe("OpenAPI snapshot", () => {
   it("matches apps/api/openapi.json", async () => {
     await expect(
-      stableJson(await servedOpenApi()),
-      "The served OpenAPI document differs from apps/api/openapi.json. Run `pnpm --filter @ofrecord/api openapi:write` and review the diff.",
+      stableJson(contractsDocument()),
+      "The OpenAPI document differs from apps/api/openapi.json. Run `pnpm --filter @ofrecord/api openapi:write` and review the diff.",
     ).toMatchFileSnapshot(OPENAPI_FILE);
   });
 
-  it("resolves every reference it makes", async () => {
-    const doc = await servedOpenApi();
+  it("resolves every reference it makes", () => {
+    const doc = contractsDocument();
     const refs = new Set<string>();
     JSON.stringify(doc, (key, value) => {
       if (key === "$ref") refs.add(value);
@@ -31,9 +31,9 @@ describe("OpenAPI snapshot", () => {
 
   // A nullable field that refers to a component must admit null: `allOf` asks a value to meet the
   // component too, which null never does, so a generated client would type the field as never null.
-  it("lets every nullable reference hold null", async () => {
+  it("lets every nullable reference hold null", () => {
     const pairs: string[] = [];
-    JSON.stringify(await servedOpenApi(), (key, value) => {
+    JSON.stringify(contractsDocument(), (key, value) => {
       const all = (value as { allOf?: unknown[] } | null)?.allOf;
       const nullable = (n: unknown) => {
         const type = (n as { type?: unknown } | null)?.type;
@@ -46,8 +46,8 @@ describe("OpenAPI snapshot", () => {
   });
 
   /** ADR 0017, section 8: a write answers with its result or a Draft, from the first API version. */
-  it("lets every write answer with a Draft, and no read", async () => {
-    const doc = (await servedOpenApi()) as {
+  it("lets every write answer with a Draft, and no read", () => {
+    const doc = contractsDocument() as {
       paths: Record<
         string,
         Record<

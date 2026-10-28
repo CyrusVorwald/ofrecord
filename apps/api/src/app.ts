@@ -1,7 +1,7 @@
-import { OpenAPIHono } from "@hono/zod-openapi";
 import { type Db, poolReadiness } from "@ofrecord/db";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { fileSizeText, type Service } from "@ofrecord/service";
+import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { csrf } from "hono/csrf";
@@ -22,9 +22,7 @@ import { bindEventStream, createEventHub, type EventHub, type StreamTiming } fro
 import { bindMcp } from "./mcp/http.ts";
 import { bindMeetingPlatforms } from "./meeting-platforms.ts";
 import { bindOAuth } from "./oauth.ts";
-import { openResponseEnums } from "./open-enums.ts";
-import { documentInfo, registerOperations } from "./openapi.ts";
-import { nullableReferences } from "./openapi-nulls.ts";
+import { openApiDocument } from "./openapi.ts";
 import { servedDocument } from "./openapi-served.ts";
 import { PERMISSIONS_POLICY, pageHeaders } from "./pages.ts";
 import {
@@ -61,7 +59,7 @@ export interface AppOptions {
 const READY_DEADLINE_MS = 2_000;
 
 export interface App {
-  app: OpenAPIHono;
+  app: Hono;
   service: Service;
   hub: EventHub;
   /**
@@ -84,7 +82,7 @@ export interface App {
 
 export function createApp(options: AppOptions): App {
   const { profile, db, databaseUrl, streamTiming, readiness } = options;
-  const app = new OpenAPIHono();
+  const app = new Hono();
   const clock = profile.ports.clock;
   const service = serviceFor(profile, db);
   const hub = createEventHub({
@@ -273,12 +271,9 @@ export function createApp(options: AppOptions): App {
     judgements: profile.defaults.mcp_tier4_enabled,
   });
   bindRegistry(app, service);
-  registerOperations(app, service.registry.definitions());
   app.get(
     `${API_BASE}/openapi.json`,
-    servedDocument(() =>
-      nullableReferences(openResponseEnums(app.getOpenAPI31Document(documentInfo))),
-    ),
+    servedDocument(() => openApiDocument(service.registry.definitions())),
   );
   // Anything else under /api answers the error shape; it never falls through to the web app's HTML
   // (docs/api-surface.md): a method no route binds on a known path is 405 with the methods it takes

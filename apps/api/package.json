@@ -18,7 +18,6 @@
   },
   "dependencies": {
     "@hono/node-server": "catalog:",
-    "@hono/zod-openapi": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
     "@ofrecord/adapter-chromium": "workspace:*",
     "@ofrecord/adapter-claude": "workspace:*",
