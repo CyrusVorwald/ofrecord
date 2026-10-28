@@ -966,7 +966,8 @@ export async function noticeStanding(
     case "accepted":
       return undefined;
     default:
-      return kind satisfies never;
+      // A row of a kind this build does not know, as during a rolling deploy, is named, not misread.
+      throw new Error(`This build cannot read a ${String(kind satisfies never)} notice.`);
   }
 }
 
@@ -1236,8 +1237,14 @@ const digestLine = (c: HeldContent) => {
   return commentNotice.summaryLine(c.kind, c.byName, words);
 };
 
-/** What a summary's line tells of, for its subject. */
-const newsOf: Record<HeldContent["kind"], DigestNotice["news"][number]> = {
+/**
+ * What a summary's line tells of, for its subject: every held kind but a raised ceiling, which the
+ * summary tells apart, so a held kind added is a type error here until the summary can tell of it.
+ */
+const newsOf: Record<
+  Exclude<HeldNoticeKind, "checks_ceiling_raised">,
+  DigestNotice["news"][number]
+> = {
   mentioned: "comments",
   replied: "comments",
   commented: "comments",
