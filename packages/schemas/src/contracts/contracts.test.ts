@@ -7,7 +7,7 @@ import { pathFields } from "../registry.ts";
 import { listCases } from "./cases.ts";
 import { createComment, createView, listComments, updateView } from "./collaboration.ts";
 import { addRequirement, commandContracts } from "./commands.ts";
-import { createAttribute, createRecord } from "./data.ts";
+import { createAttribute, createObject, createRecord } from "./data.ts";
 import {
   confirmDocumentVersion,
   createDocument,
@@ -15,11 +15,13 @@ import {
   importSourceItem,
   updateDocument,
 } from "./documents.ts";
+import { createForm } from "./forms.ts";
 import { contracts } from "./index.ts";
 import { createMeeting } from "./meetings.ts";
-import { grantRole } from "./organization.ts";
+import { createProject, grantRole } from "./organization.ts";
 import { explainPermission, savePermissionRule } from "./permissions.ts";
 import { createPolicy, savePolicyVersion } from "./policies.ts";
+import { createProcess, saveProcessVersion } from "./processes.ts";
 
 // named()'s sentences, pinned once where they are made (inputs.test.ts); here, where each reaches.
 const nameSays = {
@@ -301,5 +303,56 @@ describe("a name a person gives a meeting or a rule", () => {
     expect(at("name", savePermissionRule.input.safeParse({ name: "a\nb" }))).toEqual([
       ["name", lineBreak()],
     ]);
+  });
+});
+
+describe("each contract reads its fields by the rule that states them", () => {
+  it("refuses at the field, in the rule's own sentence", () => {
+    const project_id = "0190d4c8-0000-7000-8000-000000000001";
+    const cases: [string, z.ZodType, unknown, string, string][] = [
+      [
+        "save-process-version takes the author's definition, not the stored one",
+        saveProcessVersion.input,
+        { project_id, process_id: project_id, definition: { requirements: [{ name: " " }] } },
+        "definition.requirements.0.name",
+        "Enter a name.",
+      ],
+      [
+        "create-object's slug",
+        createObject.input,
+        { slug: "s".repeat(101) },
+        "slug",
+        "A slug is at most 100 characters.",
+      ],
+      [
+        "create-attribute's slug",
+        createAttribute.input,
+        { slug: "s".repeat(101) },
+        "slug",
+        "A slug is at most 100 characters.",
+      ],
+      [
+        "create-process's name",
+        createProcess.input,
+        { name: "a\nb" },
+        "name",
+        nameSays.broken ?? "",
+      ],
+      ["create-form's name", createForm.input, { name: "a\nb" }, "name", nameSays.broken ?? ""],
+      [
+        "create-project's name",
+        createProject.input,
+        { name: "a\nb" },
+        "name",
+        nameSays.broken ?? "",
+      ],
+    ];
+    for (const [what, schema, input, path, message] of cases) {
+      const issues = schema.safeParse(input).error?.issues ?? [];
+      expect(
+        issues.some((i) => i.path.join(".") === path && i.message === message),
+        `${what}: ${JSON.stringify(issues.map((i) => [i.path.join("."), i.message]))}`,
+      ).toBe(true);
+    }
   });
 });
