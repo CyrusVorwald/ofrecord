@@ -80,18 +80,8 @@ export function InsightsPane(props: InsightsPaneProps) {
   // its first stage is in hand when it is chosen (review N5).
   const [wantStages, setWantStages] = useState(false);
   const stages = useStageChoices(input.project_id, unstaged || wantStages || !!reading.stages);
-  const [mark, setMark] = useState<Mark | null>(null);
   const insight = unstaged ? undefined : query.data;
-  const drilled = insight && props.drill ? markOfDrill(insight, props.drill) : null;
-  const press = (m: Mark) => {
-    const filter = insight && insight.subject === "cases" ? drillOf(insight, m) : null;
-    if (!insight || !filter) {
-      setMark(same(mark, m) ? null : m);
-      return;
-    }
-    setMark(null);
-    props.onDrill(same(drilled, m) ? null : { label: markLabel(insight, m), filter });
-  };
+  const { mark, drilled, press, setMark } = useMarks(insight, props.drill, props.onDrill);
   const change = (part: Partial<Reading>) => {
     setMark(null);
     const first = stages[0]?.key;
@@ -171,6 +161,29 @@ export function InsightsPane(props: InsightsPaneProps) {
 }
 
 const same = (a: Mark | null, b: Mark) => a?.group === b.group && a.segment === b.segment;
+
+/**
+ * The mark pressed and the bar the list is narrowed to (RL-11): a press on a bar of cases with a
+ * condition filters the list, or clears it when pressed again; any other lists its rows here.
+ */
+function useMarks(
+  insight: Insight | undefined,
+  drill: QueryFilter | undefined,
+  onDrill: InsightsPaneProps["onDrill"],
+) {
+  const [mark, setMark] = useState<Mark | null>(null);
+  const drilled = insight && drill ? markOfDrill(insight, drill) : null;
+  const press = (m: Mark) => {
+    const filter = insight?.subject === "cases" ? drillOf(insight, m) : null;
+    if (!insight || !filter) {
+      setMark(same(mark, m) ? null : m);
+      return;
+    }
+    setMark(null);
+    onDrill(same(drilled, m) ? null : { label: markLabel(insight, m), filter });
+  };
+  return { mark, drilled, press, setMark };
+}
 
 /** A bar as its chip names it: "Stage: Review", with its segment, "Stage: Review, Overdue". */
 function markLabel(insight: Insight, m: Mark): string {

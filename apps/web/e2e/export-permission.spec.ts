@@ -16,7 +16,6 @@ type Role = { id: string; name: string; permissions: string[] };
 test("an administrator takes export from a role, and its holder is offered no Export CSV", async ({
   page,
   signedIn,
-  person,
 }) => {
   test.skip(phone(page), "Settings › Roles is checked at the desktop; the menus are the same.");
   const admin = await signedIn("admin");
@@ -43,9 +42,8 @@ test("an administrator takes export from a role, and its holder is offered no Ex
     await expect(box).toHaveAccessibleDescription(/Cases, records, and insights/);
     expect(await axe(page)).toEqual([]);
 
-    const reviewer = await person("reviewer");
-    await page.context().clearCookies();
-    await page.context().addCookies((await reviewer.ctx.storageState()).cookies);
+    // The page now as the reviewer, whose session cookie replaces the admin's.
+    const reviewer = await signedIn("reviewer");
     await page.goto(`/projects/${slug}/cases?view=all`);
     await expect(page.getByRole("link").filter({ hasText: /^Case 2\D/ })).toBeVisible();
     await page.getByRole("button", { name: "Case list actions" }).click();

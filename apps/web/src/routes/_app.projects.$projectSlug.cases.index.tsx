@@ -8,7 +8,7 @@ import {
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { CaseList, type ListPlaces } from "@/components/cases/case-list";
-import { CaseListMenu, useCaseExport } from "@/components/cases/case-list-menu";
+import { CaseListMenu, usePermittedCaseExport } from "@/components/cases/case-list-menu";
 import type { DisplayProps } from "@/components/cases/display-menu";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
@@ -119,9 +119,7 @@ function CasesPage() {
   const { data, error, isPlaceholderData } = query;
   // The cases picked in the list, which its menu exports in place of the whole list (RL-1).
   const [picked, setPicked] = useState<readonly string[]>([]);
-  const exportCases = useCaseExport(input, view.name);
-  // The selection bar's Export CSV, absent where the reader's role may not export (owner, 27 October).
-  const mayExportCases = mayRun(useSession(), "export-cases", project.id);
+  const exportCases = usePermittedCaseExport(project.id, input, view.name);
   const { mayStart, mayEnable } = useStart();
   const navigateTo = useNavigate();
   useActions(
@@ -272,7 +270,7 @@ function CasesPage() {
                 columnNames={Object.fromEntries(fields.map((f) => [f.key, f.name]))}
                 more={isPlaceholderData ? undefined : query}
                 onPicked={setPicked}
-                onExport={mayExportCases ? exportCases : undefined}
+                onExport={exportCases}
               />
               <HiddenByFilters
                 count={hidesRows}

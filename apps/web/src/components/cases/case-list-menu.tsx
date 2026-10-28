@@ -28,7 +28,16 @@ function caseExportInput(input: ListInput, listName: string): OperationInput<"ex
  * The case list's export, of the whole list or of the cases picked, as the menu and the selection
  * bar both ask for it (second review N9): saved at once when short, else followed in a toast.
  */
-export function useCaseExport(input: ListInput, listName: string) {
+/**
+ * The selection bar's export of the cases picked, absent where the reader's role may not export
+ * (owner, 27 October).
+ */
+export function usePermittedCaseExport(projectId: string, input: ListInput, listName: string) {
+  const exportCases = useCaseExport(input, listName);
+  return mayRun(useSession(), "export-cases", projectId) ? exportCases : undefined;
+}
+
+function useCaseExport(input: ListInput, listName: string) {
   const queryClient = useQueryClient();
   const exportCases = useWrite("export-cases", { invalidates: [] });
   return (picked: readonly string[] = []) =>

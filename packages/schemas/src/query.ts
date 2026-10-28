@@ -496,13 +496,8 @@ function aliasOf(f: QueryFilter): [keyof LegacyCaseFilters, string | boolean] | 
   if (!isCondition(f)) return null;
   const value = singleValue(f);
   if (value === undefined) return null;
-  // A Role's pool is its own flat filter, by the Role's name, never a person's (RL-4).
-  const role = f.field === "waiting_on" && typeof value === "string" ? roleOfValue(value) : null;
-  if (role !== null)
-    return f.op === "any_of" && Array.isArray(f.value) ? ["waiting_on_role", role] : null;
-  // A person an assignment names has no flat name; it stays in the tree.
-  if (f.field === "waiting_on" && typeof value === "string" && value.startsWith("actor:"))
-    return null;
+  const waiting = waitingOnAlias(f, value);
+  if (waiting !== undefined) return waiting;
   for (const key of legacyCaseFilterKeys) {
     const made = (legacyConditions[key] as (v: unknown) => QueryFilter)(value);
     if (
@@ -516,6 +511,22 @@ function aliasOf(f: QueryFilter): [keyof LegacyCaseFilters, string | boolean] | 
   }
   return null;
 }
+/**
+ * Waiting on's own flat names (RL-4): a Role's pool is `waiting_on_role`, by the Role's name, never
+ * a person's, and a person an assignment names has none, staying in the tree; undefined for any
+ * other value, which the flat filters' table reads back.
+ */
+function waitingOnAlias(
+  f: QueryCondition,
+  value: string | boolean,
+): [keyof LegacyCaseFilters, string] | null | undefined {
+  if (f.field !== "waiting_on" || typeof value !== "string") return undefined;
+  const role = roleOfValue(value);
+  if (role !== null)
+    return f.op === "any_of" && Array.isArray(f.value) ? ["waiting_on_role", role] : null;
+  return value.startsWith("actor:") ? null : undefined;
+}
+
 const singleValue = (c: QueryCondition): string | boolean | undefined =>
   Array.isArray(c.value) && c.value.length === 1
     ? String(c.value[0])

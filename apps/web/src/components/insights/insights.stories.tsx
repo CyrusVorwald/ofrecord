@@ -3,18 +3,9 @@ import { expect, fn, type Mock, waitFor, within } from "storybook/test";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
-import { processOptions } from "@/lib/intake";
 import { keys } from "@/lib/keys";
 import { processList } from "@/lib/tables";
-import {
-  PROCESS_ID,
-  PROJECT_ID,
-  page,
-  processListItem,
-  processVersion,
-  purchaseDefinition,
-  purchaseSentences,
-} from "@/testing/stories";
+import { PROJECT_ID, page, processListItem, purchaseProcessQuery } from "@/testing/stories";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
 import { DotChart } from "./dot-chart";
@@ -479,18 +470,7 @@ export const Later: Story = {
 /** The Project's processes, whose stages time in stage offers. */
 const processQueries = [
   [processList(PROJECT_ID).queryKey, page([processListItem()])],
-  [
-    processOptions(PROJECT_ID, PROCESS_ID).queryKey,
-    {
-      process: processListItem(),
-      current_version: processVersion(2, {
-        definition: purchaseDefinition,
-        sentences: purchaseSentences,
-      }),
-      intake_form: null,
-      object_attributes: [],
-    },
-  ],
+  purchaseProcessQuery(),
 ] as const;
 const staged = {
   project_id: PROJECT_ID,

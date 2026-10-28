@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { type CasesSearch, listDefaults } from "@/lib/case-list";
-import { processOptions } from "@/lib/intake";
 import type { ListField } from "@/lib/query-fields";
 import { objectList, recordOptions, records } from "@/lib/tables";
 import { json } from "@/testing/fixtures";
@@ -18,10 +17,7 @@ import {
   page,
   partyObject,
   people,
-  processListItem,
-  processVersion,
-  purchaseDefinition,
-  purchaseSentences,
+  purchaseProcessQuery,
   recordRow,
   wide,
 } from "@/testing/stories";
@@ -148,21 +144,7 @@ export const WaitingOnARole: Story = {
   globals: wide,
   args: { search: { assignee_actor_id: "me" } },
   parameters: {
-    queries: [
-      ...listQueries(),
-      [
-        processOptions(PROJECT_ID, PROCESS_ID).queryKey,
-        {
-          process: processListItem(),
-          current_version: processVersion(2, {
-            definition: purchaseDefinition,
-            sentences: purchaseSentences,
-          }),
-          intake_form: null,
-          object_attributes: [],
-        },
-      ],
-    ],
+    queries: [...listQueries(), purchaseProcessQuery()],
   },
   play: async ({ canvas, args, userEvent }) => {
     const trigger = await openFilter(canvas, userEvent);
