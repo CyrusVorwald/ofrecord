@@ -1,48 +1,40 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { Issue } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
+import { addressPartNames } from "@ofrecord/schemas/lists";
 import { sql } from "drizzle-orm";
+import type { z } from "zod";
 import { invalid, invalidFields, isServiceError } from "../errors.ts";
+import { idKey, pagedRowsBy } from "../pagination.ts";
 import { loadObject } from "../records/index.ts";
 import { type AttributeDef, attributesOfObject, checkNamed } from "../records/values.ts";
 import { implement } from "../registry/definition.ts";
 import { jsonb } from "../sql.ts";
 import { applyImport, undoImport } from "./apply.ts";
 import { notImportable, type Override } from "./cells.ts";
+import { autoMap, keyOf } from "./columns.ts";
 import { readSheet, SheetProblem } from "./csv.ts";
-import { draftOf, jobOut, limitPlans, live, loadJob, writable } from "./job.ts";
+import { countsOf, draftOf, jobOut, limitPlans, loadJob, writable } from "./job.ts";
+import { namingOf } from "./plan.ts";
 
-/** A name as a column's header and an Attribute are compared: its letters and digits, lowercase. */
-const folded = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-/** Each column matched to the Attribute of its name or key, each Attribute to one column at most. */
-function autoMap(header: readonly string[], attributes: readonly AttributeDef[]) {
-  const taken = new Set<string>();
-  return header.map((name) => {
-    const a = live(attributes).find(
-      (x) =>
-        !taken.has(x.slug) &&
-        notImportable(x.type) === null &&
-        (folded(x.name) === folded(name) || folded(x.slug) === folded(name)),
-    );
-    if (!a) return null;
-    taken.add(a.slug);
-    return a.slug;
-  });
-}
-
-/** What is wrong with a column filling `slug`, given the column that already fills it, if any. */
+/**
+ * What is wrong with a column filling `key`, an Attribute or a part of an address, given the
+ * column that already fills it, if any.
+ */
 function mappingProblem(
-  slug: string,
+  key: string,
   attributes: readonly AttributeDef[],
   other: number | undefined,
 ): string | null {
+  const { slug, part } = keyOf(key);
   const a = attributes.find((x) => x.slug === slug);
   if (!a) return `There is no attribute ${slug} on this object.`;
   if (a.archived_at) return `${a.name} is archived.`;
-  const why = notImportable(a.type);
+  if (a.type !== "location" && key !== slug) return `${a.name} has no parts to fill.`;
+  const why = part ? null : notImportable(a);
   if (why) return why;
-  return other === undefined ? null : `Column ${other + 1} already fills ${a.name}.`;
+  const what = part ? `${addressPartNames[part]} of ${a.name}` : a.name;
+  return other === undefined ? null : `Column ${other + 1} already fills ${what}.`;
 }
 
 /** Every problem with a mapping, each at its column, as one reply. */
@@ -80,10 +72,11 @@ const createImport = implement(contracts.createImport, {
       throw invalid(error.message, [{ path: ["text"], message: error.message }]);
     }
     const id = uuidv7();
+    const naming = (await namingOf(ctx.tx, object.id, attributes))?.slug ?? null;
     await ctx.tx.execute(
       sql`INSERT INTO import_jobs (id, organization_id, project_id, target, object_id, file_name, columns, rows, line_numbers, row_count, mapping, created_at, created_by_actor_id)
           VALUES (${id}, ${ctx.session.organizationId}, ${object.project_id}, 'records', ${object.id}, ${input.file_name},
-                  ${jsonb(sheet.header)}, ${jsonb(sheet.rows)}, ${jsonb(sheet.lines)}, ${sheet.rows.length}, ${jsonb(autoMap(sheet.header, attributes))}, ${ctx.now}, ${ctx.actor.id})`,
+                  ${jsonb(sheet.header)}, ${jsonb(sheet.rows)}, ${jsonb(sheet.lines)}, ${sheet.rows.length}, ${jsonb(autoMap(sheet.header, attributes, naming))}, ${ctx.now}, ${ctx.actor.id})`,
     );
     return jobOut(ctx, await loadJob(ctx, id), attributes);
   },
@@ -96,10 +89,11 @@ const mapImport = implement(contracts.mapImport, {
     limitPlans(ctx);
     const issues = mappingIssues(input.mapping, job.columns.length, attributes);
     if (issues.length) throw invalidFields(issues);
+    const onMatch = input.on_match ?? job.on_match;
     await ctx.tx.execute(
-      sql`UPDATE import_jobs SET mapping = ${jsonb(input.mapping)} WHERE id = ${job.id}`,
+      sql`UPDATE import_jobs SET mapping = ${jsonb(input.mapping)}, on_match = ${onMatch} WHERE id = ${job.id}`,
     );
-    return jobOut(ctx, { ...job, mapping: input.mapping }, attributes);
+    return jobOut(ctx, { ...job, mapping: input.mapping, on_match: onMatch }, attributes);
   },
 });
 
@@ -153,7 +147,42 @@ const reviewImport = implement(contracts.reviewImport, {
   },
 });
 
+/**
+ * An object's imports, newest first (records-lists RL-6), as Attio's and Pipedrive's import history
+ * list them; row security lists each to whoever may read it, as `get-import` reads it.
+ */
+const listImports = implement(contracts.listImports, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const object = await loadObject(ctx, input.object_id);
+    const page = await pagedRowsBy<ImportListed>(
+      ctx.tx,
+      input,
+      { name: contracts.listImports.name, direction: "desc", keys: [idKey(sql`j.id`)] },
+      (
+        p,
+      ) => sql`SELECT j.id, j.file_name, j.status, j.row_count, j.outcome, j.created_at, j.created_by_actor_id,
+                        j.applied_at, j.applied_by_actor_id, j.undo_until, j.undone_at, j.undone_by_actor_id
+                   FROM import_jobs j WHERE j.object_id = ${object.id} AND ${p.after} ${p.tail}`,
+    );
+    return {
+      ...page,
+      items: page.items.map(({ outcome, ...j }) => ({
+        ...j,
+        counts: j.status === "draft" || !outcome.rows ? null : countsOf(outcome.rows),
+      })),
+    };
+  },
+});
+
+/** An import's row as listed; its instants are serialized as the contract answers them. */
+type ImportListed = Omit<
+  z.input<typeof contracts.listImports.output>["items"][number],
+  "counts"
+> & { outcome: { rows?: { outcome: "create" | "update" | "skip" }[] } };
+
 export const importOperations = [
+  listImports,
   createImport,
   mapImport,
   getImport,

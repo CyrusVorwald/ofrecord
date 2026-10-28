@@ -1,3 +1,4 @@
+import { checkElement } from "@ofrecord/schemas/value-checks";
 import { optionsOf } from "../records/values.ts";
 
 /**
@@ -26,9 +27,12 @@ export type Cell = { value: unknown } | { problem: string } | { blank: true };
 /** A person's choice for a value in the review (Attio's override): a value, or the cell left blank. */
 export type Override = { value: unknown } | { skip: true };
 
-/** Why a type cannot be imported from a cell, or null where it can. */
-export function notImportable(type: string): string | null {
-  return type === "location" ? "An address cannot be imported from a spreadsheet yet." : null;
+/**
+ * Why a column cannot fill an Attribute whole, or null where it can: an address is filled a part a
+ * column, such as City (records-lists 6.6), since one cell cannot say which part is which.
+ */
+export function notImportable(a: { name: string; type: string }): string | null {
+  return a.type === "location" ? `Choose a part of ${a.name}, such as City.` : null;
 }
 
 /** A whole or decimal number as a spreadsheet writes one, its thousands grouped or not. */
@@ -58,8 +62,19 @@ const choice: Reader = (a, text) => {
       );
 };
 
+/**
+ * An address or a number judged as a record's edit judges it (records-lists 5.2), so a bad one is
+ * listed for review, where it may be skipped, and its row is skipped with the same sentence.
+ */
+const judged: Reader = (a, text) => {
+  const checked = checkElement(a, text);
+  return checked.ok ? { value: checked.value } : fail(checked.message);
+};
+
 /** How each type reads one element of a cell; a type not named takes the text as it is. */
 const readers: Record<string, Reader> = {
+  email: judged,
+  phone: judged,
   number,
   rating: number,
   // "$1,250.00", "1250 USD", "USD 1,250": the amount, and the code where the cell has one.
@@ -122,7 +137,7 @@ export function cellValue(
   if (override) return "skip" in override ? { blank: true } : { value: override.value };
   const text = cell.trim();
   if (text === "") return { blank: true };
-  const why = notImportable(a.type);
+  const why = notImportable(a);
   if (why) return { problem: why };
   const several = a.is_multi_value;
   const parts = several

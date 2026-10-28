@@ -8,6 +8,8 @@ import { constraints, createdByActorId, organizationId, type Scoped } from "./te
 export const importTargets = ["records"] as const;
 /** Mapped and planned; applied, and open to an Undo until `undo_until`; or undone within it. */
 export const importStatuses = ["draft", "applied", "undone"] as const;
+/** What a row whose name matches a record already there does (records-lists RL-5c). */
+export const importOnMatch = ["skip", "update", "create"] as const;
 
 /**
  * One import of a spreadsheet (wave 7, OR-7; docs/data-model.md, Imports): the file's columns and
@@ -43,6 +45,11 @@ export const importJobs = pgTable(
      * | { skip: true } } }`, which every row holding that cell takes.
      */
     overrides: jsonb("overrides").notNull().default(emptyObject),
+    /**
+     * While no unique Attribute is mapped, what a row does whose name matches a Record already
+     * there: skipped (the default), made to update that Record, or created anyway.
+     */
+    onMatch: text("on_match", { enum: importOnMatch }).notNull().default("skip"),
     /** Once applied, each row's outcome and its Record, and what each updated Record held before. */
     outcome: jsonb("outcome").notNull().default(emptyObject),
     status: text("status", { enum: importStatuses }).notNull().default("draft"),
@@ -64,6 +71,7 @@ export const importJobs = pgTable(
       c.actor(t.undoneByActorId, "undone_by_actor_id"),
       c.oneOf(t.target, importTargets),
       c.oneOf(t.status, importStatuses),
+      c.oneOf(t.onMatch, importOnMatch),
       c.check(
         "applied",
         sql`(${t.status} = 'draft') = (${t.appliedAt} IS NULL AND ${t.appliedByActorId} IS NULL AND ${t.undoUntil} IS NULL)`,

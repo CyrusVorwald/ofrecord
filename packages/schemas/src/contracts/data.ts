@@ -151,6 +151,11 @@ export const ValueRow = z
     project_id: z.string().nullable(),
     /** For a reference the reader can see, the Record it names, so the value links to it (wave 7). */
     reference: since(RecordLink.nullable(), "2026-10-21"),
+    /**
+     * For a value an import wrote or put back, that import, when the reader reads it, so the
+     * history says "by import parties.csv" with a link (records-lists RL-6); else null.
+     */
+    import: since(z.object({ id: z.string(), file_name: z.string() }).nullable(), "2026-10-21"),
   })
   .meta({ id: "ValueRow" });
 

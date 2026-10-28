@@ -111,6 +111,16 @@ export const countedAttributeTypes = ["select", "checkbox", "location", "multi_s
 /** An address's parts, in the order it is written and its fields show them. */
 export const addressParts = ["line1", "line2", "city", "region", "postal_code", "country"] as const;
 
+/** Each address part's name, as its field and an import's column choice say it. */
+export const addressPartNames: Record<(typeof addressParts)[number], string> = {
+  line1: "Address line 1",
+  line2: "Address line 2",
+  city: "City",
+  region: "State or region",
+  postal_code: "Postal code",
+  country: "Country",
+};
+
 /**
  * The types a Form field takes, each an Attribute type, so an intake answer can seed a Record; a
  * record field takes its Object from the Attribute it saves to.

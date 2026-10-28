@@ -10,7 +10,16 @@ import type { OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { notImportable, type Override } from "./cells.ts";
-import { currencyPartners, distinctValues, type PlannedRow, planRows } from "./plan.ts";
+import { autoMap, partsOf } from "./columns.ts";
+import {
+  currencyPartners,
+  distinctValues,
+  namingOf,
+  type OnMatch,
+  type Plan,
+  type PlannedRow,
+  planRows,
+} from "./plan.ts";
 
 /** How many rows a plan shows before the skipped ones, as Airtable's and Attio's previews do. */
 const PREVIEW_ROWS = 20;
@@ -40,6 +49,7 @@ export interface JobRow {
   line_numbers: number[];
   mapping: (string | null)[];
   overrides: Record<string, Record<string, Override>>;
+  on_match: OnMatch;
   outcome: Outcome | Record<string, never>;
   created_at: Date;
   created_by_actor_id: string;
@@ -55,7 +65,7 @@ export async function loadJob(ctx: OperationContext, id: string, lock = sql``) {
   const job = await one<JobRow>(
     ctx.tx,
     sql`SELECT id, project_id, object_id, file_name, status, row_count, columns, rows, line_numbers, mapping,
-               overrides, outcome, created_at, created_by_actor_id, applied_at, applied_by_actor_id,
+               overrides, on_match, outcome, created_at, created_by_actor_id, applied_at, applied_by_actor_id,
                undo_until, undone_at, undone_by_actor_id
           FROM import_jobs WHERE id = ${id} ${lock}`,
   );
@@ -73,6 +83,7 @@ export const planInput = (job: JobRow) => ({
   rows: job.rows,
   lines: job.line_numbers,
   overrides: job.overrides,
+  onMatch: job.on_match,
 });
 
 /**
@@ -150,13 +161,14 @@ async function readableRecords(ctx: OperationContext, ids: readonly (string | nu
 async function plannedOf(ctx: OperationContext, job: JobRow, attributes: readonly AttributeDef[]) {
   if (job.status === "draft") {
     const plan = await planRows(ctx, job.object_id, attributes, planInput(job));
-    return { match: plan.match?.slug ?? null, planned: plan.rows };
+    return { match: plan.match?.slug ?? null, planned: plan.rows, duplicates: plan.duplicates };
   }
   const outcome = job.outcome as Outcome;
   const at = new Map(job.line_numbers.map((line, i) => [line, i]));
   return {
     match: outcome.match,
     planned: outcome.rows.map((r) => ({ ...r, cells: job.rows[at.get(r.row) ?? -1] ?? [] })),
+    duplicates: null as Plan["duplicates"],
   };
 }
 
@@ -166,7 +178,7 @@ export async function jobOut(
   job: JobRow,
   attributes: readonly AttributeDef[],
 ): Promise<z.input<typeof contracts.ImportJob>> {
-  const { match, planned } = await plannedOf(ctx, job, attributes);
+  const { match, planned, duplicates } = await plannedOf(ctx, job, attributes);
   const listed = shown(planned);
   const readable = await readableRecords(
     ctx,
@@ -177,6 +189,9 @@ export async function jobOut(
       ? await distinctValues(ctx.tx, attributes, planInput(job), contracts.IMPORT_REVIEW_VALUES)
       : { values: [], totals: [] };
   const partners = currencyPartners(attributes, job.mapping, job.columns);
+  // What the header alone would have chosen, so a column still on it reads "Matched by name".
+  const naming = await namingOf(ctx.tx, job.object_id, attributes);
+  const auto = autoMap(job.columns, attributes, naming?.slug ?? null);
   return {
     id: job.id,
     project_id: job.project_id,
@@ -192,6 +207,7 @@ export async function jobOut(
         .slice(0, 3),
       attribute: job.mapping[n] ?? null,
       currency_of: partners.get(n) ?? null,
+      auto_mapped: job.mapping[n] != null && job.mapping[n] === auto[n],
     })),
     attributes: live(attributes).map((a) => ({
       slug: a.slug,
@@ -199,9 +215,12 @@ export async function jobOut(
       type: a.type as never,
       is_required: a.is_required,
       is_unique: a.is_unique,
-      not_importable: notImportable(a.type),
+      not_importable: notImportable(a),
+      parts: partsOf(a),
     })),
     match_attribute: match,
+    on_match: job.on_match,
+    possible_duplicates: duplicates,
     counts: countsOf(planned),
     rows: listed.map(({ row, outcome, record_id, cells, problems }) => ({
       row,

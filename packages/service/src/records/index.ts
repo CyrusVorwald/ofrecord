@@ -1002,15 +1002,27 @@ const getRecordHistory = implement(contracts.getRecordHistory, {
     const at = input.as_of ?? null;
     // Newest first, as field history answers what changed lately.
     const found = await pagedRowsBy<
-      Omit<z.input<typeof ValueRow>, "text"> & { type: string; config: Record<string, unknown> }
+      Omit<z.input<typeof ValueRow>, "text" | "import"> & {
+        type: string;
+        config: Record<string, unknown>;
+        import_id: string | null;
+        import_file_name: string | null;
+      }
     >(
       ctx.tx,
       input,
       { name: contracts.getRecordHistory.name, direction: "desc", keys: [idKey(sql`v.id`)] },
       (
         p,
-      ) => sql`SELECT ${valueHistoryColumns(at)}, a.name AS attribute_name, a.type, a.config, c.number AS case_number, c.project_id
+      ) => sql`SELECT ${valueHistoryColumns(at)}, a.name AS attribute_name, a.type, a.config, c.number AS case_number, c.project_id,
+                      j.id AS import_id, j.file_name AS import_file_name
             FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id LEFT JOIN cases c ON c.id = v.case_id
+            -- The import whose apply or undo wrote the value (records-lists RL-6), when the reader reads it.
+            LEFT JOIN LATERAL (SELECT ij.id, ij.file_name FROM import_jobs ij
+                                WHERE v.channel = 'import' AND ij.object_id = ${record.object_id}
+                                  AND (ij.applied_at = v.active_from OR ij.undone_at = v.active_from)
+                                  AND ij.outcome -> 'rows' @> jsonb_build_array(jsonb_build_object('record_id', v.record_id::text))
+                                ORDER BY ij.id LIMIT 1) j ON true
            WHERE ${valueHistoryWhere({ recordId: record.id, asOf: at })}
              AND (${input.attribute ?? null}::text IS NULL OR a.slug = ${input.attribute ?? null})
              AND ${p.after} ${p.tail}`,
@@ -1022,8 +1034,9 @@ const getRecordHistory = implement(contracts.getRecordHistory, {
     );
     return {
       ...found,
-      items: found.items.map(({ type, config, ...v }) => ({
+      items: found.items.map(({ type, config, import_id, import_file_name, ...v }) => ({
         ...v,
+        import: import_id ? { id: import_id, file_name: import_file_name as string } : null,
         text: textOf({ type, config }, v.value),
         reference: linkOf(links, referencedId(type, v.value)),
       })),

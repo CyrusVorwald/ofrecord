@@ -135,6 +135,7 @@ export const tableGrants = {
       "rows",
       "mapping",
       "overrides",
+      "on_match",
       "outcome",
       "status",
       "applied_by_actor_id",

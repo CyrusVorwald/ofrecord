@@ -420,6 +420,12 @@ export const operations = {
     pathFields: [],
     permissions: ["project.read"],
   },
+  "list-imports": {
+    method: "GET",
+    path: "/objects/{object_id}/imports",
+    pathFields: ["object_id"],
+    permissions: ["project.read"],
+  },
   "create-import": {
     method: "POST",
     path: "/imports",
