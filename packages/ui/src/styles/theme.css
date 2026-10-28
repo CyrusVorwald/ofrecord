@@ -82,7 +82,7 @@
   /* The one accent, indigo: what waits on the reader. shadcn's --accent above is the neutral hover fill. */
   --brand: oklch(0.51 0.2 268);
   --brand-foreground: oklch(0.985 0.003 268);
-  --destructive: oklch(0.53 0.21 27.325);
+  --destructive: oklch(0.505 0.2 27.325);
   --overlay: oklch(0.2 0.02 268 / 12%);
   /* A PDF page is paper in both modes, so these are defined once, here; highlights are multiplied
      onto it, so its text stays dark. */
@@ -168,7 +168,7 @@
   :root {
     --muted-foreground: oklch(0.4 0.014 268);
     --brand: oklch(0.42 0.2 268);
-    --destructive: oklch(0.4 0.16 27.325);
+    --destructive: oklch(0.38 0.15 27.325);
     --success: oklch(0.37 0.09 150);
     --warning: oklch(0.38 0.09 60);
     --border: oklch(0.52 0.012 268);
@@ -181,7 +181,7 @@
   .dark {
     --muted-foreground: oklch(0.86 0.008 268);
     --brand: oklch(0.87 0.08 268);
-    --destructive: oklch(0.91 0.06 22.216);
+    --destructive: oklch(0.93 0.05 22.216);
     --success: oklch(0.93 0.08 150);
     --warning: oklch(0.94 0.08 75);
     --border: oklch(0.66 0.012 268);

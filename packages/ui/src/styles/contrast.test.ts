@@ -188,14 +188,23 @@ describe.each([
       .find((c) => c.startsWith(prefix));
     return Number(tint?.slice(prefix.length)) / 100;
   };
+  // A dialog's acts sit in its footer, on --muted; an alert dialog's on --muted at 50% over
+  // --popover (spot check R3-6).
+  const surfaceOf = (under: string): Rgb =>
+    under === "muted/50 over popover"
+      ? over(colour("muted"), opaque("popover"), 0.5)
+      : opaque(under);
   it.each(
     (["rest", "hover"] as const).flatMap((state) =>
-      ["background", "card", "popover"].map((under) => ({ state, under })),
+      ["background", "card", "popover", "muted", "muted/50 over popover"].map((under) => ({
+        state,
+        under,
+      })),
     ),
   )(
     "--destructive over the destructive button's $state tint on --$under meets 4.5:1",
     ({ state, under }) => {
-      const surface = over(colour("destructive"), opaque(under), destructiveTint(state));
+      const surface = over(colour("destructive"), surfaceOf(under), destructiveTint(state));
       expect(ratio(over(colour("destructive"), surface), surface)).toBeGreaterThanOrEqual(
         least(TEXT),
       );

@@ -215,7 +215,9 @@ export function useProblems(error: Error | null, fields: [path: string, id: stri
  * on the document, so every form's fields clear their problem as they are edited. Heard as the
  * event bubbles, after React's own `onChange` has taken the value, and set a moment later: set in
  * the capture phase, its render ran first and put a controlled field's old value back, so the
- * first key after a refusal was lost.
+ * first key after a refusal was lost. So a field whose own `onChange` stops the event's
+ * propagation, as Record choice's search does (typing there fills nothing until a record is
+ * chosen), keeps its problem while typed into, and clears it on the change it does let through.
  */
 function useChangedSince(error: Error | null, fields: [path: string, id: string][]) {
   const [changed, setChanged] = useState({ error, ids: new Set<string>() });

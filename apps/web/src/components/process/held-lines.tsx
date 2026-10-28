@@ -35,7 +35,12 @@ export function HeldLines({
     <li
       key={l.key}
       title={l.text}
-      className={cn("truncate", i >= shown && "sr-only", !l.muted && "text-foreground")}
+      // A lone line may take both lines, so a finding keeps its point (spot check R3-3).
+      className={cn(
+        lines.length === 1 ? "line-clamp-2" : "truncate",
+        i >= shown && "sr-only",
+        !l.muted && "text-foreground",
+      )}
     >
       {l.lead && <span className="font-medium">{l.lead} </span>}
       {l.text}
