@@ -2,6 +2,7 @@ import { wallTime } from "@ofrecord/schemas/wall-time";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { defineJobKind } from "../jobs/define.ts";
+import { inSavepoint } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
@@ -42,11 +43,14 @@ const summaryZone = (zone: string) =>
  */
 export const SEND_DIGESTS_JOB = "send-digests";
 const SEND_DIGEST_JOB = "send-digest";
+const SEND_DIGEST_ATTEMPTS = 3;
 const HOUR_MS = 3_600_000;
 
+/** The start of the hour `at` is in: the slot it falls in. */
+const slotAt = (at: Date): Date => new Date(Math.floor(at.getTime() / HOUR_MS) * HOUR_MS);
+
 /** The start of the hour after `now`. */
-export const nextDigestSlot = (now: Date): Date =>
-  new Date((Math.floor(now.getTime() / HOUR_MS) + 1) * HOUR_MS);
+export const nextDigestSlot = (now: Date): Date => new Date(slotAt(now).getTime() + HOUR_MS);
 
 /** Enqueues the run of `slot` for the scope's Organization; one per slot, however often asked. */
 const scheduleDigests = (tx: Tx, scope: Scope, slot: Date) =>
@@ -54,8 +58,10 @@ const scheduleDigests = (tx: Tx, scope: Scope, slot: Date) =>
 
 /**
  * Starts the hourly run in each Organization that has none waiting, as its System Actor, from the
- * worker's maintenance: a new Organization's first, or a chain a failed run broke. Answers how many
- * it started; one that fails goes to `onError` and is tried again at the next maintenance.
+ * worker's maintenance: a new Organization's first, or a chain a failed run broke. It starts at the
+ * hour now is in, so whoever's 08:00 hour that is still has their summary late rather than a day
+ * late; the day's notice key keeps it to one. Answers how many it started; one that fails goes to
+ * `onError` and is tried again at the next maintenance.
  */
 export async function startDigests(
   deps: Pick<ServiceDeps, "db">,
@@ -76,9 +82,9 @@ export async function startDigests(
   for (const o of idle) {
     if (signal?.aborted) break;
     const scope = { organizationId: o.id, actorId: o.system_actor_id, now };
-    await withSession(deps.db, scope, (tx) =>
-      scheduleDigests(tx, scope, nextDigestSlot(now)),
-    ).catch(onError);
+    await withSession(deps.db, scope, (tx) => scheduleDigests(tx, scope, slotAt(now))).catch(
+      onError,
+    );
   }
   return idle.length;
 }
@@ -92,14 +98,44 @@ export function clockIn(now: Date, zone: string | null): { hour: number; day: st
   return { hour: wall.getUTCHours(), day: wall.toISOString().slice(0, 10) };
 }
 
-/** Why a held notice no longer belongs in the summary, as its own send would find; null when it does. */
-async function heldDrop(ctx: OperationContext, notice: NoticeRow): Promise<DropReason | null> {
-  const read = await noticeStanding(ctx, notice);
+/**
+ * Why a held notice no longer belongs in the summary, as its own send would find; null when it does.
+ * On a summary's last try, a notice that cannot be read is `unreadable`: read in a savepoint, so its
+ * failure leaves the transaction whole for the rest.
+ */
+async function heldDrop(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  lastTry: boolean,
+): Promise<DropReason | "unreadable" | null> {
+  const read = lastTry
+    ? await inSavepoint(ctx, (inner) => noticeStanding(inner, notice)).catch((error: unknown) => {
+        console.warn(
+          JSON.stringify({
+            event: "digest.notice_unreadable",
+            notification_id: notice.id,
+            message: "A held notice could not be read, so the summary was sent without it.",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        return "unreadable" as const;
+      })
+    : await noticeStanding(ctx, notice);
+  if (read === "unreadable") return read;
   return read && "drop" in read ? read.drop : null;
 }
 
-/** The Member's summary for `day`, of the notices they hold, each locked so a send cannot race it. */
-async function digestFor(ctx: OperationContext, actorId: string, day: string, zone: string) {
+/**
+ * The Member's summary for `day`, of the notices they hold, each locked so a send cannot race it.
+ * A notice that cannot be read fails the try, so a passing failure clears on the next; on the last
+ * try it is left out and still held, and the rest are sent. Dropping it would need a reason no row
+ * has and would lose a notice that may read tomorrow; held, it is in the next summary once it reads,
+ * is logged each day it does not, and never costs the person the rest of their summary.
+ */
+async function digestFor(
+  ctx: OperationContext,
+  { actorId, day, zone, lastTry }: { actorId: string; day: string; zone: string; lastTry: boolean },
+) {
   const held = await rows<NoticeRow>(
     ctx.tx,
     sql`SELECT ${noticeColumns} FROM notifications
@@ -115,7 +151,8 @@ async function digestFor(ctx: OperationContext, actorId: string, day: string, zo
   const dropped = new Map<DropReason, string[]>();
   for (const notice of held) {
     const reason =
-      modeOf(actorId, notice.kind) === "off" ? "preference" : await heldDrop(ctx, notice);
+      modeOf(actorId, notice.kind) === "off" ? "preference" : await heldDrop(ctx, notice, lastTry);
+    if (reason === "unreadable") continue;
     if (reason) dropped.set(reason, [...(dropped.get(reason) ?? []), notice.id]);
     else kept.push(notice.id);
   }
@@ -139,23 +176,24 @@ export const sendDigest = defineJobKind({
   name: SEND_DIGEST_JOB,
   payload: z.object({ actor_id: z.string(), day: z.string(), time_zone: z.string() }),
   key: (p) => `${SEND_DIGEST_JOB}:${p.actor_id}:${p.day}`,
-  maxAttempts: 3,
+  maxAttempts: SEND_DIGEST_ATTEMPTS,
   leaseSeconds: 60,
   async handler(ctx, job) {
     const p = job.payload;
-    await digestFor(ctx, p.actor_id, p.day, p.time_zone);
+    const lastTry = job.attempts >= SEND_DIGEST_ATTEMPTS;
+    await digestFor(ctx, { actorId: p.actor_id, day: p.day, zone: p.time_zone, lastTry });
   },
 });
 
 /**
- * The hour that `slot` names: the one given, or, for a run asked with none (the browser tests'
+ * The hour that `slot` names, to the hour: the one given, or, for a run asked with none (the browser tests'
  * `sendSummariesNow`, apps/web/e2e/support/notices.ts, which keys its own run), the hour it runs in.
  * Those tests time it in whole-hour `Etc/GMT` zones and wait out minutes 58 and 59, so the hour it
  * runs in is the hour they mean. The slot is read from the payload, never the job's `run_at`, which
  * a retry's wait moves on (queue.ts).
  */
 const slotOf = (payload: { slot?: string | undefined }, now: Date): Date =>
-  payload.slot ? new Date(payload.slot) : new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS);
+  slotAt(payload.slot ? new Date(payload.slot) : now);
 
 export const sendDigests = defineJobKind({
   name: SEND_DIGESTS_JOB,
