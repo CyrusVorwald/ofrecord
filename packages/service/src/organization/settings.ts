@@ -6,6 +6,7 @@ import { defaultCalendar } from "@ofrecord/schemas/working-calendar";
 import { sql } from "drizzle-orm";
 import { type AssistantSetting, assistantSetting } from "../assistant/enabled.ts";
 import { recountOnCalendar } from "../cases/deadline-sync.ts";
+import { organizationNames } from "../cases/load-state.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { caseMailboxOf, mailboxReader, scheduleCaseMailbox } from "../context/mailbox.ts";
 import { invalid, refused } from "../errors.ts";
@@ -320,8 +321,11 @@ const recomputeDeadlines = implement(contracts.recomputeDeadlines, {
         actor: { id: system.id, kind: "system", displayName: system.displayName },
         channel: "system",
       };
+      if (open.length === 0) return { cases: 0, moved: 0 };
+      // Read once for every Case, not once per Case (runtime R2-13).
+      const names = await organizationNames(tx);
       let count = 0;
-      for (const c of open) count += await recountOnCalendar(as, c.id, calendar, { dryRun });
+      for (const c of open) count += await recountOnCalendar(as, c.id, calendar, { dryRun, names });
       return { cases: open.length, moved: count };
     });
     // A preview counts what would move and changes and records nothing.
