@@ -106,7 +106,18 @@ const onTheirOwn: Pair[] = [...block(":root").keys()]
 const pairs: Pair[] = [
   ...onTheirOwn,
   { on: "foreground", under: "card", min: TEXT },
-  ...["background", "card"].map((under) => ({ on: "muted-foreground", under, min: TEXT })),
+  // Muted text over every surface it is drawn on: a page, a card, a menu, a selected row, a hover,
+  // and the sidebar's frame and its current and hovered item.
+  ...[
+    "background",
+    "card",
+    "popover",
+    "muted",
+    "accent",
+    "secondary",
+    "sidebar",
+    "sidebar-accent",
+  ].map((under) => ({ on: "muted-foreground", under, min: TEXT })),
   ...["destructive", "success", "warning", "brand"].flatMap((c) =>
     ["background", "card"].map((under) => ({ on: c, under, min: TEXT })),
   ),

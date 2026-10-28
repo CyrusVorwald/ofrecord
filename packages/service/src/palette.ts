@@ -9,7 +9,7 @@ export const palette = {
   light: {
     background: "#ffffff",
     foreground: "#13161d",
-    "muted-foreground": "#686c74",
+    "muted-foreground": "#656971",
     border: "#e3e4e9",
     primary: "#1c1f27",
     "primary-foreground": "#f9fafc",

@@ -140,7 +140,7 @@ const STYLE = `
   --background: oklch(1 0 0);
   --foreground: oklch(0.2 0.014 268);
   --muted: oklch(0.97 0.004 268);
-  --muted-foreground: oklch(0.53 0.014 268);
+  --muted-foreground: oklch(0.52 0.014 268);
   --border: oklch(0.92 0.006 268);
   --primary: oklch(0.24 0.016 268);
   --destructive: oklch(0.53 0.21 27.325);
