@@ -94,9 +94,12 @@ export function RolesPage() {
               {shown && (
                 <div id={`role-${role.id}`} className="flex flex-col gap-3 pb-3 pl-9 text-sm">
                   <ul aria-label={`What ${role.name} allows`} className="list-disc pl-4">
-                    {role.permissions.map((p) => (
-                      <li key={p}>{permissionText[p as keyof typeof permissionText] ?? p}</li>
-                    ))}
+                    {/* Export is said once: by its box, to whoever switches it. */}
+                    {role.permissions
+                      .filter((p) => !(manages && p === "project.export"))
+                      .map((p) => (
+                        <li key={p}>{permissionText[p as keyof typeof permissionText] ?? p}</li>
+                      ))}
                   </ul>
                   {manages && <ExportSwitch role={role} />}
                   <p className="text-muted-foreground">

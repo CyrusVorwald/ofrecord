@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures.ts";
 import { axe, phone, stepTwoRows } from "./support/page.ts";
+import { expectPresses } from "./support/presses.ts";
 import { expectStill } from "./support/stability.ts";
 
 // Insights beside the case list, and the Decisions list a drill lands on (wave 6), against the
@@ -52,7 +53,7 @@ test("the pane reads the list's own cases: time to decide by requirement, a dril
   await expect(insights.getByText("Replayed: same 2 decisions, same numbers.")).toBeVisible();
 });
 
-test("a count's bar drills into the list as one more filter, and Escape closes the pane", async ({
+test("a count's bar filters the list at once, as a chip of its own, and Escape closes the pane (RL-11)", async ({
   page,
   atApproval,
 }) => {
@@ -60,9 +61,13 @@ test("a count's bar drills into the list as one more filter, and Escape closes t
     `${list}?q=${atApproval.run}&insights=${reading({ measure: "cases", slice: "process" })}`,
   );
   const insights = pane(page);
-  await insights.getByRole("button", { name: /^Purchase request/ }).click();
-  await insights.getByRole("button", { name: "Show in the list" }).click();
-  await expect(page).toHaveURL(/process_id=/);
+  const bar = insights.getByRole("button", { name: /^Purchase request/ }).first();
+  // One press: no second list in the pane, no Show in the list (Linear's).
+  await expectPresses(page, () => bar.click(), 1);
+  await expect(page).toHaveURL(/drill=/);
+  await expect(page.getByText("Process: Purchase request (from Insights)")).toBeVisible();
+  await expect(insights.getByRole("button", { name: "Show in the list" })).toHaveCount(0);
+  await expect(bar).toHaveAttribute("aria-pressed", "true");
   if (!phone(page)) {
     await page.keyboard.press("Escape");
     await expect(pane(page)).toHaveCount(0);
@@ -162,4 +167,25 @@ test("the Requirements and Decisions lists answer the keys from load and open th
   await page.keyboard.press("Shift+F10");
   await expect(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
   await page.keyboard.press("Escape");
+});
+
+test("Insights opens on cases by stage, and rows stay one line beside it at 1440 (RL-11)", async ({
+  page,
+  atApproval,
+}) => {
+  test.skip(phone(page), "On a phone the pane is a sheet over the list.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${list}?q=${atApproval.run}`);
+  const row = page
+    .getByRole("link")
+    .filter({ hasText: new RegExp(`^Case ${atApproval.caseNumber}\\D`) });
+  await expect(row).toBeVisible();
+  // Insights in one press, which opens on the question everyone has: cases counted by stage.
+  await expectPresses(page, () => page.getByRole("button", { name: "Insights" }).click(), 1);
+  const insights = pane(page);
+  await expect(insights.getByLabel("Measure")).toHaveValue("cases");
+  await expect(insights.getByLabel("Slice")).toHaveValue("stage");
+  const height = (await row.boundingBox())?.height ?? 0;
+  expect(height).toBeLessThanOrEqual(44);
+  expect(await axe(page)).toEqual([]);
 });
