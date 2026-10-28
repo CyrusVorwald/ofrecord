@@ -143,7 +143,7 @@ export async function record(
 const MANAGE_MEMBERS = "org.members.manage";
 
 function requireAdministration(ctx: OperationContext, grants: { projectId: string | null }[]) {
-  if (ctx.permissions.organization.has(MANAGE_MEMBERS)) return;
+  if (ctx.permissions.holds(MANAGE_MEMBERS, null)) return;
   for (const g of grants) {
     if (g.projectId === null) throw notPermitted();
     ctx.require("project.manage", g.projectId);

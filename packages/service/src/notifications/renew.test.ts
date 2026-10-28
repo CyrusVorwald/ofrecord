@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asSystem, systemPermissions } from "../permissions.ts";
+import { recorded } from "../registry/context.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { renewExpiringLink } from "./renew.ts";
@@ -112,7 +113,7 @@ describe.skipIf(!hasDatabase())("a link's renewal and hearing less", () => {
               ...ctx,
               tx,
               actor: { id: system.id, kind: "system", displayName: system.displayName },
-              permissions: systemPermissions(),
+              permissions: recorded(systemPermissions(), system.id),
               channel: "system",
             },
             { payload: { magic_link_id: link.id } } as never,

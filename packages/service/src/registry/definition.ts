@@ -9,6 +9,7 @@ import type {
   OperationDefinition,
   RuleRef,
 } from "@ofrecord/schemas";
+import type { PermissionName } from "@ofrecord/schemas/lists";
 import type { z } from "zod";
 import type { OutboundEvent } from "../events.ts";
 import type { EffectivePermissions } from "../permissions.ts";
@@ -264,6 +265,26 @@ export interface SignIn {
   at: Date | null;
 }
 
+/**
+ * The caller's permissions as a handler holds them: `require` and `requireOn`, and the decisions
+ * below, record that a permission decision ran, which the registry asks of a `handler`-scoped
+ * operation (`execute.ts`, the check-ran guard). Reading `organization` or `project()` records
+ * nothing: those are for showing what someone holds, never for deciding.
+ */
+export interface CallerPermissions extends EffectivePermissions {
+  /**
+   * Whether the caller holds `permission` in the Project, or Organization-wide when `projectId` is
+   * null: for a decision that does more than refuse. Never for display, since it records a check.
+   */
+  holds(permission: PermissionName, projectId: string | null): boolean;
+  /** Whether the caller holds `permission` Organization-wide or in any Project; a decision, as `holds`. */
+  holdsAnywhere(permission: PermissionName): boolean;
+  /** Whether `actorId` is the caller: a row they own is theirs to act on. Recorded only when it is. */
+  owns(actorId: string): boolean;
+  /** Whether any of the above, `require` or `requireOn` ran in this transaction. */
+  readonly decided: boolean;
+}
+
 /** What a handler receives: the caller's context inside an open transaction. */
 export interface OperationContext extends CallerContext {
   tx: Tx;
@@ -275,8 +296,8 @@ export interface OperationContext extends CallerContext {
   publicUrl: string;
   /** The build this process runs; `development` when none is named. */
   release: string;
-  /** Effective permissions of the acting Actor; see permissions.ts. */
-  permissions: EffectivePermissions;
+  /** Effective permissions of the acting Actor (permissions.ts), each decision recorded. */
+  permissions: CallerPermissions;
   /**
    * Refuses unless the Actor holds `permission` in the Project, or Organization-wide when
    * `projectId` is null; a Project the Actor holds nothing in is not found, never forbidden.
@@ -299,9 +320,26 @@ export interface OperationContext extends CallerContext {
  * Where the permission check for a read or write happens: `project` checks `permissions` in the
  * input's `project_id` before the handler; `organization` checks them Organization-wide; `handler`
  * leaves it to the handler, which learns the Project from the row it loads or filters rows to the
- * Projects the caller may read. Commands are checked by the engine.
+ * Projects the caller may read, and must record a check it made (`execute.ts`, the check-ran guard);
+ * `own` acts only on the caller's own rows, which row-level security or an owner filter confines,
+ * and asks no permission, so only a contract that declares none may name it. Commands are checked
+ * by the engine.
  */
-type PermissionScope = "project" | "organization" | "handler";
+type PermissionScope = "project" | "organization" | "handler" | "own";
+
+/**
+ * The scope a contract's implementation names: required for a read or a write, absent for a
+ * command, and `own` only where the contract declares no permission. Written without distributing
+ * over a union, so a contract whose kind or permissions widen falls on the side that names a scope
+ * and asks a permission.
+ */
+type ScopeOf<C extends OperationDefinition> = [C["kind"]] extends ["command"]
+  ? { scope?: never }
+  : {
+      scope: C["permissions"] extends readonly []
+        ? PermissionScope
+        : Exclude<PermissionScope, "own">;
+    };
 
 /**
  * Work an operation does before its transaction opens, such as reading an uploaded file back, so no
@@ -316,16 +354,20 @@ type Prepare<In, P = unknown> = (
 
 export interface Operation<In extends z.ZodType = z.ZodType, Out extends z.ZodType = z.ZodType>
   extends OperationDefinition<In, Out>,
-    Implementation<OperationDefinition<In, Out>, unknown, [prepared?: unknown]> {}
+    Handled<OperationDefinition<In, Out>, unknown, [prepared?: unknown]> {
+  /** Every read and write has one (`ScopeOf`); a command has none. */
+  scope?: PermissionScope;
+}
 
 /** What the service adds to a contract: where the permission check happens, and the handler. */
-interface Implementation<
+type Implementation<C extends OperationDefinition, P = unknown> = ScopeOf<C> & Handled<C, P>;
+
+/** The handler and the work around it. */
+interface Handled<
   C extends OperationDefinition,
   P = unknown,
   Rest extends unknown[] = [prepared: P],
 > {
-  /** Required for reads and writes; ignored for commands. */
-  scope?: PermissionScope;
   prepare?: Prepare<z.output<C["input"]>, P>;
   /**
    * Tries the transaction again when the database is busy, for an operation whose `prepare` did

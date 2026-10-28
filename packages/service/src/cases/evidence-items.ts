@@ -4,8 +4,8 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { CaseChecks } from "../checks/case-checks.ts";
 import { fileText, versionText } from "../documents/files.ts";
-import type { OperationContext } from "../registry/definition.ts";
-import { rows } from "../session/index.ts";
+import type { EffectivePermissions } from "../permissions.ts";
+import { rows, type Tx } from "../session/index.ts";
 import { currentVersionAt } from "./load-state.ts";
 import { evidenceColumns } from "./rows.ts";
 
@@ -38,7 +38,7 @@ export type EvidenceItemRow = Omit<
  * and Versions as of `asOf` (or now); the caller adds the WHERE clause and the order.
  */
 export function evidenceItemSelect(
-  ctx: Pick<OperationContext, "permissions">,
+  ctx: { permissions: EffectivePermissions },
   asOf: Date | null,
 ): SQL {
   const seen = sql`(d.id IS NOT NULL AND (d.project_id IS NULL OR ${ctx.permissions.projectFilter("project.read", sql`d.project_id`)}))`;
@@ -114,7 +114,7 @@ export function asShown(
  * results from `checks`, absent for a page that shows none.
  */
 export async function evidenceItems(
-  ctx: Pick<OperationContext, "tx" | "permissions">,
+  ctx: { tx: Tx; permissions: EffectivePermissions },
   input: { caseId: string; state: CaseState; asOf: Date | null; requirementRowId?: string },
   checks?: CaseChecks,
 ): Promise<z.input<typeof EvidenceItem>[]> {

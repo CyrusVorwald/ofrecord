@@ -101,7 +101,13 @@ const cancelCaseCallback = implement(contracts.cancelCaseCallback, {
     const found = await read(ctx, input.case_callback_id);
     // The App that named it, or someone who manages the Case's Project.
     const ownApp = found?.actor_id === ctx.actor.id;
-    if (!found || (!ownApp && !ctx.permissions.project(found.project_id).has("project.manage")))
+    if (
+      !found ||
+      !(
+        ctx.permissions.owns(found.actor_id) ||
+        ctx.permissions.holds("project.manage", found.project_id)
+      )
+    )
       throw notFound("That callback was not found.");
     if (found.ended_at) return asRow(found);
     // A wait that ended meanwhile, as at the Case's end, is answered as it stands, with no message.

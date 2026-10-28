@@ -138,19 +138,19 @@ const read = (ctx: OperationContext, through: string | undefined) => (g: Group) 
 });
 
 const markInboxRead = implement(contracts.markInboxRead, {
-  scope: "handler",
+  scope: "own",
   handler: (ctx, input) => writing(ctx, input.group_keys, read(ctx, input.through)),
 });
 
 const markAllInboxRead = implement(contracts.markAllInboxRead, {
-  scope: "handler",
+  scope: "own",
   handler: (ctx, input) =>
     writing(ctx, null, (g) => (g.done || !g.unread ? undefined : read(ctx, input.through)(g))),
 });
 
 /** Every notice of the group reads as new again; the mark tells a client not to read it at once. */
 const markInboxUnread = implement(contracts.markInboxUnread, {
-  scope: "handler",
+  scope: "own",
   handler: (ctx, input) =>
     writing(ctx, input.group_keys, (g) => ({
       ...g.marks,
@@ -160,7 +160,7 @@ const markInboxUnread = implement(contracts.markInboxUnread, {
 });
 
 const markInboxDone = implement(contracts.markInboxDone, {
-  scope: "handler",
+  scope: "own",
   handler: (ctx, input) =>
     writing(ctx, input.group_keys, (g) => ({
       ...g.marks,
@@ -170,7 +170,7 @@ const markInboxDone = implement(contracts.markInboxDone, {
 
 /** Done for every read group not snoozed, up to its newest notice, which it has read. */
 const markReadInboxDone = implement(contracts.markReadInboxDone, {
-  scope: "handler",
+  scope: "own",
   handler: (ctx) =>
     writing(ctx, null, (g) =>
       g.done || g.unread || g.snoozed
@@ -181,7 +181,7 @@ const markReadInboxDone = implement(contracts.markReadInboxDone, {
 
 /** Puts back the Done mark each group had, only ever moving it back. */
 const undoInboxDone = implement(contracts.undoInboxDone, {
-  scope: "handler",
+  scope: "own",
   handler: (ctx, input) => {
     const back = new Map(input.groups.map((g) => [g.group_key, g.done_through]));
     return writing(ctx, [...back.keys()], (g) => {
@@ -221,7 +221,7 @@ export const resurfaceInbox = defineJobKind({
 });
 
 const snoozeInbox = implement(contracts.snoozeInbox, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     const until = new Date(input.until);
     if (until <= ctx.now)
@@ -246,7 +246,7 @@ const snoozeInbox = implement(contracts.snoozeInbox, {
 });
 
 const unsnoozeInbox = implement(contracts.unsnoozeInbox, {
-  scope: "handler",
+  scope: "own",
   handler: (ctx, input) =>
     writing(ctx, input.group_keys, (g) =>
       g.marks.snoozed_until && g.marks.snoozed_until > ctx.now

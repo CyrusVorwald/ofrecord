@@ -400,7 +400,7 @@ async function insertIdentity(
 }
 
 const connectChatIdentity = implement(contracts.connectChatIdentity, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     if (ctx.actor.kind !== "member")
       throw notPermitted("Only a member can connect a chat account.");
@@ -432,7 +432,7 @@ const connectChatIdentity = implement(contracts.connectChatIdentity, {
 });
 
 const disconnectChatIdentity = implement(contracts.disconnectChatIdentity, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     const ended = await one<{ id: string; platform: ChatPlatform }>(
       ctx.tx,

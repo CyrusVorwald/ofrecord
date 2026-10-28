@@ -149,7 +149,7 @@ const fileFavouriteView = implement(contracts.fileFavouriteView, {
 
 /** Renames a folder: its favourites move to the new name, joining one of that name. */
 const renameFavouriteFolder = implement(contracts.renameFavouriteFolder, {
-  scope: "handler",
+  scope: "own",
   async handler(ctx, input) {
     const moved = await rows<{ view_id: string }>(
       ctx.tx,

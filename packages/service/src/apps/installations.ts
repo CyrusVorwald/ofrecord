@@ -527,7 +527,7 @@ const submitAppVersion = implement(contracts.submitAppVersion, {
     const row = await liveInstallation(ctx.tx, input.installation_id);
     // The App itself submits for its own Installation; anyone else must administer the Organization.
     if (ctx.actor.kind === "app") {
-      if (ctx.actor.id !== row.actor_id) throw notFound("That app was not found.");
+      if (!ctx.permissions.owns(row.actor_id)) throw notFound("That app was not found.");
     } else ctx.require("org.manage", null);
     const { manifest } = input;
     if (manifest.slug !== row.slug)
