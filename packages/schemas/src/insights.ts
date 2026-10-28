@@ -102,7 +102,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     slice: "state",
   },
   requirements: {
-    name: "Requirements by timeliness",
+    name: "Requirements by due date",
     description: "Number of case requirements, by how each stands against its due time.",
     subject: "requirements",
     chart: "bars",
@@ -156,7 +156,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     stages: true,
   },
   returns: {
-    name: "Returns",
+    name: "Cases returned",
     description:
       "Cases a person's return sent back, of the cases with a review or approval decision.",
     subject: "cases",
@@ -166,7 +166,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     fixed: "returned",
   },
   draft_outcomes: {
-    name: "Draft outcomes",
+    name: "Assistant drafts",
     description: "Drafts on these cases sent as is, edited and then sent, or discarded.",
     subject: "cases",
     chart: "bars",
@@ -195,7 +195,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     implied: { field: "how_identified", op: "any_of", value: ["agent"] },
   },
   sampled_disagreed: {
-    name: "Sampled and disagreed",
+    name: "Agent decisions people disagreed with",
     description: "Agent decisions a person reviewed in a sample and would have decided otherwise.",
     subject: "decisions",
     chart: "bars",
@@ -204,7 +204,7 @@ export const measures: Record<InsightMeasure, MeasureDefinition> = {
     later: "No agent decision has been sampled yet; sampling comes with agents.",
   },
   opened_and_decided: {
-    name: "Opened and closed",
+    name: "Requirements opened and closed",
     description: "Requirements opened and closed over time, each counted from the start.",
     subject: "requirements",
     chart: "burn_up",
@@ -251,12 +251,12 @@ const segments = (f: Pick<QueryField, "kind" | "many">) => sliceKinds.has(f.kind
 export const isDateField = (f: Pick<QueryField, "kind">) => dateKinds.has(f.kind);
 
 /**
- * Fields of a subject no Insight slices by, though the filter takes them: what a person waits on
- * and a Party are tested by their own SQL with no one value per row, and a Case's own Record is one
- * per row. A Delivery failed, a case no one can act on, and following are known only now.
+ * Fields of a subject no Insight slices by, though the filter takes them: a Party is tested by its
+ * own SQL with no one value per row, and a Case's own Record is one per row. A Delivery failed, a
+ * case no one can act on, and following are known only now. Whom a case waits on slices by each
+ * Role's pool and each person named (wave 7, RL-11), the keys its filter takes back.
  */
 const unsliced = new Set([
-  "waiting_on",
   "party",
   "record",
   "delivery_failed",

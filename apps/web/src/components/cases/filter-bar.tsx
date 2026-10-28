@@ -487,6 +487,17 @@ export function FilterBar({
         />
       ))}
       {savedOnly && <Chip label="More filters in this view" />}
+      {search.drill && (
+        // A bar of Insights pressed (RL-11), its own chip, which a View does not save.
+        <Chip
+          label={`${search.drill.label} (from Insights)`}
+          clear="Clear the insight's filter"
+          onClear={() => {
+            unset("drill");
+            focusFilter();
+          }}
+        />
+      )}
       <ConditionChips
         tree={search.filter}
         fieldOf={(key) => fields.find((f) => f.key === key)}

@@ -203,6 +203,7 @@ interface Args {
   onReplay: Mock;
   onReading: Mock;
   onClose: Mock;
+  onDrill: Mock;
 }
 
 const meta: Meta<Args> = {
@@ -215,6 +216,7 @@ const meta: Meta<Args> = {
     onReplay: fn(),
     onReading: fn(),
     onClose: fn(),
+    onDrill: fn(),
   },
   decorators: [
     (Story) => (
@@ -372,8 +374,13 @@ const input = { project_id: "p", measure: "time_to_decide" } as const;
 const paneOn = (
   reading: Reading,
   read: ReturnType<NonNullable<Parameters<typeof InsightsPane>[0]["input"]>>,
-  args: { onReading: (reading: Reading) => void; onClose?: () => void },
+  args: {
+    onReading: (reading: Reading) => void;
+    onClose?: () => void;
+    onDrill?: Parameters<typeof InsightsPane>[0]["onDrill"];
+  },
   menu: Parameters<typeof InsightsPane>[0]["menu"] = [],
+  drill?: Parameters<typeof InsightsPane>[0]["drill"],
 ) => (
   <InsightsPane
     projectSlug="purchasing"
@@ -385,9 +392,39 @@ const paneOn = (
     run={{ kept: null, replayed: null, replaying: false, onReplay: fn() }}
     onOpenCase={fn()}
     onOpenList={fn()}
+    drill={drill}
+    onDrill={args.onDrill ?? fn()}
     onClose={args.onClose ?? fn()}
   />
 );
+
+/** Cases by stage, counted: what the pane opens on (RL-11). */
+const byStage: Insight = {
+  ...counts,
+  measure: "cases",
+  subject: "cases",
+  slice: { key: "stage", name: "Stage" },
+  segment: null,
+  segments: [],
+  groups: [
+    { key: "review", name: "Review", count: 17, segments: [], percentiles: [], under: [], over: 0 },
+    {
+      key: "decision",
+      name: "Decision",
+      count: 9,
+      segments: [],
+      percentiles: [],
+      under: [],
+      over: 0,
+    },
+  ],
+  points: [],
+  total: 26,
+  number: 26,
+  coverage: { ...base.coverage, note: "Counted over 26 cases you can read now." },
+};
+const stageInput = { project_id: "p", measure: "cases", slice: "stage" } as const;
+const reviewDrill = { field: "stage", op: "any_of" as const, value: ["review"] };
 
 /** The pane: three choices, the display, the reading, its table, and one coverage line. */
 export const Pane: Story = {
@@ -513,5 +550,41 @@ export const TimeInNoStage: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Choose at least one stage.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Stages None chosen" })).toBeVisible();
+  },
+};
+
+/**
+ * A bar of cases filters the list at once, named as the bar is, with no second list in the pane
+ * (RL-11, Linear's); pressed again it clears; the measures are offered in plain groups.
+ */
+export const BarFiltersTheList: Story = {
+  parameters: { queries: [[keys.insight("p", stageInput), byStage]] },
+  render: (args) => paneOn({ measure: "cases", slice: "stage" }, stageInput, args),
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByLabelText("Measure")).toHaveValue("cases");
+    await expect(canvas.getByLabelText("Slice")).toHaveValue("stage");
+    const measures = canvas.getByLabelText("Measure");
+    await expect(
+      [...measures.querySelectorAll("optgroup")].map((g) => g.getAttribute("label")),
+    ).toEqual(["Counts", "Speed", "Outcomes", "Over time", "Quality checks"]);
+    const [review] = canvas.getAllByRole("button", { name: /^Review/ });
+    await userEvent.click(review as HTMLElement);
+    await expect(args.onDrill).toHaveBeenCalledWith({
+      label: "Stage: Review",
+      filter: reviewDrill,
+    });
+    await expect(canvas.queryByRole("button", { name: "Show in the list" })).toBeNull();
+  },
+};
+
+/** With the list narrowed to a bar, the bar is marked, and pressing it again clears the filter. */
+export const BarMarked: Story = {
+  parameters: { queries: [[keys.insight("p", stageInput), byStage]] },
+  render: (args) => paneOn({ measure: "cases", slice: "stage" }, stageInput, args, [], reviewDrill),
+  play: async ({ canvas, args, userEvent }) => {
+    const [review] = canvas.getAllByRole("button", { name: /^Review/ });
+    await expect(review).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(review as HTMLElement);
+    await expect(args.onDrill).toHaveBeenCalledWith(null);
   },
 };

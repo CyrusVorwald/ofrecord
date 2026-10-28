@@ -89,6 +89,18 @@ export interface CasesSearch extends FlatKeys, LinkedDisplay {
    * carries (base64url JSON, `lib/insights.ts`), shown without being saved.
    */
   insights?: string;
+  /**
+   * A bar of Insights pressed (wave 7, RL-11): the list narrowed to its cases as a chip of its
+   * own, named as the bar is ("Stage: Review"), which the reading itself does not read, so the
+   * pane keeps every bar; like the search, a View does not save it.
+   */
+  drill?: Drill | undefined;
+}
+
+/** A bar's condition and its name, as the address carries it. */
+export interface Drill {
+  label: string;
+  filter: QueryFilter;
 }
 
 /** The flat filters a control sets. */
@@ -187,12 +199,21 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     filter: isFilter(search.filter) ? search.filter : undefined,
     as_of: readInstant(search.as_of),
     insights: text(search.insights, 800),
+    drill: readDrill(search.drill),
     ...readLinkedDisplay(search),
     limit:
       typeof limit === "number" && Number.isInteger(limit) && limit >= 1 && limit < PAGE
         ? limit
         : undefined,
   } as CasesSearch;
+}
+
+/** A bar's drill as an address carries it, or none where it is not one. */
+function readDrill(value: unknown): Drill | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { label, filter } = value as Record<string, unknown>;
+  const name = text(label, 200);
+  return name && isFilter(filter) ? { label: name, filter } : undefined;
 }
 
 /** The display an address carries, the list's defaults left out. */
@@ -290,7 +311,11 @@ export function listInput(
   display: ListDisplay = displayOf(search),
 ): Omit<Input<"list-cases">, "cursor"> {
   const { flat, rest } = splitFlat(treeOf(search));
-  const filter = allOf(...[rest, finishedFilter(display.finished)].filter((f) => f !== undefined));
+  const filter = allOf(
+    ...[rest, finishedFilter(display.finished), search.drill?.filter].filter(
+      (f) => f !== undefined,
+    ),
+  );
   const columns = display.columns.filter((c) => ATTRIBUTE.test(c));
   return {
     project_id: projectId,
@@ -310,7 +335,10 @@ export function packageFilter(
 ): Input<"generate-cases-audit-package">["filter"] {
   const { flat, rest } = splitFlat(treeOf(search));
   const q = search.q ? caseQuery(search.q) : undefined;
-  const given = { ...flat, ...(rest ? { filter: rest } : {}), ...(q ? { q } : {}) };
+  // A bar's drill narrows the package as it narrows the list.
+  const tree =
+    rest && search.drill ? allOf(rest, search.drill.filter) : (rest ?? search.drill?.filter);
+  const given = { ...flat, ...(tree ? { filter: tree } : {}), ...(q ? { q } : {}) };
   return Object.keys(given).length
     ? (given as Input<"generate-cases-audit-package">["filter"])
     : undefined;

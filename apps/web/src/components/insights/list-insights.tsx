@@ -150,6 +150,11 @@ function ListInsights({
             params: { projectSlug: project.slug, caseId },
           })
         }
+        drill={search.drill?.filter}
+        onDrill={(drill) => {
+          const { drill: _was, ...rest } = search;
+          go(drill ? { ...rest, drill } : rest);
+        }}
         onOpenList={(subject, drill) =>
           subject === "cases"
             ? go(withTree(search, allOf(treeOf(search), drill)))
