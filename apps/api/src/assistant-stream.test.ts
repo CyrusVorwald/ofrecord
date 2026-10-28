@@ -1,4 +1,6 @@
+import { createHarness, reserveTurn } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SESSION_COOKIE } from "./caller.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
@@ -206,6 +208,58 @@ describe.skipIf(!hasDatabase())("following the assistant's turn", () => {
     expect(doneTwo.turns[1]?.text).toBe(doneOne.turns[1]?.text);
     expect(text(one)).toBe(doneOne.turns[1]?.text);
     expect(await turnsOf(doneOne.conversation.id)).toBe(2);
+  });
+
+  it("lets no one else follow or stop a turn, in the Organization or outside it, and the turn still ends (A-8)", async () => {
+    const first = await ask("approver", { scope_kind: "case", ...at, text: "Mine alone?" });
+    const { got } = await readThenDrop(first, (e) => e.length >= 1);
+    const turnId = turnIdOf(got[0]);
+    const other = await createHarness({ publicUrl: t.profile.publicUrl });
+    try {
+      const signedIn = await t.service.signIn({
+        organizationSlug: other.slug,
+        claims: { issuer: "https://idp.test", subject: "approver" },
+      });
+      const session = await t.service.sessions.create({ signedIn, channel: "web" });
+      const outsider = {
+        cookie: `${SESSION_COOKIE}=${session.token}`,
+        "content-type": "application/json",
+      };
+      for (const headers of [await t.headersFor("reviewer"), outsider]) {
+        const follow = await t.app.request(`/api/v1/conversations/turns/${turnId}/stream`, {
+          headers,
+        });
+        expect(follow.status).toBe(404);
+        const stop = await t.app.request(`/api/v1/conversations/turns/${turnId}/stop`, {
+          method: "POST",
+          headers,
+          body: "{}",
+        });
+        expect(stop.status).toBe(404);
+      }
+    } finally {
+      await other.close();
+    }
+    const back = events(await (await reattach(turnId, 0)).text());
+    expect(back.at(-1)?.name).toBe("done");
+  });
+
+  it("ends a fourth turn while three are worked with a 409 error event, as any refusal of the operation (A-7)", async () => {
+    const places = [1, 2, 3].map(() => reserveTurn(t.harness.people.approver.id));
+    try {
+      const response = await ask("approver", { scope_kind: "case", ...at, text: "A fourth?" });
+      const got = events(await response.text());
+      expect(got.map((e) => e.name)).toEqual(["turn", "error"]);
+      expect(got[1]?.data).toMatchObject({
+        status: 409,
+        error: {
+          code: "conflict",
+          message: "Three answers are already being worked for you. Wait for one to finish.",
+        },
+      });
+    } finally {
+      for (const release of places) release();
+    }
   });
 
   it("answers a turn it does not know, or another person's, as not found", async () => {

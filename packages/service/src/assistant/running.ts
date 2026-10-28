@@ -1,0 +1,34 @@
+import { ServiceError } from "../errors.ts";
+
+/** How many assistant turns, answers and case briefs together, one person may have worked at once. */
+const RUNNING_PER_PERSON = 3;
+
+/**
+ * The turns each person has being worked in this process (quality api A-7). The count is kept by the
+ * service, so every route that runs `ask-assistant` or `draft-case-brief` holds to it: the followed
+ * stream and the plain call alike. It is per process, as `limiter.ts`'s limiters are (runtime R1-8);
+ * once turns are stored as `running` (service F-1), it can read those instead.
+ */
+const running = new Map<string, number>();
+
+/**
+ * Takes one of the person's places, or refuses 409 when all three are taken. The answer gives the
+ * place back; giving it back twice gives back one.
+ */
+export function reserveTurn(actorId: string): () => void {
+  const now = running.get(actorId) ?? 0;
+  if (now >= RUNNING_PER_PERSON)
+    throw new ServiceError(
+      "conflict",
+      "Three answers are already being worked for you. Wait for one to finish.",
+    );
+  running.set(actorId, now + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (running.get(actorId) ?? 1) - 1;
+    if (left > 0) running.set(actorId, left);
+    else running.delete(actorId);
+  };
+}

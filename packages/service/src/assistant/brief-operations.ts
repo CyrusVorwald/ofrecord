@@ -26,6 +26,7 @@ import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { type BriefMade, type BriefPlan, briefTask } from "./brief.ts";
 import { assistantSetting, refuseOffOwnPage, refuseUnlessServed } from "./enabled.ts";
+import { reserveTurn } from "./running.ts";
 import { failure, runTurn, type TurnOutcome } from "./turn.ts";
 
 /**
@@ -346,7 +347,13 @@ const draftCaseBrief = implement(contracts.draftCaseBrief, {
   scope: "project",
   async prepare(deps, caller, input) {
     refuseOffOwnPage(caller.channel);
-    return makeBrief(deps, caller, atOf(input), "person");
+    // A brief is a turn of the person's too: one of their three places while it is written (A-7).
+    const release = reserveTurn(caller.actor.id);
+    try {
+      return await makeBrief(deps, caller, atOf(input), "person");
+    } finally {
+      release();
+    }
   },
   retryWhenBusy: true,
   async handler(ctx, _input, prepared) {
