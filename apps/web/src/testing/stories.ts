@@ -1564,6 +1564,8 @@ export const withShell: Decorator = (Story) =>
 export const editorMeta = (beforeEach = editorApi()) => ({
   component: EditProcess,
   args: { project: purchasing(), slug: "purchase-request" },
+  // At 1440 px, where an open card's side panel stands beside the stack (Layers, not reveals).
+  globals: { viewport: { value: "desktop" } },
   parameters: { layout: "fullscreen", queries: editorQueries() },
   beforeEach,
   decorators: [withShell],

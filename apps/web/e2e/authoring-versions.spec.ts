@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Page as Listed } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
-import { closed, opened } from "./support/editor.ts";
+import { openCard, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
@@ -20,7 +20,11 @@ async function expectHeldThroughEdit(page: Page, field: Locator, held: Locator[]
       ),
     );
   const before = await boxes();
-  await field.press("End");
+  // The caret to the end without the End key, which on macOS scrolls the page instead.
+  await field.evaluate((el: HTMLInputElement) => {
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
   await page.keyboard.type(" x");
   for (const wait of [100, 300, 700, 1500]) {
     await page.waitForTimeout(wait);
@@ -54,7 +58,7 @@ test("the editor keeps intake first and settings last, says what changes beside 
     await expectStill(page, intake, "focus");
 
     // An open card does not move as What changes appears beside it (A20).
-    await closed(page, "Budget review").click();
+    await openCard(page, "Budget review");
     const name = opened(page, "Budget review").getByRole("textbox", { name: "Name" });
     await expect(name).toBeFocused();
     const before = await name.boundingBox();

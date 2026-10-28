@@ -43,7 +43,8 @@ export const Opens: Story = {
       fields.getByRole("button", { name: "Remove Sentinel budget review" }),
     ).toBeVisible();
     await expect(fields.getByRole("combobox", { name: "Ends the case" })).toHaveValue("approved");
-    await expect(canvas.getByText(sentences.approved)).toBeVisible();
+    // Its sentence on its row, which stays, and in its card in the side panel.
+    await expect(canvas.getAllByText(sentences.approved)).toHaveLength(2);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(card(canvas, "approved")).toHaveFocus());
   },

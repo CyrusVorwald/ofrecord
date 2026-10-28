@@ -1,7 +1,7 @@
 import type { Page, TestInfo } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
-import { closed, opened } from "./support/editor.ts";
+import { openCard, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
@@ -161,7 +161,7 @@ test.describe("a process's lifecycle", () => {
     const run = marker();
     await inOwnProject(signedIn, testInfo, `Try ${run}`, async (_admin, slug) => {
       await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
-      await closed(page, "Legal review").click();
+      await openCard(page, "Legal review");
       const asked = opened(page, "Legal review").getByRole("combobox", { name: "Who is asked" });
       await expect(asked.locator("option:checked")).toHaveText(
         /^Legal · (no one|\d+ (person|people))$/,

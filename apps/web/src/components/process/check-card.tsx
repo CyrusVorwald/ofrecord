@@ -14,6 +14,7 @@ import {
   OpenCard,
   partActions,
   removeCard,
+  StackedCard,
 } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import {
@@ -80,15 +81,26 @@ export function CheckCard(props: {
     (def, _id, delta) => moveCheck(def, place, check.id, delta),
     `the check ${check.name || UNNAMED}`,
   );
-  if (stack.openId === id) return <OpenCheck {...props} moves={moves} move={move} />;
   return (
-    <ClosedCard id={id} stack={stack} move={move} className="flex flex-wrap gap-x-2 md:flex-none">
-      <span className="min-w-0 flex-1">{check.name || UNNAMED}</span>{" "}
-      <span className="text-muted-foreground">{ceilingLabels[check.setting]}</span>
-      <Marks
-        problems={editing.problems.filter((p) => isAt(p.target, { ...place, check: check.id }))}
-      />
-    </ClosedCard>
+    <StackedCard
+      isOpen={stack.openId === id}
+      closed={
+        <ClosedCard
+          id={id}
+          stack={stack}
+          move={move}
+          className="flex flex-wrap gap-x-2 md:flex-none"
+        >
+          <span className="min-w-0 flex-1">{check.name || UNNAMED}</span>{" "}
+          <span className="text-muted-foreground">{ceilingLabels[check.setting]}</span>
+          <Marks
+            problems={editing.problems.filter((p) => isAt(p.target, { ...place, check: check.id }))}
+          />
+        </ClosedCard>
+      }
+    >
+      <OpenCheck {...props} moves={moves} move={move} />
+    </StackedCard>
   );
 }
 

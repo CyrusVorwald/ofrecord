@@ -5,6 +5,26 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /** A part's closed card, or a stage's heading, by the name its sentence opens with. */
 export const closed = (page: Page, name: string) =>
   page.getByRole("button", { name: new RegExp(`^${name}(:| requires|$)`) });
+/**
+ * Back to the stack: on a phone an open card is a sheet over it (the side panel), which Escape
+ * closes; from 1280 px the panel stands beside the stack and nothing needs closing.
+ */
+export async function toStack(page: Page) {
+  const sheet = page.locator("[data-card-panel]");
+  if ((await sheet.count()) === 0) return;
+  // Its close control, by key: an Escape in a field of the card is the field's first, and after a
+  // native select the emulated phone's visual viewport can sit off the layout one.
+  await sheet.getByRole("button", { name: /^Close / }).focus();
+  await page.keyboard.press("Enter");
+  await expect(sheet).toHaveCount(0);
+}
+
+/** Opens a part's card by its row, from the stack. */
+export async function openCard(page: Page, name: string) {
+  await toStack(page);
+  await closed(page, name).click();
+}
+
 /** A part's open card, by its name. */
 export const opened = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
 
@@ -14,7 +34,13 @@ export const opened = (page: Page, name: string) => page.getByRole("group", { na
  */
 export async function unfold(card: Locator) {
   const folded = card.locator('button[aria-expanded="false"]:has(> span[id$="-row"])');
-  while ((await folded.count()) > 0) await folded.first().click();
+  const opening = card.locator("[data-starting-style], [data-ending-style]");
+  while ((await folded.count()) > 0) {
+    await folded.first().click();
+    // Each row settled before the next is pressed: in a phone's sheet the rows under one that
+    // opens move while it grows.
+    await expect(opening).toHaveCount(0);
+  }
   return card;
 }
 
@@ -31,6 +57,7 @@ export async function choose(page: Page, card: Locator, label: string, ...option
 
 /** Adds an empty part with `button`, names it, and answers its open card. */
 export async function add(page: Page, button: string, unnamed: string, name: string) {
+  await toStack(page);
   await page.getByRole("button", { name: button, exact: true }).click();
   const field = opened(page, unnamed).getByRole("textbox", { name: "Name" });
   await expect(field).toBeFocused();

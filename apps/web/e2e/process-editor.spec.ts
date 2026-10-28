@@ -1,7 +1,16 @@
 import type { Locator } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { processIdOf, untilKept } from "./support/drafts.ts";
-import { add, addRequirement, choose, closed, opened, unfold } from "./support/editor.ts";
+import {
+  add,
+  addRequirement,
+  choose,
+  closed,
+  openCard,
+  opened,
+  toStack,
+  unfold,
+} from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
@@ -87,7 +96,7 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
       ["Legal review", "Review"],
       ["Approval", "Decision"],
     ] as const) {
-      await closed(page, name).click();
+      await openCard(page, name);
       await (await unfold(opened(page, name)))
         .getByRole("combobox", { name: "Stage" })
         .selectOption({
@@ -104,8 +113,9 @@ test("criterion 1: an administrator builds parallel reviews, a separation-of-dut
     await report.getByRole("button", { name: bypass }).click();
     await expect(opened(page, "Legal review").getByRole("textbox", { name: "Name" })).toBeFocused();
 
-    await closed(page, "Reviewed").click();
+    await openCard(page, "Reviewed");
     await choose(page, opened(page, "Reviewed"), "Requires", "Legal review");
+    await toStack(page);
     await expect(report).not.toContainText(bypass);
     await expect(save).not.toHaveAttribute("aria-disabled", "true");
     await save.click();
@@ -154,8 +164,9 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(page.getByRole("button", { name: budgetBefore, exact: true })).toBeVisible();
     const report = page.getByRole("region", { name: "Verification report" });
     const save = page.getByRole("button", { name: "Publish version 2" });
-    await closed(page, "Reviewed").click();
+    await openCard(page, "Reviewed");
     await opened(page, "Reviewed").getByRole("button", { name: "Remove Legal review" }).click();
+    await toStack(page);
     await expect(report).toContainText(bypass);
     await expect(save).toHaveAttribute("aria-disabled", "true");
 
@@ -167,8 +178,9 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(report).toContainText(bypass);
     await expect(page.getByRole("button", { name: "Discard changes" })).toBeVisible();
 
-    await closed(page, "Reviewed").click();
+    await openCard(page, "Reviewed");
     await choose(page, opened(page, "Reviewed"), "Requires", "Legal review");
+    await toStack(page);
     await expect(report).not.toContainText(bypass);
 
     await page.getByRole("button", { name: budgetBefore, exact: true }).click();
@@ -257,6 +269,7 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     await addCheck(intake, "Reason given", "Does the reason say why?");
     await page.keyboard.press("Escape");
     await expect(intake.getByRole("button", { name: /^Reason given Advise/ })).toBeFocused();
+    await toStack(page);
     const quote = page
       .getByRole("region", { name: "Documents" })
       .getByRole("group", { name: "Quote", exact: true });
@@ -264,7 +277,7 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     await page.keyboard.press("Escape");
     await expect(quote.getByRole("button", { name: /^Quote dated Advise/ })).toBeFocused();
 
-    await closed(page, "Budget review").click();
+    await openCard(page, "Budget review");
     const check = await addCheck(
       await unfold(opened(page, "Budget review")),
       "Within budget",
@@ -281,8 +294,9 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     const card = opened(page, "Budget review");
     await expect(card.getByText(decides)).toBeVisible();
     await expect(card.getByText(sends)).toBeVisible();
+    // Under the card's sheet on a phone, so found hidden there.
     await expect(
-      page.getByRole("button", { name: "Publish version 2" }),
+      page.getByRole("button", { name: "Publish version 2", includeHidden: true }),
     ).toHaveAccessibleDescription(/Fix the blocking findings to publish\.$/);
     expect(await axe(page)).toEqual([]);
 
@@ -302,9 +316,10 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     await expect(card.getByText(decides)).toHaveCount(0);
     await expect(card.getByText(sends)).toBeVisible();
 
+    await toStack(page);
     await page.getByRole("button", { name: "Discard changes" }).click();
     await page
-      .getByRole("group", { name: "Discard changes" })
+      .getByRole("alertdialog", { name: "Discard changes?" })
       .getByRole("button", { name: "Discard changes" })
       .click();
     await expect(page).toHaveURL(`/projects/${slug}/processes/purchase-request`);
@@ -350,7 +365,8 @@ test("the editor's Remove is said with Undo, which brings the requirement back s
   try {
     await page.goto(`/projects/${slug}/processes/purchase-request/edit`);
     await expect(page.locator("#editor-heading")).toBeVisible();
-    const save = page.getByRole("button", { name: "Publish version 2" });
+    // Under the card's sheet on a phone, so found hidden there.
+    const save = page.getByRole("button", { name: "Publish version 2", includeHidden: true });
     const legal = page.getByRole("button", { name: /^Legal review: / });
     await legal.click();
     await page.getByRole("button", { name: "Remove", exact: true }).click();
@@ -358,17 +374,19 @@ test("the editor's Remove is said with Undo, which brings the requirement back s
     const toast = page.getByRole("dialog", { name: "Removed Legal review" });
     await toast.getByRole("button", { name: "Undo" }).click();
     await expect(page.getByRole("dialog", { name: "Undone: Removed Legal review" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Legal review" })).toBeVisible();
+    // Its row comes back, focused; its card closed as it was removed.
+    await expect(legal).toBeFocused();
     await expect(save).toHaveAccessibleDescription(/No changes to publish\.$/);
     // The keys: undo and redo outside a field, as Linear's are.
+    await legal.click();
     await page.getByRole("button", { name: "Remove", exact: true }).click();
-    await expect(page.getByRole("group", { name: "Legal review" })).toHaveCount(0);
+    await expect(legal).toHaveCount(0);
     await page.locator("#editor-heading").focus();
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(page.getByRole("group", { name: "Legal review" })).toBeVisible();
+    await expect(legal).toBeVisible();
     await page.locator("#editor-heading").focus();
     await page.keyboard.press("ControlOrMeta+Shift+z");
-    await expect(page.getByRole("group", { name: "Legal review" })).toHaveCount(0);
+    await expect(legal).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "Redone: Removed Legal review" })).toBeVisible();
     // The help lists the stack's own keys and the draft's undo under On this page; nothing is
     // left to redo, so Redo is not listed, as the help lists the keys that work now.

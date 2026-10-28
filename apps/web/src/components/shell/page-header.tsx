@@ -188,7 +188,9 @@ export function PageHeader({
         </BreadcrumbList>
       </Breadcrumb>
       {children}
-      <div className="ml-auto flex items-center gap-2">
+      {/* Closer on a phone, so the editor's count, Discard, Publish and the palette fit 390 px
+          beside the crumbs with no sideways scroll (PH-2; inline-reveal-2, found measuring). */}
+      <div className="ml-auto flex items-center gap-2 max-md:gap-1">
         {actions}
         <PaletteButton className={palette} header />
       </div>

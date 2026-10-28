@@ -390,6 +390,8 @@ function LinkForm({ at, open, onClose }: { at: OnCase; open: boolean; onClose: (
       <TextField
         id={id}
         label="Link to an item in a connected app"
+        // The popover's title says it; the label stays for screen readers.
+        hideLabel
         placeholder="Paste a link"
         value={url}
         onChange={(e) => setUrl(e.target.value)}

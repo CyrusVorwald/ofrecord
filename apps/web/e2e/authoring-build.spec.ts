@@ -1,5 +1,5 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { closed, opened } from "./support/editor.ts";
+import { closed, openCard, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe } from "./support/page.ts";
 import { expectPresses } from "./support/presses.ts";
@@ -196,7 +196,7 @@ walk(
     const report = page.getByRole("region", { name: "Verification report" });
     await expect(report).not.toContainText("opens only after");
     // Opened again, nothing moves as its rows are hovered, focused or pressed (ST-1).
-    await closed(page, "Manager approval").click();
+    await openCard(page, "Manager approval");
     for (const act of ["hover", "focus"] as const)
       await expectStill(page, card.getByRole("button", { name: /^Order and stage · / }), act);
     await expectStill(page, card.getByRole("combobox", { name: "Kind" }), "focus");
@@ -294,7 +294,8 @@ walk(
     const objects = page.getByRole("region", { name: "Objects" });
     const rows = page.getByRole("list", { name: "Attributes" });
     const add = async (name: string, kind?: { search: string; option: RegExp }) => {
-      const adding = page.getByRole("button", { name: "Add attribute" });
+      // The page's button: the closing dialog's act of the same name may still be fading out.
+      const adding = page.locator("#add-attribute");
       if (path === "pointer") await adding.click();
       else {
         await tabTo(adding);

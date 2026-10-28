@@ -241,7 +241,7 @@ test("a requirement no one can act on offers its manager Reassign, which opens t
   await page.reload();
   const reassign = page.getByRole("button", { name: `Reassign ${name}`, exact: true });
   await reassign.click();
-  await expect(page.getByRole("group", { name: "Reassign" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Reassign" })).toBeVisible();
 });
 
 test("a concurrent decision says what changed and asks again", async ({ page, atReviews }) => {

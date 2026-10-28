@@ -137,7 +137,10 @@ test("a View is saved, reopened after a reload, changed, and saved again", async
     await chooseFilter(page, "Overdue", "Overdue");
     await expect(page).toHaveURL(/overdue=true/);
     await page.getByRole("button", { name: "Save as new view" }).click();
-    await page.getByRole("textbox", { name: "Name of the view" }).fill(`Late ${run}`);
+    await page
+      .getByRole("dialog", { name: "Save as new view" })
+      .getByRole("textbox", { name: "Name" })
+      .fill(`Late ${run}`);
     const created = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
     );
@@ -182,7 +185,10 @@ test("a shared View appears for another member and they cannot change it", async
   try {
     await page.goto(`${list}?view=active&final_state=active&overdue=true`);
     await page.getByRole("button", { name: "Save as new view" }).click();
-    await page.getByRole("textbox", { name: "Name of the view" }).fill(`Team ${run}`);
+    await page
+      .getByRole("dialog", { name: "Save as new view" })
+      .getByRole("textbox", { name: "Name" })
+      .fill(`Team ${run}`);
     const created = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
     );
@@ -289,7 +295,10 @@ test("focus stays on the control a person used", async ({ page, signedIn }, test
 
     await page.goto(`${list}?view=active&final_state=active&q=${run}&overdue=true`);
     await page.getByRole("button", { name: "Save as new view" }).click();
-    await page.getByRole("textbox", { name: "Name of the view" }).fill(`Focus ${run}`);
+    await page
+      .getByRole("dialog", { name: "Save as new view" })
+      .getByRole("textbox", { name: "Name" })
+      .fill(`Focus ${run}`);
     const created = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
     );
