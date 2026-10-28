@@ -8,9 +8,9 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
 import { type AuditKind, audit } from "../audit/log.ts";
-import { caseIn } from "../cases/rows.ts";
 import { invalid, notFound, refused, ServiceError } from "../errors.ts";
 import { createNotices, noticeKey } from "../notifications/index.ts";
+import { caseIn } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";

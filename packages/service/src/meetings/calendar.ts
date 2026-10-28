@@ -8,7 +8,6 @@ import {
 import { calendarProviders } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
-import { caseIn } from "../cases/rows.ts";
 import {
   type ConnectionRow,
   disconnect,
@@ -20,6 +19,7 @@ import {
 import { grantFor, organizationTenant } from "../context/access.ts";
 import { cleanError, refused } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { caseIn } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext } from "../registry/definition.ts";
 import { implement, type OperationContext, type ServiceDeps } from "../registry/definition.ts";

@@ -79,6 +79,7 @@ import { inboxOperations } from "./inbox/index.ts";
 import { insightOperations } from "./insights/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
+import { maintenanceTasks } from "./maintenance.ts";
 import { calendarOperations, finishCalendar } from "./meetings/calendar.ts";
 import { caseMeetingOperations } from "./meetings/case-meetings.ts";
 import { meetingOperations } from "./meetings/operations.ts";
@@ -87,6 +88,7 @@ import { receiveTeamsNotification } from "./meetings/teams.ts";
 import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
+import { raiseFailedJob } from "./notifications/raise.ts";
 import { sendAgainOperations } from "./notifications/send-again.ts";
 import { unsubscribe, unsubscribeValid } from "./notifications/unsubscribe.ts";
 import { identifyClient, register } from "./oauth/clients.ts";
@@ -245,9 +247,18 @@ export const operations = [
 
 const defaultRegistry = new Registry(operations);
 
+/** What `createService` composes itself, beside what a profile gives it. */
+type Composed = "clock" | "followers" | "maintenance" | "raiseFailedJob";
+
 /** The clock is the ports' own, so the service and its adapters read one time. */
-export function createService(given: Omit<ServiceDeps, "clock" | "followers">) {
-  const base: ServiceDeps = { ...given, clock: given.ports.clock, followers: eventFollowers };
+export function createService(given: Omit<ServiceDeps, Composed>) {
+  const base: ServiceDeps = {
+    ...given,
+    clock: given.ports.clock,
+    followers: eventFollowers,
+    maintenance: maintenanceTasks,
+    raiseFailedJob,
+  };
   // The capture relay writes as the person capturing, through the same context every operation runs in.
   const capture = createCaptureRelay(base);
   const options: ServiceDeps = { ...base, capture };

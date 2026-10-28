@@ -16,6 +16,7 @@ import type { OutboundEvent } from "../events.ts";
 import type { EffectivePermissions } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
 import type { BoundSession, Tx } from "../session/index.ts";
+import type { PurgeBatch } from "../sql.ts";
 
 /** The Actor a request or job acts as. Permissions are resolved per call; see permissions.ts. */
 export interface ActingActor {
@@ -117,6 +118,54 @@ export interface WebhookDestinations {
   http: boolean;
 }
 
+/**
+ * A job that ran out of attempts is raised to a person (docs/product-principles.md, 2), in the
+ * shape of a Camunda incident told in OfRecord's nouns (DECISIONS.md, recorded and raised): on a
+ * Case, an acknowledgement Requirement assigned by email to whoever started the Case, or to those
+ * who manage its Assignments when that person is gone, of them only those who may complete an
+ * Assignment in the Project; with no Case, when none of them may, or when the Case refuses the
+ * Requirement, a notice to the same people. Standard enforcement, so it may be waived or removed.
+ * The words are plain (principle 10): the error and the audit event stay in the audit log, never in
+ * what a person reads.
+ */
+export interface FailedJobSubject {
+  /** The raised Requirement's name: "Deadline tracking failed: Budget review". */
+  title: string;
+  /** What could not be done, as a verb phrase: "track the deadline for Budget review". */
+  what: string;
+  caseId?: string;
+  /**
+   * Who to tell when there is no Case: the uploader of a Document Version, the requester of an
+   * Audit package, or those who manage the Organization's definitions.
+   */
+  ownerActorIds?: string[];
+  /** The Project of the owners' notice; null for an Organization-level one. */
+  projectId?: string | null;
+}
+
+/** A job that ran out of attempts, as the follow-up that records it knows it. */
+interface FailedJob {
+  id: string;
+  kind: string;
+  attempts: number;
+}
+
+/**
+ * A feature's part of the worker's maintenance run (jobs/worker.ts), its count answered under its
+ * name: rows deleted a batch at a time, each batch in its own transaction under the worker session
+ * within the run's time budget, or a task that answers its own count.
+ */
+export type MaintenanceTask =
+  | { name: string; purge: PurgeBatch | readonly PurgeBatch[] }
+  | {
+      name: string;
+      run(
+        deps: RegistryDeps,
+        signal: AbortSignal | undefined,
+        onError: (error: unknown) => void,
+      ): Promise<number>;
+    };
+
 /** What a transaction's events changed, as an event follower reads it. */
 export interface EventChange {
   caseIds: readonly string[];
@@ -157,6 +206,16 @@ export interface ServiceDeps {
   capture?: CaptureControl;
   /** What a transaction that writes events queues beside them (`writeEvents`); `createService` gives it. */
   followers: readonly EventFollower[];
+  /**
+   * The features' parts of each worker's maintenance run, in order, made once per worker so a task
+   * may keep its own state, such as when it last ran; `createService` gives it (src/maintenance.ts).
+   */
+  maintenance: () => readonly MaintenanceTask[];
+  /** Raises a job that ran out of attempts to a person (notifications/raise.ts); `createService` gives it. */
+  raiseFailedJob(
+    ctx: OperationContext,
+    input: { job: FailedJob; auditEventId: string; subject: FailedJobSubject },
+  ): Promise<void>;
 }
 
 /** Runs one registry operation as a caller, as a request does (`service.execute`). */
@@ -466,8 +525,8 @@ export type Gated =
 
 /**
  * The boundary every call crosses beside its own checks (ADR 0013; ADR 0014, section 1): an App's
- * floor, the gateway for outside callers, sending a Draft, what a rehearsal caused, and what the
- * record keeps of a gated or sent act. Implemented by drafts/boundary.ts and given to the
+ * floor, the gateway for outside callers, sending a Draft, what a rehearsal caused, what the
+ * record keeps of a gated or sent act, and an emailed link's use. Implemented by drafts/boundary.ts and given to the
  * executor by `createService`, so the registry imports no feature module (static review S1).
  */
 export interface Boundary {
@@ -493,5 +552,15 @@ export interface Boundary {
     operation: string,
     input: Record<string, unknown>,
     body: unknown,
+  ): Promise<void>;
+  /**
+   * Uses the emailed link a decision came through, in the decision's transaction, so a refusal
+   * rolls the use back too (auth/magic-links.ts).
+   */
+  useLink(
+    ctx: OperationContext,
+    link: { id: string; caseId: string; requirementId: string },
+    signedInAs: string | undefined,
+    accessCode?: string,
   ): Promise<void>;
 }

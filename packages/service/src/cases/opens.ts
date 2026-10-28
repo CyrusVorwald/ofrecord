@@ -4,11 +4,11 @@ import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import { isGatedChannel } from "../drafts/tiers.ts";
 import { notFound, notPermitted } from "../errors.ts";
+import { caseIn } from "../projects.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
 import { inMyWork } from "./eligibility.ts";
-import { caseIn } from "./rows.ts";
 
 /**
  * Opened (docs/audit-package.md, Certificate): the first open of an Assignment, or of a Document

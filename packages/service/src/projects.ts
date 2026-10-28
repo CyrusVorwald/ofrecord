@@ -1,6 +1,6 @@
 import { refusals } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
-import { notFound, refused } from "./errors.ts";
+import { caseNotFound, notFound, refused } from "./errors.ts";
 import type { OperationContext } from "./registry/definition.ts";
 import { one, type Tx } from "./session/index.ts";
 import { visibleProject } from "./sql.ts";
@@ -64,4 +64,17 @@ export async function mayDefine(
     : null;
   ctx.permissions.requireOn(projectId, "definitions");
   if (project) refuseIfArchived(project);
+}
+
+/**
+ * The Case a write or read names in its Project, which the session sees, or not found: its id,
+ * number and title, the one read every operation that names a Case starts from.
+ */
+export async function caseIn(tx: Tx, input: { project_id: string; case_id: string }) {
+  const c = await one<{ id: string; number: number; title: string | null }>(
+    tx,
+    sql`SELECT id, number, title FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
+  );
+  if (!c) throw caseNotFound();
+  return c;
 }

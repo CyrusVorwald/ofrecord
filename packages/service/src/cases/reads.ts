@@ -51,6 +51,7 @@ import {
   pagedRowsBy,
   textKey,
 } from "../pagination.ts";
+import { caseIn } from "../projects.ts";
 import { assignmentOpenAt, endedAt, overdueAt } from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import { coverageOf, queryWhere } from "../query/index.ts";
@@ -93,7 +94,6 @@ import {
   assignmentColumns,
   assignmentOpenedAt,
   caseColumnsOf,
-  caseIn,
   historyColumns,
   historyCutAt,
 } from "./rows.ts";

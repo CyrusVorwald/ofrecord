@@ -2,8 +2,6 @@ import { scryptSync } from "node:crypto";
 import { isPerson } from "@ofrecord/engine";
 import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
 import { rowId } from "@ofrecord/schemas/inputs";
-import { consumeMagicLink } from "../auth/magic-links.ts";
-import { caseIn } from "../cases/rows.ts";
 import {
   inFlight,
   invalid,
@@ -18,7 +16,7 @@ import {
 } from "../errors.ts";
 import { newestEventSequence, newestSequenceIn } from "../events.ts";
 import { limitDryRuns } from "../limiter.ts";
-import { readProject, refuseIfArchived, seesProject } from "../projects.ts";
+import { caseIn, readProject, refuseIfArchived, seesProject } from "../projects.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
 import { runAs } from "./context.ts";
@@ -191,7 +189,7 @@ async function scopeChecked(
 ): Promise<void> {
   try {
     await runAs(executor, caller, op.name, async (ctx) => {
-      await admitted(ctx, op, input);
+      await admitted(executor.boundary, ctx, op, input);
       const { project_id, case_id } = input;
       if (typeof project_id === "string" && typeof case_id === "string")
         await caseIn(ctx.tx, { project_id, case_id });
@@ -281,7 +279,7 @@ async function run(
       // The record of the act (the rule that let it through, the Draft it sent or superseded) is
       // part of the command, so the events it queues are written with the command's, before commit.
       async (ctx) => {
-        const answer = await handled(ctx, op, input, prepared);
+        const answer = await handled(executor.boundary, ctx, op, input, prepared);
         await executor.boundary.settle(ctx, op.name, input, answer);
         return answer;
       },
@@ -308,12 +306,13 @@ async function run(
 
 /** The operation's checks and its handler, in its transaction, its answer read by its contract. */
 async function handled(
+  boundary: Boundary,
   ctx: OperationContext,
   op: Operation,
   input: Record<string, unknown>,
   prepared: unknown,
 ): Promise<unknown> {
-  await admitted(ctx, op, input);
+  await admitted(boundary, ctx, op, input);
   return answered(ctx, op, await op.handler(ctx, input, prepared));
 }
 
@@ -354,6 +353,7 @@ const needsDecision = (op: Operation) =>
  * before the command runs, in its transaction, so a refusal rolls the use back too.
  */
 async function admitted(
+  boundary: Boundary,
   ctx: OperationContext,
   op: Operation,
   input: Record<string, unknown>,
@@ -362,7 +362,7 @@ async function admitted(
   if (!ctx.magicLink) return;
   const { id, signedInAs, accessCode } = ctx.magicLink;
   const target = { caseId: String(input.case_id), requirementId: String(input.requirement_id) };
-  await consumeMagicLink(ctx, { id, ...target }, signedInAs, accessCode);
+  await boundary.useLink(ctx, { id, ...target }, signedInAs, accessCode);
 }
 
 /**

@@ -5,11 +5,11 @@ import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { type SQL, sql } from "drizzle-orm";
 import { briefAfterTranscript } from "../assistant/brief-job.ts";
 import { audit } from "../audit/log.ts";
-import { caseIn } from "../cases/rows.ts";
 import { liveConnections } from "../connections/grants.ts";
 import { CONTEXT_PURPOSE, checkAccountNeeded, connectable } from "../context/access.ts";
 import { invalid, refused, ServiceError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
+import { caseIn } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import {
   type CallerContext,

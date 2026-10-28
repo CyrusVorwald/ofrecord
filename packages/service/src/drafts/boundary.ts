@@ -1,5 +1,6 @@
 import { gateApp } from "../apps/gate.ts";
 import { audit } from "../audit/log.ts";
+import { consumeMagicLink } from "../auth/magic-links.ts";
 import type { Boundary, OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { laterHere, outsideHere, supersededHere } from "./findings.ts";
@@ -42,6 +43,14 @@ async function found(ctx: OperationContext) {
 
 /**
  * The boundary stages the registry's executor runs (registry/definition.ts, `Boundary`): an App's
- * floor, the gateway, sending a Draft, what a rehearsal caused, and the record of an act.
+ * floor, the gateway, sending a Draft, what a rehearsal caused, the record of an act, and an
+ * emailed link's use.
  */
-export const boundary: Boundary = { floor: gateApp, gate: gateway, send: sendDraft, found, settle };
+export const boundary: Boundary = {
+  floor: gateApp,
+  gate: gateway,
+  send: sendDraft,
+  found,
+  settle,
+  useLink: consumeMagicLink,
+};

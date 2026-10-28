@@ -1,37 +1,20 @@
 import type { Channel } from "@ofrecord/schemas";
-import type { ActingActor, OperationContext, RegistryDeps } from "../registry/definition.ts";
+import type {
+  ActingActor,
+  FailedJobSubject,
+  OperationContext,
+  RegistryDeps,
+} from "../registry/definition.ts";
 import type { ClaimedJob } from "./queue.ts";
+
+/** What a job that ran out of attempts was for (registry/definition.ts), as a kind declares it. */
+export type { FailedJobSubject } from "../registry/definition.ts";
 
 /**
  * What a job kind is and what it may know of the worker running it, apart from the worker itself,
  * so a feature module that declares a kind (jobs/define.ts) imports no worker, and the worker's
  * own imports of feature modules make no cycle (wave 5 static review S1).
  */
-
-/**
- * A job that ran out of attempts is raised to a person (docs/product-principles.md, 2), in the
- * shape of a Camunda incident told in OfRecord's nouns (DECISIONS.md, recorded and raised): on a
- * Case, an acknowledgement Requirement assigned by email to whoever started the Case, or to those
- * who manage its Assignments when that person is gone, of them only those who may complete an
- * Assignment in the Project; with no Case, when none of them may, or when the Case refuses the
- * Requirement, a notice to the same people. Standard enforcement, so it may be waived or removed.
- * The words are plain (principle 10): the error and the audit event stay in the audit log, never in
- * what a person reads.
- */
-export interface FailedJobSubject {
-  /** The raised Requirement's name: "Deadline tracking failed: Budget review". */
-  title: string;
-  /** What could not be done, as a verb phrase: "track the deadline for Budget review". */
-  what: string;
-  caseId?: string;
-  /**
-   * Who to tell when there is no Case: the uploader of a Document Version, the requester of an
-   * Audit package, or those who manage the Organization's definitions.
-   */
-  ownerActorIds?: string[];
-  /** The Project of the owners' notice; null for an Organization-level one. */
-  projectId?: string | null;
-}
 
 export type JobKind<P = Record<string, unknown>> = {
   maxAttempts: number;
