@@ -89,7 +89,7 @@ const KiB = 1024;
  * 2026-10-28, inline-reveal-2 (the case page's acts and the process editor's side panel in the
  * shared layers, `InlineConfirm` deleted; after review, the editor's overlay panel and Discard
  * with Undo; after the re-check, the panel's held findings and unsent reasons): the branch on
- * main 9e6b2a3bf measured 676 KiB rounded up, so 676, main's own number.
+ * main 10a74bb8c measured 676 KiB rounded up, so 676, main's own number.
  */
 export const budget = {
   goal: 365 * KiB,
