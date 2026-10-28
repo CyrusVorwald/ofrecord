@@ -165,6 +165,10 @@ const emitsNothing: Record<string, string> = {
     "It changes what one value of an import's file imports as, read by get-import; no record is written until it is applied (wave 7).",
   "operation:map-import":
     "It changes an import's mapping, read by get-import; no record is written until it is applied (wave 7).",
+  "operation:discard-import":
+    "It sets a draft import aside, read by get-import and list-imports; no record is written (records-lists part 4).",
+  "operation:restore-import":
+    "It brings a discarded draft import back, read by get-import and list-imports; no record is written (records-lists part 4).",
   "operation:send-notice-again":
     "A notice goes by email again; the case does not change, and the answer carries what was sent.",
 };

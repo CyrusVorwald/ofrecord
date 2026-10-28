@@ -95,9 +95,9 @@ const register: Record<string, Path> = {
   "jobs/queue.ts": { sites: 1, verdict: "not material", why: "Finished jobs." },
   "jobs/worker.ts": { sites: 1, verdict: "not material", why: "Expired request keys." },
   "imports/purge.ts": {
-    sites: 1,
+    sites: 2,
     verdict: "not material",
-    why: "An import draft untouched for 30 days: a copy of a file nothing was written from; the records an applied import wrote keep their own retention and holds (wave 7, OR-7).",
+    why: "An import draft untouched for 30 days, or one its importer discarded a day ago: a copy of a file nothing was written from; the records an applied import wrote keep their own retention and holds (wave 7, OR-7; records-lists part 4).",
   },
   "views/preferences.ts": { sites: 1, verdict: "not material", why: "A reader's display." },
   "views/index.ts": { sites: 1, verdict: "not material", why: "A View's definition." },
