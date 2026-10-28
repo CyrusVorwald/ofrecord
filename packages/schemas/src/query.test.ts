@@ -46,7 +46,16 @@ describe("the case query refuses an illegal filter with a sentence", () => {
     [{ field: "state", op: "any_of", value: ["pending"] }, "State has no value pending."],
     [
       { field: "waiting_on", op: "any_of", value: ["sam"] },
-      "Waiting on includes any of needs each value to be a person's id or me.",
+      "Waiting on includes any of needs each value to be a person's id, me, role:<name>, or actor:<id>.",
+    ],
+    // A Role's pool and a person named are Waiting on's alone (RL-4).
+    [
+      { field: "waiting_on", op: "any_of", value: ["role:"] },
+      "Waiting on includes any of needs each value to be a person's id, me, role:<name>, or actor:<id>.",
+    ],
+    [
+      { field: "started_by", op: "any_of", value: ["role:Finance"] },
+      "Started by is any of needs each value to be a person's id or me.",
     ],
     [
       { field: "attribute:due", op: "between", value: ["2026-01-01"] },
@@ -201,6 +210,7 @@ describe("an address carries the tree as flat filters and the rest", () => {
           {
             final_state: fc.constantFrom("active", "closed"),
             assignee_actor_id: fc.constantFrom("me", "0190f0f0-0000-7000-8000-000000000001"),
+            waiting_on_role: fc.constantFrom("Finance", "Grants manager"),
             overdue: fc.boolean(),
             stage_id: fc.constantFrom("review", "approval"),
             started_from: fc.constant("2026-05-01T00:00:00.000Z"),
@@ -227,6 +237,13 @@ describe("an address carries the tree as flat filters and the rest", () => {
       process_id: "p1",
     });
     expect(splitFlat({ field: "process", op: "any_of", value: "p1" } as Filter).flat).toEqual({});
+    // A Role's pool is its own flat filter, never a person's (RL-4).
+    expect(
+      splitFlat({ field: "waiting_on", op: "any_of", value: ["role:Finance"] } as Filter).flat,
+    ).toEqual({ waiting_on_role: "Finance" });
+    expect(
+      splitFlat({ field: "waiting_on", op: "any_of", value: ["actor:x"] } as Filter).flat,
+    ).toEqual({});
   });
 
   it("keeps a second condition on one flat name in the rest", () => {

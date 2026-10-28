@@ -415,9 +415,9 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await set(fx.B.admin, roleId, [...reads, "project.write"])).toBe("23514");
     expect(await set(fx.B.admin, roleId, ["project.export"])).toBe("23514");
     expect(await set(fx.B.admin, fx.B.adminRoleId, ["project.read"])).toBe("23514");
-    expect(
-      await as(fx.B.admin).state("UPDATE roles SET name = 'x' WHERE id = $1", [roleId]),
-    ).toBe("42501");
+    expect(await as(fx.B.admin).state("UPDATE roles SET name = 'x' WHERE id = $1", [roleId])).toBe(
+      "42501",
+    );
   });
 
   it("lets a mismatched pair write nothing", async () => {

@@ -120,7 +120,10 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
     );
     await expect(exportRole("reviewer", contributor, false)).rejects.toSatisfy(isNotPermitted);
     await expect(
-      h.run("update-role", "admin", { role_id: uuidv7(), permissions: { "project.export": false } }),
+      h.run("update-role", "admin", {
+        role_id: uuidv7(),
+        permissions: { "project.export": false },
+      }),
     ).rejects.toSatisfy((e: unknown) => isServiceError(e, "not_found"));
   });
 
@@ -203,9 +206,9 @@ describe.skipIf(!hasDatabase())("the project.export permission", () => {
     await reviewerExports(false);
     try {
       for (const op of ["get-export", "download-export"])
-        await expect(
-          h.run(op, "reviewer", { export_id: asked.export.id }),
-        ).rejects.toSatisfy(noLongerYours);
+        await expect(h.run(op, "reviewer", { export_id: asked.export.id })).rejects.toSatisfy(
+          noLongerYours,
+        );
     } finally {
       await reviewerExports(true);
     }

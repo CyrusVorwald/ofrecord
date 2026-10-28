@@ -90,18 +90,18 @@ export function CaseListMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   const exportItem: ListMenuItem = {
-      id: "export-cases",
-      label: picked.length
-        ? `Export ${picked.length === 1 ? "1 case" : `${picked.length.toLocaleString("en-US")} cases`} as CSV`
-        : "Export CSV",
-      paletteLabel: picked.length ? "Export the cases picked as CSV" : "Export cases as CSV",
-      keywords: ["csv", "spreadsheet", "download"],
-      detail: pickedExportDetail(picked.length),
-      disabledReason: pickedExportRefused(picked.length),
-      pending: "Exporting…",
-      sends: true,
-      run: () => exportCases(picked),
-    };
+    id: "export-cases",
+    label: picked.length
+      ? `Export ${picked.length === 1 ? "1 case" : `${picked.length.toLocaleString("en-US")} cases`} as CSV`
+      : "Export CSV",
+    paletteLabel: picked.length ? "Export the cases picked as CSV" : "Export cases as CSV",
+    keywords: ["csv", "spreadsheet", "download"],
+    detail: pickedExportDetail(picked.length),
+    disabledReason: pickedExportRefused(picked.length),
+    pending: "Exporting…",
+    sends: true,
+    run: () => exportCases(picked),
+  };
   const items: ListMenuItem[] = [
     // Absent for a role an administrator kept export from (owner, 27 October).
     ...(mayRun(session, "export-cases", projectId) ? [exportItem] : []),

@@ -445,6 +445,11 @@ const caseFilters = {
   process_id: rowId.optional(),
   final_state: z.enum(caseStates).optional(),
   assignee_actor_id: actorOrMe.optional(),
+  /**
+   * The cases waiting on a Role's pool, by the Role's name: an open assignment that asks anyone
+   * holding it, as a row says "Finance role" (wave 7, RL-4).
+   */
+  waiting_on_role: since(z.string().trim().min(1).max(200).optional(), "2026-10-21"),
   overdue: queryBoolean,
   /**
    * Active cases where a notice did not reach its person (bounced, blocked, marked as spam, or not

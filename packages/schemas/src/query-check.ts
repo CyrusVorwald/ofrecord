@@ -1,4 +1,5 @@
 import {
+  actorOfValue,
   type FieldKind,
   isAnd,
   isNot,
@@ -15,6 +16,7 @@ import {
   type QuerySubject,
   type QueryValue,
   resolveRelative,
+  roleOfValue,
   valuelessOperators,
 } from "./query.ts";
 import { isRowId } from "./uuid.ts";
@@ -119,7 +121,12 @@ function listProblem(field: QueryField, said: string, value: QueryValue) {
     return `${said} needs a list of 1 to ${QUERY_LIMITS.values} values.`;
   const fits = (v: unknown) => {
     if (typeof v !== "string" || v.length === 0 || v.length > QUERY_LIMITS.text) return false;
-    if (field.kind === "person") return v === "me" || isRowId(v);
+    if (field.kind === "person")
+      return (
+        v === "me" ||
+        isRowId(v) ||
+        (field.roles === true && (roleOfValue(v) !== null || actorOfValue(v) !== null))
+      );
     if (field.kind === "reference") return isRowId(v);
     return true;
   };
@@ -127,7 +134,9 @@ function listProblem(field: QueryField, said: string, value: QueryValue) {
   if (bad !== undefined) {
     const what =
       field.kind === "person"
-        ? "a person's id or me"
+        ? field.roles
+          ? "a person's id, me, role:<name>, or actor:<id>"
+          : "a person's id or me"
         : field.kind === "reference"
           ? "a record's id"
           : "a value";
@@ -261,6 +270,11 @@ function valueWords(
   if (typeof v === "number") return grouped(v);
   if (isRelative(v)) return relativeWithDay(v, when);
   if (field.kind === "person" && v === "me") return "me";
+  // A Role's pool is named by the Role, as a case's row says it: "Finance role" (RL-4).
+  const role = field.kind === "person" && field.roles ? roleOfValue(v) : null;
+  if (role !== null) return `${role} role`;
+  const actor = field.kind === "person" && field.roles ? actorOfValue(v) : null;
+  if (actor !== null) return label(actor);
   return field.kind === "choice" || field.kind === "person" || field.kind === "reference"
     ? label(v)
     : v;
