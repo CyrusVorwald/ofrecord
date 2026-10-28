@@ -19,7 +19,7 @@ import {
   toUnfollow,
   type useCaseActs,
 } from "./case-acts";
-import { pickedExportDetail } from "./case-list-menu";
+import { pickedExportDetail, pickedExportRefused } from "./case-list-menu";
 
 /**
  * A case as the bulk decide panel shows it: its one requirement waiting on the reader, or none
@@ -103,13 +103,19 @@ export function CaseSelection({
           id: "bulk-export",
           label: "Export CSV",
           keywords: ["csv", "spreadsheet", "download", "export"],
+          // Classed as the list menu's Export CSV is (re-check R3-N8): a write of the registry's,
+          // not an engine command, server-confirmed and never undone, nothing shown before the
+          // answer; its outside effect is the contract's `sensitive: outside`, which drafts it for
+          // an outside client, and a background export's email is the existing notice.
           kind: "soft",
           detail: pickedExportDetail(n) ?? `Export ${cases} as CSV`,
           ...(busy
             ? { enabled: false, disabledReason: "Sending" }
-            : online
-              ? {}
-              : { enabled: false, disabledReason: OFFLINE_REASON }),
+            : !online
+              ? { enabled: false, disabledReason: OFFLINE_REASON }
+              : pickedExportRefused(n)
+                ? { enabled: false, disabledReason: pickedExportRefused(n) }
+                : {}),
           // A refusal, a list too long or one export already being built, is said in a toast.
           run: running(() =>
             onExport(picked.map((row) => row.id)).then(

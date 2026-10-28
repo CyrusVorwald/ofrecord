@@ -139,6 +139,14 @@ function DraftImport({
                     <p className="truncate text-sm text-muted-foreground">
                       {column.samples.join(", ") || "No values"}
                     </p>
+                    {column.currency_of && field.state.value === "" && (
+                      <p className="text-sm">
+                        Gives{" "}
+                        {job.attributes.find((a) => a.slug === column.currency_of)?.name ??
+                          "its amount"}{" "}
+                        its currency
+                      </p>
+                    )}
                   </div>
                   <ArrowRightIcon
                     aria-hidden

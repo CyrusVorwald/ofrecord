@@ -9,7 +9,10 @@ import { uuidArray } from "../sql.ts";
 
 /**
  * The values in force of `attributes` the cases hold, their Record's or their own, at the list's
- * instant, in order: what a column shows, and what a list's export writes (wave 7, RL-1).
+ * instant, in order: what a column shows, and what a list's export writes (wave 7, RL-1). The two
+ * owners are read apart, each half by its own index, since a join on either owner uses neither and
+ * reads every value the Attributes hold in the organization for each page (re-check R3-S1: 1.6 s a
+ * page of 500 at 100,000 values, against 6 ms split).
  */
 export function heldValues(
   ctx: OperationContext,
@@ -18,14 +21,19 @@ export function heldValues(
   asOf: Date | null,
 ) {
   const time = { at: asOf ?? ctx.now, asOf: asOf !== null };
+  const ids = uuidArray(cases.map((c) => c.id));
+  const attributeIds = uuidArray(attributes.map((a) => a.id));
   return rows<{ case_id: string; attribute_id: string; value: unknown }>(
     ctx.tx,
-    sql`SELECT c.id AS case_id, v.attribute_id::text AS attribute_id, v.value
-          FROM cases c JOIN attribute_values v
-            ON (v.record_id = c.record_id OR v.case_id = c.id) AND ${inForce(time)}
-         WHERE c.id = ANY(${uuidArray(cases.map((c) => c.id))})
-           AND v.attribute_id = ANY(${uuidArray(attributes.map((a) => a.id))})
-         ORDER BY c.id, v.attribute_id, v.ordinal`,
+    sql`SELECT h.case_id, h.attribute_id, h.value FROM (
+          SELECT c.id AS case_id, v.attribute_id::text AS attribute_id, v.value, v.ordinal
+            FROM cases c JOIN attribute_values v ON v.record_id = c.record_id AND ${inForce(time)}
+           WHERE c.id = ANY(${ids}) AND v.attribute_id = ANY(${attributeIds})
+          UNION ALL
+          SELECT v.case_id, v.attribute_id::text AS attribute_id, v.value, v.ordinal
+            FROM attribute_values v
+           WHERE v.case_id = ANY(${ids}) AND v.attribute_id = ANY(${attributeIds}) AND ${inForce(time)}
+        ) h ORDER BY h.case_id, h.attribute_id, h.ordinal`,
   );
 }
 

@@ -168,6 +168,24 @@ function currencyColumns(mapped: readonly (AttributeDef | null)[], header: reado
   return pairs;
 }
 
+/**
+ * Each column that gives a currency Attribute its code, by that column: the Attribute's key, which
+ * the mapping step names beside the column, though no Attribute takes it (re-check R3-N3).
+ */
+export function currencyPartners(
+  attributes: readonly AttributeDef[],
+  mapping: readonly (string | null)[],
+  header: readonly string[],
+) {
+  const mapped = mappedOf(attributes, mapping);
+  return new Map(
+    [...currencyColumns(mapped, header)].map(([amount, partner]) => [
+      partner,
+      mapped[amount]?.slug ?? null,
+    ]),
+  );
+}
+
 /** An amount's Attribute as its row reads it: its code from the partner column's cell, if any. */
 function withCurrency(a: AttributeDef, cells: readonly string[], partner: number | undefined) {
   const code = partner === undefined ? "" : (cells[partner] ?? "").trim().toUpperCase();

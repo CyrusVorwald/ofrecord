@@ -293,7 +293,17 @@ const sentences: Record<string, Sentence> = {
   "audit_log.exported": (d) => `Exported ${count(num(d.count) ?? 0, "audit event")} as CSV.`,
   "organization.exported": () => "Exported the whole organization.",
   "organization.created": () => "Created the organization by signing up.",
-  "export.ready": () => "An export was built.",
+  // A list's export names how many rows its file holds, read when it was built (re-check R3-S2).
+  "export.ready": (d) => {
+    const counts = (d.counts ?? {}) as Record<string, unknown>;
+    const rows =
+      d.kind === "case_list"
+        ? count(num(counts.cases) ?? 0, "case")
+        : d.kind === "record_list"
+          ? count(num(counts.records) ?? 0, "record")
+          : null;
+    return rows ? `An export of ${rows} was built.` : "An export was built.";
+  },
   "export.downloaded": () => "Downloaded an export.",
   "export.expired": () => "An export expired and its file was removed.",
 };

@@ -11,7 +11,7 @@ import { readAllCases } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, uuidArray } from "../sql.ts";
 import {
   assembleExport,
   EXPORT_DEADLINE_MS,
@@ -131,8 +131,27 @@ async function readable(ctx: OperationContext, id: string) {
   if (ctx.permissions.organization.has("org.audit.read")) return answered;
   if (row.created_by_actor_id !== ctx.actor.id || !isListExport(row.kind)) return null;
   // Their own: told why it is no longer theirs, which says nothing they did not ask for.
-  if (!readsList(ctx.permissions, row)) throw notFound(NO_LONGER_READ);
+  if (!(await stillHolds(ctx, row))) throw notFound(NO_LONGER_READ);
   return answered;
+}
+
+/**
+ * Whether a list export's requester still reads what its file holds: its projects as their
+ * permissions say (`readsList`), and for a list of their own cases, each of those cases as the
+ * database shows them now, a case reassigned away from them no longer theirs (re-check R3-N4).
+ */
+async function stillHolds(
+  ctx: OperationContext,
+  row: { filters: Record<string, unknown>; read_scope: ReadScope | null },
+) {
+  if (!readsList(ctx.permissions, row)) return false;
+  const ids = row.read_scope?.case_ids;
+  if (!ids?.length) return true;
+  const seen = await one<{ n: number }>(
+    ctx.tx,
+    sql`SELECT count(*)::int AS n FROM cases WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  return seen?.n === ids.length;
 }
 
 /** What a requester who no longer reads what their list export holds is told. */
@@ -173,7 +192,7 @@ const downloadExport = implement(contracts.downloadExport, {
     // Their access is read again now: a list's while they read what its file holds, any other's
     // while they read the audit log (wave 7, RL-1; second review S1).
     const still = isListExport(row.kind)
-      ? readsList(ctx.permissions, row)
+      ? await stillHolds(ctx, row)
       : ctx.permissions.organization.has("org.audit.read");
     if (!still)
       throw notFound(isListExport(row.kind) ? NO_LONGER_READ : "That export was not found.");

@@ -3,8 +3,10 @@ import * as contracts from "@ofrecord/schemas/contracts/exports";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { readCaseList } from "../cases/reads.ts";
 import { databaseCode, notFound, refused } from "../errors.ts";
 import { limitListExports } from "../limiter.ts";
+import { readRecordList } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { RUN_AGAIN } from "../registry/idempotency.ts";
 import { scopeOf } from "../scope.ts";
@@ -24,16 +26,16 @@ import { exportColumns } from "./operations.ts";
 
 /**
  * A list as CSV (wave 7, RL-1; export-standard.md): one press, and the server chooses how by the
- * list's size, as Attio's view export and Linear's at once do. The list's first page, of
- * `LIST_EXPORT_SYNC_ROWS` rows, counts it: up to that many the file is answered at once from that
- * read (second review N4), its rows read in one statement so none is skipped or written twice
- * (review S1), though its values and their names are read in statements of their own; a longer
- * list, up to `LIST_EXPORT_MAX_ROWS`, becomes an export the Exports job builds as its requester,
- * in one snapshot and a page at a time (second review B1), as the list stands when it is built,
- * which `export.ready` names with the file's count beside the request's (second review N3; the
- * list read as of the request instead is measured superlinear for cases, DECISIONS.md), which they download from the toast that follows it, their Inbox, or its
- * email's link; a longer one still is refused before anything is recorded, never cut short. Each
- * is recorded in the audit log with how it was delivered.
+ * list's size, as Attio's view export and Linear's at once do. A read of one row counts the list
+ * (re-check R3-N7): up to `LIST_EXPORT_SYNC_ROWS` the file is answered at once, its rows read in
+ * one statement so none is skipped or written twice (review S1), though its values and their
+ * names are read in statements of their own; a longer list, up to `LIST_EXPORT_MAX_ROWS`, becomes
+ * an export the Exports job builds as its requester, in one snapshot and a page at a time (second
+ * review B1), as the list stands when it is built, which the export says with the request's count
+ * beside the file's (second review N3, re-check R3-S2; the list read as of the request instead is
+ * measured superlinear for cases, DECISIONS.md), which they download from the toast that follows
+ * it, their Inbox, or its email's link; a longer one still is refused before anything is recorded,
+ * never cut short. Each is recorded in the audit log with how it was delivered.
  */
 
 type Noun = { one: string; many: string };
@@ -69,26 +71,18 @@ function listedFilter(input: Record<string, unknown>) {
 }
 
 /**
- * Answers the file at once or asks for its export: the first page read counts the list, which is
- * refused past the ceiling, answered from that read up to the threshold, else recorded as an
- * export for the job, one at a time per person.
+ * Answers the file at once or asks for its export: counted first, refused past the ceiling, built
+ * here up to the threshold, else recorded as an export for the job, one at a time per person, its
+ * request's count kept beside the file's.
  */
 async function exportList(
   ctx: OperationContext,
   named: Named,
+  counted: () => Promise<number>,
   csv: (file: Written) => AsyncGenerator<string>,
 ): Promise<z.input<typeof contracts.exportCases.output>> {
-  const file = written();
-  const chunks: string[] = [];
-  const pages = csv(file);
-  for await (const chunk of pages) {
-    if ((file.total ?? 0) > contracts.LIST_EXPORT_SYNC_ROWS) {
-      await pages.return(undefined);
-      break;
-    }
-    chunks.push(chunk);
-  }
-  const count = file.total ?? 0;
+  // Counted first by a read of one row, so a long list's request builds none of it (re-check R3-N7).
+  const count = await counted();
   if (count > contracts.LIST_EXPORT_MAX_ROWS) throw tooLarge(named.noun);
   const record = (delivery: "file" | "background", n: number, more: Record<string, unknown>) =>
     audit(ctx.tx, scopeOf(ctx), {
@@ -100,6 +94,9 @@ async function exportList(
       detail: { ...named.audited.detail, list: named.listName, delivery, count: n, ...more },
     });
   if (count <= contracts.LIST_EXPORT_SYNC_ROWS) {
+    const file = written();
+    const chunks: string[] = [];
+    for await (const chunk of csv(file)) chunks.push(chunk);
     await record("file", file.count, { columns: file.columns });
     return { delivery: "file", filename: named.filename, csv: chunks.join(""), count: file.count };
   }
@@ -108,7 +105,7 @@ async function exportList(
     await ctx.tx.transaction((sp) =>
       sp.execute(
         sql`INSERT INTO exports (id, organization_id, kind, filters, as_of, status, filename, counts, created_at, created_by_actor_id)
-            VALUES (${id}, ${ctx.session.organizationId}, ${named.kind}, ${jsonb(named.filters)}, ${ctx.now}, 'queued',
+            VALUES (${id}, ${ctx.session.organizationId}, ${named.kind}, ${jsonb({ ...named.filters, requested: count })}, ${ctx.now}, 'queued',
                     ${named.filename}, ${jsonb({ [named.kind === "case_list" ? "cases" : "records"]: count })}, ${ctx.now}, ${ctx.actor.id})`,
       ),
     );
@@ -180,6 +177,14 @@ const exportCases = implement(contracts.exportCases, {
           ...(case_ids ? { only: case_ids } : {}),
         },
       },
+      async () =>
+        (
+          await readCaseList(
+            ctx,
+            { ...list, columns: undefined, limit: 1, cursor: undefined },
+            case_ids,
+          )
+        ).total ?? 0,
       (file) =>
         caseListCsv(ctx, list, { only: case_ids, size: contracts.LIST_EXPORT_SYNC_ROWS }, file),
     );
@@ -229,6 +234,9 @@ const exportRecords = implement(contracts.exportRecords, {
           ...(record_ids ? { only: record_ids } : {}),
         },
       },
+      async () =>
+        (await readRecordList(ctx, { ...list, limit: 1, cursor: undefined }, record_ids)).total ??
+        0,
       (file) =>
         recordListCsv(
           ctx,

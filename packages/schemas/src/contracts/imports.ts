@@ -31,6 +31,11 @@ const ImportColumn = z
     samples: z.array(z.string()),
     /** The key of the Attribute it fills; null for a column not imported. */
     attribute: z.string().nullable(),
+    /**
+     * For a column not imported headed "<Attribute> currency", the key of the currency Attribute
+     * whose amounts it gives their code, as a list's export writes them (re-check R3-N3); else null.
+     */
+    currency_of: z.string().nullable(),
   })
   .meta({ id: "ImportColumn" });
 
