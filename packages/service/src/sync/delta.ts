@@ -1,4 +1,4 @@
-import type { EventMessage, SyncModel, SyncRow } from "@ofrecord/schemas";
+import type { EventMessage, EventType, SyncModel, SyncRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/sync";
 import { sql } from "drizzle-orm";
 import { assignmentsByIds, casesByIds } from "../cases/reads.ts";
@@ -20,6 +20,9 @@ import { viewsByIds } from "../views/index.ts";
 
 type Event = Extract<EventMessage, { sync_id: string }>;
 type Named = [SyncModel, string];
+/** The part of an event's type before its dot: what kind of row it is about. */
+type PrefixOf<T> = T extends `${infer P}.${string}` ? P : never;
+type EventPrefix = PrefixOf<EventType>;
 
 const ids = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -31,10 +34,10 @@ const ofCase = (e: Event): Named[] => (e.case_id ? [["case", e.case_id]] : []);
  * The rows each kind of event names. A case's own events, its Evidence's and Checks', and a
  * comment's name the case, whose list row summarizes them; an Assignment's names its rows, by its
  * subject or, for a reassignment or an overdue deadline, whose subject is the Requirement, by
- * `assignment_ids`. Definitions and administration name no row a delta answers: a client reads
- * those again whole.
+ * `assignment_ids`. A kind that names no row a delta answers is null: a client reads it again
+ * whole. Every kind of the feed is listed, so a new one does not compile until someone decides.
  */
-const naming: Record<string, (e: Event) => Named[]> = {
+const naming = {
   case: ofCase,
   evidence: ofCase,
   check_run: ofCase,
@@ -68,13 +71,32 @@ const naming: Record<string, (e: Event) => Named[]> = {
           ]
         : [["inbox", key]],
     ),
-};
+  // Definitions, administration and the audit package are read again whole.
+  definition: null,
+  member: null,
+  role_grant: null,
+  delegation: null,
+  project: null,
+  organization: null,
+  installation: null,
+  webhook: null,
+  audit_package: null,
+  // A notice's delivery is read on the case's page, not in a list row.
+  notice: null,
+  // A Draft is read by its owner, a page and a meeting on their own pages, a link on the Context tab.
+  draft: null,
+  page: null,
+  meeting: null,
+  transcript: null,
+  context: null,
+} satisfies Record<EventPrefix, ((e: Event) => Named[]) | null>;
 
 /** Every row the events name, each once, by model. */
 function namedRows(events: readonly Event[]): Map<SyncModel, Set<string>> {
   const out = new Map<SyncModel, Set<string>>();
   for (const e of events) {
-    for (const [model, id] of naming[e.type.split(".")[0] ?? ""]?.(e) ?? []) {
+    const prefix = e.type.slice(0, e.type.indexOf(".")) as EventPrefix;
+    for (const [model, id] of naming[prefix]?.(e) ?? []) {
       out.set(model, (out.get(model) ?? new Set()).add(id));
     }
   }
