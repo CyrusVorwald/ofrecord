@@ -177,25 +177,25 @@ async function recordFailure(ctx: OperationContext, f: Failure): Promise<boolean
 
 /**
  * How a notice's failure was recorded already (runtime R1-3): `permanent` or `transient`, or null
- * when it was not. Read from its `delivery_failures` row, or, for a notice about no Assignment, its
- * `notice.undelivered` audit entry, by the affected person's index, as `recordFailureOnce` reads
- * its own (jobs/record-failure.ts). Read in the job that records it, so the check and the effect
- * commit together; two jobs with one key never run at once, so the second report's job runs after
- * the first committed. An entry with no `permanent` was a failure taken as permanent.
+ * when it was not. Read from its `notice.undelivered` audit entries, by the affected person's index,
+ * as `recordFailureOnce` reads its own (jobs/record-failure.ts): a failure about an Assignment names
+ * the notice in `notification_id`, one about none is the notice's own entry, and an escalation from
+ * transient to permanent adds an entry of its own, since `delivery_failures` rows are never updated.
+ * Read in the job that records it, so the check and the effect commit together; two jobs with one
+ * key never run at once, so the second report's job runs after the first committed. An entry with
+ * no `permanent` was a failure taken as permanent.
  */
 async function recordedAs(
   ctx: OperationContext,
-  notice: { id: string; assignment_id: string | null; actor_id: string },
+  notice: { id: string; actor_id: string },
   failure: DeliveryFailure,
 ): Promise<"permanent" | "transient" | null> {
   const found = await one<{ permanent: boolean | null }>(
     ctx.tx,
-    notice.assignment_id
-      ? sql`SELECT bool_or(permanent) AS permanent FROM delivery_failures
-             WHERE notification_id = ${notice.id} AND failure = ${failure}`
-      : sql`SELECT bool_or(COALESCE((detail->>'permanent')::boolean, true)) AS permanent FROM audit_events
-             WHERE affected_actor_id = ${notice.actor_id} AND kind = 'notice.undelivered'
-               AND subject_id = ${notice.id} AND detail->>'failure' = ${failure}`,
+    sql`SELECT bool_or(COALESCE((detail->>'permanent')::boolean, true)) AS permanent FROM audit_events
+         WHERE affected_actor_id = ${notice.actor_id} AND kind = 'notice.undelivered'
+           AND detail->>'failure' = ${failure}
+           AND (subject_id = ${notice.id} OR detail->>'notification_id' = ${notice.id})`,
   );
   if (found?.permanent == null) return null;
   return found.permanent ? "permanent" : "transient";
@@ -234,8 +234,34 @@ export const recordDeliveryFailure = defineJobKind({
       notificationId: p.notification_id,
       at: new Date(p.at),
     });
-    // The failure stands recorded; only its address's standing grew permanent.
-    if (before === "transient") return;
+    // The failure stands recorded as transient: its escalation is audited, so a duplicate of this
+    // report finds it permanent and leaves an address cleared meanwhile cleared.
+    if (before === "transient") {
+      const row = notice.assignment_id
+        ? await one<{ id: string }>(
+            ctx.tx,
+            sql`SELECT id FROM delivery_failures WHERE notification_id = ${p.notification_id} AND failure = ${p.failure}
+                 ORDER BY occurred_at, id LIMIT 1`,
+          )
+        : undefined;
+      await audit(ctx.tx, scopeOf(ctx), {
+        kind: "notice.undelivered",
+        actorId: null,
+        channel: "system",
+        subjectKind: row ? "delivery_failure" : "notification",
+        subjectId: row?.id ?? p.notification_id,
+        affected: { actorId: notice.actor_id },
+        detail: {
+          failure: p.failure,
+          permanent: true,
+          escalated: true,
+          said: p.said.slice(0, 500),
+          recipient_actor_id: notice.actor_id,
+          notification_id: p.notification_id,
+        },
+      });
+      return;
+    }
     // A notice about no Assignment asks nothing of its person: its failure is audited alone.
     if (!notice.assignment_id) {
       await audit(ctx.tx, scopeOf(ctx), {
