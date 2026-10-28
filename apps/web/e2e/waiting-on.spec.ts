@@ -27,5 +27,10 @@ test("Filter, fin, Enter shows the cases waiting on the Finance role, in 3 press
   await expect(page).toHaveURL(/waiting_on_role=Finance/);
   await expect(page.getByText("Waiting on: Finance role")).toBeVisible();
   await expect(page.getByRole("link").filter({ hasText: atReviews.run }).first()).toBeVisible();
+  // Scanned on the address read afresh, the chip kept, not while the list fades between reads.
+  await page.reload();
+  await expect(page.getByText("Waiting on: Finance role")).toBeVisible();
+  await expect(page.getByRole("link").filter({ hasText: atReviews.run }).first()).toBeVisible();
+  await expect(page.locator("[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
   expect(await axe(page)).toEqual([]);
 });

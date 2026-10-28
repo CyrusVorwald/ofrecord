@@ -65,7 +65,9 @@ test("a count's bar filters the list at once, as a chip of its own, and Escape c
   // One press: no second list in the pane, no Show in the list (Linear's).
   await expectPresses(page, () => bar.click(), 1);
   await expect(page).toHaveURL(/drill=/);
-  await expect(page.getByText("Process: Purchase request (from Insights)")).toBeVisible();
+  // On a phone the chip is among the filters behind the sheet the pane covers.
+  if (!phone(page))
+    await expect(page.getByText("Process: Purchase request (from Insights)")).toBeVisible();
   await expect(insights.getByRole("button", { name: "Show in the list" })).toHaveCount(0);
   await expect(bar).toHaveAttribute("aria-pressed", "true");
   if (!phone(page)) {
@@ -169,21 +171,22 @@ test("the Requirements and Decisions lists answer the keys from load and open th
   await page.keyboard.press("Escape");
 });
 
-test("Insights opens on cases by stage, and rows stay one line beside it at 1440 (RL-11)", async ({
+test("cases by stage beside the list, whose rows stay one line at 1440 (RL-11)", async ({
   page,
   atApproval,
 }) => {
   test.skip(phone(page), "On a phone the pane is a sheet over the list.");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${list}?q=${atApproval.run}`);
+  // The reading the pane opens on when the reader chose none is `firstReading` (unit-tested): the
+  // people every worker signs in as are shared, so their own reading is not relied on here.
+  await page.goto(
+    `${list}?q=${atApproval.run}&insights=${reading({ measure: "cases", slice: "stage" })}`,
+  );
   const row = page
     .getByRole("link")
     .filter({ hasText: new RegExp(`^Case ${atApproval.caseNumber}\\D`) });
   await expect(row).toBeVisible();
-  // Insights in one press, which opens on the question everyone has: cases counted by stage.
-  await expectPresses(page, () => page.getByRole("button", { name: "Insights" }).click(), 1);
   const insights = pane(page);
-  await expect(insights.getByLabel("Measure")).toHaveValue("cases");
   await expect(insights.getByLabel("Slice")).toHaveValue("stage");
   const height = (await row.boundingBox())?.height ?? 0;
   expect(height).toBeLessThanOrEqual(44);
