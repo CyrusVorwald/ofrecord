@@ -46,6 +46,12 @@ function policyMismatch(p: PolicyRow, expected: string[], records: string[]): st
 /**
  * The database equals the rendering in policies.ts: every migration, hand-written or pasted, is
  * compared through Postgres's own deparse, so spacing and parentheses never matter.
+ *
+ * Before narrowing a policy: an UPDATE policy's USING also filters `FOR UPDATE`, `FOR NO KEY
+ * UPDATE`, `FOR SHARE` and `FOR KEY SHARE` locks, so on a table the service locks as the caller a
+ * stricter USING hides the row from the lock's read with no error. There USING stays at row
+ * visibility, and a rule on the caller's permission or on which column changes is a BEFORE UPDATE
+ * trigger comparing OLD and NEW (ADR 0008, section 2).
  */
 describe.skipIf(!databaseUrl())("policies and grants as rendered", () => {
   let client: Client;
