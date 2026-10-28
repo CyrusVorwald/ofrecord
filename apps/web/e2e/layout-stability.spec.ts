@@ -741,19 +741,22 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
     a.x < b.x + b.width && b.x < a.x + a.width;
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/projects/purchasing/cases?view=active&${flags}&insights=${reading}`);
+    await page.goto(`/projects/purchasing/cases?view=active&insights=${reading}`);
     const pane = page.getByRole("complementary", { name: "Insights" });
     await pane
       .getByRole("button", { name: /^Review/ })
       .first()
       .click();
     await expect(page).toHaveURL(/drill=/);
+    // Four conditions beside the drill, whether or not a case still matches them all.
+    await page.goto(`${page.url()}&${flags}`);
     const toolbar = page.locator("#main");
     const right = (await boxOf(toolbar)).x + (await boxOf(toolbar)).width;
     // The drill's chip and its clear, and Clear filters, in full beside the pane.
     for (const control of [
       page.getByRole("button", { name: "Clear the insight's filter" }),
-      page.getByRole("button", { name: "Clear filters", exact: true }),
+      // The toolbar's, before the empty list's own.
+      page.getByRole("button", { name: "Clear filters", exact: true }).first(),
     ]) {
       await expect(control).toBeInViewport({ ratio: 1 });
       const box = await boxOf(control);
