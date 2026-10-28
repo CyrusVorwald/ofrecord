@@ -241,7 +241,12 @@ const familyEnds = (grant: GrantRow) =>
  * the connection holds: its unspent code, or its current refresh token, which is then retired into
  * the family. Null when another use got there first, which the caller treats as a replay.
  */
-async function rotate(tx: Tx, grant: GrantRow, now: Date, presented: "code" | "refresh") {
+async function rotate(
+  tx: Tx,
+  grant: GrantRow,
+  now: Date,
+  presented: { kind: "code" } | { kind: "refresh"; hash: string },
+) {
   const access = newSecret();
   const refresh = newSecret();
   const accessExpires = new Date(now.getTime() + ACCESS_SECONDS * 1000);
@@ -250,12 +255,9 @@ async function rotate(tx: Tx, grant: GrantRow, now: Date, presented: "code" | "r
   );
   // The rotation that spends the code stamps `code_used_at`; a refresh leaves it as it was.
   const still =
-    presented === "code"
+    presented.kind === "code"
       ? isNull(oauthGrants.codeUsedAt)
-      : and(
-          eq(oauthGrants.refreshHash, grant.refresh_hash ?? ""),
-          isNotNull(oauthGrants.codeUsedAt),
-        );
+      : and(eq(oauthGrants.refreshHash, presented.hash), isNotNull(oauthGrants.codeUsedAt));
   const won = await tx
     .update(oauthGrants)
     .set({
@@ -263,17 +265,17 @@ async function rotate(tx: Tx, grant: GrantRow, now: Date, presented: "code" | "r
       accessExpiresAt: accessExpires,
       refreshHash: hashSecret(refresh),
       refreshExpiresAt: refreshExpires,
-      ...(presented === "code" ? { codeUsedAt: now } : {}),
+      ...(presented.kind === "code" ? { codeUsedAt: now } : {}),
     })
     .where(and(eq(oauthGrants.id, grant.id), isNull(oauthGrants.revokedAt), still))
     .returning({ id: oauthGrants.id });
   if (won.length === 0) return null;
-  if (presented === "refresh" && grant.refresh_hash)
+  if (presented.kind === "refresh")
     await tx.insert(oauthRetiredTokens).values({
       id: uuidv7(),
       organizationId: grant.organization_id,
       oauthGrantId: grant.id,
-      tokenHash: grant.refresh_hash,
+      tokenHash: presented.hash,
       createdAt: now,
       createdByActorId: grant.actor_id,
     });
@@ -359,7 +361,7 @@ export async function exchangeCode(
       return refuse("invalid_grant", "That code was issued to another client.");
     if (!redirectAllowed(live.client.redirect_uris, input.redirectUri))
       return refuse("invalid_grant", "The redirect URI is not the client's.");
-    return rotate(tx, grant, input.now, "code");
+    return rotate(tx, grant, input.now, { kind: "code" });
   });
   return answer ?? usedTwice();
 }
@@ -393,7 +395,7 @@ export async function refreshTokens(
       return refuse("invalid_grant", "This connection is no longer allowed. Sign in again.");
     if (live.client.client_id !== input.clientId)
       return refuse("invalid_grant", "That refresh token was issued to another client.");
-    return rotate(tx, grant, input.now, "refresh");
+    return rotate(tx, grant, input.now, { kind: "refresh", hash });
   });
   return answer ?? usedTwice(replayed(grant));
 }
