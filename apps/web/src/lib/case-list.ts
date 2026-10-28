@@ -98,7 +98,7 @@ export interface CasesSearch extends FlatKeys, LinkedDisplay {
 }
 
 /** A bar's condition and its name, as the address carries it. */
-export interface Drill {
+interface Drill {
   label: string;
   filter: QueryFilter;
 }

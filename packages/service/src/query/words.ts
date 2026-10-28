@@ -52,6 +52,15 @@ const namedOf = (field: QueryField | undefined | "ambiguous") =>
 const idsIn = (values: readonly unknown[]) =>
   values.filter((v): v is string => typeof v === "string" && v !== "me");
 
+/**
+ * A condition's ids to name: Waiting on's Role is named by itself, and a person an assignment
+ * names by their id (RL-4).
+ */
+const idsOf = (named: Named, values: readonly unknown[]): string[] =>
+  idsIn(values).flatMap((v) =>
+    named !== "person" ? [v] : roleOfValue(v) !== null ? [] : [actorOfValue(v) ?? v],
+  );
+
 /** The ids a filter names, by what they name, nested Case filters included. */
 function namedIds(filter: QueryFilter, catalog: QueryCatalog, subject: QuerySubject) {
   const ids: Record<Named, Set<string>> = {
@@ -67,12 +76,7 @@ function namedIds(filter: QueryFilter, catalog: QueryCatalog, subject: QuerySubj
       return;
     }
     const named = namedOf(catalog.fieldOf(at, c.field));
-    if (!named || !Array.isArray(c.value)) return;
-    for (const v of idsIn(c.value)) {
-      // Waiting on's Role is named by itself, and its person named by an assignment by their id.
-      if (named === "person" && roleOfValue(v) !== null) continue;
-      ids[named].add(named === "person" ? (actorOfValue(v) ?? v) : v);
-    }
+    if (named && Array.isArray(c.value)) for (const id of idsOf(named, c.value)) ids[named].add(id);
   };
   for (const c of conditionsOf(filter)) visit(c, subject);
   return ids;

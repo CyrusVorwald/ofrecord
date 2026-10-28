@@ -1889,21 +1889,25 @@ export const policyQueries = (
       },
     ],
     [processList(PROJECT_ID).queryKey, page([processListItem()])],
-    [
-      processOptions(PROJECT_ID, PROCESS_ID).queryKey,
-      {
-        process: processListItem(),
-        current_version: processVersion(2, {
-          definition: purchaseDefinition,
-          sentences: purchaseSentences,
-        }),
-        intake_form: null,
-        object_attributes: [],
-      },
-    ],
+    purchaseProcessQuery(),
     ...draftQueries("policy", POLICY_ID),
   ];
 };
+
+/** The story's purchase process as `get-process` answers it, at its version 2, seeded by key. */
+export const purchaseProcessQuery = () =>
+  [
+    processOptions(PROJECT_ID, PROCESS_ID).queryKey,
+    {
+      process: processListItem(),
+      current_version: processVersion(2, {
+        definition: purchaseDefinition,
+        sentences: purchaseSentences,
+      }),
+      intake_form: null,
+      object_attributes: [],
+    },
+  ] as const;
 
 /** Ctrl or Cmd with K, as the platform presses it. */
 export const modK = apple ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}";

@@ -170,8 +170,9 @@ export function useInsight(input: InsightInput, enabled = true) {
  * Read while `enabled`, as the Filter menu reads the requirements.
  */
 export function useStageChoices(projectId: string, enabled: boolean): Choice[] {
+  const { definitions } = useProcessDefinitions(projectId, enabled);
   const named = new Map<string, string>();
-  for (const d of useProcessDefinitions(projectId, enabled).definitions)
+  for (const d of definitions)
     for (const st of d.stages ?? []) if (!named.has(st.id)) named.set(st.id, st.name);
   return [...named].map(([key, name]) => ({ key, name }));
 }
