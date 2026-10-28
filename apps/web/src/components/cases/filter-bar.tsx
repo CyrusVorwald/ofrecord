@@ -24,7 +24,7 @@ import {
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { NativeSelect } from "@ofrecord/ui/components/native-select";
-import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import {
   Sheet,
   SheetClose,
@@ -407,6 +407,34 @@ export function FilterBar({
     },
   ]);
 
+  // Every chip but the drill's: in the row, and again in "+N"'s list when some are out of view.
+  const chips = (
+    <>
+      {setKeys.map((key) => (
+        <Chip
+          key={key}
+          label={chipOf(key)}
+          clear={`Clear ${filterNames[key].toLowerCase()}`}
+          onClear={() => {
+            unset(key);
+            focusFilter();
+          }}
+        />
+      ))}
+      {savedOnly && <Chip label="More filters in this view" />}
+      <ConditionChips
+        tree={search.filter}
+        fieldOf={(key) => fields.find((f) => f.key === key)}
+        label={(id) => actors.find((a) => a.id === id)?.display_name ?? id}
+        onChange={(rest) => {
+          const { filter: _gone, ...others } = search;
+          go(rest ? { ...others, filter: rest } : others);
+          focusFilter();
+        }}
+        onAdvanced={() => setAdvanced(true)}
+      />
+    </>
+  );
   return (
     <div className="contents md:flex md:items-center md:gap-1 md:px-4 md:py-2">
       <SearchField
@@ -515,63 +543,56 @@ export function FilterBar({
       {/*
        * The other chips on one row of their own, which scrolls sideways when they do not fit, so
        * the toolbar never wraps and the list never moves as one is added (review S7; RL-13's
-       * strip); its end fades and says how many are out of view (review R2-2).
+       * strip). It keeps room for a chip while the search box gives way first, its end fades, and
+       * the chips out of view leave the tab order for "+N", which opens them all (R2-2, R3-3).
        */}
       <div
         ref={strip}
         onScroll={measureStrip}
         className={cn(
-          "contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-1 md:overflow-x-auto md:py-0.5",
+          "contents md:flex md:min-w-0 md:flex-[1_1_12rem] md:items-center md:gap-1 md:overflow-x-auto md:py-0.5",
           hiddenChips > 0 && "md:mask-r-from-80%",
         )}
       >
-        {setKeys.map((key) => (
-          <Chip
-            key={key}
-            label={chipOf(key)}
-            clear={`Clear ${filterNames[key].toLowerCase()}`}
-            onClear={() => {
-              unset(key);
-              focusFilter();
-            }}
-          />
-        ))}
-        {savedOnly && <Chip label="More filters in this view" />}
-        <ConditionChips
-          tree={search.filter}
-          fieldOf={(key) => fields.find((f) => f.key === key)}
-          label={(id) => actors.find((a) => a.id === id)?.display_name ?? id}
-          onChange={(rest) => {
-            const { filter: _gone, ...others } = search;
-            go(rest ? { ...others, filter: rest } : others);
-            focusFilter();
-          }}
-          onAdvanced={() => setAdvanced(true)}
-        />
-        <AdvancedFilter
-          open={advanced}
-          tree={tree}
-          fields={advancedFields}
-          onOpenChange={setAdvanced}
-          onApply={(next) => go(withTree(search, next))}
-        />
-        {changed && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={clearAll}
-            className="text-muted-foreground max-md:hidden"
-          >
-            Clear filters
-          </Button>
-        )}
+        {chips}
       </div>
       {hiddenChips > 0 && (
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-md:hidden">
-          +{hiddenChips}
-          <span className="sr-only"> more filters out of view</span>
-        </span>
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0 text-muted-foreground tabular-nums max-md:hidden"
+                aria-label={`${hiddenChips} more ${hiddenChips === 1 ? "filter" : "filters"}`}
+              />
+            }
+          >
+            +{hiddenChips}
+          </PopoverTrigger>
+          <PopoverContent align="end" aria-label="Filters" className="w-auto max-w-96">
+            <div className="flex flex-col items-start gap-1">{chips}</div>
+          </PopoverContent>
+        </Popover>
       )}
+      {changed && (
+        // Outside the row, so it shows however many chips the row holds (review R3-3).
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={clearAll}
+          className="shrink-0 text-muted-foreground max-md:hidden"
+        >
+          Clear filters
+        </Button>
+      )}
+      <AdvancedFilter
+        open={advanced}
+        tree={tree}
+        fields={advancedFields}
+        onOpenChange={setAdvanced}
+        onApply={(next) => go(withTree(search, next))}
+      />
       <DisplayMenu {...display} open={showing} onOpenChange={setShowing} />
       <FilterSheet
         search={search}
@@ -707,7 +728,14 @@ function useChipStrip() {
     const row = strip.current;
     if (!row) return;
     const end = row.getBoundingClientRect().right;
-    const past = [...row.children].filter((c) => c.getBoundingClientRect().right > end + 1).length;
+    let past = 0;
+    for (const chip of row.children) {
+      // A chip out of view leaves the tab order, so focus never lands where it cannot be seen;
+      // "+N" opens it (review R3-3).
+      const hidden = chip.getBoundingClientRect().right > end + 1;
+      chip.toggleAttribute("inert", hidden);
+      if (hidden) past += 1;
+    }
     setHidden(past);
   }, []);
   useEffect(() => {
@@ -799,7 +827,8 @@ function Chip({
   onClear?: () => void;
 }) {
   return (
-    <ButtonGroup className="max-w-64 shrink-0 max-md:hidden">
+    // The drill's chip gives way after the search box, its words cut before its clear (R3-3).
+    <ButtonGroup className={cn("max-w-64 max-md:hidden", from ? "min-w-28 shrink" : "shrink-0")}>
       <ButtonGroupText className="min-w-0 text-xs font-normal">
         {from && <ChartColumnIcon aria-hidden className="size-3.5 text-muted-foreground" />}
         <span className="truncate">{label}</span>

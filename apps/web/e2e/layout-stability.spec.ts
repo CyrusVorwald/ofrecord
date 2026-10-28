@@ -726,3 +726,66 @@ test("a bar of Insights narrows the list beside it, and the list does not move (
   await expect(page.getByText(/^Stage includes Review$/)).toBeVisible();
   await expectInPlace(list, was, "The case list");
 });
+
+test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the rest behind +N, and the View's actions lie over no tab (review R3-3, R3-7)", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "On a phone the filters are the sheet's and the pane is a sheet.");
+  await signedIn("admin");
+  const reading = Buffer.from(JSON.stringify({ measure: "cases", slice: "stage" })).toString(
+    "base64url",
+  );
+  const flags = "following=true&overdue=true&no_one_able=true&delivery_failed=true";
+  const overlaps = (a: { x: number; width: number }, b: { x: number; width: number }) =>
+    a.x < b.x + b.width && b.x < a.x + a.width;
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/projects/purchasing/cases?view=active&${flags}&insights=${reading}`);
+    const pane = page.getByRole("complementary", { name: "Insights" });
+    await pane
+      .getByRole("button", { name: /^Review/ })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/drill=/);
+    const toolbar = page.locator("#main");
+    const right = (await boxOf(toolbar)).x + (await boxOf(toolbar)).width;
+    // The drill's chip and its clear, and Clear filters, in full beside the pane.
+    for (const control of [
+      page.getByRole("button", { name: "Clear the insight's filter" }),
+      page.getByRole("button", { name: "Clear filters", exact: true }),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const box = await boxOf(control);
+      expect(box.x + box.width, `${width}`).toBeLessThanOrEqual(right);
+    }
+    await expect(page.getByText(/^Stage includes Review$/)).toBeVisible();
+    // The chips out of view are counted, without Clear filters, and opened by "+N".
+    const more = page.getByRole("button", { name: /^\d+ more filters?$/ });
+    if (await more.isVisible()) {
+      await more.click();
+      const list = page.getByRole("dialog", { name: "Filters" });
+      await expect(list.getByRole("button", { name: "Clear overdue" })).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+    // The changed View's actions lie over no tab.
+    const reset = page.getByRole("button", { name: "Reset", exact: true });
+    await expect(reset).toBeVisible();
+    const tabs = page.getByRole("navigation", { name: "Views" }).getByRole("link");
+    const resetBox = await boxOf(reset);
+    for (const tab of await tabs.all()) {
+      if (!(await tab.isVisible())) continue;
+      const box = await boxOf(tab);
+      const shown = await tab.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const clip = (el.parentElement as HTMLElement).getBoundingClientRect();
+        return Math.min(r.right, clip.right) - Math.max(r.left, clip.left);
+      });
+      if (shown > 0)
+        expect(
+          overlaps(resetBox, { x: box.x, width: Math.min(box.width, shown) }),
+          `${width}`,
+        ).toBe(false);
+    }
+  }
+});
