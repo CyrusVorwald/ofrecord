@@ -15,7 +15,7 @@ import { useState } from "react";
 import { partsOf, treeOfParts } from "@/lib/filter-groups";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
-import { ConditionEditor } from "./condition-editor";
+import { ConditionEditor, focusValue } from "./condition-editor";
 
 /**
  * The filter's conditions as chips (docs/client-architecture.md, Filters), as Linear's filter bar
@@ -100,7 +100,12 @@ function ConditionChip({
             </Button>
           }
         />
-        <PopoverContent align="start" aria-label={`Filter by ${field.name}`} className="w-auto">
+        <PopoverContent
+          initialFocus={focusValue}
+          align="start"
+          aria-label={`Filter by ${field.name}`}
+          className="w-auto"
+        >
           <ConditionEditor
             field={field}
             initial={condition}

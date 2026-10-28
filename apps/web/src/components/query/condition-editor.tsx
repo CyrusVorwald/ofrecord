@@ -13,11 +13,21 @@ import { Field, FieldLabel, FieldLegend, FieldSet } from "@ofrecord/ui/component
 import { Input } from "@ofrecord/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { inputOfInstant, instantOfInput } from "@/lib/format";
 import type { ListField } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { actorDirectory, records } from "@/lib/tables";
+
+/** Marks a condition's first value control, where its editor puts focus (RL-9). */
+const valueMark = { "data-condition-value": "" };
+
+/**
+ * Where a condition's popover puts focus as it opens: its value, so typing goes there and Enter
+ * applies, as Linear's filter opens on its value (RL-9); the popover's first control without one.
+ */
+export const focusValue = () =>
+  document.querySelector<HTMLElement>("[data-condition-value]") ?? true;
 
 /** How many cases hold a value, where the list counted it (`count-case-values`). */
 export type ValueCount = (value: string) => number | undefined;
@@ -49,6 +59,11 @@ export function ConditionEditor({
   );
   const [problem, setProblem] = useState<string>();
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
+  // Mounted outside a popover, as in the Advanced filter, the value takes focus all the same.
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>("[data-condition-value]")?.focus();
+  }, []);
   const apply = (event: FormEvent) => {
     event.preventDefault();
     const condition: QueryCondition = {
@@ -66,6 +81,7 @@ export function ConditionEditor({
   };
   return (
     <form
+      ref={form}
       onSubmit={apply}
       aria-label={`Filter by ${field.name}`}
       className="flex w-72 flex-col gap-3 p-1"
@@ -231,6 +247,7 @@ function Relative({ op, value, onChange }: ValueProps) {
     <div className="flex items-center gap-2 text-sm">
       {span && <span className="text-muted-foreground">Last</span>}
       <Input
+        {...valueMark}
         aria-label="How many"
         type="number"
         min={span ? 1 : 0}
@@ -292,6 +309,7 @@ function One({ id, field, value, onChange }: ValueProps) {
   return (
     <Input
       id={id}
+      {...valueMark}
       aria-label="Value"
       type={inputType(field.kind)}
       step={field.kind === "number" ? "any" : undefined}
@@ -314,6 +332,7 @@ function Between({ field, value, onChange }: ValueProps) {
       {([0, 1] as const).map((i) => (
         <Input
           key={i}
+          {...(i === 0 ? valueMark : {})}
           aria-label={i === 0 ? "From" : "To"}
           type={inputType(field.kind)}
           step={field.kind === "number" ? "any" : undefined}
@@ -329,6 +348,7 @@ function Between({ field, value, onChange }: ValueProps) {
 function YesNo({ value, onChange }: ValueProps) {
   return (
     <NativeSelect
+      {...valueMark}
       aria-label="Value"
       size="sm"
       value={value === false ? "no" : "yes"}
@@ -358,9 +378,10 @@ function Choices({
   return (
     <FieldSet className="max-h-56 gap-1 overflow-y-auto">
       <FieldLegend className="sr-only">Values</FieldLegend>
-      {options.map((o) => (
+      {options.map((o, i) => (
         <Field key={o.id} orientation="horizontal" className="min-h-11 items-center md:min-h-7">
           <Checkbox
+            {...(i === 0 ? valueMark : {})}
             id={`${id}-${o.id}`}
             aria-description={countWords(counts?.(o.id))}
             checked={chosen.has(o.id)}
