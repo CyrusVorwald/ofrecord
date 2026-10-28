@@ -308,7 +308,8 @@ function uiFailures(): string[] {
 function kernelFailures(): string[] {
   const kernel = new Set(serviceKernel);
   const missing = serviceKernel.filter((f) => !existsSync(f));
-  const imports = /^\s*(?:import|export)\b[^;]*?\bfrom\s+["'](\.{1,2}\/[^"']+)["']/gm;
+  // Every form that names a module: `from`, a side-effect import, `import()` and `import("…").T`.
+  const imports = /(?:from\s+|import\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g;
   const crossing = serviceKernel
     .filter((f) => existsSync(f))
     .flatMap((file) =>

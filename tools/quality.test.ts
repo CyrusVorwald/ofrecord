@@ -222,8 +222,30 @@ describe("quality's cycle allowance", () => {
 describe("quality's service kernel", () => {
   const [kernel = "", other = ""] = serviceKernel;
   it("passes a kernel module that imports only kernel modules", () => {
-    const { status, out } = quality({ [kernel]: `import "${relative(other, kernel)}";\n` });
+    const { status, out } = quality({
+      [kernel]: `import { a } from "${relative(other, kernel)}";\nexport const b = a;\n`,
+    });
     assert.equal(status, 0, out);
+  });
+
+  it("fails a kernel module that reaches a feature by a side-effect, dynamic or type-position import", () => {
+    const { status, out } = quality({
+      "packages/service/src/registry/context.ts": [
+        'import "../views/zz.ts";',
+        'export const load = () => import("../webhooks/zz.ts");',
+        'export type T = import("../inbox/zz.ts").T;',
+        "",
+      ].join("\n"),
+      "packages/service/src/views/zz.ts": "export {};\n",
+      "packages/service/src/webhooks/zz.ts": "export const b = 1;\n",
+      "packages/service/src/inbox/zz.ts": "export type T = number;\n",
+    });
+    assert.equal(status, 1);
+    for (const target of ["views", "webhooks", "inbox"])
+      assert.match(
+        out,
+        new RegExp(`registry/context\\.ts imports packages/service/src/${target}/zz\\.ts`),
+      );
   });
 
   it("fails a kernel module that imports a feature, by value or by type", () => {
