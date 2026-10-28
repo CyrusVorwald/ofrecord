@@ -493,7 +493,7 @@ Microsoft Graph's notifications for a Teams Meeting (wave 6, slice C; not regist
 | `invite-members`, `change-role`, `get-member` | 2 / 2 / 1 | wave 7 |
 | `export-members`, `update-organization` | 2 | wave 7 |
 | `update-my-profile`, `end-other-sessions`, `list-participants`, `list-project-counts`, `get-join-domains`, `add-join-domain`, `verify-join-domain`, `remove-join-domain`, `update-join-role` | 1 / 2 / 1 / 1 / 1 / 2 / 2 / 2 / 2 | wave 7 |
-| `get-sign-in-settings` (`GET /sign-in-settings`, `org.manage`, since 2026-10-21, SA-14: the identity provider and its issuer's host, invitation-only membership, session hours, the last 30 days' sign-ins and how many used more than one factor, whether decisions need sign-in, and whether outside participants act by link, all from the deployment profile; nothing configurable) | 1 | wave 7 |
+| `get-sign-in-settings` (`GET /sign-in-settings`, `org.manage`, since 2026-10-21, SA-14: the identity provider and its issuer's host, invitation-only membership, session hours, the last 30 days' sign-ins and how many used more than one factor, counted from the audit log's `sign_in.succeeded`, whether decisions need sign-in, and whether outside participants act by link, all from the deployment profile; nothing configurable) | 1 | wave 7 |
 | `update-project-audit-watch` ([Public records plan](public-records-plan.md); `get-project` returns the watch) | 2 | P2 |
 | `get-organization-settings`, `update-organization-settings`, `recompute-deadlines` | 1 / 2 / 2 | A |
 | `get-meta` (API versions, above; since 2026-10-21 `features.teams_app_url`, the deployment's Teams app in its cloud, `{teamsWeb}/l/app/{appId}`, null without Teams) | 1 | 2 |
