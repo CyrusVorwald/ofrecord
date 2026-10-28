@@ -11,12 +11,7 @@ import {
   PortError,
 } from "@ofrecord/ports";
 
-/**
- * A chat port that records what the core asks it to send (ADR 0014), for the chat core's tests: each
- * copy posted and every rewrite of it, where each post was asked to go and with what access, and
- * refusals a test queues for a person. A request's body is the inbound itself, as JSON. A Slack
- * one also takes an OAuth stand-in, so a test can add a workspace and sign a person in.
- */
+/** One post and its rewrites. */
 interface Sent {
   to: ChatConversation;
   messageId: string;
@@ -40,6 +35,12 @@ export type RecordingChat = ChatPort & {
   cards: ChatCard[];
 };
 
+/**
+ * A chat port that records what the core asks it to send (ADR 0014), for the chat core's tests: each
+ * copy posted and every rewrite of it, where each post was asked to go and with what access, and
+ * refusals a test queues for a person. A request's body is the inbound itself, as JSON. A Slack
+ * one also takes an OAuth stand-in, so a test can add a workspace and sign a person in.
+ */
 export function recordingChat(platform: ChatPlatform = "teams", oauth?: ChatOAuth): RecordingChat {
   const sent: Sent[] = [];
   /** What the next posts to a person are refused with, in order, before any is sent. */

@@ -1,12 +1,3 @@
-import type { Db } from "@ofrecord/db";
-import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical } from "@ofrecord/engine";
-import { sql } from "drizzle-orm";
-import { inFlight, ServiceError } from "../errors.ts";
-import { sha256Hex } from "../hash.ts";
-import { type BoundSession, one, rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
-
 /**
  * Stored responses for writes that carry an `Idempotency-Key` (docs/api-surface.md; the model is
  * Stripe's): a row is written in flight in its own transaction before the effect and completed with
@@ -21,6 +12,16 @@ import { jsonb } from "../sql.ts";
  * acted, leaves writes no stored turn explains, which waits for a turn stored as it runs (quality
  * F-1, BASELINE-TODO).
  */
+import type { Db } from "@ofrecord/db";
+import { uuidv7 } from "@ofrecord/db/ids";
+import { canonical } from "@ofrecord/engine";
+import { sql } from "drizzle-orm";
+import { inFlight, ServiceError } from "../errors.ts";
+import { sha256Hex } from "../hash.ts";
+import { type BoundSession, one, rows, type Tx, withSession } from "../session/index.ts";
+import { jsonb } from "../sql.ts";
+
+/** How long a stored answer is kept for a retry. */
 const KEY_TTL_MS = 24 * 60 * 60 * 1000;
 /** How long a claim stays in flight before a retry may take it over. */
 export const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
