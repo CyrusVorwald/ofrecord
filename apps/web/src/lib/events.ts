@@ -195,6 +195,8 @@ function caseChanged(event: Event): QueryKey[] {
     keys.lists("inbox-reminders"),
     keys.lists("assignments", { returned: true }),
     keys.lists("work-signals"),
+    // Whom cases wait on, which the Filter menu offers by Role (review R2-7).
+    keys.everyWaitingOnRoles(),
   ];
 }
 /**

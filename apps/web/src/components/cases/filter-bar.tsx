@@ -5,7 +5,6 @@ import {
   conditionsOf,
   type QueryCondition,
   type QueryField,
-  type QueryFilter,
   roleOfValue,
   roleValue,
 } from "@ofrecord/schemas/query";
@@ -35,9 +34,10 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@ofrecord/ui/components/sheet";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, ListFilterIcon, XIcon } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { selectOptions } from "@/components/fields";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
@@ -176,6 +176,7 @@ export function FilterBar({
   const [reaching, setReaching] = useState(false);
   const roles = useAskedRoles(projectId, search, reaching || choosing, search.waiting_on_role);
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
+  const { strip, hiddenChips, measureStrip } = useChipStrip();
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -307,8 +308,8 @@ export function FilterBar({
   const setKeys = filterKeys.filter((key) => search[key] !== undefined);
   const savedOnly = savedOnlyKeys.some((key) => search[key] !== undefined);
   // Back to the View's own filter, which forgets the reader's (src/lib/filter-memory.ts).
-  // A bar of Insights pressed has its own chip and clear; Clear takes it away with the rest (N12).
-  const changed = !sameList(search, cleared);
+  // A bar of Insights pressed is a filter too: Clear filters shows for it and takes it away (N12, R2-10).
+  const changed = !sameList(search, cleared) || search.drill !== undefined;
   const clear = () => {
     const { drill: _drilled, ...rest } = search;
     go(withTree(rest, treeOf(cleared)));
@@ -395,11 +396,14 @@ export function FilterBar({
       scope: "page",
       kind: "focus",
       opens: true,
-      run: () =>
+      run: () => {
+        // The roles are read from the key's press, as from a hover or focus (review R2-7).
+        setReaching(true);
         ["filter", "filter-sheet"]
           .map((id) => document.getElementById(id))
           .find((e) => e?.checkVisibility())
-          ?.click(),
+          ?.click();
+      },
     },
   ]);
 
@@ -420,7 +424,11 @@ export function FilterBar({
             if (o) pick(o);
           }}
           itemToStringLabel={(o: Option) => o.label}
-          onOpenChange={setChoosing}
+          onOpenChange={(open) => {
+            setChoosing(open);
+            // Read again on the next reach, not on every change of the list meanwhile (R2-7).
+            if (!open) setReaching(false);
+          }}
           autoHighlight
         >
           <ComboboxTrigger
@@ -491,23 +499,32 @@ export function FilterBar({
           </PopoverContent>
         </Popover>
       </div>
+      {search.drill && (
+        // A bar of Insights pressed (RL-11), pinned before the row at its full width, so its
+        // clear is never cut (review R2-2).
+        <Chip
+          label={drillLabel}
+          from="from Insights"
+          clear="Clear the insight's filter"
+          onClear={() => {
+            unset("drill");
+            focusFilter();
+          }}
+        />
+      )}
       {/*
-       * The chips on one row of their own, which scrolls sideways when they do not fit, so the
-       * toolbar never wraps and the list never moves as one is added (review S7; RL-13's strip).
+       * The other chips on one row of their own, which scrolls sideways when they do not fit, so
+       * the toolbar never wraps and the list never moves as one is added (review S7; RL-13's
+       * strip); its end fades and says how many are out of view (review R2-2).
        */}
-      <div className="contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-1 md:overflow-x-auto md:py-0.5">
-        {search.drill && (
-          // A bar of Insights pressed (RL-11), its own chip, first so it is in view when added.
-          <Chip
-            label={drillLabel}
-            from="from Insights"
-            clear="Clear the insight's filter"
-            onClear={() => {
-              unset("drill");
-              focusFilter();
-            }}
-          />
+      <div
+        ref={strip}
+        onScroll={measureStrip}
+        className={cn(
+          "contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-1 md:overflow-x-auto md:py-0.5",
+          hiddenChips > 0 && "md:[mask-image:linear-gradient(to_right,black_80%,transparent)]",
         )}
+      >
         {setKeys.map((key) => (
           <Chip
             key={key}
@@ -549,6 +566,12 @@ export function FilterBar({
           </Button>
         )}
       </div>
+      {hiddenChips > 0 && (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-md:hidden">
+          +{hiddenChips}
+          <span className="sr-only"> more filters out of view</span>
+        </span>
+      )}
       <DisplayMenu {...display} open={showing} onOpenChange={setShowing} />
       <FilterSheet
         search={search}
@@ -560,6 +583,8 @@ export function FilterBar({
         clearAll={clearAll}
         onAdvanced={() => setAdvanced(true)}
         onOpenChange={setChoosing}
+        drill={search.drill ? drillLabel : undefined}
+        onClearDrill={() => unset("drill")}
       />
       {menu}
     </div>
@@ -672,13 +697,43 @@ function useAskedRoles(
 }
 
 /**
+ * The chip row's overflow (review R2-2): how many chips lie wholly or partly past its visible end,
+ * measured as it resizes, scrolls, or its chips change.
+ */
+function useChipStrip() {
+  const strip = useRef<HTMLDivElement>(null);
+  const [hiddenChips, setHidden] = useState(0);
+  const measureStrip = useCallback(() => {
+    const row = strip.current;
+    if (!row) return;
+    const end = row.getBoundingClientRect().right;
+    const past = [...row.children].filter((c) => c.getBoundingClientRect().right > end + 1).length;
+    setHidden(past);
+  }, []);
+  useEffect(() => {
+    const row = strip.current;
+    if (!row) return;
+    const watch = new ResizeObserver(measureStrip);
+    watch.observe(row);
+    const changes = new MutationObserver(measureStrip);
+    changes.observe(row, { childList: true, subtree: true });
+    measureStrip();
+    return () => {
+      watch.disconnect();
+      changes.disconnect();
+    };
+  }, [measureStrip]);
+  return { strip, hiddenChips, measureStrip };
+}
+
+/**
  * A bar of Insights' condition said as its chip says it, from the condition alone (review S3):
  * each value by the name the list knows it by, a process's, a stage's or requirement's, a
  * person's, a state's, or an Attribute's option; read only while a drill is set.
  */
 function useDrillLabel(
   projectId: string,
-  drill: QueryFilter | undefined,
+  drill: QueryCondition | undefined,
   fields: ListField[],
   processes: readonly { id: string; name: string }[],
   actors: readonly { id: string; display_name: string }[],
@@ -770,8 +825,13 @@ function FilterSheet({
   clearAll,
   onAdvanced,
   onOpenChange,
+  drill,
+  onClearDrill,
 }: {
   search: CasesSearch;
+  /** A bar of Insights pressed, as its chip names it, which the sheet shows (review R2-1). */
+  drill?: string | undefined;
+  onClearDrill: () => void;
   display: DisplayProps;
   options: FlatGroup[];
   count: number;
@@ -815,6 +875,24 @@ function FilterSheet({
           <SheetTitle>Filter and display</SheetTitle>
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4">
+          {drill !== undefined && (
+            <div className="flex min-h-11 items-center gap-2 text-sm">
+              <ChartColumnIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                {drill}
+                <span className="sr-only">, from Insights</span>
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                touch
+                aria-label="Clear the insight's filter"
+                onClick={onClearDrill}
+              >
+                <XIcon aria-hidden />
+              </Button>
+            </div>
+          )}
           {options.map((group) => {
             const chosen = group.items.findIndex((o) => o.patch[o.key] === search[o.key]);
             const none = Object.fromEntries(group.items.map((o) => [o.key, undefined]));

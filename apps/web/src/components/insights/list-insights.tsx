@@ -1,4 +1,4 @@
-import { allOf, type QueryFilter } from "@ofrecord/schemas/query";
+import { allOf, type QueryCondition } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { Sheet, SheetContent } from "@ofrecord/ui/components/sheet";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -8,7 +8,7 @@ import type { MenuAction } from "@/components/actions-menu";
 import { ConfirmDefault } from "@/components/views/confirm-default";
 import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
-import { type CasesSearch, type ListDisplay, treeOf, type View } from "@/lib/case-list";
+import { type CasesSearch, isDrill, type ListDisplay, treeOf, type View } from "@/lib/case-list";
 import { type Reading, useOwnReading } from "@/lib/display";
 import {
   csvOf,
@@ -68,7 +68,7 @@ function ListInsights({
    * A bar narrows the list, or clears it; on a phone the pane, a sheet over the list, closes, so
    * the narrowed list and its chip are what the person sees (review S5).
    */
-  const onDrill = (drill: QueryFilter | null) => {
+  const onDrill = (drill: QueryCondition | null) => {
     const { drill: _was, insights: open, ...rest } = search;
     go({ ...rest, ...(wide ? { insights: open } : {}), ...(drill ? { drill } : {}) });
   };
@@ -170,7 +170,8 @@ function ListInsights({
           if (subject === "cases") {
             // From fullscreen, the list beside it narrowed as a bar does, never its View (S4).
             onFullscreen(false);
-            onDrill(drill);
+            // A bar's one value narrows the list; a segment's part opens no drill (R2-3).
+            if (isDrill(drill)) onDrill(drill);
             return;
           }
           void navigate({
