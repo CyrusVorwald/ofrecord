@@ -2,6 +2,8 @@ import type { NotificationPreferences } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { JobKind } from "../jobs/kind.ts";
+import type { Worker } from "../jobs/worker.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -10,12 +12,29 @@ import {
   hasDatabase,
   type Person,
 } from "../testing/harness.ts";
-import { clockIn, nextDigestSlot, SEND_DIGESTS_JOB, sendDigests, startDigests } from "./digest.ts";
+import {
+  clockIn,
+  nextDigestSlot,
+  SEND_DIGESTS_JOB,
+  sendDigest,
+  sendDigests,
+  startDigests,
+} from "./digest.ts";
 import { createNotice } from "./index.ts";
 
 const HOUR = 3_600_000;
 /** The start of the hour `at` falls in. */
 const hourOf = (at: Date) => new Date(Math.floor(at.getTime() / HOUR) * HOUR);
+
+/** The summary job as it is, but failing every try for one Member. */
+const failingFor = (actorId: string): JobKind => ({
+  ...(sendDigest as JobKind),
+  perform: undefined,
+  async handler(ctx, job, worker) {
+    if (job.payload.actor_id === actorId) throw new Error("The summary could not be built.");
+    await (sendDigest as JobKind).handler?.(ctx, job, worker);
+  },
+});
 
 /**
  * Notification settings and the daily summary (docs/api-surface.md, Notices): a mention, a reply,
@@ -76,11 +95,71 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     now: h.clock.now(),
   });
   /** Runs a slot's job now, the hour the clock is in unless another is named, as its chain would. */
-  const runDigests = async (slot = hourOf(h.clock.now())) => {
+  const runDigests = async (slot = hourOf(h.clock.now()), worker?: Worker) => {
     await h.sql("admin", (tx) =>
       sendDigests.enqueue(tx, adminScope(), { slot: slot.toISOString() }, { runAt: h.clock.now() }),
     );
-    await h.drain();
+    await h.drain(worker);
+  };
+  /** A person's latest summary job: its tries, and whether and how it ended. */
+  const digestJobOf = async (person: Person) =>
+    (
+      await h.sql("admin", (tx) =>
+        rows<{
+          id: string;
+          attempts: number;
+          completed_at: Date | null;
+          last_error: string | null;
+        }>(
+          tx,
+          sql`SELECT id, attempts, completed_at, last_error FROM jobs
+               WHERE kind = 'send-digest' AND payload->>'actor_id' = ${h.people[person].id}
+               ORDER BY created_at DESC, id DESC LIMIT 1`,
+        ),
+      )
+    )[0];
+  /** Runs a job's next try now rather than after its backoff. */
+  const retryNow = async (jobId: string, worker?: Worker) => {
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE jobs SET run_at = ${h.clock.now()} WHERE id = ${jobId} AND completed_at IS NULL`,
+      ),
+    );
+    await h.drain(worker);
+  };
+  /** The audit entries of a job that ran out of tries, and the notices raised about it. */
+  const failureOf = async (jobId: string) => ({
+    audited: await h.sql("admin", (tx) =>
+      rows(
+        tx,
+        sql`SELECT id FROM audit_events WHERE kind = 'job_failed' AND subject_id = ${jobId}`,
+      ),
+    ),
+    notices: await noticesOf(sql`kind = 'job_failed' AND detail->>'job_id' = ${jobId}`),
+  });
+  /** A held mention of `person` whose comment cannot be read, so reading it fails each time. */
+  const unreadableMention = async (person: Person, caseId: string) => {
+    const [system] = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT system_actor_id AS id FROM organizations WHERE id = ${h.organization.organizationId}`,
+      ),
+    );
+    return (await h.sql("system", (tx) =>
+      createNotice(
+        tx,
+        { ...adminScope(), actorId: system?.id as string },
+        {
+          kind: "mentioned",
+          key: `test:unreadable:${crypto.randomUUID()}`,
+          actorId: h.people[person].id,
+          projectId: h.organization.projectId,
+          caseId,
+          assignmentId: null,
+          detail: { comment_id: "not-a-comment", by_actor_id: h.people.requester.id },
+        },
+      ),
+    )) as string;
   };
   /** The runs of the hourly chain still waiting. */
   const waitingRuns = () =>
@@ -361,61 +440,106 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     expect((await waitingRuns()).map((j) => j.run_at.getTime())).toContain(twoOn.getTime());
   });
 
-  it("sends each Member's summary in its own job, so one that fails holds back no one else's", async () => {
+  it("sends each Member's summary in its own job, so one that fails holds back no one else's, and its last failure is only audited", async () => {
+    const failing = h.service.worker({
+      id: `digest-${h.slug}`,
+      kinds: { [sendDigest.name]: failingFor(h.people.admin.id) },
+    });
     await set("reviewer", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
     await set("admin", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
-    const good = await mention("reviewer", "Still sent");
-    // A held notice whose comment cannot be read, so reading it fails each time.
-    const [system] = await h.sql("system", (tx) =>
-      rows<{ id: string }>(
-        tx,
-        sql`SELECT system_actor_id AS id FROM organizations WHERE id = ${h.organization.organizationId}`,
-      ),
-    );
-    const broken = await h.sql("system", (tx) =>
-      createNotice(
-        tx,
-        { ...adminScope(), actorId: system?.id as string },
-        {
-          kind: "mentioned",
-          key: `test:broken:${crypto.randomUUID()}`,
-          actorId: h.people.admin.id,
-          projectId: h.organization.projectId,
-          caseId: good.caseId,
-          assignmentId: null,
-          detail: { comment_id: "not-a-comment", by_actor_id: h.people.requester.id },
-        },
-      ),
-    );
+    await mention("reviewer", "Still sent");
+    const kept = await mention("admin", "Held back");
     const before = (await summaries("reviewer")).length;
     toEightIn("America/Sao_Paulo");
     const slot = hourOf(h.clock.now());
-    await runDigests(slot);
+    await runDigests(slot, failing);
     expect((await summaries("reviewer")).slice(before)[0]?.text).toContain(
       "see the quote for Still sent.",
     );
     // The admin's own job failed and waits to be tried again; the next slot is still scheduled.
-    const failing = await h.sql("admin", (tx) =>
-      rows<{ id: string; last_error: string | null }>(
-        tx,
-        sql`SELECT id, last_error FROM jobs WHERE kind = 'send-digest' AND completed_at IS NULL
-             AND payload->>'actor_id' = ${h.people.admin.id}`,
-      ),
-    );
-    expect(failing).toHaveLength(1);
-    expect(failing[0]?.last_error).toBeTruthy();
+    const first = await digestJobOf("admin");
+    expect(first).toMatchObject({ attempts: 1, completed_at: null });
+    expect(first?.last_error).toContain("The summary could not be built.");
     expect((await waitingRuns()).map((j) => j.run_at.getTime())).toContain(slot.getTime() + HOUR);
-    // Put right, its next try sends the admin nothing about it, and the job ends.
+    // Its third try fails too: the job ends, the failure is audited once, and no one is mailed of it.
+    await retryNow(first?.id as string, failing);
+    await retryNow(first?.id as string, failing);
+    const last = await digestJobOf("admin");
+    expect(last?.id).toBe(first?.id);
+    expect(last?.attempts).toBe(3);
+    expect(last?.completed_at).toBeTruthy();
+    const { audited, notices } = await failureOf(first?.id as string);
+    expect(audited).toHaveLength(1);
+    expect(notices).toEqual([]);
+    // What it would have told of is still held, for the next day's.
+    expect((await aboutComment(kept.commentId))[0]).toMatchObject({
+      held: true,
+      sent_at: null,
+      drop_reason: null,
+    });
+    await set("admin", { time_zone: "UTC" });
+    await set("reviewer", { time_zone: "UTC" });
+  });
+
+  it("leaves out a held notice it cannot read on a summary's last try, sends the rest, and keeps it held", async () => {
+    await set("approver", { mentioned: "daily", time_zone: "America/Sao_Paulo" });
+    const readable = await mention("approver", "Readable");
+    const unreadable = await unreadableMention("approver", readable.caseId);
+    const before = (await summaries("approver")).length;
+    toEightIn("America/Sao_Paulo");
+    const warned: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((line: string) => {
+      warned.push(line);
+    });
+    try {
+      await runDigests();
+      // A try before the last fails, so a failure that passes clears on the next.
+      const first = await digestJobOf("approver");
+      expect(first).toMatchObject({ attempts: 1, completed_at: null });
+      expect(await summaries("approver")).toHaveLength(before);
+      await retryNow(first?.id as string);
+      await retryNow(first?.id as string);
+      const last = await digestJobOf("approver");
+      expect(last).toMatchObject({ id: first?.id, attempts: 3 });
+      expect(last?.completed_at).toBeTruthy();
+      expect(await failureOf(first?.id as string)).toEqual({ audited: [], notices: [] });
+    } finally {
+      warn.mockRestore();
+    }
+    const sent = (await summaries("approver")).slice(before);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain("see the quote for Readable.");
+    expect((await aboutComment(readable.commentId))[0]?.drop_reason).toBe("digested");
+    expect((await noticesOf(sql`id = ${unreadable}`))[0]).toMatchObject({
+      held: true,
+      sent_at: null,
+      drop_reason: null,
+    });
+    expect(
+      warned.filter((l) => l.includes("digest.notice_unreadable") && l.includes(unreadable)),
+    ).toHaveLength(1);
     await h.sql("system", (tx) =>
       tx.execute(
-        sql`UPDATE notifications SET dropped_at = ${h.clock.now()}, drop_reason = 'closed' WHERE id = ${broken}`,
+        sql`UPDATE notifications SET dropped_at = ${h.clock.now()}, drop_reason = 'closed' WHERE id = ${unreadable}`,
       ),
     );
-    await h.sql("admin", (tx) =>
-      tx.execute(sql`UPDATE jobs SET run_at = ${h.clock.now()} WHERE id = ${failing[0]?.id}`),
-    );
+    await set("approver", { time_zone: "UTC" });
+  });
+
+  it("sends one summary when the chain catches up over two of a person's days after an outage", async () => {
+    await set("reviewer", { mentioned: "daily", time_zone: "Asia/Tokyo" });
     await h.drain();
-    await set("admin", { time_zone: "UTC" });
+    const missed = await mention("reviewer", "Outage");
+    const before = (await summaries("reviewer")).length;
+    // The worker is away past two of Tokyo's 08:00s; the waiting run is claimed after both.
+    toEightIn("Asia/Tokyo");
+    h.clock.set(new Date(h.clock.now().getTime() + 26 * HOUR));
+    await h.drain();
+    const sent = (await summaries("reviewer")).slice(before);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain("see the quote for Outage.");
+    expect((await aboutComment(missed.commentId))[0]?.drop_reason).toBe("digested");
+    await set("reviewer", { time_zone: "UTC" });
   });
 
   it("says once when a person's stored time zone is one this runtime does not know", async () => {
@@ -456,5 +580,21 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
       throw e;
     });
     expect(await waitingRuns()).toHaveLength(waiting.length);
+    // A chain broken as a run out of tries breaks it starts again at the hour now is in, so whoever's
+    // 08:00 hour this is has their summary late rather than a day late.
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE jobs SET completed_at = ${h.clock.now()}, last_error = 'Broken for the test.'
+             WHERE kind = ${SEND_DIGESTS_JOB} AND completed_at IS NULL`,
+      ),
+    );
+    await startDigests(h.deps, h.clock.now(), (e) => {
+      throw e;
+    });
+    expect((await waitingRuns()).map((j) => j.run_at.getTime())).toEqual([
+      hourOf(h.clock.now()).getTime(),
+    ]);
+    await h.drain();
+    expect((await waitingRuns()).map((j) => j.run_at.getTime())).toEqual([next.getTime()]);
   });
 });
