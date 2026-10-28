@@ -6,6 +6,7 @@ import {
   formatDateTime,
   groupDigits,
   type Scalar,
+  SOMEONE,
 } from "@ofrecord/engine";
 import { type Channel, type Issue, optionsIssue, SelectOptions } from "@ofrecord/schemas";
 import { minorUnits } from "@ofrecord/schemas/currency";
@@ -605,7 +606,7 @@ export async function valueTexter(
   return (a, value) =>
     valueText(a.type, value, {
       options: optionsOf(a.config),
-      actorName: (id) => names[id] ?? "Someone",
+      actorName: (id) => names[id] ?? SOMEONE,
       recordName: records.text,
     });
 }

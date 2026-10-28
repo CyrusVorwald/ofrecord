@@ -1,3 +1,4 @@
+import { SOMEONE } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -47,7 +48,7 @@ export const listDecisions = implement(contracts.listDecisions, {
     const names = await actorNames(ctx.tx, [
       ...new Set(found.items.flatMap((r) => [r.actor_id, r.on_behalf_of_actor_id ?? []].flat())),
     ]);
-    const person = (id: string) => ({ id, name: names[id] ?? "Someone" });
+    const person = (id: string) => ({ id, name: names[id] ?? SOMEONE });
     return {
       next_cursor: found.next_cursor,
       ...head,

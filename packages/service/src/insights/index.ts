@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical, replaySentence, rowNoun } from "@ofrecord/engine";
+import { canonical, replaySentence, rowNoun, SOMEONE } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/insights";
 import { measures, NO_SLICE, segmentOf, sliceOf } from "@ofrecord/schemas/insights";
 import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
@@ -204,7 +204,7 @@ async function runOf(
   const { actor_id: actorId, ...rest } = row;
   return {
     ...rest,
-    actor: { id: actorId, name: names[actorId] ?? "Someone" },
+    actor: { id: actorId, name: names[actorId] ?? SOMEONE },
     filter_words: await filterSentence(ctx, filter, catalog),
   };
 }

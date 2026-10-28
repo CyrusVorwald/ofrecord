@@ -1,4 +1,4 @@
-import { canonical } from "@ofrecord/engine";
+import { canonical, SOMEONE } from "@ofrecord/engine";
 import { permissionText } from "@ofrecord/schemas/permission-text";
 import { type SQL, sql } from "drizzle-orm";
 import { auditColumns, auditFrom, type ReadEvent, textOf } from "../audit/read.ts";
@@ -82,7 +82,7 @@ const keyset = (query: SQL) => (after: string | null, limit: number) =>
 
 const auditColumnsCsv = [
   { name: "occurred_at", value: (e: ReadEvent) => new Date(e.occurred_at).toISOString() },
-  { name: "who", value: (e: ReadEvent) => e.actor_name ?? (e.actor_id ? "Someone" : "OfRecord") },
+  { name: "who", value: (e: ReadEvent) => e.actor_name ?? (e.actor_id ? SOMEONE : "OfRecord") },
   { name: "what", value: (e: ReadEvent) => textOf(e) },
   { name: "kind", value: (e: ReadEvent) => e.kind },
   { name: "affected", value: (e: ReadEvent) => e.affected_name },

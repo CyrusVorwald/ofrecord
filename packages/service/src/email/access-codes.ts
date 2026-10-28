@@ -1,7 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { uuidv7 } from "@ofrecord/db/ids";
-import { ACCESS_CODE_TRIES, accessCode, caseLabel, jobFailure } from "@ofrecord/engine";
+import { ACCESS_CODE_TRIES, accessCode, caseLabel, jobFailure, SOMEONE } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/assignments";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -301,7 +301,7 @@ export const askForCodeJob = defineJobKind({
       ctx.tx,
       sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
     );
-    await askForCode(ctx, { caseId, actorId, person: person?.display_name ?? "Someone" });
+    await askForCode(ctx, { caseId, actorId, person: person?.display_name ?? SOMEONE });
   },
 });
 

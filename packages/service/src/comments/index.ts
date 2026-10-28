@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { byCodeUnit } from "@ofrecord/engine";
+import { byCodeUnit, SOMEONE } from "@ofrecord/engine";
 import type { CommentRow, CommentVersionRow } from "@ofrecord/schemas";
 import { type CommentNode, commentTree, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
@@ -181,7 +181,7 @@ async function noticeMentions(
   if (strangers.length > 0) {
     const named = Object.values(await actorNames(ctx.tx, strangers)).sort(byCodeUnit);
     throw invalidFields(
-      (named.length ? named : ["Someone"]).map((name) => ({
+      (named.length ? named : [SOMEONE]).map((name) => ({
         path: ["body"],
         message: `${name} cannot see this case.`,
       })),
