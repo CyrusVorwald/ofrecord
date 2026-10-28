@@ -32,5 +32,7 @@ export const serviceKernel = [
   "session/index.ts",
   "sql.ts",
   "text.ts",
+  // How the request judges email and phone values, which the registry sets per request (S1).
+  "value-era.ts",
   "versions.ts",
 ].map((f) => `packages/service/src/${f}`);
