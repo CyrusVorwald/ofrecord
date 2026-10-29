@@ -1,3 +1,4 @@
+import { importTooLarge } from "@ofrecord/schemas/limits";
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { LoadingBar } from "@ofrecord/ui/components/loading-bar";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
@@ -110,7 +111,10 @@ function DraftImport({
   names: Names;
   records: { projectSlug: string; objectSlug: string };
 }) {
-  const mayAddOption = mayRun(useSession(), "update-attribute", job.project_id ?? undefined);
+  const session = useSession();
+  const mayAddOption = mayRun(session, "update-attribute", job.project_id ?? undefined);
+  // A draft is imported by the person who started it, as only they discard it (R3-N4).
+  const mine = job.created_by_actor_id === session.actor.id;
   const id = useId();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -165,6 +169,8 @@ function DraftImport({
     );
   };
   const writes = job.counts.create + job.counts.update;
+  // Said before Import is pressed, as the server refuses it (R3-S1).
+  const tooLarge = importTooLarge(writes, job.columns.filter((c) => c.attribute).length);
   const late = useAfter(350, replan.planning);
   const choose = (onMatch?: ImportJob["on_match"]) =>
     replan.send(form.state.values.mapping, onMatch);
@@ -241,18 +247,26 @@ function DraftImport({
         {job.apply_error && (
           <p className="text-sm text-destructive">Not imported: {job.apply_error}</p>
         )}
+        {tooLarge && <p className="text-sm text-destructive">{tooLarge}</p>}
+        {!mine && (
+          <p className="text-sm text-muted-foreground">
+            Only <ActorName id={job.created_by_actor_id} />, who started this import, can import it.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
-          <CommandButton
-            id={APPLY}
-            touch
-            steady
-            pending={apply.isPending}
-            checking={replan.planning}
-            disabled={writes === 0}
-            onClick={run}
-          >
-            {applyLabel(job.counts, names)}
-          </CommandButton>
+          {mine && (
+            <CommandButton
+              id={APPLY}
+              touch
+              steady
+              pending={apply.isPending}
+              checking={replan.planning}
+              disabled={writes === 0 || !!tooLarge}
+              onClick={run}
+            >
+              {applyLabel(job.counts, names)}
+            </CommandButton>
+          )}
           <Link
             to="/projects/$projectSlug/objects/$objectSlug"
             params={records}
@@ -261,11 +275,13 @@ function DraftImport({
             Cancel
           </Link>
         </div>
-        <ApplyAction
-          label={applyLabel(job.counts, names)}
-          enabled={!replan.planning && writes > 0}
-          run={run}
-        />
+        {mine && (
+          <ApplyAction
+            label={applyLabel(job.counts, names)}
+            enabled={!replan.planning && writes > 0 && !tooLarge}
+            run={run}
+          />
+        )}
       </section>
     </div>
   );
@@ -682,6 +698,14 @@ function DoneImport({
           <RelativeTime at={(job.undone_at ?? job.applied_at) as string} />
           {job.status === "applied" && ` · ${doneSentence(job.counts)}`}
         </p>
+        {/* A default the check refuses, left out of the new records, said once (R3-N5). */}
+        {job.status === "applied" &&
+          job.defaults_left_out.map((d) => (
+            <p key={d.attribute} className="text-sm text-muted-foreground">
+              {countOf(d.records, names)} {d.records === 1 ? "was" : "were"} made without a default.{" "}
+              {d.why}
+            </p>
+          ))}
       </div>
       {job.status === "undone" ? (
         <Undone job={job} names={names} />

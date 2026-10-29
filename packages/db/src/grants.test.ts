@@ -114,7 +114,9 @@ describe.skipIf(!databaseUrl())("grants", () => {
     const definers = await client.query<{ proname: string; owner: string }>(
       "SELECT p.proname, pg_get_userbyid(p.proowner) AS owner FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef AND p.proowner <> 'ofrecord_records'::regrole ORDER BY 1",
     );
+    // And one that only analyzes two tables, which only their owner may (records-lists R3-N1).
     expect(definers.rows.map((f) => f.proname)).toEqual([
+      "analyze_record_values",
       "attributes_apply_uniqueness",
       "case_history_number",
     ]);

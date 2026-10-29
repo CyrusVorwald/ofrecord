@@ -5,6 +5,8 @@ import {
   EMAIL_UPLOAD_LIMIT,
   FORM_BODY_LIMIT,
   fileName,
+  IMPORT_MAX_CELLS,
+  importTooLarge,
   MAX_NAME_LENGTH,
 } from "./limits.ts";
 
@@ -39,5 +41,14 @@ describe("a file's name as stored", () => {
     expect(cut).toBe(`${"q".repeat(250)}.pdf`);
     const early = fileName(`😀${"q".repeat(248)}😀😀😀.pdf`);
     expect(early).toBe(`😀${"q".repeat(248)}.pdf`);
+  });
+});
+
+describe("an import too large to write in one transaction (records-lists R3-S1)", () => {
+  it("allows up to the ceiling, then says how large and how to split it", () => {
+    expect(importTooLarge(IMPORT_MAX_CELLS, 1)).toBeNull();
+    expect(importTooLarge(5000, 25)).toBe(
+      "This import writes 125,000 values, more than the 30,000 one import writes. Split the file into parts of 1,200 rows or fewer, or map fewer columns.",
+    );
   });
 });

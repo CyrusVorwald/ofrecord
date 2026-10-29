@@ -23,3 +23,17 @@ GRANT UPDATE (on_match, plan_version, discarded_at, discarded_by_actor_id, apply
 -- The worker deletes a draft its importer discarded a day ago, as well as one untouched for 30 days.
 DROP POLICY "import_jobs_delete" ON "import_jobs";--> statement-breakpoint
 CREATE POLICY "import_jobs_delete" ON "import_jobs" FOR DELETE USING (((SELECT app_is_worker()) AND updated_at < now() - interval '30 days' AND status = 'draft') OR ((SELECT app_is_worker()) AND status = 'draft' AND discarded_at < now() - interval '1 day'));
+--> statement-breakpoint
+-- A large import's new rows read with fresh statistics (records-lists R3-N1): the planner reads
+-- 5,000 new records with the counts from before them until autovacuum comes, and the search a
+-- person makes next times out. Only the tables' owner analyzes them before Postgres 17's MAINTAIN,
+-- so this function, the owner's, does that and nothing else, and the application may call it.
+CREATE OR REPLACE FUNCTION analyze_record_values() RETURNS void
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+  AS $fn$
+BEGIN
+  ANALYZE public.records, public.attribute_values;
+END
+$fn$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION analyze_record_values() FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION analyze_record_values() TO ofrecord_app;

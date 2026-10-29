@@ -305,7 +305,7 @@ export function definitionIssues(
  * row-level security Postgres leaves the key out of the error, so each unique Attribute's values
  * are written by a statement of their own; a Case's clash is left to the registry's translation.
  */
-function uniqueClash(error: unknown, a: AttributeDef): unknown {
+export function uniqueClash(error: unknown, a: AttributeDef): unknown {
   if (databaseCode(error) !== "23505") return error;
   const message = `Another record has this ${a.name}.`;
   return new ServiceError("conflict", message, { issues: [{ path: ["values", a.slug], message }] });
@@ -341,7 +341,7 @@ export async function foreignRecordIssues(
 }
 
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
-type ValueScope = Scope & { channel: Channel; projectId: string | null };
+export type ValueScope = Scope & { channel: Channel; projectId: string | null };
 
 /** The column naming a value's owner, and the owner's id. */
 const ownerKey = (owner: { record_id: string } | { case_id: string }) =>
@@ -423,7 +423,7 @@ const activeAt = (asOf: Date | null) =>
 /** What a read keys by slug: each value, or the id of the row that holds it. */
 type Held = "value" | "id";
 
-function valuesBySlug(
+export function valuesBySlug(
   attributes: readonly AttributeDef[],
   found: readonly { attribute_id: string; value: unknown; id: string }[],
   held: Held,

@@ -132,6 +132,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   values: [],
   value_totals: [],
   kept: null,
+  defaults_left_out: [],
   ...patch,
 });
 
@@ -681,5 +682,51 @@ export const SetBack: Story = {
         "Not imported: The records changed since the preview. Look over the plan and import again.",
       ),
     ).toBeVisible();
+  },
+};
+
+/** Another person's draft: its preview, without Import, which only its importer presses (R3-N4). */
+export const SomeoneElsesDraft: Story = {
+  parameters: { queries: seeded(job({ created_by_actor_id: people.riley.id })) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/who started this import, can import it\./)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Import / })).toBeNull();
+  },
+};
+
+/** Applied, its new records made without a default the check refuses, said once (R3-N5). */
+export const AppliedWithoutADefault: Story = {
+  parameters: {
+    queries: seeded(
+      applied({
+        defaults_left_out: [
+          {
+            attribute: "email",
+            why: "The default of Email is not an email address.",
+            records: 2,
+          },
+        ],
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        "2 vendors were made without a default. The default of Email is not an email address.",
+      ),
+    ).toBeVisible();
+  },
+};
+
+/** Too large to write in one transaction: why, and how to split it, before Import (R3-S1). */
+export const TooLarge: Story = {
+  parameters: {
+    queries: seeded(job({ row_count: 20_000, counts: { create: 20_000, update: 0, skip: 0 } })),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/^This import writes [\d,]+ values, more than the 30,000/),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: /^Import / })).toBeDisabled();
   },
 };
