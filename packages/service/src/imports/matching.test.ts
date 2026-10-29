@@ -27,6 +27,7 @@ interface Job {
   apply_error: string | null;
   kept: { records: number; values: number; problems: unknown[] } | null;
   defaults_left_out: { attribute: string; why: string; records: number }[];
+  too_large: string | null;
 }
 
 type Values = Record<string, unknown>;
@@ -523,11 +524,16 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         ),
       });
       expect(job.counts.create).toBe(5000);
+      // Said in the import's answer before Import, from create-import on (R4-N2).
+      expect(job.too_large).toBe(importTooLarge(5000, slugs.length));
       const refused = await failure(apply(job));
       expect(refused.details.refusal).toEqual({
         code: "import-too-large",
         message: importTooLarge(5000, slugs.length),
       });
+      // Fewer columns mapped, it fits.
+      const fewer = await map(job, { mapping: ["name", "a", null, null, null, null, null] });
+      expect(fewer.too_large).toBeNull();
     }, 120_000);
 
     it("answers a change to the import with why at once while its apply holds it (R3-S2)", async () => {

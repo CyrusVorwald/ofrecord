@@ -56,6 +56,7 @@ const answered = (item: ImportSummary): ImportJob => ({
   apply_error: null,
   kept: null,
   defaults_left_out: [],
+  too_large: null,
 });
 
 const listed = (items: ImportSummary[]) => [

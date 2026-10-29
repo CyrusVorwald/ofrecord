@@ -1,4 +1,3 @@
-import { importTooLarge } from "@ofrecord/schemas/limits";
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { LoadingBar } from "@ofrecord/ui/components/loading-bar";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
@@ -169,8 +168,8 @@ function DraftImport({
     );
   };
   const writes = job.counts.create + job.counts.update;
-  // Said before Import is pressed, as the server refuses it (R3-S1).
-  const tooLarge = importTooLarge(writes, job.columns.filter((c) => c.attribute).length);
+  // The server's own words before Import is pressed, as it refuses it (R3-S1, R4-N2).
+  const tooLarge = job.too_large;
   const late = useAfter(350, replan.planning);
   const choose = (onMatch?: ImportJob["on_match"]) =>
     replan.send(form.state.values.mapping, onMatch);

@@ -122,6 +122,23 @@ describe.skipIf(!databaseUrl())("grants", () => {
     ]);
   });
 
+  it("runs the import's ANALYZE at its own statistics target, never the caller's (records-lists R4-S1)", async () => {
+    const r = await client.query<{ proconfig: string[] }>(
+      "SELECT proconfig FROM pg_proc WHERE proname = 'analyze_record_values'",
+    );
+    expect(r.rows[0]?.proconfig).toContain("default_statistics_target=100");
+    // The application calls it, twice in a row: the second skips, as the first analyzed just now.
+    await client.query("BEGIN");
+    try {
+      await client.query("SET LOCAL ROLE ofrecord_app");
+      await client.query("SET LOCAL default_statistics_target = 1");
+      await client.query("SELECT analyze_record_values()");
+      await client.query("SELECT analyze_record_values()");
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
+
   it("lets ofrecord_app execute no definer-rights function but the reviewed records functions", async () => {
     const r = await client.query<{ proname: string; ok: boolean }>(
       "SELECT p.proname, has_function_privilege('ofrecord_app', p.oid, 'EXECUTE') AS ok FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef",
