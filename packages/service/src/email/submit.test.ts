@@ -2,13 +2,15 @@ import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
+import { fileSizeText } from "../documents/files.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { emailFile, stageByEmail } from "../testing/participants.ts";
 
 /**
  * The emailed page's one Submit (`emailSubmit`; quality api D-4): the files chosen go with the
  * decision only when its Outcome satisfies the Requirement, the engine's rule; with any other they
- * are neither stored nor checked, and the decision is recorded without them.
+ * are deleted once the Outcome is read, never checked, and the decision is recorded without them.
  */
 describe.skipIf(!hasDatabase())("submitting from an emailed page", () => {
   let h: Harness;
@@ -51,77 +53,78 @@ describe.skipIf(!hasDatabase())("submitting from an emailed page", () => {
     return resolved.link;
   };
 
-  const uploads = async () =>
-    (
-      await h.sql("system", (tx) =>
-        rows<{ n: string }>(tx, sql`SELECT count(*) AS n FROM pending_uploads`),
-      )
-    )[0]?.n;
-
-  it("records a Return with a file chosen, storing and reserving nothing for the file", async () => {
-    const started = await h.purchaseToApproval({ vendor: "Returned With A File" });
-    const link = await approvalLink(started.case.id);
-    const { decision_evidence_ids } = await h.run<{ decision_evidence_ids: string[] }>(
-      "get-case",
-      "approver",
-      { project_id: link.projectId, case_id: started.case.id },
+  const pendingRow = (id: string) =>
+    h.sql("system", (tx) =>
+      rows<{ id: string }>(tx, sql`SELECT id FROM pending_uploads WHERE id = ${id}`),
     );
-    const before = await uploads();
-    const body = new Blob(["A quote the approver should not add."]).stream();
-    const submitted = await h.service.emailSubmit(link, {
-      files: [
-        {
-          body,
-          contentType: "text/plain",
-          sizeBytes: 36,
-          originalName: "quote.txt",
-          documentTypeSlug: "quote",
-        },
-      ],
-      decide: { outcome: "Return", rationale: "Needs a second quote." },
-      shown: decision_evidence_ids,
-    });
-    expect(submitted).toEqual({ bound: [], filesAdded: false });
-    expect(await uploads()).toBe(before);
-    const decided = await h.sql("admin", (tx) =>
+  const outcomes = (caseId: string) =>
+    h.sql("admin", (tx) =>
       rows<{ outcome: string }>(
         tx,
         sql`SELECT d.outcome FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
-             WHERE d.case_id = ${started.case.id} AND cr.requirement_id = 'approval'`,
+             WHERE d.case_id = ${caseId} AND cr.requirement_id = 'approval'`,
       ),
     );
-    expect(decided).toEqual([{ outcome: "Return" }]);
+  const shownOn = async (link: ResolvedLink, caseId: string) =>
+    (
+      await h.run<{ decision_evidence_ids: string[] }>("get-case", "approver", {
+        project_id: link.projectId,
+        case_id: caseId,
+      })
+    ).decision_evidence_ids;
+
+  it("records a Return with a file chosen, deleting the staged file, whose row the sweep removes", async () => {
+    const started = await h.purchaseToApproval({ vendor: "Returned With A File" });
+    const link = await approvalLink(started.case.id);
+    const shown = await shownOn(link, started.case.id);
+    // Staged two hours before the database's clock, so its row has expired by the sweep's.
+    const resume = h.clock.now();
+    const [db] = await h.sql("admin", (tx) => rows<{ now: Date }>(tx, sql`SELECT now()`));
+    h.clock.set(new Date((db as { now: Date }).now.getTime() - 2 * 3_600_000));
+    const staged = await stageByEmail(h, link, emailFile("A quote the approver should not add."));
+    h.clock.set(resume);
+    expect(h.ports.storage.objects.has(staged.key)).toBe(true);
+    const submitted = await h.service.emailSubmit(link, {
+      files: [{ file: staged, documentTypeSlug: "quote" }],
+      decide: { outcome: "Return", rationale: "Needs a second quote." },
+      shown,
+    });
+    expect(submitted).toEqual({ bound: [], filesAdded: false });
+    expect(await outcomes(started.case.id)).toEqual([{ outcome: "Return" }]);
+    expect(h.ports.storage.objects.has(staged.key)).toBe(false);
+    // The app may not delete the row; the worker's sweep of unconfirmed uploads does.
+    expect(await pendingRow(staged.id)).toHaveLength(1);
+    await h.worker.maintenance();
+    expect(await pendingRow(staged.id)).toEqual([]);
   });
 
   it("records a Return with a file over the size limit chosen, the file not checked", async () => {
     const started = await h.purchaseToApproval({ vendor: "Returned With A Large File" });
     const link = await approvalLink(started.case.id);
-    const { decision_evidence_ids } = await h.run<{ decision_evidence_ids: string[] }>(
-      "get-case",
-      "approver",
-      { project_id: link.projectId, case_id: started.case.id },
-    );
     const submitted = await h.service.emailSubmit(link, {
-      files: [
-        {
-          body: new Blob(["Stated larger than it is."]).stream(),
-          contentType: "text/plain",
-          sizeBytes: EMAIL_UPLOAD_MAX_BYTES + 1,
-          originalName: "large.txt",
-          documentTypeSlug: "quote",
-        },
-      ],
+      files: [{ file: { tooLarge: true }, documentTypeSlug: "quote" }],
       decide: { outcome: "Return", rationale: "Needs a second quote." },
-      shown: decision_evidence_ids,
+      shown: await shownOn(link, started.case.id),
     });
     expect(submitted).toEqual({ bound: [], filesAdded: false });
-    const decided = await h.sql("admin", (tx) =>
-      rows<{ outcome: string }>(
-        tx,
-        sql`SELECT d.outcome FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
-             WHERE d.case_id = ${started.case.id} AND cr.requirement_id = 'approval'`,
-      ),
-    );
-    expect(decided).toEqual([{ outcome: "Return" }]);
+    expect(await outcomes(started.case.id)).toEqual([{ outcome: "Return" }]);
+  });
+
+  it("refuses a file over the size limit with an Outcome that takes it, deleting every staged file", async () => {
+    const started = await h.purchaseToApproval({ vendor: "Approved With A Large File" });
+    const link = await approvalLink(started.case.id);
+    const staged = await stageByEmail(h, link, emailFile("A quote."));
+    await expect(
+      h.service.emailSubmit(link, {
+        files: [
+          { file: staged, documentTypeSlug: "quote" },
+          { file: { tooLarge: true }, documentTypeSlug: "justification" },
+        ],
+        decide: { outcome: "Approve", rationale: "Fine." },
+        shown: await shownOn(link, started.case.id),
+      }),
+    ).rejects.toThrow(`Choose a file up to ${fileSizeText(EMAIL_UPLOAD_MAX_BYTES)}.`);
+    expect(h.ports.storage.objects.has(staged.key)).toBe(false);
+    expect(await outcomes(started.case.id)).toEqual([]);
   });
 });

@@ -1,5 +1,4 @@
 import { fileTarget, refusals } from "@ofrecord/engine";
-import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
@@ -8,17 +7,12 @@ import { loadCase } from "../cases/load-state.ts";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
 import { planRuns } from "../checks/inputs.ts";
 import { runPlanned } from "../checks/operations.ts";
-import {
-  checkFileSize,
-  putAndReadBack,
-  reservePendingUpload,
-  UNKNOWN_CONTENT_TYPE,
-} from "../documents/files.ts";
 import { refused } from "../errors.ts";
 import { refuseArchived } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
+import { discardStaged, readStaged, type StagedFile } from "./staged.ts";
 
 /**
  * Adding a file from the emailed page (docs/api-surface.md, Emailed pages): the link's recipient
@@ -27,13 +21,14 @@ import { one } from "../session/index.ts";
  * decision. It is a service method, not a registry operation, since a link authorizes nothing else
  * through the registry but `decide`.
  *
- * Two transactions with the upload and the parsing between them, so no transaction stays open while
- * bytes arrive and the Case is never locked while a file is read: the first checks the link, the
- * permission, and that the Requirement asks for the type, and reserves an upload row; the bytes are
- * stored, read back, hashed, and their text extracted; the second checks the link again under the
+ * The file arrives staged (`emailStageFile`: its upload reserved, its bytes stored as they came),
+ * and this operation owns it: whatever the answer, a file not added is deleted. Two transactions
+ * with the read between them, so the Case is never locked while a file is read: the first checks
+ * the link, the page's key, the permission, and that the Requirement asks for the type; the staged
+ * bytes are read back, hashed, and their text extracted; the second checks the link again under the
  * Case lock and runs `add-evidence` with the upload, which adds it by the rule every channel uses
- * (cases/command.ts, `mapUploadedEvidence`). If anything after the reservation fails, the stored
- * bytes are deleted and the unconfirmed row is left for the worker's sweep. Once the file is added,
+ * (cases/command.ts, `mapUploadedEvidence`). The unconfirmed row of a file not added is left for the
+ * worker's sweep. Once the file is added,
  * the Checks on its type run over the text extracted before the lock (docs/assisted-submission.md,
  * Where Checks run); with Checks off none run. The file's Checks job, enqueued as in every channel,
  * retries a run that did not answer. A page's one Submit of files and a decision is `emailSubmit`.
@@ -45,12 +40,8 @@ export interface EmailEvidenceInput {
   signedInAs?: string;
   /** The proof of the access code a participant entered on this browser (wave 7). */
   accessCode?: string;
-  file: {
-    body: ReadableStream<Uint8Array>;
-    contentType: string;
-    sizeBytes: number;
-    originalName: string;
-  };
+  /** The file the page posted, stored as it arrived. */
+  file: StagedFile;
   documentTypeSlug: string;
   /** The Document's name; the file's name when absent. Ignored for a newer Version. */
   name?: string;
@@ -117,9 +108,21 @@ export async function emailAddEvidence(
   link: ResolvedLink,
   input: EmailEvidenceInput,
 ): Promise<EmailAddedFile> {
+  const added = await addStaged(executor, link, input).catch(async (error: unknown) => {
+    await discardStaged(executor.ports, [input.file]);
+    throw error;
+  });
+  // A repeat answers the file added before; its own bytes are not kept.
+  if (added.repeated) await discardStaged(executor.ports, [input.file]);
+  return added;
+}
+
+async function addStaged(
+  executor: ServiceDeps,
+  link: ResolvedLink,
+  input: EmailEvidenceInput,
+): Promise<EmailAddedFile> {
   const { file } = input;
-  checkFileSize(file.sizeBytes, EMAIL_UPLOAD_MAX_BYTES);
-  const contentType = file.contentType.trim() || UNKNOWN_CONTENT_TYPE;
   const slug = input.documentTypeSlug;
   const key = keyOf(link, input.uploadKey);
   const caller: CallerContext = { session: link.session, actor: link.actor, channel: "email" };
@@ -132,28 +135,23 @@ export async function emailAddEvidence(
         )
       : undefined;
 
-  const reserved = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
+  const prior = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
     await check(ctx);
     const prior = key ? await priorAdd(ctx, link, key) : undefined;
-    if (prior) return { prior };
+    if (prior) return prior;
     // A participant adds by being asked, which add-evidence's own check holds them to (2).
     if (link.actor.kind !== "external_participant") ctx.require("project.write", link.projectId);
     await requireType(ctx, link, slug);
-    return reservePendingUpload(ctx, {
-      documentId: null,
-      projectId: link.projectId,
-      contentType,
-      sizeBytes: file.sizeBytes,
-    });
+    return undefined;
   });
 
-  if ("prior" in reserved) return { ...reserved.prior, repeated: true };
-  const stored = await putAndReadBack(executor.ports, reserved.key, file.body, contentType);
+  if (prior) return { ...prior, repeated: true };
+  const stored = await readStaged(executor.ports, file);
 
   // The entry carries the page's key, unique per person, so two posts racing add the file once.
   const keyed: CallerContext = key ? { ...caller, idempotencyKey: key } : caller;
   const recorded = await runAs(executor, keyed, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
-    ctx.onRollback(() => ctx.ports.storage.delete(reserved.key));
+    ctx.onRollback(() => ctx.ports.storage.delete(file.key));
     await check(ctx);
     await refuseArchived(ctx.tx, link.projectId);
     const answer = await runCaseCommand(ctx, caseCommands["add-evidence"], {
@@ -162,7 +160,7 @@ export async function emailAddEvidence(
       body: {
         kind: "document",
         requirement_id: link.requirementId,
-        file_id: reserved.id,
+        file_id: file.id,
         document_type_slug: slug,
         original_name: file.originalName || "file",
         ...(input.name ? { name: input.name } : {}),

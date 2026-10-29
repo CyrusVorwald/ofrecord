@@ -14,6 +14,7 @@ import {
   untilWaiting,
 } from "./testing/harness.ts";
 import {
+  addByEmail,
   emailFile,
   type PartyFixture,
   partyFixture,
@@ -153,7 +154,7 @@ describe.skipIf(!hasDatabase())("external participants", () => {
     const c = await f.start(f.marrow);
     const { link, secret } = await f.linkTo("owen@marrow.example");
     expect(await openAssignees(c.id)).toEqual([owen.actor_id]);
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Q2."),
       documentTypeSlug: "financial-report",
     });

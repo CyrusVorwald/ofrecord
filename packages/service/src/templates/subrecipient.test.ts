@@ -13,7 +13,7 @@ import {
   hasDatabase,
   refusedWith,
 } from "../testing/harness.ts";
-import { emailFile, subawardIntake, submitReports } from "../testing/participants.ts";
+import { addByEmail, emailFile, subawardIntake, submitReports } from "../testing/participants.ts";
 import type { Template } from "./index.ts";
 import { auditYearSlugs, singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
 import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
@@ -431,7 +431,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     expect(offered).toContain("Financial report");
     expect(offered).not.toContain("Single audit reporting package");
     await expect(
-      h.service.emailAddEvidence(page.link, {
+      addByEmail(h, page.link, {
         file: emailFile("Our reporting package went to the FAC today."),
         documentTypeSlug: "single-audit-reporting-package",
       }),
@@ -439,12 +439,12 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     // A type only the Organization holds is refused from her, whatever a post names (review N5).
     expect(offered).not.toContain("Subaward agreement");
     await expect(
-      h.service.emailAddEvidence(page.link, {
+      addByEmail(h, page.link, {
         file: emailFile("Our copy of the agreement."),
         documentTypeSlug: "subaward-agreement",
       }),
     ).rejects.toSatisfy(refusedWith("type-not-needed"));
-    await h.service.emailAddEvidence(page.link, {
+    await addByEmail(h, page.link, {
       file: emailFile("The general ledger entries behind each drawdown."),
       documentTypeSlug: "financial-report",
     });

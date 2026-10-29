@@ -12,36 +12,35 @@ import { above, checksCeilingInForce } from "../checks/ceiling.ts";
 import { planSubmitWith } from "../checks/inputs.ts";
 import { newestRuns, runPlanned } from "../checks/operations.ts";
 import { settingInForce } from "../checks/run.ts";
-import {
-  checkFileSize,
-  putAndReadBack,
-  type ReadBack,
-  reservePendingUpload,
-  UNKNOWN_CONTENT_TYPE,
-} from "../documents/files.ts";
+import { fileTooLarge, type ReadBack } from "../documents/files.ts";
 import { refuseArchived } from "../projects.ts";
 import { runAs } from "../registry/context.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { requireType } from "./add-evidence.ts";
+import {
+  discardStaged,
+  isStaged,
+  readStaged,
+  type StagedFile,
+  type TooLargeFile,
+} from "./staged.ts";
 
 /**
  * The emailed page's one Submit (wave 7; outside walkthrough slice B; quality api D-5): every file
  * chosen, one per asked document, and the decision the press names, in one transaction under the
- * Case lock, by the same operation a new case's Submit uses (`bindThenDecide`). The link is checked
- * and an upload reserved for each file; the bytes are stored, read back, and their text extracted
- * outside any transaction; the Checks that may hold the submit are asked for over that text before
+ * Case lock, by the same operation a new case's Submit uses (`bindThenDecide`). Each file arrives
+ * staged (`emailStageFile`, stored as it came, before the Outcome was read), and this operation owns
+ * them all: a file not bound is deleted, whatever the answer. The link is checked and the Outcome
+ * read; the files it takes are read back and their text extracted outside any transaction; the Checks that may hold the submit are asked for over that text before
  * the lock; then the link is used, the files bound, and the Requirement decided, citing what the
  * page showed less what a file replaced, plus each new file. A refusal anywhere records nothing, so
  * the page never says a file was added when the decision was not.
  */
 const EMAIL_SUBMIT_OPERATION = "email-submit";
 
-/** A file the page posted, with the document type its row named. */
+/** A file the page posted, stored as it came or too large to keep, with the type its row named. */
 interface PostedFile {
-  body: ReadableStream<Uint8Array>;
-  contentType: string;
-  sizeBytes: number;
-  originalName: string;
+  file: StagedFile | TooLargeFile;
   documentTypeSlug: string;
 }
 
@@ -98,7 +97,8 @@ async function prepareHold(
 /**
  * What a submit answers: the files bound, and whether the files posted went with the decision,
  * which they do only with an Outcome that satisfies the Requirement (the engine's `isSatisfying`);
- * with Return, Reject, or Decline they are neither stored nor checked.
+ * with Return, Reject, or Decline they are deleted as soon as the Outcome is read, never checked,
+ * bound, or recorded.
  */
 export interface EmailSubmitted {
   bound: BoundFile[];
@@ -111,49 +111,47 @@ export async function emailSubmit(
   link: ResolvedLink,
   input: EmailSubmitInput,
 ): Promise<EmailSubmitted> {
+  const files = input.files.map((f) => f.file);
+  try {
+    const submitted = await submitStaged(executor, link, input);
+    if (!submitted.filesAdded) await discardStaged(executor.ports, files);
+    return submitted;
+  } catch (error) {
+    await discardStaged(executor.ports, files);
+    throw error;
+  }
+}
+
+async function submitStaged(
+  executor: ServiceDeps,
+  link: ResolvedLink,
+  input: EmailSubmitInput,
+): Promise<EmailSubmitted> {
   const caller = callerOf(link);
   const check = (ctx: OperationContext) =>
     checkMagicLink(ctx, link, input.signedInAs, input.accessCode);
-  const { reserved, posted } = await runAs(
-    executor,
-    caller,
-    EMAIL_SUBMIT_OPERATION,
-    async (ctx) => {
-      await check(ctx);
-      const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
-      const outcome = requirementSpecOf(loaded.state)(link.requirementId)?.outcomes.find(
-        (o) => o.name === input.decide.outcome,
-      );
-      // Only an Outcome that satisfies takes the files; any other decides with none of them.
-      const taken = outcome && isSatisfying(outcome.effect) ? input.files : [];
-      for (const f of taken) checkFileSize(f.sizeBytes, EMAIL_UPLOAD_MAX_BYTES);
-      // A participant adds by being asked, which add-evidence's own check holds them to (2).
-      if (taken.length && link.actor.kind !== "external_participant")
-        ctx.require("project.write", link.projectId);
-      const each = [];
-      for (const f of taken) {
-        await requireType(ctx, link, f.documentTypeSlug);
-        const contentType = f.contentType.trim() || UNKNOWN_CONTENT_TYPE;
-        const at = await reservePendingUpload(ctx, {
-          documentId: null,
-          projectId: link.projectId,
-          contentType,
-          sizeBytes: f.sizeBytes,
-        });
-        each.push({ ...at, contentType });
-      }
-      return { reserved: each, posted: taken };
-    },
-  );
+  const posted = await runAs(executor, caller, EMAIL_SUBMIT_OPERATION, async (ctx) => {
+    await check(ctx);
+    const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
+    const outcome = requirementSpecOf(loaded.state)(link.requirementId)?.outcomes.find(
+      (o) => o.name === input.decide.outcome,
+    );
+    // Only an Outcome that satisfies takes the files; any other decides with none of them.
+    const taken = outcome && isSatisfying(outcome.effect) ? input.files : [];
+    // Its size is refused only when the decision takes it (D-4).
+    if (taken.some((f) => !isStaged(f.file))) throw fileTooLarge(EMAIL_UPLOAD_MAX_BYTES);
+    // A participant adds by being asked, which add-evidence's own check holds them to (2).
+    if (taken.length && link.actor.kind !== "external_participant")
+      ctx.require("project.write", link.projectId);
+    for (const f of taken) await requireType(ctx, link, f.documentTypeSlug);
+    return taken.map((f) => ({ ...(f.file as StagedFile), documentTypeSlug: f.documentTypeSlug }));
+  });
   const reads: ReadBack[] = [];
-  for (const [i, f] of posted.entries()) {
-    const at = reserved[i] as (typeof reserved)[number];
-    reads.push(await putAndReadBack(executor.ports, at.key, f.body, at.contentType));
-  }
+  for (const f of posted) reads.push(await readStaged(executor.ports, f));
   const arriving = posted.map((f, i) => ({
     slug: f.documentTypeSlug,
     read: reads[i] as ReadBack,
-    id: (reserved[i] as (typeof reserved)[number]).id,
+    id: f.id,
   }));
   await prepareHold(executor, link, arriving);
   const decider: CallerContext = {
@@ -166,12 +164,12 @@ export async function emailSubmit(
     ...(input.signIn ? { signIn: input.signIn } : {}),
   };
   return runAs(executor, decider, "decide", async (ctx) => {
-    for (const at of reserved) ctx.onRollback(() => ctx.ports.storage.delete(at.key));
+    for (const f of posted) ctx.onRollback(() => ctx.ports.storage.delete(f.key));
     // Used before anything is bound, in this transaction: a refusal rolls the use back too.
     await consumeMagicLink(ctx, link, input.signedInAs, input.accessCode);
     await refuseArchived(ctx.tx, link.projectId);
     const files: FileToBind[] = posted.map((f, i) => ({
-      file_id: (reserved[i] as (typeof reserved)[number]).id,
+      file_id: f.id,
       original_name: f.originalName || "file",
       document_type_slug: f.documentTypeSlug,
       // Each row names its document; the person chose it by the row they put it in.

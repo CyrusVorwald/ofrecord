@@ -70,6 +70,7 @@ import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.
 import { emailCantDo, emailComment, emailStepAside } from "./email/comment.ts";
 import { emailEvidenceUrl, emailLanding, emailOpened } from "./email/landing.ts";
 import { participantView } from "./email/participant.ts";
+import { discardStaged, emailStageFile } from "./email/staged.ts";
 import { type EmailSubmitInput, emailSubmit } from "./email/submit.ts";
 import { emailRejectedLink, emailUsedLink } from "./email/used-link.ts";
 import { notFound } from "./errors.ts";
@@ -155,6 +156,7 @@ export { fileSizeText, fileTooLarge } from "./documents/files.ts";
 export type { AccessGate } from "./email/access-codes.ts";
 export type { Blocked, LandingComment, LandingView } from "./email/landing.ts";
 export type { ParticipantView } from "./email/participant.ts";
+export { isStaged, type StagedFile, type TooLargeFile } from "./email/staged.ts";
 export type { RejectedLinkView, UsedLinkView } from "./email/used-link.ts";
 export {
   busyDatabase,
@@ -471,6 +473,19 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
      */
     emailAddEvidence: (link: ResolvedLink, input: EmailEvidenceInput) =>
       emailAddEvidence(executor, link, input),
+    /**
+     * Stores one file an emailed page posted as its bytes arrive, under an upload reserved once the
+     * link is checked, before the post's other fields are read. `emailAddEvidence` and
+     * `emailSubmit` take it and own it from then on; a file never handed to them is discarded.
+     */
+    emailStageFile: (
+      link: ResolvedLink,
+      input: Parameters<typeof emailStageFile>[2],
+      body: ReadableStream<Uint8Array>,
+    ) => emailStageFile(executor, link, input, body),
+    /** Deletes staged files' bytes that no operation took; a delete that fails is swept later. */
+    discardStaged: (files: Parameters<typeof discardStaged>[1]) =>
+      discardStaged(executor.ports, files),
     /** The emailed page's one Submit: every file chosen and the decision, or nothing (wave 7). */
     emailSubmit: (link: ResolvedLink, input: EmailSubmitInput) =>
       emailSubmit(executor, link, input),

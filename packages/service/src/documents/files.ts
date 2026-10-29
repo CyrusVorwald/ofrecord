@@ -219,12 +219,47 @@ export async function recordFile(
   return input.fileId;
 }
 
+/** What a capped put stored: its size and SHA-256, counted and hashed as the bytes streamed. */
+export interface Stored {
+  size: number;
+  sha256: string;
+}
+
 /**
- * Stores a stream under `key` and reads it back once, outside any transaction, as `readStoredFile`
- * does. A stream past `max` bytes is refused as it arrives, whatever its source promised, so an
- * adapter's own cap is a second defence, not the only one. If anything fails the bytes are deleted;
- * a delete that fails too leaves them to the sweep of unconfirmed uploads where a reserved upload
- * names the key.
+ * Stores a stream under `key`, counting and hashing it as it goes. A stream past `max` bytes is
+ * refused as it arrives, whatever its source promised, so an adapter's own cap is a second defence,
+ * not the only one. If anything fails the bytes are deleted; a delete that fails too leaves them to
+ * the sweep of unconfirmed uploads where a reserved upload names the key.
+ */
+export async function putCapped(
+  ports: Pick<Ports, "storage">,
+  key: string,
+  body: ReadableStream<Uint8Array>,
+  contentType: string,
+  max = MAX_UPLOAD_BYTES,
+): Promise<Stored> {
+  let size = 0;
+  const capped = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > max) controller.error(fileTooLarge(max));
+      else controller.enqueue(chunk);
+    },
+  });
+  const hashed = hashingStream(body.pipeThrough(capped));
+  try {
+    await ports.storage.put(key, hashed.stream, contentType);
+    return await hashed.rest();
+  } catch (error) {
+    await ports.storage.delete(key).catch(() => {});
+    // An adapter may wrap the stream's own error; past the limit, the refusal is the limit's.
+    throw size > max ? fileTooLarge(max) : error;
+  }
+}
+
+/**
+ * Stores a stream under `key` (`putCapped`) and reads it back once, outside any transaction, as
+ * `readStoredFile` does. If the read fails the bytes are deleted.
  */
 export async function putAndReadBack(
   ports: Pick<Ports, "storage" | "documentProcessing">,
@@ -234,21 +269,12 @@ export async function putAndReadBack(
   retryLater = false,
   max = MAX_UPLOAD_BYTES,
 ): Promise<ReadBack> {
-  let size = 0;
-  const capped = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      size += chunk.byteLength;
-      if (size > max) controller.error(fileTooLarge(max));
-      else controller.enqueue(chunk);
-    },
-  });
+  await putCapped(ports, key, body, contentType, max);
   try {
-    await ports.storage.put(key, body.pipeThrough(capped), contentType);
     return await readStoredFile(ports, key, contentType, retryLater);
   } catch (error) {
     await ports.storage.delete(key).catch(() => {});
-    // An adapter may wrap the stream's own error; past the limit, the refusal is the limit's.
-    throw size > max ? fileTooLarge(max) : error;
+    throw error;
   }
 }
 
