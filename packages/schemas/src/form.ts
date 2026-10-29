@@ -2,20 +2,27 @@ import { z } from "zod";
 import { since } from "./api-versions.ts";
 import type { Issue } from "./envelope.ts";
 import { currencyCode } from "./inputs.ts";
-import { CHOICES_MAX, FORM_FIELDS_MAX } from "./limits.ts";
+import { FORM_FIELDS_MAX, OPTIONS_MAX } from "./limits.ts";
 import { formFieldTypes } from "./lists.ts";
 
-/** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
-export const SelectOptions = z
-  .array(
-    z.strictObject({
-      id: z.string({ error: "Each option needs an id." }).min(1, "Each option needs an id."),
-      label: z
-        .string({ error: "Each option needs a label." })
-        .regex(/\S/, "Each option needs a label."),
-    }),
-  )
-  .max(CHOICES_MAX, `A field offers at most ${CHOICES_MAX} options.`);
+/**
+ * A select's options, by id and label, as a Form field and an Attribute's `config` hold them, read
+ * as stored: a request's maximum never empties a select already saved.
+ */
+export const StoredOptions = z.array(
+  z.strictObject({
+    id: z.string({ error: "Each option needs an id." }).min(1, "Each option needs an id."),
+    label: z
+      .string({ error: "Each option needs a label." })
+      .regex(/\S/, "Each option needs a label."),
+  }),
+);
+
+/** A select's options as a request sets them, at most `OPTIONS_MAX` (runtime R5-1). */
+export const SelectOptions = StoredOptions.max(
+  OPTIONS_MAX,
+  `A field offers at most ${OPTIONS_MAX.toLocaleString("en-US")} options.`,
+);
 
 /** A choice's options missing or an id held twice, at its path; null when neither. */
 export function optionsIssue(options: readonly { id: string }[] | undefined): Issue | null {

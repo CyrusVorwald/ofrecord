@@ -3,6 +3,7 @@ import { accessCode, noticeFooter, stepAside } from "@ofrecord/engine";
 import type { KmsPort } from "@ofrecord/ports";
 import {
   EMAIL_COMMENT_LIMIT,
+  EMAIL_DECISION_LIMIT,
   EMAIL_UPLOAD_LIMIT,
   EMAIL_UPLOAD_MAX_BYTES,
   FORM_BODY_LIMIT,
@@ -293,8 +294,9 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         notice(c, 413, title, `Nothing was ${done}. It can be up to ${fileSizeText(maxSize)}.`),
     });
   const formLimit = limit(FORM_BODY_LIMIT, "The form is too large", "recorded");
-  // A decision's reason is as long as a comment, so its form takes the comment's room (D-3).
-  const decisionLimit = limit(EMAIL_COMMENT_LIMIT, "The form is too large", "recorded");
+  // A decision's reason is as long as a comment, so its form takes the comment's room (D-3), and
+  // the id of each item it cites, up to the most a Case holds (runtime R5-1).
+  const decisionLimit = limit(EMAIL_DECISION_LIMIT, "The form is too large", "recorded");
   const commentLimit = limit(EMAIL_COMMENT_LIMIT, "The comment is too large", "posted");
   // A file too large for the request is refused on the page itself, which the link still opens.
   const fileLimit = bodyLimit({
@@ -323,7 +325,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
 
   /**
    * A decision's body: as large as a file only when it carries one, a page that takes a file
-   * posting multipart; a decision alone is a small form.
+   * posting multipart; a decision alone carries its reason and every item it cites.
    */
   const decideLimit: MiddlewareHandler = (c, next) =>
     multipart(c) ? uploadLimit(c, next) : decisionLimit(c, next);

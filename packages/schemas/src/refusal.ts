@@ -43,6 +43,7 @@ export const refusalCodes = [
   "delegate-not-permitted",
   "document-archived",
   "evidence-already-added",
+  "evidence-full",
   "evidence-missing",
   "evidence-replaced",
   "evidence-target-closed",

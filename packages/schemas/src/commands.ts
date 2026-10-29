@@ -2,7 +2,14 @@ import { z } from "zod";
 import { since } from "./api-versions.ts";
 import { boundedRecord } from "./bounded.ts";
 import { documentName, instantOf, named, rowId, written } from "./inputs.ts";
-import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX, IDS_MAX, VALUES_MAX } from "./limits.ts";
+import {
+  ASKS_MAX,
+  CHECK_REASON_MAX,
+  COMMENT_MAX,
+  EVIDENCE_PER_CASE_MAX,
+  IDS_MAX,
+  VALUES_MAX,
+} from "./limits.ts";
 import { checkOverrideReasonKinds, INTAKE_FILES_MAX, typeSources } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
 import { NewReturnAsk } from "./return-asks.ts";
@@ -170,7 +177,10 @@ export const Decide = z.strictObject({
   outcome: z.string({ error: "Choose an outcome." }),
   rationale: rationale.optional(),
   /** The items the caller was shown; the service cites the current ones and refuses when these differ. */
-  evidence_ids: z.array(rowId, { error: "Choose the evidence to cite." }).max(IDS_MAX).optional(),
+  evidence_ids: z
+    .array(rowId, { error: "Choose the evidence to cite." })
+    .max(EVIDENCE_PER_CASE_MAX, `A case holds at most ${EVIDENCE_PER_CASE_MAX} evidence items.`)
+    .optional(),
   check_overrides: checkOverrides,
   /** The delegator the caller decides for, under a delegation in force (2). */
   on_behalf_of: rowId.optional(),

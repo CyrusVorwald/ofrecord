@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ApiVersion } from "./api-versions.ts";
 import { minorUnits } from "./currency.ts";
 import type { Issue } from "./envelope.ts";
-import { type FormField, type FormSchema, SelectOptions } from "./form.ts";
+import { type FormField, type FormSchema, StoredOptions } from "./form.ts";
 import { currencyCode, instant, isoDate } from "./inputs.ts";
 import { addressParts } from "./lists.ts";
 import { addressOf, isEmailAddress, isPhoneNumber, valueFlaw } from "./value-flaws.ts";
@@ -52,8 +52,8 @@ const bad = (field: TypedField, what: string) => problem(`${field.name} must be 
 const AMOUNT_DIGITS = 15;
 
 /** The options an Attribute's configuration names; none when it names none it can read. */
-export const optionsOf = (config: Record<string, unknown>): z.infer<typeof SelectOptions> => {
-  const parsed = SelectOptions.safeParse(config.options ?? []);
+export const optionsOf = (config: Record<string, unknown>): z.infer<typeof StoredOptions> => {
+  const parsed = StoredOptions.safeParse(config.options ?? []);
   return parsed.success ? parsed.data : [];
 };
 

@@ -154,6 +154,21 @@ export const exportAuditLog = contract({
   description: `Asks for the audit log as CSV, filtered as list-audit-events filters it, at most ${MAX_EXPORTED_EVENTS.toLocaleString("en-US")} events. It is built in the background, listed by list-exports, and the requester is emailed when it is ready. Refused past the limit once the events are counted; then recorded in the audit log with the filters and the count before the events themselves are read.`,
 });
 
+/** What either package request asks for: as of when, in which formats, and with the files or not. */
+const packageAsked = {
+  as_of: optionalInstant,
+  formats: z
+    .array(z.enum(auditPackageFormats))
+    .min(1)
+    .max(auditPackageFormats.length, "Choose each format once.")
+    .optional(),
+  /**
+   * Whether the bytes of every Document Version cited as Evidence go in the package (default
+   * true), each distinct file once (docs/audit-package.md, Files).
+   */
+  include_file_content: z.boolean().optional(),
+};
+
 export const generateAuditPackage = contract({
   name: "generate-audit-package",
   group: "audit",
@@ -164,13 +179,7 @@ export const generateAuditPackage = contract({
   input: z.strictObject({
     project_id: rowId,
     case_id: rowId,
-    as_of: optionalInstant,
-    formats: z.array(z.enum(auditPackageFormats)).min(1).max(auditPackageFormats.length).optional(),
-    /**
-     * Whether the bytes of every Document Version cited as Evidence go in the package (default
-     * true), each distinct file once (docs/audit-package.md, Files).
-     */
-    include_file_content: z.boolean().optional(),
+    ...packageAsked,
   }),
   output: AuditPackageRow,
   status: 202,
@@ -202,17 +211,7 @@ export const generateCasesAuditPackage = contract({
         case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES, PACKAGE_CASES_LIMIT).optional(),
         /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
         filter: caseListFilter.optional(),
-        as_of: optionalInstant,
-        formats: z
-          .array(z.enum(auditPackageFormats))
-          .min(1)
-          .max(auditPackageFormats.length)
-          .optional(),
-        /**
-         * Whether the bytes of every Document Version cited as Evidence go in the package (default
-         * true), each distinct file once (docs/audit-package.md, Files).
-         */
-        include_file_content: z.boolean().optional(),
+        ...packageAsked,
       })
       .refine(
         (v) => (v.case_ids === undefined) !== (v.filter === undefined),

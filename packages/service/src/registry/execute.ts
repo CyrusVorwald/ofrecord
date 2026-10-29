@@ -1,7 +1,9 @@
 import { scryptSync } from "node:crypto";
 import { isPerson } from "@ofrecord/engine";
 import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
+import { nestedPast } from "@ofrecord/schemas/bounded";
 import { rowId } from "@ofrecord/schemas/inputs";
+import { BODY_NESTING_MAX } from "@ofrecord/schemas/limits";
 import {
   inFlight,
   invalid,
@@ -123,6 +125,8 @@ async function answerDrafted(
 /** The input as the operation's contract reads it, refused before anything runs when it may not. */
 function parsed(op: Operation, asked: CallerContext, rawInput: unknown): Record<string, unknown> {
   refuseDryRun(op, asked);
+  // Counted once, without recursion, before any walk, hash or contract reads the body (runtime R5-1).
+  if (nestedPast(rawInput, BODY_NESTING_MAX)) throw invalidFields([{ path: [], message: tooDeep }]);
   const nul = nulAt(rawInput);
   if (nul) throw invalidFields([{ path: nul, message: "Text cannot hold a null character." }]);
   const result = op.input.safeParse(rawInput ?? {}, plainParse);
@@ -443,14 +447,16 @@ async function archivedGuard(
   refuseIfArchived(project);
 }
 
+const tooDeep = `This nests too deeply: at most ${BODY_NESTING_MAX} levels.`;
+
 /** A field reached in the body, and the one that holds it. */
 type NulAt = { key: string | number; parent: NulAt | undefined } | undefined;
 
 /** The path a chain of fields names, from the body's root. */
 const nulPath = (at: NulAt) => {
   const path: (string | number)[] = [];
-  for (let a = at; a; a = a.parent) path.unshift(a.key);
-  return path;
+  for (let a = at; a; a = a.parent) path.push(a.key);
+  return path.reverse();
 };
 
 /** Whether a field's name, or its value as text, holds a NUL character. */
@@ -461,8 +467,7 @@ const holdsNul = (node: unknown, at: NulAt) =>
 /**
  * The path of the first string, a key or a value, that holds a NUL character, which Postgres text
  * and jsonb cannot store: every channel's input is refused at that field before any contract reads it.
- * Walked with a stack, not recursion, so a body nested thousands deep reaches its contract, which
- * refuses it, rather than overflowing here (runtime R5-1).
+ * Walked with a stack, not recursion; a body is no deeper than `BODY_NESTING_MAX` by then.
  */
 function nulAt(value: unknown): (string | number)[] | undefined {
   const stack: [unknown, NulAt][] = [[value, undefined]];

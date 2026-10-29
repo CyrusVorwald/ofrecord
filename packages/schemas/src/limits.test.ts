@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   API_BODY_LIMIT,
   EMAIL_COMMENT_LIMIT,
+  EMAIL_DECISION_LIMIT,
   EMAIL_UPLOAD_LIMIT,
   FORM_BODY_LIMIT,
   fileName,
@@ -11,9 +12,13 @@ import {
 } from "./limits.ts";
 
 it("limits each surface's request body as docs/api-surface.md lists them", () => {
-  expect([API_BODY_LIMIT, FORM_BODY_LIMIT, EMAIL_COMMENT_LIMIT, EMAIL_UPLOAD_LIMIT]).toEqual([
-    4_194_304, 65_536, 185_536, 33_619_968,
-  ]);
+  expect([
+    API_BODY_LIMIT,
+    FORM_BODY_LIMIT,
+    EMAIL_COMMENT_LIMIT,
+    EMAIL_DECISION_LIMIT,
+    EMAIL_UPLOAD_LIMIT,
+  ]).toEqual([4_194_304, 65_536, 185_536, 345_536, 33_899_968]);
 });
 
 describe("a file's name as stored", () => {

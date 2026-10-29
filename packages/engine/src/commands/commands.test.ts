@@ -6,6 +6,7 @@ import {
   type Requirement,
   type RuleTable,
 } from "@ofrecord/schemas";
+import { EVIDENCE_PER_CASE_MAX } from "@ofrecord/schemas/limits";
 import { describe, expect, it } from "vitest";
 import { normalize, normalizeRequirement } from "../definition.ts";
 import { definitionSentences } from "../definition-sentences.ts";
@@ -903,6 +904,38 @@ describe("add-evidence and facts", () => {
     expect(refused(unbound.state, { ...loose, evidenceId: id("e") }, actors.ana, at(11))).toEqual(
       refusals.evidenceAlreadyAdded("The quote"),
     );
+  });
+
+  it("refuses a new item on a Case holding the most it may, and takes a new version in its place (runtime R5-1)", () => {
+    const s = submitted();
+    const pad = Array.from({ length: EVIDENCE_PER_CASE_MAX - s.evidence.length }, (_, i) => ({
+      id: id("pad"),
+      sequence: 1,
+      at: at(1),
+      kind: "form_response" as const,
+      formId: `form-${i}`,
+      formResponseId: `response-${i}`,
+    }));
+    const full: CaseState = { ...s, evidence: [...s.evidence, ...pad] };
+    const quote: CommandInput = {
+      command: "add-evidence",
+      evidenceId: id("e"),
+      kind: "document",
+      requirementId: "documents",
+      documentId: "doc-quote",
+      documentVersionId: "v2",
+      documentCurrentVersionId: "v2",
+      documentTypeSlug: "quote",
+    };
+    const { requirementId: _r, ...loose } = { ...quote, documentId: "doc-other" };
+    expect(refused(full, loose, actors.ana)).toEqual(refusals.evidenceFull(EVIDENCE_PER_CASE_MAX));
+    expect(refusals.evidenceFull(EVIDENCE_PER_CASE_MAX).message).toBe(
+      "This case already holds 1,000 evidence items, the most a case can hold. Add a new version of a document already here instead.",
+    );
+    // A new version replaces the quote's, so the Case holds no more than before.
+    expect(ok(full, quote, actors.ana).supersedesEvidenceId).toBeDefined();
+    // One under the most, it is taken.
+    ok({ ...full, evidence: full.evidence.slice(0, -1) }, loose, actors.ana);
   });
 
   it("adds evidence toward a requirement for those it is asked of and those who manage the route", () => {

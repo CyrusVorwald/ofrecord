@@ -2,6 +2,9 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import { boundedDepth, boundedRecord, nestedPast } from "./bounded.ts";
 import { contracts } from "./contracts/index.ts";
+import { SelectOptions } from "./form.ts";
+import { OPTIONS_MAX } from "./limits.ts";
+import { optionsOf } from "./value-checks.ts";
 
 type Json = { [key: string]: unknown };
 
@@ -119,5 +122,18 @@ describe("bounded records and depth", () => {
     expect(tree.safeParse(deep).error?.issues).toEqual([
       expect.objectContaining({ message: "This nests too deeply: at most 4 levels.", path: [] }),
     ]);
+  });
+});
+
+describe("stored data and request limits", () => {
+  it("reads a stored select past the request's maximum whole, never as no options", () => {
+    const options = Array.from({ length: OPTIONS_MAX + 1 }, (_, i) => ({
+      id: `o${i}`,
+      label: `Option ${i}`,
+    }));
+    expect(SelectOptions.safeParse(options).error?.issues).toEqual([
+      expect.objectContaining({ message: "A field offers at most 5,000 options." }),
+    ]);
+    expect(optionsOf({ options })).toHaveLength(OPTIONS_MAX + 1);
   });
 });
