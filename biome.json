@@ -296,6 +296,7 @@
     },
     {
       "includes": [
+        "apps/web/src/router.tsx",
         "packages/db/src/grants.ts",
         "packages/db/src/policies.ts",
         "packages/db/src/testing/fixture.ts",
