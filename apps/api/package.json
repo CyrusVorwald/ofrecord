@@ -37,6 +37,7 @@
     "@ofrecord/ports": "workspace:*",
     "@ofrecord/schemas": "workspace:*",
     "@ofrecord/service": "workspace:*",
+    "busboy": "catalog:",
     "hono": "catalog:",
     "ws": "catalog:",
     "zod": "catalog:"
@@ -49,6 +50,7 @@
     "@tailwindcss/oxide": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
+    "@types/busboy": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
