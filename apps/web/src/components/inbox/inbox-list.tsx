@@ -22,6 +22,7 @@ import {
   ShieldCheckIcon,
   TriangleAlertIcon,
   Undo2Icon,
+  UploadIcon,
   UserRoundXIcon,
 } from "lucide-react";
 import { CaseNumber, caseLabel } from "@/components/case-number";
@@ -77,6 +78,7 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
   decided: CircleCheckIcon,
   job_failed: TriangleAlertIcon,
   export_ready: DownloadIcon,
+  import_done: UploadIcon,
   checks_ceiling_raised: ShieldCheckIcon,
   view_matched: LayersIcon,
   no_one_able: UserRoundXIcon,
@@ -300,6 +302,7 @@ function InboxRowLines({
 const noticeTitle = (notice: InboxNotice) => {
   if (notice.kind === "checks_ceiling_raised") return "Check ceiling";
   if (notice.export) return exportKindNames[notice.export.kind];
+  if (notice.import) return notice.import.file_name;
   if (notice.kind === "delegated" || notice.kind === "delegation_ended")
     return notice.actor?.name ?? "Away";
   return "OfRecord";

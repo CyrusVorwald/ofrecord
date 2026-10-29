@@ -127,6 +127,8 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   undone_by_actor_id: null,
   discarded_at: null,
   discarded_by_actor_id: null,
+  applying_at: null,
+  apply_error: null,
   values: [],
   value_totals: [],
   kept: null,
@@ -647,6 +649,37 @@ export const Discarded: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Restore" }));
     await expect(
       await canvas.findByRole("combobox", { name: "Attribute for Vendor name" }),
+    ).toBeVisible();
+  },
+};
+
+/** Being applied in the background: it says so and how its importer hears (records-lists R2-S4). */
+export const Applying: Story = {
+  parameters: {
+    queries: seeded(
+      job({ applying_at: "2026-10-28T12:00:00.000Z", counts: { create: 300, update: 0, skip: 2 } }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Importing 300 vendors")).toBeVisible();
+    await expect(canvas.getByText(/Your Inbox says when it is done/)).toBeVisible();
+  },
+};
+
+/** A background apply set back, with why, above Import; the plan is as it stands now (R2-S4). */
+export const SetBack: Story = {
+  parameters: {
+    queries: seeded(
+      job({
+        apply_error: "The records changed since the preview. Look over the plan and import again.",
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        "Not imported: The records changed since the preview. Look over the plan and import again.",
+      ),
     ).toBeVisible();
   },
 };

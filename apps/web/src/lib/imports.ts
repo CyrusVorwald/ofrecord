@@ -48,7 +48,8 @@ export function undoConsequence({ create, update }: ImportJob["counts"], names: 
 export function importSummary(item: ImportSummary) {
   const rows = `${n(item.row_count)} ${item.row_count === 1 ? "row" : "rows"}`;
   const counts = item.counts ?? { create: 0, update: 0, skip: 0 };
-  if (item.status === "draft") return `Not imported · ${rows}`;
+  if (item.status === "draft")
+    return `${item.applying_at ? "Importing" : "Not imported"} · ${rows}`;
   if (item.status === "undone") {
     const back = [
       counts.create && `${n(counts.create)} created`,
@@ -158,3 +159,6 @@ export function decodeSpreadsheet(bytes: ArrayBuffer): string {
     return new TextDecoder("windows-1252").decode(bytes);
   }
 }
+
+/** How often an import's page reads it again while it is applied in the background (R2-S4). */
+export const APPLYING_POLL_MS = 3_000;

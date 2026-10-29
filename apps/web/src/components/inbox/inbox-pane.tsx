@@ -140,6 +140,15 @@ function NoticePane({ row, controls }: { row: InboxRow; controls: PaneControls }
       <div className="flex max-w-2xl flex-col gap-4 px-6 py-6 text-sm">
         <p className="text-base">{row.main.reason}</p>
         {row.main.export && <ExportDownload exportId={row.main.export.id} />}
+        {row.main.import && (
+          <Link
+            to="/imports/$importId"
+            params={{ importId: row.main.import.id }}
+            className={textLink}
+          >
+            Open the import
+          </Link>
+        )}
         {row.main.kind === "checks_ceiling_raised" && (
           <Link to="/settings/organization" className={textLink}>
             Organization settings

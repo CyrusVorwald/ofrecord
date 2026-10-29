@@ -394,6 +394,7 @@ const ImportSummary = ImportJob.pick({
   undo_until: true,
   undone_at: true,
   undone_by_actor_id: true,
+  applying_at: true,
 })
   .extend({
     /** What it did once applied; null while a draft, which is not planned until opened. */
