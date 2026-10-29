@@ -14,6 +14,7 @@ import {
   yesNoCheck,
 } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { UPLOADS_AT_ONCE } from "./at-most.ts";
 import { SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import { pagePolicy, signOutPolicy } from "./pages.ts";
 import { signOutTarget } from "./sign-out.ts";
@@ -1044,6 +1045,33 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     const said = await refused.text();
     expect(said).toContain(`<title>${linkRejectionMessages.used}</title>`);
     expect(said).toContain("Nothing was added.");
+  });
+
+  it("reads only a few posts with files at once, and asks the next to try again shortly (D-9)", async () => {
+    let release = () => {};
+    const held = new Promise<never>((_, reject) => {
+      release = () => reject(new ServiceError("invalid", "Held for the test."));
+    });
+    const add = vi.spyOn(t.service, "emailAddEvidence").mockImplementation(() => held);
+    try {
+      const file = () => new File(["A quote."], "quote.txt", { type: "text/plain" });
+      const running = Array.from({ length: UPLOADS_AT_ONCE }, () =>
+        upload({ file: file(), document_type_slug: "quote" }),
+      );
+      await vi.waitFor(() => expect(add).toHaveBeenCalledTimes(UPLOADS_AT_ONCE));
+      const fifth = await upload({ file: file(), document_type_slug: "quote" });
+      expect(fifth.status).toBe(503);
+      expect(fifth.headers.get("retry-after")).toBe("1");
+      expect(await fifth.text()).toContain("Nothing was recorded. Try again in a moment.");
+      expect(add).toHaveBeenCalledTimes(UPLOADS_AT_ONCE);
+      release();
+      for (const answered of await Promise.all(running)) expect(answered.status).toBe(400);
+      // Each slot is given back, whatever the post's answer.
+      add.mockRejectedValueOnce(new ServiceError("invalid", "Once more."));
+      expect((await upload({ file: file(), document_type_slug: "quote" })).status).toBe(400);
+    } finally {
+      add.mockRestore();
+    }
   });
 
   it("shows the file card above the comments, posting with the decision's form, saying what each file replaces", async () => {

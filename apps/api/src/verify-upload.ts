@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { atMost, UPLOADS_AT_ONCE } from "./at-most.ts";
 
 /**
  * The SHA-256 of a package.json posted to `/verify` (wave 7, CMP-10; review S4), computed as the
@@ -92,17 +93,5 @@ export async function hashFirstPart(
   }
 }
 
-/** How many checks of an uploaded file run at once; past it, the next waits for a later try. */
-export const VERIFY_UPLOADS_AT_ONCE = 4;
-let running = 0;
-
-/** Runs `check` if fewer than `VERIFY_UPLOADS_AT_ONCE` run now, else answers `busy`. */
-export async function oneOfFew<T>(check: () => Promise<T>): Promise<T | "busy"> {
-  if (running >= VERIFY_UPLOADS_AT_ONCE) return "busy";
-  running += 1;
-  try {
-    return await check();
-  } finally {
-    running -= 1;
-  }
-}
+/** Runs a check of an uploaded file if fewer than `UPLOADS_AT_ONCE` run now, else answers `busy`. */
+export const oneOfFew = atMost(UPLOADS_AT_ONCE);

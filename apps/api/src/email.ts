@@ -23,6 +23,7 @@ import { type Context, type Env, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
+import { atMost, UPLOADS_AT_ONCE } from "./at-most.ts";
 import { apiErrorOf, type Caller, callerFrom, emailCaller, logFailure, secure } from "./caller.ts";
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
@@ -81,9 +82,21 @@ function fieldRefusal(error: ServiceError): { status: PageStatus; problem: strin
  */
 const lines = (typed: string) => typed.replace(/\r\n?/g, "\n");
 
+/** Whether the post is multipart, as one that carries a file is. */
+const multipart = (c: Context) =>
+  (c.req.header("content-type") ?? "").startsWith("multipart/form-data");
+
+/** Posts with files read at once in this process, as many as /verify checks at once (D-9). */
+const emailedUploads = atMost(UPLOADS_AT_ONCE);
+
+/** Busy, or a dependency away: worth the same post again shortly (RFC 9110, 10.2.3). */
+const busy = (c: Context) => {
+  c.header("Retry-After", "1");
+  return notice(c, 503, "OfRecord is busy", "Nothing was recorded. Try again in a moment.");
+};
+
 /** The posted form; a body that cannot be read is an empty form. */
-const formOf = (c: Context, options?: { all: true }) =>
-  c.req.parseBody(options).catch(() => ({}) as Record<string, undefined>);
+const formOf = (c: Context) => c.req.parseBody().catch(() => ({}) as Record<string, undefined>);
 
 /**
  * The fields a decision form sends: with a file chosen, the file and what it is, as the evidence
@@ -91,41 +104,43 @@ const formOf = (c: Context, options?: { all: true }) =>
  * Each ask ticked sends `asks`, what it is about and the Outcomes it belongs to.
  */
 async function formFields(c: Context) {
-  const body = await formOf(c, { all: true });
+  // Read as the platform's FormData, each file once, not copied again into an object (D-9).
+  const form = await c.req.formData().catch(() => new FormData());
+  const at = (name: string) => form.get(name) ?? undefined;
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
-  const list = (v: unknown) =>
-    (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter((x) => typeof x === "string");
+  const list = (name: string) => form.getAll(name).filter((x) => typeof x === "string");
+  const names = new Set(form.keys());
   const runIds = new Set(
-    Object.keys(body).flatMap((k) => /^reason_(?:kind_)?([0-9a-f-]{36})$/.exec(k)?.[1] ?? []),
+    [...names].flatMap((k) => /^reason_(?:kind_)?([0-9a-f-]{36})$/.exec(k)?.[1] ?? []),
   );
-  const file = [body.file].flat()[0];
+  const file = at("file");
   const chosen = (f: unknown): f is File => f instanceof File && f.size > 0;
   // One file per asked document (wave 7, outside slice B): `file[<type>]`, the row's type.
-  const rows = Object.entries(body).flatMap(([k, v]) => {
+  const rows = [...names].flatMap((k) => {
     const slug = /^file\[([a-z0-9-]{1,100})\]$/.exec(k)?.[1];
-    const f = [v].flat()[0];
+    const f = at(k);
     return slug && chosen(f) ? [{ documentTypeSlug: slug, file: f }] : [];
   });
-  const documentTypeSlug = text(body.document_type_slug) ?? "";
+  const documentTypeSlug = text(at("document_type_slug")) ?? "";
   return {
-    uploadKey: text(body.upload_key) ?? "",
-    outcome: text(body.outcome)?.trim() ?? "",
+    uploadKey: text(at("upload_key")) ?? "",
+    outcome: text(at("outcome"))?.trim() ?? "",
     /** The file chosen on a page that takes one; none when nothing was chosen. */
     file: chosen(file) ? file : undefined,
     /** Every file chosen, each with the type of its row, or of the card's "What is it?". */
     files: [...rows, ...(chosen(file) ? [{ documentTypeSlug, file }] : [])],
     documentTypeSlug,
-    name: text(body.name)?.trim() ?? "",
-    rationale: lines(text(body.rationale) ?? ""),
-    conditionText: lines(text(body.condition_text) ?? ""),
-    evidenceIds: list(body.evidence_id),
-    asks: list(body.asks),
+    name: text(at("name"))?.trim() ?? "",
+    rationale: lines(text(at("rationale")) ?? ""),
+    conditionText: lines(text(at("condition_text")) ?? ""),
+    evidenceIds: list("evidence_id"),
+    asks: list("asks"),
     reasons: [...runIds].map((runId): GivenReason => {
-      const kind = text(body[`reason_kind_${runId}`]);
+      const kind = text(at(`reason_kind_${runId}`));
       return {
         runId,
         ...(kind ? { kind } : {}),
-        reason: lines(text(body[`reason_${runId}`]) ?? ""),
+        reason: lines(text(at(`reason_${runId}`)) ?? ""),
       };
     }),
   };
@@ -250,10 +265,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     // sentence; nothing else's words reach the page (D-7).
     const failure = apiErrorOf(error);
     logFailure(String(c.get("requestId")), error);
-    if (failure.status === 503) {
-      c.header("Retry-After", "1");
-      return notice(c, 503, "OfRecord is busy", "Nothing was recorded. Try again in a moment.");
-    }
+    if (failure.status === 503) return busy(c);
     if (failure.status < 500 && isPageStatus(failure.status))
       return notice(
         c,
@@ -291,9 +303,17 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * posting multipart; a decision alone is a small form.
    */
   const decideLimit: MiddlewareHandler = (c, next) =>
-    (c.req.header("content-type") ?? "").startsWith("multipart/form-data")
-      ? uploadLimit(c, next)
-      : decisionLimit(c, next);
+    multipart(c) ? uploadLimit(c, next) : decisionLimit(c, next);
+
+  /**
+   * A post that carries files, read and stored while it holds one of a few slots, so the files
+   * held in memory at once stay bounded (`EMAIL_UPLOAD_LIMIT` each); past them, a page to try again
+   * shortly. Taken once the link has opened, so a refused link takes none (quality api D-9).
+   */
+  const uploading = async (c: Context, read: () => Promise<Response>) => {
+    const answered = await emailedUploads(read);
+    return answered === "busy" ? busy(c) : answered;
+  };
 
   /** An opened link with who is signed in here and, for a participant, the code's proof this browser holds. */
   const openedLink = async (c: Context, secret: string, link: ResolvedLink) => {
@@ -598,6 +618,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   email.post("/:link/decide", decideLimit, async (c) => {
     const o = await acting(c);
     if ("page" in o) return o.page;
+    return multipart(c) ? uploading(c, () => decide(c, o)) : decide(c, o);
+  });
+
+  async function decide(c: Context, o: Opened): Promise<Response> {
     const { link, signedIn } = o;
     const posted = await formFields(c);
     if (!posted.outcome) {
@@ -638,7 +662,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       (error: unknown) => logFailure(String(c.get("requestId")), error),
     );
     return c.redirect(`/email/${o.secret}/decided`, 303);
-  });
+  }
 
   /**
    * The page after a recorded decision, which the decision's post redirects to, so a reload sends
@@ -730,6 +754,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   email.post("/:link/evidence", uploadLimit, async (c) => {
     const o = await acting(c);
     if ("page" in o) return o.page;
+    return uploading(c, () => addPosted(c, o));
+  });
+
+  async function addPosted(c: Context, o: Opened): Promise<Response> {
     const fields = await formFields(c);
     const kept = typedOf(fields);
     const { file } = fields;
@@ -744,7 +772,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     }
     // The page after carries what was typed one way, the flash, or the page itself (quality D-2).
     return afterChange(c, o, 200, { done: "file", ...kept }, "#upload");
-  });
+  }
 
   /**
    * A text the page posts under the link's comment rule, from the form's `field`, its line breaks
