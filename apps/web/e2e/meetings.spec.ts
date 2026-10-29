@@ -119,6 +119,7 @@ test("a transcript uploaded from a WebVTT file becomes the meeting's, and a page
   await page.getByRole("menuitem", { name: "Memo", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Memo" });
   await editor.click();
+  await expect(editor).toBeFocused();
   await page.keyboard.type("Ferncliff said [[second quote");
   const option = page.getByRole("option", { name: new RegExp(`Site visit ${run}`) });
   await expect(option.first()).toBeVisible({ timeout: 15_000 });
@@ -142,6 +143,7 @@ test("Your notes are their writer's alone: another attendee reads none of them",
 
   const notes = page.getByRole("textbox", { name: "Your notes" });
   await notes.click();
+  await expect(notes).toBeFocused();
   await page.keyboard.type(`private ${run}`);
   await expect(page.getByText("Only you can see your notes.")).toBeVisible({ timeout: 15_000 });
   await page.reload();

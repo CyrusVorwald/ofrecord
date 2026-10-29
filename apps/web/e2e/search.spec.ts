@@ -24,22 +24,27 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   await page.goto("/settings/accounts");
   const accounts = page.getByRole("list", { name: "Accounts" });
   await expect(accounts).toContainText("Microsoft 365 account");
-  // An earlier run's grant is let go first, so this one connects afresh.
+  // An earlier run's grant is let go first, so this one connects afresh. The row shows Connect or
+  // its actions once the accounts are read; wait for either before choosing.
   const connect = accounts.getByRole("button", { name: "Connect" });
-  if (!(await connect.isVisible())) {
-    await accounts.getByRole("button", { name: "Actions for Microsoft 365 account" }).click();
+  const actions = accounts.getByRole("button", { name: "Actions for Microsoft 365 account" });
+  await expect(connect.or(actions)).toBeVisible();
+  if (await actions.isVisible()) {
+    await actions.click();
     await page.getByRole("menuitem", { name: "Disconnect" }).click();
     await page.getByRole("button", { name: "Disconnect" }).click();
   }
   await connect.click();
-  // The fake's sign-in passes the work account at once and sends the browser back.
-  await expect(page.getByText("Your account is connected.")).toBeVisible();
+  // The fake's sign-in passes the work account at once and sends the browser back, through two
+  // redirects that a loaded machine stretches past the default wait.
+  await expect(page.getByText("Your account is connected.")).toBeVisible({ timeout: 30_000 });
   await expect(accounts).toContainText("reviewer@example.com");
   // Connect asks for the first app; each other is asked for as it is wanted (N-scopes).
   // One grant may serve several apps (SharePoint's serves OneDrive), so add until none is left.
+  // The menu's items render together, Disconnect last, so once it shows the Add items are counted.
   for (let left = 3; left > 0; left--) {
-    await accounts.getByRole("button", { name: "Actions for Microsoft 365 account" }).click();
-    await page.getByRole("menuitem", { name: "Disconnect" }).waitFor();
+    await actions.click();
+    await expect(page.getByRole("menuitem", { name: "Disconnect" })).toBeVisible();
     const add = page.getByRole("menuitem", { name: /^Add / }).first();
     if ((await add.count()) === 0) {
       await page.keyboard.press("Escape");
@@ -51,7 +56,7 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
     await expect(accounts).toContainText(app, { timeout: 15_000 });
     await page.waitForLoadState("networkidle");
   }
-  await axe(page);
+  expect(await axe(page)).toEqual([]);
 
   await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=context`);
   await addToContext(page, "Search apps and OfRecord");
@@ -64,7 +69,7 @@ test("connects Microsoft 365, searches a case as the person, and attaches a lead
   );
   const leads = page.getByRole("region", { name: "Leads" });
   await expect(leads).toContainText("Records retention policy 2026.docx");
-  await axe(page);
+  expect(await axe(page)).toEqual([]);
 
   const lead = leads
     .getByRole("listitem")

@@ -139,7 +139,8 @@ test("pins a shared View as a tab on its Process's page", async ({ page, signedI
     },
   });
   try {
-    await page.goto("/projects/purchasing/processes/purchase-request");
+    // The "Case views" tabs are on the Process's Cases tab (process-page.tsx, `shown === "cases"`).
+    await page.goto("/projects/purchasing/processes/purchase-request/cases");
     const tabs = page.getByRole("navigation", { name: "Case views" });
     await expect(tabs.getByRole("button", { name: "Open cases" })).toHaveAttribute(
       "aria-current",

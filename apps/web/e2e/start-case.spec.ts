@@ -1,9 +1,11 @@
 import type { CaseDetail } from "@ofrecord/schemas";
+import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
 import { dropFiles } from "./support/presses.ts";
 import { cleanUp, grantRole, projectId, projectWithTemplate } from "./support/projects.ts";
+import type { SignedIn } from "./support/session.ts";
 
 // Starting a case from the purchase request's intake form, against the running app.
 
@@ -214,65 +216,74 @@ test("an archived project offers no new case, in its list or at its address", as
 test.describe("the intake form kept and the start's dry run", () => {
   test.use({ keepIntake: true });
 
+  // A project of the test's own: a kept draft is the requester's for one process, so the desktop
+  // and phone runs, and core-loop's kept form, never write over each other's.
   test("Submit request says whom the case goes to, a reload keeps what was typed and the file, and the start spends the draft", async ({
     page,
+    person,
     signedIn,
   }) => {
-    const requester = await signedIn("requester");
+    const admin = await person("admin");
+    await person("reviewer");
     const run = marker();
-    const listed = page.waitForResponse(/\/api\/v1\/unsent-texts\?process_id=/);
-    await page.goto(`${list}/new`);
-    await expect(page.getByRole("textbox", { name: "Item" })).toBeFocused();
-    const processId = new URL((await listed).url()).searchParams.get("process_id") as string;
-    // What another run of this test left is cleared first.
-    await api(requester.ctx).post("/api/v1/unsent-texts", {
-      process_id: processId,
-      place: "intake",
-      body: "",
-    });
-    await page.reload();
-
-    await page.getByRole("textbox", { name: "Item" }).fill(`Desks ${run}`);
-    await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
-    await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
-    await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
-    await dropFiles(page.getByRole("textbox", { name: "Item" }), [
-      { name: `quote-${run}.txt`, mimeType: "text/plain", text: `Northwind ${run}, 1,250.00 USD.` },
-    ]);
-    const chip = page.getByRole("button", { name: `Quote Type of quote-${run}.txt` });
-    await expect(chip).toBeVisible({ timeout: 30_000 });
-    // Hovering Submit request asks what it does: whom the case goes to once the quote is in.
-    const startButton = page.getByRole("button", { name: "Submit request" });
-    await startButton.hover();
-    await expect(startButton).toHaveAccessibleDescription(/Waiting on .+ for Budget review\./);
-
-    // A reload opens the form with what was typed, kept on the server a second after typing.
-    await expect
-      .poll(
-        async () =>
-          (
-            await api(requester.ctx).get<{ items: { body: string }[] }>(
-              `/api/v1/unsent-texts?process_id=${processId}`,
-            )
-          ).items[0]?.body ?? "",
-      )
-      .toContain(`Chairs ${run}`);
-    await page.reload();
-    await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
-    await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
-      `Chairs ${run}`,
-    );
-    // The file is kept with the draft, its chip shown again.
-    await expect(chip).toBeVisible();
-
-    await page.getByRole("button", { name: "Submit request" }).click();
-    await expect(page).toHaveURL(/\/projects\/purchasing\/cases\/[0-9a-f-]{36}(\?.*)?$/, {
-      timeout: 30_000,
-    });
-    // The start spent what was kept.
-    const kept = await api(requester.ctx).get<{ items: unknown[] }>(
-      `/api/v1/unsent-texts?process_id=${processId}`,
-    );
-    expect(kept.items).toEqual([]);
+    const project = await projectWithTemplate(admin.ctx, `Kept ${run}`);
+    try {
+      await grantRole(admin.ctx, "requester@example.com", "Requester", project.id);
+      await grantRole(admin.ctx, "reviewer@example.com", "Finance", project.id);
+      await keptIntake(page, await signedIn("requester"), run, project.slug);
+    } finally {
+      await cleanUp(admin.ctx, undefined, project.slug);
+    }
   });
 });
+
+/** The kept intake form's test, in the project `slug`, signed in on `page` as the requester. */
+async function keptIntake(page: Page, requester: SignedIn, run: string, slug: string) {
+  const listed = page.waitForResponse(/\/api\/v1\/unsent-texts\?process_id=/);
+  await page.goto(`/projects/${slug}/cases/new`);
+  await expect(page.getByRole("textbox", { name: "Item" })).toBeFocused();
+  const processId = new URL((await listed).url()).searchParams.get("process_id") as string;
+
+  await page.getByRole("textbox", { name: "Item" }).fill(`Desks ${run}`);
+  await page.getByRole("textbox", { name: "Amount" }).fill("1,250.00");
+  await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
+  await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`Chairs ${run}`);
+  await dropFiles(page.getByRole("textbox", { name: "Item" }), [
+    { name: `quote-${run}.txt`, mimeType: "text/plain", text: `Northwind ${run}, 1,250.00 USD.` },
+  ]);
+  const chip = page.getByRole("button", { name: `Quote Type of quote-${run}.txt` });
+  await expect(chip).toBeVisible({ timeout: 30_000 });
+  // Hovering Submit request asks what it does: whom the case goes to once the quote is in.
+  const startButton = page.getByRole("button", { name: "Submit request" });
+  await startButton.hover();
+  await expect(startButton).toHaveAccessibleDescription(/Waiting on .+ for Budget review\./);
+
+  // A reload opens the form with what was typed, kept on the server a second after typing.
+  await expect
+    .poll(
+      async () =>
+        (
+          await api(requester.ctx).get<{ items: { body: string }[] }>(
+            `/api/v1/unsent-texts?process_id=${processId}`,
+          )
+        ).items[0]?.body ?? "",
+    )
+    .toContain(`Chairs ${run}`);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Vendor" })).toHaveValue(`Northwind ${run}`);
+  await expect(page.getByRole("textbox", { name: "Reason for the purchase" })).toHaveValue(
+    `Chairs ${run}`,
+  );
+  // The file is kept with the draft, its chip shown again.
+  await expect(chip).toBeVisible();
+
+  await page.getByRole("button", { name: "Submit request" }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/[0-9a-f-]{36}(\\?.*)?$`), {
+    timeout: 30_000,
+  });
+  // The start spent what was kept.
+  const kept = await api(requester.ctx).get<{ items: unknown[] }>(
+    `/api/v1/unsent-texts?process_id=${processId}`,
+  );
+  expect(kept.items).toEqual([]);
+}
