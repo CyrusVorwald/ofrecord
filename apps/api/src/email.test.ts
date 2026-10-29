@@ -723,6 +723,36 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const recorded = await decisions(other.case.id, "sign-off");
     expect(recorded).toMatchObject([{ channel: "email", actor_id: t.harness.people.approver.id }]);
   });
+  it("answers a busy database with a page to try again shortly, and keeps a refusal's status (D-7)", async () => {
+    const resolve = vi.spyOn(t.service, "resolveMagicLink");
+    resolve.mockRejectedValueOnce(
+      Object.assign(new Error("Failed query"), { cause: { code: "55P03" } }),
+    );
+    const busy = await t.app.request(`/email/${secret}`);
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get("retry-after")).toBe("1");
+    expect(busy.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(await busy.text()).toContain("Nothing was recorded. Try again in a moment.");
+
+    resolve.mockRejectedValueOnce(new ServiceError("invalid", "That form is not this page's."));
+    const refused = await t.app.request(`/email/${secret}`);
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain("That form is not this page&#39;s.");
+
+    // Covering: a fault is logged once, with its stack, and its words never reach the page.
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      resolve.mockRejectedValueOnce(new Error("internal detail"));
+      const failed = await t.app.request(`/email/${secret}`);
+      expect(failed.status).toBe(500);
+      expect(await failed.text()).not.toContain("internal detail");
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls[0]?.[1]).toBeInstanceOf(Error);
+    } finally {
+      log.mockRestore();
+      resolve.mockRestore();
+    }
+  });
   it("records a reason as long as a comment, in any script, and counts each line break once (D-3)", async () => {
     const reasons = ["中".repeat(COMMENT_MAX), `${"x\r\n".repeat(COMMENT_MAX / 2 - 1)}xy`];
     for (const [i, reason] of reasons.entries()) {

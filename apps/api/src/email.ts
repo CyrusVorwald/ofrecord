@@ -23,7 +23,7 @@ import { type Context, type Env, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
-import { type Caller, callerFrom, emailCaller, secure } from "./caller.ts";
+import { apiErrorOf, type Caller, callerFrom, emailCaller, logFailure, secure } from "./caller.ts";
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
   accessCodePage,
@@ -37,7 +37,7 @@ import {
   signInPage,
   type Typed,
 } from "./email-pages.ts";
-import { heading, notice, type PageStatus, page } from "./pages.ts";
+import { heading, isPageStatus, notice, type PageStatus, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
 /**
@@ -245,7 +245,22 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     if (error instanceof HTTPException && error.status === 403) {
       return notice(c, 403, "Nothing was recorded", "This form was sent from another site.");
     }
-    console.error(c.get("requestId"), error);
+    // As the API's own handler: logged as its kind deserves, and a busy database is worth the
+    // same post again shortly (RFC 9110, 10.2.3). A refusal keeps its status and the service's
+    // sentence; nothing else's words reach the page (D-7).
+    const failure = apiErrorOf(error);
+    logFailure(String(c.get("requestId")), error);
+    if (failure.status === 503) {
+      c.header("Retry-After", "1");
+      return notice(c, 503, "OfRecord is busy", "Nothing was recorded. Try again in a moment.");
+    }
+    if (failure.status < 500 && isPageStatus(failure.status))
+      return notice(
+        c,
+        failure.status,
+        "Nothing was recorded",
+        isServiceError(error) ? error.message : "The request could not be completed.",
+      );
     return notice(c, 500, "Something went wrong", "Nothing was recorded. Try again later.");
   });
 
@@ -620,7 +635,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     // The decision is recorded: a page after that cannot be kept must not say it was not. The
     // link's own page then says it was used and what was decided.
     await keep(c, o, { decided: { fileNotAdded, ...(done ? { participant: done } : {}) } }).catch(
-      (error: unknown) => console.error(c.get("requestId"), error),
+      (error: unknown) => logFailure(String(c.get("requestId")), error),
     );
     return c.redirect(`/email/${o.secret}/decided`, 303);
   });
@@ -663,7 +678,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         throw new Error("The recorded decision is not readable.");
       return decidedPage(c, { ...shown, decided: shown.decided, organization, fileNotAdded });
     } catch (error) {
-      console.error(c.get("requestId"), error);
+      logFailure(String(c.get("requestId")), error);
       return notice(c, 200, "Your decision was recorded", "This page could not be shown.");
     }
   }

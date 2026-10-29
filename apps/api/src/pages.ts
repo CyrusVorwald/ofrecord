@@ -12,20 +12,12 @@ import { signOutFormAction } from "./sign-out.ts";
  * sign-out form does so the post may leave for the identity provider.
  */
 export type Markup = ReturnType<typeof html>;
-export type PageStatus =
-  | 200
-  | 202
-  | 400
-  | 401
-  | 403
-  | 404
-  | 409
-  | 410
-  | 413
-  | 422
-  | 429
-  | 500
-  | 503;
+const pageStatuses = [200, 202, 400, 401, 403, 404, 409, 410, 413, 422, 429, 500, 503] as const;
+export type PageStatus = (typeof pageStatuses)[number];
+
+/** Whether a page may answer with `status`. */
+export const isPageStatus = (status: number): status is PageStatus =>
+  (pageStatuses as readonly number[]).includes(status);
 
 /**
  * A page runs no script, loads nothing, allows only its own stylesheet by its hash, takes no base
