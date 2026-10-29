@@ -17,6 +17,11 @@ export interface SignedUpload {
 }
 
 export interface StoragePort {
+  /**
+   * Stores the bytes under `key`, a stream read to its end. A put that fails, its stream errored
+   * included, leaves nothing under the key; any partial state of its own (a temporary file, an
+   * unfinished multipart upload) is the adapter's to clean.
+   */
   put(
     key: string,
     body: Uint8Array | ReadableStream<Uint8Array>,

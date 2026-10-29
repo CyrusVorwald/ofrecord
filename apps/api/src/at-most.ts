@@ -1,6 +1,7 @@
 /**
  * How many uploads one kind of route reads at once in this process: /verify's checks, and the
- * emailed pages' posts with files (quality api D-9). Each holds up to its body limit in memory.
+ * emailed pages' posts with files (quality api D-9). A /verify check holds its file in memory; an
+ * emailed post holds a few buffers of its file as it streams to storage (multipart.ts).
  */
 export const UPLOADS_AT_ONCE = 4;
 
