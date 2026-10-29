@@ -94,9 +94,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     <html
       lang="en"
       suppressHydrationWarning
-      // A bar held at the foot of a phone's screen (the case's Decide bar) never hides what has
-      // focus: focus and scrolling into view stop above it (WCAG 2.2, 2.4.11; CAS-X2).
-      className="max-md:has-data-sticky-bar:scroll-pb-24"
+      // A bar held at the foot of a phone's screen (the case's Decide bar, New case's footer)
+      // never hides what has focus: focus and scrolling into view stop above it, by its measured
+      // height (`useStickyBar`; WCAG 2.2, 2.4.11; CAS-X2).
+      className="max-md:has-data-sticky-bar:scroll-pb-(--sticky-bar)"
     >
       <head>
         {/* The reader's theme, or the system's, before the first paint (`lib/theme.ts`). */}
