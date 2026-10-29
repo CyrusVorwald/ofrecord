@@ -647,10 +647,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         );
     } catch (error) {
       // Lost to another post through this link: the same person's own press, whose decision is
-      // recorded, so this one goes where that one went (quality api D-1).
-      if (isServiceError(error) && error.details.link_rejection === "used")
-        return c.redirect(`/email/${o.secret}/decided`, 303);
-      return notDecided(c, o, error, { fields, overrides });
+      // recorded. A browser shows this answer, not the winner's, so this one keeps the page after
+      // too, which reads the decision recorded; no file of its own is said not added (D-1).
+      if (!isServiceError(error) || error.details.link_rejection !== "used")
+        return notDecided(c, o, error, { fields, overrides });
     }
     // What the participant's page after shows, from the page as the decision left it.
     const done: ParticipantDone | undefined = participating(o)
