@@ -138,6 +138,8 @@ import { webhookOperations } from "./webhooks/operations.ts";
 
 export { OWN_VERSION, refusedForApps } from "./apps/manifest.ts";
 export type { ResolvedAppToken } from "./apps/tokens.ts";
+/** The in-house ZIP writer (ADR 0007), for the Teams app package (quality api B-4). */
+export { writeZip } from "./audit-package/zip.ts";
 export {
   type ClosedAsk,
   type LinkRejection,
