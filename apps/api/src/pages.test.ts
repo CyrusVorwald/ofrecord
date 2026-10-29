@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import type { Clock } from "@ofrecord/ports";
 import type { CheckRunView } from "@ofrecord/schemas";
 import type { LandingView, ParticipantView } from "@ofrecord/service";
@@ -11,6 +11,14 @@ import { CHECK_REASON_FIELD_LABEL } from "@ofrecord/schemas/lists";
 import { within } from "@testing-library/dom";
 import { describe, expect, it } from "vitest";
 import { type AuthDeps, bindAuth } from "./auth.ts";
+import {
+  connectCodePage,
+  connectConfirmPage,
+  connectedPage,
+  connectRefusedPage,
+  connectSignInPage,
+  slackRefusedPage,
+} from "./chat-pages.ts";
 import {
   accessCodePage,
   decidedPage,
@@ -801,6 +809,37 @@ app.get("/sign-up/government", (c) => refusedPage(c, "government", ana, assisted
 app.get("/sign-up/throwaway", (c) => refusedPage(c, "throwaway", ana, assisted));
 app.get("/sign-up/unverified", (c) => refusedPage(c, "unverified", ana, assisted));
 app.get("/sign-up/not-offered", (c) => notOffered(c));
+// Connecting a Teams or Slack account (chat.ts), each view once.
+app.get("/chat/sign-in", (c) =>
+  connectSignInPage(c, {
+    platform: "teams",
+    path: "/chat/connect/t",
+    name: "Ada",
+    askOrganization: true,
+  }),
+);
+app.get("/chat/confirm", (c) =>
+  connectConfirmPage(c, {
+    platform: "slack",
+    path: "/chat/connect/t",
+    name: "ada",
+    workspace: "Acme",
+    member: "Ada Approver",
+    confirmation: "Cards that need you will come to this Slack account.",
+  }),
+);
+app.get("/chat/code", (c) =>
+  connectCodePage(c, { platform: "teams", path: "/chat/connect/t", name: null, pending: "p" }),
+);
+app.get("/chat/connected", (c) => connectedPage(c, "slack", "ada"));
+app.get("/chat/refused", (c) => connectRefusedPage(c, 410, "This connect link has expired."));
+app.get("/chat/slack-refused", (c) =>
+  slackRefusedPage(c, {
+    kind: "install",
+    why: "Only an administrator adds Slack.",
+    back: "/settings/organization",
+  }),
+);
 // The failure page of a sign-in whose cookie is gone reads nothing but the clock.
 bindAuth(app, {
   publicUrl: "http://localhost:3000",
@@ -808,74 +847,17 @@ bindAuth(app, {
   clock: { now: () => new Date() } as Clock,
 } as unknown as AuthDeps);
 
+/**
+ * Every view the fixture app serves, from its own GET routes (quality api D-11), so a fixture added
+ * is checked without a second list to keep: `/auth/sign-in` alone is left out, a redirect to the
+ * identity provider with no page of its own.
+ */
 const paths = [
-  "/landing/task",
-  "/used/participant/again",
-  "/used/participant/held",
-  "/participant/returned-file",
-  "/landing/cant-aside",
-  "/landing/cant-aside-done",
-  "/landing/conditions-found",
-  "/failure",
-  "/unknown",
-  "/expired",
-  "/used",
-  "/used/unnamed",
-  "/used/participant",
-  "/sign-in",
-  "/someone-else",
-  "/landing/sign-in",
-  "/landing/cannot-decide",
-  "/landing/outcomes",
-  "/landing/replacing",
-  "/landing/no-reason",
-  "/landing/refused",
-  "/landing/done",
-  "/landing/no-comment",
-  "/landing/comment-refused",
-  "/landing/comment-too-long",
-  "/landing/acknowledge",
-  "/landing/checks",
-  "/landing/held",
-  "/landing/held-ask",
-  "/landing/asks",
-  "/landing/asks-refused",
-  "/landing/asks-stray",
-  "/landing/cant-reassign",
-  "/landing/cant-sent",
-  "/landing/cant-refused",
-  "/landing/cant-reassign-only",
-  "/decided",
-  "/participant",
-  "/participant/code",
-  "/participant/code-wrong",
-  "/participant/code-unset",
-  "/participant/code-locked",
-  "/participant/one-missing",
-  "/participant/sent-without-file",
-  "/landing/more-facts",
-  "/participant/stuck",
-  "/landing/blocked",
-  "/landing/blocked-here",
-  "/participant/ready",
-  "/participant/returned",
-  "/participant/refused",
-  "/participant/acknowledge",
-  "/participant/condition",
-  "/participant/chosen",
-  "/participant/sent",
-  "/participant/acknowledged",
-  "/auth/callback",
-  "/verify",
-  "/verify/none",
-  "/verify/match",
-  "/verify/keys",
-  "/sign-up",
-  "/sign-up/problems",
-  "/sign-up/government",
-  "/sign-up/throwaway",
-  "/sign-up/unverified",
-  "/sign-up/not-offered",
+  ...new Set(
+    app.routes
+      .filter((r) => r.method === "GET" && !r.path.includes("*") && r.path !== "/auth/sign-in")
+      .map((r) => r.path),
+  ),
 ];
 const text = async (path: string) => (await app.request(path)).text();
 
@@ -904,14 +886,20 @@ describe.each(paths)("the page at %s", (path) => {
 });
 
 describe("the page templates", () => {
-  it.each(["pages.ts", "email-pages.ts", "auth.ts", "verify.ts", "sign-up.ts"])(
-    "%s names only design tokens",
-    (file) => {
-      const source = readFileSync(new URL(file, import.meta.url), "utf8");
-      expect(coloursOutsideTheme(source)).toEqual([]);
-      expect(arbitraryValues(source)).toEqual([]);
-    },
-  );
+  // Every module that draws a page: each that imports pages.ts, found by reading the folder (D-11).
+  const drawing = readdirSync(new URL(".", import.meta.url))
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .filter((f) => readFileSync(new URL(f, import.meta.url), "utf8").includes('from "./pages.ts"'));
+  it("finds the modules that draw pages", () => {
+    expect(drawing).toEqual(
+      expect.arrayContaining(["email-pages.ts", "chat-pages.ts", "verify.ts"]),
+    );
+  });
+  it.each(["pages.ts", ...drawing])("%s names only design tokens", (file) => {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    expect(coloursOutsideTheme(source)).toEqual([]);
+    expect(arbitraryValues(source)).toEqual([]);
+  });
 });
 
 /** Where each part first appears on a page, in order, or a failure naming the one missing. */
