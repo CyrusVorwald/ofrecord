@@ -49,22 +49,10 @@ export function SearchResults({
   records?: number | undefined;
 }) {
   const groups = grouped(items ?? [], projects);
-  const { itemProps } = useListNavigation(
-    groups.flatMap((g) => g.rows.map((row) => row.id)),
-    undefined,
-    false,
-    { primary: true },
-  );
-  if (!q) return <SearchEverything />;
-  if (error) {
-    return (
-      <div className="px-4 py-6 md:px-8">
-        <ErrorMessage error={error} />
-      </div>
-    );
-  }
-  if (!items) return <PageLoading />;
-  if (items.length === 0) {
+  const itemProps = useFoundRows(groups.flatMap((g) => g.rows.map((row) => row.id)));
+  const waiting = searchState(q, error, items);
+  if (waiting) return waiting;
+  if (!items?.length) {
     return (
       <div className="flex flex-1 p-6">
         <NotHere
@@ -114,8 +102,28 @@ export function SearchResults({
   );
 }
 
+/** The rows a tab of the search page found, which j and k move through, the page's one list. */
+export const useFoundRows = (ids: string[]) =>
+  useListNavigation(ids, undefined, false, { primary: true }).itemProps;
+
+/**
+ * What a tab of the search page shows before it has its rows: what it searches with nothing typed,
+ * why the search failed, or that it is being read; nothing once the rows are in.
+ */
+export function searchState(q: string, error: unknown, items: readonly unknown[] | undefined) {
+  if (!q) return <SearchEverything />;
+  if (error)
+    return (
+      <div className="px-4 py-6 md:px-8">
+        <ErrorMessage error={error} />
+      </div>
+    );
+  if (!items) return <PageLoading />;
+  return undefined;
+}
+
 /** What the search page says before anything is typed. */
-export function SearchEverything() {
+function SearchEverything() {
   return (
     <div className="flex flex-1 p-6">
       <NotHere

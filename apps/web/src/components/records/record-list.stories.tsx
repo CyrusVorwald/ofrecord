@@ -414,29 +414,18 @@ export const BulkEdit: Story = {
   beforeEach: () => {
     bulk.dry.length = 0;
     bulk.sent.length = 0;
+    // The dry run and the change answer alike; each is kept to say what was sent.
+    const answered = (into: unknown[]) => (_request: Request, body: unknown) => {
+      into.push(body);
+      return json(200, {
+        items: [changedRow(1), changedRow(2)],
+        refused: [],
+        rechecks: { any: true, count: 2 },
+      });
+    };
     return mockApi([
-      [
-        /^POST .*\/records\/updates\?dry_run=true$/,
-        (_request, body) => {
-          bulk.dry.push(body);
-          return json(200, {
-            items: [changedRow(1), changedRow(2)],
-            refused: [],
-            rechecks: { any: true, count: 2 },
-          });
-        },
-      ],
-      [
-        /^POST .*\/records\/updates$/,
-        (_request, body) => {
-          bulk.sent.push(body);
-          return json(200, {
-            items: [changedRow(1), changedRow(2)],
-            refused: [],
-            rechecks: { any: true, count: 2 },
-          });
-        },
-      ],
+      [/^POST .*\/records\/updates\?dry_run=true$/, answered(bulk.dry)],
+      [/^POST .*\/records\/updates$/, answered(bulk.sent)],
     ]);
   },
   play: async ({ canvas, canvasElement, userEvent }) => {

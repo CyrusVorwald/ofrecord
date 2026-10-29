@@ -35,9 +35,9 @@ describe.skipIf(!hasDatabase())("update-records", () => {
   it("changes each record and re-evaluates each record's open case once, in jobs after the answer", async () => {
     const before = await Promise.all(started.map(commands));
     const answer = await h.run<Changed>("update-records", "requester", {
-      records: started.map((c) => ({
+      records: started.map((c, i) => ({
         record_id: c.case.record_id,
-        values: { amount: usd("1000"), vendor: `${c.case.title} Ltd` },
+        values: { amount: usd("1000"), vendor: `Vendor ${i} Ltd` },
       })),
     });
     expect(answer.refused).toEqual([]);

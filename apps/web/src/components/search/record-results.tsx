@@ -1,11 +1,8 @@
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { NotHere } from "@/components/empty-states";
-import { ErrorMessage } from "@/components/error-message";
 import { rowLink } from "@/components/list-rows";
-import { PageLoading } from "@/components/page-loading";
-import { SearchEverything } from "@/components/search/search-results";
-import { useListNavigation } from "@/hooks/use-list-navigation";
+import { searchState, useFoundRows } from "@/components/search/search-results";
 import type { Output } from "@/lib/api";
 import type { Project } from "@/lib/tables";
 
@@ -31,22 +28,10 @@ export function RecordResults({
   total: number | undefined;
   error: unknown;
 }) {
-  const { itemProps } = useListNavigation(
-    (items ?? []).map((r) => r.id),
-    undefined,
-    false,
-    { primary: true },
-  );
-  if (!q) return <SearchEverything />;
-  if (error) {
-    return (
-      <div className="px-4 py-6 md:px-8">
-        <ErrorMessage error={error} />
-      </div>
-    );
-  }
-  if (!items) return <PageLoading />;
-  if (items.length === 0) {
+  const itemProps = useFoundRows((items ?? []).map((r) => r.id));
+  const waiting = searchState(q, error, items);
+  if (waiting) return waiting;
+  if (!items?.length) {
     return (
       <div className="flex flex-1 p-6">
         <NotHere title={`No records match ${q}`} level={2} />

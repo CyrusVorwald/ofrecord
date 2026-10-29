@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ObjectPage } from "@/components/objects/object-page";
-import { loadObject, useObjectCrumbs } from "@/components/objects/object-route";
-import { projectPageStates } from "@/components/shell/page-header";
+import { loadObject, objectStates } from "@/components/objects/object-route";
 import { validateObjectSearch } from "@/lib/record-address";
 import { useProject } from "@/lib/tables";
 
@@ -14,7 +13,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/objects/$objec
   loaderDeps: ({ search }) => ({ view: search.view }),
   loader: ({ context: { queryClient, project }, params, deps }) =>
     loadObject(queryClient, project.id, params.objectSlug, deps.view),
-  ...projectPageStates(useObjectCrumbs, "This object does not exist"),
+  ...objectStates(),
   component: function Page() {
     const project = useProject();
     const { objectSlug } = Route.useParams();

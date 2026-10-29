@@ -1,6 +1,6 @@
 import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound } from "@tanstack/react-router";
-import { projectCrumb } from "@/components/shell/page-header";
+import { projectCrumb, projectPageStates } from "@/components/shell/page-header";
 import { useSession } from "@/lib/session";
 import { attributeList, type DataObject, objectList, type Project, views } from "@/lib/tables";
 
@@ -32,6 +32,18 @@ export async function loadObject(
   ]);
   return object;
 }
+
+/** An object's page's loader, as each of its route files names it: the object its address names. */
+export const objectLoader = ({
+  context,
+  params,
+}: {
+  context: { queryClient: QueryClient; project: Project };
+  params: { objectSlug: string };
+}) => loadObject(context.queryClient, context.project.id, params.objectSlug);
+
+/** The object's page while it loads, and when no object has its slug. */
+export const objectStates = () => projectPageStates(useObjectCrumbs, "This object does not exist");
 
 /** The object a page under it shows, which its route's loader found. */
 export const useObject = (project: Project, slug: string) =>
