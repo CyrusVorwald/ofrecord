@@ -76,7 +76,7 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
       start.headers.getSetCookie().find((c) => c.startsWith(SIGN_IN_COOKIE)) ?? "";
     expect(signInCookie).toMatch(/HttpOnly/i);
     expect(signInCookie).toMatch(/SameSite=Lax/i);
-    expect(signInCookie).toMatch(/Path=\/auth/i);
+    expect(signInCookie).toMatch(/Path=\/(;|$)/i);
     expect(signInCookie).toMatch(/Max-Age=600/i);
     const providerUrl = start.headers.get("location") as string;
     expect(providerUrl.startsWith(issuer as string)).toBe(true);
