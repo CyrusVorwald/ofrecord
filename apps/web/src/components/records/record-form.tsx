@@ -64,9 +64,13 @@ export function RecordForm({
   // nothing has been typed here.
   const typed = useRef(false);
   const [draft, setDraft] = useState<RecordValues>({});
+  // The form's own state takes a draft read after it opened, so Discard offers to empty it too.
+  const filled = useRef<(values: RecordValues) => void>(undefined);
   const unsent = useUnsentText({ object_id: object.id }, NEW_PLACE, (body) => {
     if (typed.current) return;
-    setDraft(keptIntake(body).values);
+    const values = keptIntake(body).values;
+    setDraft(values);
+    filled.current?.(values);
     setRound((n) => n + 1);
   });
   const [kept] = useState(() => keptIntake(unsent.text).values);
@@ -96,6 +100,9 @@ export function RecordForm({
     // One object for the form's life: TanStack Form resets to a new default object it is given.
     defaultValues,
   });
+  useEffect(() => {
+    filled.current = (values) => form.setFieldValue("values", values);
+  }, [form]);
   /**
    * Sends the round's values as the form's state holds them, with the round's one key. They are
    * checked first as the server stores them (`recordValueIssues`, each Attribute not set taking

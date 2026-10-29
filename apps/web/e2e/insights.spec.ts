@@ -68,14 +68,11 @@ test("a count's bar filters the list at once, as a chip of its own, again clears
   const chip = page.getByText(/^Process is Purchase request$/);
   if (phone(page)) {
     // On a phone the pane, a sheet over the list, closes, so the narrowed list shows (review S5),
-    // and the Filter sheet shows the drill with its clear and Clear filters (R2-1).
+    // and the drill is a chip with its clear above the list, as on a desktop (RL-17).
     await expect(pane(page)).toHaveCount(0);
     await expect(page.getByRole("link").filter({ hasText: atApproval.run }).first()).toBeVisible();
-    await page.locator("#filter-sheet").click();
-    const sheet = page.getByRole("dialog");
-    await expect(sheet.getByText(/^Process is Purchase request/)).toBeVisible();
-    await expect(sheet.getByRole("button", { name: "Clear filters" })).toBeVisible();
-    await sheet.getByRole("button", { name: "Clear the insight's filter" }).click();
+    await expect(chip).toBeVisible();
+    await page.getByRole("button", { name: "Clear the insight's filter" }).click();
     await expect(page).not.toHaveURL(/drill=/);
     return;
   }
