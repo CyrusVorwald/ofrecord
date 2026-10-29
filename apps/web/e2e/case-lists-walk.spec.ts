@@ -86,7 +86,13 @@ test("a text filter opens on its value: Filter, its name, Enter, the value, Ente
     marker: run,
     vendor: `Northwind ${run}`,
   });
-  await page.goto(`${list}?q=${run}`);
+  // A View of the test's own, so the filter it remembers stays off the lists other tests read.
+  const own = await makeView(admin.ctx, `Vendors ${run}`, false, {
+    field: "state",
+    op: "any_of",
+    value: ["active"],
+  });
+  await page.goto(`${list}?view=${own.id}&q=${run}`);
   await expect(rowOf(page, mine.caseNumber)).toBeVisible();
   await expectPresses(
     page,
@@ -102,6 +108,7 @@ test("a text filter opens on its value: Filter, its name, Enter, the value, Ente
   );
   await expect(page.getByRole("button", { name: /Vendor contains northwind/ })).toBeVisible();
   await expect(rowOf(page, mine.caseNumber)).toBeVisible();
+  await own.remove();
 });
 
 test("a grouping change keeps the rows' own headings until the new ones are read (RL-3)", async ({
@@ -109,8 +116,15 @@ test("a grouping change keeps the rows' own headings until the new ones are read
   signedIn,
 }) => {
   test.skip(phone(page), "Display is the desktop's popover.");
-  await signedIn("admin");
-  await page.goto(`${list}?view=all`);
+  const { ctx } = await signedIn("admin");
+  // A View of this test's own: a reader's display is kept per list on the server, so changing
+  // All's grouping would change it for every other test reading All as the admin.
+  const own = await makeView(ctx, `Grouping ${marker()}`, false, {
+    field: "state",
+    op: "any_of",
+    value: ["active"],
+  });
+  await page.goto(`${list}?view=${own.id}`);
   await expect(page.getByRole("link", { name: /Case \d+/ }).first()).toBeVisible();
   // Every set of headings the list shows from the press on.
   await page.evaluate(() => {
@@ -133,6 +147,7 @@ test("a grouping change keeps the rows' own headings until the new ones are read
     return groups.length === 1 && /^No value/.test(groups[0] ?? "");
   });
   expect(false_).toEqual([]);
+  await own.remove();
 });
 
 test("a search says what the View's own filters leave out, with Show all (RL-19)", async ({
@@ -263,6 +278,7 @@ async function makeView(
   ctx: import("@playwright/test").APIRequestContext,
   name: string,
   shared = false,
+  filter: Record<string, unknown> = { field: "overdue", op: "is", value: true },
 ) {
   const projects = (await (await ctx.get("/api/v1/projects?limit=200")).json()) as {
     items: { id: string; slug: string }[];
@@ -273,7 +289,7 @@ async function makeView(
       name,
       is_shared: shared,
       definition: {
-        filter: { field: "overdue", op: "is", value: true },
+        filter,
         sort: "updated",
         direction: "desc",
         group: "none",

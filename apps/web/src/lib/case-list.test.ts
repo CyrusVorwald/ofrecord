@@ -409,3 +409,18 @@ describe("outsideInput (RL-19; review S5, N13)", () => {
     expect(outsideInput("p", { q: "desk" }, {}, "all")).toBeUndefined();
   });
 });
+
+describe("bareViewLink with a saved View (review re-check)", () => {
+  it("keeps the link's search over the saved View's filter", () => {
+    const row = {
+      id: "0190a000-0000-7000-8000-00000000e009",
+      process_id: null,
+      definition: { filter: { field: "overdue", op: "is", value: true } },
+    } as unknown as ViewRow;
+    expect(bareViewLink({ view: row.id, q: "north" }, [row])).toMatchObject({
+      view: row.id,
+      q: "north",
+      overdue: true,
+    });
+  });
+});
