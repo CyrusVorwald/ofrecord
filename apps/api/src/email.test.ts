@@ -14,13 +14,14 @@ import {
   submitReports,
   yesNoCheck,
 } from "@ofrecord/service/testing";
+import "@testing-library/jest-dom/vitest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { UPLOADS_AT_ONCE } from "./at-most.ts";
 import { SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import { pagePolicy, signOutPolicy } from "./pages.ts";
 import { signOutTarget } from "./sign-out.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
-import { type Fill, type Press, pressed, submit } from "./testing/dom.ts";
+import { type Fill, type Press, pressed, screenOf, submit } from "./testing/dom.ts";
 
 /**
  * The most an emailed page may weigh as served uncompressed, its inline stylesheet included. The
@@ -555,9 +556,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await press(page, "Approve", "Fine.");
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain(
-      '<p class="text-pretty">This page could not be shown.</p>',
-    );
+    expect(screenOf(await response.text()).getByText("This page could not be shown.")).toBeTruthy();
     expect(await decisions(other.case.id)).toMatchObject([
       { channel: "email", outcome: "Approve" },
     ]);
@@ -1082,10 +1081,9 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(none.status).toBe(400);
     const page = await none.text();
     // Said at the file, as a participant's refusal is, with the file field naming it.
-    expect(page).toContain(
-      '<p id="upload-error" class="text-sm font-medium text-destructive">Choose a file to add.</p>',
-    );
-    expect(page).toContain('aria-describedby="upload-error" aria-invalid="true"');
+    const field = screenOf(page).getByLabelText(/, up to /);
+    expect(field).toHaveAccessibleDescription("Choose a file to add.");
+    expect(field).toBeInvalid();
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
   });
@@ -1564,7 +1562,7 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
     expect(view.asks?.candidates.map((c) => c.outcomes)).toEqual(
       view.asks?.candidates.map(() => ["Return"]),
     );
-    expect(page).toContain('<legend class="px-1 font-medium">Asks</legend>');
+    expect(screenOf(page).getByRole("group", { name: "Asks" })).toBeTruthy();
     const boxes = page.match(/<input type="checkbox" name="asks"/g) ?? [];
     expect(boxes).toHaveLength(view.asks?.candidates.length ?? -1);
     expect(page).toContain(">Replace the quote.</label>");
