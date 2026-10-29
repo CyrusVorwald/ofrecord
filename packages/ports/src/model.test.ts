@@ -222,7 +222,17 @@ describe("visibleText", () => {
   });
 
   it("removes the fillers and controls outside the format category", () => {
-    for (const hidden of ["\u3164", "\u115f", "\uffa0", "\u034f", "\u206a", "\ufff9", "\u{1d173}"])
+    for (const hidden of [
+      "\u3164",
+      "\u115f",
+      "\uffa0",
+      "\u034f",
+      "\u206a",
+      "\ufff9",
+      "\u{1d173}",
+      "\u{13430}",
+      "\u{1343f}",
+    ])
       expect(visibleText(`a${hidden}b`), hidden.codePointAt(0)?.toString(16)).toBe("ab");
   });
 
