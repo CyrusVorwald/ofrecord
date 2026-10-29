@@ -43,17 +43,8 @@ async function nameNewView(page: Page, name: string) {
     .fill(name);
 }
 
-/** Sets a filter as a person would: the Filter menu on a desktop, the sheet's select on a phone. */
+/** Sets a filter as a person would: the one Filter menu, a sheet on a phone (RL-17). */
 async function chooseFilter(page: Page, filter: string, value: string) {
-  if (phone(page)) {
-    await page.getByRole("button", { name: /^Filter/ }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("combobox", { name: filter })
-      .selectOption({ label: value });
-    await page.getByRole("button", { name: "Done" }).click();
-    return;
-  }
   await page.getByRole("combobox", { name: "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: "Filter by" }).fill(value);
   // A person is a value of Waiting on and of Started by: the option under the filter's own name.
@@ -432,9 +423,7 @@ test("an address the list cannot read falls back to the list's defaults", async 
 
 test("the empty list's clear puts focus on the Filter control", async ({ page, signedIn }) => {
   await signedIn("reviewer");
-  const filter = phone(page)
-    ? page.getByRole("button", { name: /^Filter/ })
-    : page.getByRole("combobox", { name: "Filter", exact: true });
+  const filter = page.getByRole("combobox", { name: "Filter", exact: true });
   const nothing = "01900000-0000-7000-8000-000000000000";
   for (const [address, words] of [
     [`?q=${marker()}`, "Clear search"],

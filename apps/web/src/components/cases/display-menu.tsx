@@ -318,8 +318,14 @@ export const DISPLAY_KEY = bind("V", { shift: true });
 export function DisplayMenu({
   open,
   onOpenChange,
+  onPhone = false,
   ...props
-}: DisplayProps & { open?: boolean; onOpenChange?: (open: boolean) => void }) {
+}: DisplayProps & {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Shown below 768 px too, where the case list's Filter no longer holds it (RL-17). */
+  onPhone?: boolean;
+}) {
   const name = (key: string) => props.fields.find((f) => f.key === key)?.name ?? "Attribute";
   return (
     <DisplayPopover
@@ -327,6 +333,7 @@ export function DisplayMenu({
       onOpenChange={onOpenChange}
       words={orderWords(props.display, name)}
       differs={props.differs}
+      onPhone={onPhone}
     >
       <DisplayPanel {...props} />
     </DisplayPopover>
@@ -362,16 +369,18 @@ export function DisplayPopover({
           <Button
             variant="ghost"
             size="sm"
-            // Its order's words are cut before a toolbar beside a pane overflows (review R3-3).
+            touch
+            // Its order's words are cut before a toolbar beside a pane overflows (review R3-3); on
+            // a phone it is its icon, so the toolbar keeps one line (RL-17).
             className={cn(
-              "ml-auto min-w-24 shrink text-muted-foreground",
+              "ml-auto min-w-24 shrink text-muted-foreground max-md:min-w-11",
               !onPhone && "max-md:hidden",
             )}
           />
         }
       >
         <SlidersHorizontalIcon aria-hidden />
-        <span className="truncate">Display · {words}</span>
+        <span className="truncate max-md:sr-only">Display · {words}</span>
         {differs && (
           <span
             role="img"

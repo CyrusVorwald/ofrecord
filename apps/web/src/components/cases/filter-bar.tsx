@@ -24,18 +24,7 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@ofrecord/ui/components/combobox";
-import { Field, FieldLabel } from "@ofrecord/ui/components/field";
-import { NativeSelect } from "@ofrecord/ui/components/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@ofrecord/ui/components/sheet";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ChartColumnIcon, ListFilterIcon, XIcon } from "lucide-react";
@@ -48,7 +37,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { selectOptions } from "@/components/fields";
 import { AdvancedFilter } from "@/components/query/advanced-filter";
 import { ConditionChips } from "@/components/query/condition-chips";
 import {
@@ -82,7 +70,7 @@ import { useQueryWhen } from "@/lib/query-when";
 import { useSession } from "@/lib/session";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
 import { type CountedField, useValueCounts } from "@/lib/value-counts";
-import { DISPLAY_KEY, DisplayMenu, DisplayPanel, type DisplayProps } from "./display-menu";
+import { DISPLAY_KEY, DisplayMenu, type DisplayProps } from "./display-menu";
 
 type FilterKey = (typeof filterKeys)[number];
 /**
@@ -95,8 +83,6 @@ type Option =
   | { key: string; label: string; field: ListField; condition?: QueryCondition | undefined }
   | { key: "advanced"; label: string };
 type Group = { key: string; name: string; items: Option[] };
-/** A flat filter's group, whose choices the phone's sheet offers as a select. */
-type FlatGroup = { key: FilterKey; name: string; items: Extract<Option, { patch: unknown }>[] };
 
 const filterNames: Record<FilterKey, string> = {
   process_id: "Process",
@@ -159,7 +145,7 @@ const FILTER_KEY = bind("f");
 /**
  * The list's search and filters on Linear's pattern: a search field, one Filter control, and each
  * set filter as a chip with its own clear control; at the right, how the list is ordered and
- * grouped. On a phone the filters and the display open in a sheet. Every change is a new address,
+ * grouped. On a phone the one Filter menu opens as a sheet and Display as its own control (RL-17). Every change is a new address,
  * so Back and Forward move through them.
  */
 export function FilterBar({
@@ -417,11 +403,7 @@ export function FilterBar({
       scope: "page",
       kind: "focus",
       opens: true,
-      // On a phone the display is the sheet's.
-      run: () => {
-        if (document.getElementById("display")?.checkVisibility()) setShowing((open) => !open);
-        else document.getElementById("filter-sheet")?.click();
-      },
+      run: () => setShowing((open) => !open),
     },
     {
       id: "filter",
@@ -433,10 +415,7 @@ export function FilterBar({
       run: () => {
         // The roles are read from the key's press, as from a hover or focus (review R2-7).
         setReaching(true);
-        ["filter", "filter-sheet"]
-          .map((id) => document.getElementById(id))
-          .find((e) => e?.checkVisibility())
-          ?.click();
+        document.getElementById("filter")?.click();
       },
     },
   ]);
@@ -478,7 +457,8 @@ export function FilterBar({
           q === undefined ? unset("q") : go({ ...search, q }, { replace })
         }
       />
-      <div className="shrink-0 max-md:hidden">
+      {/* The one Filter menu at every width; on a phone a bottom sheet (RL-17, CT-7). */}
+      <div className="shrink-0">
         <Combobox
           items={options}
           value={null}
@@ -501,6 +481,7 @@ export function FilterBar({
                 ref={filterButton}
                 variant="ghost"
                 size="sm"
+                touch
                 className="text-muted-foreground"
                 onPointerEnter={() => setReaching(true)}
                 onFocus={() => setReaching(true)}
@@ -510,10 +491,10 @@ export function FilterBar({
             <ListFilterIcon aria-hidden />
             Filter
           </ComboboxTrigger>
-          <ComboboxContent aria-label="Filter" className="w-64">
+          <ComboboxContent aria-label="Filter" className="w-64" phoneSheet>
             <ComboboxInput showTrigger={false} placeholder="Filter by" aria-label="Filter by" />
             <ComboboxEmpty>No filter matches</ComboboxEmpty>
-            <ComboboxList>
+            <ComboboxList aria-label="Filters">
               {(group: Group) => (
                 <ComboboxGroup key={group.key} items={group.items}>
                   <ComboboxLabel>{group.name}</ComboboxLabel>
@@ -585,8 +566,9 @@ export function FilterBar({
       <div
         ref={strip}
         onScroll={measureStrip}
+        // On a phone, a row of its own under the toolbar, scrolled sideways, as Linear's chips.
         className={cn(
-          "contents md:flex md:min-w-0 md:grow md:basis-48 md:items-center md:gap-1 md:overflow-x-auto md:py-0.5",
+          "flex items-center gap-1 overflow-x-auto py-0.5 empty:hidden max-md:order-last max-md:w-full md:min-w-0 md:grow md:basis-48",
           hiddenChips > 0 && "md:mask-r-from-80%",
         )}
       >
@@ -617,6 +599,7 @@ export function FilterBar({
           variant="ghost"
           size="sm"
           onClick={clearAll}
+          // On a phone each chip clears itself, and the list's foot offers Clear filters.
           className="shrink-0 text-muted-foreground max-md:hidden"
         >
           Clear filters
@@ -629,20 +612,7 @@ export function FilterBar({
         onOpenChange={setAdvanced}
         onApply={(next) => go(withTree(search, next))}
       />
-      <DisplayMenu {...display} open={showing} onOpenChange={setShowing} />
-      <FilterSheet
-        search={search}
-        display={display}
-        options={options.filter((g) => g.items.every(isFlat)) as FlatGroup[]}
-        count={setKeys.length + (savedOnly ? 1 : 0) + (search.drill ? 1 : 0)}
-        changed={changed}
-        set={set}
-        clearAll={clearAll}
-        onAdvanced={() => setAdvanced(true)}
-        onOpenChange={setChoosing}
-        drill={search.drill ? drillLabel : undefined}
-        onClearDrill={() => unset("drill")}
-      />
+      <DisplayMenu {...display} open={showing} onOpenChange={setShowing} onPhone />
       {menu}
     </div>
   );
@@ -841,13 +811,8 @@ function useParties(projectId: string, choosing: boolean, chosen: string | undef
   return all ?? one.data?.items;
 }
 
-/** Puts focus on the Filter control shown, the bar's or the phone's sheet's, where a cleared filter leaves the reader. */
-export const focusFilter = () =>
-  focusShown(
-    ["filter", "filter-sheet"]
-      .map((id) => document.getElementById(id))
-      .find((e) => e?.checkVisibility()),
-  );
+/** Puts focus on the Filter control, where a cleared filter leaves the reader. */
+export const focusFilter = () => focusShown(document.getElementById("filter"));
 
 /** A set filter: its name and value, and a control that clears it; a View's own is only named. */
 function Chip({
@@ -864,7 +829,7 @@ function Chip({
 }) {
   return (
     // The drill's chip gives way after the search box, its words cut before its clear (R3-3).
-    <ButtonGroup className={cn("max-w-64 max-md:hidden", from ? "min-w-28 shrink" : "shrink-0")}>
+    <ButtonGroup className={cn("max-w-64", from ? "min-w-28 shrink" : "shrink-0")}>
       <ButtonGroupText className="min-w-0 text-xs font-normal">
         {from && <ChartColumnIcon aria-hidden className="size-3.5 text-muted-foreground" />}
         <span className="truncate">{label}</span>
@@ -876,122 +841,6 @@ function Chip({
         </Button>
       )}
     </ButtonGroup>
-  );
-}
-
-/** The phone's filters and display, a select each, in a sheet the Filter button opens. */
-function FilterSheet({
-  search,
-  display,
-  options,
-  count,
-  changed,
-  set,
-  clearAll,
-  onAdvanced,
-  onOpenChange,
-  drill,
-  onClearDrill,
-}: {
-  search: CasesSearch;
-  /** A bar of Insights pressed, as its chip names it, which the sheet shows (review R2-1). */
-  drill?: string | undefined;
-  onClearDrill: () => void;
-  display: DisplayProps;
-  options: FlatGroup[];
-  count: number;
-  changed: boolean;
-  set: (patch: Partial<CasesSearch>) => void;
-  clearAll: () => void;
-  onAdvanced: () => void;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const select = (
-    label: string,
-    value: string,
-    choices: { value: string; label: string }[],
-    onChange: (value: string) => void,
-  ): ReactNode => (
-    <Field key={label}>
-      <FieldLabel htmlFor={`sheet-${label}`}>{label}</FieldLabel>
-      <NativeSelect
-        id={`sheet-${label}`}
-        size="touch"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {selectOptions(choices.map((choice) => [choice.value, choice.label]))}
-      </NativeSelect>
-    </Field>
-  );
-  return (
-    <Sheet onOpenChange={onOpenChange}>
-      <SheetTrigger
-        id="filter-sheet"
-        render={<Button variant="outline" size="touch" className="md:hidden" />}
-      >
-        <ListFilterIcon aria-hidden />
-        Filter
-        {count > 0 && <span className="text-muted-foreground tabular-nums">{count}</span>}
-      </SheetTrigger>
-      {/* Done closes it, so it has no close button of its own. */}
-      <SheetContent side="bottom" showCloseButton={false} className="max-h-svh overflow-y-auto">
-        <SheetHeader>
-          <SheetTitle>Filter and display</SheetTitle>
-        </SheetHeader>
-        <div className="flex flex-col gap-4 px-4">
-          {drill !== undefined && (
-            <div className="flex min-h-11 items-center gap-2 text-sm">
-              <ChartColumnIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1">
-                {drill}
-                <span className="sr-only">, from Insights</span>
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                touch
-                aria-label="Clear the insight's filter"
-                onClick={onClearDrill}
-              >
-                <XIcon aria-hidden />
-              </Button>
-            </div>
-          )}
-          {options.map((group) => {
-            const chosen = group.items.findIndex((o) => o.patch[o.key] === search[o.key]);
-            const none = Object.fromEntries(group.items.map((o) => [o.key, undefined]));
-            return select(
-              group.name,
-              String(chosen),
-              [
-                { value: "-1", label: "Any" },
-                ...group.items.map((o, index) => ({ value: String(index), label: o.label })),
-              ],
-              (value) => {
-                const option = group.items[Number(value)];
-                set({ ...none, ...option?.patch });
-              },
-            );
-          })}
-          <SheetClose
-            render={<Button variant="outline" size="touch" className="self-start" />}
-            onClick={onAdvanced}
-          >
-            Advanced filter
-          </SheetClose>
-          <DisplayPanel {...display} />
-        </div>
-        <SheetFooter className="flex-row">
-          {changed && (
-            <Button variant="ghost" size="touch" onClick={clearAll}>
-              Clear filters
-            </Button>
-          )}
-          <SheetClose render={<Button size="touch" className="ml-auto" />}>Done</SheetClose>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
   );
 }
 
