@@ -1,5 +1,5 @@
 import type { ChatInbound, ChatPlatform, DeliveryReport, IdentityClaims } from "@ofrecord/ports";
-import type { Channel } from "@ofrecord/schemas";
+import { type Channel, isRowId } from "@ofrecord/schemas";
 import { installationOperations } from "./apps/installations.ts";
 import {
   isAppToken,
@@ -71,6 +71,7 @@ import { emailEvidenceUrl, emailLanding, emailOpened } from "./email/landing.ts"
 import { participantView } from "./email/participant.ts";
 import { type EmailSubmitInput, emailSubmit } from "./email/submit.ts";
 import { emailRejectedLink, emailUsedLink } from "./email/used-link.ts";
+import { notFound } from "./errors.ts";
 import { eventFollowers } from "./event-followers.ts";
 import { definerOf, eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { listExportOperations } from "./exports/lists.ts";
@@ -336,14 +337,18 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
       ),
     /**
      * A Draft as a client's retry is answered (`Drafted`, the drafted MCP answer): read as the
-     * caller under row-level security, so an id they cannot read is not found.
+     * caller under row-level security, so an id they cannot read is not found. The id is the
+     * client's own retry state, so one that is not a row id is not found too, never sent to the
+     * database.
      */
     drafts: {
-      drafted: (caller: CallerContext, draftId: string) =>
-        withSession(db, caller.session, async (tx) => {
+      drafted: async (caller: CallerContext, draftId: string) => {
+        if (!isRowId(draftId)) throw notFound("That draft was not found.");
+        return withSession(db, caller.session, async (tx) => {
           const row = await readDraft(tx, draftId);
           return asDrafted(row, options.publicUrl, await draftCaseStanding(tx, row));
-        }),
+        });
+      },
     },
     /** What an outside client may never call for this person, whatever the input (ADR 0013, section 9). */
     permissions: {
