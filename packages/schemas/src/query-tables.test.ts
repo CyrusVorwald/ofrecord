@@ -29,7 +29,7 @@ import { boundsOf, type MatchContext, matches } from "./query-match.ts";
 /** The case query's closed tables, pinned whole, and the evaluation's every kind and operator. */
 
 describe("the tables", () => {
-  it("words every operator, a field of several values saying includes", () => {
+  it("words every operator in Linear's words, whatever the field holds", () => {
     expect(Object.fromEntries(queryOperators.map((op) => [op, operatorWords(op)]))).toEqual({
       contains: "contains",
       not_contains: "does not contain",
@@ -47,11 +47,6 @@ describe("the tables", () => {
       is_not_empty: "is not empty",
       matches: "matches",
     });
-    expect([
-      operatorWords("any_of", true),
-      operatorWords("none_of", true),
-      operatorWords("is", true),
-    ]).toEqual(["includes any of", "includes none of", "is"]);
   });
 
   it("closes each kind's operators", () => {
@@ -387,11 +382,11 @@ describe("refusals and words, kind by kind", () => {
     [{ field: "who", op: "any_of", value: ["me"] }, null],
     [
       { field: "who", op: "any_of", value: [] },
-      "Who includes any of needs a list of 1 to 100 values.",
+      "Who is any of needs a list of 1 to 100 values.",
     ],
     [
       { field: "who", op: "any_of", value: "me" },
-      "Who includes any of needs a list of 1 to 100 values.",
+      "Who is any of needs a list of 1 to 100 values.",
     ],
     [
       { field: "ref", op: "any_of", value: ["me"] },

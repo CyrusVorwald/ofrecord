@@ -65,8 +65,8 @@ export const AChoice: Story = {
   play: async ({ canvas, args, userEvent }) => {
     const operators = canvas.getByRole("combobox", { name: "Operator" });
     await expect([...operators.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
-      "includes any of",
-      "includes none of",
+      "is any of",
+      "is none of",
       "includes all of",
       "is empty",
       "is not empty",

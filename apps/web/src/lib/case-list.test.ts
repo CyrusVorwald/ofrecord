@@ -354,7 +354,7 @@ describe("draftViewName (RL-8)", () => {
     expect(draftViewName(["Overdue", "Vendor contains north"])).toBe(
       "Overdue, Vendor contains north",
     );
-    expect(draftViewName(["Overdue", "Urgent is yes", "Category includes any of Software"])).toBe(
+    expect(draftViewName(["Overdue", "Urgent is yes", "Category is Software"])).toBe(
       "Overdue, Urgent is yes and 1 more",
     );
     expect(draftViewName([], " desk ")).toBe("Matching “desk”");

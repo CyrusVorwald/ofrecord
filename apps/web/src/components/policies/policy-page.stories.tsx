@@ -47,7 +47,7 @@ const decisions =
             next_cursor: null,
             total,
             coverage: null,
-            filter_words: "Policy version includes any of Sentinel procurement policy, version 2",
+            filter_words: "Policy version is Sentinel procurement policy, version 2",
           }),
       ],
       [/GET \/api\/v1\/references\//, () => json(200, { items: [], total: 0, next_cursor: null })],

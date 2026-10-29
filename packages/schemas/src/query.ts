@@ -94,10 +94,12 @@ export function operatorsOf(field: Pick<QueryField, "kind" | "many" | "operators
   }
 }
 
-/** An operator in words, as a filter chip and a refusal say it; a field of several values says "includes". */
-export function operatorWords(op: QueryOperator, many = false): string {
-  if (many && op === "any_of") return "includes any of";
-  if (many && op === "none_of") return "includes none of";
+/**
+ * An operator in words, as a filter's menu and a refusal say it, in Linear's words whatever the
+ * field holds: "is any of", "is none of" (owner, 28 October). A condition of one chosen value says
+ * "is" or "is not" (`conditionWords`).
+ */
+export function operatorWords(op: QueryOperator): string {
   return words[op];
 }
 const words: Record<QueryOperator, string> = {

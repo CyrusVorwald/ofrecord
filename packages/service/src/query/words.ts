@@ -169,12 +169,6 @@ export async function valueNames(
   return new Map(query.values.map((v) => [v, label(v)]));
 }
 
-/** "is" for one value where "is any of" says a choice of several, as Linear's filters say it. */
-const oneOf = (c: QueryCondition, op: string): string =>
-  Array.isArray(c.value) && c.value.length === 1 && op.endsWith(" any of")
-    ? op.slice(0, -" any of".length)
-    : op;
-
 /**
  * Whether a field holds exactly one value on every row, so "not before" is "on or after": a Case's
  * start, which `cases.started_at` never leaves empty. A test of any other field is wrapped in
@@ -245,7 +239,7 @@ class Sayer {
             ? formatDate(new Date(`${String(c.value).slice(0, 10)}T00:00:00Z`))
             : words.value
         : words.value;
-    return [words.field, op ?? oneOf(c, words.op), value].filter(Boolean).join(" ");
+    return [words.field, op ?? words.op, value].filter(Boolean).join(" ");
   }
 }
 

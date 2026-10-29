@@ -431,7 +431,7 @@ export function drillWords(
   const field = fieldOf(drill.field);
   if (!field) return `${drill.field} is ${String((drill.value as string[])[0])}`;
   const words = conditionWords(drill, field, label);
-  return `${words.field} ${words.op.replace(/ any of$/, "").replace(/^is any of$/, "is")} ${words.value}`;
+  return `${words.field} ${words.op} ${words.value}`;
 }
 
 /** The decisions or requirements on the list's cases that a drill keeps: `case matches` the list's filter. */
