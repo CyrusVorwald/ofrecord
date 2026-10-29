@@ -94,8 +94,8 @@ const KiB = 1024;
  * the drill chip, the chip row's overflow and "+N", the measures' groups, the Filter sheet's
  * drill): about +2 KiB, the rebased branch on main 1315b6923 measured 678 KiB rounded up, so 678.
  * 2026-10-28, records-lists part 3 (get-view-reach in the operations table every first load reads,
- * the list menu's phone sheet, the selection's bulk sentence): about +2 KiB, the branch on main
- * 961eac47b measured 680 KiB rounded up, so 680.
+ * the list menu's phone sheet, the selection's bulk sentence): about +2 KiB, the rebased branch
+ * on main 9fd2ac306 measured 680 KiB rounded up, so 680.
  */
 export const budget = {
   goal: 365 * KiB,
