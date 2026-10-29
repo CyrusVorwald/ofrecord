@@ -116,7 +116,9 @@ export function DocumentViewer({ detail, item }: { detail: CaseDetail; item: Ope
       ref={region}
       aria-labelledby={DOCUMENT_HEADING}
       onKeyDown={onKeyDown}
-      className="flex min-h-0 flex-1 flex-col bg-background max-md:fixed max-md:inset-0 max-md:z-50"
+      className="flex min-h-0 flex-1 flex-col bg-background max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-50"
+      // On a phone it takes the screen below the Inbox bar, when one holds the top (`InboxBar`).
+      style={{ top: "var(--inbox-bar, 0px)" }}
     >
       <ItemFile
         key={item.id}
@@ -172,20 +174,29 @@ function useReturnFocus(itemId: string, region: RefObject<HTMLElement | null>) {
   );
 }
 
-/** On a phone the document covers the page: the rest of it is inert and does not scroll. */
+/**
+ * On a phone the document covers the page: the rest of it is inert and does not scroll, but for a
+ * bar held over it (`data-over-viewer`, the Inbox bar's Done, review S4), whose own subtree stays
+ * live while what sits beside it goes inert.
+ */
 function useCoversPage(region: RefObject<HTMLElement | null>, phone: boolean) {
   useEffect(() => {
     const node = region.current;
     if (!phone || !node) return;
     const covered: HTMLElement[] = [];
+    const cover = (element: HTMLElement) => {
+      if (element.inert || element.hasAttribute("data-over-viewer")) return;
+      if (!element.querySelector("[data-over-viewer]")) {
+        element.inert = true;
+        covered.push(element);
+        return;
+      }
+      for (const child of element.children) if (child instanceof HTMLElement) cover(child);
+    };
     for (let at: HTMLElement = node; at !== document.body && at.parentElement; ) {
       const parent: HTMLElement = at.parentElement;
-      for (const sibling of parent.children) {
-        if (sibling !== at && sibling instanceof HTMLElement && !sibling.inert) {
-          sibling.inert = true;
-          covered.push(sibling);
-        }
-      }
+      for (const sibling of parent.children)
+        if (sibling !== at && sibling instanceof HTMLElement) cover(sibling);
       at = parent;
     }
     const root = document.documentElement;

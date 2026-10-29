@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { CheckIcon, ClockIcon } from "lucide-react";
 import { useState } from "react";
 import { WhenChooser } from "@/components/when-chooser";
+import { useHeightAs } from "@/hooks/use-sticky-bar";
 import { formatSnooze, type InboxRow, requirementOf } from "@/lib/inbox";
 import { useInboxWrites } from "@/lib/inbox-writes";
 import { replicaOf } from "@/lib/replica";
@@ -47,7 +48,9 @@ export function InboxBar({
     },
   });
   const [snoozing, setSnoozing] = useState(false);
-  // A document open takes a phone's page, its own bar at the top; this bar stays in the flow then.
+  // A document open takes a phone's screen below this bar, which holds the screen's top then, so
+  // Done stays in reach over the file (review S4): the viewer starts at `--inbox-bar`.
+  const held = useHeightAs<HTMLElement>("--inbox-bar");
   if (!row) return null;
   // To the Inbox itself, in place of this page, whatever the reader opened within the case since
   // (review S4).
@@ -58,13 +61,18 @@ export function InboxBar({
   };
   return (
     <section
+      ref={held}
       aria-label="Inbox"
       // On a phone it stays at the screen's top as the case scrolls, so Done is in reach when the
       // case opens at a comment far down (wave 7, D-9), as Linear Mobile keeps its item's bar.
       data-sticky-top={reading ? undefined : true}
+      // Over a phone's document, which leaves it live as it makes the page behind inert.
+      data-over-viewer={reading ? "" : undefined}
       className={cn(
         "flex items-center justify-between gap-2 border-b bg-background px-4 py-1.5 md:px-8",
-        !reading && "max-md:sticky max-md:top-0 max-md:z-10",
+        reading
+          ? "max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:z-50"
+          : "max-md:sticky max-md:top-0 max-md:z-10",
       )}
     >
       <span className="text-sm text-muted-foreground">From your Inbox</span>

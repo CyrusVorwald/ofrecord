@@ -51,7 +51,12 @@ export function Toaster() {
   return (
     <ToastProvider toastManager={toast}>
       <ToastPortal>
-        <ToastViewport className="max-md:bottom-safe-20 in-data-rows-selected:bottom-20 in-data-save-bar:bottom-28 max-md:in-data-rows-selected:bottom-48 max-md:in-data-save-bar:bottom-44">
+        {/*
+          Above every layer (z-60 over their 50), as Linear's toasts are: a toast said by a press in
+          a sheet that is closing, as the process editor's Remove on a phone, was under the sheet
+          until it had gone (end of wave 7).
+        */}
+        <ToastViewport className="z-60 max-md:bottom-safe-20 in-data-rows-selected:bottom-20 in-data-save-bar:bottom-28 max-md:in-data-rows-selected:bottom-48 max-md:in-data-save-bar:bottom-44">
           <Toasts />
         </ToastViewport>
       </ToastPortal>
