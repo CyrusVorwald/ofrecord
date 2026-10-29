@@ -1,19 +1,10 @@
 import type { CaseDetail } from "@ofrecord/schemas";
-import type { APIRequestContext } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
-import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette, openValueHistory, phone } from "./support/page.ts";
-import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { listCount } from "./support/records.ts";
-
-/** The run's marker, the administrator's API, and a project of the test's own named for it. */
-async function ownProject(admin: { ctx: APIRequestContext }, name: string) {
-  const run = marker();
-  const project = await projectWithTemplate(admin.ctx, `${name} ${run}`);
-  return { run, calls: api(admin.ctx), projectId: project.id, slug: project.slug };
-}
 
 // An object's records as a table, and a record's page around it (wave 7), against the running app
 // in a project of the test's own: the table's case column, count, order, columns, and search; a
@@ -27,7 +18,7 @@ test("the records table shows each request's case, counts, orders by a column, h
   // Two cases started and a party made first, then a dozen steps on the table.
   test.setTimeout(90_000);
   const admin = await signedIn("admin");
-  const { run, calls, projectId, slug } = await ownProject(admin, "Table");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Table", marker());
   const started: string[] = [];
   try {
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
@@ -125,7 +116,7 @@ test("the palette finds a record by name, and a record's side column is held at 
   signedIn,
 }) => {
   const admin = await signedIn("admin");
-  const { run, calls, slug } = await ownProject(admin, "Side");
+  const { run, calls, slug } = await ownProject(admin, "Side", marker());
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
   try {
     started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
@@ -182,7 +173,7 @@ test("Set default for everyone makes the reader's order a records View's, once t
 }) => {
   test.skip(phone(page), "The table and its column menu are the desktop's.");
   const admin = await signedIn("admin");
-  const { run, calls, projectId, slug } = await ownProject(admin, "Default");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Default", marker());
   const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
     `/api/v1/objects?project_id=${projectId}`,
   );
@@ -236,7 +227,7 @@ test("an administrator chooses the attribute that names each record, and the rec
   signedIn,
 }) => {
   const admin = await signedIn("admin");
-  const { run, calls, projectId, slug } = await ownProject(admin, "Names");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Names", marker());
   let started: Awaited<ReturnType<typeof startPurchase>> | undefined;
   try {
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(

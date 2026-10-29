@@ -142,7 +142,7 @@ function Choice({
 }
 
 /** The display's controls, in the popover on a wide screen and in the sheet on a phone. */
-export function DisplayPanel(props: DisplayProps) {
+function DisplayPanel(props: DisplayProps) {
   const { display, onChange, fields } = props;
   const id = useId();
   const groups = fields.filter(groupable);

@@ -19,6 +19,12 @@ export async function projectWithTemplate(
   return { id, slug };
 }
 
+/** A run's marker, the administrator's API, and a project of the test's own named for it. */
+export async function ownProject(admin: { ctx: APIRequestContext }, name: string, run: string) {
+  const project = await projectWithTemplate(admin.ctx, `${name} ${run}`);
+  return { run, calls: api(admin.ctx), projectId: project.id, slug: project.slug };
+}
+
 /** The id of the project with `slug` the caller sees, if there is one. */
 export async function projectId(ctx: APIRequestContext, slug: string): Promise<string | undefined> {
   const projects = await api(ctx).get<Page<{ id: string; slug: string }>>(
