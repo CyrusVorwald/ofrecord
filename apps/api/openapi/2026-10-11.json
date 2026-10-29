@@ -7473,7 +7473,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 1000,
+            "maxItems": 5000,
             "type": "array"
           },
           "required": {
@@ -7543,7 +7543,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 1000,
+            "maxItems": 5000,
             "type": "array"
           },
           "required": {
@@ -32584,7 +32584,7 @@
                 ],
                 "type": "string"
               },
-              "maxItems": 18,
+              "maxItems": 19,
               "type": "array"
             }
           },
@@ -45465,6 +45465,7 @@
           "not-eligible",
           "evidence-target-closed",
           "evidence-already-added",
+          "evidence-full",
           "version-not-ready",
           "document-archived",
           "case-ended",
@@ -48852,7 +48853,7 @@
                       "format": "uuid",
                       "type": "string"
                     },
-                    "maxItems": 500,
+                    "maxItems": 1000,
                     "type": "array"
                   },
                   "expected_version": {
