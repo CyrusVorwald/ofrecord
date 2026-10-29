@@ -52,11 +52,23 @@ export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
   toolsets: toolsets(everyContract as readonly OperationDefinition[]),
 });
 
-/** The MCP toolsets: one per registry group, in registry order, each naming its operations. */
+/**
+ * The toolsets `/mcp` serves, beside `whoami` at every address (docs/api-surface.md, MCP,
+ * Addresses): a person's own work, as GitHub's bare address serves its default toolsets and
+ * `/mcp/x/all` every one. Each group added here grows every default client's tool list, which
+ * apps/api's MCP test holds to a measured size.
+ */
+export const DEFAULT_TOOLSETS: readonly string[] = ["cases", "assignments", "inbox"];
+
+/** The MCP toolsets: one per registry group, in registry order, each naming its operations and whether `/mcp` serves it. */
 function toolsets(ops: readonly Pick<OperationDefinition, "name" | "group">[]) {
   const groups = new Map<string, string[]>();
   for (const op of ops) groups.set(op.group, [...(groups.get(op.group) ?? []), op.name]);
-  return [...groups].map(([name, operations]) => ({ name, operations }));
+  return [...groups].map(([name, operations]) => ({
+    name,
+    operations,
+    default: DEFAULT_TOOLSETS.includes(name),
+  }));
 }
 
 /**

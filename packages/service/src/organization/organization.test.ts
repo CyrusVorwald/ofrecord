@@ -66,7 +66,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       api_versions: { newest: string; oldest: string; served: unknown[] };
       operations: { name: string; since: string }[];
       features: { mcp_tier4_enabled: boolean; model_decisions: boolean };
-      toolsets: unknown[];
+      toolsets: { name: string; default: boolean }[];
     }>("get-meta", "requester", {});
     expect(meta.release).toBe("development");
     expect(meta.api_versions).toEqual({
@@ -163,11 +163,19 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(typeof meta.features.model_decisions).toBe("boolean");
     // The harness draws no cards in Teams, so there is no app to add (wave 7, SA-5).
     expect(meta.features).toMatchObject({ teams_app_url: null });
-    // One MCP toolset per registry group, each naming its operations.
+    // One MCP toolset per registry group, each naming its operations, and the ones /mcp serves marked.
     expect(meta.toolsets).toContainEqual({
       name: "cases",
       operations: expect.arrayContaining(["decide", "list-cases"]),
+      default: true,
     });
+    // The default list, pinned once here: a person's own work (quality api R-2, owner 2026-10-28).
+    expect(
+      meta.toolsets
+        .filter((s) => s.default)
+        .map((s) => s.name)
+        .sort(),
+    ).toEqual(["assignments", "cases", "inbox"]);
   });
 
   it("whoami names the actor, the organization, and the permissions held", async () => {

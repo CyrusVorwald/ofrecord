@@ -62,6 +62,7 @@ import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { boundary } from "./drafts/boundary.ts";
 import { draftOperations } from "./drafts/operations.ts";
+import { asDrafted, draftCaseStanding, readDraft } from "./drafts/store.ts";
 import { accessCodeGate, accessCodeOperations, tryAccessCode } from "./email/access-codes.ts";
 import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
 import { emailCantDo, emailComment, emailStepAside } from "./email/comment.ts";
@@ -174,6 +175,7 @@ export {
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
 export type { Joinable } from "./organization/join.ts";
+export { DEFAULT_TOOLSETS } from "./organization/meta.ts";
 export { microsoftTenantPaths } from "./organization/microsoft-tenant.ts";
 export {
   SIGN_UP_PER_DAY,
@@ -331,6 +333,17 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
           },
         ),
       ),
+    /**
+     * A Draft as a client's retry is answered (`Drafted`, the drafted MCP answer): read as the
+     * caller under row-level security, so an id they cannot read is not found.
+     */
+    drafts: {
+      drafted: (caller: CallerContext, draftId: string) =>
+        withSession(db, caller.session, async (tx) => {
+          const row = await readDraft(tx, draftId);
+          return asDrafted(row, options.publicUrl, await draftCaseStanding(tx, row));
+        }),
+    },
     /** What an outside client may never call for this person, whatever the input (ADR 0013, section 9). */
     permissions: {
       denied: (caller: CallerContext) =>

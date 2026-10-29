@@ -47,9 +47,10 @@ export interface ConnectOptions {
   cookie?: string;
   /**
    * The client opens an address for the person (URL-mode elicitation), as a client that declares
-   * `elicitation.url` does: called with the address, then the client answers that it was opened.
+   * `elicitation.url` does: called with the address and the message shown beside it, then the
+   * client answers that it was opened.
    */
-  opensUrl?: (url: string) => Promise<void>;
+  opensUrl?: (url: string, message: string) => Promise<void>;
 }
 
 /** A provider that keeps everything in memory, as a client process would for one server. */
@@ -150,7 +151,8 @@ export async function connectMcp(t: TestApp, options: ConnectOptions): Promise<M
     const opens = options.opensUrl;
     if (opens)
       made.setRequestHandler("elicitation/create", async (request) => {
-        await opens(String((request.params as { url?: string }).url));
+        const params = request.params as { url?: string; message?: string };
+        await opens(String(params.url), String(params.message));
         return { action: "accept" as const };
       });
     return made;
