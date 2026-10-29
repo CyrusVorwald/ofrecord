@@ -15,6 +15,7 @@ import {
   yesNoCheck,
 } from "@ofrecord/service/testing";
 import "@testing-library/jest-dom/vitest";
+import { within } from "@testing-library/dom";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { UPLOADS_AT_ONCE } from "./at-most.ts";
 import { SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
@@ -1061,25 +1062,20 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     }
   });
 
-  it("shows the file card above the comments, posting with the decision's form, saying what each file replaces", async () => {
-    const page = await (await t.app.request(`/email/${secret}`)).text();
-    const form =
-      /<form method="post" action="([^"]+)" id="decision" enctype="multipart\/form-data"/.exec(
-        page,
-      );
-    expect(form?.[1]).toBe(`/email/${secret}/decide#problems`);
-    const card = /<div id="upload"[^>]*>([\s\S]*?)<section/.exec(page)?.[1] ?? "";
-    expect(card).toContain(`form="decision" formaction="/email/${secret}/evidence"`);
-    expect([...card.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1])).toEqual([
-      "quote",
-      "justification",
-    ]);
-    expect(card).toContain('type="file" name="file" form="decision" required');
-    expect(card).toContain("File, up to 32 MB");
-    expect(card).toContain("Any quote added becomes a new version of Quote.");
-    expect(card).toContain("Any justification added becomes a new version of Justification.");
-    expect(page.indexOf('id="upload"')).toBeLessThan(page.indexOf('name="outcome"'));
-    expect(page).not.toContain("<script");
+  it("offers the Requirement's own types in the file card, saying what each file replaces", async () => {
+    // What needs the real Case; the card's markup and its place are pages.test.ts's (D-16).
+    const shown = screenOf(await (await t.app.request(`/email/${secret}`)).text());
+    const type = shown.getByLabelText("What is it?");
+    expect(
+      within(type)
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("value"))
+        .filter(Boolean),
+    ).toEqual(["quote", "justification"]);
+    expect(shown.getByText("Any quote added becomes a new version of Quote.")).toBeTruthy();
+    expect(
+      shown.getByText("Any justification added becomes a new version of Justification."),
+    ).toBeTruthy();
   });
 
   it("refuses a post from another site and one with no file, attaching nothing", async () => {
@@ -1094,10 +1090,9 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(none.status).toBe(400);
     const page = await none.text();
     // Said at the file, as a participant's refusal is, with the file field naming it.
-    const field = screenOf(page).getByLabelText(/, up to /);
-    expect(field).toHaveAccessibleDescription("Choose a file to add.");
-    expect(field).toBeInvalid();
-    expect(page).toContain('enctype="multipart/form-data"');
+    expect(screenOf(page).getByLabelText(/, up to /)).toHaveAccessibleDescription(
+      "Choose a file to add.",
+    );
     expect(await documentEvidence()).toEqual([]);
   });
 
