@@ -5,13 +5,8 @@ import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { processList } from "@/lib/tables";
-import {
-  PROJECT_ID,
-  page,
-  processListItem,
-  purchaseProcessQuery,
-  settled,
-} from "@/testing/stories";
+import { settled } from "@/testing/stability";
+import { PROJECT_ID, page, processListItem, purchaseProcessQuery } from "@/testing/stories";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
 import { DotChart } from "./dot-chart";

@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { json } from "@/testing/fixtures";
-import { mockApi, OBJECT_ID, type Route, recordRow, settled } from "@/testing/stories";
+import { settled } from "@/testing/stability";
+import { mockApi, OBJECT_ID, type Route, recordRow } from "@/testing/stories";
 import { ValueControl } from "./value-control";
 
 /** The `n`th vendor, named Sentinel vendor `n`, with an id of its own for up to 9,999. */

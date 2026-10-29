@@ -14,6 +14,7 @@ import {
   templateList,
 } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { settled } from "@/testing/stability";
 import {
   administrator,
   definitionManager,
@@ -32,7 +33,6 @@ import {
   projectAdministrator,
   purchasing,
   type Route,
-  settled,
   template,
   withShell,
   withToaster,

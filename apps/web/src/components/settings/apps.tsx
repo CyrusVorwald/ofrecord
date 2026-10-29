@@ -133,7 +133,7 @@ export function AppsPage() {
         </FormDialog>
       }
     >
-      {all.length === 0 && !installing && <NotHere title="No apps installed" level={2} />}
+      {all.length === 0 && <NotHere title="No apps installed" level={2} />}
       {live.length > 0 && list(live, "Installed apps")}
       {gone.length > 0 && <Section title="Uninstalled">{list(gone, "Uninstalled apps")}</Section>}
     </SettingsLayout>
