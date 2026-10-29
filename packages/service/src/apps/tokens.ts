@@ -126,6 +126,26 @@ async function assertionRefusal(
   return { jti };
 }
 
+/** What every App token begins with, so `/oauth/revoke` can tell one from a connection's. */
+const APP_TOKEN_PREFIX = "apptoken_";
+
+/** Whether `token` is an App's, by its prefix; whether it is live is `resolveInstallationToken`'s. */
+export const isAppToken = (token: string) => token.startsWith(APP_TOKEN_PREFIX);
+
+/**
+ * An assertion's `iss`, read without trusting it, to find the client when the request names none
+ * (RFC 7523, section 3, lets `client_id` be left out); the assertion is verified against that
+ * client after, so a forged `iss` finds a key it was not signed with.
+ */
+function assertionIssuer(assertion: string): string | undefined {
+  try {
+    const claims = JSON.parse(Buffer.from(assertion.split(".")[1] ?? "", "base64url").toString());
+    return typeof claims?.iss === "string" ? claims.iss : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Failed token requests per client, counted for a minute: past ten, a failed proof is answered
  * slow_down and unrecorded until the minute is over, so an unauthenticated endpoint cannot be made
@@ -216,7 +236,7 @@ async function storeToken(
   installation: InstallationCredential,
   input: { jti: string | null; operations: string[] | null; now: Date },
 ): Promise<string | null> {
-  const token = `apptoken_${newSecret()}`;
+  const token = `${APP_TOKEN_PREFIX}${newSecret()}`;
   const expires = new Date(input.now.getTime() + TOKEN_SECONDS * 1000);
   try {
     await withSession(db, sessionOf(installation), (tx) =>
@@ -241,14 +261,24 @@ async function storeToken(
  */
 async function authenticated(
   db: Db,
-  input: {
-    clientId: string;
+  asked: {
+    /** The client the request names; absent, the assertion's `iss`. */
+    clientId?: string | undefined;
     clientSecret?: string | undefined;
     assertion?: string | undefined;
     audience: readonly string[];
     now: Date;
   },
-): Promise<{ installation: InstallationCredential; proof: { jti: string | null } } | Refusal> {
+): Promise<
+  | { installation: InstallationCredential; proof: { jti: string | null }; clientId: string }
+  | Refusal
+> {
+  // A `client_id` the request names must be the assertion's client too (RFC 7521, section 4.2):
+  // the assertion is verified with this id as its issuer and subject.
+  const clientId =
+    asked.clientId ?? (asked.assertion ? assertionIssuer(asked.assertion) : undefined);
+  if (!clientId) return refuse("invalid_client", "Name the client and prove it.");
+  const input = { ...asked, clientId };
   // An unknown client id is answered at once and never counted: it checks no secret and writes no
   // row, and a client id is no secret (RFC 6749, section 2.2), so the limiter holds only the ids of
   // real Installations, which no caller can mint (runtime audit R2-2). An issued id is `app_` and 24
@@ -266,7 +296,7 @@ async function authenticated(
     failed(input.clientId, input.now);
     return proof;
   }
-  return { installation, proof };
+  return { installation, proof, clientId };
 }
 
 const slowDown = () =>
@@ -276,7 +306,7 @@ const slowDown = () =>
 export async function issueInstallationToken(
   db: Db,
   input: {
-    clientId: string;
+    clientId?: string | undefined;
     clientSecret?: string | undefined;
     assertion?: string | undefined;
     scope?: string | undefined;
@@ -287,7 +317,7 @@ export async function issueInstallationToken(
 ): Promise<Issued | Refusal> {
   const proved = await authenticated(db, input);
   if ("ok" in proved) return proved;
-  const { installation, proof } = proved;
+  const { installation, proof, clientId } = proved;
   const granted = await withSession(db, sessionOf(installation), (tx) =>
     grantOf(tx, installation.id),
   );
@@ -297,8 +327,8 @@ export async function issueInstallationToken(
   const token = await storeToken(db, installation, { jti: proof.jti, operations, now: input.now });
   if (!token) {
     // A replay is a failure like any other: counted, and recorded only while not slowed.
-    if (slowed(input.clientId, input.now)) return slowDown();
-    failed(input.clientId, input.now);
+    if (slowed(clientId, input.now)) return slowDown();
+    failed(clientId, input.now);
     await refusedAudit(db, installation, "assertion_replayed", input.now);
     return refuse("invalid_grant", "That assertion was already used.");
   }
@@ -347,7 +377,7 @@ export async function resolveInstallationToken(
   token: string,
   now: Date,
 ): Promise<ResolvedAppToken | null> {
-  if (!token.startsWith("apptoken_")) return null;
+  if (!isAppToken(token)) return null;
   const found = await tokenByHash(db, token);
   if (!found || found.revoked_at || found.expires_at.getTime() <= now.getTime()) return null;
   return withSession(
@@ -379,7 +409,7 @@ export async function revokeInstallationToken(
   db: Db,
   input: {
     token: string;
-    clientId: string;
+    clientId?: string | undefined;
     clientSecret?: string | undefined;
     assertion?: string | undefined;
     audience: readonly string[];
@@ -395,7 +425,7 @@ export async function revokeInstallationToken(
 
 /** Revokes `token` when it is the Installation's own and still live. */
 async function revokeOwn(db: Db, token: string, installationId: string, now: Date) {
-  if (!token.startsWith("apptoken_")) return;
+  if (!isAppToken(token)) return;
   const found = await tokenByHash(db, token);
   if (!found || found.revoked_at || found.installation_id !== installationId) return;
   await withSession(

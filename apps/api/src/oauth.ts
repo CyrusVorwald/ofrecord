@@ -80,6 +80,18 @@ const oauthError = (c: Context, status: 400 | 401 | 429, error: string, descript
   return c.json({ error, error_description: description }, status);
 };
 
+/**
+ * An App's refusal at the token or revocation endpoint: 401 for a client that did not prove
+ * itself, 429 for one slowed (RFC 6585; static review B9), else 400 (RFC 6749, section 5.2).
+ */
+const appRefusal = (c: Context, refused: { error: string; description: string }) =>
+  oauthError(
+    c,
+    refused.error === "invalid_client" ? 401 : refused.error === "slow_down" ? 429 : 400,
+    refused.error,
+    refused.description,
+  );
+
 /** The address a sign-in answers the client at, with the issuer (RFC 9207) and the client's state. */
 function backTo(redirectUri: string, params: Record<string, string | undefined>): string {
   const url = new URL(redirectUri);
@@ -419,7 +431,6 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
    */
   async function clientCredentials(c: Context, f: Record<string, string>) {
     const client = clientAuthentication(c, f);
-    if (!client) return oauthError(c, 401, "invalid_client", "Name the client and prove it.");
     if (client.assertionType !== undefined && client.assertionType !== JWT_ASSERTION)
       return oauthError(c, 400, "invalid_request", "Use the jwt-bearer client assertion type.");
     const issued = await service.apps.issueToken({
@@ -429,17 +440,12 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
       scope: f.scope,
       audience: [`${issuer}/oauth/token`, issuer],
     });
-    if (issued.ok) return c.json(issued.tokens);
-    // Too many failures for one client: slowed, as RFC 6585 says (static review B9).
-    const status =
-      issued.error === "invalid_client" ? 401 : issued.error === "slow_down" ? 429 : 400;
-    return oauthError(c, status, issued.error, issued.description);
+    return issued.ok ? c.json(issued.tokens) : appRefusal(c, issued);
   }
 
   /** Revokes an App's token once its Installation proved itself; answers the refusal, if any. */
   async function revokeAppToken(c: Context, f: Record<string, string>, token: string) {
     const client = clientAuthentication(c, f);
-    if (!client) return oauthError(c, 401, "invalid_client", "Name the client and prove it.");
     const revoked = await service.apps.revoke({
       token,
       clientId: client.clientId,
@@ -447,10 +453,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
       assertion: client.assertion,
       audience: [`${issuer}/oauth/token`, issuer],
     });
-    if (revoked.ok) return undefined;
-    const status =
-      revoked.error === "invalid_client" ? 401 : revoked.error === "slow_down" ? 429 : 400;
-    return oauthError(c, status, revoked.error, revoked.description);
+    return revoked.ok ? undefined : appRefusal(c, revoked);
   }
 
   // RFC 7009: the client names itself, a public client by its `client_id` (section 2.1; OAuth
@@ -461,7 +464,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     c.header("Cache-Control", "no-store");
     // An App's token is revoked alone, by its own Installation proving itself with its client
     // credentials (RFC 7009, section 2.1; static review B5); any other is a connection's.
-    if (f.token?.startsWith("apptoken_"))
+    if (f.token && service.apps.owns(f.token))
       return (await revokeAppToken(c, f, f.token)) ?? c.body(null, 200);
     if (!f.client_id) return oauthError(c, 400, "invalid_request", "Name the client.");
     if (!service.oauth.identify(f.client_id))
@@ -476,9 +479,9 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
 const JWT_ASSERTION = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
 /**
- * Who a client credentials request says it is and how it proves it: `client_id` and
- * `client_secret` in the body or as HTTP Basic (RFC 6749, section 2.3.1), or a signed
- * `client_assertion`, whose `iss` names the client when the body does not. Null when it names none.
+ * Who a client credentials request says it is and how it proves it, as the request carries them:
+ * `client_id` and `client_secret` in the body or as HTTP Basic (RFC 6749, section 2.3.1), or a
+ * signed `client_assertion`, which the service reads the client from when no `client_id` names it.
  */
 function clientAuthentication(c: Context, f: Record<string, string>) {
   const basic = /^Basic\s+(.+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
@@ -487,15 +490,19 @@ function clientAuthentication(c: Context, f: Record<string, string>) {
     const at = decoded.indexOf(":");
     const clientId = at < 1 ? null : formDecoded(decoded.slice(0, at));
     const secret = at < 1 ? null : formDecoded(decoded.slice(at + 1));
-    if (clientId === null || secret === null) return null;
+    // An encoding that does not decode proves nothing.
+    if (clientId === null || secret === null)
+      return {
+        clientId: undefined,
+        secret: undefined,
+        assertion: undefined,
+        assertionType: undefined,
+      };
     return { clientId, secret, assertion: undefined, assertionType: undefined };
   }
   const assertion = f.client_assertion;
-  const issuer = assertion ? assertionIssuer(assertion) : undefined;
-  const clientId = f.client_id ?? issuer;
-  if (!clientId) return null;
   return {
-    clientId,
+    clientId: f.client_id,
     secret: f.client_secret,
     assertion,
     assertionType: assertion ? (f.client_assertion_type ?? "") : undefined,
@@ -511,16 +518,6 @@ function formDecoded(part: string): string | null {
     return decodeURIComponent(part.replaceAll("+", " "));
   } catch {
     return null;
-  }
-}
-
-/** An assertion's `iss`, read without trusting it; the service checks the signature. */
-function assertionIssuer(assertion: string): string | undefined {
-  try {
-    const claims = JSON.parse(Buffer.from(assertion.split(".")[1] ?? "", "base64url").toString());
-    return typeof claims?.iss === "string" ? claims.iss : undefined;
-  } catch {
-    return undefined;
   }
 }
 

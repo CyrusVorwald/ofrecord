@@ -224,6 +224,28 @@ describe.skipIf(!hasDatabase())("an App's credentials and standing", () => {
     return { installed, pair, claims, ask };
   };
 
+  it("finds the client from the assertion when the request names none, and binds a named one to it", async () => {
+    const { pair, claims } = await keyed();
+    const issued = await h.service.apps.issueToken({
+      assertion: assertion(pair.privateKey, claims),
+      audience: [AUDIENCE],
+    });
+    expect(issued.ok).toBe(true);
+    // RFC 7521, section 4.2: a client_id the request names is the assertion's client, or nothing.
+    const other = await keyed();
+    expect(
+      await h.service.apps.issueToken({
+        clientId: other.installed.client_id,
+        assertion: assertion(pair.privateKey, { ...claims, jti: randomUUID() }),
+        audience: [AUDIENCE],
+      }),
+    ).toMatchObject({ error: "invalid_client" });
+    expect(
+      h.service.apps.owns((issued as { tokens: { access_token: string } }).tokens.access_token),
+    ).toBe(true);
+    expect(h.service.apps.owns("not-an-app-token")).toBe(false);
+  });
+
   it("counts a replayed assertion as a failure, recording none once the client is slowed", async () => {
     // Quality H-4: a replay wrote a row every time and was never counted.
     const { installed, pair, claims, ask } = await keyed();
