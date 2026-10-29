@@ -31,6 +31,7 @@ const reportingEmail = (send: EmailPort["send"]): EmailPort => ({
 describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
   let t: TestApp;
   let reporting: ReturnType<typeof createApp>;
+  const lines: string[] = [];
   beforeAll(async () => {
     t = await testApp({ harnessClock: true });
     await t.harness.installPurchaseRequest();
@@ -39,6 +40,7 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
       profile: { ...t.profile, ports: { ...t.profile.ports, email } },
       db: t.harness.db,
       databaseUrl: databaseUrl() as string,
+      accessLog: (line) => lines.push(line),
     });
   });
   afterAll(async () => {
@@ -46,16 +48,20 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     await t?.close();
   });
 
-  const post = (body: string, authorization = "Basic right") =>
+  const post = (
+    body: string,
+    authorization = "Basic right",
+    headers: Record<string, string> = { "content-type": "application/json" },
+  ) =>
     reporting.app.request(DELIVERY_REPORTS_PATH, {
       method: "POST",
-      headers: { authorization, "content-type": "application/json" },
+      headers: { authorization, ...headers },
       body,
     });
 
   it("is not bound where the email adapter reads no reports", async () => {
     const response = await t.app.request(DELIVERY_REPORTS_PATH, { method: "POST", body: "[]" });
-    expect(response.status).not.toBe(200);
+    expect(response.status).toBe(404);
   });
 
   it("refuses a report that is not the provider's or does not parse, and records one that is", async () => {
@@ -82,9 +88,18 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     expect((await post(report, "Basic wrong")).status).toBe(401);
     expect((await post("not json")).status).toBe(400);
     // A report OfRecord cannot check yet is answered 503, which SNS tries again, never a 4xx it discards.
+    lines.length = 0;
     expect((await post(report, "Basic away")).status).toBe(503);
+    // Why it was deferred is on the request's access line, not a log line of its own (B-12).
+    expect(lines.map((l) => JSON.parse(l) as { note?: string })).toMatchObject([
+      { note: "email.report_deferred: The provider's certificate could not be read." },
+    ]);
     // A cross-site form post is not refused by the origin check: the adapter's proof stands in.
-    const taken = await post(report);
+    // SNS posts its JSON as text/plain, which a form may also send, from no origin of OfRecord's.
+    const taken = await post(report, "Basic right", {
+      origin: "https://elsewhere.example",
+      "content-type": "text/plain",
+    });
     expect(taken.status).toBe(200);
     expect(await taken.json()).toEqual({ taken: 1 });
     await h.drain();

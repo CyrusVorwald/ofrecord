@@ -40,13 +40,8 @@ export function bindDeliveryReports(
         if (isPortError(error, "unauthorized")) return c.json({ taken: 0 }, 401);
         if (isPortError(error, "invalid_input")) return c.json({ taken: 0 }, 400);
         if (!isPortError(error)) throw error;
-        console.warn(
-          JSON.stringify({
-            event: "email.report_deferred",
-            request_id: c.get("requestId"),
-            reason: error.message,
-          }),
-        );
+        // Deferred, not lost: the provider sends it again. The request's access line says why.
+        c.set("accessNote", `email.report_deferred: ${error.message}`);
         return c.json({ taken: 0 }, 503);
       }
     },
