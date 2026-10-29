@@ -65,6 +65,26 @@ const sharedName = new Map<ErrorResponse, string>(
   Object.entries(sharedErrors).map(([name, response]) => [response, name]),
 );
 
+/** The operations that run an assistant turn, which the service holds to three a person (quality api A-7). */
+const turns: ReadonlySet<string> = new Set(["ask-assistant", "draft-case-brief"]);
+
+/** A write's 409: the case changed since `expected_version`, or a taken row; a turn's limit; a key in flight. */
+function conflictOf(op: OperationDefinition): ErrorResponse {
+  const inFlight = "a request with this Idempotency-Key is still in flight (`in_flight`).";
+  const limit = turns.has(op.name)
+    ? " Or three answers are already being worked for the caller (`conflict`): wait for one to finish."
+    : "";
+  if (op.kind === "command" && "expected_version" in inputShape(op))
+    return {
+      description: `The case changed since the caller read it: \`current\` is the case as it now stands and \`changes\` says what changed since \`expected_version\`. Or ${inFlight}${limit}`,
+      body: ConflictError,
+    };
+  return {
+    description: `A row with this id, slug, or email already exists (\`issues\` names a taken slug at its field), or ${inFlight}${limit}`,
+    body: InvalidError,
+  };
+}
+
 /**
  * The statuses one operation can answer, from its contract: every operation can be invalid,
  * unsigned, or not found; a body can be too large, not JSON, or a form post from another site; a
@@ -88,20 +108,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
   ];
   if (forbidden.length) out[403] = { description: forbidden.join(" "), body: ErrorBody };
   out[404] = sharedErrors.NotFound;
-  if (writes) {
-    const versioned = op.kind === "command" && "expected_version" in inputShape(op);
-    out[409] = versioned
-      ? {
-          description:
-            "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`).",
-          body: ConflictError,
-        }
-      : {
-          description:
-            "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
-          body: InvalidError,
-        };
-  }
+  if (writes) out[409] = conflictOf(op);
   if (hasBody) {
     out[413] = sharedErrors.TooLarge;
     out[415] = sharedErrors.NotJson;
