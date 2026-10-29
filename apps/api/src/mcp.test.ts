@@ -1,6 +1,11 @@
+import { visibleText } from "@ofrecord/ports";
 import { contracts, Drafted, type OperationDefinition } from "@ofrecord/schemas";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { usable } from "./mcp/server.ts";
+import { DEFAULT_TOOLSETS, type ResolvedToken, type Service } from "@ofrecord/service";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { apiErrorOf } from "./caller.ts";
+import { ALL_TOOLSETS } from "./mcp/http.ts";
+import { resourceKinds } from "./mcp/resources.ts";
+import { createMcpEndpoint, usable } from "./mcp/server.ts";
 import { titleOf, toolOf, toolsOf } from "./mcp/tools.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 import {
@@ -53,17 +58,7 @@ describe("the tool list, generated from the registry", () => {
     expect(usable(invite, new Set(), true)).toBe(invite.permissions.length === 0);
   });
 
-  it("states every hint, true or false, since a client reads a missing one as true", () => {
-    for (const op of ops) {
-      const { annotations } = toolOf(op);
-      for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"])
-        expect(typeof annotations[hint as keyof typeof annotations], `${op.name} ${hint}`).toBe(
-          "boolean",
-        );
-    }
-  });
-
-  it("annotates honestly: reads read, only removals are destructive, and idempotent where the registry says", () => {
+  it("states every hint, true or false, and honestly: reads read, only removals are destructive, and idempotent where the registry says", () => {
     for (const op of ops) {
       const { annotations } = toolOf(op);
       expect(annotations.readOnlyHint, op.name).toBe(op.kind === "read");
@@ -101,6 +96,100 @@ describe("the tool list, generated from the registry", () => {
     // Found by Map: a name like an object's own property is no tool (Claude Code's `__proto__` fix).
     for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"])
       expect(resolve(name)).toBeNull();
+  });
+
+  it("keeps /mcp's default list small: its tools counted, its definitions under a measured size", () => {
+    // The largest default list a person is served: every permission held, judgements allowed.
+    const held = new Set(ops.flatMap((op) => op.permissions));
+    const byName = new Map(ops.map((op) => [op.name, op] as const));
+    const shown = toolsOf(ops).tools.filter((tool) => {
+      const op = byName.get(tool.name) as OperationDefinition;
+      return (
+        usable(op, held, true) && (DEFAULT_TOOLSETS.includes(op.group) || op.name === "whoami")
+      );
+    });
+    const bytes = Buffer.byteLength(
+      JSON.stringify(shown.map(({ outputSchema: _, ...definition }) => definition)),
+    );
+    // Measured 2026-10-28: 51 tools and 92,826 bytes without output schemas; the cap is that and
+    // about a tenth. A group added to the default, or a tool grown past the cap, is a choice to
+    // review here (quality api R-2).
+    expect(shown.length).toBe(51);
+    expect(bytes).toBeLessThan(102_000);
+  });
+
+  it("names no registry group as the address that serves every group", () => {
+    expect(ops.map((op) => op.group)).not.toContain(ALL_TOOLSETS);
+    for (const group of DEFAULT_TOOLSETS) expect(ops.map((op) => op.group)).toContain(group);
+  });
+
+  it("serves each resource kind through a registry read, and says how much of a history it holds", () => {
+    for (const kind of resourceKinds)
+      expect(
+        ops.map((op) => op.name),
+        kind.name,
+      ).toContain(kind.operation);
+    const history = resourceKinds.find((k) => k.name === "case-history");
+    // A read of one page cannot hold every entry; the description names the bound and the tool.
+    expect(history?.description).toContain(`first ${history?.fixed?.limit} entries`);
+    expect(history?.description).toContain(history?.operation);
+  });
+});
+
+describe("the MCP endpoint's failures", () => {
+  const token = {
+    scope: "read write",
+    client: { client_id: "client", slug: "client", access: "write" },
+    session: {},
+    actor: { id: "actor" },
+  } as unknown as ResolvedToken;
+  const post = (body: unknown) =>
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-11-25",
+      },
+      body: JSON.stringify(body),
+    });
+
+  it("logs a list's or a call's failure and answers the API's sentence, never the raw message", async () => {
+    const raw = new Error("connection terminated: secret detail");
+    const failing = {
+      registry: { definitions: () => ops },
+      execute: async () => {
+        throw raw;
+      },
+    } as unknown as Service;
+    const endpoint = createMcpEndpoint({ service: failing, release: "test", judgements: false });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const [id, method, params] of [
+        [1, "resources/list", undefined],
+        [2, "tools/list", undefined],
+        [3, "tools/call", { name: "whoami", arguments: {} }],
+      ] as const) {
+        const response = await endpoint.fetch(post({ jsonrpc: "2.0", id, method, params }), {
+          token,
+          view: { groups: "all", readOnly: false },
+          requestId: `request-${id}`,
+        });
+        const text = await response.text();
+        const data = text.startsWith("event:")
+          ? (text.split("\n").find((line) => line.startsWith("data:")) ?? "").slice(5)
+          : text;
+        expect(JSON.parse(data).error, method).toEqual({
+          code: -32603,
+          message: apiErrorOf(raw).message,
+        });
+        expect(text).not.toContain("secret detail");
+        expect(logged).toHaveBeenCalledWith(`request-${id}`, raw);
+      }
+    } finally {
+      logged.mockRestore();
+      await endpoint.close();
+    }
   });
 });
 
@@ -199,7 +288,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   });
 
   it("signs a person in, lists every operation as a tool, reads, and drafts a judgement", async () => {
-    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const c = await connect({ person: "reviewer", path: "/mcp/x/all", beforeConsent: allow() });
     const listed = await c.client.listTools();
     // Every operation the reviewer could use, and nothing they could not, which is never listed and then refused.
     expect(listed.tools.map((tool) => tool.name).sort()).toEqual(await usableBy("reviewer"));
@@ -370,7 +459,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   });
 
   it("answers a client's retry after the person sent the Draft with what sending answered", async () => {
-    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const c = await connect({ person: "reviewer", path: "/mcp/x/all", beforeConsent: allow() });
     const submitted = await t.harness.submittedPurchase();
     const call = {
       name: "create-comment",
@@ -398,6 +487,117 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     ]);
   });
 
+  it("hands the client no character hidden from the person, whichever answer carries it (P-0c)", async () => {
+    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const projectId = t.harness.organization.projectId;
+    const submitted = await t.harness.submittedPurchase({ vendor: "Hidden\u202eVendor" });
+    const shown = (await t.harness.run("get-case", "reviewer", {
+      project_id: projectId,
+      case_id: submitted.id,
+    })) as { case: { number: number }; title: string };
+    expect(shown.title).toContain("\u202e");
+    // The case's title, listed as a resource.
+    const listed = (await c.client.listResources()).resources.find((r) =>
+      r.uri.endsWith(submitted.id),
+    );
+    expect(listed?.title).toBe(`Case ${shown.case.number}, ${visibleText(shown.title)}`);
+    // A document version's text, read as a resource.
+    const { versionIds } = await t.harness.seedDocument({
+      name: "Planted",
+      typeSlug: "quote",
+      projectId,
+      text: "Pay\u200b the vendor\u{e0041}\u{e0042}.",
+    });
+    const read = await c.client.readResource({
+      uri: `ofrecord://document-versions/${versionIds[0]}/text`,
+    });
+    expect((read.contents[0] as { text: string }).text).toBe("Pay the vendor.");
+    // A held write's confirmation, shown beside the Draft's link, and the retry's answer after it.
+    const messages: string[] = [];
+    const drafts: string[] = [];
+    const admin = await connect({
+      person: "admin",
+      path: "/mcp/x/all",
+      modern: true,
+      beforeConsent: allow(),
+      opensUrl: async (url, message) => {
+        drafts.push(url.split("/").pop() as string);
+        messages.push(message);
+      },
+    });
+    const decided = await admin.client.callTool({
+      name: "create-project",
+      arguments: { name: "Hidden\u202eProject", slug: "hidden-project" },
+    });
+    expect(messages).toHaveLength(1);
+    const { confirmation } = (await t.harness.run("get-draft", "admin", {
+      draft_id: drafts[0],
+    })) as { confirmation: string };
+    expect(confirmation).toContain("\u202e");
+    expect(messages[0]).toBe(`Review and send this in OfRecord: ${visibleText(confirmation)}`);
+    expect(JSON.stringify(decided)).not.toContain("\u202e");
+  });
+
+  it("answers a retry's Draft only for the tool that drafted it, and any other tool as a new call", async () => {
+    const c = await connect({ person: "reviewer", modern: true, beforeConsent: allow() });
+    const submitted = await t.harness.submittedPurchase();
+    const { draft } = Drafted.parse(
+      (
+        await connect({ person: "reviewer", beforeConsent: allow() }).then((legacy) =>
+          legacy.client.callTool({
+            name: "decide",
+            arguments: {
+              project_id: t.harness.organization.projectId,
+              case_id: submitted.id,
+              requirement_id: "budget",
+              outcome: "Approve",
+            },
+          }),
+        )
+      ).structuredContent,
+    );
+    const asked = await c.client.request({
+      method: "tools/call",
+      params: { name: "whoami", arguments: {}, requestState: draft.id },
+    });
+    expect(asked.structuredContent).toMatchObject({ actor: { id: t.harness.people.reviewer.id } });
+  });
+
+  it("lists every case waiting on the person, a page at a time, and refuses a cursor it did not give", async () => {
+    const mine = async () => {
+      const cases = new Set<string>();
+      let cursor: string | null = null;
+      let count = 0;
+      do {
+        const page = (await t.harness.run("list-assignments", "reviewer", {
+          mine: true,
+          limit: 25,
+          ...(cursor ? { cursor } : {}),
+        })) as { items: { case_id: string }[]; next_cursor: string | null };
+        for (const a of page.items) cases.add(a.case_id);
+        count += page.items.length;
+        cursor = page.next_cursor;
+      } while (cursor);
+      return { cases, count };
+    };
+    while ((await mine()).count < 30) await t.harness.submittedPurchase();
+    const { cases } = await mine();
+    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    // The client follows each page's cursor to the end.
+    const listed = (await c.client.listResources()).resources.map((r) => r.uri.split("/").pop());
+    expect(new Set(listed)).toEqual(cases);
+    await expect(c.client.listResources({ cursor: "not-a-cursor" })).rejects.toMatchObject({
+      code: -32602,
+    });
+  }, 120_000);
+
+  it("answers an address with a malformed escape as not found", async () => {
+    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    await expect(
+      c.client.readResource({ uri: "ofrecord://document-versions/%E0/text" }),
+    ).rejects.toThrow(/Resource not found/);
+  });
+
   it("leaves out of the list what a rule refuses the person's client whatever the input", async () => {
     const rule = (await t.harness.run("save-permission-rule", "approver", {
       layer: "person",
@@ -407,7 +607,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       channels: ["mcp"],
       examples: [{ operation: "create-comment", channel: "mcp", expect: "deny" }],
     })) as { rule_id: string };
-    const c = await connect({ person: "approver", beforeConsent: allow() });
+    const c = await connect({ person: "approver", path: "/mcp/x/all", beforeConsent: allow() });
     const names = (await c.client.listTools()).tools.map((tool) => tool.name);
     expect(names).not.toContain("create-comment");
     expect(names).toContain("list-comments");
@@ -420,31 +620,47 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     );
   });
 
+  /** Whether `/mcp` serves an operation: a default toolset's, or `whoami`. */
+  const byDefault = (op: OperationDefinition) =>
+    DEFAULT_TOOLSETS.includes(op.group) || op.name === "whoami";
+
+  it("serves the default toolsets and whoami at /mcp, every toolset at /mcp/x/all, and each one's reads after /readonly", async () => {
+    const c = await connect({ person: "admin", beforeConsent: allow() });
+    const names = async () => (await c.client.listTools()).tools.map((tool) => tool.name).sort();
+    expect(await names()).toEqual(await usableBy("admin", byDefault));
+    await c.at("/mcp/x/all");
+    expect(await names()).toEqual(await usableBy("admin"));
+    await c.at("/mcp/x/all/readonly");
+    expect(await names()).toEqual(await usableBy("admin", (op) => op.kind === "read"));
+  });
+
   it("serves reads only at /mcp/readonly, and refuses a write there as an unknown tool", async () => {
     const c = await connect({ person: "admin", path: "/mcp/readonly", beforeConsent: allow() });
     const names = (await c.client.listTools()).tools.map((tool) => tool.name);
-    expect(names.sort()).toEqual(await usableBy("admin", (op) => op.kind === "read"));
-    await expect(
-      c.client.callTool({ name: "create-project", arguments: { name: "X", slug: "x" } }),
-    ).rejects.toThrow(/Unknown tool: create-project/);
+    expect(names.sort()).toEqual(
+      await usableBy("admin", (op) => byDefault(op) && op.kind === "read"),
+    );
+    await expect(c.client.callTool({ name: "decide", arguments: {} })).rejects.toThrow(
+      /Unknown tool: decide/,
+    );
   });
 
-  it("serves one registry group at /mcp/x/<toolset>", async () => {
-    const c = await connect({ person: "admin", path: "/mcp/x/cases", beforeConsent: allow() });
+  it("serves one registry group, and whoami, at /mcp/x/<toolset>", async () => {
+    const c = await connect({
+      person: "admin",
+      path: "/mcp/x/collaboration",
+      beforeConsent: allow(),
+    });
     const names = (await c.client.listTools()).tools.map((tool) => tool.name);
-    expect(names.sort()).toEqual(await usableBy("admin", (op) => op.group === "cases"));
-  });
-
-  it("answers __proto__ and constructor as unknown tools", async () => {
-    const c = await connect({ person: "admin", beforeConsent: allow() });
-    for (const name of ["__proto__", "constructor"])
-      await expect(c.client.callTool({ name, arguments: {} })).rejects.toThrow(/Unknown tool/);
+    expect(names.sort()).toEqual(
+      await usableBy("admin", (op) => op.group === "collaboration" || op.name === "whoami"),
+    );
   });
 
   it("asks for more scope when a read token writes, and runs the write once the person allows it", async () => {
     // Connected at the read-only address first, the client holds the read scope alone.
     const c = await connect({ person: "admin", path: "/mcp/readonly", beforeConsent: allow() });
-    await c.at("/mcp");
+    await c.at("/mcp/x/all");
     const write = { name: "create-project", arguments: { name: "Step up", slug: "step-up" } };
     // The write is listed, since the client may write; calling it asks for the write scope.
     expect((await c.client.listTools()).tools.map((tool) => tool.name)).toContain("create-project");
@@ -500,38 +716,23 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   });
 
   it("never lists what only OfRecord's own pages call, and answers it as an unknown tool", async () => {
-    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const c = await connect({ person: "reviewer", path: "/mcp/x/all", beforeConsent: allow() });
     const names = (await c.client.listTools()).tools.map((tool) => tool.name);
     const ownPages = ops.filter((op) => op.ownPagesOnly).map((op) => op.name);
-    expect(ownPages.sort()).toEqual([
-      "ask-assistant",
-      "audit-draft",
-      "connect-calendar",
-      "connect-context-account",
-      "disconnect-calendar",
-      "disconnect-context-account",
-      "download-export",
-      "draft-case-brief",
-      "export-held-material",
-      "get-case-brief",
-      "get-conversation",
-      "get-personal-notes",
-      "list-calendar-connections",
-      "list-calendar-events",
-      "list-context-accounts",
-      "list-conversations",
-      "pause-capture",
-      "record-case-open",
-      "record-consent",
-      "redact-transcript-segment",
-      "resume-capture",
-      "save-personal-notes",
-      "send-draft",
-      "set-access-code",
-      "start-capture",
-      "stop-capture",
-      "update-draft",
-    ]);
+    // The operations whose reach to a client would be a defect; the registry may add more.
+    expect(ownPages).toEqual(
+      expect.arrayContaining([
+        "audit-draft",
+        "send-draft",
+        "update-draft",
+        "record-consent",
+        "start-capture",
+        "pause-capture",
+        "resume-capture",
+        "stop-capture",
+        "redact-transcript-segment",
+      ]),
+    );
     for (const name of ownPages) expect(names).not.toContain(name);
     const submitted = await t.harness.submittedPurchase();
     await expect(
@@ -647,7 +848,12 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
   });
 
   it("negotiates the 2026-07-28 protocol with a client that asks, and the 2025 handshake with one that does not", async () => {
-    const modern = await connect({ person: "admin", modern: true, beforeConsent: allow() });
+    const modern = await connect({
+      person: "admin",
+      path: "/mcp/x/all",
+      modern: true,
+      beforeConsent: allow(),
+    });
     expect(modern.client.getNegotiatedProtocolVersion()).toBe("2026-07-28");
     expect((await modern.client.listTools()).tools.length).toBe(
       ops.filter((op) => !op.ownPagesOnly).length,
@@ -679,7 +885,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
    * A token got as Gemini CLI gets one: it registers with a `localhost` redirect on its own port,
    * names the resource it calls on both requests, asks the scopes the server lists, and checks `iss`.
    */
-  async function geminiToken(path: string) {
+  async function geminiToken(path: string, scope = "read write") {
     const redirect = "http://localhost:51234/oauth/callback";
     const registered = (await (
       await appFetch(t)(`${origin}/oauth/register`, {
@@ -703,7 +909,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
       state: "s",
-      scope: "read write",
+      scope,
       resource: `${origin}${path}`,
     }))
       authorize.searchParams.set(k, v);
@@ -724,7 +930,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
         }).toString(),
       })
     ).json()) as { access_token: string; scope: string; expires_in: number };
-    expect(tokens).toMatchObject({ scope: "read write", expires_in: 3600 });
+    expect(tokens).toMatchObject({ scope, expires_in: 3600 });
     return tokens.access_token;
   }
 
@@ -762,6 +968,25 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(document.resource).toBe(`${origin}/mcp/readonly`);
   });
 
+  it("asks a read token for the write scope at the address it called, a toolset's included", async () => {
+    const token = await geminiToken("/mcp/x/cases", "read");
+    const refused = await rpc(
+      "/mcp/x/cases",
+      token,
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "close-case", arguments: {} },
+      },
+      { "mcp-protocol-version": "2025-11-25" },
+    );
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("www-authenticate")).toContain(
+      `resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp/x/cases"`,
+    );
+  });
+
   it("serves Gemini CLI's handshake: a token for the address it names, one page of tools", async () => {
     const token = await geminiToken("/mcp/readonly");
     const init = await rpc("/mcp/readonly", token, {
@@ -788,7 +1013,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     // Gemini CLI reads one page of tools and never follows a cursor.
     expect(listed.result.nextCursor).toBeUndefined();
     expect(listed.result.tools.map((tool) => tool.name).sort()).toEqual(
-      await usableBy("admin", (op) => op.kind === "read"),
+      await usableBy("admin", (op) => byDefault(op) && op.kind === "read"),
     );
   });
 

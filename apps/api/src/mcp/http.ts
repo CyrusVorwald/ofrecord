@@ -1,18 +1,21 @@
-import type { ResolvedToken, Service } from "@ofrecord/service";
+import { DEFAULT_TOOLSETS, type ResolvedToken, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
 import { challenge, endpoints } from "../oauth.ts";
-import { createMcpEndpoint, inView, type McpView } from "./server.ts";
+import { createMcpEndpoint, type McpView, needsWriteScope } from "./server.ts";
 
 /**
  * The MCP endpoint's addresses (docs/api-surface.md, MCP), as GitHub's remote server lays them out:
- * `/mcp` every toolset; `/mcp/readonly` reads only; `/mcp/x/<toolset>` one registry group; and
- * `/mcp/x/<toolset>/readonly` its reads. The client chooses; the server enforces, and a `read`
- * token, or a client the Organization allowed only to read, is read-only wherever it calls. So an
- * Organization can write a client's policy by address, such as Claude Code's `allowedMcpServers`
- * naming `/mcp/readonly`, and OfRecord holds the same line.
+ * `/mcp` the default toolsets (`DEFAULT_TOOLSETS`); `/mcp/x/all` every toolset; `/mcp/x/<toolset>`
+ * one registry group; and `/readonly` after any of them, its reads. The client chooses; the server
+ * enforces, and a `read` token, or a client the Organization allowed only to read, is read-only
+ * wherever it calls. So an Organization can write a client's policy by address, such as Claude
+ * Code's `allowedMcpServers` naming `/mcp/readonly`, and OfRecord holds the same line.
  */
 const MCP_ROUTES = ["/mcp", "/mcp/readonly", "/mcp/x/:toolset", "/mcp/x/:toolset/readonly"];
+
+/** The toolset name that serves every group, as GitHub's `/x/all`; no registry group takes it. */
+export const ALL_TOOLSETS = "all";
 
 export interface McpDeps {
   service: Service;
@@ -33,7 +36,7 @@ const bearer = (c: Context): string | null => {
 /** The view an address and a token give: a client allowed only to read, or a `read` token from one, sees reads. */
 function viewOf(path: string, toolset: string | undefined, token: ResolvedToken): McpView {
   return {
-    toolset: toolset ?? null,
+    groups: toolset === undefined ? DEFAULT_TOOLSETS : toolset === ALL_TOOLSETS ? "all" : [toolset],
     readOnly: path.endsWith("/readonly") || token.client.access === "read",
   };
 }
@@ -97,7 +100,7 @@ export function bindMcp(app: Hono<Env>, deps: McpDeps) {
     if (token.scope !== "read" || view.readOnly) return false;
     const called = await calledTool(request);
     const op = called ? endpoint.opOf.get(called) : undefined;
-    return op !== undefined && op.kind !== "read" && inView(op, view);
+    return op !== undefined && needsWriteScope(op, token, view);
   }
 
   for (const route of MCP_ROUTES) {
@@ -108,7 +111,10 @@ export function bindMcp(app: Hono<Env>, deps: McpDeps) {
       const view = viewOf(c.req.path, c.req.param("toolset"), resolved);
       if (await needsWrite(c.req.raw, resolved, view)) {
         c.set("accessNote", "mcp.refused: insufficient_scope");
-        c.header("WWW-Authenticate", challenge(deps.publicUrl, "insufficient_scope"));
+        c.header(
+          "WWW-Authenticate",
+          challenge(deps.publicUrl, "insufficient_scope", undefined, c.req.path),
+        );
         return c.json(
           { error: "insufficient_scope", error_description: "This needs the write scope." },
           403,

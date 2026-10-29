@@ -65,7 +65,14 @@ const MetaOutput = z
        */
       teams_app_url: since(z.string().nullable(), "2026-10-21"),
     }),
-    toolsets: z.array(z.object({ name: z.string(), operations: z.array(z.string()) })),
+    toolsets: z.array(
+      z.object({
+        name: z.string(),
+        operations: z.array(z.string()),
+        /** Whether `/mcp` serves it; every toolset is served at `/mcp/x/all` and its own address. */
+        default: since(z.boolean(), "2026-10-21"),
+      }),
+    ),
   })
   .meta({ id: "MetaOutput" });
 
