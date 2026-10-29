@@ -533,10 +533,17 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       expect(answer.status).toBe(303);
       expect(answer.headers.get("location")).toBe(`/email/${twice}/decided`);
     }
-    // The losing press's browser holds no flash: the page after sends it to the used link's page.
-    const after = await t.app.request(lost.headers.get("location") ?? "");
-    expect(after.status).toBe(303);
-    const shown = await (await t.app.request(after.headers.get("location") ?? "")).text();
+    // The losing press is the one a browser shows; it kept the page after too, so that page is
+    // shown in full, the decision recorded through the link whichever press won.
+    const after = await followed(t, lost);
+    expect(after.status).toBe(200);
+    const decided = await after.text();
+    expect(decided).toContain("Decision recorded");
+    expect(decided).not.toMatch(/Nothing was recorded|was not recorded/);
+    // Without that flash, as another browser asks, the page after sends it to the used link's page.
+    const elsewhere = await t.app.request(lost.headers.get("location") ?? "");
+    expect(elsewhere.status).toBe(303);
+    const shown = await (await t.app.request(elsewhere.headers.get("location") ?? "")).text();
     expect(shown).toContain("<title>Your decision was recorded</title>");
     expect(shown).toMatch(/>You chose Approve on \d+ \w+ \d{4}\.</);
     expect(shown).not.toMatch(/Nothing was recorded|was not recorded/);
