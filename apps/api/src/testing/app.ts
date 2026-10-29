@@ -43,7 +43,8 @@ async function asSent(init: RequestInit | undefined): Promise<RequestInit | unde
   });
   const bytes = new Uint8Array(await encoded.arrayBuffer());
   const headers = new Headers(encoded.headers);
-  headers.set("content-length", String(bytes.byteLength));
+  // A length the test states is sent as stated, as a client that lies about it would.
+  if (!headers.has("content-length")) headers.set("content-length", String(bytes.byteLength));
   return { ...init, headers, body: bytes };
 }
 
