@@ -144,14 +144,14 @@ export async function asParticipant(
   if (!opened?.ok) throw new Error(`No link of theirs opens ${requirementId}.`);
   const { link } = opened;
   return {
-    add: (documentTypeSlug: string, name: string, text: string) => {
-      const blob = new Blob([text]);
-      const file = { body: blob.stream(), contentType: "text/plain", sizeBytes: blob.size };
-      return d.service.emailAddEvidence(link, {
-        file: { ...file, originalName: fileName(name) },
-        documentTypeSlug,
-        name,
-      });
+    // As the page posts it: staged as it arrives, then added.
+    add: async (documentTypeSlug: string, name: string, text: string) => {
+      const file = await d.service.emailStageFile(
+        link,
+        { contentType: "text/plain", originalName: fileName(name) },
+        new Blob([text]).stream(),
+      );
+      return d.service.emailAddEvidence(link, { file, documentTypeSlug, name });
     },
     decide: async (outcome: string) =>
       (

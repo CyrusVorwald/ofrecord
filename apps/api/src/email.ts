@@ -13,11 +13,14 @@ import {
   fileSizeText,
   fileTooLarge,
   isServiceError,
+  isStaged,
   type LinkRejection,
   linkRejectionMessages,
   type ResolvedLink,
   type Service,
   type ServiceError,
+  type StagedFile,
+  type TooLargeFile,
   windowLimiter,
 } from "@ofrecord/service";
 import { type Context, type Env, Hono, type MiddlewareHandler } from "hono";
@@ -39,6 +42,7 @@ import {
   signInPage,
   type Typed,
 } from "./email-pages.ts";
+import { readUpload } from "./multipart.ts";
 import { heading, isPageStatus, notice, type PageStatus, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -89,6 +93,12 @@ const lines = (typed: string) => typed.replace(/\r\n?/g, "\n");
  */
 const viewing = (c: Context) => c.req.method !== "POST";
 
+/** A file a multipart post carried, by its field, stored as it arrived (`readUpload`). */
+type PostedFile = { field: string; file: StagedFile | TooLargeFile };
+
+/** A participant's row's file field, `file[<type>]`. */
+const FILE_ROW = /^file\[([a-z0-9-]{1,100})\]$/;
+
 /** Whether the post is multipart, as one that carries a file is. */
 const multipart = (c: Context) =>
   (c.req.header("content-type") ?? "").startsWith("multipart/form-data");
@@ -109,13 +119,11 @@ const busy = (c: Context, done = "recorded") => {
 const formOf = (c: Context) => c.req.parseBody().catch(() => ({}) as Record<string, undefined>);
 
 /**
- * The fields a decision form sends: with a file chosen, the file and what it is, as the evidence
- * path takes them; a repeated `evidence_id`, the items the page showed, arrives as a list. A held Check's group sends `reason_kind_<run>` when a reason is chosen and `reason_<run>`.
+ * The fields a decision form sends: with a file chosen, the file (stored as it arrived) and what
+ * it is, as the evidence path takes them; a repeated `evidence_id`, the items the page showed, arrives as a list. A held Check's group sends `reason_kind_<run>` when a reason is chosen and `reason_<run>`.
  * Each ask ticked sends `asks`, what it is about and the Outcomes it belongs to.
  */
-async function formFields(c: Context) {
-  // Read as the platform's FormData, each file once, not copied again into an object (D-9).
-  const form = await c.req.formData().catch(() => new FormData());
+function fieldsOf(form: FormData, posted: PostedFile[] = []) {
   const at = (name: string) => form.get(name) ?? undefined;
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
   const list = (name: string) => form.getAll(name).filter((x) => typeof x === "string");
@@ -123,22 +131,20 @@ async function formFields(c: Context) {
   const runIds = new Set(
     [...names].flatMap((k) => /^reason_(?:kind_)?([0-9a-f-]{36})$/.exec(k)?.[1] ?? []),
   );
-  const file = at("file");
-  const chosen = (f: unknown): f is File => f instanceof File && f.size > 0;
+  const file = posted.find((f) => f.field === "file")?.file;
   // One file per asked document (wave 7, outside slice B): `file[<type>]`, the row's type.
-  const rows = [...names].flatMap((k) => {
-    const slug = /^file\[([a-z0-9-]{1,100})\]$/.exec(k)?.[1];
-    const f = at(k);
-    return slug && chosen(f) ? [{ documentTypeSlug: slug, file: f }] : [];
+  const rows = posted.flatMap(({ field, file }) => {
+    const slug = FILE_ROW.exec(field)?.[1];
+    return slug ? [{ documentTypeSlug: slug, file }] : [];
   });
   const documentTypeSlug = text(at("document_type_slug")) ?? "";
   return {
     uploadKey: text(at("upload_key")) ?? "",
     outcome: text(at("outcome"))?.trim() ?? "",
-    /** The file chosen on a page that takes one; none when nothing was chosen. */
-    file: chosen(file) ? file : undefined,
+    /** The file chosen on a page that takes one, stored as it arrived; none when nothing was chosen. */
+    file,
     /** Every file chosen, each with the type of its row, or of the card's "What is it?". */
-    files: [...rows, ...(chosen(file) ? [{ documentTypeSlug, file }] : [])],
+    files: [...rows, ...(file ? [{ documentTypeSlug, file }] : [])],
     documentTypeSlug,
     name: text(at("name"))?.trim() ?? "",
     rationale: lines(text(at("rationale")) ?? ""),
@@ -156,7 +162,11 @@ async function formFields(c: Context) {
   };
 }
 
-type DecisionFields = Awaited<ReturnType<typeof formFields>>;
+/** A form without a file, read whole; small, since only a multipart post carries a file. */
+const formFields = async (c: Context) =>
+  fieldsOf(await c.req.formData().catch(() => new FormData()));
+
+type DecisionFields = ReturnType<typeof fieldsOf>;
 
 /** The reasons chosen past held Checks; the service keeps them only on a submit. */
 const reasonsSent = (fields: DecisionFields) =>
@@ -298,30 +308,19 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   // the id of each item it cites, up to the most a Case holds (runtime R5-1).
   const decisionLimit = limit(EMAIL_DECISION_LIMIT, "The form is too large", "recorded");
   const commentLimit = limit(EMAIL_COMMENT_LIMIT, "The comment is too large", "posted");
-  // A file too large for the request is refused on the page itself, which the link still opens.
-  const fileLimit = bodyLimit({
-    maxSize: EMAIL_UPLOAD_LIMIT,
-    onError: async (c) => {
-      const o = await opened(c);
-      return "page" in o
-        ? o.page
-        : again(c, 413, o, { uploadRefusal: fileTooLarge(EMAIL_UPLOAD_MAX_BYTES).message });
-    },
-  });
+  /** A file too large for the request, said on the page itself, which the link still opens. */
+  const tooLargeFile = (c: Context, o: Opened) =>
+    again(c, 413, o, { uploadRefusal: fileTooLarge(EMAIL_UPLOAD_MAX_BYTES).message });
   /**
-   * A body as large as a file, read only when its length is said up front, as a browser always
-   * says it for a form: one sent without it (chunked) would be read up to the limit before the
-   * link is checked, from anyone (411, RFC 9110, 15.5.12).
+   * A body that may carry a file: one that says it is past `EMAIL_UPLOAD_LIMIT` is refused before a
+   * byte is read; any other is read as it arrives and stopped there (`readUpload`), whether or not
+   * it says its length.
    */
-  const uploadLimit: MiddlewareHandler = async (c, next) =>
-    c.req.header("content-length") === undefined
-      ? notice(
-          c,
-          411,
-          "The form could not be read",
-          "Nothing was recorded. Send it again from the page.",
-        )
-      : fileLimit(c, next);
+  const uploadLimit: MiddlewareHandler = async (c, next) => {
+    if (Number(c.req.header("content-length") ?? 0) <= EMAIL_UPLOAD_LIMIT) return next();
+    const o = await opened(c);
+    return "page" in o ? o.page : tooLargeFile(c, o);
+  };
 
   /**
    * A decision's body: as large as a file only when it carries one, a page that takes a file
@@ -331,14 +330,71 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     multipart(c) ? uploadLimit(c, next) : decisionLimit(c, next);
 
   /**
-   * A post that carries files, read and stored while it holds one of a few slots, so the files
-   * held in memory at once stay bounded (`EMAIL_UPLOAD_LIMIT` each); past them, a page to try again
-   * shortly. Taken once the link has opened, so a refused link takes none (quality api D-9).
+   * A post that carries files, read and stored while it holds one of a few slots, so the storage
+   * writes and read backs at once stay bounded; past them, a page to try again shortly. Taken once
+   * the link has opened, so a refused link takes none (quality api D-9).
    */
   const uploading = async (c: Context, read: () => Promise<Response>, done?: string) => {
     const answered = await emailedUploads(read);
     return answered === "busy" ? busy(c, done) : answered;
   };
+
+  /**
+   * A multipart post through an opened link, read as it arrives (`readUpload`): each file the route
+   * takes stored under the link's checks, before the other fields are read; then `answer` with the
+   * fields and files. Every file stored is deleted unless `answer` hands it to the service, which
+   * then owns it (`handed`); a post that could not be read is answered as its refusal.
+   */
+  async function withUpload(
+    c: Context,
+    o: Opened,
+    route: { takes: (field: string) => boolean; keepsTooLarge: boolean; done: string },
+    answer: (fields: DecisionFields, handed: () => void) => Promise<Response>,
+  ): Promise<Response> {
+    const read = await readUpload(
+      { contentType: c.req.header("content-type") ?? "" },
+      c.req.raw.body,
+      {
+        ...route,
+        stage: (part) =>
+          service.emailStageFile(
+            o.link,
+            {
+              ...(o.signedIn ? { signedInAs: o.signedIn.actor.id } : {}),
+              ...(o.proof ? { accessCode: o.proof } : {}),
+              contentType: part.contentType,
+              originalName: part.filename,
+            },
+            part.body,
+          ),
+        discard: (files) => service.discardStaged(files),
+      },
+    );
+    if ("refused" in read) {
+      if (read.refused === "file too large") return tooLargeFile(c, o);
+      if (read.refused === "form too large")
+        return notice(
+          c,
+          413,
+          "The form is too large",
+          `Nothing was ${route.done}. Shorten what you typed and send it again from the page.`,
+        );
+      return notice(
+        c,
+        400,
+        "The form could not be read",
+        `Nothing was ${route.done}. Send it again from the page.`,
+      );
+    }
+    let handed = false;
+    try {
+      return await answer(fieldsOf(read.fields, read.files), () => {
+        handed = true;
+      });
+    } finally {
+      if (!handed) await service.discardStaged(read.files.map((f) => f.file));
+    }
+  }
 
   /** An opened link with who is signed in here and, for a participant, the code's proof this browser holds. */
   const openedLink = async (c: Context, secret: string, link: ResolvedLink) => {
@@ -534,16 +590,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   };
 
   /** The file a form posted, added as the link's recipient, once for the page's key. */
-  const addFile = (o: Opened, file: File, fields: DecisionFields) =>
+  const addFile = (o: Opened, file: StagedFile, fields: DecisionFields) =>
     service.emailAddEvidence(o.link, {
       ...(o.signedIn ? { signedInAs: o.signedIn.actor.id } : {}),
       ...(o.proof ? { accessCode: o.proof } : {}),
-      file: {
-        body: file.stream(),
-        contentType: file.type,
-        sizeBytes: file.size,
-        originalName: file.name,
-      },
+      file,
       documentTypeSlug: fields.documentTypeSlug,
       ...(fields.name ? { name: fields.name } : {}),
       uploadKey: fields.uploadKey,
@@ -578,13 +629,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       ...(o.signedIn ? { signedInAs: o.signedIn.actor.id } : {}),
       ...(o.proof ? { accessCode: o.proof } : {}),
       ...(o.signedIn?.signIn ? { signIn: o.signedIn.signIn } : {}),
-      files: fields.files.map(({ file, documentTypeSlug }) => ({
-        body: file.stream(),
-        contentType: file.type,
-        sizeBytes: file.size,
-        originalName: file.name,
-        documentTypeSlug,
-      })),
+      files: fields.files,
       decide: {
         outcome,
         ...(rationale ? { rationale } : {}),
@@ -636,19 +681,34 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
 
   /**
    * A decision from the page. A file chosen goes with an Outcome that satisfies the Requirement
-   * alone; with Return, Reject, or Decline it is neither stored nor checked, and the page after
-   * says so. Recorded, the browser is sent to the page after (`/decided`); refused after its file
+   * alone; with Return, Reject, or Decline it is deleted as soon as the Outcome is read, never
+   * checked or recorded, and the page after says so. The Outcome is the pressed button, which a
+   * browser sends after the files, so a file is stored as it arrives and judged once the post is
+   * read. Recorded, the browser is sent to the page after (`/decided`); refused after its file
    * was added, to the page again with both said; refused with nothing changed, the page again.
    */
   email.post("/:link/decide", decideLimit, async (c) => {
     const o = await acting(c);
     if ("page" in o) return o.page;
-    return multipart(c) ? uploading(c, () => decide(c, o)) : decide(c, o);
+    if (!multipart(c)) return decide(c, o, await formFields(c), () => {});
+    return uploading(c, () =>
+      withUpload(
+        c,
+        o,
+        // A file too large goes on: only an Outcome that takes it refuses it (D-4).
+        { takes: (f) => f === "file" || FILE_ROW.test(f), keepsTooLarge: true, done: "recorded" },
+        (fields, handed) => decide(c, o, fields, handed),
+      ),
+    );
   });
 
-  async function decide(c: Context, o: Opened): Promise<Response> {
+  async function decide(
+    c: Context,
+    o: Opened,
+    posted: DecisionFields,
+    handed: () => void,
+  ): Promise<Response> {
     const { link, signedIn } = o;
-    const posted = await formFields(c);
     if (!posted.outcome) {
       return notice(
         c,
@@ -662,9 +722,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     // Files chosen go with the decision only when its Outcome satisfies, which the service decides.
     let fileNotAdded = false;
     try {
-      if (fields.files.length)
+      if (fields.files.length) {
+        handed();
         fileNotAdded = !(await submitPosted(o, fields, overrides)).filesAdded;
-      else
+      } else
         await service.execute(
           "decide",
           emailCaller(link, signedIn, o.proof),
@@ -779,15 +840,31 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   email.post("/:link/evidence", uploadLimit, async (c) => {
     const o = await acting(c);
     if ("page" in o) return o.page;
-    return uploading(c, () => addPosted(c, o), "added");
+    return uploading(
+      c,
+      () =>
+        withUpload(
+          c,
+          o,
+          { takes: (f) => f === "file", keepsTooLarge: false, done: "added" },
+          (fields, handed) => addPosted(c, o, fields, handed),
+        ),
+      "added",
+    );
   });
 
-  async function addPosted(c: Context, o: Opened): Promise<Response> {
-    const fields = await formFields(c);
+  async function addPosted(
+    c: Context,
+    o: Opened,
+    fields: DecisionFields,
+    handed: () => void,
+  ): Promise<Response> {
     const kept = typedOf(fields);
     const { file } = fields;
-    if (!file) return again(c, 400, o, { uploadRefusal: "Choose a file to add.", ...kept });
+    if (!file || !isStaged(file))
+      return again(c, 400, o, { uploadRefusal: "Choose a file to add.", ...kept });
     try {
+      handed();
       await addFile(o, file, fields);
     } catch (error) {
       return formRefused(c, o, "Nothing was added", error, (problem) => ({

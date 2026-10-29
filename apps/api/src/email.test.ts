@@ -1122,38 +1122,6 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     }
   });
 
-  it("refuses a post with files whose length is not said, before reading it (411)", async () => {
-    const add = vi.spyOn(t.service, "emailAddEvidence");
-    const submitted = vi.spyOn(t.service, "emailSubmit");
-    try {
-      for (const [path, outcome] of [
-        ["evidence", undefined],
-        ["decide", "Submit"],
-      ] as const) {
-        const form = new FormData();
-        form.set("file", new File(["A quote."], "quote.txt", { type: "text/plain" }));
-        form.set("document_type_slug", "quote");
-        if (outcome) form.set("outcome", outcome);
-        // Sent chunked, as no browser sends a form: the body a stream, with no Content-Length.
-        const encoded = new Request("http://localhost/", { method: "POST", body: form });
-        const refused = await t.app.request(`/email/${secret}/${path}`, {
-          method: "POST",
-          headers: { origin, "content-type": encoded.headers.get("content-type") ?? "" },
-          body: encoded.body,
-          duplex: "half",
-        } as RequestInit);
-        expect(refused.status).toBe(411);
-        expect(await refused.text()).toContain("Nothing was recorded.");
-      }
-      expect(add).not.toHaveBeenCalled();
-      expect(submitted).not.toHaveBeenCalled();
-      expect(await documentEvidence()).toEqual([]);
-    } finally {
-      add.mockRestore();
-      submitted.mockRestore();
-    }
-  });
-
   it("offers the Requirement's own types in the file card, saying what each file replaces", async () => {
     // What needs the real Case; the card's markup and its place are pages.test.ts's (D-16).
     const shown = screenOf(await (await t.app.request(`/email/${secret}`)).text());
