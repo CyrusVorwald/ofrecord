@@ -26,11 +26,16 @@ async function closeCase(page: Page) {
   return page.getByRole("dialog", { name: "Close case" });
 }
 
-/** Writes the reason, then rests on the act until its confirmation describes it. */
+/**
+ * Writes the reason, then rests on the act until its confirmation describes it: the pointer on it,
+ * and focus, as a phone's tap gives it. On a phone the menu that opened the form is a sheet at the
+ * screen's foot, so the pointer may already rest where the act now is, and moving there is no entry.
+ */
 async function confirmWith(form: Locator, act: string, reason: string, line: RegExp) {
   await form.getByRole("textbox", { name: "Reason" }).fill(reason);
   const button = form.getByRole("button", { name: act });
   await button.hover();
+  await button.focus();
   await expect(button).toHaveAccessibleDescription(line);
   return button;
 }
