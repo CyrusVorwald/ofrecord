@@ -136,11 +136,12 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
             JOIN case_requirements cr ON cr.id = d.case_requirement_id
            WHERE d.case_id = ${id} AND cr.requirement_id = ${requirement} ORDER BY d.id`,
     );
-  const rejections = async (id: string, reason: string) =>
+  /** How many times a link was refused for `reason`, on its page fetched or on a form posted (D-6). */
+  const rejections = async (id: string, reason: string, on: "view" | "post") =>
     (
       await query<{ n: string }>(
         t,
-        sql`SELECT count(*) AS n FROM audit_events WHERE kind = 'magic_link.rejected' AND subject_id = ${id} AND detail->>'reason' = ${reason}`,
+        sql`SELECT count(*) AS n FROM audit_events WHERE kind = 'magic_link.rejected' AND subject_id = ${id} AND detail->>'reason' = ${reason} AND detail->>'on' = ${on}`,
       )
     )[0]?.n;
 
@@ -660,7 +661,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(asked).toContain('href="/auth/sign-in?organization=');
     expect(asked).toContain("Sign in to decide");
     expect(asked).not.toContain('name="outcome"');
-    expect(await rejections(id, "sign_in_required")).toBe("1");
+    expect(await rejections(id, "sign_in_required", "view")).toBe("1");
     // The sign-in wall is not an open of the Assignment.
     expect(
       await query(
@@ -673,7 +674,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const noCookie = await t.postForm(`/email/${signOff}/decide`, acknowledge);
     expect(noCookie.status).toBe(403);
     expect(await noCookie.text()).toContain("Sign in to decide");
-    expect(await rejections(id, "sign_in_required")).toBe("2");
+    expect(await rejections(id, "sign_in_required", "post")).toBe("1");
 
     const reviewer = await t.cookieFor("reviewer");
     const someoneElse = await t.app.request(`/email/${signOff}`, {
@@ -698,14 +699,14 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(someoneElse.headers.get("cache-control")).toBe("no-store");
     expect(someoneElse.headers.get("x-robots-tag")).toBe("noindex");
     expect(otherPage).not.toContain('name="outcome"');
-    expect(await rejections(id, "wrong_actor")).toBe("1");
+    expect(await rejections(id, "wrong_actor", "view")).toBe("1");
     const wrong = await t.postForm(`/email/${signOff}/decide`, acknowledge, { cookie: reviewer });
     expect(wrong.status).toBe(403);
     expect(either).toContain(wrong.headers.get("content-security-policy"));
     expect(await wrong.text()).toContain(
       "You are signed in as Rowan Reviewer. This link is for Ada Approver.",
     );
-    expect(await rejections(id, "wrong_actor")).toBe("2");
+    expect(await rejections(id, "wrong_actor", "post")).toBe("1");
 
     const approver = await t.cookieFor("approver");
     const signedIn = await t.app.request(`/email/${signOff}`, { headers: { cookie: approver } });

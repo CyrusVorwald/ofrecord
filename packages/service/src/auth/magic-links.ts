@@ -376,6 +376,13 @@ export async function markLinkOpened(db: Db, link: ResolvedLink, now: Date): Pro
 }
 
 /**
+ * What a refused link was being used for: its page fetched (`view`, which a mail scanner does
+ * too) or a form on it posted (`post`, which only a person does). Audited with the refusal, so a
+ * reviewer can tell a scanner's fetch from a person's attempt (quality api D-6).
+ */
+export type LinkUse = "view" | "post";
+
+/**
  * Records a link that did not open in the audit log, before any Actor is bound, as a failed
  * sign-in is. Nothing is recorded for a link that names no Organization.
  */
@@ -384,6 +391,7 @@ export async function recordLinkRejection(
   input: {
     organizationId: string;
     reason: LinkRejection;
+    on: LinkUse;
     linkId?: string;
     actorId?: string;
     now: Date;
@@ -403,6 +411,7 @@ export async function recordLinkRejection(
         ...(input.actorId ? { affected: { actorId: input.actorId } } : {}),
         detail: {
           reason: input.reason,
+          on: input.on,
           ...(input.actorId ? { recipient_actor_id: input.actorId } : {}),
         },
       },
@@ -435,7 +444,7 @@ function rejected(
         channel: ctx.channel,
         subjectKind: "magic_link",
         subjectId: linkId,
-        detail: { reason },
+        detail: { reason, on: "post" satisfies LinkUse },
       });
     });
   return error;

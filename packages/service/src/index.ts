@@ -15,6 +15,7 @@ import { auditPackageOperations } from "./audit-package/index.ts";
 import { publishedSigningKeys, verifyAuditPackage } from "./audit-package/verify.ts";
 import {
   type LinkRejection,
+  type LinkUse,
   linkForOpenAssignment,
   markLinkOpened,
   type Resolved,
@@ -443,6 +444,7 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
     recordLinkRejection: (input: {
       organizationId: string;
       reason: LinkRejection;
+      on: LinkUse;
       linkId?: string;
       actorId?: string;
     }) => recordLinkRejection(db, { ...input, now: clock.now() }),
