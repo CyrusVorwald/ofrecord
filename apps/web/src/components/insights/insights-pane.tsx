@@ -15,7 +15,7 @@ import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { LoadError } from "@/components/error-message";
-import { PageLoading } from "@/components/page-loading";
+import { ListLoading, PageLoading } from "@/components/page-loading";
 import { metaOptions } from "@/lib/assistant";
 import { isDrill } from "@/lib/case-list";
 import type { Reading } from "@/lib/display";
@@ -132,8 +132,9 @@ export function InsightsPane(props: InsightsPaneProps) {
         />
         <div
           aria-busy={query.isPlaceholderData || undefined}
-          className="flex flex-col gap-3 transition-opacity aria-busy:opacity-60"
+          className="relative flex flex-col gap-3"
         >
+          <ListLoading active={query.isPlaceholderData} what="insight" over />
           {unstaged ? (
             <p className="text-sm">{CHOOSE_A_STAGE}</p>
           ) : insight ? (

@@ -1,4 +1,5 @@
 import { LoadingBar } from "@ofrecord/ui/components/loading-bar";
+import { useLoaderShown } from "@/lib/pending";
 
 /**
  * A page still being read, shown only once it has taken a second and then for at least 500 ms, as
@@ -8,4 +9,28 @@ import { LoadingBar } from "@ofrecord/ui/components/loading-bar";
  */
 export function PageLoading({ what = "page" }: { what?: string }) {
   return <LoadingBar aria-label={`Loading the ${what}`} />;
+}
+
+/**
+ * A list read again while its rows stay shown (a filter, a sort, a search): the same thin bar
+ * along the top of the list, after 350 ms and for at least 500 ms (`useLoaderShown`). The rows
+ * keep their colours, so their text keeps its contrast; it takes no height, so nothing moves.
+ * Placed first inside the list's box, which says `aria-busy` meanwhile.
+ */
+export function ListLoading({
+  active,
+  what,
+  over = false,
+}: {
+  active: boolean;
+  what: string;
+  /** Over a box that does not scroll, placed `relative`, out of its flow, so a gap gains nothing. */
+  over?: boolean;
+}) {
+  const shown = useLoaderShown(active);
+  return (
+    <div className={over ? "absolute inset-x-0 top-0 z-10" : "sticky top-0 z-10 h-0"}>
+      {shown && <LoadingBar aria-label={`Loading the ${what}`} className="absolute" />}
+    </div>
+  );
 }

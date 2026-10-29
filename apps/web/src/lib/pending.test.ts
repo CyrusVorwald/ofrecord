@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
-import { usePendingIndicator } from "./pending";
+import { useLoaderShown, usePendingIndicator } from "./pending";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -29,6 +29,30 @@ describe("usePendingIndicator", () => {
     rerender(false);
     rerender(true);
     act(() => vi.advanceTimersByTime(150));
+    expect(result.current).toBe(false);
+  });
+});
+
+describe("useLoaderShown", () => {
+  it("shows after 350 ms, then for at least 500 ms, and never for a quick read", () => {
+    const { result, rerender } = renderHook(useLoaderShown, false as boolean);
+    rerender(true);
+    act(() => vi.advanceTimersByTime(349));
+    expect(result.current).toBe(false);
+    // A read that answers before 350 ms shows nothing.
+    rerender(false);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current).toBe(false);
+    rerender(true);
+    act(() => vi.advanceTimersByTime(351));
+    expect(result.current).toBe(true);
+    // Answered 100 ms after it showed, it stays until 500 ms have passed.
+    act(() => vi.advanceTimersByTime(100));
+    rerender(false);
+    expect(result.current).toBe(true);
+    act(() => vi.advanceTimersByTime(399));
+    expect(result.current).toBe(true);
+    act(() => vi.advanceTimersByTime(2));
     expect(result.current).toBe(false);
   });
 });

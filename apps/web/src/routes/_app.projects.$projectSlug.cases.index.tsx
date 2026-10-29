@@ -19,7 +19,7 @@ import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError, RouteLoadError } from "@/components/error-message";
 import { type Beyond, HiddenByFilters } from "@/components/hidden-by-filters";
 import { InsightsBeside, InsightsToggle } from "@/components/insights/list-insights";
-import { PageLoading } from "@/components/page-loading";
+import { ListLoading, PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { NEW_CASE_KEY, useActions } from "@/lib/actions";
 import type { Output } from "@/lib/api";
@@ -295,8 +295,9 @@ function CasesPage() {
         </div>
         <div
           aria-busy={isPlaceholderData || undefined}
-          className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
+          className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
         >
+          <ListLoading active={isPlaceholderData} what="cases" />
           {rows.length > 0 ? (
             <>
               <CaseList
