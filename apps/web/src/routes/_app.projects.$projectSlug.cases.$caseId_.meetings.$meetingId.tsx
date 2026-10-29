@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { CaseChildFrame, loadOrNotFound } from "@/components/case/case-child";
+import { CaseChildFrame } from "@/components/case/case-child";
 import { RouteLoadError } from "@/components/error-message";
 import { MeetingView } from "@/components/meetings/meeting-view";
 import { PageLoading } from "@/components/page-loading";
-import { caseOptions } from "@/lib/case";
+import { caseOptions, loadOrNotFound } from "@/lib/case";
 import { meetingOptions } from "@/lib/meetings";
 import { useProject } from "@/lib/tables";
 

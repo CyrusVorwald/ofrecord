@@ -2,11 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { chatIdentitiesOptions, chatWorkspacesOptions } from "@/lib/notifications";
+import { contextAccounts, oauthClientList } from "@/lib/settings";
 import { installationList, organizationSettingsOptions, webhookList } from "@/lib/tables";
 import { administrator, mockApi, page, withShell } from "@/testing/stories";
-import { contextAccounts } from "./connected-accounts";
 import { IntegrationsPage } from "./integrations";
-import { oauthClientList } from "./permissions";
 
 const hook = (failing: boolean) => ({
   status: "active",

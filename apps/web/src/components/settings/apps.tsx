@@ -4,7 +4,7 @@ import { operationTitle, sensitiveText } from "@ofrecord/schemas/operation-text"
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm, useStore } from "@tanstack/react-form";
-import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
@@ -22,7 +22,6 @@ import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { formatAge, formatDate, formatDateTime } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { mayRun, type Session } from "@/lib/session";
 import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { DescribeApp, handOn, ManifestForm } from "./app-form";
@@ -38,20 +37,6 @@ import {
 
 const invalidates = [keys.lists("installations")];
 
-/** What the apps' pages read before they show, for whoever may install an app. */
-export async function loadApps({
-  queryClient,
-  session,
-}: {
-  queryClient: QueryClient;
-  session: Session;
-}): Promise<void> {
-  if (!mayRun(session, "install-app")) return;
-  await Promise.all([
-    queryClient.ensureQueryData(installationList),
-    queryClient.ensureQueryData(projectList),
-  ]);
-}
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** When an App was last used, as a row says it (parity P-B2, as GitHub's installations say). */

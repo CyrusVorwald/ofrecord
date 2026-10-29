@@ -1,5 +1,5 @@
 import type { RequirementEvaluation } from "@ofrecord/schemas";
-import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { CaseActions } from "@/components/case/case-actions";
@@ -8,15 +8,20 @@ import { CaseView } from "@/components/case/case-view";
 import { DecideControl } from "@/components/case/decide-control";
 import { FollowButton, useFollow } from "@/components/case/follow-button";
 import { RemindMe } from "@/components/case/remind-me";
-import { closedSearch, closeRequirement } from "@/components/case/requirement-detail";
 import { RouteLoadError } from "@/components/error-message";
 import { InboxBar } from "@/components/inbox/inbox-bar";
 import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { type Action, bind, ESCAPE_RANK, inGroup, useActions } from "@/lib/actions";
-import { ApiError } from "@/lib/api";
 import { stepsToList } from "@/lib/back";
-import { caseOptions, useCaseDetail, validateCaseSearch } from "@/lib/case";
+import {
+  caseOptions,
+  closedSearch,
+  closeRequirement,
+  loadOrNotFound,
+  useCaseDetail,
+  validateCaseSearch,
+} from "@/lib/case";
 import { firstView } from "@/lib/case-list";
 import { useRecordOpen } from "@/lib/opens";
 import { processList, useProject } from "@/lib/tables";
@@ -29,14 +34,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId"
     // Read beside the case, the processes name its version's page and the version it may move to;
     // the page shows without them.
     void queryClient.prefetchQuery(processList(project.id));
-    try {
-      await queryClient.ensureQueryData(caseOptions(project.id, params.caseId));
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
-        throw notFound();
-      }
-      throw error;
-    }
+    await loadOrNotFound([queryClient.ensureQueryData(caseOptions(project.id, params.caseId))]);
   },
   pendingComponent: () => (
     <Page>

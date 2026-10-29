@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
-import { ConnectionsPage, connectionList } from "@/components/settings/connections";
-import { oauthClientList, permissionRules } from "@/components/settings/permissions";
+import { ConnectionsPage } from "@/components/settings/connections";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { administersOrganization, isMember } from "@/lib/session";
+import { connectionList, oauthClientList, permissionRules } from "@/lib/settings";
 
 /**
  * The MCP and OAuth clients the reader connected, each with Disconnect, what clients may do as

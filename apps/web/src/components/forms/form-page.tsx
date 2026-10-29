@@ -1,7 +1,7 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
-import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, notFound, useNavigate } from "@tanstack/react-router";
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import { CompareVersions, formComparison } from "@/components/process/compare-versions";
 import { Changes } from "@/components/process/report";
@@ -22,7 +22,7 @@ import {
   VersionSection,
   VersionsList,
 } from "@/components/versions-list";
-import type { Session } from "@/lib/session";
+import { objectsOf, takersOf } from "@/lib/forms";
 import {
   type Attribute,
   attributeList,
@@ -32,51 +32,11 @@ import {
   formDetail,
   formList,
   formVersionList,
-  type ProcessListItem,
   type Project,
   processList,
 } from "@/lib/tables";
-import { loadKeptDraft } from "@/lib/version-drafts";
 import { FieldSummary } from "./field-card";
 import { FormPreview } from "./form-preview";
-
-/** The open processes that take the form in by its slug, whose objects its fields may save to. */
-const takersOf = (processes: ProcessListItem[], slug: string) =>
-  processes.filter((p) => p.intake === slug && !p.archived_at);
-const objectsOf = (takers: ProcessListItem[]) => [...new Set(takers.map((p) => p.object_id))];
-
-/**
- * What a form's pages read, found by its slug among the Project's forms: its versions, and the
- * attributes of the objects its fields may save to. Not found for a slug no form has.
- */
-export async function loadFormPage(queryClient: QueryClient, projectId: string, slug: string) {
-  const [{ items }, processes] = await Promise.all([
-    queryClient.ensureQueryData(formList(projectId)),
-    queryClient.ensureQueryData(processList(projectId)),
-  ]);
-  const form = bySlugProjectFirst(items, slug);
-  if (!form) throw notFound();
-  const [versions] = await Promise.all([
-    queryClient.ensureQueryData(formVersionList(form.id)),
-    queryClient.ensureQueryData(formDetail(form.id)),
-    ...objectsOf(takersOf(processes.items, slug)).map((id) =>
-      queryClient.ensureQueryData(attributeList({ object_id: id })),
-    ),
-  ]);
-  return { form, versions: versions.items };
-}
-
-/** A form's page's and its editor's loader: the form, and the reader's own draft of it. */
-export const formLoader = ({
-  context: { queryClient, project, session },
-  params,
-}: {
-  context: { queryClient: QueryClient; project: Project; session: Session };
-  params: { formSlug: string };
-}) =>
-  loadFormPage(queryClient, project.id, params.formSlug).then(({ form }) =>
-    loadKeptDraft(queryClient, session, "form", form),
-  );
 
 /**
  * Found by the loader: the form, its versions newest first, the processes that take it in, and

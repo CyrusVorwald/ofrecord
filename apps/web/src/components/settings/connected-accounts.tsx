@@ -1,19 +1,14 @@
 import { contextProviderWords, contextSourceWords } from "@ofrecord/schemas/context";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { ListGroup } from "@/components/list-rows";
 import { apiFetch, type Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { contextAccounts } from "@/lib/settings";
 import { useWrite } from "@/lib/writes";
 import { AccountRow } from "./account-row";
 import { SettingsLayout } from "./settings-layout";
 
 type Account = Output<"list-context-accounts">["items"][number];
-
-export const contextAccounts = () =>
-  queryOptions({
-    queryKey: keys.contextAccounts(),
-    queryFn: ({ signal }) => apiFetch("list-context-accounts", {}, { signal }),
-  });
 
 /** What the provider's return said, by the address it came back to. */
 const returnWords: Record<string, string> = {

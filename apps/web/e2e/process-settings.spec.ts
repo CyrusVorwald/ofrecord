@@ -1,11 +1,19 @@
+import type { Page } from "@playwright/test";
 import { savedDefinition } from "./support/drafts.ts";
 import { choose, opened } from "./support/editor.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 
 // Every requirement setting the process editor once left to the API (wave 7, AUT-X2), each edited
 // in its card, saved, and read back from the saved version, in a project of the test's own.
+
+/** On a phone an open card is a sheet over the editor: closed before what lies under it is pressed. */
+async function closeSheet(page: Page) {
+  if (!phone(page)) return;
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
 
 test("each requirement setting is edited in its card and saved: whom it asks by name, its outcomes with a return and a condition, its evidence, sign-in and hand-off, and what a change does, the process's own too", async ({
   page,
@@ -24,6 +32,8 @@ test("each requirement setting is edited in its card and saved: whom it asks by 
       .getByRole("combobox", { name: "When new evidence replaces evidence a decision named" })
       .first()
       .selectOption("keep");
+
+    await closeSheet(page);
 
     // Legal review: asked of people by name, its outcomes, evidence, sign-in, hand-off, impact.
     await page.getByRole("button", { name: /^Legal review: / }).click();
@@ -60,6 +70,7 @@ test("each requirement setting is edited in its card and saved: whom it asks by 
       .getByRole("combobox", { name: "When a fact a decision rests on changes" })
       .selectOption("keep");
 
+    await closeSheet(page);
     const save = page.getByRole("button", { name: "Publish version 2" });
     await expect(save).not.toHaveAttribute("aria-disabled", "true", { timeout: 15_000 });
     expect(await axe(page)).toEqual([]);

@@ -10,7 +10,7 @@ import {
 } from "@ofrecord/ui/components/combobox";
 import { Field, FieldLabel } from "@ofrecord/ui/components/field";
 import { useForm, useStore } from "@tanstack/react-form";
-import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
@@ -46,6 +46,7 @@ import {
   writeOperations,
 } from "@/lib/permissions";
 import { administersOrganization, heldIn, type Session, useSession } from "@/lib/session";
+import { oauthClientList, permissionRules } from "@/lib/settings";
 import { processList, projectList } from "@/lib/tables";
 import { useRoundKey, useWrite } from "@/lib/writes";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
@@ -53,17 +54,6 @@ import { SettingsLayout, useOfflineReason } from "./settings-layout";
 type Rules = Output<"list-permission-rules">;
 type Rule = Rules["rules"][number];
 type Mode = Rules["modes"][number];
-
-export const permissionRules = queryOptions({
-  queryKey: keys.lists("permission-rules"),
-  queryFn: ({ signal }) => apiFetch("list-permission-rules", {}, { signal }),
-});
-
-/** The organization's allowed clients, which rules and checks name by their names. */
-export const oauthClientList = queryOptions({
-  queryKey: keys.lists("oauth-clients"),
-  queryFn: ({ signal }) => apiFetch("list-oauth-clients", {}, { signal }),
-});
 
 const invalidates = [keys.lists("permission-rules")];
 const ADD_RULE = "permissions-add-rule";

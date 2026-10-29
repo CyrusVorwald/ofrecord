@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { loadProcessPage, VersionPage } from "@/components/process/process-page";
+import { VersionPage } from "@/components/process/process-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { loadProcessPage } from "@/lib/processes";
 import { useProject, versionOr404 } from "@/lib/tables";
 
 /** One version of a process by its number, read-only; a number no version has is not found. */

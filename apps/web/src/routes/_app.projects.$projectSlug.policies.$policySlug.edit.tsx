@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EditPolicy } from "@/components/policies/policy-editor";
-import { policyLoader } from "@/components/policies/policy-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { useDropRestore } from "@/components/version-editor";
+import { policyLoader } from "@/lib/policies";
 import { useProject } from "@/lib/tables";
 import { restoreSearch } from "@/lib/version-drafts";
 

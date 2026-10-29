@@ -1,12 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
-import {
-  oauthClientList,
-  PermissionsPage,
-  permissionRules,
-} from "@/components/settings/permissions";
+import { PermissionsPage } from "@/components/settings/permissions";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { setsPermissions } from "@/lib/session";
+import { oauthClientList, permissionRules } from "@/lib/settings";
 import { projectList } from "@/lib/tables";
 
 /**

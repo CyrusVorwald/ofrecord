@@ -1,8 +1,8 @@
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, notFound, useNavigate } from "@tanstack/react-router";
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { ActorName } from "@/components/actor-name";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
@@ -25,63 +25,18 @@ import {
 import { useCompareWith } from "@/lib/compare-with";
 import { formatDate, formatDateTime, utcDay } from "@/lib/format";
 import { processOptions } from "@/lib/intake";
-import { citingRequirements } from "@/lib/policies";
-import type { Session } from "@/lib/session";
+import { citers, citingRequirements } from "@/lib/policies";
 import {
   bySlugProjectFirst,
   type PolicyRow,
   type PolicyVersion,
-  type ProcessListItem,
   type Project,
   policyList,
   policyOptions,
   processList,
 } from "@/lib/tables";
 import { diffCounts, lineDiff } from "@/lib/text-diff";
-import { loadKeptDraft } from "@/lib/version-drafts";
 import { PolicyDecisions } from "./policy-decisions";
-
-/** What a policy's pages read: the policy by its slug, with its versions; not found for none. */
-export async function loadPolicyPage(queryClient: QueryClient, projectId: string, slug: string) {
-  const policy = bySlugProjectFirst(
-    (await queryClient.ensureQueryData(policyList(projectId))).items,
-    slug,
-  );
-  if (!policy) throw notFound();
-  return queryClient.ensureQueryData(policyOptions(policy.id, utcDay()));
-}
-
-const citers = (processes: ProcessListItem[]) =>
-  processes.filter((p) => !p.archived_at && p.current_version_id);
-
-/** A policy's page and its editor: the policy, and the requirements that cite it. */
-export const policyLoader = ({
-  context: { queryClient, project, session },
-  params,
-}: {
-  context: { queryClient: QueryClient; project: Project; session: Session };
-  params: { policySlug: string };
-}) => loadPolicyWithCitations(queryClient, session, project.id, params.policySlug);
-
-const loadPolicyWithCitations = (
-  queryClient: QueryClient,
-  session: Session,
-  projectId: string,
-  slug: string,
-) =>
-  Promise.all([
-    loadPolicyPage(queryClient, projectId, slug).then(({ policy }) =>
-      loadKeptDraft(queryClient, session, "policy", policy),
-    ),
-    loadCitations(queryClient, projectId),
-  ]);
-
-async function loadCitations(queryClient: QueryClient, projectId: string) {
-  const { items } = await queryClient.ensureQueryData(processList(projectId));
-  await Promise.all(
-    citers(items).map((p) => queryClient.ensureQueryData(processOptions(projectId, p.id))),
-  );
-}
 
 export function usePolicy(project: Project, slug: string) {
   const row = bySlugProjectFirst(

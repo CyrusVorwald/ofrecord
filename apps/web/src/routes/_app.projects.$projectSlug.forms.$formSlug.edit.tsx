@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EditForm } from "@/components/forms/form-editor";
-import { formLoader } from "@/components/forms/form-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { useDropRestore } from "@/components/version-editor";
+import { formLoader } from "@/lib/forms";
 import { useProject } from "@/lib/tables";
 import { restoreSearch } from "@/lib/version-drafts";
 
