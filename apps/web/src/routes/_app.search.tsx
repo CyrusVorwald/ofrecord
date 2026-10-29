@@ -65,6 +65,8 @@ function SearchPage() {
             to="/search"
             search={{ ...(q ? { q } : {}), ...(t === "records" ? { type: t } : {}) }}
             replace
+            // The tab is the address's `type`, not the path both share.
+            activeOptions={{ exact: true, includeSearch: true }}
             aria-current={t === tab ? "page" : undefined}
             className={tabLink}
           >
