@@ -367,6 +367,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("a requester is not told of another requester's quote and justification; the starter still is", async () => {
+    // The clock ahead of the database's, as an earlier test can leave it: Sasha's grant and her own
+    // Case's Assignment are compared on the one clock, so a repair tells her nothing of it.
+    h.clock.set(new Date(h.clock.now().getTime() + 5_000));
     const sasha = await h.addMember("sasha", "Sasha Second");
     const theirs = await h.startPurchase({
       amount: "12.00",

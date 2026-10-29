@@ -170,9 +170,10 @@ async function applyAssignments(
   plan: Reconciled,
 ): Promise<void> {
   const { historyId } = input;
-  // A command's rows open with its transaction, whose entry gives them their instant; a repair's
-  // record its own instant, from the clock, which a read as of an instant compares.
-  const openedAt = historyId ? sql`now()` : sql`${scope.now}::timestamptz`;
+  // Every row opens at its operation's instant, from the clock, as its history entry and a Role
+  // grant are stamped: a read as of an instant compares them, and a repair compares a grant with
+  // the Assignment it may tell of (`openPoolAssignments`), so all are on one clock.
+  const openedAt = sql`${scope.now}::timestamptz`;
   if (plan.opened.length) {
     const opened = plan.opened.map((a) => ({ ...a, row: input.rowIdOf(a.requirementId) }));
     await tx.execute(
@@ -510,7 +511,9 @@ function assignedRoles(loaded: LoadedCase): Map<string, string> {
 
 /**
  * A Case's open pool Assignments, with the names of the Roles granted since it opened to whoever
- * opened it, counting only grants that cover the Assignment's Project.
+ * opened it, counting only grants that cover the Assignment's Project. Both rows take their
+ * operation's instant from the clock, which a test holds still, so two operations may share one:
+ * then the later id, monotonic within a process (`@ofrecord/db/ids`), is the later write.
  */
 function openPoolAssignments(tx: Tx, caseId: string) {
   return rows<{
@@ -523,7 +526,7 @@ function openPoolAssignments(tx: Tx, caseId: string) {
     tx,
     sql`SELECT a.id, cr.requirement_id, a.assignee_role, a.created_by_actor_id,
                ARRAY(SELECT g.role FROM ${activeGrants}
-                      WHERE g.actor_id = a.created_by_actor_id AND g.created_at > a.created_at
+                      WHERE g.actor_id = a.created_by_actor_id AND (g.created_at, g.id) > (a.created_at, a.id)
                         AND (g.project_id IS NULL OR g.project_id = a.project_id)) AS creator_roles_since
           FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
          WHERE a.case_id = ${caseId} AND a.status = 'open' AND a.assignee_actor_id IS NULL
