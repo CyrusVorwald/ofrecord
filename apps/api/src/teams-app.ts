@@ -1,4 +1,5 @@
 import { crc32, deflateSync } from "node:zlib";
+import { writeZip } from "@ofrecord/service";
 import type { TeamsApp } from "./profile.ts";
 
 /**
@@ -126,52 +127,32 @@ function ringIcon(size: number, ring: number[], fill: number[]): Buffer {
   ]);
 }
 
-/** A zip of `files`, stored uncompressed, as any unzip and Teams' upload read it. */
-function zip(files: { name: string; data: Buffer }[]): Buffer {
-  const locals: Buffer[] = [];
-  const central: Buffer[] = [];
-  let offset = 0;
-  for (const file of files) {
-    const name = Buffer.from(file.name, "utf8");
-    const sum = crc32(file.data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt32LE(sum, 14);
-    local.writeUInt32LE(file.data.length, 18);
-    local.writeUInt32LE(file.data.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    const entry = Buffer.alloc(46);
-    entry.writeUInt32LE(0x02014b50, 0);
-    entry.writeUInt16LE(20, 4);
-    entry.writeUInt16LE(20, 6);
-    entry.writeUInt32LE(sum, 16);
-    entry.writeUInt32LE(file.data.length, 20);
-    entry.writeUInt32LE(file.data.length, 24);
-    entry.writeUInt16LE(name.length, 28);
-    entry.writeUInt32LE(offset, 42);
-    locals.push(local, name, file.data);
-    central.push(entry, name);
-    offset += local.length + name.length + file.data.length;
-  }
-  const directory = Buffer.concat(central);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
+/**
+ * When every file in the package says it was last changed: fixed, so the package's bytes are the
+ * same for the same manifest on every build (quality api B-4).
+ */
+const PACKAGE_MODIFIED_AT = new Date("2026-01-01T00:00:00Z");
 
 /** The package: the manifest and its two icons, a 192 px colour one and a 32 px white outline. */
-export function teamsAppPackage(app: TeamsApp, publicUrl: string): Buffer {
-  return zip([
-    {
-      name: "manifest.json",
-      data: Buffer.from(JSON.stringify(teamsManifest(app, publicUrl), null, 2)),
-    },
-    { name: "color.png", data: ringIcon(192, [255, 255, 255, 255], [24, 24, 27, 255]) },
-    { name: "outline.png", data: ringIcon(32, [255, 255, 255, 255], [0, 0, 0, 0]) },
-  ]);
+export function teamsAppPackage(app: TeamsApp, publicUrl: string): Uint8Array {
+  return writeZip(
+    [
+      {
+        path: "manifest.json",
+        data: Buffer.from(JSON.stringify(teamsManifest(app, publicUrl), null, 2)),
+        contentType: "application/json",
+      },
+      {
+        path: "color.png",
+        data: ringIcon(192, [255, 255, 255, 255], [24, 24, 27, 255]),
+        contentType: "image/png",
+      },
+      {
+        path: "outline.png",
+        data: ringIcon(32, [255, 255, 255, 255], [0, 0, 0, 0]),
+        contentType: "image/png",
+      },
+    ],
+    { modifiedAt: PACKAGE_MODIFIED_AT },
+  );
 }

@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { ChatPorts } from "@ofrecord/ports";
 import type { Service } from "@ofrecord/service";
-import { sealConnect } from "@ofrecord/service/testing";
+import { readZip, sealConnect } from "@ofrecord/service/testing";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bindChat } from "./chat.ts";
@@ -360,12 +360,16 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     const answered = await t.app.request("/chat/teams/app.zip");
     expect(answered.status).toBe(200);
     expect(answered.headers.get("content-type")).toBe("application/zip");
-    const bytes = Buffer.from(await answered.arrayBuffer());
-    expect(bytes.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
-    const text = bytes.toString("latin1");
-    for (const name of ["manifest.json", "color.png", "outline.png"]) expect(text).toContain(name);
-    const start = text.indexOf("{");
-    const manifest = JSON.parse(text.slice(start, text.indexOf("\n}", start) + 2)) as {
+    // Read as an unzip reads it, each file whole (quality api B-4, T:T-9).
+    const files = new Map(
+      readZip(new Uint8Array(await answered.arrayBuffer())).map((e) => [e.path, e.data]),
+    );
+    expect([...files.keys()]).toEqual(["manifest.json", "color.png", "outline.png"]);
+    for (const icon of ["color.png", "outline.png"])
+      expect([...(files.get(icon)?.subarray(0, 8) ?? [])]).toEqual([
+        137, 80, 78, 71, 13, 10, 26, 10,
+      ]);
+    const manifest = JSON.parse(Buffer.from(files.get("manifest.json") ?? []).toString("utf8")) as {
       staticTabs: { entityId: string; contentUrl: string }[];
       webApplicationInfo: { resource: string };
       bots?: { scopes: string[] }[];

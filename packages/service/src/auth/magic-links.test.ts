@@ -565,7 +565,11 @@ describe.skipIf(!hasDatabase())("an External Participant's link", () => {
     const second = await decideByLink(h, link, "Submit").catch((e: unknown) => e);
     expect(isServiceError(second, "conflict")).toBe(true);
     expect(await rejections(dana.actor_id)).toEqual([
-      { detail: { reason: "used", on: "post" }, created_by_actor_id: dana.actor_id, actor_id: dana.actor_id },
+      {
+        detail: { reason: "used", on: "post" },
+        created_by_actor_id: dana.actor_id,
+        actor_id: dana.actor_id,
+      },
     ]);
   });
 
