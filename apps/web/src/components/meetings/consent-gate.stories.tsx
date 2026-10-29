@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
+import { settled } from "@/testing/stories";
 import { ConsentGate } from "./capture-bar";
 import type { Capture } from "./use-capture";
 
@@ -33,7 +34,7 @@ type Story = StoryObj<typeof meta>;
 /** A confirm: what the rules found, and Capture or Don't capture. */
 export const Confirm: Story = {
   play: async ({ args, userEvent }) => {
-    const dialog = within(await within(document.body).findByRole("dialog"));
+    const dialog = await settled(await within(document.body).findByRole("dialog"));
     await expect(dialog.getByText("Confirm before capturing")).toBeVisible();
     await expect(
       dialog.getByText("2 people from outside your organization invited."),

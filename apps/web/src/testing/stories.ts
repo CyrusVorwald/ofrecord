@@ -1585,6 +1585,22 @@ export const opened = (canvas: ReturnType<typeof within>, name: string) =>
   within(canvas.getByRole("group", { name }));
 
 /**
+ * A layer, or anything in one, once its opening has settled: shown, and every animation on the
+ * page that ends finished, so a single `toBeVisible()` after it never reads a layer still fading
+ * in (a story run under load reads it at opacity 0).
+ */
+export async function settled(layer: HTMLElement) {
+  await waitFor(() => expect(layer).toBeVisible());
+  await Promise.allSettled(
+    document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+      .map((a) => a.finished),
+  );
+  return within(layer);
+}
+
+/**
  * An open step's card with every folded row opened (authoring A15), for a story about a field in
  * one of them: Outcomes and the other settings stay as they are.
  */
