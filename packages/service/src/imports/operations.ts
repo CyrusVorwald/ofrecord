@@ -14,7 +14,16 @@ import { applyImport, undoImport } from "./apply.ts";
 import { notImportable, type Override } from "./cells.ts";
 import { autoMap, keyOf } from "./columns.ts";
 import { readSheet, SheetProblem } from "./csv.ts";
-import { countsOf, draftOf, jobOut, limitPlans, loadJob, writable } from "./job.ts";
+import {
+  countsOf,
+  draftOf,
+  type JobRow,
+  jobOut,
+  limitPlans,
+  loadJob,
+  lockedImport,
+  writable,
+} from "./job.ts";
 import { namingOf } from "./plan.ts";
 
 /**
@@ -203,8 +212,21 @@ type ImportListed = Omit<
  * reviewed or applied, and the worker deletes it a day after.
  */
 async function setDiscarded(ctx: OperationContext, importId: string, discarded: boolean) {
-  const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
-  const attributes = await writable(ctx, job.object_id, job.project_id);
+  const { seen, attributes, lock } = await lockedImport(ctx, importId);
+  refuseDiscard(ctx, seen);
+  const job = await lock();
+  refuseDiscard(ctx, job);
+  if (!!job.discarded_at !== discarded)
+    await ctx.tx.execute(
+      discarded
+        ? sql`UPDATE import_jobs SET discarded_at = ${ctx.now}, discarded_by_actor_id = ${ctx.actor.id} WHERE id = ${job.id}`
+        : sql`UPDATE import_jobs SET discarded_at = NULL, discarded_by_actor_id = NULL WHERE id = ${job.id}`,
+    );
+  return jobOut(ctx, await loadJob(ctx, job.id), attributes);
+}
+
+/** Refuses a discard or restore by anyone but the importer, or of an import that is no draft. */
+function refuseDiscard(ctx: OperationContext, job: JobRow) {
   // A draft is its importer's own, as Linear's drafts are (review R2-S2): no one else sets it
   // aside, so no importer finds theirs gone.
   if (job.created_by_actor_id !== ctx.actor.id)
@@ -216,13 +238,6 @@ async function setDiscarded(ctx: OperationContext, importId: string, discarded: 
         ? "This import is being applied, so it is not discarded."
         : "Only a draft import is discarded or restored; this one was applied.",
     });
-  if (!!job.discarded_at !== discarded)
-    await ctx.tx.execute(
-      discarded
-        ? sql`UPDATE import_jobs SET discarded_at = ${ctx.now}, discarded_by_actor_id = ${ctx.actor.id} WHERE id = ${job.id}`
-        : sql`UPDATE import_jobs SET discarded_at = NULL, discarded_by_actor_id = NULL WHERE id = ${job.id}`,
-    );
-  return jobOut(ctx, await loadJob(ctx, job.id), attributes);
 }
 
 const discardImport = implement(contracts.discardImport, {

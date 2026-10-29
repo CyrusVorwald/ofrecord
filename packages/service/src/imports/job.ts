@@ -36,6 +36,8 @@ export interface Outcome {
   /** Each updated Record's changed Attributes and their literals before, for its cases. */
   changed: Record<string, Record<string, Fact>>;
   kept?: z.infer<typeof contracts.ImportJob>["kept"];
+  /** The defaults its new Records left out, each with why and of how many (R3-N5). */
+  defaults_left_out?: { attribute: string; why: string; records: number }[];
 }
 
 export interface JobRow {
@@ -141,10 +143,22 @@ function requireDraft(job: JobRow) {
     });
 }
 
+/**
+ * An import read first without its lock (R3-S2): an apply in the background holds that lock for
+ * its whole length, so a change asked of the import meanwhile is answered at once with why, not
+ * "OfRecord is busy" after the lock's wait. Then locked, for the change.
+ */
+export async function lockedImport(ctx: OperationContext, importId: string) {
+  const seen = await loadJob(ctx, importId);
+  const attributes = await writable(ctx, seen.object_id, seen.project_id);
+  return { seen, attributes, lock: () => loadJob(ctx, importId, sql`FOR UPDATE`) };
+}
+
 /** A draft import, locked, and its Object's Attributes, once the caller may write its records. */
 export async function draftOf(ctx: OperationContext, importId: string) {
-  const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
-  const attributes = await writable(ctx, job.object_id, job.project_id);
+  const { seen, attributes, lock } = await lockedImport(ctx, importId);
+  requireDraft(seen);
+  const job = await lock();
   requireDraft(job);
   return { job, attributes };
 }
@@ -179,6 +193,9 @@ async function readableRecords(ctx: OperationContext, ids: readonly (string | nu
   return new Set(found.map((r) => r.id));
 }
 
+/** Whether the import is applying in the background, with the plan it kept. */
+const applyingWithPlan = (job: JobRow) => !!job.applying_at && "rows" in job.outcome;
+
 /** The job's rows, its plan while a draft, else what it did, with its cells while it keeps them. */
 async function plannedOf(
   ctx: OperationContext,
@@ -186,7 +203,8 @@ async function plannedOf(
   attributes: readonly AttributeDef[],
   naming: AttributeDef | null,
 ) {
-  if (job.status === "draft") {
+  // An import applying in the background answers the plan kept as Import was pressed (R3-S4).
+  if (job.status === "draft" && !applyingWithPlan(job)) {
     const plan = await planRows(ctx, job.object_id, attributes, planInput(job), naming);
     return {
       match: plan.match?.slug ?? null,
@@ -225,7 +243,7 @@ export async function jobOut(
     listed.map((r) => r.record_id),
   );
   const review =
-    job.status === "draft"
+    job.status === "draft" && !applyingWithPlan(job)
       ? await distinctValues(ctx.tx, attributes, planInput(job), contracts.IMPORT_REVIEW_VALUES)
       : { values: [], totals: [] };
   const partners = currencyPartners(attributes, job.mapping, job.columns);
@@ -287,5 +305,7 @@ export async function jobOut(
     discarded_at: iso(job.discarded_at),
     discarded_by_actor_id: job.discarded_by_actor_id,
     kept: job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null,
+    defaults_left_out:
+      job.status === "draft" ? [] : ((job.outcome as Outcome).defaults_left_out ?? []),
   };
 }

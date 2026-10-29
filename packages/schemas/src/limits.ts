@@ -61,6 +61,22 @@ export function fileName(raw: string): string {
 export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
+ * The most values one import writes (records-lists R3-S1): rows that write by the columns mapped,
+ * measured so its one transaction stays under about 60 seconds, the longest any import holds the
+ * records it updates. A larger file is split, or fewer of its columns mapped.
+ */
+export const IMPORT_MAX_CELLS = 30_000;
+
+/** Why an import writing `rows` rows by `columns` mapped columns is too large, or null. */
+export function importTooLarge(rows: number, columns: number): string | null {
+  const cells = rows * Math.max(1, columns);
+  if (cells <= IMPORT_MAX_CELLS) return null;
+  const each = Math.max(1, Math.floor(IMPORT_MAX_CELLS / Math.max(1, columns)));
+  const n = (v: number) => v.toLocaleString("en-US");
+  return `This import writes ${n(cells)} values, more than the ${n(IMPORT_MAX_CELLS)} one import writes. Split the file into parts of ${n(each)} rows or fewer, or map fewer columns.`;
+}
+
+/**
  * How many rows a list's CSV is answered at once with (wave 7, RL-1; export-standard.md): Linear's
  * at-once ceiling. A longer list is built in the background as an export, and one longer than
  * `LIST_EXPORT_MAX_ROWS` is refused, never cut short.

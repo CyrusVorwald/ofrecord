@@ -58,6 +58,7 @@ export const refusalCodes = [
   "home-view-unavailable",
   "import-done",
   "import-empty",
+  "import-too-large",
   "intake-check-required",
   "invalid-requirement",
   "join-domain-public",

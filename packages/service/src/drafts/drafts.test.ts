@@ -2,7 +2,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
-import { createHarness, type Harness, hasDatabase, untilWaiting } from "../testing/harness.ts";
+import {
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  untilWaiting,
+} from "../testing/harness.ts";
 import { ONLY_YOU, STALE } from "./send.ts";
 
 /**
@@ -159,6 +165,30 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
       mcp,
     );
     expect(retry.body.draft).toMatchObject({ id, status: "sent" });
+  });
+
+  it("judges a Draft held from a call pinned before the email check at the newest version when it is sent (records-lists R3-N6)", async () => {
+    // ADR 0015, section 2: the pin keeps its own rules for the call, not for the Draft it held.
+    const input = {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Held Co", email: ["not an address"] },
+    };
+    const held = await h.runFull<Drafted>("create-record", "admin", input, {
+      ...mcp,
+      apiVersion: "2026-10-11",
+    });
+    expect(held.status).toBe(202);
+    const detail = await h.run<Detail>("get-draft", "admin", { draft_id: held.body.draft.id });
+    const sent = await failure(
+      h.run(
+        "send-draft",
+        "admin",
+        { draft_id: held.body.draft.id, input, base_version: detail.base_version },
+        web,
+      ),
+    );
+    expect(sent.code).toBe("invalid");
+    expect(sent.details.issues).toEqual([expect.objectContaining({ path: ["values", "email"] })]);
   });
 
   it("drafts a judgement, refuses a stale send until it is reviewed again, and records the Draft on the decision", async () => {

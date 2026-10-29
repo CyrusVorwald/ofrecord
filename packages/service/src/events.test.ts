@@ -326,6 +326,37 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
     expect(only && only.message.id < ahead).toBe(true);
   });
 
+  it("gives a transaction's events sequences in the order they were queued, the System's among them", async () => {
+    const subjects = Array.from({ length: 40 }, () => randomUUID());
+    // Runs of the writer's events and of the System's, each run one statement (R3-S1).
+    const bySystem = (n: number) => Math.floor(n / 7) % 2 === 1;
+    await h.inContext("admin", async (ctx) =>
+      ctx.emit(
+        subjects.map((subjectId, n) => ({
+          type: "record.updated" as const,
+          subjectId,
+          projectId: null,
+          payload: { n },
+          ...(bySystem(n) ? { system: true } : {}),
+        })),
+      ),
+    );
+    const written = await h.sql("admin", (tx) =>
+      rows<{ subject_id: string; sequence: string }>(
+        tx,
+        sql`SELECT subject_id, sequence FROM events
+             WHERE subject_id = ANY(${`{${subjects.join(",")}}`}::uuid[]) ORDER BY sequence`,
+      ),
+    );
+    expect(written.map((w) => w.subject_id)).toEqual(subjects);
+    expect(Number(written.at(-1)?.sequence)).toBe(
+      await newestEventSequence(h.db, {
+        organizationId: h.organization.organizationId,
+        actorId: h.people.admin.id,
+      }),
+    );
+  });
+
   it("answers the newest sequence of every Project, while the Member reads none of the rows", async () => {
     const reviewer = {
       organizationId: h.organization.organizationId,

@@ -1174,17 +1174,32 @@ export async function afterRecordChange(
   recordId: string,
   previous: Record<string, Fact>,
 ): Promise<void> {
+  await afterRecordsChange(ctx, [{ recordId, previous }]);
+}
+
+/** `afterRecordChange` for many Records, in one read of their Cases (records-lists R3-S1). */
+export async function afterRecordsChange(
+  ctx: OperationContext,
+  changes: readonly { recordId: string; previous: Record<string, Fact> }[],
+): Promise<void> {
+  if (!changes.length) return;
+  const previousOf = new Map(changes.map((c) => [c.recordId, c.previous]));
   await asSystem(ctx.tx, ctx.session, async (tx, system) => {
-    const cases = await rows<{ id: string }>(
+    const cases = await rows<{ id: string; record_id: string }>(
       tx,
-      sql`SELECT id FROM cases WHERE record_id = ${recordId} ORDER BY id`,
+      sql`SELECT id, record_id FROM cases WHERE record_id = ANY(${uuidArray([...previousOf.keys()])}) ORDER BY id`,
     );
     await reevaluateCase.enqueueAll(
       tx,
       { ...scopeOf(ctx), actorId: system.id },
-      cases.map((c) => ({ case_id: c.id, changed: Object.entries(previous) })),
+      cases.map((c) => ({
+        case_id: c.id,
+        changed: Object.entries(previousOf.get(c.record_id) ?? {}),
+      })),
     );
-    await rebuildCasesReferencing(tx, { ...scopeOf(ctx), actorId: system.id }, recordId);
+    await rebuildCasesReferencing(tx, { ...scopeOf(ctx), actorId: system.id }, [
+      ...previousOf.keys(),
+    ]);
   });
 }
 

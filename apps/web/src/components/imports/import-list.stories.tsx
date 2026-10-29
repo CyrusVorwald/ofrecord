@@ -55,6 +55,7 @@ const answered = (item: ImportSummary): ImportJob => ({
   discarded_by_actor_id: null,
   apply_error: null,
   kept: null,
+  defaults_left_out: [],
 });
 
 const listed = (items: ImportSummary[]) => [

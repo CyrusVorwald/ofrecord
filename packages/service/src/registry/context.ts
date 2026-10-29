@@ -11,7 +11,7 @@ import {
   systemPermissions,
 } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
-import { one, rows, type Tx, withSession } from "../session/index.ts";
+import { one, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
 import type {
   CallerContext,
@@ -232,23 +232,60 @@ export async function writeEvents(
       if (found?.[`f${i}`]) await follower.queue(tx, scope, change);
   }
   await lockTx(tx, "events", scope.organizationId);
-  let lastSequence = 0;
-  for (const e of events) {
-    const insert = (into: Tx) =>
-      rows<{ sequence: string }>(
-        into,
-        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
-            VALUES (${uuidv7()}, ${scope.organizationId}, ${e.projectId}, ${e.type}, ${e.subjectId}, ${e.caseId ?? null}, ${jsonb(e.payload)}, ${e.at ?? scope.now}, ${scope.actorId})
-            RETURNING sequence`,
-      );
-    const [written] = e.system && system ? await asActor(tx, system.id, insert) : await insert(tx);
-    lastSequence = Number(written?.sequence);
-  }
+  const lastSequence = await insertEvents(tx, scope, events, system?.id);
   const notification: EventNotification = {
     organization_id: scope.organizationId,
     last_sequence: lastSequence,
   };
   await tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notification)})`);
+  return lastSequence;
+}
+
+/**
+ * Inserts `events` in their order, each run of events by one author (the System, or the writer)
+ * one statement, so a bulk write holds the events lock for milliseconds, not one round trip an
+ * event (records-lists R3-S1); answers the last sequence written.
+ */
+async function insertEvents(
+  tx: Tx,
+  scope: Scope,
+  events: readonly OutboundEvent[],
+  systemId: string | undefined,
+): Promise<number> {
+  const runs: { system: boolean; events: OutboundEvent[] }[] = [];
+  for (const e of events) {
+    const bySystem = !!(e.system && systemId);
+    const last = runs.at(-1);
+    if (last && last.system === bySystem) last.events.push(e);
+    else runs.push({ system: bySystem, events: [e] });
+  }
+  let lastSequence = 0;
+  for (const run of runs) {
+    const listed = run.events.map((e, n) => ({
+      n,
+      id: uuidv7(),
+      project_id: e.projectId,
+      type: e.type,
+      subject_id: e.subjectId,
+      case_id: e.caseId ?? null,
+      payload: e.payload,
+      occurred_at: (e.at ?? scope.now).toISOString(),
+    }));
+    const insert = (into: Tx) =>
+      one<{ sequence: string | null }>(
+        into,
+        sql`WITH written AS (
+              INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
+              SELECT e.id, ${scope.organizationId}, e.project_id, e.type, e.subject_id, e.case_id, e.payload, e.occurred_at, ${scope.actorId}
+                FROM jsonb_to_recordset(${jsonb(listed)})
+                  AS e(n int, id uuid, project_id uuid, type text, subject_id uuid, case_id uuid, payload jsonb, occurred_at timestamptz)
+               ORDER BY e.n
+              RETURNING sequence)
+            SELECT max(sequence) AS sequence FROM written`,
+      );
+    const written = run.system && systemId ? await asActor(tx, systemId, insert) : await insert(tx);
+    lastSequence = Number(written?.sequence);
+  }
   return lastSequence;
 }
 

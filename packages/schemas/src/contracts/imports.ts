@@ -16,11 +16,12 @@ import { MAX_SLUG_LENGTH } from "../slug.ts";
  */
 
 /**
- * The most rows that write an import applies at once, while the person waits: about 6 seconds at
- * the 24 ms a row measured (records-lists R2-S4), well inside a proxy's 30. A larger import is
- * applied in the background as one transaction, and its importer told in their Inbox.
+ * The most cells an import writes at once, while the person waits: rows that write by the columns
+ * mapped to an attribute (records-lists R3-S1), so the at-once path stays under about 2 seconds
+ * whatever the file's width: measured at about 0.85 ms a value, 2,000 in 1.7 s. A larger import is applied in the background as one transaction, and
+ * its importer told in their Inbox.
  */
-export const IMPORT_APPLY_AT_ONCE_ROWS = 250;
+export const IMPORT_APPLY_AT_ONCE_CELLS = 2_000;
 
 /** The most rows and columns a file may hold; its size is `IMPORT_MAX_BYTES`. */
 export const IMPORT_MAX_ROWS = 5000;
@@ -204,8 +205,8 @@ export const ImportJob = z
     undone_at: z.string().nullable(),
     undone_by_actor_id: z.string().nullable(),
     /**
-     * When its importer pressed Import for an import of more than `IMPORT_APPLY_AT_ONCE_ROWS` rows
-     * that write, which is being applied in the background; null otherwise (R2-S4).
+     * When its importer pressed Import for an import of more than `IMPORT_APPLY_AT_ONCE_CELLS`
+     * cells to write, which is being applied in the background; null otherwise (R2-S4).
      */
     applying_at: since(z.string().nullable(), "2026-10-21"),
     /** Why the background apply did not happen, in plain words; null otherwise. */
@@ -226,6 +227,14 @@ export const ImportJob = z
         ),
       })
       .nullable(),
+    /**
+     * The defaults its new records left out because the check refuses them, each with why and of
+     * how many records, as `create-record` answers `defaults_left_out` (R3-N5); empty for a draft.
+     */
+    defaults_left_out: since(
+      z.array(z.object({ attribute: z.string(), why: z.string(), records: z.int() })),
+      "2026-10-21",
+    ),
   })
   .meta({ id: "ImportJob" });
 
@@ -324,9 +333,9 @@ export const applyImport = contract({
   output: ImportJob,
   permissions: ["project.write"],
   confirmation: "Import the rows as the plan says.",
-  errors: ["project-archived", "import-done", "import-empty"],
+  errors: ["project-archived", "import-done", "import-empty", "import-too-large"],
   description:
-    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. An import of more than 250 rows that write is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import is refused other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. It may be undone as one batch for a day.",
+    "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One writing more than `IMPORT_MAX_CELLS` (30,000 values, about a minute in one transaction) is refused `import-too-large`, saying how to split it. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
 });
 
 export const undoImport = contract({

@@ -66,13 +66,20 @@ export const rebuildCases = (tx: Tx, scope: Scope, caseIds: SQL) =>
  * the Record: a renamed Record's referencing Cases, which it titles again, and a Party's, whose
  * people changed.
  */
-export async function rebuildCasesReferencing(tx: Tx, scope: Scope, recordId: string) {
+export async function rebuildCasesReferencing(
+  tx: Tx,
+  scope: Scope,
+  recordIds: string | readonly string[],
+) {
+  const ids = typeof recordIds === "string" ? [recordIds] : [...recordIds];
+  if (!ids.length) return;
+  // One query for every Record, so an import's thousands of changes are one statement (R3-S1).
   await rebuildCases(
     tx,
     scope,
     sql`SELECT c.id FROM cases c
           JOIN attribute_values v ON (v.record_id = c.record_id OR v.case_id = c.id) AND v.active_until IS NULL
-         WHERE c.final_state IS NULL AND v.reference_record_id = ${recordId}`,
+         WHERE c.final_state IS NULL AND v.reference_record_id = ANY(${uuidArray(ids)})`,
   );
 }
 

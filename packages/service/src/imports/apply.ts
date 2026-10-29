@@ -1,21 +1,26 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, jobFailure } from "@ofrecord/engine";
 import type { ActorKind } from "@ofrecord/schemas";
+import type { ApiVersion } from "@ofrecord/schemas/api-versions";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
+import { importTooLarge } from "@ofrecord/schemas/limits";
+import { defaultsLeftOut } from "@ofrecord/schemas/value-checks";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { isServiceError, refused, ServiceError } from "../errors.ts";
+import { isServiceError, notPermitted, refused, ServiceError } from "../errors.ts";
+import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { createNotice } from "../notifications/index.ts";
 import { asSystem } from "../permissions.ts";
-import { afterRecordChange } from "../records/index.ts";
-import { type AttributeDef, readValues, setValues, withDefaults } from "../records/values.ts";
+import { afterRecordChange, afterRecordsChange } from "../records/index.ts";
+import { type RecordWrite, setManyValues } from "../records/many-values.ts";
+import { type AttributeDef, readRecordValues, setValues, withDefaults } from "../records/values.ts";
 import { inSavepoint } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { jsonb, uuidArray } from "../sql.ts";
-import { valueCheckOptions, withLenientContacts } from "../value-era.ts";
+import { valueCheckOptions, withChecksAt, withLenientContacts } from "../value-era.ts";
 import {
   countsOf,
   draftOf,
@@ -55,11 +60,15 @@ function countsMoved(before: Counts, now: Counts): string {
     .join(", and ");
 }
 
-/** Locks the records `ids` names in one order, as every writer of a Record locks it first. */
+/**
+ * Locks the records `ids` names in one order, as every writer of a Record locks it first:
+ * `FOR NO KEY UPDATE`, as an `UPDATE` itself takes, so a comment, a case or a draft that only
+ * names one of them waits for no import (records-lists R3-S3).
+ */
 async function lockRecords(ctx: OperationContext, ids: readonly string[]) {
   if (ids.length)
     await ctx.tx.execute(
-      sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(ids)])}) ORDER BY id FOR UPDATE`,
+      sql`SELECT id FROM records WHERE id = ANY(${uuidArray([...new Set(ids)])}) ORDER BY id FOR NO KEY UPDATE`,
     );
 }
 
@@ -91,68 +100,131 @@ function overAddresses(
   );
 }
 
-/** Writes one planned row: a new Record with its values, or the matched Record's changed values. */
-async function applyRow(
+/** The most new Records one statement inserts. */
+const RECORDS_A_STATEMENT = 5_000;
+
+/** Inserts the new Records, a few thousand a statement. */
+async function insertRecords(
+  ctx: OperationContext,
+  job: JobRow,
+  ids: readonly string[],
+  now: Date,
+) {
+  for (let i = 0; i < ids.length; i += RECORDS_A_STATEMENT)
+    await ctx.tx.execute(
+      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id)
+          SELECT id, ${ctx.session.organizationId}, ${job.project_id}, ${job.object_id}, ${now}, ${ctx.actor.id}
+            FROM unnest(${uuidArray(ids.slice(i, i + RECORDS_A_STATEMENT))}) AS id`,
+    );
+}
+
+/**
+ * The defaults the new Records leave out because the check refuses them (R3-N5), each once for the
+ * import with how many Records it left it out of, so the result says it as `create-record` does.
+ */
+function defaultsLeftOutOf(attributes: readonly AttributeDef[], created: readonly PlannedRow[]) {
+  const said = new Map<string, { attribute: string; why: string; records: number }>();
+  for (const row of created)
+    for (const left of defaultsLeftOut(attributes, row.values, valueCheckOptions())) {
+      const was = said.get(left.attribute);
+      said.set(left.attribute, { ...left, records: (was?.records ?? 0) + 1 });
+    }
+  return [...said.values()];
+}
+
+/**
+ * Writes every planned row in a few statements whatever the count (records-lists R3-S1): the new
+ * Records, one read of the matched Records' values, then every value through `setManyValues`, one
+ * read of their Cases, and their events. Each new Record takes its attributes' defaults, as
+ * create-record makes one (review R2-S3); a matched Record keeps its address's other parts.
+ */
+async function writeRows(
   ctx: OperationContext,
   job: JobRow,
   attributes: AttributeDef[],
-  row: PlannedRow,
+  plan: Awaited<ReturnType<typeof planRows>>,
   at: { now: Date; outcome: Outcome },
 ) {
-  const scope = importScope(ctx, job, at.now);
-  const event = { subjectId: "", projectId: job.project_id, at: at.now };
-  if (row.outcome === "create") {
-    const id = uuidv7();
-    await ctx.tx.execute(
-      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${job.project_id}, ${job.object_id}, ${at.now}, ${ctx.actor.id})`,
-    );
-    // A new record takes its attributes' defaults, as create-record makes one (review R2-S3).
-    await setValues(
-      ctx.tx,
-      scope,
-      { record_id: id },
-      attributes,
-      withDefaults(attributes, row.values, valueCheckOptions()),
-    );
-    ctx.emit([
-      {
-        ...event,
-        type: "record.created",
-        subjectId: id,
-        payload: { record_id: id, object_id: job.object_id },
-      },
-    ]);
-    return id;
-  }
-  const recordId = row.record_id as string;
-  const before = await readValues(ctx.tx, { record_id: recordId }, attributes, null);
-  const { changed, previous } = await setValues(
-    ctx.tx,
-    scope,
-    { record_id: recordId },
-    attributes,
-    overAddresses(attributes, row.values, before),
+  const idOf = new Map<PlannedRow, string>();
+  for (const row of plan.rows)
+    if (row.outcome === "create") idOf.set(row, uuidv7());
+    else if (row.outcome === "update") idOf.set(row, row.record_id as string);
+  const created = plan.rows.filter((r) => r.outcome === "create");
+  await insertRecords(
+    ctx,
+    job,
+    created.map((r) => idOf.get(r) as string),
+    at.now,
   );
-  if (changed.length) {
-    // A record two rows reach keeps the values from before the first (review B1), though the plan
-    // lets one row alone update a record.
-    at.outcome.before[recordId] = {
-      ...Object.fromEntries(changed.map((s) => [s, before[s] ?? null])),
-      ...at.outcome.before[recordId],
-    };
-    at.outcome.changed[recordId] = { ...previous, ...at.outcome.changed[recordId] };
-    await afterRecordChange(ctx, recordId, previous);
-    ctx.emit([
-      {
-        ...event,
-        type: "record.updated",
-        subjectId: recordId,
-        payload: { record_id: recordId, object_id: job.object_id, attributes: changed },
-      },
-    ]);
-  }
-  return recordId;
+  // The plan lets one row alone update a Record (review B1); a second would lay its values over.
+  const updated = new Map<string, Record<string, unknown>>();
+  for (const row of plan.rows)
+    if (row.outcome === "update") {
+      const id = row.record_id as string;
+      updated.set(id, { ...updated.get(id), ...row.values });
+    }
+  const ids = [...updated.keys()];
+  const current = await readRecordValues(
+    ctx.tx,
+    ids.map((id) => ({ id, attributes })),
+    null,
+  );
+  const writes: RecordWrite[] = [
+    ...created.map((row) => ({
+      record_id: idOf.get(row) as string,
+      values: withDefaults(attributes, row.values, valueCheckOptions()),
+      current: null,
+    })),
+    ...ids.map((id, i) => ({
+      record_id: id,
+      values: overAddresses(attributes, updated.get(id) ?? {}, current[i] ?? {}),
+      current: current[i] ?? {},
+    })),
+  ];
+  const written = await setManyValues(ctx.tx, importScope(ctx, job, at.now), attributes, writes);
+  const changes: { recordId: string; previous: Record<string, Fact> }[] = [];
+  const changedOf = new Map<string, string[]>();
+  ids.forEach((id, i) => {
+    const { changed, previous } = written[created.length + i] ?? { changed: [], previous: {} };
+    if (!changed.length) return;
+    const before = current[i] ?? {};
+    at.outcome.before[id] = Object.fromEntries(changed.map((s) => [s, before[s] ?? null]));
+    at.outcome.changed[id] = previous;
+    changes.push({ recordId: id, previous });
+    changedOf.set(id, changed);
+  });
+  await afterRecordsChange(ctx, changes);
+  // Each row's event in the file's order, as the rows were once written one by one.
+  const event = { projectId: job.project_id, at: at.now };
+  ctx.emit(
+    plan.rows.flatMap((row): OutboundEvent[] => {
+      const id = idOf.get(row);
+      if (!id) return [];
+      if (row.outcome === "create")
+        return [
+          {
+            ...event,
+            type: "record.created" as const,
+            subjectId: id,
+            payload: { record_id: id, object_id: job.object_id },
+          },
+        ];
+      const changed = changedOf.get(id);
+      // A Record two rows reach has one event, at its first row.
+      if (!changed) return [];
+      changedOf.delete(id);
+      return [
+        {
+          ...event,
+          type: "record.updated" as const,
+          subjectId: id,
+          payload: { record_id: id, object_id: job.object_id, attributes: changed },
+        },
+      ];
+    }),
+  );
+  at.outcome.defaults_left_out = defaultsLeftOutOf(attributes, created);
+  return idOf;
 }
 
 /**
@@ -190,6 +262,34 @@ async function checkedPlan(
   return { plan, counts };
 }
 
+/** The rows a plan writes and the columns mapped to an attribute, whose product is its cells. */
+const sizeOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow) => {
+  const counts = countsOf(plan.rows);
+  return { rows: counts.create + counts.update, columns: job.mapping.filter((m) => m).length };
+};
+
+/** The cells a plan writes: each writing row by the columns mapped to an attribute. */
+const cellsOf = (plan: Awaited<ReturnType<typeof planRows>>, job: JobRow) => {
+  const { rows, columns } = sizeOf(plan, job);
+  return rows * Math.max(1, columns);
+};
+
+/** The plan as Import was pressed, kept while it applies in the background (R3-S4). */
+const pendingOutcome = (plan: Awaited<ReturnType<typeof planRows>>): Outcome => ({
+  match: plan.match?.slug ?? null,
+  match_by: plan.match_by,
+  rows: plan.rows.map(({ row, outcome, record_id, problems, skip_reason, matched_by }) => ({
+    row,
+    outcome,
+    record_id,
+    problems,
+    skip_reason,
+    matched_by,
+  })),
+  before: {},
+  changed: {},
+});
+
 /** Writes the plan's rows in the caller's transaction and marks the import applied, Undo open a day. */
 async function applyPlan(
   ctx: OperationContext,
@@ -209,19 +309,15 @@ async function applyPlan(
     before: {},
     changed: {},
   };
-  for (const row of plan.rows) {
-    const record_id =
-      row.outcome === "skip" ? null : await applyRow(ctx, job, attributes, row, { now, outcome });
-    const { problems, skip_reason, matched_by } = row;
-    outcome.rows.push({
-      row: row.row,
-      outcome: row.outcome,
-      record_id,
-      problems,
-      skip_reason,
-      matched_by,
-    });
-  }
+  const idOf = await writeRows(ctx, job, attributes, plan, { now, outcome });
+  outcome.rows = plan.rows.map((r) => ({
+    row: r.row,
+    outcome: r.outcome,
+    record_id: idOf.get(r) ?? null,
+    problems: r.problems,
+    skip_reason: r.skip_reason,
+    matched_by: r.matched_by,
+  }));
   const until = new Date(now.getTime() + contracts.IMPORT_UNDO_MS);
   await ctx.tx.execute(
     sql`UPDATE import_jobs SET status = 'applied', outcome = ${jsonb(outcome)}, applied_at = ${now},
@@ -235,19 +331,34 @@ export const applyImport = implement(contracts.applyImport, {
   scope: "handler",
   async handler(ctx, input) {
     const { job, attributes } = await draftOf(ctx, input.import_id);
+    // A draft is imported by the person who started it, as only they discard it (R3-N4), so the
+    // job runs as the one its notice tells.
+    if (job.created_by_actor_id !== ctx.actor.id)
+      throw notPermitted("Only the person who started this import imports it.");
     limitPlans(ctx, job.id);
-    const { plan, counts } = await checkedPlan(ctx, job, attributes, input);
+    const { plan } = await checkedPlan(ctx, job, attributes, input);
+    // No import holds its transaction past about a minute (R3-S1): a larger one is split.
+    const { rows: writing, columns } = sizeOf(plan, job);
+    const tooLarge = importTooLarge(writing, columns);
+    if (tooLarge) throw refused({ code: "import-too-large", message: tooLarge });
     // A large import is applied in the background, as one transaction as its importer, so no
     // request waits on it past a proxy's limit and no part of it is ever committed alone (R2-S4).
-    if (counts.create + counts.update > contracts.IMPORT_APPLY_AT_ONCE_ROWS) {
+    // What is large is counted in cells written, rows by mapped columns (R3-S1).
+    if (cellsOf(plan, job) > contracts.IMPORT_APPLY_AT_ONCE_CELLS) {
+      // The plan as Import was pressed is kept, so the import answers it while it applies, and
+      // no read of it plans the file again beside the apply (R3-S4).
       await ctx.tx.execute(
-        sql`UPDATE import_jobs SET applying_at = ${ctx.now}, apply_error = NULL WHERE id = ${job.id}`,
+        sql`UPDATE import_jobs SET applying_at = ${ctx.now}, apply_error = NULL,
+                   outcome = ${jsonb(pendingOutcome(plan))}
+             WHERE id = ${job.id}`,
       );
       await applyInBackground.enqueue(ctx.tx, scopeOf(ctx), {
         import_id: job.id,
         actor_id: ctx.actor.id,
         plan_version: input.plan_version,
         expected: input.expected,
+        // Planned in the job at the version Import was pressed at (R3-N7).
+        ...(ctx.apiVersion ? { api_version: ctx.apiVersion } : {}),
       });
       return jobOut(ctx, await loadJob(ctx, job.id), attributes);
     }
@@ -282,7 +393,8 @@ async function toldImporter(
 /** Sets a background apply aside with why, so its importer may look over the plan again. */
 async function notApplied(ctx: OperationContext, importId: string, why: string) {
   await ctx.tx.execute(
-    sql`UPDATE import_jobs SET applying_at = NULL, apply_error = ${why} WHERE id = ${importId} AND status = 'draft'`,
+    sql`UPDATE import_jobs SET applying_at = NULL, apply_error = ${why}, outcome = '{}'::jsonb
+         WHERE id = ${importId} AND status = 'draft'`,
   );
 }
 
@@ -301,6 +413,8 @@ export const applyInBackground = defineJobKind({
     actor_id: z.string(),
     plan_version: z.int(),
     expected: z.object({ create: z.int(), update: z.int(), skip: z.int() }),
+    /** The version Import was pressed at, which the job plans and checks values at (R3-N7). */
+    api_version: z.string().optional(),
   }),
   key: (p) => `apply-import:${p.import_id}`,
   maxAttempts: 3,
@@ -317,17 +431,19 @@ export const applyInBackground = defineJobKind({
     if (!importer) return;
     let said: { applied: boolean; sentence: string } | null = null;
     try {
-      said = await worker.actingAs(
-        { id: importer.id, kind: importer.kind, displayName: importer.display_name },
-        async (ctx) => {
-          const { job: draft, attributes, done } = await draftForBackground(ctx, import_id);
-          // Applied by an earlier attempt that ended before telling its importer: told now.
-          if (done) return { applied: true, sentence: `is done: ${doneWords(done)}` };
-          if (!draft) return null;
-          const { plan, counts } = await checkedPlan(ctx, draft, attributes, job.payload);
-          await applyPlan(ctx, draft, attributes, plan);
-          return { applied: true, sentence: `is done: ${doneWords(counts)}` };
-        },
+      said = await withChecksAt(job.payload.api_version as ApiVersion | undefined, () =>
+        worker.actingAs(
+          { id: importer.id, kind: importer.kind, displayName: importer.display_name },
+          async (ctx) => {
+            const { job: draft, attributes, done } = await draftForBackground(ctx, import_id);
+            // Applied by an earlier attempt that ended before telling its importer: told now.
+            if (done) return { applied: true, sentence: `is done: ${doneWords(done)}` };
+            if (!draft) return null;
+            const { plan, counts } = await checkedPlan(ctx, draft, attributes, job.payload);
+            await applyPlan(ctx, draft, attributes, plan);
+            return { applied: true, sentence: `is done: ${doneWords(counts)}` };
+          },
+        ),
       );
     } catch (error) {
       if (!isServiceError(error)) throw error;
@@ -337,6 +453,12 @@ export const applyInBackground = defineJobKind({
       said = { applied: false, sentence: `could not be applied: ${why}` };
     }
     if (!said) return;
+    // Thousands of new rows are read with fresh statistics, so the search a person makes next
+    // plans for them (R3-N1); a failure here leaves autovacuum to it and the import as it is.
+    if (said.applied)
+      await worker
+        .transaction((ctx) => ctx.tx.execute(sql`SELECT analyze_record_values()`))
+        .catch((error: unknown) => console.error("analyze after an import failed", error));
     const told = said;
     await worker.transaction(async (ctx) => {
       const row = await one<{ id: string; file_name: string; created_by_actor_id: string }>(
@@ -387,9 +509,11 @@ const doneWords = ({ create, update, skip }: Counts) =>
  */
 async function draftForBackground(ctx: OperationContext, importId: string) {
   const job = await loadJob(ctx, importId, sql`FOR UPDATE`);
-  const attributes = await writable(ctx, job.object_id, job.project_id);
+  // Applied is read before the importer's permission (R3-N3): a retry after the commit tells them
+  // it is done, though they may have lost write access since.
   if (job.status === "applied")
-    return { job: null, attributes, done: countsOf((job.outcome as Outcome).rows) };
+    return { job: null, attributes: [], done: countsOf((job.outcome as Outcome).rows) };
+  const attributes = await writable(ctx, job.object_id, job.project_id);
   if (job.status !== "draft" || !job.applying_at) return { job: null, attributes, done: null };
   return { job, attributes, done: null };
 }
