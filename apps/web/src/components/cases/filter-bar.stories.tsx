@@ -486,53 +486,44 @@ export const FromThePalette: Story = {
 };
 
 /**
- * At 390 px the search sits behind an icon and the filters open in a sheet, a select each, with
- * how many are set on the button.
+ * At 390 px the search sits behind an icon and Filter opens the one Filter menu, the desktop's
+ * groups, search and counts, as a sheet at the screen's foot (RL-17); each filter set is a chip
+ * on a row of its own, and Display is its own control.
  */
-export const FilterSheet: Story = {
-  name: "The filter sheet, phone",
+export const PhoneFilter: Story = {
+  name: "The filter menu, phone",
   globals: { viewport: { value: "phone" } },
   args: { search: { final_state: "active", overdue: true } },
   play: async ({ canvas, args, userEvent }) => {
     await expect(canvas.getByRole("button", { name: "Search" })).toBeVisible();
     await expect(canvas.queryByRole("searchbox")).toBeNull();
-    const open = canvas.getByRole("button", { name: "Filter 2" });
+    // Each filter set is its chip, cleared by its own control.
+    await expect(canvas.getByRole("button", { name: "Clear overdue" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: /^Display/ })).toBeVisible();
+    const open = canvas.getByRole("combobox", { name: "Filter", exact: true });
     await expect(open.offsetHeight).toBe(44);
     await userEvent.click(open);
-    const sheet = within(await screen.findByRole("dialog"));
-    await expect(sheet.getByRole("combobox", { name: "State" })).toHaveDisplayValue("Active");
-    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Waiting on" }), "Me");
-    await expect(args.go).toHaveBeenLastCalledWith(
-      { final_state: "active", overdue: true, assignee_actor_id: "me" },
-      undefined,
-    );
-    await expect(document.querySelector("[role=dialog]")).toHaveAttribute("data-open");
-    await expect(sheet.getByRole("combobox", { name: "Ordering" })).toHaveValue("updated|desc");
-    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "State" }), "Any");
-    await expect(args.go).toHaveBeenLastCalledWith(
-      { overdue: true, assignee_actor_id: "me" },
-      undefined,
-    );
-    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Grouping" }), "State");
-    await expect(args.display.onChange).toHaveBeenLastCalledWith({
-      group: "final_state",
-      group_attribute: undefined,
+    const list = await screen.findByRole("listbox");
+    // A sheet the screen's width at its foot.
+    const sheet = list.closest("[data-slot=combobox-content]") as HTMLElement;
+    // Once its opening has run.
+    await waitFor(() => {
+      const box = sheet.getBoundingClientRect();
+      expect([box.left, box.width, Math.round(box.bottom)]).toEqual([
+        0,
+        window.innerWidth,
+        window.innerHeight,
+      ]);
     });
-    await userEvent.click(sheet.getByRole("button", { name: "Clear filters" }));
-    await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+    await userEvent.keyboard("Approved");
+    await userEvent.click(await screen.findByRole("option", { name: /^Approved/ }));
+    await waitFor(() =>
+      expect(args.go).toHaveBeenLastCalledWith(
+        { final_state: "approved", overdue: true },
+        undefined,
+      ),
+    );
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-
-    // "/" pressed on a control in the sheet is not the list's: focus stays in the sheet, and the
-    // search stays behind its icon.
-    const done = sheet.getByRole("button", { name: "Done" });
-    done.focus();
-    await userEvent.keyboard("/");
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    await expect(done).toHaveFocus();
-    await userEvent.click(done);
-    await waitFor(() => expect(document.querySelector("[role=dialog]")).toBeNull());
-    await expect(canvas.getByRole("button", { name: "Search" })).toBeVisible();
-    await expect(canvas.queryByRole("searchbox")).toBeNull();
   },
 };
 

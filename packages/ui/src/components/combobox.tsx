@@ -83,27 +83,38 @@ function ComboboxContent({
   align = "start",
   alignOffset = 0,
   anchor,
+  phoneSheet = false,
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<
     ComboboxPrimitive.Positioner.Props,
     "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
-  >) {
+  > & { phoneSheet?: boolean }) {
   return (
     <ComboboxPrimitive.Portal>
+      {phoneSheet && (
+        <ComboboxPrimitive.Backdrop className="fixed inset-0 z-50 bg-overlay md:hidden" />
+      )}
       <ComboboxPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="isolate z-50"
+        className={cn(
+          "isolate z-50",
+          phoneSheet &&
+            "max-md:fixed! max-md:inset-x-0! max-md:top-auto! max-md:bottom-0! max-md:transform-none!",
+        )}
       >
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           data-chips={!!anchor}
+          data-phone-sheet={phoneSheet || undefined}
           className={cn(
             "group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            // Below 768 px, as a menu is (CT-7): a bottom sheet the screen's width, its list taller.
+            "max-md:data-phone-sheet:h-[80dvh] max-md:data-phone-sheet:max-h-[80dvh] max-md:data-phone-sheet:w-full max-md:data-phone-sheet:max-w-none max-md:data-phone-sheet:rounded-b-none max-md:data-phone-sheet:pb-safe max-md:data-phone-sheet:*:data-[slot=input-group]:m-2 max-md:data-phone-sheet:*:data-[slot=input-group]:h-11 max-md:data-phone-sheet:**:data-[slot=combobox-list]:max-h-[calc(80dvh---spacing(16))]",
             className,
           )}
           {...props}
