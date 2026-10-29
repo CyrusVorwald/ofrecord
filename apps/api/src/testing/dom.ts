@@ -90,7 +90,8 @@ function submitterOf(page: ReturnType<typeof within>, button: string) {
 
 /**
  * The entries as the request carries them: multipart with each file, or a urlencoded string. A
- * file `edit` added to a form that is not multipart goes multipart too: a post made by hand.
+ * form that is not multipart with a file among its entries goes multipart too, a post made by hand;
+ * a browser would send such a file input as its name alone, which no page here has.
  */
 function encoded(entries: [string, string | File][], enctype: string) {
   if (enctype === "multipart/form-data" || entries.some(([, v]) => v instanceof File)) {
