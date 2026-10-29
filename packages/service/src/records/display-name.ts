@@ -197,27 +197,31 @@ export const caseUpdated = (
   }));
 
 /**
- * The Records whose display name now may contain the ILIKE pattern `like` (`containing`): those
- * holding a current text value that contains it on one line, and those whose current reference
- * names one of them. A superset of the Records the name matches, read from the values once and
- * set-wise, so a search checks `displayNameOf` for these alone and never builds every Record's name
- * (end of wave 7: 30,000 Parties took 0.7 s a read, three reads a search). Read under the caller's
- * row security, as the name is. Only for the name now: as of an instant the values then decide.
+ * The Records of the Objects `objects` (a query of their ids) whose display name now may contain
+ * the ILIKE pattern `like` (`containing`): those holding a current text value of their own
+ * Object's that contains it on one line, and those holding a current reference whose Record holds
+ * such a value. A superset of the Records the name matches, read from the values set-wise by
+ * attribute, so a search checks `displayNameOf` for these alone and never builds every Record's
+ * name (end of wave 7). Read under the caller's row security, as the name is. Only for the name
+ * now: as of an instant the values then decide.
  */
-export const mayBeNamed = (like: string): SQL => {
+export const mayBeNamed = (like: string, objects: SQL): SQL => {
   // A pattern without white space matches the text as stored wherever it matches it on one line,
   // so only one with a space pays for the line's folding.
-  const text = /\s/.test(like)
-    ? sql`btrim(regexp_replace(v.value #>> '{}', '\\s+', ' ', 'g'))`
-    : sql`(v.value #>> '{}')`;
+  const text = (v: SQL) =>
+    /\s/.test(like)
+      ? sql`btrim(regexp_replace(${v}.value #>> '{}', '\\s+', ' ', 'g'))`
+      : sql`(${v}.value #>> '{}')`;
+  const of = (type: string) =>
+    sql`ARRAY(SELECT a.id FROM attributes a WHERE a.object_id = ANY(ARRAY(${objects})) AND a.type = ${type})`;
   return sql`(
-  WITH said AS (
-    SELECT DISTINCT v.record_id FROM attribute_values v
-     WHERE v.active_until IS NULL AND v.record_id IS NOT NULL AND jsonb_typeof(v.value) = 'string'
-       AND ${text} ILIKE ${like})
-  SELECT record_id FROM said
+  SELECT v.record_id FROM attribute_values v
+   WHERE v.active_until IS NULL AND v.attribute_id = ANY(${of("text")})
+     AND jsonb_typeof(v.value) = 'string' AND ${text(sql`v`)} ILIKE ${like}
   UNION
   SELECT v.record_id FROM attribute_values v
-   WHERE v.active_until IS NULL AND v.record_id IS NOT NULL
-     AND v.reference_record_id = ANY(ARRAY(SELECT record_id FROM said)))`;
+   WHERE v.active_until IS NULL AND v.attribute_id = ANY(${of("record_reference")})
+     AND EXISTS (SELECT 1 FROM attribute_values w
+                  WHERE w.record_id = v.reference_record_id AND w.active_until IS NULL
+                    AND jsonb_typeof(w.value) = 'string' AND ${text(sql`w`)} ILIKE ${like}))`;
 };

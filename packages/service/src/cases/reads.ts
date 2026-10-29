@@ -143,7 +143,7 @@ async function caseSearch(
     await rows<{ id: string }>(
       ctx.tx,
       sql`SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = ${PARTY.slug}
-           WHERE (r.project_id IS NULL OR ${within(sql`r.project_id`)}) AND r.id IN ${mayBeNamed(like)}
+           WHERE (r.project_id IS NULL OR ${within(sql`r.project_id`)}) AND r.id IN ${mayBeNamed(like, sql`SELECT o.id FROM objects o WHERE o.is_builtin AND o.slug = ${PARTY.slug}`)}
              AND ${displayNameOf(sql`r.id`, null)} ILIKE ${like}`,
     )
   ).map((r) => r.id);
