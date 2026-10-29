@@ -3,6 +3,11 @@ import { MAX_NAME_LENGTH } from "./limits.ts";
 import { MAX_SLUG_LENGTH } from "./slug.ts";
 import { fromYearOne, heldOffset, isInstantText } from "./wall-time.ts";
 
+// In the browser zod never tries `Function("")` to see whether it may compile its parsers: the
+// web app's policy refuses eval, and the refused probe was reported on every page that loaded a
+// check (end of wave 7, eow-a review S7). The parsers run as they do without it.
+if (typeof window !== "undefined") z.config({ jitless: true });
+
 /** Input fragments the operations share, spelled once. */
 
 /**
