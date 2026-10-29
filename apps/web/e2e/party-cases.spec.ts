@@ -80,7 +80,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Party ${run}`);
     const cases = page.getByRole("region", { name: "Cases" });
     await expect(rowOf(page, naming.caseNumber)).toBeVisible();
-    await expect(cases.getByRole("link")).toHaveCount(1);
+    await expect(cases.getByRole("link", { name: /^Case / })).toHaveCount(1);
     expect(await axe(page)).toEqual([]);
     // "Cases 1", and Open in case list: every state of the party's cases in the case list (RL-15).
     await expect(page.getByRole("heading", { name: "Cases 1" })).toBeVisible();

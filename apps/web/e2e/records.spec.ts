@@ -1,7 +1,7 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, openSidebar, openValueHistory, phone, toast } from "./support/page.ts";
+import { axe, openSidebar, openValueHistory, toast } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -219,7 +219,6 @@ test("a saved records View whose filter changed is saved again in place (review 
   page,
   signedIn,
 }) => {
-  test.skip(phone(page), "A phone's filter chips are in its filter sheet.");
   const admin = await signedIn("admin");
   const run = marker();
   const { id: projectId, slug } = await projectWithTemplate(admin.ctx, `Views ${run}`);
@@ -249,7 +248,7 @@ test("a saved records View whose filter changed is saved again in place (review 
     await page.goto(`/projects/${slug}/objects/party`);
     await page
       .getByRole("navigation", { name: "Record views" })
-      .getByRole("button", { name: `Brindle ${run}` })
+      .getByRole("link", { name: `Brindle ${run}` })
       .click();
     await page.getByRole("button", { name: "Clear Name", exact: true }).click();
     const save = page.getByRole("button", { name: "Save changes" });

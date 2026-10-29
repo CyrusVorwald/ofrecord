@@ -41,13 +41,14 @@ test("a record opened from a searched list says where it stands, and J and K ste
     await expect(page.getByRole("button", { name: "Next record" })).toBeEnabled();
     expect(await axe(page)).toEqual([]);
 
+    // The list runs last changed first (5.5): 3, 2, 1.
     await page.keyboard.press("j");
-    await expect(heading).toHaveText(`Chairs 3 ${run}`);
+    await expect(heading).toHaveText(`Chairs 1 ${run}`);
     await expect(heading).toBeFocused();
     await expect(page.getByRole("button", { name: "Next record" })).toBeDisabled();
     await page.keyboard.press("k");
     await page.keyboard.press("k");
-    await expect(heading).toHaveText(`Chairs 1 ${run}`);
+    await expect(heading).toHaveText(`Chairs 3 ${run}`);
     await expect(page.getByRole("button", { name: "Previous record" })).toBeDisabled();
 
     // Renamed out of the searched list, the record keeps its neighbours, and J still steps (S3).
@@ -66,12 +67,12 @@ test("a record opened from a searched list says where it stands, and J and K ste
 
     // Opened by its address, a record has no list to step through.
     await page.goto(`/projects/${slug}/objects/purchase-request`);
-    await page.getByRole("link", { name: new RegExp(`^Chairs 3 ${run}`) }).click();
+    await page.getByRole("link", { name: new RegExp(`^Chairs 2 ${run}`) }).click();
     const address = page.url();
     // A visit by the address alone: a fresh entry, not a reload, which keeps its entry's list.
     await page.goto("about:blank");
     await page.goto(address);
-    await expect(heading).toHaveText(`Chairs 3 ${run}`);
+    await expect(heading).toHaveText(`Chairs 2 ${run}`);
     await expect(page.getByRole("button", { name: "Next record" })).toHaveCount(0);
   } finally {
     await cleanUp(admin.ctx, undefined, slug);
@@ -128,8 +129,13 @@ test("on a phone a record's cases come before its history, and its comments last
     const started = await startPurchase({ requester: admin.ctx, marker: run, projectSlug: slug });
     await page.goto(`/projects/${slug}/cases/${started.caseId}`);
     await page.getByRole("link", { name: `Northwind ${run}`, exact: true }).click();
+    // Cases says how many beside its name (RL-15).
     const top = async (name: string) =>
-      (await page.getByRole("heading", { level: 2, name, exact: true }).boundingBox())?.y ?? 0;
+      (
+        await page
+          .getByRole("heading", { level: 2, name: new RegExp(`^${name}( \\d+)?$`) })
+          .boundingBox()
+      )?.y ?? 0;
     await expect(page.getByRole("heading", { level: 2, name: "Cases" })).toBeVisible();
     const [details, cases, history, comments] = [
       await top("Details"),

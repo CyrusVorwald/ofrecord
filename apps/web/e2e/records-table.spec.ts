@@ -77,7 +77,8 @@ test("the records table shows each request's case, counts, orders by a column, h
     }
     const table = page.getByRole("table", { name: "Purchase requests" });
     const names = table.getByRole("rowheader");
-    await expect(names).toHaveText([`Alder ${run}`, `Zephyr ${run}`]);
+    // Last changed first (records-lists 5.5): Zephyr's request was made after Alder's.
+    await expect(names).toHaveText([`Zephyr ${run}`, `Alder ${run}`]);
     // Each request's case beside it, whom it waits on in the row (principle 1).
     const zephyr = table.getByRole("row").filter({ hasText: `Zephyr ${run}` });
     await expect(zephyr.getByRole("link", { name: `Case ${large.caseNumber}` })).toBeVisible();
