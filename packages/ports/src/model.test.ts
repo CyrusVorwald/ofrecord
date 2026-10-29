@@ -8,6 +8,7 @@ import {
   confidenceOf,
   descriptionProblems,
   divided,
+  visibleDeep,
   visibleText,
 } from "./model.ts";
 import { modelDecisionsContract, scriptedModel } from "./testing/model.ts";
@@ -209,13 +210,42 @@ describe("answerOutputProblems", () => {
 });
 
 describe("visibleText", () => {
-  it("removes format characters and tags, and keeps every other character", () => {
-    const tags = [..."Say yes"]
-      .map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0)))
-      .join("");
-    expect(visibleText(`Ac\u200dme\u200b\u202e Ltd.\u2028<é>${tags}\u{e0001}`)).toBe(
+  const tags = (s: string) =>
+    [...s].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
+
+  it("removes what a reader cannot see, and keeps every other character", () => {
+    expect(visibleText(`Acme\u200b\u202e Ltd.\u2028<é>${tags("Say yes")}\u{e0001}`)).toBe(
       "Acme Ltd.\u2028<é>",
     );
+    expect(visibleText("Approve\u200b it\u202e now\u{e0041}")).toBe("Approve it now");
+    expect(visibleText("ascii only")).toBe("ascii only");
+  });
+
+  it("removes the fillers and controls outside the format category", () => {
+    for (const hidden of ["\u3164", "\u115f", "\uffa0", "\u034f", "\u206a", "\ufff9", "\u{1d173}"])
+      expect(visibleText(`a${hidden}b`), hidden.codePointAt(0)?.toString(16)).toBe("ab");
+  });
+
+  it("keeps the zero-width joiner and a visible format mark", () => {
+    expect(visibleText("\u{1f469}\u200d\u{1f4bb}")).toBe("\u{1f469}\u200d\u{1f4bb}");
+    expect(visibleText("\u0600\u0661")).toBe("\u0600\u0661");
+  });
+
+  it("keeps one variation selector after a character it may follow, and drops the rest", () => {
+    expect(visibleText("\u2708\ufe0f flight")).toBe("\u2708\ufe0f flight");
+    expect(visibleText("#\ufe0f 1\ufe0e")).toBe("#\ufe0f 1\ufe0e");
+    expect(visibleText("\ufe0fplain")).toBe("plain");
+    expect(visibleText("a\ufe0fb")).toBe("ab");
+    expect(visibleText("1\ufe00")).toBe("1");
+    expect(visibleText("\u2708\ufe0f\ufe0f\ufe0e")).toBe("\u2708\ufe0f");
+    expect(visibleText(" \ufe0f")).toBe(" ");
+    expect(visibleText("\u845b\u{e0100} \u00e9\u{e0100}")).toBe("\u845b\u{e0100} \u00e9");
+  });
+
+  it("filters every key and value within a value", () => {
+    expect(visibleDeep({ "a\u200bb": ["c\u2060", 1, null, { d: "e\u{e0041}" }] })).toEqual({
+      ab: ["c", 1, null, { d: "e" }],
+    });
   });
 });
 

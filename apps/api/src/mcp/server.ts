@@ -8,13 +8,13 @@ import {
   ProtocolErrorCode,
   Server,
 } from "@modelcontextprotocol/server";
+import { visibleDeep } from "@ofrecord/ports";
 import { Drafted, type OperationDefinition } from "@ofrecord/schemas";
 import { getDraft } from "@ofrecord/schemas/contracts/drafts";
 import { whoami } from "@ofrecord/schemas/contracts/organization";
 import type { CallerContext, ResolvedToken, Service } from "@ofrecord/service";
 import { z } from "zod";
 import { apiErrorOf, logFailure } from "../caller.ts";
-import { visibleDeep } from "./invisible.ts";
 import { readResource, servedKinds } from "./resources.ts";
 import { type Tool, toolsOf } from "./tools.ts";
 

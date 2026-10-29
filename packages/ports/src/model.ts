@@ -161,10 +161,61 @@ export function answerInputProblems(input: AnswerInput): string[] {
 }
 
 /**
- * `text` less Unicode format characters and tags (U+E0000 to U+E007F), which a reviewer cannot see
- * and a model reads: the state text an adapter sends in a provider's body.
+ * The characters a reader cannot see and a model reads: Unicode's `Default_Ignorable_Code_Point`
+ * (UAX #44, what a renderer shows as nothing: the tags, bidirectional controls, zero-width and
+ * filler characters) and the interlinear annotation controls. The zero-width joiner and the
+ * variation selectors among them are decided by `visibleText`.
  */
-export const visibleText = (text: string) => text.replace(/[\p{Cf}\u{E0000}-\u{E007F}]/gu, "");
+const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\u{FFF9}-\u{FFFB}]/u;
+const INVISIBLE_ALL = new RegExp(INVISIBLE.source, "gu");
+/** Joins emoji sequences and the letters of Indic and Arabic scripts, so it is kept. */
+const JOINER = "\u200d";
+
+const isSelector = (c: number) => (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0xe0100 && c <= 0xe01ef);
+
+/** The character before `offset` in `whole`, a surrogate pair read whole. */
+function before(whole: string, offset: number): string | undefined {
+  if (offset === 0) return undefined;
+  const low = whole.charCodeAt(offset - 1);
+  const start = low >= 0xdc00 && low <= 0xdfff && offset >= 2 ? offset - 2 : offset - 1;
+  return String.fromCodePoint(whole.codePointAt(start) as number);
+}
+
+/**
+ * Whether a variation selector may follow `base`, as GitHub's MCP server decides it
+ * (`pkg/sanitize/sanitize.go`, `isValidVariationSequence`): one selector after a visible character;
+ * after an ASCII one only text or emoji style on a keycap (`#`, `*`, `0` to `9`); a supplement
+ * selector only after a Han ideograph. Anything else hides data in the selectors.
+ */
+function selects(base: string | undefined, selector: number): boolean {
+  if (base === undefined || /[\s\p{C}]/u.test(base) || INVISIBLE.test(base)) return false;
+  if ((base.codePointAt(0) as number) < 0x80)
+    return (selector === 0xfe0e || selector === 0xfe0f) && /[#*0-9]/.test(base);
+  return selector < 0xe0100 || /\p{Script=Han}/u.test(base);
+}
+
+/**
+ * `text` with the characters that hide instructions taken out (wave 5 parity P-0c), as GitHub's
+ * MCP server filters what it returns (`FilterInvisibleCharacters`): the state text an adapter sends
+ * in a provider's body, and every string the MCP endpoint answers. One pass, and only a candidate
+ * character is looked at, since adapters pass whole documents.
+ */
+export const visibleText = (text: string): string =>
+  text.replace(INVISIBLE_ALL, (ch: string, offset: number, whole: string) => {
+    if (ch === JOINER) return ch;
+    const c = ch.codePointAt(0) as number;
+    return isSelector(c) && selects(before(whole, offset), c) ? ch : "";
+  });
+
+/** Every string within a value, keys and values, through `visibleText`. */
+export function visibleDeep<T>(value: T): T {
+  if (typeof value === "string") return visibleText(value) as T;
+  if (Array.isArray(value)) return value.map(visibleDeep) as T;
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [visibleText(k), visibleDeep(v)]),
+  ) as T;
+}
 
 /**
  * The probability a yes or no or a choice gives the answer it returns: `max(yes, 1 - yes)`, or the
