@@ -29,6 +29,24 @@ export interface TestApp extends App {
 
 export const hasDatabase = () => databaseUrl() !== undefined;
 
+/**
+ * A request's body as a browser sends it over HTTP: a form or a text with its length said
+ * (`Content-Length`), which a `Request` made in-process leaves out; a stream as it is, chunked.
+ */
+async function asSent(init: RequestInit | undefined): Promise<RequestInit | undefined> {
+  const body = init?.body;
+  if (body === undefined || body === null || body instanceof ReadableStream) return init;
+  const encoded = new Request("http://localhost/", {
+    method: "POST",
+    headers: init?.headers ?? {},
+    body,
+  });
+  const bytes = new Uint8Array(await encoded.arrayBuffer());
+  const headers = new Headers(encoded.headers);
+  headers.set("content-length", String(bytes.byteLength));
+  return { ...init, headers, body: bytes };
+}
+
 export interface TestAppOptions extends Pick<AppOptions, "streamTiming" | "accessLog"> {
   /**
    * Runs the app on the harness's fixed clock instead of the system's, so emailed links the
@@ -126,13 +144,18 @@ export async function testApp({
     cookies.set(person, cookie);
     return cookie;
   };
+  // The app as a browser reaches it, each body's length said (`asSent`).
+  const request: typeof app.app.request = async (input, init, ...rest) =>
+    app.app.request(input, await asSent(init), ...rest);
+  const served = Object.assign(Object.create(app.app) as typeof app.app, { request });
   return {
     ...app,
+    app: served,
     harness,
     profile,
     cookieFor,
     postForm: (path, fields = [], extra = {}) =>
-      app.app.request(path, {
+      served.request(path, {
         method: "POST",
         headers: {
           origin: new URL(profile.publicUrl).origin,

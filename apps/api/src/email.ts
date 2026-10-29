@@ -288,7 +288,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const decisionLimit = limit(EMAIL_COMMENT_LIMIT, "The form is too large", "recorded");
   const commentLimit = limit(EMAIL_COMMENT_LIMIT, "The comment is too large", "posted");
   // A file too large for the request is refused on the page itself, which the link still opens.
-  const uploadLimit = bodyLimit({
+  const fileLimit = bodyLimit({
     maxSize: EMAIL_UPLOAD_LIMIT,
     onError: async (c) => {
       const o = await opened(c);
@@ -297,6 +297,20 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         : again(c, 413, o, { uploadRefusal: fileTooLarge(EMAIL_UPLOAD_MAX_BYTES).message });
     },
   });
+  /**
+   * A body as large as a file, read only when its length is said up front, as a browser always
+   * says it for a form: one sent without it (chunked) would be read up to the limit before the
+   * link is checked, from anyone (411, RFC 9110, 15.5.12).
+   */
+  const uploadLimit: MiddlewareHandler = async (c, next) =>
+    c.req.header("content-length") === undefined
+      ? notice(
+          c,
+          411,
+          "The form could not be read",
+          "Nothing was recorded. Send it again from the page.",
+        )
+      : fileLimit(c, next);
 
   /**
    * A decision's body: as large as a file only when it carries one, a page that takes a file
