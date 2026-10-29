@@ -1,5 +1,6 @@
 import type { OutboundEmail } from "@ofrecord/ports";
 import { COMMENT_MAX, EMAIL_UPLOAD_LIMIT } from "@ofrecord/schemas/limits";
+import { CHECK_REASON_FIELD_LABEL } from "@ofrecord/schemas/lists";
 import { linkRejectionMessages, type ResolvedLink, ServiceError } from "@ofrecord/service";
 import {
   escapeHtml,
@@ -19,6 +20,7 @@ import { SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import { pagePolicy, signOutPolicy } from "./pages.ts";
 import { signOutTarget } from "./sign-out.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+import { type Fill, type Press, pressed, submit } from "./testing/dom.ts";
 
 /**
  * The most an emailed page may weigh as served uncompressed, its inline stylesheet included. The
@@ -57,24 +59,18 @@ const followed = async (t: TestApp, response: Response) => {
   });
 };
 
-/** The decision form's hidden fields and the reason, with `fields` beside them, posted and followed. */
-const postDecision = async (
-  t: TestApp,
-  page: string,
-  fields: [string, string][],
-  rationale = "",
-) => {
-  const form = /<form method="post" action="([^"#]+\/decide)[^"]*"[^>]*>([\s\S]*?)<\/form>/.exec(
-    page,
-  );
-  const hidden = [
-    ...(form?.[2] ?? "").matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g),
-  ].map((m) => [m[1] ?? "", m[2] ?? ""] as [string, string]);
-  return followed(
+/**
+ * A decision pressed on an emailed page as a browser sends it (testing/dom.ts, quality api D-13):
+ * the reason typed, what `press` adds, and the button pressed; posted and followed.
+ */
+const decideOn = async (t: TestApp, page: string, button: string, reason = "", more: Press = {}) =>
+  followed(
     t,
-    await t.postForm(form?.[1] ?? "", [...hidden, ["rationale", rationale], ...fields]),
+    await submit(t, page, button, {
+      ...more,
+      fill: [[/^(Reason|Note)$/, reason], ...(more.fill ?? [])],
+    }),
   );
-};
 
 /**
  * Two posts through one link at once, each past the link's first check and waiting on the Case
@@ -146,30 +142,9 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       )
     )[0]?.n;
 
-  /**
-   * What a browser posts when a button of the page's decision form is pressed: the form's hidden
-   * fields, the reason as typed, and the pressed button's own name and value. The buttons sit in
-   * the bar at the foot of the page and name the form by its id.
-   */
-  const press = async (page: string, outcome: string, rationale = "") => {
-    const form =
-      /<form method="post" action="([^"#]+\/decide)(?:#problems)?" id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(
-        page,
-      );
-    const body = form?.[2] ?? "";
-    const button = [
-      ...page.matchAll(/<button type="submit" form="decision" name="(\w+)" value="([^"]+)"/g),
-    ].find((m) => m[2] === outcome);
-    if (!form || !button) throw new Error(`The page has no ${outcome} button.`);
-    const fields: [string, string][] = [
-      ...[...body.matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g)].map(
-        (m) => [m[1] ?? "", m[2] ?? ""] as [string, string],
-      ),
-      ["rationale", rationale],
-      [button[1] ?? "", button[2] ?? ""],
-    ];
-    return followed(t, await t.postForm(form[1] ?? "", fields));
-  };
+  /** A button of the page's decision form pressed, with the reason typed (D-13). */
+  const press = (page: string, outcome: string, rationale = "") =>
+    decideOn(t, page, outcome, rationale);
   const lastTo = async (match: (m: OutboundEmail) => boolean) =>
     t.harness.linkIn(await messageTo(t, match));
 
@@ -1211,38 +1186,94 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(again).not.toContain("Kept across Add file.");
   });
 
-  /** The page's decision fields as a press of `outcome` sends them, with a file chosen. */
+  /**
+   * A press of `outcome` as the page's form sends it (D-13), the reason typed and `file` chosen in
+   * the file card; on a page with no card, added by hand, as no browser could. `change` edits the
+   * Evidence the page said it showed, as a stale page would.
+   */
   const pressWith = (
     page: string,
     outcome: string,
     file: File | undefined,
     change: (shown: string[]) => string[] = (shown) => shown,
   ) => {
-    const shown = [
-      ...(/id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(page)?.[1] ?? "").matchAll(
-        /<input type="hidden" name="evidence_id" value="([^"]*)">/g,
-      ),
-    ].map((m) => m[1] ?? "");
-    const body = new FormData();
-    for (const id of change(shown)) body.append("evidence_id", id);
-    body.set("upload_key", /name="upload_key" value="([^"]+)"/.exec(page)?.[1] ?? "");
-    if (file) body.set("file", file);
-    body.set("document_type_slug", "quote");
-    body.set("rationale", "The second quote.");
-    body.set("outcome", outcome);
-    return { shown, body };
+    const card = file && page.includes('id="upload-file"');
+    let shown: string[] = [];
+    const sent = pressed(page, outcome, {
+      fill: [
+        [/^(Reason|Note)$/, "The second quote."],
+        ...(card
+          ? ([
+              ["What is it?", "Quote"],
+              [/, up to /, file],
+            ] as Fill)
+          : []),
+      ],
+      edit: (entries) => {
+        shown = entries.filter(([name]) => name === "evidence_id").map(([, id]) => String(id));
+        return [
+          ...change(shown).map((id): [string, string] => ["evidence_id", id]),
+          ...entries.filter(([name]) => name !== "evidence_id"),
+          ...(file && !card
+            ? ([
+                ["file", file],
+                ["document_type_slug", "quote"],
+              ] as [string, File | string][])
+            : []),
+        ];
+      },
+    });
+    return { shown, sent };
   };
-  const post = (body: FormData, path = secret) =>
-    t.app.request(`/email/${path}/decide`, { method: "POST", headers: { origin }, body });
+  const post = (sent: ReturnType<typeof pressed>) =>
+    t.app.request(sent.action, {
+      method: "POST",
+      headers: { origin, ...sent.headers },
+      body: sent.body,
+    });
   const quoteFile = (text: string) => new File([text], "quote.txt", { type: "text/plain" });
+
+  it("records a press with no file chosen on a page that takes one, as a browser posts it: multipart, an empty file part (D-13, covering)", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "No File Chosen" });
+    await t.harness.decide("approver", other.case.id, "approval", "Return", {
+      rationale: "A new quote, please.",
+    });
+    await t.harness.drain();
+    const link = t.harness.linkIn(
+      await messageTo(t, (m) => m.text.includes("returned"), "requester"),
+    );
+    // The new quote first, through Add file, which the same form posts elsewhere.
+    const opened = await (await t.app.request(`/email/${link}`)).text();
+    const added = await submit(t, opened, "Add file", {
+      fill: [
+        ["What is it?", "Quote"],
+        [/, up to /, quoteFile("A new quote.")],
+      ],
+    });
+    expect(added.status).toBe(303);
+    const page = await (await followed(t, added)).text();
+    const sent = pressed(page, "Submit");
+    if (!(sent.body instanceof FormData)) throw new Error("The decision form is not multipart.");
+    expect(sent.body.get("file")).toMatchObject({ name: "", size: 0 });
+    expect(sent.body.get("document_type_slug")).toBeTruthy();
+    expect(sent.body.get("upload_key")).toBeTruthy();
+    const response = await post(sent);
+    expect(response.status).toBe(303);
+    expect(await (await followed(t, response)).text()).toContain("Decision recorded");
+    const [decided] = await query<{ outcome: string }>(
+      t,
+      sql`SELECT outcome FROM decisions WHERE case_id = ${other.case.id} ORDER BY id DESC LIMIT 1`,
+    );
+    expect(decided?.outcome).toBe("Submit");
+  });
 
   it("records nothing, the file chosen included, when the decision is refused, and says why", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
     // A stale list of what was shown, so the decision is refused: the file and the decision are one
     // submit (quality api D-5), so the file is not added either.
-    const { body } = pressWith(page, "Submit", quoteFile("Second quote."), (s) => s.slice(1));
+    const { sent } = pressWith(page, "Submit", quoteFile("Second quote."), (s) => s.slice(1));
     const before = (await documentEvidence()).length;
-    const response = await post(body);
+    const response = await post(sent);
     expect(response.status).toBe(422);
     const shown = await response.text();
     expect(shown).toContain(">Not recorded</div>");
@@ -1250,19 +1281,19 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(shown).toContain(">The second quote.</textarea>");
     expect((await documentEvidence()).length).toBe(before);
     // A reload of that post sends the same body, and still adds nothing.
-    expect((await post(body)).status).toBe(422);
+    expect((await post(sent)).status).toBe(422);
     expect((await documentEvidence()).length).toBe(before);
   });
 
   it("records nothing when the submit fails for any reason, and says so", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
-    const { body } = pressWith(page, "Submit", quoteFile("Fourth quote."));
+    const { sent } = pressWith(page, "Submit", quoteFile("Fourth quote."));
     const failing = vi
       .spyOn(t.service, "emailSubmit")
       .mockRejectedValueOnce(new Error("Lost the database."));
     const before = (await documentEvidence()).length;
     try {
-      const response = await post(body);
+      const response = await post(sent);
       expect(response.status).toBe(500);
       expect(await response.text()).toContain("Nothing was recorded. Try again later.");
     } finally {
@@ -1273,8 +1304,8 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
 
   it("adds the file chosen and decides citing exactly what was shown, less what it replaced, plus it, once", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
-    const { shown, body } = pressWith(page, "Submit", quoteFile("Third quote, 180 each."));
-    const response = await post(body);
+    const { shown, sent } = pressWith(page, "Submit", quoteFile("Third quote, 180 each."));
+    const response = await post(sent);
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(`/email/${secret}/decided`);
     const after = await followed(t, response);
@@ -1296,7 +1327,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     ]);
     // The same press again: the link is used, nothing more is added or recorded.
     const count = (await documentEvidence()).length;
-    const twice = await post(body);
+    const twice = await post(sent);
     expect(twice.status).toBe(409);
     expect(await twice.text()).not.toContain("The file was added");
     expect((await documentEvidence()).length).toBe(count);
@@ -1313,7 +1344,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       await messageTo(t, (m) => m.text.includes("Return With File")),
     );
     const page = await (await t.app.request(`/email/${approval}`)).text();
-    const { shown, body } = pressWith(page, "Return", quoteFile("Not for a return."));
+    const { shown, sent } = pressWith(page, "Return", quoteFile("Not for a return."));
     const count = async () =>
       (
         await query<{ n: number }>(
@@ -1322,7 +1353,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
         )
       )[0]?.n;
     const before = await count();
-    const response = await post(body, approval);
+    const response = await post(sent);
     expect(response.status).toBe(303);
     const after = await (await followed(t, response)).text();
     expect(after).toContain("Decision recorded");
@@ -1343,7 +1374,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     );
     const page = await (await t.app.request(`/email/${approval}`)).text();
     // Approval asks for no file: the one chosen is refused, and nothing is recorded or added.
-    const refused = await post(pressWith(page, "Approve", quoteFile("Not asked.")).body, approval);
+    const refused = await post(pressWith(page, "Approve", quoteFile("Not asked.")).sent);
     expect(refused.status).toBe(422);
     const said = await refused.text();
     expect(said).toContain(">Not added</div>");
@@ -1357,7 +1388,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     const before = (await recorded()).length;
     expect(await recorded()).toHaveLength(before);
     // Pressed again with no file, it records.
-    const response = await post(pressWith(said, "Approve", undefined).body, approval);
+    const response = await post(pressWith(said, "Approve", undefined).sent);
     expect(response.status).toBe(303);
     expect(await (await followed(t, response)).text()).toContain("Decision recorded");
     expect(await recorded()).toHaveLength(before + 1);
@@ -1372,7 +1403,7 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       .spyOn(t.profile.ports.kms, "encrypt")
       .mockRejectedValueOnce(new Error("The key is not reachable."));
     try {
-      const response = await post(pressWith(page, "Approve", undefined).body, approval);
+      const response = await post(pressWith(page, "Approve", undefined).sent);
       expect(response.status).toBe(303);
       // Nothing kept for the page after: the link's own page says it was used and what was decided.
       const decided = await followed(t, response);
@@ -1403,8 +1434,10 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
   let secret: string;
   let caseId: string;
   const held = "This cannot be submitted yet. 1 check needs a fix or a reason.";
-  const post = (page: string, fields: [string, string][], rationale = "") =>
-    postDecision(t, page, fields, rationale);
+  const reason = (kind: string, more: string): Fill => [
+    [kind, true],
+    [CHECK_REASON_FIELD_LABEL, more],
+  ];
   const history = () =>
     t.harness.sql(
       "admin",
@@ -1434,7 +1467,9 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
     const approval = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Northwind Held")));
     const page = await (await t.app.request(`/email/${approval}`)).text();
     const forged = [`reason_kind_${caseId}`, "check_wrong"] as [string, string];
-    const returned = await post(page, [["outcome", "Return"], forged], "New quote.");
+    const returned = await decideOn(t, page, "Return", "New quote.", {
+      edit: (entries) => [...entries, forged],
+    });
     expect(returned.status).toBe(200);
     expect((await history())[0]).toEqual({ command: "decide", check_overrides: [] });
     await t.harness.drain();
@@ -1446,7 +1481,7 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
 
   it("asks for a reason under the held check, marks Other without one, and records it", async () => {
     const page = await (await t.app.request(`/email/${secret}`)).text();
-    const held422 = await post(page, [["outcome", "Submit"]]);
+    const held422 = await decideOn(t, page, "Submit");
     expect(held422.status).toBe(422);
     const heldPage = await held422.text();
     expect(heldPage).toContain(`>${held}</div>`);
@@ -1458,11 +1493,7 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
     expect(heldPage).toContain(`name="reason_${runId}"`);
     expect(heldPage).not.toContain("<script");
 
-    const empty = await post(heldPage, [
-      ["outcome", "Submit"],
-      [`reason_kind_${runId}`, "other"],
-      [`reason_${runId}`, " "],
-    ]);
+    const empty = await decideOn(t, heldPage, "Submit", "", { fill: reason("Other", " ") });
     expect(empty.status).toBe(400);
     const marked = await empty.text();
     expect(marked).toMatch(
@@ -1473,14 +1504,9 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
     expect((await history())[0]?.check_overrides).toEqual([]);
 
     // Another field's problem in the same answer stays above the form.
-    const both = await post(
-      heldPage,
-      [
-        ["outcome", "Submit"],
-        [`reason_kind_${runId}`, "other"],
-      ],
-      "x".repeat(10_001),
-    );
+    const both = await decideOn(t, heldPage, "Submit", "x".repeat(10_001), {
+      fill: [["Other", true]],
+    });
     expect(both.status).toBe(400);
     const shown = await both.text();
     expect(shown).toMatch(/role="alert"[\s\S]*A reason is at most 10,000 characters\./);
@@ -1489,11 +1515,7 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
     );
 
     const why = "Northwind is the trading name.";
-    const recorded = await post(marked, [
-      ["outcome", "Submit"],
-      [`reason_kind_${runId}`, "other"],
-      [`reason_${runId}`, why],
-    ]);
+    const recorded = await decideOn(t, marked, "Submit", "", { fill: reason("Other", why) });
     expect(recorded.status).toBe(200);
     expect(await recorded.text()).toContain("Decision recorded");
     expect((await history())[0]?.check_overrides).toEqual([
@@ -1538,7 +1560,7 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
   });
 
   it("offers a checkbox per candidate by its sentence, and records the ticks on a return", async () => {
-    const { caseId, page, view, tick } = await atApproval("Northwind Asks");
+    const { caseId, page, view } = await atApproval("Northwind Asks");
     expect(view.asks?.candidates.map((c) => c.outcomes)).toEqual(
       view.asks?.candidates.map(() => ["Return"]),
     );
@@ -1548,12 +1570,12 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
     expect(page).toContain(">Replace the quote.</label>");
     expect(page).toContain(">Change Vendor.</label>");
     expect(page).not.toContain("<script");
-    const sent = await postDecision(
-      t,
-      page,
-      [tick("Replace the quote."), tick("Change Vendor."), ["outcome", "Return"]],
-      "The quote is not signed.",
-    );
+    const sent = await decideOn(t, page, "Return", "The quote is not signed.", {
+      fill: [
+        ["Replace the quote.", true],
+        ["Change Vendor.", true],
+      ],
+    });
     expect(sent.status).toBe(200);
     expect((await asksOf(caseId))[0]).toEqual({
       outcome: "Return",
@@ -1565,8 +1587,8 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
   });
 
   it("drops the ticks with an Outcome they do not belong to", async () => {
-    const { caseId, page, tick } = await atApproval("Northwind Approves");
-    const sent = await postDecision(t, page, [tick("Replace the quote."), ["outcome", "Approve"]]);
+    const { caseId, page } = await atApproval("Northwind Approves");
+    const sent = await decideOn(t, page, "Approve", "", { fill: [["Replace the quote.", true]] });
     expect(sent.status).toBe(200);
     expect((await asksOf(caseId))[0]).toEqual({ outcome: "Approve", asks: [] });
   });
@@ -1578,12 +1600,11 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
       "asks",
       JSON.stringify({ about: { field: "colour" }, outcomes: ["Return"] }),
     ];
-    const refused = await postDecision(
-      t,
-      page,
-      [quote, unknown, ["outcome", "Return"]],
-      "The quote is not signed.",
-    );
+    // One no page offers, added by hand.
+    const refused = await decideOn(t, page, "Return", "The quote is not signed.", {
+      fill: [["Replace the quote.", true]],
+      edit: (entries) => [...entries, unknown],
+    });
     expect(refused.status).toBe(400);
     const shown = await refused.text();
     expect(shown).toMatch(
