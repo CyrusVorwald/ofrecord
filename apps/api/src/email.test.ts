@@ -523,9 +523,9 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
   });
 
   it("sends a press that lost to the same person's own press to the page after, which names the decision", async () => {
-    const other = await t.harness.purchaseToApproval({ vendor: "Double Press Vendor" });
-    await t.harness.drain();
-    const twice = await lastTo((m) => m.text.includes("Double Press Vendor"));
+    // A page case, not the purchase flow's: the lighter Sign-off (D-18).
+    const other = await t.harness.emailedApproval("Double Press Vendor");
+    const twice = other.secret;
     const approve = () => t.postForm(`/email/${twice}/decide`, [["outcome", "Approve"]]);
     const [won, lost] = await raced(t, other.case.id, approve, approve);
     expect(await decisions(other.case.id)).toHaveLength(1);
@@ -562,9 +562,9 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
   });
 
   it("says the decision was recorded when the page after it cannot be shown", async () => {
-    const other = await t.harness.purchaseToApproval({ vendor: "Unshown Vendor" });
-    await t.harness.drain();
-    const unshown = await lastTo((m) => m.text.includes("Unshown Vendor"));
+    // A page case, not the purchase flow's: the lighter Sign-off (D-18).
+    const other = await t.harness.emailedApproval("Unshown Vendor");
+    const unshown = other.secret;
     const page = await (await t.app.request(`/email/${unshown}`)).text();
     vi.spyOn(t.service, "emailUsedLink").mockResolvedValueOnce(undefined);
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -745,12 +745,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
   it("records a reason as long as a comment, in any script, and counts each line break once (D-3)", async () => {
     const reasons = ["中".repeat(COMMENT_MAX), `${"x\r\n".repeat(COMMENT_MAX / 2 - 1)}xy`];
     for (const [i, reason] of reasons.entries()) {
-      const vendor = `Long Reason ${i}`;
-      const other = await t.harness.purchaseToApproval({ vendor });
-      await t.harness.drain();
-      const page = await (
-        await t.app.request(`/email/${await lastTo((m) => m.text.includes(vendor))}`)
-      ).text();
+      const other = await t.harness.emailedApproval(`Long Reason ${i}`);
+      const page = await (await t.app.request(`/email/${other.secret}`)).text();
       const decided = await press(page, "Reject", reason);
       expect(decided.status).toBe(200);
       const typed = reason.replace(/\r\n/g, "\n");
@@ -761,9 +757,9 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     }
   });
   it("opens the case for its recipient signed in once the ask closed, and tells anyone else it closed (D-17)", async () => {
-    const other = await t.harness.purchaseToApproval({ vendor: "Closed Vendor" });
-    await t.harness.drain();
-    const closing = await lastTo((m) => m.text.includes("Closed Vendor"));
+    // A page case, not the purchase flow's: the lighter Sign-off (D-18).
+    const other = await t.harness.emailedApproval("Closed Vendor");
+    const closing = other.secret;
     // Decided in the app: the emailed link's ask is no longer open.
     await t.harness.decide("approver", other.case.id, "approval", "Reject", {
       rationale: "Not this quarter.",
@@ -1402,9 +1398,9 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
   });
 
   it("says a recorded decision was recorded when the page after cannot be kept", async () => {
-    const other = await t.harness.purchaseToApproval({ vendor: "Kept Nowhere" });
-    await t.harness.drain();
-    const approval = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Kept Nowhere")));
+    // A page case, not the purchase flow's: the lighter Sign-off (D-18).
+    const other = await t.harness.emailedApproval("Kept Nowhere");
+    const approval = other.secret;
     const page = await (await t.app.request(`/email/${approval}`)).text();
     const sealing = vi
       .spyOn(t.profile.ports.kms, "encrypt")
