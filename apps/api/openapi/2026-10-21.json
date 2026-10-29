@@ -5988,6 +5988,84 @@
         ],
         "type": "object"
       },
+      "CreatedRecord": {
+        "properties": {
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "defaults_left_out": {
+            "items": {
+              "properties": {
+                "attribute": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "attribute",
+                "why"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "object_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "values": {
+            "additionalProperties": {},
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "object_id",
+          "project_id",
+          "archived_at",
+          "created_at",
+          "values",
+          "title",
+          "title_slug",
+          "facts"
+        ],
+        "type": "object"
+      },
       "DecisionListItem": {
         "properties": {
           "case_id": {
@@ -9990,6 +10068,20 @@
               "null"
             ]
           },
+          "apply_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
+          "applying_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "attributes": {
             "items": {
               "$ref": "#/components/schemas/ImportAttribute"
@@ -10246,6 +10338,8 @@
           "undo_until",
           "undone_at",
           "undone_by_actor_id",
+          "applying_at",
+          "apply_error",
           "discarded_at",
           "discarded_by_actor_id",
           "kept"
@@ -10259,6 +10353,21 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "matched_by": {
+            "enum": [
+              "record_id",
+              "unique",
+              "name",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-open-enum": true,
+            "x-ofrecord-since": "2026-10-21"
           },
           "outcome": {
             "enum": [
@@ -10322,7 +10431,8 @@
           "record_id",
           "cells",
           "problems",
-          "skip_reason"
+          "skip_reason",
+          "matched_by"
         ],
         "type": "object"
       },
@@ -10339,6 +10449,13 @@
               "string",
               "null"
             ]
+          },
+          "applying_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
           },
           "counts": {
             "properties": {
@@ -10418,6 +10535,7 @@
           "undo_until",
           "undone_at",
           "undone_by_actor_id",
+          "applying_at",
           "counts"
         ],
         "type": "object"
@@ -10706,6 +10824,25 @@
           "id": {
             "type": "string"
           },
+          "import": {
+            "properties": {
+              "file_name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "file_name"
+            ],
+            "type": [
+              "object",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "kind": {
             "enum": [
               "assigned",
@@ -10720,6 +10857,7 @@
               "decided",
               "job_failed",
               "export_ready",
+              "import_done",
               "checks_ceiling_raised",
               "view_matched",
               "no_one_able",
@@ -10733,6 +10871,7 @@
               "delegated": "2026-10-21",
               "delegation_ended": "2026-10-21",
               "export_ready": "2026-10-21",
+              "import_done": "2026-10-21",
               "no_one_able": "2026-10-21",
               "self_reminder": "2026-10-21"
             },
@@ -13679,6 +13818,7 @@
                 "meeting_invited",
                 "no_one_able",
                 "export_ready",
+                "import_done",
                 "delegated",
                 "delegation_ended",
                 "unknown"
@@ -13688,6 +13828,7 @@
                 "delegated": "2026-10-21",
                 "delegation_ended": "2026-10-21",
                 "export_ready": "2026-10-21",
+                "import_done": "2026-10-21",
                 "no_one_able": "2026-10-21"
               },
               "x-ofrecord-open-enum": true
@@ -24222,8 +24363,14 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "records-lists part 2 rebased onto main 1315b6923: update-role, the waiting_on_role filter, and export's left_out, on main's snapshot; records-lists part 4: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; records-lists part 4 after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key",
-      "date": "2026-10-28"
+      "reason": "records-lists part 2 rebased onto main 1315b6923: update-role, the waiting_on_role filter, and export's left_out, on main's snapshot; records-lists part 4: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; records-lists part 4 after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; records-lists part 4 after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out",
+      "date": "2026-10-29",
+      "allowed_breaking": {
+        "reason": "apply-import is new in 2026-10-21, which is not released, so no caller sends it without plan_version (review R2-N5)",
+        "changes": [
+          "request-property-became-required"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -39997,7 +40144,7 @@
     },
     "/api/v1/imports/{import_id}/apply": {
       "post": {
-        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. It may be undone as one batch for a day.",
+        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. An import of more than 250 rows that write is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import is refused other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. It may be undone as one batch for a day.",
         "operationId": "apply-import",
         "parameters": [
           {
@@ -40060,7 +40207,8 @@
                   }
                 },
                 "required": [
-                  "expected"
+                  "expected",
+                  "plan_version"
                 ],
                 "type": "object"
               }
@@ -40224,7 +40372,7 @@
     },
     "/api/v1/imports/{import_id}/discard": {
       "post": {
-        "description": "Discards a draft import (owner, 28 October): it leaves the object's list of imports and may not be mapped, reviewed or applied until restored. A soft change, restored by restore-import; the worker deletes a draft discarded a day ago. Refused once applied or undone.",
+        "description": "Discards a draft import (owner, 28 October), its importer's own: anyone else is refused 403. It leaves the object's list of imports and may not be mapped, reviewed or applied until restored. A soft change, restored by restore-import; the worker deletes a draft discarded a day ago. Refused once applied or undone.",
         "operationId": "discard-import",
         "parameters": [
           {
@@ -40411,7 +40559,7 @@
     },
     "/api/v1/imports/{import_id}/restore": {
       "post": {
-        "description": "Restores a discarded draft import to the object's list, as it was. Restoring one not discarded changes nothing.",
+        "description": "Restores a discarded draft import to the object's list, as it was, by its importer alone (403 for anyone else). Restoring one not discarded changes nothing.",
         "operationId": "restore-import",
         "parameters": [
           {
@@ -41063,6 +41211,7 @@
                   "decided",
                   "job_failed",
                   "export_ready",
+                  "import_done",
                   "checks_ceiling_raised",
                   "view_matched",
                   "no_one_able",
@@ -41075,6 +41224,7 @@
                   "delegated": "2026-10-21",
                   "delegation_ended": "2026-10-21",
                   "export_ready": "2026-10-21",
+                  "import_done": "2026-10-21",
                   "no_one_able": "2026-10-21",
                   "self_reminder": "2026-10-21"
                 }
@@ -89796,7 +89946,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/RecordRow"
+                      "$ref": "#/components/schemas/CreatedRecord"
                     },
                     {
                       "properties": {

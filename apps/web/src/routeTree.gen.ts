@@ -19,6 +19,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppDraftsDraftIdRouteImport } from './routes/_app.drafts.$draftId'
 import { Route as AppExportsExportIdRouteImport } from './routes/_app.exports.$exportId'
+import { Route as AppImportsImportIdRouteImport } from './routes/_app.imports.$importId'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppSettingsAccountsRouteImport } from './routes/_app.settings.accounts'
@@ -121,6 +122,11 @@ const AppDraftsDraftIdRoute = AppDraftsDraftIdRouteImport.update({
 const AppExportsExportIdRoute = AppExportsExportIdRouteImport.update({
   id: '/exports/$exportId',
   path: '/exports/$exportId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppImportsImportIdRoute = AppImportsImportIdRouteImport.update({
+  id: '/imports/$importId',
+  path: '/imports/$importId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
@@ -439,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/work': typeof AppWorkRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/exports/$exportId': typeof AppExportsExportIdRoute
+  '/imports/$importId': typeof AppImportsImportIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/accounts': typeof AppSettingsAccountsRoute
   '/settings/audit-log': typeof AppSettingsAuditLogRoute
@@ -503,6 +510,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/exports/$exportId': typeof AppExportsExportIdRoute
+  '/imports/$importId': typeof AppImportsImportIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/accounts': typeof AppSettingsAccountsRoute
   '/settings/audit-log': typeof AppSettingsAuditLogRoute
@@ -570,6 +578,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/_app/exports/$exportId': typeof AppExportsExportIdRoute
+  '/_app/imports/$importId': typeof AppImportsImportIdRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/_app/settings/accounts': typeof AppSettingsAccountsRoute
   '/_app/settings/audit-log': typeof AppSettingsAuditLogRoute
@@ -637,6 +646,7 @@ export interface FileRouteTypes {
     | '/work'
     | '/drafts/$draftId'
     | '/exports/$exportId'
+    | '/imports/$importId'
     | '/projects/$projectSlug'
     | '/settings/accounts'
     | '/settings/audit-log'
@@ -701,6 +711,7 @@ export interface FileRouteTypes {
     | '/'
     | '/drafts/$draftId'
     | '/exports/$exportId'
+    | '/imports/$importId'
     | '/projects/$projectSlug'
     | '/settings/accounts'
     | '/settings/audit-log'
@@ -767,6 +778,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/drafts/$draftId'
     | '/_app/exports/$exportId'
+    | '/_app/imports/$importId'
     | '/_app/projects/$projectSlug'
     | '/_app/settings/accounts'
     | '/_app/settings/audit-log'
@@ -898,6 +910,13 @@ declare module '@tanstack/react-router' {
       path: '/exports/$exportId'
       fullPath: '/exports/$exportId'
       preLoaderRoute: typeof AppExportsExportIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/imports/$importId': {
+      id: '/_app/imports/$importId'
+      path: '/imports/$importId'
+      fullPath: '/imports/$importId'
+      preLoaderRoute: typeof AppImportsImportIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/projects/$projectSlug': {
@@ -1445,6 +1464,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppDraftsDraftIdRoute: typeof AppDraftsDraftIdRoute
   AppExportsExportIdRoute: typeof AppExportsExportIdRoute
+  AppImportsImportIdRoute: typeof AppImportsImportIdRoute
   AppProjectsProjectSlugRoute: typeof AppProjectsProjectSlugRouteWithChildren
 }
 
@@ -1457,6 +1477,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppDraftsDraftIdRoute: AppDraftsDraftIdRoute,
   AppExportsExportIdRoute: AppExportsExportIdRoute,
+  AppImportsImportIdRoute: AppImportsImportIdRoute,
   AppProjectsProjectSlugRoute: AppProjectsProjectSlugRouteWithChildren,
 }
 

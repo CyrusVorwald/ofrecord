@@ -31,6 +31,7 @@ const summary = (n: number, patch: Partial<ImportSummary>): ImportSummary => ({
   undo_until: new Date(Date.now() + 23 * 3_600_000).toISOString(),
   undone_at: null,
   undone_by_actor_id: null,
+  applying_at: null,
   ...patch,
 });
 
@@ -52,6 +53,7 @@ const answered = (item: ImportSummary): ImportJob => ({
   value_totals: [],
   discarded_at: null,
   discarded_by_actor_id: null,
+  apply_error: null,
   kept: null,
 });
 

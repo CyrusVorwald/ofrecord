@@ -176,7 +176,8 @@ const listImports = implement(contracts.listImports, {
       (
         p,
       ) => sql`SELECT j.id, j.file_name, j.status, j.row_count, j.outcome, j.created_at, j.created_by_actor_id,
-                        j.applied_at, j.applied_by_actor_id, j.undo_until, j.undone_at, j.undone_by_actor_id
+                        j.applied_at, j.applied_by_actor_id, j.undo_until, j.undone_at, j.undone_by_actor_id,
+                        j.applying_at
                    FROM import_jobs j WHERE j.object_id = ${object.id} AND j.discarded_at IS NULL
                     AND ${p.after} ${p.tail}`,
     );

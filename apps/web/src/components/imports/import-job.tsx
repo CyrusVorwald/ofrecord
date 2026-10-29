@@ -18,7 +18,9 @@ import { RadioChoice } from "@/components/radio-choice";
 import { textLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
+import { followImport } from "@/lib/import-toast";
 import {
+  APPLYING_POLL_MS,
   applyLabel,
   countOf,
   doneSentence,
@@ -64,10 +66,15 @@ export function ImportJobView({
   object: DataObject;
   importId: string;
 }) {
-  const job = useSuspenseQuery(importOptions(importId)).data;
+  // Read again while it is applied in the background, so it turns applied in place (R2-S4).
+  const job = useSuspenseQuery({
+    ...importOptions(importId),
+    refetchInterval: (query) => (query.state.data?.applying_at ? APPLYING_POLL_MS : false),
+  }).data;
   const names = { one: object.name, many: object.plural_name };
   const records = { projectSlug: project.slug, objectSlug: object.slug };
   if (job.discarded_at) return <DiscardedImport job={job} records={records} />;
+  if (job.applying_at) return <ApplyingImport job={job} names={names} />;
   return job.status === "draft" ? (
     <DraftImport job={job} names={names} records={records} />
   ) : (
@@ -106,11 +113,39 @@ function DraftImport({
   const mayAddOption = mayRun(useSession(), "update-attribute", job.project_id ?? undefined);
   const id = useId();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   // One import's mappings are sent one after another, so the last one sent is the one stored (B2).
   const map = useWrite("map-import", { invalidates: [], scope: `map-import:${job.id}` });
-  const apply = useWrite("apply-import", reads);
+  // Its answer is handled here, which runs even after the page has moved on to what it did.
+  const apply = useWrite("apply-import", {
+    ...reads,
+    onSuccess: (applied) => {
+      queryClient.setQueryData(importOptions(job.id).queryKey, applied);
+      // A large import is applied in the background, followed in a toast (R2-S4).
+      if (applied.applying_at)
+        return followImport(queryClient, applied, names, () =>
+          navigate({
+            to: "/projects/$projectSlug/objects/$objectSlug/imports/$importId",
+            params: { ...records, importId: applied.id },
+          }),
+        );
+      say(`Imported ${countOf(applied.counts.create + applied.counts.update, names)}`, {
+        // An Undo of more than 15 records asks first here too, on the import's page (S6).
+        undo: () => {
+          if (!undoAsks(applied.counts)) return undoImport(queryClient, applied.id);
+          const button = document.getElementById(UNDO);
+          if (button) button.click();
+          else
+            void navigate({
+              to: "/projects/$projectSlug/objects/$objectSlug/imports/$importId",
+              params: { ...records, importId: applied.id },
+            });
+          return true;
+        },
+      });
+    },
+  });
   const replan = useReplan(job.id, map);
-  const navigate = useNavigate();
   const form = useForm({ defaultValues: { mapping: job.columns.map((c) => c.attribute ?? "") } });
   const run = () => {
     // A refused mapping is fixed first: its column has the sentence, and focus.
@@ -125,23 +160,6 @@ function DraftImport({
           const current = error instanceof ApiError && (error.current as unknown as ImportJob);
           if (current && "counts" in current)
             queryClient.setQueryData(importOptions(job.id).queryKey, current);
-        },
-        onSuccess: (applied) => {
-          queryClient.setQueryData(importOptions(job.id).queryKey, applied);
-          say(`Imported ${countOf(applied.counts.create + applied.counts.update, names)}`, {
-            // An Undo of more than 15 records asks first here too, on the import's page (S6).
-            undo: () => {
-              if (!undoAsks(applied.counts)) return undoImport(queryClient, applied.id);
-              const button = document.getElementById(UNDO);
-              if (button) button.click();
-              else
-                void navigate({
-                  to: "/projects/$projectSlug/objects/$objectSlug/imports/$importId",
-                  params: { ...records, importId: applied.id },
-                });
-              return true;
-            },
-          });
         },
       },
     );
@@ -219,6 +237,10 @@ function DraftImport({
         </div>
         <Plan job={job} names={names} />
         {apply.error && <ErrorMessage error={apply.error} />}
+        {/* A background apply set back, and why: the plan above is as it stands now (R2-S4). */}
+        {job.apply_error && (
+          <p className="text-sm text-destructive">Not imported: {job.apply_error}</p>
+        )}
         <div className="flex flex-wrap gap-2">
           <CommandButton
             id={APPLY}
@@ -694,6 +716,24 @@ function DoneImport({
       >
         All imports
       </Link>
+    </div>
+  );
+}
+
+/**
+ * An import being applied in the background (records-lists R2-S4): it says so, and how its
+ * importer will hear; the page reads it again until it is done, then shows what it did.
+ */
+function ApplyingImport({ job, names }: { job: ImportJob; names: Names }) {
+  return (
+    <div className="flex flex-col gap-1" aria-busy="true">
+      <p className="font-medium">
+        Importing {countOf(job.counts.create + job.counts.update, names)}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        It is applied in the background, all at once or not at all. Your Inbox says when it is done,
+        and this page shows what it did.
+      </p>
     </div>
   );
 }
