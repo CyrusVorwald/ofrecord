@@ -1,13 +1,17 @@
 import {
   calendarReturnPath,
   contextAccountReturnPath,
-  isServiceError,
   microsoftTenantPaths,
   type Service,
 } from "@ofrecord/service";
 import type { Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { callerFrom } from "./caller.ts";
+import {
+  codeAndState,
+  ORGANIZATION_SETTINGS,
+  type ProviderReturn,
+  providerReturn,
+} from "./provider-return.ts";
 
 /**
  * Meeting platforms' and calendars' own paths (wave 6, slice C; docs/api-surface.md, Workspace and
@@ -22,7 +26,6 @@ import { callerFrom } from "./caller.ts";
  */
 const TEAMS_NOTIFICATIONS_PATH = "/platforms/teams/notifications/:organization";
 const ACCOUNT_SETTINGS = "/settings/accounts";
-const ORGANIZATION_SETTINGS = "/settings/organization";
 
 /** A notification post holds a batch of small JSON objects; Graph batches at most a few hundred. */
 const NOTIFICATION_LIMIT = 1024 * 1024;
@@ -40,83 +43,58 @@ export function bindMeetingPlatforms(
   );
 
   /**
-   * A provider's return to the person who began connecting: under their own session, the code
-   * and state handed to `finish`, and back to the settings page that began it, saying how it went.
+   * A person's own connection's return to its settings page: `?<param>=connected`, or `expired`
+   * when refused; a cancel at the provider changes nothing and says nothing.
    */
-  const providerReturn = (
+  const settingsReturn = (
     path: string,
     settings: string,
     param: string,
-    finish: (
-      caller: NonNullable<Awaited<ReturnType<typeof callerFrom>>>,
-      input: { code: string; state: string },
-    ) => Promise<unknown>,
+    finish: ProviderReturn<{ code: string; state: string }, unknown>["finish"],
   ) =>
-    app.get(path, async (c) => {
-      const caller = await callerFrom(c, deps);
-      const code = c.req.query("code");
-      const state = c.req.query("state");
-      if (!caller)
-        return c.redirect(`/auth/sign-in?return_to=${encodeURIComponent(settings)}`, 302);
-      // The provider sends an `error` instead of a code when the person cancelled.
-      if (!code || !state) return c.redirect(settings, 302);
-      try {
-        await finish(caller, { code, state });
-        return c.redirect(`${settings}?${param}=connected`, 302);
-      } catch (error) {
-        if (!isServiceError(error) || error.status >= 500) throw error;
-        return c.redirect(`${settings}?${param}=expired`, 302);
-      }
+    providerReturn(app, deps, path, {
+      page: () => settings,
+      read: codeAndState,
+      finish,
+      done: (page) => `${page}?${param}=connected`,
+      cancelled: (page) => page,
+      refused: (c, page) => c.redirect(`${page}?${param}=expired`, 302),
     });
-  providerReturn(calendarReturnPath, CALENDAR_SETTINGS, "calendar", (caller, input) =>
+  settingsReturn(calendarReturnPath, CALENDAR_SETTINGS, "calendar", (caller, input) =>
     deps.service.calendar.finish(caller, input),
   );
   // A person's own mailbox for context (wave 6, slice K2).
-  providerReturn(contextAccountReturnPath, ACCOUNT_SETTINGS, "account", (caller, input) =>
+  settingsReturn(contextAccountReturnPath, ACCOUNT_SETTINGS, "account", (caller, input) =>
     deps.service.contextAccounts.finish(caller, input),
   );
 
   // The Organization's Microsoft tenant (static review SB-1): Entra's admin consent page returns
   // the tenant it was granted in, and the administrator then signs in to it, which proves it.
-  app.get(microsoftTenantPaths.consented, async (c) => {
-    const caller = await callerFrom(c, deps);
-    if (!caller)
-      return c.redirect(
-        `/auth/sign-in?return_to=${encodeURIComponent(ORGANIZATION_SETTINGS)}`,
-        302,
-      );
-    const state = c.req.query("state");
-    const tenant = c.req.query("tenant");
-    // Entra sends `error` instead when the administrator declined.
-    if (!state || !tenant || c.req.query("admin_consent") !== "True")
-      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=declined`, 302);
-    try {
-      return c.redirect(
-        await deps.service.microsoftTenant.consented(caller, { state, tenant, adminConsent: true }),
-        302,
-      );
-    } catch (error) {
-      if (!isServiceError(error) || error.status >= 500) throw error;
-      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=expired`, 302);
-    }
+  // Entra sends `error` instead of what it granted when the administrator declined.
+  const declined = (page: string) => `${page}?tenant=declined`;
+  providerReturn(app, deps, microsoftTenantPaths.consented, {
+    page: () => ORGANIZATION_SETTINGS,
+    read: (c) => {
+      const state = c.req.query("state");
+      const tenant = c.req.query("tenant");
+      return state && tenant && c.req.query("admin_consent") === "True"
+        ? { state, tenant, adminConsent: true }
+        : undefined;
+    },
+    finish: (caller, input) => deps.service.microsoftTenant.consented(caller, input),
+    // On to the tenant's own sign-in, which proves it.
+    done: (_page, signIn) => signIn,
+    cancelled: declined,
+    refused: (c, page) => c.redirect(`${page}?tenant=expired`, 302),
   });
-  app.get(microsoftTenantPaths.signedIn, async (c) => {
-    const caller = await callerFrom(c, deps);
-    if (!caller)
-      return c.redirect(
-        `/auth/sign-in?return_to=${encodeURIComponent(ORGANIZATION_SETTINGS)}`,
-        302,
-      );
-    const code = c.req.query("code");
-    const state = c.req.query("state");
-    if (!code || !state) return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=declined`, 302);
-    try {
-      await deps.service.microsoftTenant.finish(caller, { code, state });
-      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=connected`, 302);
-    } catch (error) {
-      if (!isServiceError(error) || error.status >= 500) throw error;
-      const taken = isServiceError(error, "refused");
-      return c.redirect(`${ORGANIZATION_SETTINGS}?tenant=${taken ? "taken" : "expired"}`, 302);
-    }
+  providerReturn(app, deps, microsoftTenantPaths.signedIn, {
+    page: () => ORGANIZATION_SETTINGS,
+    read: codeAndState,
+    finish: (caller, input) => deps.service.microsoftTenant.finish(caller, input),
+    done: (page) => `${page}?tenant=connected`,
+    cancelled: declined,
+    // A tenant another Organization connected is taken; any other refusal, an expired trip.
+    refused: (c, page, error) =>
+      c.redirect(`${page}?tenant=${error.code === "refused" ? "taken" : "expired"}`, 302),
   });
 }

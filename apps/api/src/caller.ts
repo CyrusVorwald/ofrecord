@@ -13,6 +13,7 @@ import {
   type ResolvedSession,
   SESSION_TTL_SECONDS,
   type Service,
+  type ServiceError,
 } from "@ofrecord/service";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
@@ -174,6 +175,15 @@ export function logFailure(
   if (failure.status < 500) return;
   if (failure.status === 503) log.warn(`${where} ${failure.code}: ${failure.message}`);
   else log.error(where, error);
+}
+
+/**
+ * A refusal the service gave (a ServiceError below 500), for a route to answer with its own page
+ * or address; anything else is rethrown, the server's own failure (quality api B-10).
+ */
+export function refusalOf(error: unknown): ServiceError {
+  if (!isServiceError(error) || error.status >= 500) throw error;
+  return error;
 }
 
 /** An API error thrown as an Error, which is what Hono hands to `app.onError`. */

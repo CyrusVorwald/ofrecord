@@ -311,6 +311,20 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
     );
   });
 
+  it("asks a Slack return without a session to sign in, back to the page its trip returns to, doing nothing (B-10)", async () => {
+    const away = await t.app.request("/chat/slack/connected?code=c&state=s");
+    expect(away.status).toBe(302);
+    expect(away.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fsettings%2Fnotifications",
+    );
+    const fromDirectory = await t.app.request("/chat/slack/installed?code=c&state=s", {
+      headers: { cookie: "ofrecord_slack_back=integrations" },
+    });
+    expect(fromDirectory.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fsettings%2Fintegrations",
+    );
+  });
+
   it("brings a Slack trip started from the integrations directory back there, by a name and never an address", async () => {
     const admin = await t.cookieFor("admin");
     const started = await t.app.request("/chat/slack/install?from=integrations", {

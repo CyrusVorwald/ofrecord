@@ -8,7 +8,7 @@ import {
 } from "@ofrecord/ports";
 import { ChatIdentityRow } from "@ofrecord/schemas";
 import { connectChatIdentity } from "@ofrecord/schemas/contracts/chat";
-import { isServiceError, type Service } from "@ofrecord/service";
+import type { Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -16,6 +16,7 @@ import { z } from "zod";
 import {
   callerFrom,
   cookieAt,
+  refusalOf,
   SESSION_COOKIE,
   secure,
   TAB_SESSION_COOKIE,
@@ -35,6 +36,7 @@ import {
   TEAMS_MESSAGES_PATH,
   type TeamsApp,
 } from "./profile.ts";
+import { codeAndState, ORGANIZATION_SETTINGS, providerReturn } from "./provider-return.ts";
 import { TEAMS_APP_PATH, teamsAppPackage } from "./teams-app.ts";
 
 /**
@@ -62,9 +64,8 @@ const CONNECT = "/chat/connect/:token";
 /** The most a platform's post may hold: Slack's payload carries the message it was pressed on. */
 const CHAT_BODY_LIMIT = 256 * 1024;
 
-/** Where the web app's Notifications and Organization settings are, which Slack's returns lead back to. */
+/** Where the web app's Notifications settings are, which Slack's sign-in returns to. */
 const NOTIFICATIONS = "/settings/notifications";
-const ORGANIZATION = "/settings/organization";
 /**
  * The integrations directory, which a Slack trip started from it returns to (wave 7, slice C). The
  * start's `from=integrations` is kept for the return in a cookie on the return's own path: a name
@@ -236,8 +237,8 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
 
   /** A refusal the service gave, as the page that says why; anything else is the server's. */
   const refusedBy = (c: Context, error: unknown) => {
-    if (!isServiceError(error) || error.status >= 500) throw error;
-    return connectRefusedPage(c, error.status === 409 ? 409 : 400, error.message);
+    const refusal = refusalOf(error);
+    return connectRefusedPage(c, refusal.status === 409 ? 409 : 400, refusal.message);
   };
 
   app.get(CONNECT, async (c) => {
@@ -346,8 +347,7 @@ function bindTeamsTab(app: Hono<Env>, deps: ChatDeps): void {
       });
       return c.body(null, 204);
     } catch (error) {
-      if (!isServiceError(error) || error.status >= 500) throw error;
-      return c.json({ error: { code: "not_found", message: error.message } }, 404);
+      return c.json({ error: { code: "not_found", message: refusalOf(error).message } }, 404);
     }
   });
 }
@@ -403,8 +403,9 @@ function returnPage(c: Context, at: SlackTrip, publicUrl: string): string {
  * a code and the state OfRecord sealed: Add to Slack for an administrator, which adds the
  * workspace, and Sign in with Slack, which connects the person's own account. Each goes back to the
  * settings page it started from, which then shows the workspace or the account; a refusal is a
- * page saying why, since a reason carried back in an address could be anyone's words. Nothing is
- * done on a return without a session, and a return Slack says was cancelled changes nothing.
+ * page saying why, since a reason carried back in an address could be anyone's words. A return
+ * without a session asks for sign-in and comes back to that page, doing nothing; a return Slack
+ * says was cancelled changes nothing (provider-return.ts).
  */
 function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
   const { service } = deps;
@@ -413,7 +414,7 @@ function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
     install: {
       start: "/chat/slack/install",
       back: "/chat/slack/installed",
-      page: ORGANIZATION,
+      page: ORGANIZATION_SETTINGS,
       done: "added",
     },
     "sign-in": {
@@ -446,26 +447,18 @@ function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
       try {
         return c.redirect(await service.chat.slackAuthorizeUrl(caller, kind), 302);
       } catch (error) {
-        if (!isServiceError(error) || error.status >= 500) throw error;
-        return slackRefusedPage(c, { kind, why: error.message, back: at.page });
+        return slackRefusedPage(c, { kind, why: refusalOf(error).message, back: at.page });
       }
     });
 
-    app.get(at.back, async (c) => {
-      const page = returnPage(c, at, deps.publicUrl);
-      const caller = await callerFrom(c, deps);
-      const code = c.req.query("code");
-      const state = c.req.query("state");
-      if (!caller) return c.redirect(page, 302);
-      // Slack sends an `error` instead of a code when the person cancelled.
-      if (!code || !state) return c.redirect(`${page}?slack=cancelled`, 302);
-      try {
-        await finish(kind, caller, { code, state });
-      } catch (error) {
-        if (!isServiceError(error) || error.status >= 500) throw error;
-        return slackRefusedPage(c, { kind, why: error.message, back: page });
-      }
-      return c.redirect(`${page}?slack=${at.done}`, 302);
+    // Slack sends an `error` instead of a code when the person cancelled.
+    providerReturn(app, deps, at.back, {
+      page: (c) => returnPage(c, at, deps.publicUrl),
+      read: codeAndState,
+      finish: (caller, input): Promise<unknown> => finish(kind, caller, input),
+      done: (page) => `${page}?slack=${at.done}`,
+      cancelled: (page) => `${page}?slack=cancelled`,
+      refused: (c, page, error) => slackRefusedPage(c, { kind, why: error.message, back: page }),
     });
   }
 }
