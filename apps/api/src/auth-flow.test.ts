@@ -139,9 +139,26 @@ describe("sign-in flow", async () => {
       });
     await signOut("ofrecord_session=tok");
     expect(resolve).not.toHaveBeenCalled();
-    await signOut("__Host-ofrecord_session=tok");
+    const out = await signOut("__Host-ofrecord_session=tok");
     expect(resolve).toHaveBeenCalledWith("tok");
+    // Sign-out deletes the web app's session cookie and the Teams tab's partitioned one, which a
+    // browser deletes only by the same attributes, in its partition (CHIPS).
+    expect(out.headers.getSetCookie()).toEqual([
+      "__Host-ofrecord_session=; Max-Age=0; Path=/; Secure",
+      "__Host-ofrecord_session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=None; Partitioned",
+    ]);
     vi.restoreAllMocks();
+  });
+
+  it("deletes the Teams tab's partitioned session cookie at sign-out on plain HTTP too", async () => {
+    const out = await app.request("/auth/sign-out", {
+      method: "POST",
+      headers: { cookie: "ofrecord_session=tok", origin: new URL(profile.publicUrl).origin },
+    });
+    expect(out.headers.getSetCookie()).toEqual([
+      "ofrecord_session=; Max-Age=0; Path=/",
+      "ofrecord_session=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=None; Partitioned",
+    ]);
   });
 
   it("keeps the bare names on a plain-HTTP development deployment, the sign-in cookie on path /", async () => {
