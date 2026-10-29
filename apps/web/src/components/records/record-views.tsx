@@ -3,8 +3,10 @@ import type { QueryFilter } from "@ofrecord/schemas/query";
 import { Button } from "@ofrecord/ui/components/button";
 import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
+import { recordViews } from "@/components/objects/object-route";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { countedFieldsOf, FieldMenu, joined } from "@/components/query/field-menu";
 import { SaveAsNewView } from "@/components/save-as-new-view";
@@ -13,8 +15,8 @@ import { tabLink } from "@/components/tab-link";
 import { useViewFollows } from "@/lib/follows";
 import { uuidv7 } from "@/lib/ids";
 import { useRecordQueryFields } from "@/lib/query-fields";
+import type { ObjectSearch } from "@/lib/record-address";
 import { useSession } from "@/lib/session";
-import { views } from "@/lib/tables";
 import { useRecordValueCounts } from "@/lib/value-counts";
 import { useViewWrites } from "@/lib/views";
 
@@ -23,9 +25,6 @@ export interface RecordListState {
   viewId: string | null;
   filter: QueryFilter | undefined;
 }
-
-export const recordViews = (projectId: string, objectId: string) =>
-  views.listOptions({ project_id: projectId, target: "records", object_id: objectId, limit: 200 });
 
 const same = (a: QueryFilter | undefined, b: QueryFilter | undefined) =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -71,8 +70,6 @@ export function RecordViewsBar({
   const countOf = useRecordValueCounts(objectId, state.filter, countedFieldsOf(fields), choosing);
   const current = saved.find((v) => v.id === state.viewId) ?? null;
   const changed = !same(state.filter, current?.definition.filter);
-  const open = (view: ViewRow | null) =>
-    onChange({ viewId: view?.id ?? null, filter: view?.definition.filter });
   const saveAs = (name: string) => {
     const id = uuidv7();
     writes.create.mutate({
@@ -98,16 +95,20 @@ export function RecordViewsBar({
           render={<nav aria-label="Record views" />}
           className={`items-center gap-4 ${saved.length ? "" : "hidden"}`}
         >
+          {/* Each View a link to its list, as the case list's tabs are (E-8). */}
           {[{ id: null, name: "All" } as const, ...saved].map((view) => (
-            <button
+            <Link
               key={view.id ?? "all"}
-              type="button"
+              to="."
+              search={(s: ObjectSearch) => ({
+                ...(view.id ? { view: view.id } : {}),
+                ...(s.q ? { q: s.q } : {}),
+              })}
               aria-current={view.id === state.viewId ? "page" : undefined}
-              onClick={() => open(view.id === null ? null : (view as ViewRow))}
               className={`${tabLink} max-w-48 shrink-0`}
             >
               <span className="truncate">{view.name}</span>
-            </button>
+            </Link>
           ))}
         </ScrollStrip>
         {current && !changed && <FavouriteToggle projectId={projectId} view={current} />}

@@ -93,23 +93,26 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** All and each saved View as tabs; a View's filter shows as its chip, and All clears it. */
+/**
+ * All and each saved View as tabs, each a link to its list (E-8); the View shown is the current
+ * page, and its filter shows as its chip.
+ */
 export const SavedViews: Story = {
   name: "Saved views",
   globals: wide,
-  play: async ({ canvas, args, userEvent }) => {
+  args: { state: { viewId: large.id, filter: large.definition.filter } },
+  play: async ({ canvas }) => {
     const nav = within(canvas.getByRole("navigation", { name: "Record views" }));
-    await userEvent.click(nav.getByRole("button", { name: "Sentinel large requests" }));
-    await expect(args.onChange).toHaveBeenLastCalledWith({
-      viewId: large.id,
-      filter: large.definition.filter,
-    });
+    const view = nav.getByRole("link", { name: "Sentinel large requests" });
+    await expect(view).toHaveAttribute("aria-current", "page");
+    await expect(view.getAttribute("href")).toContain(`view=${large.id}`);
+    await expect(nav.getByRole("link", { name: "All" }).getAttribute("href")).not.toContain(
+      "view=",
+    );
     await expect(
       canvas.getByRole("button", { name: "Sentinel amount more than 1,000" }),
     ).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Save as new view" })).toBeNull();
-    await userEvent.click(nav.getByRole("button", { name: "All" }));
-    await expect(args.onChange).toHaveBeenLastCalledWith({ viewId: null, filter: undefined });
   },
 };
 

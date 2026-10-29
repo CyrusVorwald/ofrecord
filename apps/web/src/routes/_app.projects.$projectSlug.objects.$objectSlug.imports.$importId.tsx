@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ImportJobView } from "@/components/imports/import-job";
-import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-page";
+import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-route";
 import { ProjectPage, projectPageStates } from "@/components/shell/page-header";
 import { importOptions } from "@/lib/imports";
 import { useProject } from "@/lib/tables";
