@@ -19,7 +19,9 @@ declare module "jsdom" {
 
 /**
  * React's types declare the DOM's element interfaces empty where the DOM library is absent; the
- * page tests read these of what Testing Library finds.
+ * page tests read these of what Testing Library finds. The augmentation is global to apps/api's
+ * whole program, server code included, and harmless only because server code never holds an
+ * `Element`; Biome keeps jsdom and Testing Library out of it.
  */
 interface Element {
   readonly tagName: string;

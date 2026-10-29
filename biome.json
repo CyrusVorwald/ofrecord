@@ -102,7 +102,9 @@
                       "**/fixtures",
                       "**/fixtures/**",
                       "@/testing",
-                      "@/testing/**"
+                      "@/testing/**",
+                      "jsdom",
+                      "@testing-library/*"
                     ],
                     "message": "Test helpers, fixtures, and vitest are imported by tests and tools only."
                   }
@@ -150,7 +152,9 @@
                       "**/fixtures",
                       "**/fixtures/**",
                       "@/testing",
-                      "@/testing/**"
+                      "@/testing/**",
+                      "jsdom",
+                      "@testing-library/*"
                     ],
                     "message": "Test helpers, fixtures, and vitest are imported by tests and tools only."
                   },
@@ -200,7 +204,9 @@
                       "**/fixtures",
                       "**/fixtures/**",
                       "@/testing",
-                      "@/testing/**"
+                      "@/testing/**",
+                      "jsdom",
+                      "@testing-library/*"
                     ],
                     "message": "Test helpers, fixtures, and vitest are imported by tests and tools only."
                   },
