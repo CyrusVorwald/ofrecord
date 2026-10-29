@@ -2,7 +2,30 @@ import { createHash } from "node:crypto";
 import { PackageVerification, PublishedKey } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { stableJson } from "./openapi-write.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+
+/** What `/verify/keys` answers in JSON: every key the deployment sealed with. */
+const PublishedKeys = z.strictObject({ keys: z.array(PublishedKey) });
+
+/**
+ * The two JSON answers of `/verify`, outside `/api` and so outside the OpenAPI document, held to a
+ * committed JSON Schema, so a change to either is reviewed as a diff (quality api B-11). Run
+ * vitest with `-u` on this file to rewrite it, and review the diff.
+ */
+describe("/verify's JSON answers", () => {
+  it("match apps/api/verify.schema.json", async () => {
+    const schema = (answer: z.ZodType) =>
+      z.toJSONSchema(answer, { io: "output", target: "draft-2020-12" });
+    await expect(
+      stableJson({
+        "GET /verify?package_hash={hash}": schema(PackageVerification),
+        "GET /verify/keys": schema(PublishedKeys),
+      }),
+      "/verify's JSON Schema differs from apps/api/verify.schema.json. Review the change, then rewrite it with `vitest -u`.",
+    ).toMatchFileSnapshot("../verify.schema.json");
+  });
+});
 
 /**
  * The public check of an Audit package (docs/security.md, Verifying a package): with no sign-in,
@@ -117,7 +140,7 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
     if (!found.matches) throw new Error("The package's hash did not match.");
     const keys = await t.app.request("/verify/keys", { headers: { accept: "application/json" } });
     expect(keys.status).toBe(200);
-    const body = z.strictObject({ keys: z.array(PublishedKey) }).parse(await keys.json());
+    const body = PublishedKeys.parse(await keys.json());
     expect(body.keys.map((k) => k.id)).toContain(found.signing_key_ids[0]);
     expect(body.keys[0]?.retired_at).toBeNull();
     expect(body.keys[0]?.public_key_pem).toMatch(/^-----BEGIN PUBLIC KEY-----\n/);
