@@ -2,7 +2,8 @@
  * The part of a ci:local step's environment that points turbo at its cache.
  * The gate's clean checkout reads and writes one folder outside every checkout; `--here` leaves
  * `TURBO_CACHE_DIR` unset, so a working copy, whose `node_modules` and ignored files turbo does
- * not hash, never writes into the cache the gate replays, and uses turbo's default instead.
+ * not hash, never writes into the cache the gate replays, and uses the worktree's own instead
+ * (turbo.json's `cacheDir`).
  */
 import { join, resolve } from "node:path";
 

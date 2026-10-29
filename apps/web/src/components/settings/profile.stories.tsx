@@ -4,7 +4,7 @@ import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import { zoneLabel } from "@/lib/time-zones";
 import { json } from "@/testing/fixtures";
-import { layerShown } from "@/testing/stability";
+import { layerShown, settled } from "@/testing/stability";
 import { mockApi, offline, session, withShell, withToaster } from "@/testing/stories";
 import { ProfilePage } from "./profile";
 
@@ -100,7 +100,7 @@ export const ChangeTimeZone: Story = {
     const field = canvas.getByRole("combobox", { name: "Time zone" });
     await userEvent.click(field);
     const list = within(document.body);
-    await expect(await list.findByText("Suggested")).toBeVisible();
+    await settled(await list.findByText("Suggested"));
     await userEvent.clear(field);
     await userEvent.type(field, "tokyo");
     await userEvent.click(await list.findByRole("option", { name: /Asia\/Tokyo/ }));

@@ -9,7 +9,7 @@
     "build": "vite build && node ../../tools/check-client.ts dist/client && node ../../tools/precompress.ts dist/client/assets",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "test": "vitest run",
+    "test": "vitest run --project web && vitest run --project stories --shard=1/4 && vitest run --project stories --shard=2/4 && vitest run --project stories --shard=3/4 && vitest run --project stories --shard=4/4 && vitest run --project 'pdf stories'",
     "test:e2e": "playwright test",
     "storybook": "storybook dev --port 6006",
     "build-storybook": "storybook build"
