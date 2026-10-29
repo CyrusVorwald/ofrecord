@@ -36,6 +36,7 @@ import {
   versionLink,
 } from "@/lib/files";
 import { DOCUMENT_HEADING, focusShown, navigationOpener } from "@/lib/focus";
+import { overViewer } from "@/lib/over-viewer";
 import { useAfter } from "@/lib/pending";
 import { focusDecision } from "./decision-panel";
 import { DownloadButton } from "./download-button";
@@ -184,9 +185,7 @@ function useCoversPage(region: RefObject<HTMLElement | null>, phone: boolean) {
     const node = region.current;
     if (!phone || !node) return;
     const covered: HTMLElement[] = [];
-    const over = [...document.querySelectorAll<HTMLElement>("section")].filter((s) =>
-      s.hasAttribute("data-over-viewer"),
-    );
+    const over = overViewer();
     const cover = (element: HTMLElement) => {
       if (element.inert || over.includes(element)) return;
       if (!over.some((kept) => element.contains(kept))) {

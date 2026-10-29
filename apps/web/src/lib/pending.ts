@@ -26,13 +26,14 @@ export function useLoaderShown(active: boolean): boolean {
   const since = useRef(0);
   useEffect(() => {
     if (late) {
-      since.current = Date.now();
+      if (!held) since.current = Date.now();
       setHeld(true);
       return;
     }
-    if (!held) return;
+    // Busy again within the hold, it stays shown until this read ends, never hides to come back.
+    if (!held || active) return;
     const timer = setTimeout(() => setHeld(false), Math.max(0, 500 - (Date.now() - since.current)));
     return () => clearTimeout(timer);
-  }, [late, held]);
+  }, [late, held, active]);
   return late || held;
 }

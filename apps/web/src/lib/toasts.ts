@@ -145,3 +145,37 @@ export const useMayUndo = () =>
     () => undoable.length > 0,
     () => false,
   );
+
+/** Layers closing now, whose toasts wait (`afterLayers`). */
+let closing = 0;
+const waiting: (() => void)[] = [];
+
+/** A sheet or dialog has begun to close: a toast said meanwhile waits for `layerClosed`. */
+export function layerClosing() {
+  closing++;
+}
+
+/** The layer has finished closing (Base UI's `onOpenChangeComplete`): what waited is said. */
+export function layerClosed() {
+  closing = Math.max(0, closing - 1);
+  if (closing === 0) for (const then of waiting.splice(0)) then();
+}
+
+/**
+ * Runs `then`, a toast, once a layer closing in the same press has gone, else at once, so a toast
+ * said by a press inside a closing sheet is never under it (NT-1; the process editor's Remove on a
+ * phone, eow-a review N3). At most half a second later, should the layer never say it closed.
+ */
+export function afterLayers(then: () => void) {
+  requestAnimationFrame(() => {
+    if (closing === 0) return then();
+    let done = false;
+    const once = () => {
+      if (done) return;
+      done = true;
+      then();
+    };
+    waiting.push(once);
+    setTimeout(once, 500);
+  });
+}

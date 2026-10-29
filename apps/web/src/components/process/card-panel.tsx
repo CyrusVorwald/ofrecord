@@ -19,11 +19,14 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
 } from "react";
 import { useBackCloses } from "@/components/form-dialog";
 import { type Action, bind, useActions } from "@/lib/actions";
+import { layerClosed, layerClosing } from "@/lib/toasts";
 import { HeldLines } from "./held-lines";
 
 /** Tailwind's `lg`, from which the panel overlays the editor's right side beside the stack. */
@@ -120,6 +123,12 @@ export function CardPanel({
 }) {
   const phone = useIsMobile();
   useBackCloses(open && !wide, onClose);
+  // A toast said by a press that closes the sheet (Remove) waits until it has gone (NT-1).
+  const was = useRef(open);
+  useLayoutEffect(() => {
+    if (was.current && !open && !wide) layerClosing();
+    was.current = open;
+  }, [open, wide]);
   const previous = useMemo(() => keepingFocus(steps.previous), [steps.previous]);
   const next = useMemo(() => keepingFocus(steps.next), [steps.next]);
   const stepped = { ...steps, previous, next };
@@ -236,7 +245,13 @@ export function CardPanel({
       </Dialog>
     );
   return (
-    <Sheet open={open} onOpenChange={change}>
+    <Sheet
+      open={open}
+      onOpenChange={change}
+      onOpenChangeComplete={(opened) => {
+        if (!opened) layerClosed();
+      }}
+    >
       <SheetContent
         side="right"
         showCloseButton={false}

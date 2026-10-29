@@ -1,10 +1,37 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
-import { CheckIcon, ChevronRightIcon } from "lucide-react";
-import type * as React from "react";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import * as React from "react";
+import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
+import { useSheetEntry } from "@ofrecord/ui/hooks/use-sheet-entry";
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+/** What a phone's menu sheet holds for its popup: its history entry's hold on a pressed item. */
+const SheetContext = React.createContext<ReturnType<typeof useSheetEntry> | null>(null);
+
+/**
+ * Below 768 px a menu is a bottom sheet with a history entry of its own (CT-7): Back closes it, and
+ * an item acts once the entry is gone (`useSheetEntry`).
+ */
+function DropdownMenu({ open, onOpenChange, actionsRef, ...props }: MenuPrimitive.Root.Props) {
+  const phone = useIsMobile();
+  const [shown, setShown] = React.useState(false);
+  const own = React.useRef<MenuPrimitive.Root.Actions | null>(null);
+  const actions = actionsRef ?? own;
+  const sheet = useSheetEntry(phone && (open ?? shown), () => actions.current?.close());
+  return (
+    <SheetContext.Provider value={phone ? sheet : null}>
+      <MenuPrimitive.Root
+        data-slot="dropdown-menu"
+        {...(open === undefined ? {} : { open })}
+        actionsRef={actions}
+        onOpenChange={(next, details) => {
+          setShown(next);
+          onOpenChange?.(next, details);
+        }}
+        {...props}
+      />
+    </SheetContext.Provider>
+  );
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
@@ -24,9 +51,13 @@ function DropdownMenuContent({
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+  const sheet = React.useContext(SheetContext);
   return (
     <MenuPrimitive.Portal>
-      {/* Below 768 px a menu is a bottom sheet over the page, as a dialog is (CT-7). */}
+      {/*
+        Below 768 px a menu is a bottom sheet over the page, as a dialog is (CT-7): it slides up
+        from the screen's foot, never taller than leaves a strip of the backdrop to tap above it.
+      */}
       <MenuPrimitive.Backdrop className="fixed inset-0 z-50 bg-overlay md:hidden" />
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none max-md:fixed! max-md:inset-x-0! max-md:top-auto! max-md:bottom-0! max-md:transform-none!"
@@ -38,9 +69,10 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            "z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 max-md:max-h-dvh max-md:w-full max-md:rounded-b-none max-md:p-2 max-md:pb-safe origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95",
+            "z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 max-md:max-h-[85dvh] max-md:w-full max-md:rounded-b-none max-md:p-2 max-md:pb-safe max-md:has-[[data-slot=dropdown-menu-sub-trigger][data-popup-open]]:invisible origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95 max-md:duration-250 max-md:data-open:fade-in-100 max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom max-md:data-closed:fade-out-100 max-md:data-closed:zoom-out-100 max-md:data-closed:slide-out-to-bottom",
             className,
           )}
+          {...(sheet ? { onClickCapture: sheet.onClickCapture } : {})}
           {...props}
         />
       </MenuPrimitive.Positioner>
@@ -95,8 +127,25 @@ function DropdownMenuItem({
   );
 }
 
-function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
-  return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />;
+/** Closes the submenu it is in: a phone's Back row, as its sheet takes the menu's place. */
+const SubmenuClose = React.createContext<(() => void) | null>(null);
+
+function DropdownMenuSub({ open, onOpenChange, ...props }: MenuPrimitive.SubmenuRoot.Props) {
+  const [shown, setShown] = React.useState(false);
+  const isOpen = open ?? shown;
+  return (
+    <SubmenuClose.Provider value={() => setShown(false)}>
+      <MenuPrimitive.SubmenuRoot
+        data-slot="dropdown-menu-sub"
+        open={isOpen}
+        onOpenChange={(next, details) => {
+          setShown(next);
+          onOpenChange?.(next, details);
+        }}
+        {...props}
+      />
+    </SubmenuClose.Provider>
+  );
 }
 
 function DropdownMenuSubTrigger({
@@ -129,8 +178,10 @@ function DropdownMenuSubContent({
   side = "right",
   sideOffset = 0,
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuContent>) {
+  const back = React.useContext(SubmenuClose);
   return (
     <DropdownMenuContent
       data-slot="dropdown-menu-sub-content"
@@ -143,7 +194,21 @@ function DropdownMenuSubContent({
       side={side}
       sideOffset={sideOffset}
       {...props}
-    />
+    >
+      {/* On a phone the submenu's sheet takes the menu's place, and this row goes back to it. */}
+      {back && (
+        <button
+          type="button"
+          data-slot="dropdown-menu-sub-back"
+          onClick={back}
+          className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-1.5 text-sm text-muted-foreground outline-hidden focus-visible:bg-accent md:hidden"
+        >
+          <ChevronLeftIcon aria-hidden />
+          Back
+        </button>
+      )}
+      {children}
+    </DropdownMenuContent>
   );
 }
 
