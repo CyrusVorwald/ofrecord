@@ -31,7 +31,7 @@ export type PageStatus =
  * A page runs no script, loads nothing, allows only its own stylesheet by its hash, takes no base
  * address, and is never framed; it posts only to the app unless it signs out (`signOutPolicy`).
  */
-const policy = (formAction: string) =>
+export const policy = (formAction: string) =>
   `default-src 'none'; style-src ${pageStyleSource};${formAction} frame-ancestors 'none'; base-uri 'none'`;
 export const pagePolicy = policy(" form-action 'self';");
 /**
