@@ -25,9 +25,13 @@ const OFFLINE = "settings-offline";
 export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
 
 /**
- * Whether a section's form is open: at first when the address asks (`key`, as the palette's page
- * actions and the Organization's menu do) and the reader `may`; the address then forgets it, so a
- * reload does not reopen it.
+ * Whether a section's form is open: when the address asks (`key`, as the palette's page actions
+ * and the Organization's menu do) and the reader `may`; the address then forgets it, so a reload
+ * does not reopen it. The form opens once the address has forgotten it: its dialog pushes its own
+ * history entry as it opens (`useBackCloses`), and a replace after that push would take the
+ * entry's mark off, so Cancel left the entry behind and the next Back went to the address that
+ * asks again. The third value is whether the address asked, from the first render, for a form
+ * whose fields start from it (Set yourself away).
  */
 export function useAskedToOpen(
   may: boolean,
@@ -39,8 +43,15 @@ export function useAskedToOpen(
     strict: false,
     select: (search: Record<string, unknown>) => search[key] === true,
   });
-  const [open, setOpen] = useState(initially || (asked && may));
-  if (asked && !open && may) setOpen(true);
+  const [open, setOpen] = useState(initially);
+  const [wasAsked, setWasAsked] = useState(asked && may);
+  const [waiting, setWaiting] = useState(asked && may);
+  if (asked && may && !waiting) setWaiting(true);
+  if (asked && may && !wasAsked) setWasAsked(true);
+  if (waiting && !asked) {
+    setWaiting(false);
+    setOpen(true);
+  }
   useEffect(() => {
     if (!asked) return;
     void navigate({
@@ -50,7 +61,7 @@ export function useAskedToOpen(
       replace: true,
     } as Parameters<typeof navigate>[0]);
   }, [asked, key, navigate]);
-  return [open, setOpen] as const;
+  return [open, setOpen, wasAsked] as const;
 }
 
 /** C does a section's page action, as Linear's C creates where the reader is. */

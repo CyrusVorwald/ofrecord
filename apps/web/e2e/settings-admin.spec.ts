@@ -59,6 +59,34 @@ test("choosing an organization role asks no project", async ({ page, signedIn })
 });
 
 /**
+ * A form the address opens (`?invite`) takes the address's ask off before its dialog pushes its
+ * own history entry, so Cancel steps that entry back off and the next Back leaves the page, never
+ * reopening the form; Back alone closes it the same way (end of wave 7, `useAskedToOpen`).
+ */
+test("a form the address opens leaves no history entry behind", async ({ page, signedIn }) => {
+  await signedIn("admin");
+  await page.goto("/settings/roles");
+  await page.goto("/settings/members?invite=true");
+  const form = page.getByRole("form", { name: "Invite people" });
+  await expect(form).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toBeHidden();
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/roles$/);
+  await expect(page.getByRole("form", { name: "Invite people" })).toHaveCount(0);
+
+  await page.goto("/settings/members?invite=true");
+  await expect(form).toBeVisible();
+  await page.goBack();
+  await expect(form).toBeHidden();
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/roles$/);
+});
+
+/**
  * Wave 7, SA-4, SA-5, SA-14: the roles a person can read, one directory of integrations, and how
  * people sign in, each a settings section an administrator reaches.
  */

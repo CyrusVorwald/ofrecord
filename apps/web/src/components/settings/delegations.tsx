@@ -46,7 +46,7 @@ export function DelegationsPage() {
   const rows = delegationGroups(delegations, projects);
   const [delegating, setDelegating] = useAskedToOpen(open.length > 0);
   // Set yourself away opens the form on All my projects, every kind ticked.
-  const [away] = useAskedToOpen(open.length > 0, "away");
+  const [, , away] = useAskedToOpen(open.length > 0, "away");
   useSectionAction("Delegations", open.length > 0, () => setDelegating(true));
   const made = useRef<string | null>(null);
   const focusOn = useFocusOn();
