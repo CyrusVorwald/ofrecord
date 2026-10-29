@@ -102,7 +102,7 @@ const KiB = 1024;
  * final spot check rebased on main 6e1ba34cb measured 681 KiB rounded up, so 681.
  * 2026-10-29, eow-a (the measured height a phone's bottom bar holds focus clear by, the list's
  * loading bar, the shared filter wording, a phone's menu sheet and its history entry): about +2 KiB, the branch rebased
- * on main ce11612ae measured 683 KiB rounded up, so 683.
+ * on main f2be06947 measured 683 KiB rounded up, so 683.
  */
 export const budget = {
   goal: 365 * KiB,
