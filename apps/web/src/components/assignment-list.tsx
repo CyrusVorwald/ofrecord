@@ -236,6 +236,7 @@ export function AssignmentList({
     selectAction(row.id, picked),
     copyLinkAction(
       router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href,
+      `Case ${row.case_number}`,
     ),
   ];
   const byChecks = grouping === "checks";

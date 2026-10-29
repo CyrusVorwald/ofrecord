@@ -245,7 +245,7 @@ export async function tabTo(page: Page, matches: () => Promise<boolean>) {
 export async function viewActs(page: Page, view: string) {
   if (phone(page)) {
     await page.getByRole("button", { name: "Case list actions" }).click();
-    return page.getByRole("menu", { name: view });
+    return page.getByRole("menu", { name: "Case list actions" }).getByRole("group", { name: view });
   }
   await page
     .getByRole("navigation", { name: "Views" })

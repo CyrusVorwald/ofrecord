@@ -183,23 +183,25 @@ export function ListMenu({
         </SheetTrigger>
         <SheetContent side="bottom" className="max-h-svh overflow-y-auto pb-4">
           <SheetHeader>
-            <SheetTitle>{lead?.title ?? label}</SheetTitle>
+            <SheetTitle>{label}</SheetTitle>
           </SheetHeader>
           {/* A menu in the sheet, its items one press each, the arrows moving between them. */}
-          <div
-            role="menu"
-            aria-label={lead?.title ?? label}
-            className="flex flex-col px-2"
-            onKeyDown={moveInMenu}
-          >
+          <div role="menu" aria-label={label} className="flex flex-col px-2" onKeyDown={moveInMenu}>
             {lead && (
-              <LeadEntries
-                items={lead.items}
-                onDone={(item) => {
-                  opening.current = item.opens === true;
-                  if (!item.keepsOpen) setOpen(false);
-                }}
-              />
+              // The View's own acts, under its name, before the list's (review R2-N5).
+              // biome-ignore lint/a11y/useSemanticElements: a group of a menu's items, which a fieldset (for form controls) is not
+              <div role="group" aria-label={lead.title} className="flex flex-col">
+                <p aria-hidden className="px-3 pt-1 text-sm font-medium">
+                  {lead.title}
+                </p>
+                <LeadEntries
+                  items={lead.items}
+                  onDone={(item) => {
+                    opening.current = item.opens === true;
+                    if (!item.keepsOpen) setOpen(false);
+                  }}
+                />
+              </div>
             )}
             {lead && <hr aria-hidden className="my-2" />}
             {entries}

@@ -67,6 +67,7 @@ export function useViewMenu(acts: ViewActs, projectId: string, projectName: stri
     ? viewItems(view, {
         projectName,
         sending: acts.sharing !== undefined,
+        phone: acts.phone,
         follows,
         rename: () => setRenaming(true),
         copy: () => void copy(view),
@@ -131,6 +132,8 @@ interface ItemActs {
   projectName: string;
   /** A Visible to is out, so neither choice may be made again until it answers. */
   sending: boolean;
+  /** On a phone, whose Views are a select with no tabs. */
+  phone: boolean;
   follows: Follows;
   rename: () => void;
   copy: () => void;
@@ -163,7 +166,7 @@ function viewItems(view: ViewRow, acts: ItemActs): ViewItem[] {
       run: acts.copy,
     },
     ...(mayChange && view.may_share ? visibilityItems(view, acts) : []),
-    ...followItems(view, acts.follows),
+    ...followItems(view, acts.follows, acts.phone),
     ...(mayChange
       ? [
           {
@@ -204,7 +207,7 @@ function visibilityItems(view: ViewRow, acts: ItemActs): ViewItem[] {
 }
 
 /** Favorite, which keeps the View as a tab and in the sidebar, and the Inbox's two subscriptions. */
-function followItems(view: ViewRow, follows: Follows): ViewItem[] {
+function followItems(view: ViewRow, follows: Follows, phone: boolean): ViewItem[] {
   const inbox = "Tell me in Inbox when";
   return [
     {
@@ -212,7 +215,8 @@ function followItems(view: ViewRow, follows: Follows): ViewItem[] {
       label: "Favorite",
       palette: follows.favourite ? "Remove view from favorites" : "Favorite view",
       keywords: ["view", "favorite", "pin", "tab", "sidebar"],
-      detail: "Kept as a tab here and in the sidebar.",
+      // A favorite is the reader's pin: always a tab here (R2-S2); a phone has no tabs.
+      detail: phone ? "Kept in the sidebar." : "Kept as a tab here and in the sidebar.",
       checked: follows.favourite,
       run: follows.toggleFavourite,
     },
@@ -254,12 +258,9 @@ function useCopyViewLink() {
     // a private View's carries its filter, which is all a colleague can see of it (RL-8c).
     const search = view.is_shared ? { view: view.id } : openView(view.id, searchOf(view));
     const { href } = router.buildLocation({ to: pathname, search });
-    return copyLink(
-      href,
-      view.is_shared
-        ? `Copied the link to ${view.name}`
-        : `Copied the link to ${view.name}. It is private, so others see only its filters.`,
-    );
+    return copyLink(href, view.name, {
+      ...(view.is_shared ? {} : { extra: "It is private, so others see only its filters." }),
+    });
   };
 }
 
@@ -485,11 +486,14 @@ function AskFirst({
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  // Who else has it is asked only of a View others can have.
-  const reach = useQuery({
+  // Who else has it is asked only of a View others can have, afresh each time the question opens;
+  // until the count is in, the act waits, so the question never states an old one (R2-S1).
+  const counted = useQuery({
     ...viewReach(projectId, view.id),
     enabled: asking !== null && view.is_shared,
-  }).data;
+  });
+  const reach = counted.isFetching ? undefined : counted.data;
+  const checking = view.is_shared && reach === undefined;
   const others = view.is_shared ? ` ${reachWords(reach)}` : "";
   const text: ReactNode =
     asking?.kind === "private"
@@ -504,6 +508,7 @@ function AskFirst({
       text={text}
       action={asking?.kind === "private" ? "Make private" : "Delete view"}
       pending={pending}
+      disabled={checking}
       error={error}
       onCancel={() => {
         setError(null);

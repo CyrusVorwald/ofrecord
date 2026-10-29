@@ -98,12 +98,10 @@ export function CaseSelection({
         ? undefined
         : `Case ${row.number} does not wait on you.`,
   );
+  // The soft acts never wait on anything sent before them, an export of the picked cases
+  // included (review S4, R2-N4): only a connection gates them.
   const of = (s: Sorted<CaseListItem>, leaves?: Leaves) =>
-    busy
-      ? { enabled: false, disabledReason: "Sending" }
-      : online
-        ? availability(s, n, leaves)
-        : { enabled: false, disabledReason: OFFLINE_REASON };
+    online ? availability(s, n, leaves) : { enabled: false, disabledReason: OFFLINE_REASON };
   /** "3 cases", or "1 of 3 cases" when the act applies to some (RL-14). */
   const counted = (s: Sorted<CaseListItem>) => countOf(s.ok.length, n, ["case", "cases"]);
   const running = (run: () => Promise<void>) => async () => {

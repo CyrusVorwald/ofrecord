@@ -31,13 +31,13 @@ export function openMenu(row: HTMLElement | null) {
   );
 }
 
-/** "Copy link", which takes no width in the row. */
-export const copyLinkAction = (href: string): Action => ({
+/** "Copy link", which takes no width in the row; its toast names `what` it links to. */
+export const copyLinkAction = (href: string, what?: string): Action => ({
   id: "copy-link",
   label: "Copy link",
   scope: "row",
   kind: "soft",
-  run: () => copyLink(href),
+  run: () => copyLink(href, what),
 });
 
 /**

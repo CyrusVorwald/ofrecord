@@ -404,8 +404,9 @@ const deleteView = implement(contracts.deleteView, {
 });
 
 /**
- * Whom a View reaches beyond its owner: the other people who favour or subscribe to it, each once,
- * and the pages it is pinned on (review B1). Their rows are other readers', so they are counted as
+ * Whom a View reaches beyond the person asking: the other people who favour or subscribe to it,
+ * each once, its owner among them when a definitions manager asks, and the pages it is pinned on
+ * (review B1, R2-N1). Their rows are other readers', so they are counted as
  * the System; only whoever may change the View, keeping it as it is shared or private, asks.
  */
 const getViewReach = implement(contracts.getViewReach, {
@@ -419,7 +420,7 @@ const getViewReach = implement(contracts.getViewReach, {
               (SELECT count(DISTINCT actor_id)::int FROM (
                  SELECT actor_id FROM view_favourites WHERE view_id = ${view.id}
                  UNION SELECT actor_id FROM view_subscriptions WHERE view_id = ${view.id}
-               ) followers WHERE actor_id <> ${view.owner_actor_id}::uuid) AS people,
+               ) followers WHERE actor_id <> ${ctx.actor.id}::uuid) AS people,
               (SELECT count(*)::int FROM view_tabs WHERE view_id = ${view.id}) AS pages`,
       );
       return { people: counted?.people ?? 0, pages: counted?.pages ?? 0 };

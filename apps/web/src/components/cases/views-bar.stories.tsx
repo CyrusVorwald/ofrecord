@@ -173,6 +173,51 @@ export const BuiltInAndSaved: Story = {
   },
 };
 
+/** A favorite is always a tab, the reader's own Views filling the places left (review R2-S2). */
+export const FavoriteIsATab: Story = {
+  name: "A favorite is always a tab",
+  globals: wide,
+  parameters: {
+    queries: [
+      ...listQueries([
+        mine,
+        viewRow({ id: "0190a000-0000-7000-8000-00000000e011", name: "Sentinel A own" }),
+        viewRow({ id: "0190a000-0000-7000-8000-00000000e012", name: "Sentinel B own" }),
+        viewRow({ id: "0190a000-0000-7000-8000-00000000e013", name: "Sentinel C own" }),
+        { ...shared, name: "Sentinel Z shared" },
+      ]),
+      [
+        keys.favouriteViews(),
+        {
+          items: [
+            {
+              view_id: shared.id,
+              project_id: PROJECT_ID,
+              project_slug: "purchasing",
+              project_name: "Purchasing",
+              name: "Sentinel Z shared",
+              target: "cases",
+              object_id: null,
+              object_slug: null,
+              position: 0,
+              status_changes: false,
+              folder: null,
+              created_at: "2026-10-15T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const saved = tabs(canvas)
+      .getAllByRole("link")
+      .map((link) => link.textContent)
+      .filter((name) => name?.startsWith("Sentinel"));
+    await expect(saved).toEqual(["Sentinel A own", "Sentinel B own", "Sentinel Z shared"]);
+  },
+};
+
 /** A changed View is marked, and offers quietly to reset, save to it, or save as a new View. */
 export const Changed: Story = {
   name: "A changed view",
@@ -841,8 +886,47 @@ const sharedOwn = (): Route[] => [
   ],
   [/GET .*\/view-favourites/, () => json(200, { items: [] })],
   [/GET .*\/view-subscriptions/, () => json(200, { items: [] })],
-  [/GET .*\/reach$/, () => json(200, { people: 4, pages: 1 })],
+  [/GET .*\/reach$/, () => json(200, { people: followers, pages: 1 })],
 ];
+/** How many others follow the shared View, as the server counts them now. */
+let followers = 4;
+
+/**
+ * The question reads who follows the View afresh each time it opens, its act waiting until the
+ * count is in, so it never states an old one (review R2-S1).
+ */
+export const ReachIsFresh: Story = {
+  name: "The question counts afresh each time",
+  globals: wide,
+  args: { projectName: "Sentinel purchasing" },
+  parameters: {
+    url: `/?view=${mine.id}&final_state=active`,
+    queries: listQueries([mineShared, shared]),
+  },
+  beforeEach: () => {
+    removed = [];
+    followers = 4;
+    return mockApi(sharedOwn());
+  },
+  play: async ({ canvas, userEvent }) => {
+    const ask = async () => {
+      const { menu } = await viewMenu(canvas, userEvent, "Sentinel my open cases");
+      await userEvent.click(menu.getByRole("menuitemradio", { name: "Only me" }));
+      return within(
+        await screen.findByRole("alertdialog", { name: "Make Sentinel my open cases private?" }),
+      );
+    };
+    let asked = await ask();
+    await waitFor(() => expect(asked.getByText(/4 people lose/)).toBeVisible());
+    await userEvent.click(asked.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    // Someone stops following it meanwhile; asked again within the minute, the count is new.
+    followers = 1;
+    asked = await ask();
+    await waitFor(() => expect(asked.getByText(/1 person loses/)).toBeVisible());
+    await expect(asked.queryByText(/4 people/)).toBeNull();
+  },
+};
 
 /**
  * Making a shared View private asks first, naming how many people lose their favorite or
@@ -859,6 +943,7 @@ export const MakePrivate: Story = {
   beforeEach: () => {
     sentShares.length = 0;
     removed = [];
+    followers = 4;
     mockApi([
       ...sharedOwn(),
       [
@@ -903,6 +988,7 @@ export const DeleteShared: Story = {
   },
   beforeEach: () => {
     removed = [];
+    followers = 4;
     mockApi([
       ...sharedOwn(),
       [

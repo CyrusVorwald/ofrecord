@@ -98,6 +98,7 @@ function RequirementItem({
       : []),
     copyLinkAction(
       router.buildLocation({ to: ".", search: requirementSearch(requirement.id) }).href,
+      requirement.name,
     ),
   ];
   return (

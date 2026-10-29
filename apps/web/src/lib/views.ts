@@ -169,7 +169,11 @@ export function useViewWrites(
  * answer; the list of Views is read again with it, which shows the change.
  */
 export function useConfirmedViewWrites(projectId: string) {
-  const reads = { invalidates: [viewList(projectId).queryKey], scope: `views:${projectId}` };
+  // Who follows a View changes with them, so a later question reads it again (review R2-S1).
+  const reads = {
+    invalidates: [viewList(projectId).queryKey, keys.viewReaches(projectId)],
+    scope: `views:${projectId}`,
+  };
   return {
     create: useWrite("create-view", reads),
     share: useWrite("update-view", reads),
@@ -177,10 +181,15 @@ export function useConfirmedViewWrites(projectId: string) {
   };
 }
 
-/** Whom a View reaches beyond its owner, read as its confirmation opens (`get-view-reach`). */
+/**
+ * Whom a View reaches beyond its owner, read afresh each time its confirmation opens
+ * (`get-view-reach`; review R2-S1): others favour and follow it at any time, and the question's
+ * stated consequence must be true as it is asked.
+ */
 export const viewReach = (projectId: string, viewId: string) =>
   queryOptions({
     queryKey: keys.viewReach(projectId, viewId),
+    staleTime: 0,
     queryFn: ({ signal }) =>
       apiFetch("get-view-reach", { project_id: projectId, view_id: viewId }, { signal }),
   });

@@ -33,7 +33,7 @@ export function LinkRowMenu({
           run: () => navigate({ to: href }),
         },
         ...actions,
-        copyLinkAction(href),
+        copyLinkAction(href, label),
       ]}
       render={<li />}
     >

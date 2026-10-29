@@ -266,7 +266,7 @@ function useMenu({
         await keepThen("copied");
         const url = new URL(window.location.href);
         url.searchParams.set("insights", encodeReading(reading));
-        await copyLink(url.href, "Copied a link to this insight.");
+        await copyLink(url.href, "this insight");
       },
     },
     { label: "Keep this run", run: () => void keepThen("kept").then(() => say("Kept this run.")) },

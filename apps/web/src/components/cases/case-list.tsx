@@ -171,7 +171,7 @@ function caseActions(
       ),
     ...moreActions(row, more),
     selectAction(placeId, picked),
-    copyLinkAction(href),
+    copyLinkAction(href, `Case ${row.number}`),
   ];
 }
 
