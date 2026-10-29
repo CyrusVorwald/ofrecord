@@ -8,7 +8,6 @@ import { captureServer } from "./capture.ts";
 import { watchClock } from "./clock.ts";
 import { loadProfile } from "./profile.ts";
 import { stopServer } from "./shutdown.ts";
-import { signOutTarget } from "./sign-out.ts";
 import { mountWebApp, type StartEntry } from "./web-app.ts";
 
 const profile = await loadProfile();
@@ -19,7 +18,7 @@ await clockWatch.ready;
 // Search scans rows under row security unless an administrator marked its text match leakproof.
 const searchNote = await searchScanNote(pool).catch(() => null);
 if (searchNote) console.log(searchNote);
-const { app, service, serverPaths, drain, close } = createApp({
+const { app, service, serverPaths, signOutTarget, drain, close } = createApp({
   profile,
   db,
   accessLog: (line) => console.log(line),
@@ -47,7 +46,7 @@ if (webDist) {
     publicUrl: profile.publicUrl,
     serverPaths,
     ...(profile.teamsApp ? { teamsFrames: profile.teamsApp.frameAncestors } : {}),
-    signOutTarget: signOutTarget(profile.ports.identity, profile.publicUrl),
+    signOutTarget,
   });
 }
 
