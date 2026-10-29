@@ -1,9 +1,8 @@
-import type { APIRequestContext } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone, toast } from "./support/page.ts";
-import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { cleanUp, ownProject } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 import { archiveParties, partyObjectId } from "./support/records.ts";
 
@@ -11,13 +10,6 @@ import { archiveParties, partyObjectId } from "./support/records.ts";
 // running app in a project of the test's own: requests selected and edited together, server-
 // confirmed with Undo; a records list's filter in its address; and a Party found on the search
 // page's Records tab.
-
-/** The run's marker, the administrator's API, and a project of the test's own named for it. */
-async function ownProject(admin: { ctx: APIRequestContext }, name: string) {
-  const run = marker();
-  const project = await projectWithTemplate(admin.ctx, `${name} ${run}`);
-  return { run, calls: api(admin.ctx), projectId: project.id, slug: project.slug };
-}
 
 test("ticks three requests, sets Urgent on them in one change that says what it re-checks, and Undo sets them back", async ({
   page,
@@ -27,7 +19,7 @@ test("ticks three requests, sets Urgent on them in one change that says what it 
   test.skip(phone(page), "Selecting by pointer is the desktop's.");
   test.setTimeout(120_000);
   const admin = await signedIn("admin");
-  const { run, calls, projectId, slug } = await ownProject(admin, "Bulk");
+  const { run, calls, projectId, slug } = await ownProject(admin, "Bulk", marker());
   const started: string[] = [];
   try {
     for (const vendor of ["Alder", "Birch", "Cedar"])
@@ -95,7 +87,7 @@ test("a records list keeps its filter in the address, through a reload and Back"
 }) => {
   test.setTimeout(90_000);
   const admin = await signedIn("admin");
-  const { run, slug } = await ownProject(admin, "Address");
+  const { run, slug } = await ownProject(admin, "Address", marker());
   const started: string[] = [];
   try {
     started.push(
