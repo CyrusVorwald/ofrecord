@@ -115,6 +115,15 @@ function resendForm(secret: string) {
 </form>`;
 }
 
+/** The heading of a page that names the Decision a person's link recorded. */
+const RECORDED = "Your decision was recorded";
+
+/** The reason given with a Decision, under its label; nothing when none was given. */
+const reasonGiven = (reason: string | undefined) =>
+  reason
+    ? html`<dl class="flex flex-col gap-0.5"><dt class="text-sm text-muted-foreground">Reason</dt><dd class="text-pretty wrap-anywhere whitespace-pre-line">${reason}</dd></dl>`
+    : "";
+
 /** A used link's Case: a Member's by its heading, a participant's by its title for their Party (2). */
 const usedHeading = (used: NonNullable<RejectedLinkView["used"]>) =>
   "caseLine" in used
@@ -163,6 +172,19 @@ ${heading(title)}
   // A participant's used link says what they sent and where it stands (wave 7, outside O21, O22).
   if (shown && used && "caseLine" in used)
     return participantUsed(c, secret, title, shown, used, usedStatus);
+  // A Member's link that recorded their Decision leads with it, as the page after a decision does,
+  // whichever press or visit lands here (quality api D-1); used for nothing nameable, it says so.
+  if (shown && used?.decided && "case" in used)
+    return page(
+      c,
+      usedStatus ?? 410,
+      RECORDED,
+      html`${header(shown.organization, used.recipient)}
+${usedHeading(used)}
+${alert("success", RECORDED, used.decided)}
+${reasonGiven(used.reason)}
+${thanks}`,
+    );
   return page(
     c,
     usedStatus ?? 410,
@@ -916,11 +938,7 @@ ${
       }</section>`
     : ""
 }
-${
-  view.reason
-    ? html`<dl class="flex flex-col gap-0.5"><dt class="text-sm text-muted-foreground">Reason</dt><dd class="text-pretty wrap-anywhere whitespace-pre-line">${view.reason}</dd></dl>`
-    : ""
-}
+${reasonGiven(view.reason)}
 ${facts(view.facts, view.moreFacts)}
 ${thanks}`,
   );

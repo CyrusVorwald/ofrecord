@@ -263,6 +263,7 @@ app.get("/used", (c) =>
     },
   }),
 );
+app.get("/used/unnamed", (c) => rejectionPage(c, "s", "used", undefined, { organization: "Acme" }));
 app.get("/used/participant", (c) =>
   rejectionPage(c, "s", "used", undefined, {
     organization: org,
@@ -809,6 +810,7 @@ const paths = [
   "/unknown",
   "/expired",
   "/used",
+  "/used/unnamed",
   "/used/participant",
   "/sign-in",
   "/someone-else",
@@ -1424,14 +1426,22 @@ describe("the page after a decision", () => {
 });
 
 describe("a link that does not open", () => {
-  it("says, for a used link, which request it was and what its recipient decided", async () => {
-    inOrder(await text("/used"), [
-      "<title>This link was already used</title>",
+  it("leads, for a used link, with what its recipient decided, and which request it was", async () => {
+    const used = await text("/used");
+    inOrder(used, [
+      "<title>Your decision was recorded</title>",
       '<p class="font-medium">Acme</p>',
       "For Ada Approver",
       ">Northwind Traders</h1>",
-      ">This link was already used</div>",
+      ">Your decision was recorded</div>",
       "You chose Approve on 27 September 2026.",
+      "Thank you. You can close this page.",
+    ]);
+    expect(used).not.toContain('action="/email/s/resend"');
+    // A used link whose Decision cannot be named says only that it was used, with a new link.
+    inOrder(await text("/used/unnamed"), [
+      "<title>This link was already used</title>",
+      ">This link was already used</h1>",
       'action="/email/s/resend"',
     ]);
   });
