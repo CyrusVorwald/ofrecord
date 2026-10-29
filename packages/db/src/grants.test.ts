@@ -132,7 +132,10 @@ describe.skipIf(!databaseUrl())("grants", () => {
         .filter((f) => f.ok)
         .map((f) => f.proname)
         .sort(),
-    ).toEqual(Object.keys(reviewedDefiners).sort());
+    ).toEqual(
+      // And the owner's one function that only analyzes two tables (records-lists R3-N1).
+      [...Object.keys(reviewedDefiners), "analyze_record_values"].sort(),
+    );
   });
 
   // A definer, or a policy function a definer calls, resolves names through its own path; Postgres
