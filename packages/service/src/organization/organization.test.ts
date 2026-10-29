@@ -159,6 +159,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
         "update-my-preferences",
         "update-my-profile",
         "update-organization",
+        "update-records",
         "update-role",
         "verify-join-domain",
       ].map((name) => ({ name, since: "2026-10-21", deprecation: null })),

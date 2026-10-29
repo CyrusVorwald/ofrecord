@@ -50,6 +50,7 @@ import {
   type AttributeTypeName,
   attributesOfObject,
   definitionIssues,
+  foreignRecordIssues,
   optionsOf,
   ratingMax,
   readRecordValues,
@@ -1087,7 +1088,7 @@ const listRecordCases = implement(contracts.listRecordCases, {
                 WHERE ${where} GROUP BY pj.id ORDER BY pj.name COLLATE "C", pj.id`,
           )
         : null;
-    const rechecks = input.cursor === undefined ? await rechecksOf(ctx, input.record_id) : null;
+    const rechecks = input.cursor === undefined ? await rechecksOf(ctx, [input.record_id]) : null;
     return {
       ...found,
       total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
@@ -1099,21 +1100,22 @@ const listRecordCases = implement(contracts.listRecordCases, {
 });
 
 /**
- * The open cases a change to Record `recordId` re-checks (wave 7), as `afterRecordChange` reaches
+ * The open cases a change to the Records `recordIds` re-checks (wave 7), as `afterRecordChange` reaches
  * them: those about it, and those whose Record or own value holds it now. Counted as the System,
  * since the change re-checks them whoever can read them; the count is told only when the caller
  * reads every one of them, so it says nothing of cases the caller cannot see.
  */
-async function rechecksOf(ctx: OperationContext, recordId: string) {
+async function rechecksOf(ctx: OperationContext, recordIds: readonly string[]) {
+  const ids = uuidArray([...recordIds]);
   const open = (tx: Tx, readable: SQL) =>
     one<{ n: number }>(
       tx,
       sql`SELECT count(*)::int AS n FROM cases c
            WHERE c.final_state IS NULL AND ${readable}
-             AND (c.record_id = ${recordId} OR EXISTS (
+             AND (c.record_id = ANY(${ids}) OR EXISTS (
                SELECT 1 FROM attribute_values v
                 WHERE (v.record_id = c.record_id OR v.case_id = c.id) AND v.active_until IS NULL
-                  AND v.reference_record_id = ${recordId}))`,
+                  AND v.reference_record_id = ANY(${ids})))`,
     ).then((r) => r?.n ?? 0);
   const all = await asSystem(ctx.tx, ctx.session, (tx) => open(tx, sql`true`));
   const readable = await open(
@@ -1285,6 +1287,121 @@ export const updateRecord = implement(contracts.updateRecord, {
   },
 });
 
+/** A record `update-records` leaves as it was, with why. */
+type RecordRefusal = { record_id: string; message: string; issues: Issue[] };
+
+/** A refusal of one record from the error its check threw; any other error fails the request. */
+function refusalOf(recordId: string, error: unknown): RecordRefusal {
+  if (!(error instanceof ServiceError) || error.code === "unavailable") throw error;
+  const issues = (error.details.issues as Issue[] | undefined) ?? [];
+  return { record_id: recordId, message: error.message, issues };
+}
+
+/**
+ * Whether one record of an `update-records` may change as asked, checked as `update-record` checks
+ * it, before anything is written: the caller may write where it lives, its Project is open, its
+ * values pass, each record it names is one the caller sees, and `expected` holds. A unique
+ * Attribute is set on one record at a time, since a clash would fail the whole statement.
+ */
+async function judgeRecordChange(
+  ctx: OperationContext,
+  record: RecordColumns,
+  change: { values: Record<string, unknown>; expected?: Record<string, unknown> | undefined },
+  several: boolean,
+): Promise<AttributeDef[]> {
+  ctx.require("project.write", record.project_id);
+  await refuseArchived(ctx.tx, record.project_id);
+  const attributes = await attributesOfObject(ctx.tx, record.object_id);
+  const issues = recordIssues(attributes, change.values, { partial: true });
+  if (several)
+    for (const a of attributes)
+      if (a.is_unique && a.slug in change.values && !issues.some((i) => i.path[1] === a.slug))
+        issues.push({
+          path: ["values", a.slug],
+          message: `${a.name} is unique, so it is changed on one record at a time.`,
+        });
+  if (!issues.length)
+    issues.push(...(await foreignRecordIssues(ctx.tx, attributes, change.values)));
+  if (issues.length) throw invalidFields(issues);
+  if (change.expected) await requireExpected(ctx, record.id, attributes, change.expected);
+  return attributes;
+}
+
+/**
+ * Several Records changed together (wave 7, records-lists RL-7): each locked, in id order so two
+ * such writes never wait on each other, then each judged as `update-record` judges it before any
+ * is written, so a refused record leaves the others; their open cases re-evaluated in one
+ * `afterRecordsChange`. A soft write, server-confirmed: the open cases it re-checks are why.
+ */
+const updateRecords = implement(contracts.updateRecords, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const asked = new Map(input.records.map((r) => [r.record_id, r]));
+    if (asked.size !== input.records.length)
+      throw invalid("Name each record once.", [
+        { path: ["records"], message: "Name each record once." },
+      ]);
+    const found = await rows<RecordColumns>(
+      ctx.tx,
+      sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray([...asked.keys()])})
+           ORDER BY id FOR UPDATE`,
+    );
+    const refused: RecordRefusal[] = [...asked.keys()]
+      .filter((id) => !found.some((r) => r.id === id))
+      .map((id) => ({ record_id: id, message: "That record was not found.", issues: [] }));
+    const judged: { record: RecordColumns; attributes: AttributeDef[] }[] = [];
+    for (const record of found) {
+      try {
+        const attributes = await judgeRecordChange(
+          ctx,
+          record,
+          asked.get(record.id) as (typeof input.records)[number],
+          input.records.length > 1,
+        );
+        judged.push({ record, attributes });
+      } catch (error) {
+        refused.push(refusalOf(record.id, error));
+      }
+    }
+    // One instant for the whole change, read once every record is locked.
+    const now = ctx.clock.now();
+    const changes: { recordId: string; previous: Record<string, Fact> }[] = [];
+    for (const { record, attributes } of judged) {
+      const { changed, previous } = await setValues(
+        ctx.tx,
+        { ...scopeOf(ctx), now, channel: ctx.channel, projectId: record.project_id },
+        { record_id: record.id },
+        attributes,
+        (asked.get(record.id) as (typeof input.records)[number]).values,
+      );
+      if (!changed.length) continue;
+      changes.push({ recordId: record.id, previous });
+      ctx.emit([
+        {
+          type: "record.updated",
+          subjectId: record.id,
+          projectId: record.project_id,
+          payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
+          at: now,
+        },
+      ]);
+    }
+    await afterRecordsChange(ctx, changes);
+    const items = await withValues(
+      ctx,
+      judged.map((j) => j.record),
+      null,
+    );
+    const rechecks = changes.length
+      ? await rechecksOf(
+          ctx,
+          changes.map((c) => c.recordId),
+        )
+      : { any: false, count: 0 };
+    return { items: items as z.input<typeof RecordRow>[], refused, rechecks };
+  },
+});
+
 export const dataOperations = [
   listObjects,
   listAttributeDefinitions,
@@ -1301,4 +1418,5 @@ export const dataOperations = [
   listRecordCases,
   createRecord,
   updateRecord,
+  updateRecords,
 ];

@@ -414,6 +414,13 @@ export const operations = {
     permissions: ["project.write"],
     confirmation: "Change the record's values. Earlier values are kept.",
   },
+  "update-records": {
+    method: "POST",
+    path: "/records/updates",
+    pathFields: [],
+    permissions: ["project.write"],
+    confirmation: "Change the records' values. Earlier values are kept.",
+  },
   "count-record-values": {
     method: "GET",
     path: "/record-values",

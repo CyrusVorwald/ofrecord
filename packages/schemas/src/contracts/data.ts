@@ -2,6 +2,7 @@ import { z } from "zod";
 import { since } from "../api-versions.ts";
 import { valuesByName } from "../bounded.ts";
 import { attributeKey, filterFor } from "../case-query.ts";
+import { Issue } from "../envelope.ts";
 import {
   named,
   nullableProject,
@@ -586,6 +587,60 @@ export const updateRecord = contract({
     "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated once for the whole change. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409, and so does a value that no longer holds what `expected` says, naming who changed it.",
 });
 
+/** The most records one `update-records` changes, a list's selection at most. */
+export const UPDATE_RECORDS_MAX = 200;
+
+/**
+ * Several records' values changed in one request (wave 7, records-lists RL-7), as a list's
+ * selection sends a bulk edit and its Undo: each record as `update-record` changes it, a refused
+ * one leaving the others, and the open cases of every record changed re-evaluated together.
+ */
+export const updateRecords = contract({
+  name: "update-records",
+  group: "data",
+  kind: "write",
+  dryRun: true,
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/records/updates",
+  input: z.strictObject({
+    records: z
+      .array(
+        z.strictObject({
+          record_id: rowId,
+          values: z.record(z.string(), z.unknown()),
+          /** What each named value must hold now, as `update-record`'s `expected`. */
+          expected: z.record(z.string(), z.unknown()).optional(),
+        }),
+      )
+      .min(1)
+      .max(UPDATE_RECORDS_MAX),
+  }),
+  output: z.object({
+    /** Each record changed, or unchanged since it already held the values, as `update-record` answers it. */
+    items: z.array(RecordRow),
+    /** Each record left as it was, with why: the sentence, and each problem at its value. */
+    refused: z.array(
+      z.object({
+        record_id: z.string(),
+        message: z.string(),
+        issues: z.array(Issue),
+      }),
+    ),
+    /**
+     * The open cases the change re-checks, as `list-record-cases` counts them for one record:
+     * whether any, and how many only when the caller reads every one of them.
+     */
+    rechecks: z.object({ any: z.boolean(), count: z.int().nullable() }),
+  }),
+  permissions: ["project.write"],
+  confirmation: "Change the records' values. Earlier values are kept.",
+  errors: ["project-archived"],
+  description:
+    "Sets values on several records, each as update-record sets them: every earlier value stays in its history, every problem with a record's values is named at its value, and a value that no longer holds what `expected` says is refused, naming who changed it. A record the caller cannot change, or whose values are refused, is answered in `refused` and the others are changed. A unique attribute is set on one record at a time. The open cases of the records changed are re-evaluated once each for the whole change, and `rechecks` says how many.",
+});
+
 /**
  * Per-value counts for a records list's filter menu, as `count-case-values` counts a case list's:
  * over the Records the list's other filters keep, at its instant, among those the caller reads.
@@ -626,5 +681,6 @@ export const dataContracts = [
   listRecordCases,
   createRecord,
   updateRecord,
+  updateRecords,
   countRecordValues,
 ];
