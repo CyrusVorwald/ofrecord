@@ -177,7 +177,6 @@ export class ApiFailure extends Error {
  */
 const errorDetailKeys = Object.keys(errorDetails) as ErrorDetailKey[];
 
-/** The response body and headers for an error. */
 /** A failure as every error response carries it: its code, its words, and its details. */
 export function errorBodyOf(error: Failure, requestId: string | null): ApiErrorBody {
   const details = Object.fromEntries(
