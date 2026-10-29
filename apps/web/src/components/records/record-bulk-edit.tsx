@@ -85,8 +85,10 @@ export function RecordBulkEdit({
     defaultValues: { attribute: first, value: undefined as unknown },
     onSubmit: ({ value }) => {
       if (!value.attribute) return;
+      // The value as the control holds it now, which a checkbox's own press may not have told yet.
+      const held = current();
       write.mutate(
-        { records: changeOf(records, value.attribute, value.value) },
+        { records: changeOf(records, value.attribute, held === undefined ? value.value : held) },
         { onSuccess: () => onOpenChange(false) },
       );
     },
@@ -130,12 +132,21 @@ export function RecordBulkEdit({
     enabled: open && online && input !== null && value !== undefined,
     retry: false,
   });
-  // The value's control is read from the form as it changes; the attribute's is the form's own,
-  // so a change of attribute is never read here, where it would draw the old one back.
-  const read = (event: { target: EventTarget }) => {
+  /** What the value's control holds, read from the form; nothing before it is drawn. */
+  function current(): unknown {
     const element = body.current?.closest("form");
-    if (!element || !field || (event.target as Element).id === `${id}-attribute`) return;
-    form.setFieldValue("value", formValues([field], new FormData(element))[field.slug] ?? null);
+    if (!element || !field) return undefined;
+    return formValues([field], new FormData(element))[field.slug] ?? null;
+  }
+  // The value's control is read from the form once its change has landed (a checkbox tells its
+  // hidden input after the press); the attribute's is the form's own, so a change of attribute is
+  // never read here, where it would draw the old one back.
+  const read = (event: { target: EventTarget }) => {
+    if ((event.target as Element).id === `${id}-attribute`) return;
+    setTimeout(() => {
+      const held = current();
+      if (held !== undefined) form.setFieldValue("value", held);
+    });
   };
   const problem =
     preview.error instanceof ApiError

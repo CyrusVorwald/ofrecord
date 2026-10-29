@@ -89,7 +89,7 @@ function ConditionChip({
     field.options?.find((o) => o.id === v)?.label ?? label?.(v) ?? v;
   const words = conditionWords(condition, field, optionLabel, when);
   return (
-    <ButtonGroup className="max-w-80 shrink-0 max-md:hidden">
+    <ButtonGroup className="max-w-80 shrink-0">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -141,7 +141,7 @@ function Chip({
   onClear: () => void;
 }) {
   return (
-    <ButtonGroup className="shrink-0 max-md:hidden">
+    <ButtonGroup className="shrink-0">
       <Button
         variant="outline"
         size="sm"

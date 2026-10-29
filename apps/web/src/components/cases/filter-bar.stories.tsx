@@ -500,7 +500,7 @@ export const PhoneFilter: Story = {
     // Each filter set is its chip, cleared by its own control.
     await expect(canvas.getByRole("button", { name: "Clear overdue" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: /^Display/ })).toBeVisible();
-    const open = canvas.getByRole("combobox", { name: "Filter", exact: true });
+    const open = canvas.getByRole("combobox", { name: /^Filter$/ });
     await expect(open.offsetHeight).toBe(44);
     await userEvent.click(open);
     const list = await screen.findByRole("listbox");

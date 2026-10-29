@@ -70,7 +70,10 @@ function SearchPage() {
           >
             {t === "cases" ? "Cases" : "Records"}
             {q && counts[t] !== undefined && (
-              <span className="text-muted-foreground tabular-nums">{counts[t]}</span>
+              <>
+                {" "}
+                <span className="ml-1.5 text-muted-foreground tabular-nums">{counts[t]}</span>
+              </>
             )}
           </Link>
         ))}

@@ -378,9 +378,9 @@ export const operations = {
   },
   "search-records": {
     method: "GET",
-    path: "/projects/{project_id}/record-search",
-    pathFields: ["project_id"],
-    permissions: ["project.read"],
+    path: "/record-search",
+    pathFields: [],
+    permissions: [],
   },
   "get-records-by-ids": {
     method: "POST",

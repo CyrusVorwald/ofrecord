@@ -190,7 +190,9 @@ function Table({
             data-selected={selection?.ids.has(record.id) || undefined}
             className="group group/row cursor-pointer data-selected:[&>*]:bg-brand/8"
             onClick={(event) => {
-              if (!(event.target as Element).closest("a, button, label")) onOpen(record.id);
+              // A press on a link, a control, or the row's checkbox is its own, not the row's.
+              if (!(event.target as Element).closest("a, button, label, [data-slot=row-checkbox]"))
+                onOpen(record.id);
             }}
           >
             <th

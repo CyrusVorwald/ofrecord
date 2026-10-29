@@ -28,6 +28,7 @@ export function RowCheckbox({
 }) {
   return (
     <span
+      data-slot="row-checkbox"
       data-selecting={selecting ? "" : undefined}
       className={cn(
         "flex shrink-0 items-center justify-center max-md:size-11 max-md:not-data-selecting:hidden md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100 md:group-data-active/row:opacity-100 md:data-selecting:opacity-100",

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, chooseRecord, phone, startFromIntake } from "./support/page.ts";
+import { axe, chooseRecord, startFromIntake } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -82,24 +82,23 @@ test("a case names its party at intake, the party's page lists it, and the case 
     await expect(rowOf(page, naming.caseNumber)).toBeVisible();
     await expect(cases.getByRole("link")).toHaveCount(1);
     expect(await axe(page)).toEqual([]);
+    // "Cases 1", and Open in case list: every state of the party's cases in the case list (RL-15).
+    await expect(page.getByRole("heading", { name: "Cases 1" })).toBeVisible();
+    await page.getByRole("link", { name: /^Open in case list/ }).click();
+    await expect(page).toHaveURL(new RegExp(`view=all.*party_record_id=${party.id}`));
+    await expect(rowOf(page, naming.caseNumber)).toBeVisible();
+    await expect(rowOf(page, other.caseNumber)).toHaveCount(0);
+    await page.goBack();
     await rowOf(page, naming.caseNumber).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/${naming.caseId}`));
 
     await page.goto(`/projects/${slug}/cases`);
     await expect(rowOf(page, other.caseNumber)).toBeVisible();
-    if (phone(page)) {
-      await page.getByRole("button", { name: /^Filter/ }).click();
-      await page
-        .getByRole("dialog")
-        .getByRole("combobox", { name: "Party" })
-        .selectOption({ label: `Party ${run}` });
-      await page.getByRole("button", { name: "Done" }).click();
-    } else {
-      await page.getByRole("combobox", { name: "Filter", exact: true }).click();
-      await page.getByRole("combobox", { name: "Filter by" }).fill(`Party ${run}`);
-      await page.getByRole("option", { name: `Party ${run}`, exact: true }).click();
-      await expect(page.getByText(`Party: Party ${run}`)).toBeVisible();
-    }
+    // The one Filter menu at every width, a sheet on a phone (RL-17).
+    await page.getByRole("combobox", { name: "Filter", exact: true }).click();
+    await page.getByRole("combobox", { name: "Filter by" }).fill(`Party ${run}`);
+    await page.getByRole("option", { name: `Party ${run}`, exact: true }).click();
+    await expect(page.getByText(new RegExp(`Party.*Party ${run}`))).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`party_record_id=${party.id}`));
     await expect(rowOf(page, naming.caseNumber)).toBeVisible();
     await expect(rowOf(page, other.caseNumber)).toHaveCount(0);

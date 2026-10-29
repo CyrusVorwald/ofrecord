@@ -83,7 +83,7 @@ test("the palette finds a case in another Project and searches every case", asyn
     // The last row opens every case the search finds, here none.
     await openPalette(page);
     await page.getByRole("combobox", { name: "Search or go to" }).fill(`zzz${run}`);
-    await page.getByRole("option", { name: `Search all cases for zzz${run}` }).click();
+    await page.getByRole("option", { name: `Search everything for zzz${run}` }).click();
     await expect(page).toHaveURL(new RegExp(`/search\\?q=zzz${run}`));
     await expect(page).toHaveTitle("Search");
     await expect(page.getByRole("heading", { name: `No cases match zzz${run}` })).toBeVisible();
@@ -95,7 +95,7 @@ test("the palette finds a case in another Project and searches every case", asyn
     // A second search from the palette, on the search page, is the one shown and kept.
     await openPalette(page);
     await page.getByRole("combobox", { name: "Search or go to" }).fill(`yyy${run}`);
-    await page.getByRole("option", { name: `Search all cases for yyy${run}` }).click();
+    await page.getByRole("option", { name: `Search everything for yyy${run}` }).click();
     await expect(page).toHaveURL(new RegExp(`/search\\?q=yyy${run}`));
     await expect(searchbox).toHaveValue(`yyy${run}`);
     await page.waitForTimeout(600);
