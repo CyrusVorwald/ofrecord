@@ -564,6 +564,23 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(asked.structuredContent).toMatchObject({ actor: { id: t.harness.people.reviewer.id } });
   });
 
+  it("runs a retry whose state is not a Draft id as a new call, and logs nothing as a failure", async () => {
+    const c = await connect({ person: "reviewer", modern: true, beforeConsent: allow() });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const asked = await c.client.request({
+        method: "tools/call",
+        params: { name: "whoami", arguments: {}, requestState: "not-a-uuid" },
+      });
+      expect(asked.structuredContent).toMatchObject({
+        actor: { id: t.harness.people.reviewer.id },
+      });
+      expect(logged).not.toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("lists every case waiting on the person, a page at a time, and refuses a cursor it did not give", async () => {
     const mine = async () => {
       const cases = new Set<string>();
