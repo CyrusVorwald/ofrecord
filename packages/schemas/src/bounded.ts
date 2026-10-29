@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NESTING_MAX } from "./limits.ts";
+import { NESTING_MAX, VALUES_MAX } from "./limits.ts";
 
 /**
  * A map with at most `max` keys (runtime R5-1). zod's `maxSize` counts the keys only after it has
@@ -38,6 +38,9 @@ export function boundedRecord<K extends z.core.$ZodRecordKey, V extends z.core.S
     .meta({ maxProperties: max });
 }
 
+/** Free-form values by name, at most `VALUES_MAX`: a Record's values, an Attribute's settings. */
+export const valuesByName = () => boundedRecord(z.string(), z.unknown(), VALUES_MAX);
+
 /** Whether `value`'s arrays and objects nest more than `max` deep, counted without recursion. */
 export function nestedPast(value: unknown, max: number): boolean {
   const stack: [unknown, number][] = [[value, 0]];
@@ -55,7 +58,10 @@ export function nestedPast(value: unknown, max: number): boolean {
  * A recursive schema whose input may nest at most `max` deep (runtime R5-1): zod parses a
  * recursive schema by recursion, so a body a few thousand levels deep overflows the stack and the
  * request answers 500. This counts the depth first, without recursion, and refuses with one problem.
- * At each level it counts that level's subtree, which a deep input never reaches past the first.
+ * Each level counts its own subtree again, so a deep input stops at the first level, and a legal one
+ * costs more with its depth: about a third more on a 4 MB definition 30 levels deep (1.8 s against
+ * 1.4 s), which a definition that large already costs. A whole body is limited too, once, in the
+ * registry (`BODY_NESTING_MAX`).
  */
 export function boundedDepth<T extends z.core.SomeType>(
   schema: T,

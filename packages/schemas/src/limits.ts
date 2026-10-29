@@ -28,20 +28,40 @@ export const VERSION_DRAFT_MAX = 200_000;
 export const DEFINITION_LIST_MAX = 300;
 /** A decision table's rules [11]. */
 export const TABLE_ROWS_MAX = 1000;
-/** The values a choice offers or a test matches: a form field's options, a test's values [5]. */
+/** The values a test matches or a Check expects [5]. */
 export const CHOICES_MAX = 1000;
+/**
+ * The options a select offers, a Form field's or an Attribute's [5] (owner, 2026-10-29): room for a
+ * list such as the 3,143 US counties. A stored select is read without it (`StoredOptions`).
+ */
+export const OPTIONS_MAX = 5000;
 /** A form's fields [24]. */
 export const FORM_FIELDS_MAX = 300;
 /** A request's values by name: an Attribute's settings, a Record's or form's values [17]. */
 export const VALUES_MAX = 1000;
-/** A list of ids or names in a request: the people asked, the evidence cited, the columns shown. */
+/**
+ * A list of ids or names a request sets: the people asked, a people policy's members, the columns
+ * shown. A bulk list of ids, which a request reads or acts on, keeps its own smaller cap (200 a
+ * page, 100 holds).
+ */
 export const IDS_MAX = 500;
+/**
+ * The current Evidence items a Case may hold (owner, 2026-10-29): adding one past it is refused, and
+ * a decision cites every current item, so `evidence_ids` takes as many and no more.
+ */
+export const EVIDENCE_PER_CASE_MAX = 1000;
 /**
  * How deeply a request's JSON may nest inside a recursive part, such as a Requirement's
  * `appliesWhen` or a case filter: past it the parse would overflow the stack (runtime R5-1). Deep
  * enough for 30 levels of `all` or `not`; System.Text.Json's default is 64 too.
  */
 export const NESTING_MAX = 64;
+/**
+ * How deeply any request body may nest (runtime R5-1), checked once on every channel before
+ * anything else reads it: far above a real body, a rich-text document's included, and far below
+ * the 6,000 or so levels where `JSON.stringify` and the idempotency hash overflow.
+ */
+export const BODY_NESTING_MAX = 256;
 
 /**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never
@@ -67,7 +87,13 @@ export const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
 
 /** The largest file the emailed page takes, refused before any of its bytes move. */
 export const EMAIL_UPLOAD_MAX_BYTES = 32 * 1024 * 1024;
-export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + FORM_BODY_LIMIT;
+/**
+ * The emailed page's decision form: each cited item an id the page posts back (`evidence_id=<id>&`
+ * is 49 bytes form-encoded, a multipart part with its boundary about 130, so 160 each), with the
+ * reason as the comment form takes it. A decision with a file takes the file as well.
+ */
+export const EMAIL_DECISION_LIMIT = EVIDENCE_PER_CASE_MAX * 160 + EMAIL_COMMENT_LIMIT;
+export const EMAIL_UPLOAD_LIMIT = EMAIL_UPLOAD_MAX_BYTES + EMAIL_DECISION_LIMIT;
 
 /** The longest name a file is stored under. */
 export const MAX_NAME_LENGTH = 255;

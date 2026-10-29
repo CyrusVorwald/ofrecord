@@ -1,5 +1,10 @@
 import type { OutboundEmail } from "@ofrecord/ports";
-import { COMMENT_MAX, EMAIL_UPLOAD_LIMIT } from "@ofrecord/schemas/limits";
+import {
+  COMMENT_MAX,
+  EMAIL_UPLOAD_LIMIT,
+  EVIDENCE_PER_CASE_MAX,
+  FORM_BODY_LIMIT,
+} from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL } from "@ofrecord/schemas/lists";
 import { linkRejectionMessages, type ResolvedLink, ServiceError } from "@ofrecord/service";
 import {
@@ -488,6 +493,51 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(response.status).toBe(422);
     expect(await response.text()).toContain("Late quote");
     expect(await decisions(other.case.id)).toEqual([]);
+  });
+
+  it("records a decision citing the most evidence a case holds, with a long reason, past 64 KB (runtime R5-1)", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Full Vendor" });
+    await t.harness.drain();
+    const full = await lastTo((m) => m.text.includes("Full Vendor"));
+    // Copies of the Case's quote, each its own Document, until the Case holds the most it may.
+    await t.harness.sql("system", async (tx) => {
+      await tx.execute(sql`CREATE TEMP TABLE copies ON COMMIT DROP AS
+        SELECT n, gen_random_uuid() AS doc, gen_random_uuid() AS ver, e.id AS evidence_id,
+               e.document_id AS doc_id, e.document_version_id AS ver_id
+          FROM generate_series(1, ${EVIDENCE_PER_CASE_MAX} - (SELECT count(*)::int FROM evidence WHERE case_id = ${other.case.id})) n,
+               (SELECT * FROM evidence WHERE case_id = ${other.case.id} AND kind = 'document' LIMIT 1) e`);
+      await tx.execute(sql`INSERT INTO documents SELECT (jsonb_populate_record(NULL::documents, to_jsonb(d)
+          || jsonb_build_object('id', c.doc, 'name', d.name || ' ' || c.n, 'current_version_id', NULL))).*
+        FROM documents d JOIN copies c ON d.id = c.doc_id`);
+      await tx.execute(sql`INSERT INTO document_versions SELECT (jsonb_populate_record(NULL::document_versions,
+          to_jsonb(v) || jsonb_build_object('id', c.ver, 'document_id', c.doc))).*
+        FROM document_versions v JOIN copies c ON v.id = c.ver_id`);
+      await tx.execute(
+        sql`UPDATE documents d SET current_version_id = c.ver FROM copies c WHERE d.id = c.doc`,
+      );
+      await tx.execute(sql`INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
+          || jsonb_build_object('id', gen_random_uuid(), 'document_id', c.doc, 'document_version_id', c.ver))).*
+        FROM evidence e JOIN copies c ON e.id = c.evidence_id`);
+    });
+    const page = await (await t.app.request(`/email/${full}`)).text();
+    const cited = [...page.matchAll(/name="evidence_id" value="([^"]+)"/g)].map((m) => m[1]);
+    expect(cited).toHaveLength(EVIDENCE_PER_CASE_MAX);
+    // 1,000 ids are 49 KB form-encoded; a reason of 5,000 accented letters is 30 KB more.
+    const reason = `Checked every item. ${"é".repeat(5000)}`;
+    const posted = new URLSearchParams([
+      ...cited.map((id): [string, string] => ["evidence_id", id ?? ""]),
+      ["rationale", reason],
+    ]).toString();
+    expect(posted.length).toBeGreaterThan(FORM_BODY_LIMIT);
+    const response = await press(page, "Approve", reason);
+    expect(response.status).toBe(200);
+    const [decided] = await query<{ n: number }>(
+      t,
+      sql`SELECT cardinality(d.evidence_ids) AS n FROM decisions d
+            JOIN case_requirements cr ON cr.id = d.case_requirement_id
+           WHERE d.case_id = ${other.case.id} AND cr.requirement_id = 'approval'`,
+    );
+    expect(decided?.n).toBe(EVIDENCE_PER_CASE_MAX);
   });
 
   it("records the Outcome whose button was pressed, with the reason typed", async () => {

@@ -867,6 +867,7 @@ describe("how the engine writes", () => {
       refusals.submitNotAsked(name.project),
       refusals.evidenceAlreadyAdded("The quote", r),
       refusals.evidenceAlreadyAdded(name.other),
+      refusals.evidenceFull(1000),
       refusals.noPolicyVersion(name.policy, r, "reconfirmed"),
       refusals.unknownDecision(),
       refusals.reconfirmNotNeeded(r),
@@ -1027,6 +1028,10 @@ describe("how the engine writes", () => {
       ],
       ["evidence-already-added", `The quote is already added to ${r}.`],
       ["evidence-already-added", `${name.other} is already added to this case.`],
+      [
+        "evidence-full",
+        "This case already holds 1,000 evidence items, the most a case can hold. Add a new version of a document already here instead.",
+      ],
       [
         "no-policy-version",
         `No version of ${name.policy} is in force today, so ${r} cannot be reconfirmed yet.`,

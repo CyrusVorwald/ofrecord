@@ -199,6 +199,7 @@ export const addEvidence = commandContract({
     "not-eligible",
     "evidence-target-closed",
     "evidence-already-added",
+    "evidence-full",
     "version-not-ready",
     "document-archived",
     "case-ended",

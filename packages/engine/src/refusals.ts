@@ -149,6 +149,12 @@ export const refusals = {
   /** "The quote is already added to Budget review.", or "... to this case." toward none. */
   evidenceAlreadyAdded: (item: string, requirement?: string) =>
     refusal("evidence-already-added", `${item} is already added to ${requirement ?? "this case"}.`),
+  /** A Case holding as many current Evidence items as it may (owner, 2026-10-29). */
+  evidenceFull: (max: number) =>
+    refusal(
+      "evidence-full",
+      `This case already holds ${max.toLocaleString("en-US")} evidence items, the most a case can hold. Add a new version of a document already here instead.`,
+    ),
   noPolicyVersion: (policy: string, requirement: string, verb: string) =>
     refusal(
       "no-policy-version",

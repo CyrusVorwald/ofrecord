@@ -426,7 +426,7 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     });
   });
 
-  it("refuses a collection past its maximum, and a body nested past the limit, with one problem and never 500 (runtime R5-1)", async () => {
+  it("refuses a collection past its maximum, and a body or a recursive part nested past its limit, with one problem, fast, and never 500 (runtime R5-1)", async () => {
     type Issued = Failure & { issues: { path: (string | number)[]; message: string }[] };
     const send = async (path: string, body: unknown) => {
       const response = await t.app.request(`/api/v1/projects/${projectId}${path}`, {
@@ -454,9 +454,9 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     const keys = await send("/cases", intake);
     expect(keys).toMatchObject({ status: 400, code: "invalid" });
     expect(keys.issues).toEqual([expect.objectContaining({ path: ["intake_values"] })]);
-    // 10,000 levels of `not`, about 70 KB, overflowed zod's recursive parse: a 500 and a logged stack.
-    // Written as text: JSON.stringify recurses too, and would overflow first.
-    const nest = (inner: string) => `${'{"not":'.repeat(10_000)}${inner}${"}".repeat(10_000)}`;
+    // 100 levels of `not` pass the body's limit and stop at the recursive part's own (64), at its field.
+    // Written as text: JSON.stringify recurses too, and would overflow first on the deeper ones.
+    const nest = (inner: string, n = 100) => `${'{"not":'.repeat(n)}${inner}${"}".repeat(n)}`;
     const nested = await send(
       `/processes/${processId}/versions`,
       `{"base_version_id":null,"definition":{"requirements":[{"id":"deep","appliesWhen":${nest('{"table":"t","is":"-"}')}}]}}`,
@@ -472,6 +472,34 @@ describe.skipIf(!hasDatabase())("the REST surface", () => {
     expect(view).toMatchObject({ status: 400, code: "invalid" });
     expect(under(view.issues, "definition", "filter")).toEqual([
       expect.objectContaining({ path: ["definition", "filter"] }),
+    ]);
+    // 10,000 levels, about 70 KB, overflowed zod's recursive parse: a 500 and a logged stack. Any
+    // body past 256 levels is now refused whole, before anything reads it.
+    const deep = await send(
+      "/views",
+      `{"name":"Deep","definition":{"filter":${nest('{"field":"title","op":"is","value":"x"}', 10_000)}}}`,
+    );
+    expect(deep).toMatchObject({ status: 400, code: "invalid" });
+    expect(deep.issues).toEqual([expect.objectContaining({ path: [] })]);
+    // 200,000 levels of arrays with a NUL at the bottom, 400 KB: the NUL walk built each path by
+    // `unshift`, which held the server for 9 seconds here and 7 minutes at the 4 MB limit.
+    const started = performance.now();
+    const nul = await send(
+      "/views",
+      `{"name":"Deep","definition":{"filter":${"[".repeat(200_000)}"\\u0000"${"]".repeat(200_000)}}}`,
+    );
+    expect(nul).toMatchObject({ status: 400, code: "invalid" });
+    expect(nul.issues).toEqual([expect.objectContaining({ path: [] })]);
+    expect(performance.now() - started).toBeLessThan(1000);
+    // A free-form value 10,000 deep passed every contract and overflowed the idempotency hash: a 500.
+    const keyed = await t.app.request("/api/v1/records", {
+      method: "POST",
+      headers: await t.headersFor("admin", { "idempotency-key": "deep-free-form-value" }),
+      body: `{"object_id":"${crypto.randomUUID()}","values":{"x":${"[".repeat(10_000)}1${"]".repeat(10_000)}}}`,
+    });
+    expect(keyed.status).toBe(400);
+    expect(((await keyed.json()) as Issued).issues).toEqual([
+      expect.objectContaining({ path: [] }),
     ]);
   });
 
