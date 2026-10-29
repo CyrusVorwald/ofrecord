@@ -33,7 +33,7 @@ import {
   TEAMS_MESSAGES_PATH,
 } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
-import { signOutTarget } from "./sign-out.ts";
+import { type SignOutTarget, signOutTarget } from "./sign-out.ts";
 import { bindSignUp } from "./sign-up.ts";
 import { TEAMS_TAB_PATH } from "./teams-app.ts";
 import { bindVerify, VERIFY_PATH } from "./verify.ts";
@@ -67,6 +67,11 @@ export interface App {
    * which the web app never sends to sign-in.
    */
   serverPaths: readonly string[];
+  /**
+   * Where a sign-out form's post may end, read once from the identity provider: the emailed pages
+   * use it, and the web app's pages are given the same one rather than read it a second time.
+   */
+  signOutTarget: SignOutTarget;
   /**
    * The process has begun to stop: `/readyz` answers 503 `draining` from now on, for a load
    * balancer that health-checks it to stop sending new requests (quality api A-5).
@@ -321,6 +326,7 @@ export function createApp(options: AppOptions): App {
     service,
     hub,
     serverPaths: [...bound, ...profile.http.map((surface) => surface.path)],
+    signOutTarget: signingOutTo,
     drain: () => {
       draining = true;
     },
