@@ -8389,7 +8389,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 1000,
+            "maxItems": 5000,
             "type": "array"
           },
           "required": {
@@ -8463,7 +8463,7 @@
               ],
               "type": "object"
             },
-            "maxItems": 1000,
+            "maxItems": 5000,
             "type": "array"
           },
           "required": {
@@ -19316,6 +19316,7 @@
               "delegate-not-permitted",
               "document-archived",
               "evidence-already-added",
+              "evidence-full",
               "evidence-missing",
               "evidence-replaced",
               "evidence-target-closed",
@@ -41903,7 +41904,7 @@
                   "self_reminder": "2026-10-21"
                 }
               },
-              "maxItems": 18,
+              "maxItems": 19,
               "type": "array"
             }
           },
@@ -60293,6 +60294,7 @@
           "not-eligible",
           "evidence-target-closed",
           "evidence-already-added",
+          "evidence-full",
           "version-not-ready",
           "document-archived",
           "case-ended",
@@ -63941,7 +63943,7 @@
                       "format": "uuid",
                       "type": "string"
                     },
-                    "maxItems": 500,
+                    "maxItems": 1000,
                     "type": "array"
                   },
                   "expected_version": {
