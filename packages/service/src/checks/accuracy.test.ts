@@ -94,6 +94,8 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
       ...(asks ? { asks: asks.map((a) => ({ ...a, origin: "named" })) } : {}),
     });
 
+  // A scenario of ten cases in order on a stepped clock, which its as-of test reads: 10 to 12 s
+  // alone, past the 30 s hook budget under load (end-of-wave fix list), so its own budget.
   beforeAll(async () => {
     h = await createHarness();
     h.useModel(model);
@@ -164,7 +166,7 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     await h.drain();
     step();
     end = h.clock.now();
-  });
+  }, 120_000);
   afterAll(async () => {
     await h?.close();
   });

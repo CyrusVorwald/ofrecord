@@ -378,7 +378,9 @@ export const noticeIdOf = (message: OutboundEmail): string | undefined =>
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const url = databaseUrl();
   if (!url) throw new Error("No test database: the db package's global setup did not run");
-  const { db, pool } = createDb(url);
+  // Four sessions a file, not the server's ten: the test cluster serves every worktree's files at
+  // once, three a run and several runs (end-of-wave fix list, 29 October).
+  const { db, pool } = createDb(url, { max: 4 });
   const clock = fakeClock(new Date(databaseNow()));
   const ports = fakePorts(clock, options.pdfRenderer ? { pdfRenderer: options.pdfRenderer } : {});
   const publicUrl = options.publicUrl ?? "http://localhost:3000";

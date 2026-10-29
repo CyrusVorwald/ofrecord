@@ -421,8 +421,14 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
       const text = `${(e as { code?: string })?.code ?? ""} ${String((e as Error)?.message ?? e)} ${String((e as { cause?: { code?: string } })?.cause?.code ?? "")}`;
       return /40P01|deadlock/i.test(text);
     };
-    for (let round = 0; round < 8; round++) {
-      const c = await h.purchaseToApproval({ vendor: `Crossing ${round}` });
+    // The cases are made at once, each its own Case's commands, and raced one after another: made
+    // one after another they took most of the test, 45 to 78 s under load.
+    const cases = await Promise.all(
+      Array.from({ length: 8 }, (_, round) =>
+        h.purchaseToApproval({ vendor: `Crossing ${round}` }),
+      ),
+    );
+    for (const c of cases) {
       // The approver returns the case, which tells the requester and marks the approver's own
       // row, while the reviewer mentions both on it.
       const results = await Promise.allSettled([
