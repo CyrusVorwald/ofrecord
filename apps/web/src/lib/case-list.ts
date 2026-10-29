@@ -526,7 +526,11 @@ export function bareViewLink(search: CasesSearch, views: ViewRow[]): CasesSearch
   if (flatKeys.some((key) => search[key] !== undefined)) return null;
   const view = viewFrom(search, views);
   if (view.id === "all" || treeOf(view.search) === undefined) return null;
-  return { ...search, ...openView(view.id, view.search) };
+  // The link's own search, instant and display, and the View's filter, neither's empty keys
+  // (`validateCasesSearch` names every key) taking the other's value.
+  const defined = (of: CasesSearch) =>
+    Object.fromEntries(Object.entries(of).filter(([, v]) => v !== undefined)) as CasesSearch;
+  return { ...search, ...defined(openView(view.id, view.search)) };
 }
 
 /** The search that opens a View: its list, named by its id, except All, the address with nothing. */
