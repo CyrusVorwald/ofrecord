@@ -2,6 +2,7 @@ import type { ChatInbound, ChatPlatform, DeliveryReport, IdentityClaims } from "
 import type { Channel } from "@ofrecord/schemas";
 import { installationOperations } from "./apps/installations.ts";
 import {
+  isAppToken,
   issueInstallationToken,
   resolveInstallationToken,
   revokeInstallationToken,
@@ -561,6 +562,8 @@ export function createService(given: Omit<ServiceDeps, Composed>) {
       issueToken: (input: Omit<Parameters<typeof issueInstallationToken>[1], "now">) =>
         issueInstallationToken(db, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveInstallationToken(db, token, clock.now()),
+      /** Whether a token is an App's, by its form alone, so `/oauth/revoke` sends it here. */
+      owns: isAppToken,
       /** RFC 7009 for an App's token: its own client proven, revokes that token alone. */
       revoke: (input: Omit<Parameters<typeof revokeInstallationToken>[1], "now">) =>
         revokeInstallationToken(db, { ...input, now: clock.now() }),
