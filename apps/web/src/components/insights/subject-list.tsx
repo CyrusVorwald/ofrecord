@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
 import { rowLink } from "@/components/list-rows";
-import { PageLoading } from "@/components/page-loading";
+import { ListLoading, PageLoading } from "@/components/page-loading";
 import { ConditionChips } from "@/components/query/condition-chips";
 import { FieldMenu, joined } from "@/components/query/field-menu";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
@@ -144,8 +144,9 @@ export function SubjectListPage<I extends { id: string }>({
       </div>
       <div
         aria-busy={query.isPlaceholderData || undefined}
-        className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
+        className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto"
       >
+        <ListLoading active={query.isPlaceholderData} what={noun[1]} />
         {!query.data ? (
           query.error ? (
             <LoadError what={`The ${noun[1]}`} error={query.error} retry={() => query.refetch()} />
