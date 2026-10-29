@@ -191,8 +191,8 @@ function Table({
             className="group group/row cursor-pointer data-selected:[&>*]:bg-brand/8"
             onClick={(event) => {
               // A press on a link, a control, or the row's checkbox is its own, not the row's.
-              if (!(event.target as Element).closest("a, button, label, [data-slot=row-checkbox]"))
-                onOpen(record.id);
+              const target = event.target as Element;
+              if (!target.closest("a, button, label") && !inRowCheckbox(target)) onOpen(record.id);
             }}
           >
             <th
@@ -524,6 +524,12 @@ function Rows({
     </div>
   );
 }
+
+/** Whether a press landed in a row's checkbox, which picks the row rather than opening it. */
+const inRowCheckbox = (target: Element | null): boolean =>
+  !!target &&
+  target.tagName !== "TR" &&
+  (target.getAttribute("data-slot") === "row-checkbox" || inRowCheckbox(target.parentElement));
 
 /** A record's checkbox in the list, as a case row's (RL-7): Shift with a press picks the run to it. */
 function PickBox({
