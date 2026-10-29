@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
-import { header, lead, notice, page, pagePolicy, textLink } from "./pages.ts";
+import { header, lead, notice, page, policy, textLink } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
 /**
@@ -56,7 +56,7 @@ const chooser = (view: ConsentView) =>
  * address, which a browser checks against `form-action` too; so that one address is allowed.
  */
 const consentPolicy = (redirectUri: string) =>
-  pagePolicy.replace("form-action 'self';", `form-action 'self' ${new URL(redirectUri).origin};`);
+  policy(` form-action 'self' ${new URL(redirectUri).origin};`);
 
 /** Who the client says it is: a metadata document's address is its proof; a registration's name is its own word. */
 const whoItIs = (client: ConsentView["client"]) =>
