@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { heldValues } from "../cases/list-columns.ts";
 import { isServiceError } from "../errors.ts";
 import { readSheet } from "../imports/csv.ts";
+import { limitListExports } from "../limiter.ts";
 import type { EffectivePermissions } from "../permissions.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -923,15 +924,14 @@ describe.skipIf(!hasDatabase())("a list exported as CSV", () => {
         project_id: purchase.projectId,
       }),
     ).rejects.toSatisfy(isNotPermitted);
-    let slowed = false;
-    for (let i = 0; i <= LIST_EXPORTS_PER_MINUTE && !slowed; i++)
-      slowed = await h
-        .run("export-cases", "reviewer", { project_id: purchase.projectId, q: "lamps" })
-        .then(
-          () => false,
-          (e: unknown) => isServiceError(e) && e.status === 503,
-        );
-    expect(slowed).toBe(true);
+    // The minute's exports counted as each export counts one (the window itself is the limiter's
+    // test), the next is slowed: a loop of real exports, each reading the list and building its
+    // file, took past the 30 s budget under load.
+    for (let i = 0; i < LIST_EXPORTS_PER_MINUTE; i++)
+      limitListExports({ actor: h.people.reviewer, now: h.clock.now() });
+    await expect(
+      h.run("export-cases", "reviewer", { project_id: purchase.projectId, q: "lamps" }),
+    ).rejects.toSatisfy((e: unknown) => isServiceError(e) && e.status === 503);
   });
 
   it("keeps no file for a replay of its key, which runs the export again", async () => {
