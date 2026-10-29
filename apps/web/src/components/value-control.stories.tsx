@@ -139,3 +139,33 @@ export const Problem: Story = {
     await expect(vendor).toHaveAccessibleDescription("Sentinel vendor is required.");
   },
 };
+
+/**
+ * Opened where the value stands (records-lists RL-16): the label is for a screen reader alone, the
+ * value's own label already naming it, and Add another is an icon beside the last control, so the
+ * field takes no more lines than its values.
+ */
+export const SeveralInPlace: Story = {
+  name: "Several, in place",
+  render: () => (
+    <form aria-label="In place" className="max-w-xs p-4">
+      <ValueControl
+        field={{ slug: "phone", label: "Phone", type: "phone", multiple: true }}
+        id="phone"
+        problem={undefined}
+        value={[]}
+        inPlace
+      />
+    </form>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const phone = canvas.getByRole("textbox", { name: "Phone (optional)" });
+    await expect(canvas.getByText("Phone")).toHaveClass("sr-only");
+    const add = canvas.getByRole("button", { name: "Add another" });
+    // On the control's own line.
+    const top = (e: Element) => e.getBoundingClientRect().top;
+    await expect(Math.abs(top(add) - top(phone))).toBeLessThan(8);
+    await userEvent.click(add);
+    await expect(canvas.getByRole("textbox", { name: "Phone 2" })).toHaveFocus();
+  },
+};

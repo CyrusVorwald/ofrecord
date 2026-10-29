@@ -25,6 +25,10 @@ export const valueId = (recordId: string, slug: string) => `value-${recordId}-${
 
 type Link = { record_id: string; object_slug: string };
 
+/** A value whose field needs the row's width: an address's parts, choices, or a long text. */
+const wide = (field: ValueField) =>
+  field.long === true || field.type === "location" || field.type === "multi_select";
+
 /**
  * A record's Details, each value edited where it stands (docs/client-architecture.md, Objects and
  * records; wave 7), as Linear's and Attio's details are, with no edit mode: a press or Enter on a
@@ -122,12 +126,20 @@ function DetailValue({
         }
       : undefined;
   if (edits.open.has(field.slug))
-    return (
+    return wide(field) ? (
       <div className="col-span-full py-1">
         {/* The field's own label names it while it is open. */}
         <dt className="sr-only">{field.label}</dt>
         <dd>
           <RecordValueEditor record={record} field={field} edits={edits} />
+        </dd>
+      </div>
+    ) : (
+      // A one-line value opens in its own cell under its own label, so the grid holds (RL-16).
+      <div className="flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5">
+        <dt className="text-xs text-muted-foreground">{field.label}</dt>
+        <dd>
+          <RecordValueEditor record={record} field={field} edits={edits} inPlace />
         </dd>
       </div>
     );
