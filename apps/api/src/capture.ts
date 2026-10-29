@@ -30,7 +30,7 @@ const MAX_PAYLOAD = 64_005;
  * N-capture-buffer): sixteen frames' worth, a second or two of audio; past it the client is sending
  * faster than a stream opens, and the socket is closed rather than held without end.
  */
-export const EARLY_BYTES = 16 * MAX_PAYLOAD;
+const EARLY_BYTES = 16 * MAX_PAYLOAD;
 
 /** Frames that wait for the relay, in order, up to `limit` bytes; `push` is false past it. */
 export function earlyFrames(limit = EARLY_BYTES) {
