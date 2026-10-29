@@ -135,11 +135,16 @@ export const TapThrough: Story = {
   },
 };
 
-/** Activation by a key passes at once, as a person on a keyboard presses Tab then Enter. */
+/**
+ * Activation by a key passes at once, as a person on a keyboard presses Tab then Enter. The keys
+ * wait for Cancel's focus, which the dialog gives a frame after it opens: under load a story that
+ * pressed Tab before that frame tabbed from the page's act, and Enter sent nothing.
+ */
 export const KeyboardClick: Story = {
   play: async ({ canvas, args }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Archive project" }));
     await screen.findByRole("alertdialog");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     await userEvent.keyboard("{Tab}{Enter}");
     await expect(args.onConfirm).toHaveBeenCalledOnce();
   },
