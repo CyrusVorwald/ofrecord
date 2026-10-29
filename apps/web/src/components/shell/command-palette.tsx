@@ -696,7 +696,14 @@ function PaletteList({
     ...(!scoped && found.group ? [found.group] : []),
     // Records found by name beside the cases (wave 7), then the way to every case found.
     ...(!scoped && records ? [records] : []),
-    ...(typed && !scoped ? [searchAll(typed, go, found.none)] : []),
+    ...(typed && !scoped
+      ? [
+          searchAll(typed, go, {
+            cases: found.answered ? !found.none : undefined,
+            records: !!records?.total && !records.status,
+          }),
+        ]
+      : []),
   ];
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {
     const was = recentAt(chosen.value);
@@ -763,7 +770,7 @@ function PaletteList({
         </div>
       )}
       <p role="status" className="sr-only">
-        {found.count}
+        {statusOf(found.count, records?.status ? undefined : records?.total)}
       </p>
     </Command>
   );
@@ -847,30 +854,42 @@ const NO_CASES = "No cases match";
 const matches = (total: number) =>
   total === 0 ? NO_CASES : `${total} ${total === 1 ? "case matches" : "cases match"}`;
 
+/** What the status says the search found: the cases, then the records the Project holds. */
+const statusOf = (cases: string, records: number | undefined) =>
+  records ? `${cases}. ${records === 1 ? "1 record matches" : `${records} records match`}` : cases;
+
+/** What the search row says when the search found nothing, cases or records. */
+const NOTHING = "Nothing matches";
+
 /**
  * The last row whenever something is typed, as Slack's "Show results for" and Linear's "Go to
- * advanced search": every case across the Projects that the search finds, on the search page.
+ * advanced search": every case and record across the Projects that the search finds, on the search
+ * page (records-lists RL-10), opened on its Records tab where only records matched.
  */
 const searchAll = (
   typed: string,
   go: (to: NavigateOptions) => () => unknown,
-  none: boolean,
-): PaletteGroup => ({
-  value: "Search",
-  icon: SearchIcon,
-  unfiltered: true,
-  trailing: true,
-  items: [
-    goes(
-      `search:${typed}`,
-      `Search all cases for ${typed}`,
-      go({ to: "/search", search: { q: typed } }),
-      // Once the search found nothing, it says so, as Linear's "No results found"; the status
-      // region says it to a screen reader, so the row's words say it to the eye alone.
-      { keywords: [typed], ...(none ? { detail: NO_CASES, detailSeen: true } : {}) },
-    ),
-  ],
-});
+  found: { cases: boolean | undefined; records: boolean },
+): PaletteGroup => {
+  const onlyRecords = found.cases === false && found.records;
+  const nothing = found.cases === false && !found.records;
+  return {
+    value: "Search",
+    icon: SearchIcon,
+    unfiltered: true,
+    trailing: true,
+    items: [
+      goes(
+        `search:${typed}`,
+        `Search everything for ${typed}`,
+        go({ to: "/search", search: { q: typed, ...(onlyRecords ? { type: "records" } : {}) } }),
+        // Once the search found nothing, it says so, as Linear's "No results found"; the status
+        // region says it to a screen reader, so the row's words say it to the eye alone.
+        { keywords: [typed], ...(nothing ? { detail: NOTHING, detailSeen: true } : {}) },
+      ),
+    ],
+  };
+};
 
 /**
  * The cases found, under "Matching cases", each with the marks its list row shows, led by its
@@ -942,6 +961,7 @@ function useFound(projects: Project[], keyed: ReadonlyMap<string, ProjectKey>, t
     searching,
     failed,
     count: answered ? matches(found.data?.total ?? 0) : "",
+    answered: !!answered,
     none: !!answered && found.data?.total === 0,
   };
 }

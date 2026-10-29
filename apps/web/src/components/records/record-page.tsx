@@ -162,6 +162,7 @@ export function RecordPage({
               <RecordCases
                 recordId={record.id}
                 name={name}
+                party={object.is_builtin && object.slug === "party"}
                 className={cn(narrowOrder.cases, sectionClass)}
               />
               <Section title="Comments" className={cn(narrowOrder.comments, sectionClass)}>

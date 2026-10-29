@@ -49,11 +49,13 @@ function Page({
   total = found.length,
   items = found,
   error = null,
+  records,
 }: {
   q: string;
   total?: number;
   items?: CaseListItem[];
   error?: unknown;
+  records?: number;
 }) {
   const [shown, setShown] = useState(q);
   return (
@@ -70,6 +72,7 @@ function Page({
         items={items}
         total={total}
         error={error}
+        records={records}
       />
     </div>
   );
@@ -138,12 +141,29 @@ export const NoMatch: Story = {
   },
 };
 
+/**
+ * No case matches but records do: the page says how many and offers them, so a record the palette
+ * found is never "No cases match" alone (records-lists RL-10).
+ */
+export const OnlyRecordsMatch: Story = {
+  name: "Only records match",
+  args: { q: "juniper", items: [], total: 0, records: 1 },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "No cases match juniper" })).toBeVisible();
+    await expect(canvas.getByText("1 record matches.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Show the record" })).toHaveAttribute(
+      "href",
+      "/search?q=juniper&type=records",
+    );
+  },
+};
+
 /** With nothing typed, the page says what it searches, with focus in the field. */
 export const Empty: Story = {
   args: { q: "" },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("heading", { name: "Search every case" })).toBeVisible();
-    await expect(canvas.getByRole("searchbox", { name: "Search cases" })).toHaveFocus();
+    await expect(canvas.getByRole("heading", { name: "Search cases and records" })).toBeVisible();
+    await expect(canvas.getByRole("searchbox", { name: "Search cases and records" })).toHaveFocus();
   },
 };
 
@@ -167,7 +187,7 @@ export const Field: StoryObj<typeof SearchField> = {
   render: (args) => <SearchField {...args} />,
   args: { q: "foo", onSearch: fn() },
   play: async ({ args, canvas, userEvent, step }) => {
-    const field = canvas.getByRole("searchbox", { name: "Search cases" });
+    const field = canvas.getByRole("searchbox", { name: "Search cases and records" });
     await step("typed", async () => {
       await userEvent.clear(field);
       await userEvent.type(field, "bar");
@@ -194,7 +214,7 @@ export const FieldFollowsTheAddress: StoryObj<typeof SearchField> = {
   args: { q: "foo", onSearch: fn() },
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Elsewhere" }));
-    const field = canvas.getByRole("searchbox", { name: "Search cases" });
+    const field = canvas.getByRole("searchbox", { name: "Search cases and records" });
     await expect(field).toHaveValue("bar");
     await new Promise((resolve) => setTimeout(resolve, 400));
     await expect(args.onSearch).not.toHaveBeenCalled();

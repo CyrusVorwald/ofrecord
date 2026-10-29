@@ -1,6 +1,8 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import { MAX_SLUG_LENGTH } from "@ofrecord/schemas/slug";
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
+import { Link } from "@tanstack/react-router";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CaseRow } from "@/components/cases/case-row";
@@ -36,12 +38,15 @@ export function SearchResults({
   items,
   total,
   error,
+  records,
 }: {
   q: string;
   projects: Project[];
   items: CaseListItem[] | undefined;
   total: number | undefined;
   error: unknown;
+  /** How many records the same search finds, which an empty list of cases offers (RL-10). */
+  records?: number | undefined;
 }) {
   const groups = grouped(items ?? [], projects);
   const { itemProps } = useListNavigation(
@@ -50,17 +55,7 @@ export function SearchResults({
     false,
     { primary: true },
   );
-  if (!q) {
-    return (
-      <div className="flex flex-1 p-6">
-        <NotHere
-          title="Search every case"
-          description="Find a case by its number or by words in its title, in every project you can read."
-          level={2}
-        />
-      </div>
-    );
-  }
+  if (!q) return <SearchEverything />;
   if (error) {
     return (
       <div className="px-4 py-6 md:px-8">
@@ -72,7 +67,23 @@ export function SearchResults({
   if (items.length === 0) {
     return (
       <div className="flex flex-1 p-6">
-        <NotHere title={`No cases match ${q}`} level={2} />
+        <NotHere
+          title={`No cases match ${q}`}
+          level={2}
+          description={records ? `${matchCount(records, "records")}.` : undefined}
+          action={
+            records ? (
+              <Link
+                to="/search"
+                search={{ q, type: "records" }}
+                replace
+                className={buttonVariants({ variant: "outline", touch: true })}
+              >
+                Show {records === 1 ? "the record" : "records"}
+              </Link>
+            ) : undefined
+          }
+        />
       </div>
     );
   }
@@ -103,9 +114,25 @@ export function SearchResults({
   );
 }
 
-/** How many cases match, said once they have. */
-export const matchCount = (total: number | undefined) =>
-  total === undefined ? "" : total === 1 ? "1 case matches" : `${total} cases match`;
+/** What the search page says before anything is typed. */
+export function SearchEverything() {
+  return (
+    <div className="flex flex-1 p-6">
+      <NotHere
+        title="Search cases and records"
+        description="Find a case by its number or by words in its title, or a record by its name, in every project you can read."
+        level={2}
+      />
+    </div>
+  );
+}
+
+/** How many cases, or records, match, said once they have. */
+export const matchCount = (total: number | undefined, what: "cases" | "records" = "cases") => {
+  if (total === undefined) return "";
+  const [one, many] = what === "cases" ? ["case", "cases"] : ["record", "records"];
+  return total === 1 ? `1 ${one} matches` : `${total} ${many} match`;
+};
 
 /**
  * The search field, bound to the page's `q` a moment after the last key, as the case list's is.
@@ -132,8 +159,8 @@ export function SearchField({ q, onSearch }: { q: string; onSearch: (q: string) 
       </InputGroupAddon>
       <InputGroupInput
         role="searchbox"
-        aria-label="Search cases"
-        placeholder="Search cases in every project"
+        aria-label="Search cases and records"
+        placeholder="Search cases and records in every project"
         maxLength={MAX_SLUG_LENGTH}
         value={text}
         autoFocus

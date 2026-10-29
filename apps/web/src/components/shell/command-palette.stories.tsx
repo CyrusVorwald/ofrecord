@@ -260,7 +260,7 @@ export const NoProcessesToDefine: Story = {
   play: async ({ userEvent }) => {
     await typeProcess(userEvent);
     await waitFor(() =>
-      expect(palette().queryByRole("option", { name: /^Search all/ })).not.toBeNull(),
+      expect(palette().queryByRole("option", { name: /^Search everything/ })).not.toBeNull(),
     );
     await expect(palette().queryByRole("group", { name: "Processes" })).toBeNull();
   },
@@ -281,7 +281,7 @@ export const Filters: Story = {
         "Open Budget review",
         "Open Legal review",
         "Overdue",
-        "Search all cases for revi",
+        "Search everything for revi",
       ]),
     );
     await expect(highlighted()).toBe("Open Budget review");
@@ -303,8 +303,8 @@ export const Filters: Story = {
     await userEvent.clear(field());
     await userEvent.keyboard("xqz");
     // Nothing else matches: the way on is every case the search finds, on the search page.
-    await waitFor(() => expect(options()).toEqual(["Search all cases for xqz"]));
-    await expect(highlighted()).toBe("Search all cases for xqz");
+    await waitFor(() => expect(options()).toEqual(["Search everything for xqz"]));
+    await expect(highlighted()).toBe("Search everything for xqz");
     await userEvent.clear(field());
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
   },
@@ -501,7 +501,7 @@ export const RanksTheCaseFirst: Story = {
     await opened(userEvent);
     await userEvent.keyboard("courier");
     await waitFor(() =>
-      expect(options()).toEqual(["Count our reviewers", "Search all cases for courier"]),
+      expect(options()).toEqual(["Count our reviewers", "Search everything for courier"]),
     );
     await waitFor(() => expect(arrive.courier).toBeDefined());
     arrive.courier?.();
@@ -509,7 +509,7 @@ export const RanksTheCaseFirst: Story = {
       expect(options()).toEqual([
         "Case 15Courier account",
         "Count our reviewers",
-        "Search all cases for courier",
+        "Search everything for courier",
       ]),
     );
     await waitFor(() => expect(highlighted()).toBe("Case 15Courier account"));
@@ -519,7 +519,7 @@ export const RanksTheCaseFirst: Story = {
     await expect(options()).toEqual([
       "Case 15Courier account",
       "Count our reviewers",
-      "Search all cases for courier",
+      "Search everything for courier",
     ]);
 
     // Moved by an arrow, the highlight stays where the reader put it as the cases arrive.
@@ -533,7 +533,7 @@ export const RanksTheCaseFirst: Story = {
     await waitFor(() => expect(options()).toContain("Case 15Courier account"));
     await expect(highlighted()).toBe(moved);
     // It arrives below the rows held, above the search of every case.
-    await expect(options().at(-1)).toBe("Search all cases for courie");
+    await expect(options().at(-1)).toBe("Search everything for courie");
     await expect(options().indexOf("Case 15Courier account")).toBeGreaterThan(
       options().indexOf(moved ?? ""),
     );
@@ -778,7 +778,7 @@ export const AcrossProjects: Story = {
       "SMCase 8 in Subrecipient monitoringQuillon County Youth Works",
       "PURCase 3 in PurchasingQuillon catering",
     ]);
-    await expect(options().at(-1)).toBe("Search all cases for Quillon");
+    await expect(options().at(-1)).toBe("Search everything for Quillon");
     await userEvent.keyboard("{Enter}");
     await closed();
     await expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
@@ -916,8 +916,10 @@ export const FindsRecords: Story = {
                 object_id: "0190a000-0000-7000-8000-0000000000d9",
                 object_slug: "party",
                 object_name: "Party",
+                project_id: null,
               },
             ],
+            total: 1,
           }),
       ],
       [

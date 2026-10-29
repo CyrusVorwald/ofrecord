@@ -287,6 +287,40 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     ]);
   });
 
+  it("finds records in every open project the reader reads with no project named, and counts them all (RL-10)", async () => {
+    const other = await h.run<{ id: string }>("create-project", "admin", {
+      name: "Elsewhere",
+      slug: `elsewhere-${randomUUID().slice(0, 8)}`,
+    });
+    const object = await h.run<{ id: string }>("create-object", "admin", {
+      project_id: other.id,
+      name: "Site",
+      plural_name: "Sites",
+      slug: "site",
+    });
+    await h.run("create-attribute", "admin", {
+      object_id: object.id,
+      name: "Title",
+      slug: "title",
+      type: "text",
+    });
+    await h.run("create-record", "admin", { object_id: object.id, values: { title: "Elm site" } });
+    type Found = { items: { title: string; project_id: string | null }[]; total: number };
+    const everywhere = await h.run<Found>("search-records", "admin", { q: "e", limit: 2 });
+    expect(everywhere.items.length).toBe(2);
+    expect(everywhere.total).toBe(5);
+    const all = await h.run<Found>("search-records", "admin", { q: "e", limit: 50 });
+    expect(all.items.find((r) => r.title === "Elm site")?.project_id).toBe(other.id);
+    expect(all.items.find((r) => r.title === "Alder Fund")?.project_id).toBeNull();
+    // A reader of the first project alone finds none of the other's.
+    const reviewer = await h.run<Found>("search-records", "reviewer", { q: "e", limit: 50 });
+    expect(reviewer.items.map((r) => r.title)).not.toContain("Elm site");
+    expect(reviewer.total).toBe(4);
+    // Nor in an archived project.
+    await h.run("archive-project", "admin", { project_id: other.id });
+    expect((await h.run<Found>("search-records", "admin", { q: "elm" })).total).toBe(0);
+  });
+
   it("names each record by the attribute chosen, refuses one that cannot name, and goes back to the rule", async () => {
     const chosen = await h.run<{ title_attribute_id: string | null }>("update-object", "admin", {
       object_id: objectId,

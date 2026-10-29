@@ -57,7 +57,7 @@ type Story = StoryObj<typeof meta>;
 export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("region", { name: "Cases" })).toBeVisible();
-    await expect(canvas.getByText("No cases")).toBeVisible();
+    await expect(canvas.getByText("No cases you can see")).toBeVisible();
   },
 };
 
@@ -192,5 +192,35 @@ export const TitledByTheRecord: Story = {
     await expect(who.scrollWidth).toBeLessThanOrEqual(who.clientWidth);
     await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
     await expect(within(row).getByText("9 Nov")).toBeVisible();
+  },
+};
+
+/**
+ * A Party's cases say how many, and open in the case list filtered by the Party, every state, as
+ * Attio's related lists open their own (records-lists RL-15): one link for one project, else one
+ * beside each project's heading.
+ */
+export const PartyInOneProject: Story = {
+  name: "A party's cases, one project",
+  args: { party: true },
+  parameters: { queries: answer([caseRow(5), caseRow(2)], [listed(purchasing(), 2)]) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Cases 2" })).toBeVisible();
+    await expect(
+      canvas.getByRole("link", { name: "Open in case list of Purchasing" }),
+    ).toHaveAttribute("href", `/projects/purchasing/cases?view=all&party_record_id=${id}`);
+  },
+};
+
+export const PartyInSeveralProjects: Story = {
+  name: "A party's cases, several projects",
+  args: { party: true },
+  parameters: { queries: severalProjects() },
+  play: async ({ canvas }) => {
+    const links = canvas.getAllByRole("link", { name: /^Open in case list of / });
+    await expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      `/projects/grants/cases?view=all&party_record_id=${id}`,
+      `/projects/purchasing/cases?view=all&party_record_id=${id}`,
+    ]);
   },
 };
