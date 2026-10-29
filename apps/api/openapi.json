@@ -10119,6 +10119,29 @@
           "created_by_actor_id": {
             "type": "string"
           },
+          "defaults_left_out": {
+            "items": {
+              "properties": {
+                "attribute": {
+                  "type": "string"
+                },
+                "records": {
+                  "type": "integer"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "attribute",
+                "why",
+                "records"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-ofrecord-since": "2026-10-21"
+          },
           "discarded_at": {
             "type": [
               "string",
@@ -10342,7 +10365,8 @@
           "apply_error",
           "discarded_at",
           "discarded_by_actor_id",
-          "kept"
+          "kept",
+          "defaults_left_out"
         ],
         "type": "object"
       },
@@ -19267,6 +19291,7 @@
               "home-view-unavailable",
               "import-done",
               "import-empty",
+              "import-too-large",
               "intake-check-required",
               "invalid-requirement",
               "join-domain-public",
@@ -24391,7 +24416,7 @@
               "create-document": "Creates a document; its content arrives as versions.",
               "create-document-version": "Starts a new version by upload: answers a signed upload link; confirm the upload to create the version.",
               "create-form": "Creates a form, with its first version when a schema is given.",
-              "create-import": "Reads a CSV file into an import of an object's records: the first row names the columns, each matched to the attribute of that name, and the plan says which rows will create a record, update one matched by a unique attribute, or be skipped and why.",
+              "create-import": "Reads a CSV file into an import of an object's records: the first row names the columns, each matched to the attribute of that name or a common name for it (E-mail, Phone number, City), and the plan says which rows will create a record, update one matched by a unique attribute, or be skipped and why.",
               "create-meeting": "Adds a meeting about one case the caller can read, with its time and who is invited, the caller among them.",
               "create-object": "Creates an object, organization-level or in a project.",
               "create-page": "Starts a page on a case, as its first revision, and gives its writer's place to the caller.",
@@ -24405,6 +24430,7 @@
               "delete-comment": "Deletes the caller's own comment, or any comment for someone who manages the project; the row is kept, with who deleted it.",
               "delete-view": "Deletes a view: the caller's own, a shared one only with write access, or any shared one when the caller manages the project's definitions.",
               "delete-webhook": "Deletes a webhook (the REST Hook unsubscribe call): nothing more is sent, and deliveries waiting to be tried again are cancelled.",
+              "discard-import": "Discards a draft import (owner, 28 October), its importer's own: anyone else is refused 403.",
               "disconnect-chat-identity": "Disconnects one of the caller's chat accounts: no card reaches it again, and a press on a card already sent is refused.",
               "duplicate-process": "Makes a new process for the same object whose first version is a copy of the current version of the process, with copies of the process's own attributes.",
               "explain-case": "Plain-language answers: what blocks completion, why each requirement applies, and why the caller may act.",
@@ -24487,6 +24513,7 @@
               "list-favourite-views": "The caller's favourite views in every project they read, in their order, as the sidebar lists them.",
               "list-form-versions": "Every version a form has had, oldest first.",
               "list-forms": "The forms the caller can see.",
+              "list-imports": "The imports of an object's records, newest first, as an import history lists them: drafts not discarded, those applied with what they did and until when they may be undone, and those undone.",
               "list-inbox": "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise.",
               "list-inbox-reminders": "The caller's automatic reminders the Inbox folds into one Reminders row, those since they last marked it Done (all of them when every one is Done), one per assignment, the soonest due first and those with no deadline last, at most 50: each with its assignment as My work lists it and where its ask stands now.",
               "list-inbox-standings": "Where the ask each of the caller's notices named stands now, for the notices given that asked them to act on a requirement: still waiting on them, waiting on something else with the sentence why, or no longer waiting on them.",
@@ -24526,7 +24553,7 @@
               "list-webhook-deliveries": "A webhook's delivery log, newest first: each delivery's body and every try at it, with what was sent and what the receiver answered.",
               "list-webhooks": "The caller's own webhooks, newest first; an administrator reads every webhook in the organization.",
               "list-work-signals": "For each of the assignments given, what its case's checks found (concerns, not sure or could not run, nothing, still running, and whether any is set up) and when it last changed for the caller, which My work groups and marks its rows by.",
-              "map-import": "Sets which attribute each column of an import fills and answers the plan again.",
+              "map-import": "Sets which attribute, or part of an address, each column of an import fills, and what a row whose name matches a record already there does (on_match: skip, update, or create), and answers the plan again.",
               "mark-all-inbox-read": "Marks every group in the caller's inbox read up to a time, now when absent, snoozed ones too.",
               "mark-case-read": "Marks the case's comments read by the caller up to a time, the newest comment by someone else they were shown.",
               "mark-case-unread": "Marks the case's comments unread by the caller after a time, as `mark-case-read` answered where the marker stood before it, or all of them when the time is null.",
@@ -24553,6 +24580,7 @@
               "reset-view-preference": "Puts the caller's display of one list back to the view's default; a filter they last used stays until they clear it.",
               "resolve-comment": "Resolves a comment thread, or reopens it, on the thread's first comment, a deleted one included.",
               "restore-form": "Brings an archived form back, so a process can take it in again.",
+              "restore-import": "Restores a discarded draft import to the object's list, as it was, by its importer alone (403 for anyone else).",
               "restore-page-revision": "Brings back an earlier revision's content as a new revision; nothing is removed from the history.",
               "restore-policy": "Brings an archived policy back, so requirements can cite it again.",
               "restore-process": "Brings an archived process back, so cases start under it again.",
@@ -40670,7 +40698,7 @@
     },
     "/api/v1/imports/{import_id}/apply": {
       "post": {
-        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. An import of more than 250 rows that write is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import is refused other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. It may be undone as one batch for a day.",
+        "description": "Applies an import's plan in one change, on channel import, as update-record and create-record write: each row creates or updates its record, their events are sent and the open cases of the records it changed are evaluated again, and a skipped row writes nothing. Refused once applied or undone, and when no row would create or update a record; a plan that no longer counts as `expected`, or whose `plan_version` is not the import's own (a mapping or review changed since), answers 409 with the plan as it is now. Only its importer applies it (403 for anyone else). An import writing more values (rows that write by columns mapped) than `IMPORT_APPLY_AT_ONCE_CELLS` is applied in the background, in one transaction as its importer: the answer reads `applying_at`, the import answers the plan as Import was pressed and refuses other changes meanwhile, and the importer is told by an `import_done` notice when it is applied or why it could not be. One writing more than `IMPORT_MAX_CELLS` (30,000 values, about a minute in one transaction) is refused `import-too-large`, saying how to split it. The answer names each default its new records left out (`defaults_left_out`). It may be undone as one batch for a day.",
         "operationId": "apply-import",
         "parameters": [
           {
@@ -40895,7 +40923,8 @@
         "x-ofrecord-refusals": [
           "project-archived",
           "import-done",
-          "import-empty"
+          "import-empty",
+          "import-too-large"
         ],
         "x-ofrecord-since": "2026-10-21",
         "x-ofrecord-tier": 2
@@ -41074,7 +41103,7 @@
           },
           {
             "app": [
-              "undo-import"
+              "discard-import"
             ]
           }
         ],
@@ -41263,6 +41292,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "restore-import"
+            ]
           }
         ],
         "tags": [
@@ -41467,6 +41501,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "undo-import"
+            ]
           }
         ],
         "tags": [
@@ -50013,6 +50052,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "list-imports"
+            ]
           }
         ],
         "tags": [
