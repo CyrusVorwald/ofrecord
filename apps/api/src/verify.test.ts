@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { PackageVerification, PublishedKey } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
@@ -40,7 +42,8 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
   it("answers a hash OfRecord issued with the case number and when, signed in or not", async () => {
     const found = await json(`?package_hash=${hash}`);
     expect(found.status).toBe(200);
-    const body = (await found.json()) as Record<string, unknown>;
+    // Its contract is the schema (B-11): the answer parses, nothing beside it.
+    const body = PackageVerification.parse(await found.json());
     expect(body).toEqual({
       matches: true,
       case_numbers: [number],
@@ -64,7 +67,7 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
   it("answers no match for any other hash, and reads nothing for a malformed one", async () => {
     const other = await json(`?package_hash=${"0".repeat(64)}`);
     expect(other.status).toBe(404);
-    expect(await other.json()).toEqual({ matches: false });
+    expect(PackageVerification.parse(await other.json())).toEqual({ matches: false });
     expect((await json("?package_hash=not-a-hash")).status).toBe(404);
     // Asked with no hash, the API's error shape, as every other API refusal (N7).
     const empty = await json("");
@@ -110,14 +113,11 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
   });
 
   it("publishes every key it sealed with, and the key that sealed a package is one of them", async () => {
-    const found = (await (await json(`?package_hash=${hash}`)).json()) as {
-      signing_key_ids: string[];
-    };
+    const found = PackageVerification.parse(await (await json(`?package_hash=${hash}`)).json());
+    if (!found.matches) throw new Error("The package's hash did not match.");
     const keys = await t.app.request("/verify/keys", { headers: { accept: "application/json" } });
     expect(keys.status).toBe(200);
-    const body = (await keys.json()) as {
-      keys: { id: string; public_key_pem: string; retired_at: string | null }[];
-    };
+    const body = z.strictObject({ keys: z.array(PublishedKey) }).parse(await keys.json());
     expect(body.keys.map((k) => k.id)).toContain(found.signing_key_ids[0]);
     expect(body.keys[0]?.retired_at).toBeNull();
     expect(body.keys[0]?.public_key_pem).toMatch(/^-----BEGIN PUBLIC KEY-----\n/);

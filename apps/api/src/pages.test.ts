@@ -226,6 +226,7 @@ app.get("/verify", (c) => verifyFormPage(c));
 app.get("/verify/none", (c) => notVerifiedPage(c, "a".repeat(64)));
 app.get("/verify/match", (c) =>
   verifiedPage(c, "a".repeat(64), {
+    matches: true,
     case_numbers: [19],
     generated_at: ["2026-10-12T14:05:09.000Z", "2026-10-13T09:00:00.000Z"],
     signing_key_ids: ["b".repeat(64), "b".repeat(64)],
@@ -236,13 +237,17 @@ app.get("/verify/keys", (c) =>
   keysPage(c, [
     {
       id: "c".repeat(64),
+      algorithm: "ES256",
       public_key_pem: "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",
+      certificate_pem: "",
       active_from: "2026-10-13T09:00:00.000Z",
       retired_at: null,
     },
     {
       id: "b".repeat(64),
+      algorithm: "ES256",
       public_key_pem: "-----BEGIN PUBLIC KEY-----\nBBBB\n-----END PUBLIC KEY-----\n",
+      certificate_pem: "",
       active_from: "2026-01-01T00:00:00.000Z",
       retired_at: "2026-10-13T09:00:00.000Z",
     },

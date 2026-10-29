@@ -478,3 +478,39 @@ export const AuditManifest = z.strictObject({
     .nullable(),
 });
 export type AuditManifest = z.infer<typeof AuditManifest>;
+
+/**
+ * What OfRecord's own record says of a package hash, as `/verify` answers it in JSON to anyone
+ * holding the package (docs/security.md, Verifying a package): outside `/api`, so outside the
+ * OpenAPI document, and this schema is its contract (quality api B-11).
+ */
+export const PackageVerification = z.discriminatedUnion("matches", [
+  z.strictObject({ matches: z.literal(false) }),
+  z.strictObject({
+    matches: z.literal(true),
+    /** The numbers of the Cases the package holds, lowest first. */
+    case_numbers: z.array(z.number().int()),
+    /** Each time OfRecord generated a package with this hash, earliest first. */
+    generated_at: z.array(z.string()),
+    /** The key that sealed each of those, in the same order; null for one not sealed. */
+    signing_key_ids: z.array(z.string().nullable()),
+    /**
+     * The trusted timestamp of each, in the same order: when the authority says it existed, and
+     * the authority; null for one the deployment's profile gave no authority for.
+     */
+    timestamps: z.array(z.strictObject({ at: z.string(), authority: z.string() }).nullable()),
+  }),
+]);
+export type PackageVerification = z.infer<typeof PackageVerification>;
+
+/** One key as the deployment publishes it at `/verify/keys` (docs/security.md, Signing keys). */
+export const PublishedKey = z.strictObject({
+  id: z.string(),
+  algorithm: z.literal("ES256"),
+  public_key_pem: z.string(),
+  certificate_pem: z.string(),
+  active_from: z.string(),
+  /** Null for the key in use; a retired key still checks what it sealed before. */
+  retired_at: z.string().nullable(),
+});
+export type PublishedKey = z.infer<typeof PublishedKey>;

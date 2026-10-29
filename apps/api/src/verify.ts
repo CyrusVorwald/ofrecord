@@ -1,4 +1,5 @@
 import { formatInstant, joinNames } from "@ofrecord/engine";
+import type { PackageVerification, PublishedKey } from "@ofrecord/schemas";
 import { fileSizeText, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { html } from "hono/html";
@@ -111,12 +112,7 @@ const timestamped = (stamps: ({ at: string; authority: string } | null)[]) => {
 export const verifiedPage = (
   c: Context,
   hash: string,
-  found: {
-    case_numbers: number[];
-    generated_at: string[];
-    signing_key_ids?: (string | null)[];
-    timestamps?: ({ at: string; authority: string } | null)[];
-  },
+  found: Extract<PackageVerification, { matches: true }>,
 ) =>
   page(
     c,
@@ -124,19 +120,12 @@ export const verifiedPage = (
     "OfRecord generated this package",
     lead("OfRecord generated this package", [
       html`<p class="text-pretty">OfRecord generated an audit package of ${casesText(found.case_numbers)} with this hash on ${whenText(found.generated_at)}.</p>`,
-      ...sealed(found.signing_key_ids ?? []),
-      timestamped(found.timestamps ?? []),
+      ...sealed(found.signing_key_ids),
+      timestamped(found.timestamps),
       html`<p class="text-pretty">If package.json in your copy has this SHA-256, and every file has the hash its manifest lists, your copy is the one OfRecord made, unchanged.</p>`,
       html`<p class="font-mono text-sm wrap-anywhere text-muted-foreground">${hash}</p>`,
     ]),
   );
-
-interface PublishedKey {
-  id: string;
-  public_key_pem: string;
-  active_from: string;
-  retired_at: string | null;
-}
 
 /** "In use since 3 May 2026, 14:05:07 UTC", or from and to for a retired key. */
 const keyDates = (k: PublishedKey) =>
@@ -185,9 +174,10 @@ export function bindVerify(app: Hono<Env>, deps: { service: Service }): void {
       : verifyFormPage(c, chooseOne);
   });
   app.get(VERIFY_PATH, async (c: Context) => {
-    const hash = (c.req.query("package_hash") ?? "").trim().toLowerCase();
+    // The service reads the hash as typed, spaces and capitals aside; the page shows it as typed.
+    const hash = c.req.query("package_hash") ?? "";
     const wantsJson = /\bapplication\/json\b/i.test(c.req.header("accept") ?? "");
-    if (!hash)
+    if (!hash.trim())
       return wantsJson
         ? errorResponse(c, {
             status: 400,
