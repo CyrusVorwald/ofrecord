@@ -8,6 +8,7 @@ import {
   stepAside,
 } from "@ofrecord/engine";
 import type { OutcomeEffect } from "@ofrecord/schemas";
+import { NAMED_MAX } from "@ofrecord/schemas/inputs";
 import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
@@ -574,7 +575,7 @@ function reasonField(label: string, help: string, typed: Typed) {
   return html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">${label}</label>
 <p id="reason-help" class="text-sm text-muted-foreground">${help}</p>
 ${fieldProblem("reason-error", missing)}
-<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
+<textarea id="reason" name="rationale" rows="3" maxlength="${COMMENT_MAX}"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
 }
 
 /** A refusal said nowhere else, above the form it concerns: "Not recorded" and why. */
@@ -704,7 +705,7 @@ function conditionField(hint: string, typed: Typed) {
   return html`<div class="flex flex-col gap-2"><label for="condition" class="${ui.label}">Condition</label>
 <p id="condition-help" class="text-sm text-muted-foreground">${hint}</p>
 ${fieldProblem("condition-error", missing)}
-<input id="condition" type="text" name="condition_text" maxlength="200" value="${typed.conditionText ?? ""}"${describedBy("condition-error", missing, "condition-help")} data-size="touch" class="${ui.input}"></div>`;
+<input id="condition" type="text" name="condition_text" maxlength="${NAMED_MAX}" value="${typed.conditionText ?? ""}"${describedBy("condition-error", missing, "condition-help")} data-size="touch" class="${ui.input}"></div>`;
 }
 
 /** What the person can do here: the decision form, or why not. */

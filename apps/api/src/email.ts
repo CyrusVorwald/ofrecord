@@ -75,6 +75,12 @@ function fieldRefusal(error: ServiceError): { status: PageStatus; problem: strin
   return { status: error.code === "refused" ? 422 : error.details.too_large ? 413 : 400, problem };
 }
 
+/**
+ * Typed text with its line breaks one newline each: a browser counts a field's `maxlength` with
+ * each break as one character and posts it as CRLF, so the server counts as the field did (D-3).
+ */
+const lines = (typed: string) => typed.replace(/\r\n?/g, "\n");
+
 /** The posted form; a body that cannot be read is an empty form. */
 const formOf = (c: Context, options?: { all: true }) =>
   c.req.parseBody(options).catch(() => ({}) as Record<string, undefined>);
@@ -110,13 +116,17 @@ async function formFields(c: Context) {
     files: [...rows, ...(chosen(file) ? [{ documentTypeSlug, file }] : [])],
     documentTypeSlug,
     name: text(body.name)?.trim() ?? "",
-    rationale: text(body.rationale) ?? "",
-    conditionText: text(body.condition_text) ?? "",
+    rationale: lines(text(body.rationale) ?? ""),
+    conditionText: lines(text(body.condition_text) ?? ""),
     evidenceIds: list(body.evidence_id),
     asks: list(body.asks),
     reasons: [...runIds].map((runId): GivenReason => {
       const kind = text(body[`reason_kind_${runId}`]);
-      return { runId, ...(kind ? { kind } : {}), reason: text(body[`reason_${runId}`]) ?? "" };
+      return {
+        runId,
+        ...(kind ? { kind } : {}),
+        reason: lines(text(body[`reason_${runId}`]) ?? ""),
+      };
     }),
   };
 }
@@ -247,6 +257,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         notice(c, 413, title, `Nothing was ${done}. It can be up to ${fileSizeText(maxSize)}.`),
     });
   const formLimit = limit(FORM_BODY_LIMIT, "The form is too large", "recorded");
+  // A decision's reason is as long as a comment, so its form takes the comment's room (D-3).
+  const decisionLimit = limit(EMAIL_COMMENT_LIMIT, "The form is too large", "recorded");
   const commentLimit = limit(EMAIL_COMMENT_LIMIT, "The comment is too large", "posted");
   // A file too large for the request is refused on the page itself, which the link still opens.
   const uploadLimit = bodyLimit({
@@ -266,7 +278,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const decideLimit: MiddlewareHandler = (c, next) =>
     (c.req.header("content-type") ?? "").startsWith("multipart/form-data")
       ? uploadLimit(c, next)
-      : formLimit(c, next);
+      : decisionLimit(c, next);
 
   /** An opened link with who is signed in here and, for a participant, the code's proof this browser holds. */
   const openedLink = async (c: Context, secret: string, link: ResolvedLink) => {
@@ -729,7 +741,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       if ("page" in o) return o.page;
       const form = await formOf(c);
       const value = form[field];
-      const text = (typeof value === "string" ? value : "").replace(/\r\n?/g, "\n");
+      const text = lines(typeof value === "string" ? value : "");
       try {
         await send(o, text);
       } catch (error) {
@@ -775,9 +787,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const o = await interacted(c);
     if ("page" in o) return o.page;
     const form = await formOf(c);
-    const text = (typeof form.reason === "string" ? form.reason : "")
-      .replace(/\r\n?/g, "\n")
-      .trim();
+    const text = lines(typeof form.reason === "string" ? form.reason : "").trim();
     let asked: string[];
     try {
       ({ asked } = await service.emailStepAside(o.link, { ...signedInOf(o), reason: text }));
