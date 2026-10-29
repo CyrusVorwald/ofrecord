@@ -21,6 +21,22 @@ export function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;");
 }
 
+const escaped: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+};
+
+/**
+ * `escapeHtml` undone, for tests that read a page's text and attribute values: the five references
+ * it writes, in one pass, so `&amp;lt;` stays the text `&lt;`.
+ */
+export function unescapeHtml(html: string): string {
+  return html.replace(/&(?:amp|lt|gt|quot|#39);/g, (reference) => escaped[reference] ?? reference);
+}
+
 /**
  * Text bound for a mail header, on one line in the order it was written: without the control
  * characters that could end the header (CR, LF, and NEL among them), the Unicode line and paragraph

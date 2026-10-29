@@ -1,3 +1,4 @@
+import { unescapeHtml } from "@ofrecord/service/testing";
 import { pageCss } from "../page-style.ts";
 
 /**
@@ -15,17 +16,10 @@ const selectors = new Set(
   ),
 );
 const marker = /^(?:group|peer)\//;
-const decode = (value: string) =>
-  value
-    .replaceAll("&#39;", "'")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&gt;", ">")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&amp;", "&");
 
 /** Every class on the page's elements, decoded. */
 export const classesOf = (page: string): string[] =>
-  [...page.matchAll(/ class="([^"]*)"/g)].flatMap((m) => decode(m[1] as string).split(/\s+/));
+  [...page.matchAll(/ class="([^"]*)"/g)].flatMap((m) => unescapeHtml(m[1] as string).split(/\s+/));
 
 /** The page's classes the stylesheet does not define. */
 export const undefinedClasses = (page: string): string[] =>

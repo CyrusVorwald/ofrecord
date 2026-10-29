@@ -4,7 +4,7 @@ export { reserveTurn } from "../assistant/running.ts";
 export { sealConnect } from "../chat/identities.ts";
 export { ensureRole } from "../organization/writes.ts";
 export { withSession } from "../session/index.ts";
-export { escapeHtml } from "../text.ts";
+export { escapeHtml, unescapeHtml } from "../text.ts";
 export {
   type AuditScenario,
   auditScenario,

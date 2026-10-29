@@ -1,7 +1,7 @@
 import { jobFailure } from "@ofrecord/engine";
 import { describe, expect, it } from "vitest";
 import { palette } from "../palette.ts";
-import { escapeHtml } from "../text.ts";
+import { escapeHtml, unescapeHtml } from "../text.ts";
 import {
   type AssignmentNotice,
   type CeilingNotice,
@@ -416,13 +416,6 @@ const notices: Record<string, NoticeContent> = {
     ceilings: [],
   }),
 };
-const entities: Record<string, string> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
 /** The line a mail client previews, hidden in the body's first element (wave 7, outside O1). */
 const PREHEADER = /^\s*<div style="display:none;[^"]*">([^<]*)<\/div>/;
 const preheaderOf = (html: string) =>
@@ -430,10 +423,11 @@ const preheaderOf = (html: string) =>
 
 /** The text a reader sees in the HTML, one line per element, in order; the hidden preview line is no one's. */
 const shown = (html: string) =>
-  (/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? "")
-    .replace(PREHEADER, "")
-    .replace(/<[^>]+>/g, "\n")
-    .replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => entities[e] ?? e)
+  unescapeHtml(
+    (/<body[^>]*>([\s\S]*)<\/body>/.exec(html)?.[1] ?? "")
+      .replace(PREHEADER, "")
+      .replace(/<[^>]+>/g, "\n"),
+  )
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
@@ -453,9 +447,7 @@ describe("notice templates", () => {
       const { subject, text, html } = renderNotice(content);
       // The same addresses as the text's link lines, both ways, so a summary's section links are
       // held too; an address quoted in a comment stays words in both.
-      const unescaped = (v: string) =>
-        v.replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => entities[e] ?? e);
-      const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => unescaped(m[1] ?? ""));
+      const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => unescapeHtml(m[1] ?? ""));
       const urls = text.split("\n").filter((l) => /^https?:\/\/\S+$/.test(l));
       expect(new Set(hrefs)).toEqual(new Set(urls));
       expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toBe(escapeHtml(subject));

@@ -1,6 +1,7 @@
 import { visibleText } from "@ofrecord/ports";
 import { contracts, Drafted, type OperationDefinition } from "@ofrecord/schemas";
 import { DEFAULT_TOOLSETS, type ResolvedToken, type Service } from "@ofrecord/service";
+import { unescapeHtml } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { apiErrorOf } from "./caller.ts";
 import { ALL_TOOLSETS } from "./mcp/http.ts";
@@ -818,7 +819,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       // Each other organization is a link to this request there, outside the form.
       const theirs = (await other.run("whoami", "admin", {})) as { organization: { name: string } };
       const link = new RegExp(`<a href="([^"]+)"[^>]*>${theirs.organization.name}</a>`);
-      const href = (link.exec(first)?.[1] ?? "").replaceAll("&amp;", "&");
+      const href = unescapeHtml(link.exec(first)?.[1] ?? "");
       expect(new URL(href, "http://x").searchParams.get("organization")).toBe(other.slug);
       // Following it signs the person in to the other organization first, then comes back here.
       const switched = await t.app.request(href, { headers: { cookie } });
