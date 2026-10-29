@@ -485,9 +485,9 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   }
 
   /**
-   * The files a decision form posts with an Outcome that satisfies, and the decision, by the one
-   * service operation that binds files then decides (quality api D-5): all of them or nothing, the
-   * decision citing what the page showed less what a file replaced, plus each file.
+   * The files a decision form posts and the decision, by the one service operation that binds files
+   * then decides (quality api D-5): all of them or nothing, the decision citing what the page showed
+   * less what a file replaced, plus each file; the files only with an Outcome that satisfies (D-4).
    */
   const submitPosted = (o: Opened, fields: DecisionFields, overrides: unknown[]) => {
     const { rationale, condition_text, check_overrides, asks, outcome } = decideBody(
@@ -518,18 +518,6 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   };
 
   /**
-   * The Outcome a post names, as the page offers it to this person: whether it satisfies, so takes
-   * the file chosen, and, for a participant, the page after it, from their page before it.
-   */
-  async function postedOutcome(o: Opened, outcome: string) {
-    const satisfies = (outcomes: { name: string; effect: string }[]) =>
-      outcomes.some((x) => x.name === outcome && x.effect.startsWith("satisfies"));
-    if (participating(o))
-      return satisfies((await service.participantView(o.link, o.proof)).outcomes);
-    return satisfies((await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id)).outcomes);
-  }
-
-  /**
    * What a participant's page after says, from their page as it stands once the decision is
    * recorded: each file they sent named by the version sent (outside O13).
    */
@@ -557,12 +545,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     at: {
       fields: DecisionFields;
       overrides: ReturnType<typeof reasonsSent>;
-      fileNotAdded: boolean;
     },
   ) {
     const typed = (message: string, refused: ServiceError): Typed => ({
       ...refusedDecision(at.fields, at.overrides, message, refused),
-      ...(at.fileNotAdded ? { fileNotAdded: true } : {}),
       // A refusal of a file chosen is said at the file: its size, or a type the page does not take.
       ...(at.fields.files.length && fileRefusal(refused) ? { uploadRefusal: message } : {}),
     });
@@ -588,12 +574,13 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         "Nothing was recorded. Go back and press one of the buttons.",
       );
     }
-    const satisfying = await postedOutcome(o, posted.outcome);
-    const fileNotAdded = posted.files.length > 0 && !satisfying;
     const fields = posted;
     const overrides = reasonsSent(fields);
+    // Files chosen go with the decision only when its Outcome satisfies, which the service decides.
+    let fileNotAdded = false;
     try {
-      if (satisfying && fields.files.length) await submitPosted(o, fields, overrides);
+      if (fields.files.length)
+        fileNotAdded = !(await submitPosted(o, fields, overrides)).filesAdded;
       else
         await service.execute(
           "decide",
@@ -605,7 +592,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       // recorded, so this one goes where that one went (quality api D-1).
       if (isServiceError(error) && error.details.link_rejection === "used")
         return c.redirect(`/email/${o.secret}/decided`, 303);
-      return notDecided(c, o, error, { fields, overrides, fileNotAdded });
+      return notDecided(c, o, error, { fields, overrides });
     }
     // What the participant's page after shows, from the page as the decision left it.
     const done: ParticipantDone | undefined = participating(o)
