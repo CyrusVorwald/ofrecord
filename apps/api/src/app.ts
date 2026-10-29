@@ -24,7 +24,7 @@ import { bindMeetingPlatforms } from "./meeting-platforms.ts";
 import { bindOAuth } from "./oauth.ts";
 import { openApiDocument } from "./openapi.ts";
 import { servedDocument } from "./openapi-served.ts";
-import { PERMISSIONS_POLICY, pageHeaders } from "./pages.ts";
+import { pageHeaders } from "./pages.ts";
 import {
   type Profile,
   SLACK_ACTIONS_PATH,
@@ -54,6 +54,25 @@ export interface AppOptions {
   /** The pool `/readyz` asks, and how the server's clock last compared with the database's. */
   readiness?: { pool: Parameters<typeof poolReadiness>[0]; clock: () => ClockState };
 }
+
+/** The browser features every response grants: none of the device, payment, or tracking ones. */
+export const PERMISSIONS_POLICY = [
+  "accelerometer",
+  "browsing-topics",
+  "camera",
+  "display-capture",
+  "geolocation",
+  "gyroscope",
+  "hid",
+  "magnetometer",
+  "microphone",
+  "midi",
+  "payment",
+  "serial",
+  "usb",
+]
+  .map((feature) => `${feature}=()`)
+  .join(", ");
 
 /** How long `/readyz` waits for the database before it calls the process not ready. */
 const READY_DEADLINE_MS = 2_000;

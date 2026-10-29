@@ -6,9 +6,9 @@ import { createDb } from "@ofrecord/db";
 import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { API_BODY_LIMIT, FORM_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { afterAll, describe, expect, it } from "vitest";
-import { createApp } from "./app.ts";
+import { createApp, PERMISSIONS_POLICY } from "./app.ts";
 import { contractsDocument } from "./openapi-write.ts";
-import { PERMISSIONS_POLICY, pagePolicy } from "./pages.ts";
+import { pagePolicy } from "./pages.ts";
 import { loadProfile } from "./profile.ts";
 import { mountWebApp } from "./web-app.ts";
 
