@@ -18,8 +18,8 @@ import "@testing-library/jest-dom/vitest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { UPLOADS_AT_ONCE } from "./at-most.ts";
 import { SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
-import { pagePolicy, signOutPolicy } from "./pages.ts";
-import { signOutTarget } from "./sign-out.ts";
+import { pagePolicy } from "./pages.ts";
+import { signOutFormAction } from "./sign-out.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 import { type Fill, type Press, pressed, screenOf, submit } from "./testing/dom.ts";
 
@@ -47,6 +47,19 @@ const messageTo = async (
   if (!found) throw new Error(`No message to the ${person}.`);
   return found;
 };
+
+/** A Content-Security-Policy as its directives, each name to its value, in any order. */
+const directives = (policy: string | null) =>
+  new Map(
+    (policy ?? "")
+      .split(";")
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .map((d): [string, string] => {
+        const [name = "", ...value] = d.split(/\s+/);
+        return [name, value.join(" ")];
+      }),
+  );
 
 /**
  * Where a post that changed something sends the browser (post, redirect, get): the page it names,
@@ -652,6 +665,13 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(await rejections(id, "sign_in_required", "post")).toBe("1");
 
     const reviewer = await t.cookieFor("reviewer");
+    // Where the sign-out form may post, read by the app first, so exactly one policy is right (D-15):
+    // the plain page's, its form-action the app's own and the provider's origin, once known.
+    const target = await t.signOutTarget.read();
+    const signingOut = directives(pagePolicy);
+    signingOut.delete("form-action");
+    const formAction = signOutFormAction(target);
+    if (formAction) signingOut.set("form-action", formAction.replace(/^form-action /, ""));
     const someoneElse = await t.app.request(`/email/${signOff}`, {
       headers: { cookie: reviewer },
     });
@@ -661,23 +681,16 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       "You are signed in as Rowan Reviewer. This link is for Ada Approver.",
     );
     expect(otherPage).toContain('<form method="post" action="/auth/sign-out"');
-    // With the sign-out form, the post may leave for the identity provider's origin as well (or
-    // anywhere until that was read): the rest of the policy and every page header as before.
-    const target = await signOutTarget(t.profile.ports.identity, t.profile.publicUrl).read();
-    const withSignOut = someoneElse.headers.get("content-security-policy") ?? "";
-    const either = [signOutPolicy(target), signOutPolicy(undefined)];
-    expect(either).toContain(withSignOut);
-    if (target)
-      expect(signOutPolicy(target)).toBe(
-        pagePolicy.replace("form-action 'self';", `form-action 'self' ${target};`),
-      );
+    // With the sign-out form, the post may leave for the identity provider's origin as well: the
+    // rest of the policy and every page header as before.
+    expect(directives(someoneElse.headers.get("content-security-policy"))).toEqual(signingOut);
     expect(someoneElse.headers.get("cache-control")).toBe("no-store");
     expect(someoneElse.headers.get("x-robots-tag")).toBe("noindex");
     expect(otherPage).not.toContain('name="outcome"');
     expect(await rejections(id, "wrong_actor", "view")).toBe("1");
     const wrong = await t.postForm(`/email/${signOff}/decide`, acknowledge, { cookie: reviewer });
     expect(wrong.status).toBe(403);
-    expect(either).toContain(wrong.headers.get("content-security-policy"));
+    expect(directives(wrong.headers.get("content-security-policy"))).toEqual(signingOut);
     expect(await wrong.text()).toContain(
       "You are signed in as Rowan Reviewer. This link is for Ada Approver.",
     );
@@ -1371,6 +1384,13 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       await messageTo(t, (m) => m.text.includes("Refused Then Decided")),
     );
     const page = await (await t.app.request(`/email/${approval}`)).text();
+    const recorded = () =>
+      query<{ outcome: string }>(
+        t,
+        sql`SELECT outcome FROM decisions WHERE case_id = ${other.case.id}`,
+      );
+    // Read before the refused post, so the check after it can fail (D-14).
+    const before = (await recorded()).length;
     // Approval asks for no file: the one chosen is refused, and nothing is recorded or added.
     const refused = await post(pressWith(page, "Approve", quoteFile("Not asked.")).sent);
     expect(refused.status).toBe(422);
@@ -1378,12 +1398,6 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(said).toContain(">Not added</div>");
     expect(said).toContain(">Not recorded</div>");
     expect(said).toContain(">The second quote.</textarea>");
-    const recorded = () =>
-      query<{ outcome: string }>(
-        t,
-        sql`SELECT outcome FROM decisions WHERE case_id = ${other.case.id}`,
-      );
-    const before = (await recorded()).length;
     expect(await recorded()).toHaveLength(before);
     // Pressed again with no file, it records.
     const response = await post(pressWith(said, "Approve", undefined).sent);
