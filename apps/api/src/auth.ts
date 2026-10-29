@@ -76,7 +76,16 @@ export const signInOf = (claims: IdentityClaims): SignIn => ({
   at: claims.authTime ?? null,
 });
 
-/** Same-origin paths only, so a sign-in never lands on another site; the browser's own parsing decides. */
+/**
+ * The longest return address a sign-in keeps: it rides sealed in the sign-in cookie, which a
+ * browser drops past 4,096 bytes, about 2,780 characters of it once sealed.
+ */
+const RETURN_TO_MOST = 2000;
+
+/**
+ * Same-origin paths only, so a sign-in never lands on another site; the browser's own parsing
+ * decides. One too long to keep keeps its path alone, and a path too long goes home.
+ */
 export function safeReturnTo(value: string | undefined, publicUrl: string): string {
   if (!value) return "/";
   const origin = new URL(publicUrl).origin;
@@ -89,7 +98,9 @@ export function safeReturnTo(value: string | undefined, publicUrl: string): stri
   if (parsed.origin !== origin || !value.startsWith("/")) return "/";
   // Normalising can turn "/.//host" into "//host", which a browser reads as another site.
   const path = `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  return path.startsWith("//") ? "/" : path;
+  if (path.startsWith("//")) return "/";
+  if (path.length <= RETURN_TO_MOST) return path;
+  return parsed.pathname.length <= RETURN_TO_MOST ? parsed.pathname : "/";
 }
 
 /** The session cookie a completed sign-in, or sign-up, sets. */

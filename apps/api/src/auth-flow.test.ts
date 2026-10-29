@@ -38,6 +38,19 @@ describe("sign-in flow", async () => {
     expect(at("https://evil.example/x")).toBe("/");
     expect(at("cases")).toBe("/");
     expect(at("javascript:alert(1)")).toBe("/");
+    // Too long to keep in the sign-in cookie: the path alone, or home.
+    expect(at(`/oauth/authorize?state=${"s".repeat(3000)}`)).toBe("/oauth/authorize");
+    expect(at(`/${"a".repeat(2100)}`)).toBe("/");
+  });
+
+  it("keeps the sign-in cookie under the size a browser keeps, however long return_to is", async () => {
+    const begun = { url: "https://idp.test/auth", state: "s", nonce: "n", codeVerifier: "v" };
+    vi.spyOn(profile.ports.identity, "beginSignIn").mockResolvedValueOnce(begun);
+    const long = encodeURIComponent(`/oauth/authorize?state=${"s".repeat(3000)}`);
+    const started = await app.request(`/auth/sign-in?organization=example&return_to=${long}`);
+    expect(new TextEncoder().encode(started.headers.get("set-cookie") ?? "").length).toBeLessThan(
+      4096,
+    );
   });
 
   it("refuses a callback with a tampered or expired sign-in cookie, and names the organization on a bare sign-in", async () => {
