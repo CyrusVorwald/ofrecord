@@ -152,9 +152,19 @@ async function seats(ctx: Parameters<typeof api>[0], projectId: string, run: str
   const text = ["Name", ...Array.from({ length: 2001 }, (_, i) => `Seat ${i + 1}`)].join("\n");
   const job = await calls.post<{
     id: string;
+    plan_version: number;
     counts: { create: number; update: number; skip: number };
   }>("/api/v1/imports", { object_id: object.id, file_name: "seats.csv", text });
-  await calls.post(`/api/v1/imports/${job.id}/apply`, { expected: job.counts });
+  await calls.post(`/api/v1/imports/${job.id}/apply`, {
+    expected: job.counts,
+    plan_version: job.plan_version,
+  });
+  // 2,001 rows are applied in the background (records-lists R2-S4): the seats are there once it is.
+  await expect
+    .poll(async () => (await calls.get<{ status: string }>(`/api/v1/imports/${job.id}`)).status, {
+      timeout: 120_000,
+    })
+    .toBe("applied");
   return object;
 }
 
