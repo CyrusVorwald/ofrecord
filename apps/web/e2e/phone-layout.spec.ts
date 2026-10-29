@@ -30,8 +30,6 @@ const NOT_HERE: Record<string, string> = {
   "/settings/webhooks/$webhookId": "Needs a webhook; settings-admin.spec.ts adds one.",
   "/projects/$projectSlug/cases/$caseId/meetings/$meetingId": "Needs a meeting; meetings.spec.ts.",
   "/projects/$projectSlug/cases/$caseId/pages/$pageId": "Needs a page; pages.spec.ts.",
-  "/projects/$projectSlug/objects/$objectSlug/imports/$importId":
-    "Needs an import; import-records.spec.ts.",
   "/exports/$exportId":
     "Needs a list export the reader asked for; list-export.spec.ts asks one and checks its page here.",
 };
@@ -77,6 +75,13 @@ async function seedOf(ctx: Parameters<typeof api>[0]): Promise<Seed> {
       values: { item: `Phone layout ${marker()}`, vendor: "Layout vendor" },
     })
   ).id;
+  // A draft import of one row, named for this run, which both import addresses open: by its id
+  // alone (`/imports/$importId`, where an import_done notice leads) and under its object.
+  const draft = await call.post<{ id: string }>("/api/v1/imports", {
+    object_id: requests.id,
+    file_name: "phone-layout.csv",
+    text: `Item,Vendor\nPhone layout ${marker()},Layout vendor`,
+  });
   return {
     projectSlug: project.slug,
     slug: project.slug,
@@ -88,6 +93,7 @@ async function seedOf(ctx: Parameters<typeof api>[0]): Promise<Seed> {
     caseId: await first(`/api/v1/projects/${project.id}/cases?limit=1`, "id"),
     recordId,
     memberId: await first("/api/v1/members", "id"),
+    importId: draft.id,
   };
 }
 
@@ -103,6 +109,7 @@ const ANY_SEED: Seed = {
   caseId: "c",
   recordId: "r",
   memberId: "m",
+  importId: "i",
 };
 
 /** Whether the page scrolls sideways, and by how much. */
@@ -190,7 +197,7 @@ for (const [width, height] of [
       const address = addressOf(pattern, seed);
       expect(address, `${pattern} has an address in the seed`).toBeTruthy();
       await page.goto(address as string);
-      await expect(page.locator("#main")).toBeVisible();
+      await expect(page.locator("#main"), pattern).toBeVisible();
       await expect(page.getByRole("progressbar", { name: "Loading the page" })).toHaveCount(0);
       await page.waitForLoadState("networkidle");
       const found = await problems(page);
