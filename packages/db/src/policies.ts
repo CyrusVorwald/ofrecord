@@ -1295,6 +1295,13 @@ const ownerScopeColumns: Partial<Record<TableName, readonly string[]>> = {
 };
 
 /**
+ * Tables whose owner scope is checked once a statement by a hand-written trigger, over the
+ * statement's new rows, not once a row by `enforce_owner_scope`: `attribute_values`, which an
+ * import writes by the hundred thousand (migration 0150, `attribute_values_check_scope`).
+ */
+const statementScoped: readonly TableName[] = ["attribute_values"];
+
+/**
  * Standard triggers: the owner scope when the table has an owner, the frozen columns when grants.ts
  * freezes it, `updated_at` when it has the column.
  */
@@ -1302,7 +1309,7 @@ export function renderTriggers(table: TableName): string[] {
   const out: string[] = [];
   const quoted = (args: readonly string[]) => args.map((a) => `'${a}'`).join(", ");
   const scopes = ownerScopes[table];
-  if (scopes) {
+  if (scopes && !statementScoped.includes(table)) {
     // A table touched often (a Record, by its values' trigger) checks its scope only when an owner
     // column changes (records-lists review S6).
     const of = ownerScopeColumns[table];

@@ -507,7 +507,8 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         plural_name: "Seats",
         slug: "seat",
       });
-      const slugs = ["name", "a", "b", "c", "d", "e", "f"];
+      // 5,000 rows of 61 columns, 305,000 values, just past the ceiling.
+      const slugs = ["name", ...Array.from({ length: 60 }, (_, i) => `c${i}`)];
       for (const slug of slugs)
         await h.run("create-attribute", "admin", {
           object_id: object.id,
@@ -515,7 +516,9 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
           slug,
           type: "text",
         });
-      const rows = Array.from({ length: 5000 }, (_, i) => slugs.map((s) => `${s}${i}`).join(","));
+      const rows = Array.from({ length: 5000 }, (_, i) =>
+        slugs.map((s) => (s === "name" ? `n${i}` : "x")).join(","),
+      );
       const job = await h.run<Job>("create-import", "admin", {
         object_id: object.id,
         file_name: "seats.csv",
@@ -532,7 +535,7 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
         message: importTooLarge(5000, slugs.length),
       });
       // Fewer columns mapped, it fits.
-      const fewer = await map(job, { mapping: ["name", "a", null, null, null, null, null] });
+      const fewer = await map(job, { mapping: ["name", "c0", ...slugs.slice(2).map(() => null)] });
       expect(fewer.too_large).toBeNull();
     }, 120_000);
 

@@ -461,8 +461,11 @@ export const attributeValues = pgTable(
     channel: text("channel").notNull(),
     /** Set when a command wrote the value. */
     historyId: uuid("history_id"),
-    /** Copied from the Attribute by trigger on insert. */
-    enforcedUnique: boolean("enforced_unique").notNull().default(false),
+    /**
+     * The Attribute's `is_unique`, written by the writer; a statement-level check refuses a value
+     * that differs from its Attribute's, and a writer that leaves it out has it copied by trigger.
+     */
+    enforcedUnique: boolean("enforced_unique").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
