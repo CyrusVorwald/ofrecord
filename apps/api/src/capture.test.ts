@@ -1,13 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  CAPTURE_PROTOCOL,
-  type CaptureServer,
-  captureServer,
-  EARLY_BYTES,
-  earlyFrames,
-} from "./capture.ts";
+import { CAPTURE_PROTOCOL, type CaptureServer, captureServer, earlyFrames } from "./capture.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 const BYTES_PER_MS = 32;
@@ -61,7 +55,11 @@ describe("frames sent before the capture opens (N-capture-buffer)", () => {
       [4, false],
     ]);
     expect(early.push(new Uint8Array(10), true)).toBe(true);
-    expect(EARLY_BYTES).toBe(16 * 64_005);
+    // The bound's purpose (T:T-9): sixteen frames of the most a frame holds, and not a byte more.
+    const bounded = earlyFrames();
+    for (let i = 0; i < 16; i += 1) expect(bounded.push(new Uint8Array(64_005), true)).toBe(true);
+    expect(bounded.push(new Uint8Array(1), true)).toBe(false);
+    expect(bounded.take()).toHaveLength(16);
   });
 });
 

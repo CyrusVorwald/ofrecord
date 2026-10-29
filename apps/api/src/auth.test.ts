@@ -1,8 +1,10 @@
 import { requireService } from "@ofrecord/ports/testing";
+import "@testing-library/jest-dom/vitest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SIGN_IN_COOKIE } from "./auth.ts";
 import { SESSION_COOKIE } from "./caller.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+import { screenOf } from "./testing/dom.ts";
 
 const issuer = requireService("OIDC_ISSUER");
 
@@ -170,10 +172,8 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     });
     expect(asked.status).toBe(200);
     expect(await asked.text()).toContain('id="kc-form-login"');
-    // The sign-in named its Organization, so the page does too.
-    expect(failed).toMatch(
-      /<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">[^<]+<\/p><\/header>/,
-    );
+    // The sign-in named its Organization, so the page's header does too (T:T-9).
+    expect(screenOf(failed).getByRole("banner")).toHaveTextContent(`Org ${t.harness.slug}`);
     type Audits = { items: { id: string; occurred_at: string }[] };
     const audits = await t.harness.run<Audits>("list-audit-events", "admin", {
       kind: "sign_in.failed",
