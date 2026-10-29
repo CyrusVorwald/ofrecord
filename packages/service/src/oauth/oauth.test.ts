@@ -6,6 +6,7 @@ import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts"
 import {
   describeClient,
   identifyClient,
+  isLoopbackRedirect,
   redirectAllowed,
   register,
   registered,
@@ -39,6 +40,14 @@ describe("a client naming itself", () => {
     expect(redirectAllowed(uris, "https://app.example/cb")).toBe(true);
     expect(redirectAllowed(uris, "https://app.example:444/cb")).toBe(false);
     expect(redirectAllowed(uris, "https://evil.example/cb")).toBe(false);
+  });
+
+  it("counts only plain HTTP to a loopback host as the person's own computer", () => {
+    expect(isLoopbackRedirect("http://[::1]:9/cb")).toBe(true);
+    expect(isLoopbackRedirect("http://127.0.0.1/cb")).toBe(true);
+    expect(isLoopbackRedirect("https://localhost/cb")).toBe(false);
+    expect(isLoopbackRedirect("http://localhost.example/cb")).toBe(false);
+    expect(isLoopbackRedirect("not an address")).toBe(false);
   });
 
   it("reads a metadata document that names itself, and refuses one that names another", async () => {

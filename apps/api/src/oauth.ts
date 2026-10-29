@@ -1,5 +1,5 @@
 import { whoami } from "@ofrecord/schemas/contracts/organization";
-import { grantedScope, redirectAllowed, type Service } from "@ofrecord/service";
+import { grantedScope, isLoopbackRedirect, redirectAllowed, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
@@ -306,7 +306,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
         name: client.name,
         clientId: client.clientId,
         organization: who.organization.name,
-        back: isLoopback(redirectUri)
+        back: isLoopbackRedirect(redirectUri)
           ? back("access_denied", "The organization has not allowed this client.")
           : null,
       }),
@@ -583,10 +583,6 @@ function choices(
 /** A redirect URI the client never registered, said on a page and never followed. */
 const unregistered = (c: Context) =>
   badRequestPage(c, "The link names an address its client did not register.");
-
-/** Whether a redirect URI is on the person's own computer (RFC 8252, section 7.3). */
-const isLoopback = (uri: string) =>
-  ["localhost", "127.0.0.1", "[::1]"].includes(new URL(uri).hostname);
 
 /**
  * The second phase of a request from a client the Organization allowed: its fields as OAuth asks,
