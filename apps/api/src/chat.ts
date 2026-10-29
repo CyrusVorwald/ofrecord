@@ -458,6 +458,7 @@ function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
       finish: (caller, input): Promise<unknown> => finish(kind, caller, input),
       done: (page) => `${page}?slack=${at.done}`,
       cancelled: (page) => `${page}?slack=cancelled`,
+      unfinished: (page) => `${page}?slack=expired`,
       refused: (c, page, error) => slackRefusedPage(c, { kind, why: error.message, back: page }),
     });
   }

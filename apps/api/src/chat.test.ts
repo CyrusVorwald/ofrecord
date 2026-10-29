@@ -311,17 +311,23 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
     );
   });
 
-  it("asks a Slack return without a session to sign in, back to the page its trip returns to, doing nothing (B-10)", async () => {
+  it("asks a Slack return without a session to sign in, back to the page its trip returns to saying it expired, doing nothing (B-10)", async () => {
     const away = await t.app.request("/chat/slack/connected?code=c&state=s");
     expect(away.status).toBe(302);
+    // The code Slack sent is dropped, so the page says the trip did not finish.
     expect(away.headers.get("location")).toBe(
-      "/auth/sign-in?return_to=%2Fsettings%2Fnotifications",
+      "/auth/sign-in?return_to=%2Fsettings%2Fnotifications%3Fslack%3Dexpired",
     );
     const fromDirectory = await t.app.request("/chat/slack/installed?code=c&state=s", {
       headers: { cookie: "ofrecord_slack_back=integrations" },
     });
     expect(fromDirectory.headers.get("location")).toBe(
-      "/auth/sign-in?return_to=%2Fsettings%2Fintegrations",
+      "/auth/sign-in?return_to=%2Fsettings%2Fintegrations%3Fslack%3Dexpired",
+    );
+    // A cancel in Slack sent nothing to drop: the page alone.
+    const cancelled = await t.app.request("/chat/slack/connected?error=access_denied");
+    expect(cancelled.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fsettings%2Fnotifications",
     );
   });
 
