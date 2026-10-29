@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { loadPolicyPage, PolicyVersionPage } from "@/components/policies/policy-page";
+import { PolicyVersionPage } from "@/components/policies/policy-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { loadPolicyPage } from "@/lib/policies";
 import { useProject, versionOr404 } from "@/lib/tables";
 
 export const Route = createFileRoute(

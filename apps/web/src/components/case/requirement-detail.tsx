@@ -18,7 +18,15 @@ import { textLink } from "@/components/tab-link";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import { remindedText } from "@/lib/calendar";
-import { type Act, type CaseSearch, closeAct, openAct, submitting } from "@/lib/case";
+import {
+  type Act,
+  type CaseSearch,
+  closeAct,
+  closedSearch,
+  closeRequirement,
+  openAct,
+  submitting,
+} from "@/lib/case";
 import type { LostRace } from "@/lib/draft-decision";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -39,7 +47,6 @@ import { SendAgain } from "./send-again";
 import { DraftedHeader, DraftWaits, useDraftHere } from "./your-draft";
 
 export const REQUIREMENT_HEADING = "requirement-heading";
-export const requirementRowId = (id: string) => `requirement-${id}`;
 const heading = () => document.getElementById(REQUIREMENT_HEADING);
 
 /** The address of requirement `id`, over the case's tabs and any open document or form. */
@@ -69,19 +76,6 @@ const closeAction = (close: () => void): Action => ({
   kind: "focus",
   run: close,
 });
-
-/** The case's address with no requirement open, nor a form on one. */
-export const closedSearch = ({ requirement: _requirement, act: _act, ...prev }: CaseSearch) => prev;
-
-/** Closes requirement `id`, by its close control, Escape, or the case's crumb, onto its row. */
-export function closeRequirement(navigate: UseNavigateResult<string>, id: string) {
-  return (event?: { preventDefault: () => void }) => {
-    event?.preventDefault();
-    void navigate({ to: ".", search: closedSearch }).then(() =>
-      focusShown(document.getElementById(requirementRowId(id))),
-    );
-  };
-}
 
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the

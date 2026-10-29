@@ -1,7 +1,7 @@
 import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, Navigate, notFound, useNavigate, useParams } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link, Navigate, useNavigate, } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import type { Fact } from "@/components/facts";
@@ -9,7 +9,6 @@ import { AttributeList } from "@/components/objects/attribute-list";
 import { Section } from "@/components/section";
 import {
   ProjectPage,
-  projectPageStates,
   useDefinitionCrumbs,
 } from "@/components/shell/page-header";
 import { tabLink, textLink } from "@/components/tab-link";
@@ -23,18 +22,14 @@ import {
 import { PinnedViews } from "@/components/views/pinned-views";
 import { everyCheck } from "@/lib/check-draft";
 import { focusShown } from "@/lib/focus";
-import { mayRun, type Session, useSession } from "@/lib/session";
+import { mayRun, useSession } from "@/lib/session";
 import {
-  attributeList,
-  objectList,
   type ProcessListItem,
   type ProcessVersion,
   type Project,
   processList,
-  useProject,
   versionList,
 } from "@/lib/tables";
-import { loadKeptDraft } from "@/lib/version-drafts";
 import { CompareVersions, processComparison } from "./compare-versions";
 import { DecisionMeasures } from "./decision-measures";
 import { DefinitionView, Group } from "./definition-view";
@@ -42,30 +37,6 @@ import { CheckAccuracy, ProcessHealth } from "./figures";
 import { useSentenceLinks } from "./name-links";
 import { OpenCases } from "./open-cases";
 import { Changes, ProcessReport } from "./report";
-
-/**
- * What a process's pages read, found by its slug among the Project's processes: its versions, the
- * current one among them. Answers the process and its versions.
- */
-export async function loadProcessPage(queryClient: QueryClient, projectId: string, slug: string) {
-  const { items } = await queryClient.ensureQueryData(processList(projectId));
-  const process = items.find((p) => p.slug === slug);
-  if (!process) throw notFound();
-  const versions = await queryClient.ensureQueryData(versionList(projectId, process.id));
-  return { process, versions: versions.items };
-}
-
-/** The process page reads its own attributes too, and the objects a record attribute may be of. */
-async function loadProcessAttributes(
-  queryClient: QueryClient,
-  projectId: string,
-  processId: string,
-) {
-  await Promise.all([
-    queryClient.ensureQueryData(attributeList({ process_id: processId })),
-    queryClient.ensureQueryData(objectList(projectId)),
-  ]);
-}
 
 /** Found by the loader, which answers not found for a slug no process has. */
 export function useProcess(project: Project, slug: string) {
@@ -129,39 +100,6 @@ const tabNames: Record<ProcessTab, string> = {
   health: "Health",
   versions: "Versions",
 };
-
-/** What every tab of a process's page reads: the process and its versions, and its attributes. */
-async function loadProcessTab(
-  queryClient: QueryClient,
-  session: Session,
-  projectId: string,
-  slug: string,
-) {
-  const { process } = await loadProcessPage(queryClient, projectId, slug);
-  await Promise.all([
-    loadProcessAttributes(queryClient, projectId, process.id),
-    loadKeptDraft(queryClient, session, "process", process),
-  ]);
-}
-
-/**
- * A tab's route options: its loader, its not-found and loading states, and the page on that tab,
- * the process named by the address (AU-6).
- */
-export const processTabRoute = (tab: ProcessTab) => ({
-  loader: ({
-    context: { queryClient, project, session },
-    params,
-  }: {
-    context: { queryClient: QueryClient; project: Project; session: Session };
-    params: { processSlug: string };
-  }) => loadProcessTab(queryClient, session, project.id, params.processSlug),
-  ...projectPageStates(useDefinitionCrumbs, "This process does not exist"),
-  component: function Page() {
-    const { processSlug } = useParams({ strict: false }) as { processSlug: string };
-    return <ProcessPage project={useProject()} slug={processSlug} tab={tab} />;
-  },
-});
 
 /** A tab's link, in the row under the page's name. */
 function TabLink({

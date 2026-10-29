@@ -1,4 +1,18 @@
 import type { DefinitionSentences, ProcessDefinition } from "@ofrecord/schemas";
+import type { QueryClient } from "@tanstack/react-query";
+import { notFound } from "@tanstack/react-router";
+import { utcDay } from "./format";
+import { processOptions } from "./intake";
+import type { Session } from "./session";
+import {
+  bySlugProjectFirst,
+  type ProcessListItem,
+  type Project,
+  policyList,
+  policyOptions,
+  processList,
+} from "./tables";
+import { loadKeptDraft } from "./version-drafts";
 
 /**
  * The requirements of a process's version that cite the policy with `slug`, in the definition's
@@ -33,3 +47,48 @@ export const citeOptions = (
       .map((p) => ({ value: p.slug, label: p.name, group: "Organization policies" })),
   ];
 };
+
+/** What a policy's pages read: the policy by its slug, with its versions; not found for none. */
+export async function loadPolicyPage(queryClient: QueryClient, projectId: string, slug: string) {
+  const policy = bySlugProjectFirst(
+    (await queryClient.ensureQueryData(policyList(projectId))).items,
+    slug,
+  );
+  if (!policy) throw notFound();
+  return queryClient.ensureQueryData(policyOptions(policy.id, utcDay()));
+}
+
+/** The processes whose current versions may cite a policy: those in use. */
+export const citers = (processes: ProcessListItem[]) =>
+  processes.filter((p) => !p.archived_at && p.current_version_id);
+
+/** A policy's page and its editor: the policy, and the requirements that cite it. */
+export const policyLoader = ({
+  context: { queryClient, project, session },
+  params,
+}: {
+  context: { queryClient: QueryClient; project: Project; session: Session };
+  params: { policySlug: string };
+}) => loadPolicyWithCitations(queryClient, session, project.id, params.policySlug);
+
+/** A policy with its kept draft, and what cites it. */
+const loadPolicyWithCitations = (
+  queryClient: QueryClient,
+  session: Session,
+  projectId: string,
+  slug: string,
+) =>
+  Promise.all([
+    loadPolicyPage(queryClient, projectId, slug).then(({ policy }) =>
+      loadKeptDraft(queryClient, session, "policy", policy),
+    ),
+    loadCitations(queryClient, projectId),
+  ]);
+
+/** The current definitions of the processes that may cite a policy, which its page names. */
+async function loadCitations(queryClient: QueryClient, projectId: string) {
+  const { items } = await queryClient.ensureQueryData(processList(projectId));
+  await Promise.all(
+    citers(items).map((p) => queryClient.ensureQueryData(processOptions(projectId, p.id))),
+  );
+}

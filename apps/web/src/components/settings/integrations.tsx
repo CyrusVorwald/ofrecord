@@ -6,9 +6,8 @@ import { textLink } from "@/components/tab-link";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { type IntegrationRow, integrationRows } from "@/lib/integrations";
 import { chatIdentitiesOptions, chatWorkspacesOptions } from "@/lib/notifications";
+import { contextAccounts, oauthClientList } from "@/lib/settings";
 import { installationList, organizationSettingsOptions, webhookList } from "@/lib/tables";
-import { contextAccounts } from "./connected-accounts";
-import { oauthClientList } from "./permissions";
 import { SettingsLayout } from "./settings-layout";
 
 const rowId = (id: string) => `integration-${id}`;

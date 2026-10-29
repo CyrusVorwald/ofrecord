@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FormVersionPage, loadFormPage } from "@/components/forms/form-page";
+import { FormVersionPage } from "@/components/forms/form-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { loadFormPage } from "@/lib/forms";
 import { useProject, versionOr404 } from "@/lib/tables";
 
 /** One version of a form by its number, read-only; a number no version has is not found. */

@@ -1,6 +1,6 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm } from "@tanstack/react-form";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { ActionsMenu } from "@/components/actions-menu";
@@ -9,13 +9,14 @@ import { Select, selectOptions, TextField, useProblems } from "@/components/fiel
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
-import { apiFetch, type Output } from "@/lib/api";
+import { type Output } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { clientKindWords, personKinds } from "@/lib/permissions";
 import { administersOrganization, useSession } from "@/lib/session";
+import { connectionList, oauthClientList, permissionRules } from "@/lib/settings";
 import { useRoundKey, useWrite } from "@/lib/writes";
-import { ChosenMode, oauthClientList, permissionRules } from "./permissions";
+import { ChosenMode } from "./permissions";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Connection = Output<"list-connections">["items"][number];
@@ -23,12 +24,6 @@ type AllowedClient = Output<"list-oauth-clients">["items"][number];
 
 /** A row's id, by its client's, which its menu's control and its dialogs return focus by. */
 const rowOf = (id: string) => `client-${id}`;
-
-/** The reader's own connections: each MCP or OAuth client they signed in to here. */
-export const connectionList = queryOptions({
-  queryKey: keys.lists("connections"),
-  queryFn: ({ signal }) => apiFetch("list-connections", {}, { signal }),
-});
 
 /**
  * Connected clients (ADR 0013, section 9, Clients): the clients the reader connected in this

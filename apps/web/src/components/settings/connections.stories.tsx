@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { connectionList, oauthClientList, permissionRules } from "@/lib/settings";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
@@ -12,8 +13,7 @@ import {
   session,
   withShell,
 } from "@/testing/stories";
-import { ConnectionsPage, connectionList } from "./connections";
-import { oauthClientList, permissionRules } from "./permissions";
+import { ConnectionsPage } from "./connections";
 
 type Connection = Output<"list-connections">["items"][number];
 type Client = Output<"list-oauth-clients">["items"][number];

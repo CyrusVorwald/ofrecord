@@ -1,7 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { processTabRoute } from "@/components/process/process-page";
+import { ProcessPage } from "@/components/process/process-page";
+import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { loadProcessTab } from "@/lib/processes";
+import { useProject } from "@/lib/tables";
 
 /** A process's Cases tab (AU-6): its open cases and the Views pinned on it. */
-export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/cases")(
-  processTabRoute("cases"),
-);
+export const Route = createFileRoute("/_app/projects/$projectSlug/processes/$processSlug/cases")({
+  loader: ({ context: { queryClient, project, session }, params }) =>
+    loadProcessTab(queryClient, session, project.id, params.processSlug),
+  ...projectPageStates(useDefinitionCrumbs, "This process does not exist"),
+  component: function Page() {
+    const { processSlug } = Route.useParams();
+    return <ProcessPage project={useProject()} slug={processSlug} tab="cases" />;
+  },
+});

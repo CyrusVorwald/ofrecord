@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { oauthClientList, permissionRules } from "@/lib/settings";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
@@ -14,7 +15,7 @@ import {
   type Route,
   withShell,
 } from "@/testing/stories";
-import { oauthClientList, PermissionsPage, permissionRules } from "./permissions";
+import { PermissionsPage } from "./permissions";
 
 type Rules = Output<"list-permission-rules">;
 type Client = Output<"list-oauth-clients">["items"][number];

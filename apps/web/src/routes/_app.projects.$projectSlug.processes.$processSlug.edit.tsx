@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EditProcess } from "@/components/process/editor";
-import { loadProcessPage } from "@/components/process/process-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { useDropRestore } from "@/components/version-editor";
+import { loadProcessPage } from "@/lib/processes";
 import {
   attributeList,
   documentTypeList,

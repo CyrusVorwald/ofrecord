@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AppsPage, loadApps } from "@/components/settings/apps";
+import { AppsPage } from "@/components/settings/apps";
 import { SettingsLoading } from "@/components/settings/settings-layout";
+import { loadApps } from "@/lib/settings";
 import { openSearch } from "@/lib/settings-sections";
 
 /** The Organization's installed Apps, and installing one (ADR 0014). */

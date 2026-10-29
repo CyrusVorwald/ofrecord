@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RouteLoadError } from "@/components/error-message";
-import { ConnectedAccountsPage, contextAccounts } from "@/components/settings/connected-accounts";
+import { ConnectedAccountsPage } from "@/components/settings/connected-accounts";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { isMember } from "@/lib/session";
+import { contextAccounts } from "@/lib/settings";
 
 /**
  * The reader's own connected accounts, searched and read as them (ADR 0014, section 7); a

@@ -107,6 +107,11 @@ const KiB = 1024;
  * against the records list's selection and bulk edit, update-records and search-records in the
  * operations table, and the combobox's phone sheet): about -8 KiB, the branch rebased on main
  * cb1d645a5, and again after the rebase onto 528eceaea, measured 675 KiB rounded up, so 675.
+ * 2026-10-29, eow-b (quality web.md G-1 and G-3: every route loader's reads moved out of the
+ * pages' modules into src/lib, and the process page's four tab routes written as literals the
+ * splitter splits, so no page rides in the entry): the branch on main ce11612ae measured 617 KiB
+ * rounded up, from 681, so 617. The operations table stays in every first load, 6.2 KiB of it:
+ * apiFetch reads its method and path for every call and the session its permissions.
  */
 export const budget = {
   goal: 365 * KiB,

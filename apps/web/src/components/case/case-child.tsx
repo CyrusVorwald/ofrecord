@@ -1,28 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, notFound } from "@tanstack/react-router";
+import { Link, } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
-import { ApiError } from "@/lib/api";
 import { type CaseSearch, caseOptions } from "@/lib/case";
 import { useProject } from "@/lib/tables";
 import { within } from "@/lib/title";
-
-/**
- * What a page under a case shares, a page or a meeting: its loader's reads, one the reader cannot
- * read or that is not there answering not found; and its header, from the Project down to the
- * case, whose way back opens the case at the tab it came from.
- */
-export async function loadOrNotFound(reads: Promise<unknown>[]): Promise<void> {
-  try {
-    await Promise.all(reads);
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
-      throw notFound();
-    }
-    throw error;
-  }
-}
 
 /**
  * A page under a case, a meeting or a page, framed as the case is: its header, with Ask, and the

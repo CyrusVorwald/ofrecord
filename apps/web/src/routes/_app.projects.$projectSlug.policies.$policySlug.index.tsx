@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PolicyPage, policyLoader } from "@/components/policies/policy-page";
+import { PolicyPage } from "@/components/policies/policy-page";
 import { projectPageStates, useDefinitionCrumbs } from "@/components/shell/page-header";
+import { policyLoader } from "@/lib/policies";
 import { useProject } from "@/lib/tables";
 
 export const Route = createFileRoute("/_app/projects/$projectSlug/policies/$policySlug/")({

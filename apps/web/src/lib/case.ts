@@ -1,6 +1,6 @@
 import type { CaseCommandName, CaseDetail } from "@ofrecord/schemas";
 import { type QueryClient, queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import type { UseNavigateResult } from "@tanstack/react-router";
+import { notFound, type UseNavigateResult } from "@tanstack/react-router";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { focusShown } from "./focus";
 import { keys } from "./keys";
@@ -214,3 +214,34 @@ const stepBack = () =>
     window.addEventListener("popstate", landed, { once: true });
     window.history.back();
   });
+
+/** The id of requirement `id`'s row in the case's list, where closing it returns focus. */
+export const requirementRowId = (id: string) => `requirement-${id}`;
+
+/** The case's address with no requirement open, nor a form on one. */
+export const closedSearch = ({ requirement: _requirement, act: _act, ...prev }: CaseSearch) => prev;
+
+/** Closes requirement `id`, by its close control, Escape, or the case's crumb, onto its row. */
+export function closeRequirement(navigate: UseNavigateResult<string>, id: string) {
+  return (event?: { preventDefault: () => void }) => {
+    event?.preventDefault();
+    void navigate({ to: ".", search: closedSearch }).then(() =>
+      focusShown(document.getElementById(requirementRowId(id))),
+    );
+  };
+}
+
+/**
+ * A case route's reads, the case's own and a page's or a meeting's under it: one the reader cannot
+ * read, or that is not there, answers not found.
+ */
+export async function loadOrNotFound(reads: Promise<unknown>[]): Promise<void> {
+  try {
+    await Promise.all(reads);
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) {
+      throw notFound();
+    }
+    throw error;
+  }
+}
