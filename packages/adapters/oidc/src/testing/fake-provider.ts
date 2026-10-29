@@ -22,6 +22,8 @@ export interface FakeProvider {
   unpublishedKey?: boolean;
   /** Applied to the discovery document before it is sent. */
   discovery: (doc: Record<string, unknown>) => Record<string, unknown>;
+  /** Applied to the signed ID token before it is sent, to garble it. */
+  idToken: (jwt: string) => string;
   /** When set, the token endpoint answers with this status and plain text. */
   tokenBody?: { status: number; text: string };
   requests: { path: string; body?: URLSearchParams }[];
@@ -140,7 +142,7 @@ export async function startFakeProvider(): Promise<FakeProvider> {
         access_token: randomBytes(8).toString("hex"),
         token_type: "Bearer",
         expires_in: 300,
-        id_token: idToken,
+        id_token: provider.idToken(idToken),
       });
     }
     res.writeHead(404);
@@ -154,6 +156,7 @@ export async function startFakeProvider(): Promise<FakeProvider> {
     clientSecret: "test-secret",
     shape: (c) => c,
     discovery: (doc) => doc,
+    idToken: (jwt) => jwt,
     requests: [],
     close: () => new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
   };

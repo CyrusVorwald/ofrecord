@@ -74,7 +74,9 @@ const away = (status: number) => status === 429 || status >= 500;
  * with `server_error` or `temporarily_unavailable` (RFC 6749, section 4.1.2.1).
  */
 function unreachable(error: unknown): boolean {
-  if (error instanceof TypeError) return true;
+  // fetch's own network failure carries no code; oauth4webapi's TypeErrors about what it was
+  // handed (an ID token that does not decode, among them) carry ERR_INVALID_ARG_*, and are refusals.
+  if (error instanceof TypeError) return !("code" in error);
   if (error instanceof DOMException)
     return error.name === "TimeoutError" || error.name === "AbortError";
   if (error instanceof oauth.AuthorizationResponseError)

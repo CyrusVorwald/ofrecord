@@ -177,6 +177,16 @@ describe("oidc identity", () => {
     ).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
   });
 
+  it("refuses an ID token whose signature does not decode, rather than calling the provider away", async () => {
+    // oauth4webapi throws a TypeError with an ERR_INVALID_ARG_ code for it, which is not fetch's.
+    provider.idToken = (jwt) => `${jwt.slice(0, jwt.lastIndexOf("."))}.!!!`;
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    await expect(
+      id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start }),
+    ).rejects.toSatisfy((e) => isPortError(e, "invalid_token") || isPortError(e, "provider_error"));
+  });
+
   it("reports the provider's own refusals", async () => {
     provider.authorizationError = "access_denied";
     const id = identity();
