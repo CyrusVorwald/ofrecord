@@ -95,10 +95,13 @@ const multipart = (c: Context) =>
 /** Posts with files read at once in this process, as many as /verify checks at once (D-9). */
 const emailedUploads = atMost(UPLOADS_AT_ONCE);
 
-/** Busy, or a dependency away: worth the same post again shortly (RFC 9110, 10.2.3). */
-const busy = (c: Context) => {
+/**
+ * Busy, or a dependency away: worth the same post again shortly (RFC 9110, 10.2.3), saying nothing
+ * was `done`, as the form's own refusals say it.
+ */
+const busy = (c: Context, done = "recorded") => {
   c.header("Retry-After", "1");
-  return notice(c, 503, "OfRecord is busy", "Nothing was recorded. Try again in a moment.");
+  return notice(c, 503, "OfRecord is busy", `Nothing was ${done}. Try again in a moment.`);
 };
 
 /** The posted form; a body that cannot be read is an empty form. */
@@ -330,9 +333,9 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * held in memory at once stay bounded (`EMAIL_UPLOAD_LIMIT` each); past them, a page to try again
    * shortly. Taken once the link has opened, so a refused link takes none (quality api D-9).
    */
-  const uploading = async (c: Context, read: () => Promise<Response>) => {
+  const uploading = async (c: Context, read: () => Promise<Response>, done?: string) => {
     const answered = await emailedUploads(read);
-    return answered === "busy" ? busy(c) : answered;
+    return answered === "busy" ? busy(c, done) : answered;
   };
 
   /** An opened link with who is signed in here and, for a participant, the code's proof this browser holds. */
@@ -774,7 +777,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   email.post("/:link/evidence", uploadLimit, async (c) => {
     const o = await acting(c);
     if ("page" in o) return o.page;
-    return uploading(c, () => addPosted(c, o));
+    return uploading(c, () => addPosted(c, o), "added");
   });
 
   async function addPosted(c: Context, o: Opened): Promise<Response> {

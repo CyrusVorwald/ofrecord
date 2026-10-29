@@ -1059,7 +1059,8 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
       const fifth = await upload({ file: file(), document_type_slug: "quote" });
       expect(fifth.status).toBe(503);
       expect(fifth.headers.get("retry-after")).toBe("1");
-      expect(await fifth.text()).toContain("Nothing was recorded. Try again in a moment.");
+      // Said as the file form says it, since a file post records no decision.
+      expect(await fifth.text()).toContain("Nothing was added. Try again in a moment.");
       expect(add).toHaveBeenCalledTimes(UPLOADS_AT_ONCE);
       release();
       for (const answered of await Promise.all(running)) expect(answered.status).toBe(400);
