@@ -229,7 +229,8 @@ export const NewRecordWithProblems: Story = {
   play: async ({ canvas, userEvent }) => {
     const form = await openNewRecord(canvas, userEvent);
     const vendor = form.getByRole("textbox", { name: "Sentinel vendor" });
-    await expect(vendor).toHaveFocus();
+    // The dialog gives its first field focus a frame after it shows.
+    await waitFor(() => expect(vendor).toHaveFocus());
     await expect(form.queryByRole("textbox", { name: /Sentinel amount/ })).toBeNull();
     await userEvent.click(form.getByRole("button", { name: "More fields (2)" }));
     const amount = form.getByRole("textbox", { name: /Sentinel amount/ });
