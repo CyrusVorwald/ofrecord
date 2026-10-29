@@ -2,7 +2,7 @@ import { within } from "@testing-library/dom";
 import { JSDOM } from "jsdom";
 
 /** A server page as a browser has it, to query as a reader does (Testing Library) and submit. */
-export function parsePage(html: string, url = "http://localhost/") {
+function parsePage(html: string, url = "http://localhost/") {
   return new JSDOM(html, { url }).window;
 }
 
