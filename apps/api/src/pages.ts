@@ -42,25 +42,6 @@ declare module "hono" {
   }
 }
 
-/** The browser features every response grants: none of the device, payment, or tracking ones. */
-export const PERMISSIONS_POLICY = [
-  "accelerometer",
-  "browsing-topics",
-  "camera",
-  "display-capture",
-  "geolocation",
-  "gyroscope",
-  "hid",
-  "magnetometer",
-  "microphone",
-  "midi",
-  "payment",
-  "serial",
-  "usb",
-]
-  .map((feature) => `${feature}=()`)
-  .join(", ");
-
 /** What the server's own pages and redirects add to every response's headers: never stored or indexed. */
 export async function pageHeaders(c: Context, next: () => Promise<void>): Promise<void> {
   c.header("Cache-Control", "no-store");
