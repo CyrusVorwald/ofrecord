@@ -3,7 +3,6 @@ import { since } from "../api-versions.ts";
 import { valuesByName } from "../bounded.ts";
 import { attributeKey, filterFor } from "../case-query.ts";
 import { Issue } from "../envelope.ts";
-import { UPDATE_RECORDS_MAX } from "../limits.ts";
 import {
   named,
   nullableProject,
@@ -14,6 +13,7 @@ import {
   searchQuery,
   slug,
 } from "../inputs.ts";
+import { UPDATE_RECORDS_MAX } from "../limits.ts";
 import {
   attributeOwnerKinds,
   attributeTypeNames,

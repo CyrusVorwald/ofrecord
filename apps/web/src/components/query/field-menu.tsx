@@ -130,10 +130,11 @@ export function FieldMenu({
           <ListFilterIcon aria-hidden />
           Filter
         </ComboboxTrigger>
-        <ComboboxContent aria-label="Filter" className="w-64">
+        {/* On a phone a sheet at the screen's foot, as the case list's Filter (RL-17). */}
+        <ComboboxContent aria-label="Filter" className="w-64" phoneSheet>
           <ComboboxInput showTrigger={false} placeholder="Filter by" aria-label="Filter by" />
           <ComboboxEmpty>No filter matches</ComboboxEmpty>
-          <ComboboxList>
+          <ComboboxList aria-label="Filters">
             {(group: FieldGroup) => (
               <ComboboxGroup key={group.key} items={group.items}>
                 <ComboboxLabel>{group.name}</ComboboxLabel>
