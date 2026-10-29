@@ -1188,6 +1188,23 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(again).not.toContain("Kept across Add file.");
   });
 
+  it("keeps a long reason across Add file, past what a cookie holds (D-2, covering)", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const reason = "Kept, ".repeat(1_000).slice(0, 5_000);
+    const response = await submit(t, page, "Add file", {
+      fill: [
+        [/^(Reason|Note)$/, reason],
+        ["What is it?", "Quote"],
+        [/, up to /, new File(["A long-reasoned quote."], "long.txt", { type: "text/plain" })],
+      ],
+    });
+    // Too long for the one-time cookie, so the answer is the page itself, not a redirect to it.
+    expect(response.status).toBe(200);
+    const after = screenOf(await response.text());
+    expect(after.getByText("File added")).toBeTruthy();
+    expect(after.getByLabelText(/^(Reason|Note)$/)).toHaveValue(reason);
+  });
+
   /**
    * A press of `outcome` as the page's form sends it (D-13), the reason typed and `file` chosen in
    * the file card; on a page with no card, added by hand, as no browser could. `change` edits the
