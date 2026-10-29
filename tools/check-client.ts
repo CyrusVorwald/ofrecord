@@ -98,9 +98,8 @@ const KiB = 1024;
  * on main cb03536d8 measured 680 KiB rounded up, so 680.
  * 2026-10-28, records-lists part 4 (list-imports, discard-import and restore-import in the
  * operations table every first load reads, the email and phone check in the records' shared chunk,
- * and the mark on an old value that is not one, then the import's size sentence): about +1 KiB over
- * part 3's, the branch after its spot check rebased on main 316662650 measured 681 KiB rounded up,
- * so 681.
+ * and the mark on an old value that is not one): about +1 KiB over part 3's, the branch after its
+ * final spot check rebased on main 6e1ba34cb measured 681 KiB rounded up, so 681.
  */
 export const budget = {
   goal: 365 * KiB,

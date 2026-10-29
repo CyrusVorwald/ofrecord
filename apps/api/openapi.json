@@ -10293,6 +10293,13 @@
             "type": "string",
             "x-ofrecord-open-enum": true
           },
+          "too_large": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "undo_until": {
             "type": [
               "string",
@@ -10366,6 +10373,7 @@
           "discarded_at",
           "discarded_by_actor_id",
           "kept",
+          "too_large",
           "defaults_left_out"
         ],
         "type": "object"
