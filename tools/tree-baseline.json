@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-28",
-  "reason": "Names only: versions are pnpm-lock.yaml's and pnpm audit's, so a patch release needs no baseline change (tools A-12). Last change: @hono/zod-openapi removed with its tree (@asteasolutions/zod-to-openapi, @hono/zod-validator, openapi3-ts, yaml), the OpenAPI document now zod's own JSON Schema (quality api A-3)",
+  "date": "2026-10-29",
+  "reason": "busboy 1.6.0 for streamed emailed uploads (quality api D-9)",
   "apps": {
     "@ofrecord/api": [
       "@anthropic-ai/sdk",
@@ -13,6 +13,7 @@
       "@types/node",
       "@types/pg",
       "argparse",
+      "busboy",
       "drizzle-orm",
       "entities",
       "fast-sha256",
@@ -40,6 +41,7 @@
       "punycode.js",
       "split2",
       "standardwebhooks",
+      "streamsearch",
       "ts-algebra",
       "uc.micro",
       "undici-types",
