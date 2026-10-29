@@ -24177,7 +24177,6 @@
               "set-view-preference": "Sets how the caller shows one list, for them alone: the display named replaces theirs, and the filter named is the one the list's plain address brings back, over the view's default for everyone, which it never changes.",
               "snooze-inbox": "Hides the caller's inbox groups until a time to come; a newer notice shows a group again at once.",
               "start-case": "Starts a case from a record and an intake form response, or from inline values that create both.",
-              "submit-app-version": "Submits an app's next manifest, from the app itself or an administrator.",
               "submit-form": "Records a response to the form's current version.",
               "subscribe-view": "Subscribes the caller to a view of cases they can read, as Linear's view notifications: from then on, each case that newly matches the view's filter, judged at the instant of the change that made it match, reaches their inbox while they can read it; with status_changes, so does each change of a matching case's state, ended as which or reopened.",
               "suggest-page-edit": "Suggests a change to a page someone else is writing: a Draft for its writer, who sends or discards it.",
@@ -31822,7 +31821,7 @@
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`). Or three answers are already being worked for the caller (`conflict`): wait for one to finish.",
             "headers": {
               "OfRecord-Api-Version": {
                 "$ref": "#/components/headers/OfRecord-Api-Version"
@@ -44216,9 +44215,7 @@
             "session": []
           },
           {
-            "app": [
-              "submit-app-version"
-            ]
+            "app": []
           }
         ],
         "tags": [
@@ -60394,7 +60391,7 @@
                 }
               }
             },
-            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`). Or three answers are already being worked for the caller (`conflict`): wait for one to finish.",
             "headers": {
               "OfRecord-Api-Version": {
                 "$ref": "#/components/headers/OfRecord-Api-Version"
