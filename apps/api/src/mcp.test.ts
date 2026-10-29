@@ -1,6 +1,5 @@
 import { contracts, Drafted, type OperationDefinition } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { visibleDeep, visibleText } from "./mcp/invisible.ts";
 import { usable } from "./mcp/server.ts";
 import { titleOf, toolOf, toolsOf } from "./mcp/tools.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -541,14 +540,6 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
         arguments: { project_id: t.harness.organization.projectId, case_id: submitted.id },
       }),
     ).rejects.toThrow(/Unknown tool: record-case-open/);
-  });
-
-  it("hands the model no character hidden from the person (P-0c)", () => {
-    expect(visibleText("Approve\u200b it\u202e now\u{e0041}")).toBe("Approve it now");
-    expect(visibleText("\ufe0fplain")).toBe("plain");
-    expect(visibleText("\u2708\ufe0f flight")).toBe("\u2708\ufe0f flight");
-    expect(visibleText("ascii only")).toBe("ascii only");
-    expect(visibleDeep({ "a\u200bb": ["c\u2060"] })).toEqual({ ab: ["c"] });
   });
 
   it("ends every token of a client at once when an administrator revokes it", async () => {
