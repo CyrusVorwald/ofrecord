@@ -1300,7 +1300,7 @@ describe("the decision form", () => {
       "<textarea",
     ]);
     expect(form).toMatch(
-      /<textarea id="reason" name="rationale" rows="3" aria-describedby="reason-help reason-error" aria-invalid="true"/,
+      /<textarea id="reason" name="rationale" rows="3" maxlength="10000" aria-describedby="reason-help reason-error" aria-invalid="true"/,
     );
   });
 

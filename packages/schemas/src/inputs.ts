@@ -55,8 +55,11 @@ export const versionReason = z
   .max(500, atMost("reason", 500))
   .optional();
 
+/** The most a name a person gives anything holds, unless its field says otherwise (`named`). */
+export const NAMED_MAX = 200;
+
 /** A name a person gives anything, trimmed and on one line: "Enter a name." when empty or missing. */
-export const named = (what = "name", max = 200) =>
+export const named = (what = "name", max = NAMED_MAX) =>
   z
     .string({ error: `Enter a ${what}.` })
     .trim()

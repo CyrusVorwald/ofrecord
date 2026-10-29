@@ -20,8 +20,11 @@ export const VERSION_DRAFT_MAX = 200_000;
 /**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never
  * pass since they go to storage by signed URL; a form, on `/auth`, the web app, and the emailed
- * decision and resend forms; the emailed comment form, whose every character may take twelve bytes
- * once UTF-8 and form-encoded; and a file added from the emailed page, with the form around it.
+ * resend and access-code forms; an emailed form that carries one long text, the comment, "I can't
+ * do this", and a decision without a file, whose every character of that text may take twelve
+ * bytes once UTF-8 and form-encoded (a decision's reason is as long as a comment, quality api D-3;
+ * a form with every ask ticked at full length besides a full reason may still pass it, which no
+ * page sends); and a file added from the emailed page, with the form around it.
  */
 export const API_BODY_LIMIT = 4 * 1024 * 1024;
 export const FORM_BODY_LIMIT = 64 * 1024;

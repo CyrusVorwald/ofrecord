@@ -1,5 +1,5 @@
 import type { OutboundEmail } from "@ofrecord/ports";
-import { EMAIL_UPLOAD_LIMIT } from "@ofrecord/schemas/limits";
+import { COMMENT_MAX, EMAIL_UPLOAD_LIMIT } from "@ofrecord/schemas/limits";
 import { linkRejectionMessages, type ResolvedLink, ServiceError } from "@ofrecord/service";
 import {
   escapeHtml,
@@ -721,6 +721,24 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(await decided.text()).toMatch(/>You chose Acknowledge on \d+ \w+ \d{4}\.</);
     const recorded = await decisions(other.case.id, "sign-off");
     expect(recorded).toMatchObject([{ channel: "email", actor_id: t.harness.people.approver.id }]);
+  });
+  it("records a reason as long as a comment, in any script, and counts each line break once (D-3)", async () => {
+    const reasons = ["中".repeat(COMMENT_MAX), `${"x\r\n".repeat(COMMENT_MAX / 2 - 1)}xy`];
+    for (const [i, reason] of reasons.entries()) {
+      const vendor = `Long Reason ${i}`;
+      const other = await t.harness.purchaseToApproval({ vendor });
+      await t.harness.drain();
+      const page = await (
+        await t.app.request(`/email/${await lastTo((m) => m.text.includes(vendor))}`)
+      ).text();
+      const decided = await press(page, "Reject", reason);
+      expect(decided.status).toBe(200);
+      const typed = reason.replace(/\r\n/g, "\n");
+      expect(typed).toHaveLength(COMMENT_MAX);
+      expect(await decisions(other.case.id)).toMatchObject([
+        { outcome: "Reject", rationale: typed },
+      ]);
+    }
   });
   it("opens the case for its recipient signed in once the ask closed, and tells anyone else it closed (D-17)", async () => {
     const other = await t.harness.purchaseToApproval({ vendor: "Closed Vendor" });
