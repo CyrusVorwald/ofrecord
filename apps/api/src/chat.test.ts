@@ -1,6 +1,10 @@
 import { createHmac } from "node:crypto";
+import type { ChatPorts } from "@ofrecord/ports";
+import type { Service } from "@ofrecord/service";
 import { sealConnect } from "@ofrecord/service/testing";
+import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { bindChat } from "./chat.ts";
 import { SLACK_ACTIONS_PATH, SLACK_EVENTS_PATH, TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -401,5 +405,39 @@ describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
     const forged = await post({ token: "not-a-token" });
     expect(forged.status).toBe(401);
     expect(forged.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+/**
+ * The tab's session cookie as a browser is sent it, from a tab and a service that sign the person
+ * in: partitioned for Teams' frame and `Secure` always, and `__Host-` on an HTTPS deployment as the
+ * session cookie is (quality api A-12).
+ */
+describe("the Teams tab's session cookie", () => {
+  const tabCookie = async (publicUrl: string) => {
+    const app = new Hono();
+    const chat = {
+      teams: { tab: { signIn: async () => ({ tenantId: "tenant", userId: "person" }) } },
+    } as unknown as ChatPorts;
+    const service = {
+      signInFromTeamsTab: async () => ({}),
+      sessions: { create: async () => ({ token: "tok" }) },
+    } as unknown as Service;
+    bindChat(app, { service, chat, defaultOrganizationSlug: "acme", publicUrl });
+    const answered = await app.request("/auth/teams", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: "sso" }),
+    });
+    expect(answered.status).toBe(204);
+    return answered.headers.get("set-cookie");
+  };
+
+  it("is __Host- on HTTPS, and keeps its bare name on plain HTTP", async () => {
+    const rest = "Max-Age=43200; Path=/; HttpOnly; Secure; SameSite=None; Partitioned";
+    expect(await tabCookie("https://ofrecord.example")).toBe(
+      `__Host-ofrecord_session=tok; ${rest}`,
+    );
+    expect(await tabCookie("http://localhost:3000")).toBe(`ofrecord_session=tok; ${rest}`);
   });
 });
