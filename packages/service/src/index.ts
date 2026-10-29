@@ -172,7 +172,7 @@ export {
   type CaptureSocket,
   CLOSE as CAPTURE_CLOSE,
 } from "./meetings/relay.ts";
-export { redirectAllowed } from "./oauth/clients.ts";
+export { isLoopbackRedirect, redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
 export type { Joinable } from "./organization/join.ts";
 export { DEFAULT_TOOLSETS } from "./organization/meta.ts";

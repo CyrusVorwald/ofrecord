@@ -48,17 +48,31 @@ function redirectProblem(uri: string): string | null {
   if (url.username || url.password)
     return `${uri} carries a user name or password, which a redirect address may not.`;
   if (url.protocol === "https:") return null;
-  if (url.protocol === "http:" && isLoopback(url.hostname)) return null;
+  if (isLoopbackRedirect(url)) return null;
   return `${uri} must use https, or http on this computer's own address.`;
 }
 
 const isLoopback = (host: string) =>
   host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 
+/**
+ * Whether a redirect address is on the person's own computer (RFC 8252, section 7.3): plain HTTP
+ * to a loopback host. An address that is not one is not.
+ */
+export function isLoopbackRedirect(uri: string | URL): boolean {
+  let url: URL;
+  try {
+    url = typeof uri === "string" ? new URL(uri) : uri;
+  } catch {
+    return false;
+  }
+  return url.protocol === "http:" && isLoopback(url.hostname);
+}
+
 /** The redirect URI as a client id keeps it: a loopback address without its port. */
 const withoutLoopbackPort = (uri: string): string => {
   const url = new URL(uri);
-  if (url.protocol === "http:" && isLoopback(url.hostname)) url.port = "";
+  if (isLoopbackRedirect(url)) url.port = "";
   return url.toString();
 };
 
@@ -71,7 +85,7 @@ export function redirectAllowed(registered: readonly string[], asked: string): b
   } catch {
     return false;
   }
-  if (url.protocol !== "http:" || !isLoopback(url.hostname)) return false;
+  if (!isLoopbackRedirect(url)) return false;
   // `localhost` and `127.0.0.1` are one address to a client (Claude Code moved to 127.0.0.1 for strict servers).
   const forms = ["localhost", "127.0.0.1"].includes(url.hostname)
     ? ["localhost", "127.0.0.1"]

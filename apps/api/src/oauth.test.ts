@@ -74,6 +74,12 @@ describe.skipIf(!hasDatabase())("the authorization endpoint", () => {
     const page = await get(fieldsFor(clientId, LOOPBACK_REDIRECT), { cookie });
     expect(page.status).toBe(403);
     expect(await page.text()).toContain("http://127.0.0.1:43123/callback?error=access_denied");
+    // HTTPS to a loopback name is no client on this computer by the service's rule (RFC 8252).
+    const secured = "https://localhost/cb";
+    const elsewhere = await register("Secured and unlisted", secured);
+    const refused = await get(fieldsFor(elsewhere, secured), { cookie });
+    expect(refused.status).toBe(403);
+    expect(await refused.text()).not.toContain("localhost/cb");
   });
 
   it("answers a fault at the redirect URI once the organization allowed the client there", async () => {
