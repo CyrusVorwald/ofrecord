@@ -1,4 +1,6 @@
+import { buttonVariants } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { CaseRow } from "@/components/cases/case-row";
 import { Pending } from "@/components/error-message";
 import { ListMenu } from "@/components/list-menu";
@@ -23,10 +25,13 @@ const sideColumns = defaultColumns.filter((c) => c !== "updated");
 export function RecordCases({
   recordId,
   name,
+  party = false,
   className,
 }: {
   recordId: string;
   name: string;
+  /** A Party's record, whose cases each Project's case list filters by (records-lists RL-15). */
+  party?: boolean;
   /** The section's classes, where the page places it (OBJ-X4). */
   className?: string;
 }) {
@@ -37,12 +42,33 @@ export function RecordCases({
   const projects = data?.pages[0]?.projects ?? [];
   const rows = useStoredRows("case", data?.pages.flatMap((page) => page.items) ?? []).rows;
   const showProcess = new Set(rows.map((row) => row.process_id)).size > 1;
+  const total = data?.pages[0]?.total;
   return (
-    <Section title="Cases" {...(className ? { className } : {})}>
+    <Section
+      // "Cases 2", as People counts its own, and Attio's related lists do (RL-15).
+      title={
+        <>
+          Cases
+          {typeof total === "number" && total > 0 && (
+            <>
+              {" "}
+              <span className="tabular-nums">{total}</span>
+            </>
+          )}
+        </>
+      }
+      actions={
+        party && projects.length === 1 && projects[0] ? (
+          <OpenInCaseList project={projects[0]} recordId={recordId} />
+        ) : undefined
+      }
+      {...(className ? { className } : {})}
+    >
       {!data ? (
         <Pending error={error} what="cases" />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No cases</p>
+        // Only the cases the reader can read are counted, so it says no more than that (RL-15).
+        <p className="text-sm text-muted-foreground">No cases you can see</p>
       ) : (
         <div className="-mx-4 flex flex-col border-t md:-mx-8 xl:-mx-6">
           {projects.map((project) => {
@@ -51,9 +77,12 @@ export function RecordCases({
             return (
               <div key={project.id}>
                 {projects.length > 1 && (
-                  <h3 className="border-b px-4 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
-                    {project.name} <span className="tabular-nums">{project.total}</span>
-                  </h3>
+                  <div className="flex items-center justify-between gap-2 border-b pr-2">
+                    <h3 className="px-4 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
+                      {project.name} <span className="tabular-nums">{project.total}</span>
+                    </h3>
+                    {party && <OpenInCaseList project={project} recordId={recordId} />}
+                  </div>
                 )}
                 <ul aria-label={project.name} className="flex flex-col divide-y border-b">
                   {shown.map((row) => (
@@ -80,6 +109,30 @@ export function RecordCases({
         </div>
       )}
     </Section>
+  );
+}
+
+/**
+ * A Party's cases in one Project's case list, every state, filtered by the Party (RL-15), where
+ * they can be filtered further, grouped, exported, or picked, as Attio's related list opens its own.
+ */
+function OpenInCaseList({
+  project,
+  recordId,
+}: {
+  project: { slug: string; name: string };
+  recordId: string;
+}) {
+  return (
+    <Link
+      to="/projects/$projectSlug/cases"
+      params={{ projectSlug: project.slug }}
+      search={{ view: "all", party_record_id: recordId }}
+      aria-label={`Open in case list of ${project.name}`}
+      className={buttonVariants({ variant: "ghost", size: "sm", touch: true })}
+    >
+      Open in case list
+    </Link>
   );
 }
 

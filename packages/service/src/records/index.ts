@@ -959,29 +959,48 @@ async function casesShown(ctx: OperationContext, recordIds: string[]) {
  * the Organization's that the caller can read, ranked as `list-records` ranks a search, then by
  * name and id, at most `limit`.
  */
+/**
+ * Records found by name (wave 7): in a Project and the Organization's, as the palette finds them,
+ * or in every open Project the caller reads, as the search page does (records-lists RL-10), the
+ * best `limit` and how many match.
+ */
 const searchRecords = implement(contracts.searchRecords, {
-  scope: "project",
+  scope: "handler",
   async handler(ctx, input) {
+    if (input.project_id) ctx.permissions.requireOn(input.project_id, "read");
     await ctx.tx.execute(sql`SET LOCAL jit = off`);
+    const where = sql`o.archived_at IS NULL AND records.archived_at IS NULL
+      AND ${
+        input.project_id
+          ? sql`(o.project_id IS NULL OR o.project_id = ${input.project_id})`
+          : sql`(records.project_id IS NULL OR EXISTS (
+              SELECT 1 FROM projects p WHERE p.id = records.project_id AND p.archived_at IS NULL))`
+      }
+      AND (records.project_id IS NULL OR ${ctx.permissions.projectFilter("project.read", sql`records.project_id`)})
+      AND t.title ILIKE ${containing(input.q)}`;
+    const from = sql`FROM records JOIN objects o ON o.id = records.object_id
+      CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`records.id`, null)} AS title) t`;
     const items = await rows<{
       id: string;
       title: string;
       object_id: string;
       object_slug: string;
       object_name: string;
+      project_id: string | null;
     }>(
       ctx.tx,
-      sql`SELECT records.id, t.title, o.id AS object_id, o.slug AS object_slug, o.name AS object_name
-            FROM records JOIN objects o ON o.id = records.object_id
-            CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`records.id`, null)} AS title) t
-           WHERE o.archived_at IS NULL AND records.archived_at IS NULL
-             AND (o.project_id IS NULL OR o.project_id = ${input.project_id})
-             AND (records.project_id IS NULL OR ${ctx.permissions.projectFilter("project.read", sql`records.project_id`)})
-             AND t.title ILIKE ${containing(input.q)}
+      sql`SELECT records.id, t.title, o.id AS object_id, o.slug AS object_slug, o.name AS object_name,
+                 records.project_id
+            ${from} WHERE ${where}
            ORDER BY ${matchRank(sql`t.title`, input.q)}, lower(t.title), records.id
            LIMIT ${input.limit}`,
     );
-    return { items };
+    const total =
+      items.length < input.limit
+        ? items.length
+        : ((await one<{ n: number }>(ctx.tx, sql`SELECT count(*)::int AS n ${from} WHERE ${where}`))
+            ?.n ?? 0);
+    return { items, total };
   },
 });
 

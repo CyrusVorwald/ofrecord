@@ -24,6 +24,8 @@ export function useFoundRecords(project: Project | undefined, typed: string) {
   const items = (!searching && found.data?.items) || [];
   if (!project || typed === "" || (items.length === 0 && !searching)) return undefined;
   return {
+    /** How many records the Project and the Organization hold that match, read with the best five. */
+    total: searching ? undefined : found.data?.total,
     value: "Matching records",
     icon: DatabaseIcon,
     unfiltered: true,

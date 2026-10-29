@@ -448,11 +448,12 @@ export const searchRecords = contract({
   tier: 1,
   since: "2026-10-21",
   method: "GET",
-  path: "/projects/{project_id}/record-search",
+  path: "/record-search",
   input: z.strictObject({
-    project_id: rowId,
+    /** The Project whose Objects to search, with the Organization's; every open Project the caller reads when left out. */
+    project_id: rowId.optional(),
     q: searchQuery,
-    limit: z.coerce.number().int().min(1).max(20).default(5),
+    limit: z.coerce.number().int().min(1).max(50).default(5),
   }),
   output: z.object({
     items: z.array(
@@ -462,12 +463,16 @@ export const searchRecords = contract({
         object_id: z.string(),
         object_slug: z.string(),
         object_name: z.string(),
+        /** The Project the Record is in; null for a Record of an Organization's Object, such as a Party. */
+        project_id: z.string().nullable(),
       }),
     ),
+    /** How many Records match in all, of which `items` are the best. */
+    total: z.int(),
   }),
-  permissions: ["project.read"],
+  permissions: [],
   description:
-    "Records of a project's objects and of the organization's whose display name contains q, the name itself first, then names that start with it, then the rest, those the caller can read.",
+    "Records whose display name contains q, the name itself first, then names that start with it, then the rest, those the caller can read: of a project's objects and the organization's, or, with no project, of every open project the caller reads and the organization's. The answer says how many match in all.",
 });
 
 export const getRecordsByIds = contract({
