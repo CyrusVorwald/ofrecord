@@ -126,9 +126,12 @@ export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 /**
  * The most values one import writes (records-lists R3-S1): rows that write by the columns mapped,
  * measured so its one transaction stays under about 60 seconds, the longest any import holds the
- * records it updates. A larger file is split, or fewer of its columns mapped.
+ * records it updates. A larger file is split, or fewer of its columns mapped. 30,000 while each
+ * value's insert checked its owner and Attribute row by row, about 1 ms a value; 300,000 once the
+ * table checks them once a statement (migration 0149, eow-b, 29 October): 3,000 rows of 100 columns
+ * applied in 14 and 28 s, and 5,000 of 100 in 37 and 79 s, a run under load taking twice as long.
  */
-export const IMPORT_MAX_CELLS = 30_000;
+export const IMPORT_MAX_CELLS = 300_000;
 
 /** Why an import writing `rows` rows by `columns` mapped columns is too large, or null. */
 export function importTooLarge(rows: number, columns: number): string | null {

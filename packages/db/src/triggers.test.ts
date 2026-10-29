@@ -112,15 +112,15 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
     expect((await flags(attribute)).every((r) => r.enforced_unique === false)).toBe(true);
   });
 
-  it("refuses a value whose Attribute the session cannot see", async () => {
+  // Another Organization's Attribute breaks the value's foreign key, which refuses it first; one of
+  // its own Organization the session cannot see is attribute-values-scope.test.ts's.
+  it("refuses a value of another Organization's Attribute", async () => {
     const { text, values } = insertStatement("attribute_values", {
       ...valueRow(fx.A.partyNameAttributeId, fx.B.partyRecordId, "x"),
       organization_id: fx.B.id,
       created_by_actor_id: fx.B.adminActorId,
     });
-    expect(await adminB().error(text, values)).toBe(
-      "The attribute for this value cannot be found.",
-    );
+    expect(await adminB().state(text, values)).toBe("23503");
   });
 
   it("refuses an interval that closes before it started", async () => {

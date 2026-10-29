@@ -52,8 +52,8 @@ describe("a file's name as stored", () => {
 describe("an import too large to write in one transaction (records-lists R3-S1)", () => {
   it("allows up to the ceiling, then says how large and how to split it", () => {
     expect(importTooLarge(IMPORT_MAX_CELLS, 1)).toBeNull();
-    expect(importTooLarge(5000, 25)).toBe(
-      "This import writes 125,000 values, and one import writes at most 30,000. Split the file into parts of 1,200 rows or fewer, or map fewer columns.",
+    expect(importTooLarge(5000, 100)).toBe(
+      "This import writes 500,000 values, and one import writes at most 300,000. Split the file into parts of 3,000 rows or fewer, or map fewer columns.",
     );
   });
 });

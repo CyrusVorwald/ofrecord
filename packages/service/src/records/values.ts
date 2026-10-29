@@ -382,7 +382,7 @@ export async function setValues(
     const rows = elements.map((element, ordinal) => {
       const id = valueIds.length === 0 && opts.firstValueId ? opts.firstValueId : uuidv7();
       valueIds.push(id);
-      return sql`(${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${historyId}, ${scope.actorId})`;
+      return sql`(${id}, ${scope.organizationId}, ${scope.projectId}, ${a.id}, ${ownerId}, ${jsonb(element)}, ${ordinal}, ${scope.now}, ${scope.channel}, ${historyId}, ${a.is_unique}, ${scope.actorId})`;
     });
     writes.push([a, rows]);
   }
@@ -400,7 +400,8 @@ export async function setValues(
   }
   const insert = (rows: SQL[]) =>
     tx.execute(
-      sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, created_by_actor_id)
+      // The Attribute's uniqueness written with each value, which the table's check holds to it.
+      sql`INSERT INTO attribute_values (id, organization_id, project_id, attribute_id, ${ownerColumn}, value, ordinal, active_from, channel, history_id, enforced_unique, created_by_actor_id)
           VALUES ${sql.join(rows, sql`, `)}`,
     );
   const alone = ([a]: [AttributeDef, SQL[]]) => a.is_unique && "record_id" in owner;
