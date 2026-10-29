@@ -163,10 +163,11 @@ export function answerInputProblems(input: AnswerInput): string[] {
 /**
  * The characters a reader cannot see and a model reads: Unicode's `Default_Ignorable_Code_Point`
  * (UAX #44, what a renderer shows as nothing: the tags, bidirectional controls, zero-width and
- * filler characters) and the interlinear annotation controls. The zero-width joiner and the
- * variation selectors among them are decided by `visibleText`.
+ * filler characters), the interlinear annotation controls, and the Egyptian hieroglyph format
+ * controls, which arrange signs rather than read as text. The zero-width joiner
+ * and the variation selectors among them are decided by `visibleText`.
  */
-const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\u{FFF9}-\u{FFFB}]/u;
+const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\u{FFF9}-\u{FFFB}\u{13430}-\u{1343F}]/u;
 const INVISIBLE_ALL = new RegExp(INVISIBLE.source, "gu");
 /** Joins emoji sequences and the letters of Indic and Arabic scripts, so it is kept. */
 const JOINER = "\u200d";
