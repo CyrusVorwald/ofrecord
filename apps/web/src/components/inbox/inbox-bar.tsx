@@ -9,6 +9,7 @@ import { WhenChooser } from "@/components/when-chooser";
 import { useHeightAs } from "@/hooks/use-sticky-bar";
 import { formatSnooze, type InboxRow, requirementOf } from "@/lib/inbox";
 import { useInboxWrites } from "@/lib/inbox-writes";
+import { OVER_VIEWER } from "@/lib/over-viewer";
 import { replicaOf } from "@/lib/replica";
 
 /** The Inbox's row for a case, as the store holds it from the Inbox just left; none once Done. */
@@ -67,7 +68,7 @@ export function InboxBar({
       // case opens at a comment far down (wave 7, D-9), as Linear Mobile keeps its item's bar.
       data-sticky-top={reading ? undefined : true}
       // Over a phone's document, which leaves it live as it makes the page behind inert.
-      data-over-viewer={reading ? "" : undefined}
+      {...{ [OVER_VIEWER]: reading ? "" : undefined }}
       className={cn(
         "flex items-center justify-between gap-2 border-b bg-background px-4 py-1.5 md:px-8",
         reading

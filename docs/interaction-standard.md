@@ -102,6 +102,7 @@ Each kind of work has one container. Choose it by what the work is, not by what 
 - A short confirmation or a menu is a bottom sheet as tall as its content.
 - A form's sheet is the whole visible screen, sized to the visual viewport, so the keyboard never hides the field or its submit, on iOS too, where the layout viewport does not shrink.
 - Opening it pushes a history entry on the same address: Back closes it and keeps what was typed, which stays until it is sent or Cancel discards it.
+- A menu's sheet has a history entry too, as Material's bottom sheets close on Android's Back (end of wave 7). Escape, the backdrop and Back pop it. An item pressed in it acts once the entry is popped: one that goes somewhere then goes from the page's own entry, so Back from there returns to the page as it was, and one that opens a dialog pushes the dialog's entry in its place. The sheet slides up from the screen's foot and leaves a strip of the backdrop above it; a submenu takes the sheet's place, with a Back row first. A row's long press keeps its context menu anchored, as iOS's are.
 - *Evidence:*
   - Linear's fast-create dialog follows `visualViewport` for mobile keyboards;
   - DocuSign's "Ready to Finish?" bottom sheet.

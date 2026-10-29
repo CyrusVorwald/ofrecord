@@ -101,13 +101,13 @@ const KiB = 1024;
  * and the mark on an old value that is not one): about +1 KiB over part 3's, the branch after its
  * final spot check rebased on main 6e1ba34cb measured 681 KiB rounded up, so 681.
  * 2026-10-29, eow-a (the measured height a phone's bottom bar holds focus clear by, the list's
- * loading bar, the shared filter wording, a phone's menu sheet): about +1 KiB, the branch rebased
- * on main ce11612ae measured 682 KiB rounded up, so 682.
+ * loading bar, the shared filter wording, a phone's menu sheet and its history entry): about +2 KiB, the branch rebased
+ * on main ce11612ae measured 683 KiB rounded up, so 683.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 682 * KiB,
+  route: 683 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli

@@ -28,7 +28,7 @@ import { useOnline } from "@/lib/online";
 import { sameDefinition } from "@/lib/process-draft";
 import { mayRun, useSession } from "@/lib/session";
 import type { Project } from "@/lib/tables";
-import { say } from "@/lib/toasts";
+import { afterLayers, say } from "@/lib/toasts";
 import { useUnsentText } from "@/lib/unsent";
 import {
   type Draft,
@@ -296,7 +296,7 @@ export function useVersionDraft<K extends Kind>(
     });
     apply(next, after);
     const step = after.past.at(-1);
-    if (named && step) sayAct(step.id, named);
+    if (named && step) afterLayers(() => sayAct(step.id, named));
   };
   /** Takes a draft from another device: its value and base, the one replaced left to Undo. */
   const take = (draft: Draft<Kinds[K]>, said: string) => {

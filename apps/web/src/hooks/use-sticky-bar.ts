@@ -1,21 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
 
+/** The elements mounted under each name, newest last, whose height the name holds. */
+const mounted = new Map<string, HTMLElement[]>();
+
 /**
- * A ref whose element's height, and `gap`, while it is mounted, is the page's CSS variable `name`, kept as
- * the element grows and shrinks, so what must stay clear of a held bar reads its height now.
+ * A ref whose element's height, and `gap`, while it is mounted, is the page's CSS variable `name`,
+ * kept as the element grows and shrinks, so what must stay clear of a held bar reads its height
+ * now. Several mounted at once (a dialog's over a page's), the newest holds the name, and the name
+ * goes only with the last of them (review S5).
  */
 export function useHeightAs<T extends HTMLElement>(name: `--${string}`, gap = 0) {
   const [element, setElement] = useState<T | null>(null);
   useEffect(() => {
     if (!element) return;
     const root = document.documentElement;
-    const measure = () => root.style.setProperty(name, `${element.offsetHeight + gap}px`);
+    const these = [...(mounted.get(name) ?? []), element];
+    mounted.set(name, these);
+    const measure = () => {
+      const newest = mounted.get(name)?.at(-1);
+      if (newest) root.style.setProperty(name, `${newest.offsetHeight + gap}px`);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => {
       observer.disconnect();
-      root.style.removeProperty(name);
+      const left = (mounted.get(name) ?? []).filter((e) => e !== element);
+      mounted.set(name, left);
+      if (left.length) measure();
+      else root.style.removeProperty(name);
     };
   }, [element, name, gap]);
   return setElement;
@@ -38,6 +51,11 @@ export function useStickyBar<T extends HTMLElement>() {
     const clear = (event: FocusEvent) => {
       const target = event.target;
       if (!(target instanceof HTMLElement) || bar.contains(target) || !phone.matches) return;
+      // With an on-screen keyboard up the browser scrolls the field into what is left in view
+      // itself (iOS Safari, Chrome since 108), and the bar, held to the layout's foot, is behind
+      // the keyboard: nothing to add, and a second scroll would compete with the browser's (S6).
+      const view = window.visualViewport;
+      if (view && view.height < window.innerHeight - 1) return;
       const box = target.getBoundingClientRect();
       const edge = bar.getBoundingClientRect();
       if (box.bottom > edge.top && box.top < edge.bottom)

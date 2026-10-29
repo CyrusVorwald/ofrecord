@@ -55,4 +55,17 @@ describe("useLoaderShown", () => {
     act(() => vi.advanceTimersByTime(2));
     expect(result.current).toBe(false);
   });
+
+  it("stays shown when the list is read again within its hold", () => {
+    const { result, rerender } = renderHook(useLoaderShown, true as boolean);
+    act(() => vi.advanceTimersByTime(351));
+    rerender(false);
+    act(() => vi.advanceTimersByTime(100));
+    rerender(true);
+    act(() => vi.advanceTimersByTime(600));
+    expect(result.current).toBe(true);
+    rerender(false);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current).toBe(false);
+  });
 });

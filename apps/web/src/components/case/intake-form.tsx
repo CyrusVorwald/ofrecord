@@ -546,7 +546,7 @@ function IntakeFooter({
   const held = useStickyBar<HTMLDivElement>();
   return (
     <div
-      ref={held}
+      ref={layout === "page" ? held : undefined}
       data-sticky-bar={layout === "page" ? "" : undefined}
       className={cn(
         "sticky z-10 flex flex-col gap-2 border-t",

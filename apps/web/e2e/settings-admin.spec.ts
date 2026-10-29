@@ -87,6 +87,35 @@ test("a form the address opens leaves no history entry behind", async ({ page, s
 });
 
 /**
+ * A phone's menu is a sheet with a history entry of its own (CT-7, end of wave 7): Back closes it
+ * and stays on the page; an item that goes somewhere goes from the page's own entry, so Back from
+ * there returns to the page with no menu.
+ */
+test("on a phone, Back closes a menu sheet, and Back from where its item went returns to the page", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(!phone(page), "A menu is a sheet below 768 px.");
+  await signedIn("admin");
+  await page.goto("/settings/roles");
+  await page.goto("/settings/members");
+  const more = page.getByRole("button", { name: /^Actions for / }).first();
+  await more.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await more.click();
+  await page.getByRole("menuitem", { name: "Open" }).click();
+  await expect(page).toHaveURL(/\/settings\/members\/[^/]+$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/members$/);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/roles$/);
+});
+
+/**
  * Wave 7, SA-4, SA-5, SA-14: the roles a person can read, one directory of integrations, and how
  * people sign in, each a settings section an administrator reaches.
  */

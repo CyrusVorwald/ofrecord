@@ -5,6 +5,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./dropdown-menu.tsx";
 
@@ -58,5 +61,62 @@ describe("a menu on a phone", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector("[role=menu]")).toBeNull();
     await expect.poll(() => document.activeElement).toBe(trigger);
+  });
+
+  it("has a history entry of its own: Back closes it, and an item acts once the entry is gone", async () => {
+    const chosen: string[] = [];
+    await render(
+      <Menu
+        onSelect={(item) => {
+          chosen.push(item);
+        }}
+      />,
+    );
+    const trigger = document.querySelector("button") as HTMLButtonElement;
+    trigger.click();
+    await opened();
+    await expect.poll(() => window.history.state?.ofrecordLayer).toBeTruthy();
+    window.history.back();
+    await expect.poll(() => document.querySelector("[role=menu]")).toBeNull();
+    expect(chosen).toEqual([]);
+    trigger.click();
+    const menu = await opened();
+    (menu.querySelectorAll("[role=menuitem]")[2] as HTMLElement).click();
+    await expect.poll(() => chosen).toEqual(["Archive"]);
+    await expect.poll(() => document.querySelector("[role=menu]")).toBeNull();
+    // The press ran after the sheet's entry was popped: the entry under it is the page's.
+    expect(window.history.state?.ofrecordLayer).toBeUndefined();
+    trigger.click();
+    await opened();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[role=menu]")).toBeNull();
+    await expect.poll(() => window.history.state?.ofrecordLayer).toBeUndefined();
+  });
+
+  it("opens a submenu in the sheet's place, with a row back to the menu", async () => {
+    await render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>More</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>Move to</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem>Grants</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    (document.querySelector("button") as HTMLButtonElement).click();
+    const menu = await opened();
+    (menu.querySelector("[aria-haspopup]") as HTMLElement).click();
+    await expect.poll(() => document.querySelectorAll("[role=menu]").length).toBe(2);
+    await expect.poll(() => getComputedStyle(menu).visibility).toBe("hidden");
+    const back = document.querySelector<HTMLButtonElement>("[data-slot=dropdown-menu-sub-back]");
+    expect(back?.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    back?.click();
+    await expect.poll(() => document.querySelectorAll("[role=menu]").length).toBe(1);
+    await expect.poll(() => getComputedStyle(menu).visibility).toBe("visible");
   });
 });

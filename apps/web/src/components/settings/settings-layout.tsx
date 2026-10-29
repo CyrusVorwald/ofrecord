@@ -45,13 +45,10 @@ export function useAskedToOpen(
   });
   const [open, setOpen] = useState(initially);
   const [wasAsked, setWasAsked] = useState(asked && may);
-  const [waiting, setWaiting] = useState(asked && may);
-  if (asked && may && !waiting) setWaiting(true);
   if (asked && may && !wasAsked) setWasAsked(true);
-  if (waiting && !asked) {
-    setWaiting(false);
-    setOpen(true);
-  }
+  // Opened once the replace has committed, whatever else the address does meanwhile (review N5).
+  const opens = useRef(may);
+  opens.current = may;
   useEffect(() => {
     if (!asked) return;
     void navigate({
@@ -59,7 +56,9 @@ export function useAskedToOpen(
       search: (was: Record<string, unknown>) =>
         Object.fromEntries(Object.entries(was).filter(([k]) => k !== key)),
       replace: true,
-    } as Parameters<typeof navigate>[0]);
+    } as Parameters<typeof navigate>[0]).then(() => {
+      if (opens.current) setOpen(true);
+    });
   }, [asked, key, navigate]);
   return [open, setOpen, wasAsked] as const;
 }
