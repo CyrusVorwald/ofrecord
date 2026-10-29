@@ -109,6 +109,16 @@ describe("registry binding", async () => {
     }
   });
 
+  // Quality api A-7: the service holds a person to three turns being worked at once.
+  it("documents the turn limit's 409 on the operations that run a turn, and no other", () => {
+    for (const { id, op } of documented) {
+      const conflict = JSON.stringify(op.responses["409"] ?? null);
+      expect(conflict.includes("three answers are already being worked"), id).toBe(
+        id === "ask-assistant" || id === "draft-case-brief",
+      );
+    }
+  });
+
   it("documents every operation once, by its name, under its group", () => {
     expect(documented.map((d) => d.id).sort()).toEqual(operations.map((o) => o.name).sort());
     for (const op of operations) {
