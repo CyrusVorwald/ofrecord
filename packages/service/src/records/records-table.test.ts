@@ -104,6 +104,25 @@ describe.skipIf(!hasDatabase())("records as a table", () => {
     h.run<Listed>("list-records", "reviewer", { object_id: objectId, ...input });
   const titles = (page: Listed) => page.items.map((r) => r.title);
 
+  it("orders by the last change, which a value set moves (records-lists 5.5)", async () => {
+    const changed = () => list({ sort: "updated", direction: "desc" });
+    expect(titles(await changed())).toEqual(["Clinic roof", "Arts week", "Bridge repair"]);
+    await h.run("update-record", "admin", {
+      record_id: ids["Arts week"],
+      values: { code: "A-10" },
+    });
+    expect(titles(await changed())).toEqual(["Arts week", "Clinic roof", "Bridge repair"]);
+    expect(titles(await list({ sort: "updated", direction: "asc" })).at(-1)).toBe("Arts week");
+    // As of an instant, by the values set by then.
+    const asOf = await list({
+      sort: "updated",
+      direction: "desc",
+      as_of: h.clock.now().toISOString(),
+    });
+    expect(asOf.total).toBe(3);
+    await h.run("update-record", "admin", { record_id: ids["Arts week"], values: { code: "A-9" } });
+  });
+
   it("orders by an Attribute's value either way, a record with none last, and counts them all", async () => {
     expect(titles(await list())).toEqual(["Bridge repair", "Arts week", "Clinic roof"]);
     expect((await list()).total).toBe(3);

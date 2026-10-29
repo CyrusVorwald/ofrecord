@@ -51,14 +51,31 @@ describe("a records list's display", () => {
       direction: "desc",
       columns: [`attribute:${code.id}`],
     });
-    // A case list's order on a View read as the records list's own.
+    // A case list's order on a View read as the records list's own: last changed first.
     expect(
       recordViewDisplay(
-        { definition: { sort: "updated", direction: "desc", group: "none" } },
+        { definition: { sort: "due", direction: "asc", group: "none" } },
         { title_attribute_id: null },
         attributes,
       ).sort,
-    ).toBe("created");
+    ).toBe("updated");
+  });
+
+  it("opens a list no one ordered last changed first, and keeps a View's own order (5.5)", () => {
+    const own = (definition?: { sort: "created" | "updated"; direction: "asc" | "desc" }) => {
+      const d = recordViewDisplay(
+        definition ? { definition: { ...definition, group: "none" } } : null,
+        { title_attribute_id: null },
+        attributes,
+      );
+      return [d.sort, d.direction];
+    };
+    expect(own()).toEqual(["updated", "desc"]);
+    expect(own({ sort: "created", direction: "asc" })).toEqual(["created", "asc"]);
+    expect(own({ sort: "updated", direction: "asc" })).toEqual(["updated", "asc"]);
+    expect(orderName({ sort: "updated", direction: "desc", columns: [] }, attributes)).toBe(
+      "Last changed first",
+    );
   });
 
   it("saves a View's definition as a records list keeps it", () => {

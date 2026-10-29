@@ -32,7 +32,7 @@ import {
   reprojectOpenCases,
 } from "../jobs/kinds/rebuild-projections.ts";
 import { actorNames } from "../members.ts";
-import { idKey, idPage, pagedRowsBy, type SortKey } from "../pagination.ts";
+import { idKey, idPage, instantKey, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { peopleOf } from "../participants.ts";
 import { asSystem } from "../permissions.ts";
 import { mayDefine, refuseArchived } from "../projects.ts";
@@ -902,6 +902,17 @@ async function recordOrder(
   place: { objectId: string },
   asOf: Date | null,
 ): Promise<SortKey[]> {
+  // Last changed (records-lists 5.5): now, the Record's `updated_at`, which a value set or closed
+  // moves (0149); as of an instant, the last value set or closed by then.
+  if (input.sort === "updated")
+    return [
+      instantKey(
+        asOf
+          ? sql`COALESCE((SELECT max(CASE WHEN v.active_until <= ${asOf} THEN v.active_until ELSE v.active_from END)
+                 FROM attribute_values v WHERE v.record_id = records.id AND v.active_from <= ${asOf}), records.created_at)`
+          : sql`records.updated_at`,
+      ),
+    ];
   if (input.sort !== "attribute") return [];
   // By the Attribute that names each Record, the order is the name each shows (S6), whichever
   // value gave it.

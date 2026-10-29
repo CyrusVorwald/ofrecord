@@ -71,11 +71,14 @@ export function recordViewDisplay(
   attributes: readonly Attribute[],
 ): RecordDisplay {
   const d = row?.definition;
-  const sort = d?.sort === "attribute" && d.sort_attribute ? "attribute" : "created";
+  // Last changed first unless the View says otherwise, as the case list opens (records-lists 5.5).
+  const sort =
+    d?.sort === "attribute" && d.sort_attribute ? "attribute" : (sortOf(d?.sort) ?? "updated");
+  const direction = d?.direction ?? (sort === "updated" ? "desc" : "asc");
   return {
     sort,
     ...(sort === "attribute" ? { sort_attribute: d?.sort_attribute } : {}),
-    direction: d?.direction === "desc" ? "desc" : "asc",
+    direction: direction === "desc" ? "desc" : "asc",
     columns: d?.columns
       ? d.columns.filter((c) => ATTRIBUTE.test(c))
       : defaultColumns(object, attributes),
@@ -101,10 +104,16 @@ export function shownColumns(display: RecordDisplay, attributes: readonly Attrib
   return display.columns.flatMap((key) => byKey.get(key.toLowerCase()) ?? []);
 }
 
-/** The order as the Display button names it: "Created", or the Attribute and which way. */
+/** A View's own order, where a records list has it: as made, or last changed. */
+const sortOf = (sort: string | undefined) =>
+  sort === "created" || sort === "updated" ? sort : undefined;
+
+/** The order as the Display button names it: when made or changed, or the Attribute and which way. */
 export function orderName(display: RecordDisplay, attributes: readonly Attribute[]) {
   if (display.sort === "created")
     return display.direction === "asc" ? "Oldest first" : "Newest first";
+  if (display.sort === "updated")
+    return display.direction === "desc" ? "Last changed first" : "Last changed last";
   const a = attributes.find((x) => columnKey(x) === display.sort_attribute?.toLowerCase());
   return `${a?.name ?? "Attribute"} ${display.direction === "asc" ? "ascending" : "descending"}`;
 }

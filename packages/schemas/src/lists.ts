@@ -23,7 +23,7 @@ export const sortDirections = ["asc", "desc"] as const;
  * value, which `sort_attribute` names, a Record with none last; by the Attribute that names each
  * Record, the name each shows.
  */
-export const recordSorts = ["created", "attribute"] as const;
+export const recordSorts = ["created", "updated", "attribute"] as const;
 
 /**
  * How `list-cases` groups its rows, each group contiguous across pages: by Process (its name by
