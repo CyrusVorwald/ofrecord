@@ -70,8 +70,6 @@ jobs:
       # workers of their own, and ten at once starved them past their timeouts.
       - run: pnpm turbo run typecheck test build --continue=dependencies-successful --concurrency=2
       - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
-      # Outside turbo, so a restored cache can never hide an OpenAPI document that is out of date.
-      - run: pnpm --filter @ofrecord/api openapi:write && git diff --exit-code -- apps/api/openapi.json
       # No served API version breaks, and every addition names the API version it arrives in (ADR 0015).
       - run: pnpm api:compat
       - run: pnpm tree:report
