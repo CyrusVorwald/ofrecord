@@ -82,6 +82,12 @@ function fieldRefusal(error: ServiceError): { status: PageStatus; problem: strin
  */
 const lines = (typed: string) => typed.replace(/\r\n?/g, "\n");
 
+/**
+ * Whether the request only looks at the page: a GET, or a HEAD, which a link scanner sends and Hono
+ * answers by the GET's handler with the method kept (quality api D-6).
+ */
+const viewing = (c: Context) => c.req.method !== "POST";
+
 /** Whether the post is multipart, as one that carries a file is. */
 const multipart = (c: Context) =>
   (c.req.header("content-type") ?? "").startsWith("multipart/form-data");
@@ -346,7 +352,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     c: Context,
     rejected: { actorId?: string | undefined; closed?: ClosedAsk | undefined },
   ) => {
-    if (!rejected.closed || c.req.method !== "GET") return undefined;
+    if (!rejected.closed || !viewing(c)) return undefined;
     const caller = await callerFrom(c, deps);
     return caller?.actor.id === rejected.actorId ? rejected.closed.path : undefined;
   };
@@ -363,13 +369,13 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       await service.recordLinkRejection({
         ...resolved,
         organizationId: resolved.organizationId,
-        on: c.req.method === "GET" ? "view" : "post",
+        on: viewing(c) ? "view" : "post",
       });
     }
     const own = await ownClosedAsk(c, resolved);
     if (own) return { page: c.redirect(own, 303) };
     const { closed } = resolved;
-    const used = resolved.reason === "used" ? (c.req.method === "GET" ? 410 : 409) : undefined;
+    const used = resolved.reason === "used" ? (viewing(c) ? 410 : 409) : undefined;
     const shown = await service.emailRejectedLink(resolved);
     return { page: await rejectionPage(c, secret, resolved.reason, used, shown, closed) };
   };

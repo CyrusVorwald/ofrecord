@@ -439,6 +439,12 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(usedPage).toMatch(/>You chose Approve on \d+ \w+ \d{4}\.</);
     expect(usedPage).not.toContain('name="outcome"');
     expect(usedPage).not.toContain(`action="/email/${secret}/resend"`);
+    // A link scanner's HEAD is a look, as the GET is, and is audited as one (D-6).
+    const viewsBefore = await rejections(linkId, "used", "view");
+    const scanned = await t.app.request(`/email/${secret}`, { method: "HEAD" });
+    expect(scanned.status).toBe(410);
+    expect(Number(await rejections(linkId, "used", "view"))).toBe(Number(viewsBefore) + 1);
+    expect(await rejections(linkId, "used", "post")).toBe("0");
 
     const replay = await t.postForm(`/email/${secret}/decide`, [
       ["outcome", "Reject"],
