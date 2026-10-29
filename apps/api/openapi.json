@@ -13073,6 +13073,10 @@
           "toolsets": {
             "items": {
               "properties": {
+                "default": {
+                  "type": "boolean",
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "name": {
                   "type": "string"
                 },
@@ -13085,7 +13089,8 @@
               },
               "required": [
                 "name",
-                "operations"
+                "operations",
+                "default"
               ],
               "type": "object"
             },
@@ -24227,9 +24232,9 @@
         "type": "oauth2"
       },
       "session": {
-        "description": "The session cookie set by /auth/callback after sign-in.",
+        "description": "The session cookie set by /auth/callback after sign-in; `ofrecord_session` on a plain-HTTP development deployment.",
         "in": "cookie",
-        "name": "ofrecord_session",
+        "name": "__Host-ofrecord_session",
         "type": "apiKey"
       }
     }
