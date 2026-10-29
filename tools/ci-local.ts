@@ -19,7 +19,8 @@
  * step's turbo uses through `TURBO_CACHE_DIR`, so a typecheck or build whose inputs are unchanged
  * replays its result in any worktree's gate run, a test's too, since every worktree's checks job
  * hashes the same `TEST_DATABASE_URL`. Only ci:local uses this folder: a worktree's own `pnpm
- * turbo` uses turbo's default, the main worktree's `.turbo/cache`, and so does `--here`, which
+ * turbo` uses its own `.turbo/cache` (turbo.json's `cacheDir`; without it turbo shares the main
+ * worktree's, and replayed one lane's test log in another), and so does `--here`, which
  * never writes the gate's cache, since turbo does not hash a working copy's `node_modules` or
  * ignored files. Turbo itself keeps the folder sound: it saves only a task that ran and succeeded,
  * writes each entry under a unique temporary name and renames it into place, so several runs share

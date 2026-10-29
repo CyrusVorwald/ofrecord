@@ -40,7 +40,12 @@ const stories = (name: string, pdf: boolean, test: Record<string, unknown> = {})
   },
 });
 
-/** The unit tests in jsdom, and every story as a test in Chromium with axe. */
+/**
+ * The unit tests in jsdom, and every story as a test in Chromium with axe. The package's `test`
+ * script runs the stories in four shards, each its own Vitest and Chromium, then the PDF stories:
+ * one browser for every story file closed partway under memory pressure and skipped over a hundred
+ * of them (end-of-wave fix list, 29 October). `vitest run` alone still runs every project.
+ */
 export default defineConfig({
   test: {
     projects: [
