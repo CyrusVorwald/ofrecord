@@ -184,9 +184,12 @@ function useCoversPage(region: RefObject<HTMLElement | null>, phone: boolean) {
     const node = region.current;
     if (!phone || !node) return;
     const covered: HTMLElement[] = [];
+    const over = [...document.querySelectorAll<HTMLElement>("section")].filter((s) =>
+      s.hasAttribute("data-over-viewer"),
+    );
     const cover = (element: HTMLElement) => {
-      if (element.inert || element.hasAttribute("data-over-viewer")) return;
-      if (!element.querySelector("[data-over-viewer]")) {
+      if (element.inert || over.includes(element)) return;
+      if (!over.some((kept) => element.contains(kept))) {
         element.inert = true;
         covered.push(element);
         return;
