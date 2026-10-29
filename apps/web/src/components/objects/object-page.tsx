@@ -38,6 +38,7 @@ export function ObjectPage({
   const params = { projectSlug: project.slug, objectSlug: object.slug };
   const mayDefine = useMayChange(project, object, "create-attribute");
   const mayCreate = useMayChange(project, object, "create-record");
+  const mayEdit = useMayChange(project, object, "update-record");
   const crumbs = useObjectCrumbs(project, object);
   if (tab === "records")
     return (
@@ -45,6 +46,7 @@ export function ObjectPage({
         project={project}
         object={object}
         mayCreate={mayCreate}
+        mayEdit={mayEdit}
         frame={{
           // As the case list's: no crumb links, so a phone's header names the list itself.
           crumbs: crumbs.map(({ label }) => ({ label })),

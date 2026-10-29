@@ -33,6 +33,8 @@ export const keys = {
     outcome: string | undefined,
     version: number,
   ) => ["preview", id, "return-candidates", requirementId, outcome, version] as const,
+  /** A bulk edit's dry run of records, by its body: what it would change and re-check (RL-7). */
+  recordsPreview: (body: Params) => ["preview", "update-records", body] as const,
   /** A start's dry run, by its body, which no case's change makes stale. */
   startPreview: (projectId: string, body: Params) =>
     ["preview", "start-case", projectId, body] as const,

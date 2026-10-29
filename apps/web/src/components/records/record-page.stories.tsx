@@ -125,7 +125,7 @@ export const Details: Story = {
     );
     await userEvent.click(act);
     await expect(history.getByText("Sentinel case-held amount")).toBeVisible();
-    const open = within(canvas.getByRole("region", { name: "Cases" }));
+    const open = within(canvas.getByRole("region", { name: /^Cases/ }));
     await expect(open.getByRole("link", { name: /^Case 4/ })).toBeVisible();
     await expect(await canvas.findByRole("textbox", { name: "Comment" })).toBeVisible();
   },

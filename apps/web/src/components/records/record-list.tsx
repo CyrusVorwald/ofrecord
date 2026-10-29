@@ -1,6 +1,11 @@
 import { Button, buttonVariants } from "@ofrecord/ui/components/button";
-import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
+import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UploadIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Pending } from "@/components/error-message";
@@ -13,6 +18,7 @@ import { inGroup, useActions } from "@/lib/actions";
 import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
 import { focusShown } from "@/lib/focus";
+import { deliverExport } from "@/lib/list-export";
 import { addressOf, type ObjectSearch, shownFilter } from "@/lib/record-address";
 import {
   columnKey,
@@ -24,11 +30,22 @@ import {
   shownColumns,
 } from "@/lib/record-display";
 import type { RecordListPlace } from "@/lib/record-steps";
-import { attributeList, type DataObject, type Project, processList, records } from "@/lib/tables";
+import { mayExport, useSession } from "@/lib/session";
+import {
+  type Attribute,
+  attributeList,
+  type DataObject,
+  type Project,
+  processList,
+  type RecordRow,
+  records,
+} from "@/lib/tables";
 import { unsentList } from "@/lib/unsent";
+import { useWrite } from "@/lib/writes";
 import { RecordDisplayMenu, type RecordDisplayProps } from "./record-display-menu";
 import { RecordForm } from "./record-form";
-import { RecordListMenu } from "./record-list-menu";
+import { RecordListMenu, recordExportInput } from "./record-list-menu";
+import { RecordSelection } from "./record-selection";
 import { linksOf, RecordTable, type ShownCase } from "./record-table";
 import { type RecordListState, RecordViewsBar } from "./record-views";
 
@@ -49,11 +66,14 @@ export function RecordList({
   project,
   object,
   mayCreate,
+  mayEdit = false,
   frame,
 }: {
   project: Project;
   object: DataObject;
   mayCreate: boolean;
+  /** Whether the reader may change the records' values, which the selection's Edit sets. */
+  mayEdit?: boolean;
   /** Where the list sits, and the page's own actions before New record and Import. */
   frame: { crumbs: Crumb[]; actions?: ReactNode };
 }) {
@@ -81,12 +101,19 @@ export function RecordList({
     });
     focusShown(document.getElementById(RECORD_HEADING));
   };
-  const { itemProps, focusFirstLoaded } = useListNavigation(
+  const { itemProps, focusFirstLoaded, selection } = useListNavigation(
     read.rows.map((r) => r.id),
     (id) => void open(id),
     read.query.isFetchingNextPage,
-    { primary: true },
+    { primary: true, selectable: true },
   );
+  const router = useRouter();
+  const hrefOf = (row: RecordRow) =>
+    router.buildLocation({
+      to: "/projects/$projectSlug/objects/$objectSlug/records/$recordId",
+      params: { ...params, recordId: row.id },
+    }).href;
+  const exportPicked = usePickedExport(project.id, object, read.input, shape, viewName);
   // useActions keeps whatever it is given each render, so the list needs no memo (web.md).
   useActions(
     mayCreate
@@ -144,6 +171,16 @@ export function RecordList({
           itemProps={itemProps}
           onOpen={(id) => void open(id)}
           place={place}
+          selection={selection}
+        />
+        <RecordSelection
+          rows={read.rows}
+          selection={selection}
+          hrefOf={hrefOf}
+          names={names}
+          attributes={shape.attributes}
+          mayEdit={mayEdit}
+          onExport={exportPicked}
         />
         <div className="px-4 md:px-8">
           <ShowMore pages={read.query} onMore={focusFirstLoaded} />
@@ -213,6 +250,34 @@ export function RecordList({
       </div>
     </>
   );
+}
+
+/**
+ * Exports the records picked as CSV, the list's columns and order (RL-1's selection export), where
+ * the reader may export; none otherwise, so the bar offers no Export CSV.
+ */
+function usePickedExport(
+  projectId: string,
+  object: DataObject,
+  input: Input<"list-records">,
+  shape: { own: { display: RecordDisplay }; attributes: Attribute[] },
+  viewName: string | undefined,
+) {
+  const write = useWrite("export-records", { invalidates: [] });
+  const queryClient = useQueryClient();
+  const names = { one: object.name, many: object.plural_name };
+  if (!mayExport(useSession(), object.project_id ?? projectId)) return undefined;
+  return (recordIds: readonly string[]) =>
+    write
+      .mutateAsync({
+        ...recordExportInput(
+          input,
+          shownColumns(shape.own.display, shape.attributes).map(columnKey),
+          viewName ?? object.plural_name,
+        ),
+        record_ids: [...recordIds],
+      })
+      .then(deliverExport(queryClient, names));
 }
 
 /**

@@ -6,7 +6,7 @@ import { mayExport, useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
 
 /** The records list's own read as its export takes it: the same filter, search, order and columns. */
-function recordExportInput(
+export function recordExportInput(
   input: Input<"list-records">,
   columns: readonly string[],
   listName: string,
