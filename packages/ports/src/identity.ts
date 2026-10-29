@@ -50,7 +50,8 @@ export interface IdentityPort {
   /**
    * Validates the callback against the values from `beginSignIn`, exchanges the code, validates the
    * ID token, and returns its claims. Refuses with `state_mismatch`, `nonce_mismatch`,
-   * `invalid_token`, `provider_error`, or `discovery_failed`.
+   * `invalid_token`, `provider_error` (a refusal), or `unavailable` (the provider could not be
+   * reached or was not answering, at discovery, the token endpoint or its keys).
    */
   completeSignIn(input: {
     redirectUri: string;

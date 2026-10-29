@@ -17,7 +17,14 @@ import type { Context, Env, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import { z } from "zod";
-import { type CallerDeps, callerFrom, logFailure, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
+import {
+  apiErrorOf,
+  type CallerDeps,
+  callerFrom,
+  logFailure,
+  SESSION_COOKIE,
+  WEB_CHANNEL,
+} from "./caller.ts";
 import { header, lead, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -145,7 +152,7 @@ ${options.tryAgain ? html`<a href="${options.tryAgain}" class="${ui.button}">Try
  * not found), or not refused at all, the provider or a service being away (503) or failing (500).
  */
 function failureStatus(error: unknown): 403 | 404 | 500 | 503 {
-  if (isPortError(error)) return isPortError(error, "discovery_failed") ? 503 : 403;
+  if (isPortError(error)) return isPortError(error, "unavailable") ? 503 : 403;
   if (!isServiceError(error)) return 500;
   if (error.status === 404) return 404;
   if (error.status < 500) return 403;
@@ -155,6 +162,9 @@ function failureStatus(error: unknown): 403 | 404 | 500 | 503 {
 /** A failure that refused no one: the provider or a service is away (503), or broke (500). */
 function unavailable(c: Context, status: 500 | 503, error: unknown, tryAgain: string) {
   if (status === 503) {
+    // Nothing was refused, so no sign_in.failed is recorded; the log says the provider was away.
+    const code = isPortError(error) ? error.code : apiErrorOf(error).code;
+    console.warn(`${String(c.get("requestId"))} sign_in.unavailable: ${code}`);
     return failurePage(c, 503, "Sign-in is unavailable", (error as Error).message, { tryAgain });
   }
   logFailure(String(c.get("requestId")), error);
