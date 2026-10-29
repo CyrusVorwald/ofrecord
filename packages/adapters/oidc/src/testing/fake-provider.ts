@@ -22,8 +22,9 @@ export interface FakeProvider {
   unpublishedKey?: boolean;
   /** Applied to the discovery document before it is sent. */
   discovery: (doc: Record<string, unknown>) => Record<string, unknown>;
-  /** When set, the token endpoint answers 200 with this plain text. */
+  /** When set, the token endpoint answers with this plain text, 200 unless `tokenStatus` says. */
   tokenBody?: string;
+  tokenStatus?: number;
   requests: { path: string; body?: URLSearchParams }[];
   close(): Promise<void>;
 }
@@ -117,7 +118,7 @@ export async function startFakeProvider(): Promise<FakeProvider> {
         return json(400, { error: "invalid_grant" });
       }
       if (provider.tokenBody !== undefined) {
-        res.writeHead(200, { "content-type": "text/plain" });
+        res.writeHead(provider.tokenStatus ?? 200, { "content-type": "text/plain" });
         return res.end(provider.tokenBody);
       }
       const now = Math.floor(Date.now() / 1000);

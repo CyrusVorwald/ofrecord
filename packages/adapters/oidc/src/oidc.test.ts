@@ -208,6 +208,35 @@ describe("oidc identity", () => {
     ).rejects.toSatisfy((e) => isPortError(e, "provider_error"));
   });
 
+  it("tells a provider that is away from one that refuses: unreachable, failing, or saying so", async () => {
+    const id = identity();
+    const away = async () => {
+      const start = await id.beginSignIn({ redirectUri });
+      await expect(
+        id.completeSignIn({ redirectUri, callbackUrl: await authorize(start.url), ...start }),
+      ).rejects.toSatisfy((e) => isPortError(e, "unavailable"));
+    };
+    provider.tokenError = { status: 503, error: "temporarily_unavailable" };
+    await away();
+    delete provider.tokenError;
+    provider.tokenBody = "Bad gateway";
+    provider.tokenStatus = 502;
+    await away();
+    provider.tokenBody = undefined;
+    provider.tokenStatus = undefined;
+    provider.authorizationError = "temporarily_unavailable";
+    await away();
+    delete provider.authorizationError;
+    // Discovery read, then the provider goes away before the code is exchanged.
+    const start = await id.beginSignIn({ redirectUri });
+    const callbackUrl = await authorize(start.url);
+    await provider.close();
+    await expect(id.completeSignIn({ redirectUri, callbackUrl, ...start })).rejects.toSatisfy((e) =>
+      isPortError(e, "unavailable"),
+    );
+    provider = await startFakeProvider();
+  });
+
   it("never echoes the code or a token in a message", async () => {
     provider.shape = (c) => ({ ...c, aud: "someone-else" });
     const id = identity();
@@ -231,14 +260,14 @@ describe("oidc identity", () => {
       allowInsecureRequests: true,
     });
     await expect(unreachable.beginSignIn({ redirectUri })).rejects.toSatisfy((e) =>
-      isPortError(e, "discovery_failed"),
+      isPortError(e, "unavailable"),
     );
   });
 
   it("refuses a discovery document without a token endpoint", async () => {
     provider.discovery = ({ token_endpoint: _t, ...doc }) => doc;
     await expect(identity().beginSignIn({ redirectUri })).rejects.toSatisfy((e) =>
-      isPortError(e, "discovery_failed"),
+      isPortError(e, "unavailable"),
     );
   });
 
@@ -285,7 +314,7 @@ describe("oidc identity", () => {
       clock,
     });
     await expect(strict.beginSignIn({ redirectUri })).rejects.toSatisfy((e) =>
-      isPortError(e, "discovery_failed"),
+      isPortError(e, "unavailable"),
     );
   });
 

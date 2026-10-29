@@ -62,11 +62,35 @@ const messages: Record<IdentityErrorCode, string> = {
   nonce_mismatch: "The sign-in did not match the one that was started.",
   invalid_token: "The identity provider's answer could not be verified.",
   provider_error: "The identity provider refused the request.",
-  discovery_failed: "The identity provider could not be reached.",
+  unavailable: "The identity provider could not be reached.",
 };
+
+/** A status of a provider that is away rather than refusing: overloaded or failing (RFC 9110). */
+const away = (status: number) => status === 429 || status >= 500;
+
+/**
+ * Whether the provider could not be reached or was not answering: a fetch that failed or timed
+ * out, an answer of 5xx or 429 at the token or key-set endpoint, or a callback the provider sent
+ * with `server_error` or `temporarily_unavailable` (RFC 6749, section 4.1.2.1).
+ */
+function unreachable(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  if (error instanceof DOMException)
+    return error.name === "TimeoutError" || error.name === "AbortError";
+  if (error instanceof oauth.AuthorizationResponseError)
+    return error.error === "server_error" || error.error === "temporarily_unavailable";
+  if (error instanceof oauth.ResponseBodyError) return away(error.status);
+  return (
+    error instanceof oauth.OperationProcessingError &&
+    error.cause instanceof Response &&
+    away(error.cause.status)
+  );
+}
 
 function translate(error: unknown): PortError {
   if (error instanceof PortError) return error;
+  if (unreachable(error))
+    return new PortError("unavailable", messages.unavailable, { cause: error });
   if (error instanceof oauth.AuthorizationResponseError) {
     // The error code arrives on the callback URL; only a well-formed one is repeated.
     const code = /^[a-z_]{1,64}$/.test(error.error) ? ` (${error.error})` : "";
@@ -132,14 +156,14 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         const response = await oauth.discoveryRequest(issuer, http);
         const found = await oauth.processDiscoveryResponse(issuer, response);
         if (!found.authorization_endpoint || !found.token_endpoint) {
-          throw new PortError("discovery_failed", messages.discovery_failed);
+          throw new PortError("unavailable", messages.unavailable);
         }
         cached = { server: found, at: options.clock.now().getTime() };
         return found;
       } catch (error) {
         throw error instanceof PortError
           ? error
-          : new PortError("discovery_failed", messages.discovery_failed, { cause: error });
+          : new PortError("unavailable", messages.unavailable, { cause: error });
       } finally {
         pending = undefined;
       }

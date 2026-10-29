@@ -2,6 +2,8 @@
  * Every port refuses with a `PortError` carrying a stable code. Messages are plain language and never
  * echo credentials, signed URLs, or file contents. The service maps the storage and source codes to
  * user-facing responses; an identity code goes out as it is, as the API's error code.
+ * `unavailable` is a provider that cannot be reached or is not answering, the identity provider's
+ * as the PDF renderer's: nothing was refused, and a later try may work.
  * `invalid_input` names an argument the caller shaped wrongly (a page size, a content type); the
  * key and item codes name the thing itself.
  */
@@ -10,7 +12,7 @@ export type IdentityErrorCode =
   | "nonce_mismatch"
   | "provider_error"
   | "invalid_token"
-  | "discovery_failed";
+  | "unavailable";
 /** `unauthorized` and `invalid_input` answer a delivery report that is not the provider's or does not parse. */
 type EmailErrorCode = "provider_error" | "timeout" | "unauthorized" | "invalid_input";
 type StorageErrorCode = "invalid_key" | "invalid_input" | "provider_error";

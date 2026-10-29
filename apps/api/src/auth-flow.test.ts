@@ -94,11 +94,12 @@ describe("sign-in flow", async () => {
   });
 
   it("answers a page when the identity provider or a service is away (503) or fails (500), recording no refusal", async () => {
-    const away = () =>
-      new PortError("discovery_failed", "The identity provider could not be reached.");
+    const away = () => new PortError("unavailable", "The identity provider could not be reached.");
     const { identity } = profile.ports;
     vi.spyOn(identity, "beginSignIn").mockRejectedValueOnce(away());
     vi.spyOn(identity, "completeSignIn").mockRejectedValueOnce(away());
+    const recorded = vi.spyOn(service.sessions, "recordFailure");
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const start = await app.request("/auth/sign-in?organization=example");
     expect(start.status).toBe(503);
     expect(await start.text()).toContain("The identity provider could not be reached.");
@@ -115,13 +116,17 @@ describe("sign-in flow", async () => {
     });
     expect(callback.status).toBe(503);
     expect(await callback.text()).toContain("Sign-in is unavailable");
+    // Nothing was refused, so nothing is audited; the log says the provider was away.
+    expect(recorded).not.toHaveBeenCalled();
+    expect(warned).toHaveBeenCalledWith(
+      expect.stringMatching(/ sign_in\.unavailable: unavailable$/),
+    );
     // Past the provider, a service that is away or fails has refused no one either.
     const claims = { issuer: "https://idp.test", subject: "s", idToken: "t" };
     vi.spyOn(identity, "completeSignIn").mockResolvedValue(claims);
     vi.spyOn(service, "signIn")
       .mockRejectedValueOnce(new ServiceError("unavailable", "The database is away."))
       .mockRejectedValueOnce(new Error("A bug."));
-    const recorded = vi.spyOn(service.sessions, "recordFailure");
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const [status, says] of [
       [503, "The database is away."],
