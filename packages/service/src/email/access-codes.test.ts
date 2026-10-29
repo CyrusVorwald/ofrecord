@@ -5,7 +5,13 @@ import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { emailFile, type PartyFixture, partyFixture, REPORTS } from "../testing/participants.ts";
+import {
+  addByEmail,
+  emailFile,
+  type PartyFixture,
+  partyFixture,
+  REPORTS,
+} from "../testing/participants.ts";
 
 /**
  * The access code (wave 7; DECISIONS.md, outside participants get an access-code level of identity
@@ -179,7 +185,7 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
         isServiceError(e, "not_permitted") && e.details.link_rejection === "access_code_required",
     );
     await expect(
-      h.service.emailAddEvidence(l, {
+      addByEmail(h, l, {
         file: emailFile("q2."),
         documentTypeSlug: "financial-report",
       }),
@@ -194,7 +200,7 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     expect(await h.service.accessCodeGate(l, undefined)).toMatchObject({ state: "ask", left: 4 });
     expect((await h.service.participantView(l, proof)).requirement.name).toBe("Quarter 2 reports");
     for (const type of ["financial-report", "performance-report"])
-      await h.service.emailAddEvidence(l, {
+      await addByEmail(h, l, {
         file: emailFile(`${type}.`),
         documentTypeSlug: type,
         accessCode: proof,
@@ -269,7 +275,7 @@ describe.skipIf(!hasDatabase())("an access code for an outside participant", () 
     const old = await proofOf(l, "newcode8");
     await setOn(c, "admin", "THIRD999");
     await expect(
-      h.service.emailAddEvidence(l, {
+      addByEmail(h, l, {
         file: emailFile("q2."),
         documentTypeSlug: "financial-report",
         accessCode: old,

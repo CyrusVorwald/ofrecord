@@ -7,6 +7,7 @@ import {
   hasDatabase,
 } from "../testing/harness.ts";
 import {
+  addByEmail,
   emailFile,
   type PartyFixture,
   partyFixture,
@@ -74,7 +75,7 @@ describe.skipIf(!hasDatabase())("a returned document ask on the participant's pa
     expect(still.needed.find((t) => t.slug === "performance-report")?.missing).toBe(true);
     expect(still.ready).toBeUndefined();
 
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Quarter 2 performance report, April to June."),
       documentTypeSlug: "performance-report",
     });

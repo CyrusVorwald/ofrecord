@@ -15,7 +15,14 @@ import {
   type Person,
   refusedWith,
 } from "../testing/harness.ts";
-import { emailFile, type PartyFixture, partyFixture, REPORTS } from "../testing/participants.ts";
+import {
+  addByEmail,
+  emailFile,
+  type PartyFixture,
+  partyFixture,
+  REPORTS,
+  stageByEmail,
+} from "../testing/participants.ts";
 
 /**
  * Attaching a file from the emailed page (docs/api-surface.md, Emailed pages): the file becomes a
@@ -155,7 +162,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     });
     expect(before.requirement.missing).toContain("The quote is missing.");
 
-    const added = await h.service.emailAddEvidence(link, {
+    const added = await addByEmail(h, link, {
       file: emailFile("Quote: six laptops, 700."),
       documentTypeSlug: "quote",
       name: "Laptop quote",
@@ -242,7 +249,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(after.requirement.explanation).toBe("Waiting on you.");
 
     // The link still records the decision.
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Why we need them.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
@@ -264,7 +271,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const { link } = await linkFor(started.case.id, "documents", "reviewer");
     const objects = h.ports.storage.objects.size;
     await expect(
-      h.service.emailAddEvidence(link, { file: emailFile("A quote."), documentTypeSlug: "quote" }),
+      addByEmail(h, link, { file: emailFile("A quote."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
       (e) =>
         refusedWith("not-eligible")(e) &&
@@ -275,12 +282,12 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(await boundToward(started.case.id, "documents")).toEqual([]);
   });
 
-  it("refuses a type the Requirement does not need and stores nothing", async () => {
+  it("refuses a type the Requirement does not need and keeps nothing of the file", async () => {
     const { link } = await submissionLink();
     const objects = h.ports.storage.objects.size;
     const pending = (await pendingOf()).length;
     await expect(
-      h.service.emailAddEvidence(link, {
+      addByEmail(h, link, {
         file: emailFile("A budget."),
         documentTypeSlug: "budget",
       }),
@@ -288,12 +295,13 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       (e) => refusedWith("type-not-needed")(e) && e.message === "Quote asks for no budget.",
     );
     expect(h.ports.storage.objects.size).toBe(objects);
-    expect(await pendingOf()).toHaveLength(pending);
+    // Its row was reserved as its bytes arrived; the app may not delete it, so the sweep does.
+    expect(await pendingOf()).toHaveLength(pending + 1);
   });
 
   it("adds a file named with a tab and 300 characters under its name as the product stores it", async () => {
     const { link } = await submissionLink();
-    const added = await h.service.emailAddEvidence(link, {
+    const added = await addByEmail(h, link, {
       file: emailFile("Quote with a long name.", "text/plain", `quote\t${"q".repeat(300)}.txt`),
       documentTypeSlug: "quote",
     });
@@ -304,23 +312,26 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const { link } = await submissionLink();
     const uploadKey = "Page-key-0123456789abcdef";
     const post = () =>
-      h.service.emailAddEvidence(link, {
+      addByEmail(h, link, {
         file: emailFile("The same quote."),
         documentTypeSlug: "quote",
         uploadKey,
       });
     const first = await post();
     expect(first.repeated).toBe(false);
+    const objects = h.ports.storage.objects.size;
     const again = await post();
     expect(again).toEqual({ ...first, repeated: true });
+    // The repeat's own bytes, staged as they arrived, are not kept.
+    expect(h.ports.storage.objects.size).toBe(objects);
     // Two at once, with a new key: one adds, the other answers the same file.
     const raced = await Promise.all([
-      h.service.emailAddEvidence(link, {
+      addByEmail(h, link, {
         file: emailFile("A raced quote."),
         documentTypeSlug: "quote",
         uploadKey: "Raced-key-0123456789abcdef",
       }),
-      h.service.emailAddEvidence(link, {
+      addByEmail(h, link, {
         file: emailFile("A raced quote."),
         documentTypeSlug: "quote",
         uploadKey: "Raced-key-0123456789abcdef",
@@ -329,7 +340,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(raced[0].evidenceId).toBe(raced[1].evidenceId);
     expect(raced.map((r) => r.repeated).sort()).toEqual([false, true]);
     // Another page's key adds a new Version.
-    const other = await h.service.emailAddEvidence(link, {
+    const other = await addByEmail(h, link, {
       file: emailFile("A third quote."),
       documentTypeSlug: "quote",
       uploadKey: "Other-key-0123456789abcdef",
@@ -348,7 +359,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     let adding: Promise<unknown> = Promise.resolve();
     let decided: string;
     try {
-      adding = h.service.emailAddEvidence(link, {
+      adding = addByEmail(h, link, {
         file: emailFile("Quote read slowly."),
         documentTypeSlug: "quote",
       });
@@ -383,11 +394,11 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
   it("refuses the add when the link is used while the file is read, and keeps nothing", async () => {
     const { link } = await submissionLink();
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Quote."),
       documentTypeSlug: "quote",
     });
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
@@ -403,7 +414,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     };
     let adding: Promise<unknown> = Promise.resolve();
     try {
-      adding = h.service.emailAddEvidence(link, {
+      adding = addByEmail(h, link, {
         file: emailFile("Quote, revised."),
         documentTypeSlug: "quote",
       });
@@ -425,12 +436,12 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const started = await h.startPurchase({ amount: "700", vendor: "Newer quote vendor" });
     const caseId = started.case.id;
     const first = await linkFor(caseId);
-    const quote = await h.service.emailAddEvidence(first.link, {
+    const quote = await addByEmail(h, first.link, {
       file: emailFile("Quote: 700."),
       documentTypeSlug: "quote",
       name: "Desk quote",
     });
-    await h.service.emailAddEvidence(first.link, {
+    await addByEmail(h, first.link, {
       file: emailFile("Why we need desks.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
@@ -454,7 +465,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(changed((await requirementOf(caseId, "budget")).needsReconfirmation)).toEqual([]);
 
     const second = await linkFor(caseId);
-    const newer = await h.service.emailAddEvidence(second.link, {
+    const newer = await addByEmail(h, second.link, {
       file: emailFile("Quote: 650 after all."),
       documentTypeSlug: "quote",
       name: "Ignored for a newer version",
@@ -501,7 +512,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     });
     const { link } = await linkFor(caseId, "two-quotes");
     const attach = (text: string) =>
-      h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: "quote" });
+      addByEmail(h, link, { file: emailFile(text), documentTypeSlug: "quote" });
     const one = await attach("First quote.");
     const two = await attach("Second quote.");
     expect(two.documentId).not.toBe(one.documentId);
@@ -520,24 +531,37 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     ]);
   });
 
-  it("refuses an empty file or one over the limit before anything is stored", async () => {
+  it("refuses an empty file or one over the limit, keeping none of its bytes", async () => {
     const { link } = await submissionLink();
-    const pending = (await pendingOf()).length;
     const objects = h.ports.storage.objects.size;
     await expect(
-      h.service.emailAddEvidence(link, {
-        file: { ...emailFile("x"), sizeBytes: 0 },
-        documentTypeSlug: "quote",
-      }),
+      addByEmail(h, link, { file: emailFile(""), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    const over = new Blob([new Uint8Array(EMAIL_UPLOAD_MAX_BYTES + 1)]);
     await expect(
-      h.service.emailAddEvidence(link, {
-        file: { ...emailFile("x"), sizeBytes: EMAIL_UPLOAD_MAX_BYTES + 1 },
+      addByEmail(h, link, {
+        file: { body: over.stream(), contentType: "text/plain", originalName: "big.txt" },
         documentTypeSlug: "quote",
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
-    expect(await pendingOf()).toHaveLength(pending);
     expect(h.ports.storage.objects.size).toBe(objects);
+  });
+
+  it("refuses a staged file storage holds other bytes of, as a fault, deleting it", async () => {
+    const { link } = await submissionLink();
+    const staged = await stageByEmail(h, link, emailFile("What was sent."));
+    h.ports.storage.objects.set(staged.key, {
+      bytes: new TextEncoder().encode("What storage kept."),
+      contentType: "text/plain",
+    });
+    const evidence = () =>
+      h.sql("admin", (tx) => rows(tx, sql`SELECT id FROM evidence WHERE case_id = ${link.caseId}`));
+    const before = (await evidence()).length;
+    await expect(
+      h.service.emailAddEvidence(link, { file: staged, documentTypeSlug: "quote" }),
+    ).rejects.toThrow(/Storage holds other bytes than were sent/);
+    expect(h.ports.storage.objects.has(staged.key)).toBe(false);
+    expect(await evidence()).toHaveLength(before);
   });
 
   it("deletes the stored bytes when adding fails after the upload, and leaves the row for the sweep", async () => {
@@ -546,7 +570,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     h.ports.documentProcessing.failing = true;
     try {
       await expect(
-        h.service.emailAddEvidence(link, {
+        addByEmail(h, link, {
           file: emailFile("Unreadable quote."),
           documentTypeSlug: "quote",
         }),
@@ -566,17 +590,17 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
   it("refuses through a link that was already used, and audits the rejection", async () => {
     const { link } = await submissionLink();
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Quote."),
       documentTypeSlug: "quote",
     });
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
     await decideByLink(h, link, "Submit");
     await expect(
-      h.service.emailAddEvidence(link, { file: emailFile("Late."), documentTypeSlug: "quote" }),
+      addByEmail(h, link, { file: emailFile("Late."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
     );
@@ -602,7 +626,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       }),
     );
     const { link, secret } = await submissionLink();
-    const added = await h.service.emailAddEvidence(link, {
+    const added = await addByEmail(h, link, {
       file: emailFile("Quote from Northwind."),
       documentTypeSlug: "quote",
     });
@@ -640,11 +664,11 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     });
 
     h.useModel(undefined);
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
-    await h.service.emailAddEvidence(link, {
+    await addByEmail(h, link, {
       file: emailFile("Quote from Acme."),
       documentTypeSlug: "quote",
     });
@@ -727,7 +751,7 @@ describe.skipIf(!hasDatabase())(
       await bind(elsewhere);
       const added = await bind(caseId);
       const member = added.evidence.find((e) => e.history_id === added.history_id)?.id as string;
-      const financial = await h.service.emailAddEvidence(link, {
+      const financial = await addByEmail(h, link, {
         file: emailFile("Quarter 2 financial report."),
         documentTypeSlug: "financial-report",
       });
@@ -740,7 +764,7 @@ describe.skipIf(!hasDatabase())(
         ),
       );
       expect(stale).toEqual([]);
-      performance = await h.service.emailAddEvidence(link, {
+      performance = await addByEmail(h, link, {
         file: emailFile("Quarter 2 performance report."),
         documentTypeSlug: "performance-report",
       });
@@ -806,7 +830,7 @@ describe.skipIf(!hasDatabase())(
         reason: "The performance report covers July only.",
         asks: [{ text: "Send a performance report for the whole quarter" }],
       });
-      const again = await h.service.emailAddEvidence(link, {
+      const again = await addByEmail(h, link, {
         file: emailFile("Quarter 2 performance report, July to September."),
         documentTypeSlug: "performance-report",
       });
@@ -851,7 +875,7 @@ describe.skipIf(!hasDatabase())(
       });
       const item = bound.evidence.find((e) => e.history_id === bound.history_id);
       expect(await h.service.emailEvidenceUrl(link, item?.id ?? "")).toBeNull();
-      const own = await h.service.emailAddEvidence(link, {
+      const own = await addByEmail(h, link, {
         file: emailFile("Q2 financial report."),
         documentTypeSlug: "financial-report",
       });
@@ -866,7 +890,7 @@ describe.skipIf(!hasDatabase())(
       expect(link.caseId).toBe(asked.id);
       await h.run("disable-external-participant", "admin", { actor_id: dana.actor_id });
       await expect(
-        h.service.emailAddEvidence(link, {
+        addByEmail(h, link, {
           file: emailFile("Late."),
           documentTypeSlug: "financial-report",
         }),

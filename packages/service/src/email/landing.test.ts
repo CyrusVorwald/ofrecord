@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { participantHeading } from "../cases/summary.ts";
 import { createHarness, decideByLink, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
+  addByEmail,
   emailFile,
   type PartyFixture,
   partyFixture,
@@ -225,7 +226,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       ["financial-report", "Q2 financial report."],
       ["performance-report", "Q2 performance report."],
     ] as const) {
-      await h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: type });
+      await addByEmail(h, link, { file: emailFile(text), documentTypeSlug: type });
     }
     expect((await h.service.participantView(link)).ready).toBe(
       `Everything asked for is here. Submit sends it to ${link.organization.name}.`,
@@ -294,7 +295,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       accepts: [{ slug: "performance-report", missing: true }, { slug: "financial-report" }],
       chosen: "performance-report",
     });
-    await h.service.emailAddEvidence(again, {
+    await addByEmail(h, again, {
       file: emailFile("Q2 performance report, whole quarter."),
       documentTypeSlug: "performance-report",
     });

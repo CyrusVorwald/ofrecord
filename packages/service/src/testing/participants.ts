@@ -3,6 +3,7 @@ import type { ParticipantRow, ProcessDefinition, Requirement } from "@ofrecord/s
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { ResolvedLink } from "../auth/magic-links.ts";
+import type { EmailEvidenceInput } from "../email/add-evidence.ts";
 import { rows } from "../session/index.ts";
 import { decideByLink, type Harness } from "./harness.ts";
 
@@ -75,6 +76,41 @@ export const emailFile = (text: string, contentType = "text/plain", originalName
     originalName,
   };
 };
+
+/** A file's body as a page posts it, before the API stages it. */
+export interface PostedBody {
+  body: ReadableStream<Uint8Array>;
+  contentType: string;
+  originalName: string;
+  sizeBytes?: number;
+}
+
+/** Stages a posted file as the emailed page's parsing does (`emailStageFile`). */
+export const stageByEmail = (
+  h: Harness,
+  link: ResolvedLink,
+  file: PostedBody,
+  as: { signedInAs?: string; accessCode?: string } = {},
+) =>
+  h.service.emailStageFile(
+    link,
+    { ...as, contentType: file.contentType, originalName: file.originalName },
+    file.body,
+  );
+
+/** Adds a file through an emailed link as its page does: staged as it arrives, then added. */
+export async function addByEmail(
+  h: Harness,
+  link: ResolvedLink,
+  input: Omit<EmailEvidenceInput, "file"> & { file: PostedBody },
+) {
+  const { signedInAs, accessCode } = input;
+  const file = await stageByEmail(h, link, input.file, {
+    ...(signedInAs ? { signedInAs } : {}),
+    ...(accessCode ? { accessCode } : {}),
+  });
+  return h.service.emailAddEvidence(link, { ...input, file });
+}
 
 /** `patches` changes Requirements by id, as Quarter 2 reports with a deadline and an escalation. */
 export async function partyFixture(
@@ -178,7 +214,7 @@ export async function partyFixture(
 /** Emails a financial report and a performance report through the link, then submits. */
 export async function submitReports(h: Harness, link: ResolvedLink) {
   for (const type of ["financial-report", "performance-report"])
-    await h.service.emailAddEvidence(link, { file: emailFile(`${type}.`), documentTypeSlug: type });
+    await addByEmail(h, link, { file: emailFile(`${type}.`), documentTypeSlug: type });
   return decideByLink(h, link, "Submit");
 }
 
