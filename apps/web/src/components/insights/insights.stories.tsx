@@ -5,7 +5,13 @@ import type { Reading } from "@/lib/display";
 import type { Insight } from "@/lib/insights";
 import { keys } from "@/lib/keys";
 import { processList } from "@/lib/tables";
-import { PROJECT_ID, page, processListItem, purchaseProcessQuery } from "@/testing/stories";
+import {
+  PROJECT_ID,
+  page,
+  processListItem,
+  purchaseProcessQuery,
+  settled,
+} from "@/testing/stories";
 import { BarChart } from "./bar-chart";
 import { BurnUp } from "./burn-up";
 import { DotChart } from "./dot-chart";
@@ -506,13 +512,12 @@ export const TimeInStage: Story = {
     await userEvent.click(stages);
     const menu = within(document.body);
     const review = await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" });
+    await settled(review);
     await expect(review).toBeChecked();
     await userEvent.click(review);
     await expect(args.onReading).toHaveBeenCalledWith({ measure: "time_in_stage" });
     // Ticking keeps the menu open, as Linear's does; Escape closes it on its button.
-    await expect(
-      await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" }),
-    ).toBeVisible();
+    await settled(await menu.findByRole("menuitemcheckbox", { name: "Sentinel review" }));
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(stages).toHaveFocus());
   },

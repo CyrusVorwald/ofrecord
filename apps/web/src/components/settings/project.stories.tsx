@@ -32,6 +32,7 @@ import {
   projectAdministrator,
   purchasing,
   type Route,
+  settled,
   template,
   withShell,
   withToaster,
@@ -208,6 +209,7 @@ const templates = async (
 ) => {
   await userEvent.click(canvas.getByRole("button", { name: "New process" }));
   await userEvent.click(await screen.findByRole("tab", { name: "From a template" }));
+  await settled(await screen.findByRole("tabpanel", { name: "From a template" }));
   return (name: string) => row(document.body, name);
 };
 

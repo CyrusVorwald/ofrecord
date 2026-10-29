@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { json } from "@/testing/fixtures";
-import { mockApi, OBJECT_ID, type Route, recordRow } from "@/testing/stories";
+import { mockApi, OBJECT_ID, type Route, recordRow, settled } from "@/testing/stories";
 import { ValueControl } from "./value-control";
 
 /** The `n`th vendor, named Sentinel vendor `n`, with an id of its own for up to 9,999. */
@@ -161,16 +161,14 @@ export const Cut: Story = {
   play: async ({ canvasElement }) => {
     const input = payee(canvasElement);
     await userEvent.click(input);
-    await expect(
-      await popup().findByText("Not every record is shown. Type a name to find one."),
-    ).toBeVisible();
+    await settled(await popup().findByText("Not every record is shown. Type a name to find one."));
     await expect(names()).toHaveLength(50);
     // The field stays in reach of a screen reader while its list is open.
     await expect(input.closest("[aria-hidden=true]")).toBeNull();
     await userEvent.type(input, "sentinel");
-    await expect(
+    await settled(
       await popup().findByText("More records match than are shown. Type more of the name."),
-    ).toBeVisible();
+    );
     await expect(names()).toHaveLength(50);
   },
 };

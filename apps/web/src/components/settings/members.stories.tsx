@@ -26,6 +26,7 @@ import {
   purchasing,
   type Route,
   session,
+  settled,
   withShell,
   withToaster,
 } from "@/testing/stories";
@@ -150,12 +151,6 @@ type Context = Parameters<Play>[0];
 const openInvite = async ({ canvas, userEvent }: Pick<Context, "canvas" | "userEvent">) => {
   await userEvent.click(canvas.getByRole("button", { name: "Invite", expanded: false }));
   return settled(await body.findByRole("form", { name: "Invite people" }));
-};
-/** A layer once its opening has settled, so what it shows is visible. */
-const settled = async (layer: HTMLElement) => {
-  await waitFor(() => expect(layer).toBeVisible());
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  return within(layer);
 };
 /** The question a row's act asks first, over the page. */
 const question = async () => settled(await body.findByRole("alertdialog"));
