@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { boundaryOf, hashFirstPart, oneOfFew, VERIFY_UPLOADS_AT_ONCE } from "./verify-upload.ts";
+import { UPLOADS_AT_ONCE } from "./at-most.ts";
+import { boundaryOf, hashFirstPart, oneOfFew } from "./verify-upload.ts";
 
 const BOUNDARY = "----ofrecord7MA4YWxkTrZu0gW";
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -58,7 +59,7 @@ describe("hashing a chosen package.json as it arrives (review S4)", () => {
     const held = new Promise<void>((r) => {
       release = r;
     });
-    const running = Array.from({ length: VERIFY_UPLOADS_AT_ONCE }, () => oneOfFew(() => held));
+    const running = Array.from({ length: UPLOADS_AT_ONCE }, () => oneOfFew(() => held));
     expect(await oneOfFew(async () => "ran")).toBe("busy");
     release();
     await Promise.all(running);
