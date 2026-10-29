@@ -12,7 +12,9 @@ import { signOutFormAction } from "./sign-out.ts";
  * sign-out form does so the post may leave for the identity provider.
  */
 export type Markup = ReturnType<typeof html>;
-const pageStatuses = [200, 202, 400, 401, 403, 404, 409, 410, 413, 422, 429, 500, 503] as const;
+const pageStatuses = [
+  200, 202, 400, 401, 403, 404, 409, 410, 411, 413, 422, 429, 500, 503,
+] as const;
 export type PageStatus = (typeof pageStatuses)[number];
 
 /** Whether a page may answer with `status`. */
