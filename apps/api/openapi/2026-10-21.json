@@ -13073,6 +13073,10 @@
           "toolsets": {
             "items": {
               "properties": {
+                "default": {
+                  "type": "boolean",
+                  "x-ofrecord-since": "2026-10-21"
+                },
                 "name": {
                   "type": "string"
                 },
@@ -13085,7 +13089,8 @@
               },
               "required": [
                 "name",
-                "operations"
+                "operations",
+                "default"
               ],
               "type": "object"
             },
@@ -24227,9 +24232,9 @@
         "type": "oauth2"
       },
       "session": {
-        "description": "The session cookie set by /auth/callback after sign-in.",
+        "description": "The session cookie set by /auth/callback after sign-in; `ofrecord_session` on a plain-HTTP development deployment.",
         "in": "cookie",
-        "name": "ofrecord_session",
+        "name": "__Host-ofrecord_session",
         "type": "apiKey"
       }
     }
@@ -24249,7 +24254,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted",
+      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted",
       "date": "2026-10-29"
     }
   },
