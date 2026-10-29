@@ -1,5 +1,5 @@
-import { userEvent } from "vitest/browser";
 import { describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "../testing/render.tsx";
 import {
   DropdownMenu,
