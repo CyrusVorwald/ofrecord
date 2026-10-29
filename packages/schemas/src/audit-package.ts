@@ -482,7 +482,8 @@ export type AuditManifest = z.infer<typeof AuditManifest>;
 /**
  * What OfRecord's own record says of a package hash, as `/verify` answers it in JSON to anyone
  * holding the package (docs/security.md, Verifying a package): outside `/api`, so outside the
- * OpenAPI document, and this schema is its contract (quality api B-11).
+ * OpenAPI document; this schema is its contract, committed as JSON Schema in
+ * apps/api/verify.schema.json with `PublishedKey`'s (quality api B-11).
  */
 export const PackageVerification = z.discriminatedUnion("matches", [
   z.strictObject({ matches: z.literal(false) }),

@@ -1,0 +1,135 @@
+{
+  "GET /verify/keys": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "keys": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "active_from": {
+              "type": "string"
+            },
+            "algorithm": {
+              "const": "ES256",
+              "type": "string"
+            },
+            "certificate_pem": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "public_key_pem": {
+              "type": "string"
+            },
+            "retired_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "algorithm",
+            "public_key_pem",
+            "certificate_pem",
+            "active_from",
+            "retired_at"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "keys"
+    ],
+    "type": "object"
+  },
+  "GET /verify?package_hash={hash}": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "matches": {
+            "const": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "matches"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "case_numbers": {
+            "items": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "generated_at": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "matches": {
+            "const": true,
+            "type": "boolean"
+          },
+          "signing_key_ids": {
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "timestamps": {
+            "items": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "string"
+                    },
+                    "authority": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "authority"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "matches",
+          "case_numbers",
+          "generated_at",
+          "signing_key_ids",
+          "timestamps"
+        ],
+        "type": "object"
+      }
+    ]
+  }
+}
