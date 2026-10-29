@@ -366,7 +366,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    */
   async function linkFailurePage(c: Context, o: Opened, error: ServiceError, nothing: string) {
     const rejection = error.details.link_rejection as LinkRejection | undefined;
-    if (error.code === "conflict") return notice(c, 409, linkRejectionMessages.used, nothing);
+    if (rejection === "used") return notice(c, 409, linkRejectionMessages.used, nothing);
     const gated = rejection === "access_code_required" ? await codeGate(c, o, 403) : undefined;
     if (gated) return gated;
     if (rejection === "sign_in_required" || rejection === "wrong_actor") {
@@ -601,6 +601,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
           decideBody(link, fields, overrides),
         );
     } catch (error) {
+      // Lost to another post through this link: the same person's own press, whose decision is
+      // recorded, so this one goes where that one went (quality api D-1).
+      if (isServiceError(error) && error.details.link_rejection === "used")
+        return c.redirect(`/email/${o.secret}/decided`, 303);
       return notDecided(c, o, error, { fields, overrides, fileNotAdded });
     }
     // What the participant's page after shows, from the page as the decision left it.

@@ -1,6 +1,6 @@
 import type { OutboundEmail } from "@ofrecord/ports";
 import { EMAIL_UPLOAD_LIMIT } from "@ofrecord/schemas/limits";
-import type { ResolvedLink } from "@ofrecord/service";
+import { linkRejectionMessages, type ResolvedLink, ServiceError } from "@ofrecord/service";
 import {
   escapeHtml,
   type PartyFixture,
@@ -73,6 +73,44 @@ const postDecision = async (
     t,
     await t.postForm(form?.[1] ?? "", [...hidden, ["rationale", rationale], ...fields]),
   );
+};
+
+/**
+ * Two posts through one link at once, each past the link's first check and waiting on the Case
+ * lock a second connection holds, so the race the service's lock decides happens every run.
+ */
+const raced = async (
+  t: TestApp,
+  caseOf: string,
+  first: () => Response | Promise<Response>,
+  second: () => Response | Promise<Response>,
+) => {
+  const release = Promise.withResolvers<void>();
+  const locked = Promise.withResolvers<void>();
+  const holding = t.harness.sql("admin", async (tx) => {
+    await tx.execute(sql`SELECT 1 FROM cases WHERE id = ${caseOf} FOR NO KEY UPDATE`);
+    locked.resolve();
+    await release.promise;
+  });
+  await locked.promise;
+  const waiting = (n: number) =>
+    vi.waitFor(
+      async () => {
+        // As the owner, who sees every session's wait; a role sees only its own.
+        const { rows } = await t.harness.db.execute(
+          sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        expect(rows.length).toBeGreaterThanOrEqual(n);
+      },
+      { timeout: 10_000, interval: 20 },
+    );
+  const a = Promise.resolve(first());
+  await waiting(1);
+  const b = Promise.resolve(second());
+  await waiting(2);
+  release.resolve();
+  await holding;
+  return Promise.all([a, b]);
 };
 
 /**
@@ -402,20 +440,20 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const again = await t.app.request(`/email/${secret}`);
     expect(again.status).toBe(410);
     const usedPage = await again.text();
-    expect(usedPage).toContain("already used");
-    // Its recipient holds it, so it says which request it was and what they decided.
+    // Its recipient holds it, so it leads with the decision: which request and what they chose,
+    // with no new link to ask for, since nothing waits on them (quality api D-1).
+    expect(usedPage).toContain("<title>Your decision was recorded</title>");
     expect(usedPage).toContain(`Purchase request, Case ${caseNumber}.`);
     expect(usedPage).toMatch(/>You chose Approve on \d+ \w+ \d{4}\.</);
     expect(usedPage).not.toContain('name="outcome"');
-    expect(usedPage).toContain(`action="/email/${secret}/resend"`);
-    expect(usedPage).toContain("Send me a new link");
+    expect(usedPage).not.toContain(`action="/email/${secret}/resend"`);
 
     const replay = await t.postForm(`/email/${secret}/decide`, [
       ["outcome", "Reject"],
       ["rationale", "No."],
     ]);
     expect(replay.status).toBe(409);
-    expect(await replay.text()).toContain("already used");
+    expect(await replay.text()).toContain("<title>Your decision was recorded</title>");
     expect(await decisions(caseId)).toHaveLength(1);
 
     const resend = await t.postForm(`/email/${secret}/resend`);
@@ -490,6 +528,26 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(done).toContain(">Waiting on you.");
     expect(done).toContain(">Reason</dt>");
     expect(done).toContain(">Waiting</dd>");
+  });
+
+  it("sends a press that lost to the same person's own press to the page after, which names the decision", async () => {
+    const other = await t.harness.purchaseToApproval({ vendor: "Double Press Vendor" });
+    await t.harness.drain();
+    const twice = await lastTo((m) => m.text.includes("Double Press Vendor"));
+    const approve = () => t.postForm(`/email/${twice}/decide`, [["outcome", "Approve"]]);
+    const [won, lost] = await raced(t, other.case.id, approve, approve);
+    expect(await decisions(other.case.id)).toHaveLength(1);
+    for (const answer of [won, lost]) {
+      expect(answer.status).toBe(303);
+      expect(answer.headers.get("location")).toBe(`/email/${twice}/decided`);
+    }
+    // The losing press's browser holds no flash: the page after sends it to the used link's page.
+    const after = await t.app.request(lost.headers.get("location") ?? "");
+    expect(after.status).toBe(303);
+    const shown = await (await t.app.request(after.headers.get("location") ?? "")).text();
+    expect(shown).toContain("<title>Your decision was recorded</title>");
+    expect(shown).toMatch(/>You chose Approve on \d+ \w+ \d{4}\.</);
+    expect(shown).not.toMatch(/Nothing was recorded|was not recorded/);
   });
 
   it("names on each used link the Decision recorded through it, not an earlier one", async () => {
@@ -922,6 +980,21 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
   });
   afterAll(async () => {
     await t?.close();
+  });
+
+  it("still says nothing was added when a file post loses to a decision through the same link", async () => {
+    // A file post adds in more than one transaction, so the race is the service's answer, as its
+    // link check gives it under the lock to a post that lost (magic-links.ts, rejected).
+    const lost = new ServiceError("conflict", linkRejectionMessages.used, {
+      link_rejection: "used",
+    });
+    vi.spyOn(t.service, "emailAddEvidence").mockRejectedValueOnce(lost);
+    const file = new File(["A second quote."], "quote.txt", { type: "text/plain" });
+    const refused = await upload({ file, document_type_slug: "quote" });
+    expect(refused.status).toBe(409);
+    const said = await refused.text();
+    expect(said).toContain(`<title>${linkRejectionMessages.used}</title>`);
+    expect(said).toContain("Nothing was added.");
   });
 
   it("shows the file card above the comments, posting with the decision's form, saying what each file replaces", async () => {
