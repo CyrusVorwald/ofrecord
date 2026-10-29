@@ -55,7 +55,7 @@ import { caseIn } from "../projects.ts";
 import { assignmentOpenAt, endedAt, overdueAt } from "../query/case-fields.ts";
 import type { QueryTime } from "../query/compile.ts";
 import { coverageOf, queryWhere } from "../query/index.ts";
-import { displayNameOf } from "../records/display-name.ts";
+import { displayNameOf, mayBeNamed } from "../records/display-name.ts";
 import { PARTY } from "../records/party.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -128,21 +128,38 @@ export const caseTitleSearch = (q: string | undefined): SQL => {
  * Everything is read under the caller's row security, so a row they cannot read never matches,
  * counts, or ranks.
  */
-const caseSearch = (q: string | undefined, within: (project: SQL) => SQL): SQL => {
+async function caseSearch(
+  ctx: OperationContext,
+  q: string | undefined,
+  within: (project: SQL) => SQL,
+): Promise<SQL> {
   if (q === undefined || /^\d{1,9}$/.test(q)) return caseTitleSearch(q);
   const like = containing(q);
-  const parties = sql`(SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = ${PARTY.slug}
-      WHERE (r.project_id IS NULL OR ${within(sql`r.project_id`)}) AND ${displayNameOf(sql`r.id`, null)} ILIKE ${like})`;
-  const naming = sql`(c.record_id IN ${parties}
-      OR c.id IN (SELECT v.case_id FROM attribute_values v WHERE v.active_until IS NULL AND v.case_id IS NOT NULL AND v.reference_record_id IN ${parties})
-      OR c.record_id IN (SELECT v.record_id FROM attribute_values v WHERE v.active_until IS NULL AND v.record_id IS NOT NULL AND v.reference_record_id IN ${parties}))`;
+  // The Parties named so, read once for the request and passed by id: a list's page and its
+  // counts then seek cases and values by uuid, leakproof, so through their indexes under row
+  // security (end of wave 7; a subquery here was planned as a nested loop of every value by every
+  // Party, 31 s at 20,000 cases).
+  const parties = (
+    await rows<{ id: string }>(
+      ctx.tx,
+      sql`SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.is_builtin AND o.slug = ${PARTY.slug}
+           WHERE (r.project_id IS NULL OR ${within(sql`r.project_id`)}) AND r.id IN ${mayBeNamed(like)}
+             AND ${displayNameOf(sql`r.id`, null)} ILIKE ${like}`,
+    )
+  ).map((r) => r.id);
+  const named = uuidArray(parties);
+  const naming = parties.length
+    ? sql`(c.record_id = ANY(${named})
+      OR c.id IN (SELECT v.case_id FROM attribute_values v WHERE v.active_until IS NULL AND v.case_id IS NOT NULL AND v.reference_record_id = ANY(${named}))
+      OR c.record_id IN (SELECT v.record_id FROM attribute_values v WHERE v.active_until IS NULL AND v.record_id IS NOT NULL AND v.reference_record_id = ANY(${named})))`
+    : sql`false`;
   const requirement = sql`c.id IN (SELECT r.case_id FROM case_requirements r
       WHERE ${within(sql`r.project_id`)} AND r.status = 'open' AND r.name ILIKE ${like})`;
   const waited = sql`c.id IN (SELECT a.case_id FROM assignments a
       WHERE ${within(sql`a.project_id`)} AND a.status = 'open'
         AND (a.assignee_role ILIKE ${like} OR a.assignee_actor_id IN (SELECT ac.id FROM actors ac WHERE ac.display_name ILIKE ${like})))`;
   return sql`(${caseTitleSearch(q)} OR ${naming} OR ${requirement} OR ${waited})`;
-};
+}
 
 /** A state's name as a group heading reads it. */
 export const stateNames: Record<(typeof caseStates)[number], string> = {
@@ -453,7 +470,7 @@ export async function caseListWhere(
   });
   return {
     ...query,
-    where: sql`c.project_id = ${projectId} AND ${query.where} AND ${caseSearch(input.q, (p) => sql`${p} = ${projectId}`)}`,
+    where: sql`c.project_id = ${projectId} AND ${query.where} AND ${await caseSearch(ctx, input.q, (p) => sql`${p} = ${projectId}`)}`,
   };
 }
 
@@ -572,21 +589,48 @@ export async function readCaseList(
   input: z.output<typeof contracts.listCases.input>,
   only?: readonly string[],
 ): Promise<z.input<typeof contracts.listCases.output>> {
+  // Without JIT, as `list-records` reads (DECISIONS.md): the summaries' many subqueries push the
+  // planner's estimate past `jit_above_cost`, and compiling them cost 2.3 s a page of 200 that runs
+  // in 43 ms (end of wave 7, 20,000 cases).
+  await ctx.tx.execute(sql`SET LOCAL jit = off`);
   const asOf = input.as_of ?? null;
   const listed = await caseListWhere(ctx, input.project_id, input, asOf);
   const { env, catalog } = listed;
   const where = only ? sql`${listed.where} AND c.id = ANY(${uuidArray([...only])})` : listed.where;
   const display = caseListDisplay(input, env, catalog, contracts.listCases.name);
   const groupColumns = sql`, ${display.group?.key ?? sql`NULL`} AS group_key, ${display.subGroup?.key ?? sql`NULL`} AS sub_group_key`;
-  const found = await pagedRowsBy<
-    ListedRow & { group_key: string | null; sub_group_key: string | null }
-  >(
+  // The page first, by its keys alone, then the summaries of its own cases: a page costs its rows,
+  // not every row after its cursor, which an order the index cannot give (as of an instant, or by
+  // a value) otherwise built them all for (end of wave 7: 8.7 s a page of 500 as of an instant).
+  const paged = await pagedRowsBy<{
+    id: string;
+    group_key: string | null;
+    sub_group_key: string | null;
+  }>(
     ctx.tx,
     input,
     display.sort,
     (p) =>
-      sql`${caseListRows(ctx, sql`${p.keys}${groupColumns}`, display.joins, env)} WHERE ${where} AND ${p.after} ${p.tail}`,
+      sql`SELECT c.id${p.keys}${groupColumns} FROM cases c JOIN processes pr ON pr.id = c.process_id
+           ${lastEntryJoin(env)} ${display.joins} WHERE ${where} AND ${p.after} ${p.tail}`,
   );
+  const ids = [...new Set(paged.items.map((row) => row.id))];
+  const built = ids.length
+    ? await rows<ListedRow>(
+        ctx.tx,
+        sql`${caseListRows(ctx, sql``, sql``, env)} WHERE c.id = ANY(${uuidArray(ids)})`,
+      )
+    : [];
+  const byId = new Map(built.map((row) => [row.id, row]));
+  const found = {
+    ...paged,
+    items: paged.items.flatMap((row) => {
+      const listed = byId.get(row.id);
+      return listed
+        ? [{ ...listed, group_key: row.group_key, sub_group_key: row.sub_group_key }]
+        : [];
+    }),
+  };
   const counts = input.cursor === undefined ? await groupCounts(ctx, where, env, display) : null;
   const total = counts ? counts.total : null;
   const items = await caseListItems(
@@ -1081,13 +1125,14 @@ const searchRank = (q: string): SQL => {
 const searchCases = implement(contracts.searchCases, {
   scope: "handler",
   async handler(ctx, input) {
+    await ctx.tx.execute(sql`SET LOCAL jit = off`);
     // The cases of this Organization's open Projects the reader can read: what the palette and
     // the search page can draw, so the count is what they could show (an archived Project's cases
     // are read by address).
     const where = sql`c.organization_id = ${ctx.session.organizationId}
       AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
       AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.project_id AND p.archived_at IS NULL)
-      AND ${caseSearch(input.q, (p) => ctx.permissions.projectFilter("project.read", p))}`;
+      AND ${await caseSearch(ctx, input.q, (p) => ctx.permissions.projectFilter("project.read", p))}`;
     // Ranked and cut to the page first, so the summaries are built for the rows answered alone.
     const best = await rows<{ id: string; search_rank: number }>(
       ctx.tx,
