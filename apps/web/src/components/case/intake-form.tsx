@@ -23,6 +23,7 @@ import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, useProblems } from "@/components/fields";
 import { ValueControl } from "@/components/value-control";
+import { useStickyBar } from "@/hooks/use-sticky-bar";
 import { ApiError, valueChecksOrNothing } from "@/lib/api";
 import { awaitsConfirmation } from "@/lib/case";
 import { useCommand } from "@/lib/command";
@@ -542,8 +543,10 @@ function IntakeFooter({
   confirmation: string | undefined;
   unsaid: unknown;
 }) {
+  const held = useStickyBar<HTMLDivElement>();
   return (
     <div
+      ref={held}
       data-sticky-bar={layout === "page" ? "" : undefined}
       className={cn(
         "sticky z-10 flex flex-col gap-2 border-t",
@@ -557,12 +560,31 @@ function IntakeFooter({
         that arrives grows the footer upward and moves no control (ST-1, ST-2).
       */}
       {unsaid ? <ErrorMessage error={unsaid} /> : null}
-      <p
-        id={`${id}-confirm`}
-        className="min-h-5 text-sm text-pretty text-muted-foreground max-md:min-h-15"
-      >
-        {confirmation}
-      </p>
+      {/*
+        On a phone Discard sits beside the confirmation's kept lines, never on a row of its own
+        below Submit: it comes and goes with the kept draft, and a row of its own grew and shrank
+        the bar, which moved the whole page while it sat at its end (end of wave 7).
+      */}
+      <div className="flex items-start gap-3">
+        <p
+          id={`${id}-confirm`}
+          className="min-h-5 flex-1 text-sm text-pretty text-muted-foreground max-md:min-h-15"
+        >
+          {confirmation}
+        </p>
+        {onDiscard && saved && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            touch
+            onClick={onDiscard}
+            className="md:hidden"
+          >
+            Discard
+          </Button>
+        )}
+      </div>
       <OfflineNote id={`${id}-offline`}>{OFFLINE}</OfflineNote>
       <div className="flex flex-wrap items-center gap-3">
         {submits && <ChooseFiles onFiles={files.add} disabled={files.full} compact />}
@@ -591,7 +613,14 @@ function IntakeFooter({
         <div className="ml-auto flex items-center gap-4">
           {saved && <span className="text-sm text-muted-foreground max-md:hidden">Draft kept</span>}
           {onDiscard && saved && (
-            <Button type="button" variant="ghost" size="sm" touch onClick={onDiscard}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              touch
+              onClick={onDiscard}
+              className="max-md:hidden"
+            >
               Discard
             </Button>
           )}

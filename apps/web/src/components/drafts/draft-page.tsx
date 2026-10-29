@@ -12,6 +12,7 @@ import { PageEditor } from "@/components/pages/page-editor";
 import { Section } from "@/components/section";
 import { PageHeader, PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
+import { useStickyBar } from "@/hooks/use-sticky-bar";
 import {
   audienceWords,
   type DraftDetail,
@@ -484,11 +485,13 @@ function Actions({
   onSend?: () => void;
 }) {
   const id = useId();
+  const held = useStickyBar<HTMLDivElement>();
   const home = subjectHome(draft);
   const sends = !discardOnly && !refused;
   return (
     // Held at the foot of the column while a long draft scrolls, as the act stays at hand (CP-10).
     <div
+      ref={held}
       data-sticky-bar
       className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t bg-background px-4 pt-3 pb-safe md:-mx-8 md:px-8 md:pb-3"
     >

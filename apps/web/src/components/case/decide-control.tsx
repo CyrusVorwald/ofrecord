@@ -2,6 +2,7 @@ import type { CaseDetail, Evaluation, RequirementEvaluation } from "@ofrecord/sc
 import { Button } from "@ofrecord/ui/components/button";
 import { type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
 import { KeyTip } from "@/components/key-tip";
+import { useStickyBar } from "@/hooks/use-sticky-bar";
 import type { Action, ActionKey } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
@@ -171,6 +172,7 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
   const navigate = useNavigate();
   const search: CaseSearch = useSearch({ strict: false });
   const { evaluation } = detail;
+  const held = useStickyBar<HTMLDivElement>();
   const lead = decideTarget(evaluation, navigate);
   if (!lead || requirementOpen(evaluation, search) || (bar && search.file)) return null;
   const button = (
@@ -185,6 +187,7 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
   );
   return bar ? (
     <div
+      ref={held}
       data-sticky-bar
       className="sticky bottom-0 z-10 border-t bg-background px-4 pt-2 pb-safe md:hidden"
     >

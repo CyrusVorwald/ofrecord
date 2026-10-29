@@ -262,19 +262,16 @@ test("New case's page loads within its layout shift budget, and its file control
   const chip = page.getByRole("button", { name: `Quote Type of quote-${run}.txt` });
   const use = page.getByRole("button", { name: /^Use what the file says: The quote says 1,050/ });
   await expect(use).toBeVisible({ timeout: 30_000 });
-  // Hover and focus on each control the files brought move nothing (ST-1). On a phone the Checks'
-  // line above the footer, asked again on intent, can change its length as the page sits at its
-  // bottom, which scrolls it: written up as behind (lane report), checked at desktop width here.
-  if (!phone(page))
-    for (const control of [
-      chip,
-      use,
-      page.getByRole("button", { name: "Choose files" }),
-      page.getByRole("button", { name: "Submit request" }),
-    ]) {
-      await expectStill(page, control, "hover");
-      await expectStill(page, control, "focus");
-    }
+  // Hover and focus on each control the files brought move nothing (ST-1), at both widths.
+  for (const control of [
+    chip,
+    use,
+    page.getByRole("button", { name: "Choose files" }),
+    page.getByRole("button", { name: "Submit request" }),
+  ]) {
+    await expectStill(page, control, "hover");
+    await expectStill(page, control, "focus");
+  }
   // Use takes the value into Amount and its line keeps its room, so nothing below it moves.
   const vendor = page.getByRole("textbox", { name: "Vendor" });
   const before = await vendor.boundingBox();
