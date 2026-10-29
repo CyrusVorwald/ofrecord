@@ -219,11 +219,9 @@ describe("oidc identity", () => {
     provider.tokenError = { status: 503, error: "temporarily_unavailable" };
     await away();
     delete provider.tokenError;
-    provider.tokenBody = "Bad gateway";
-    provider.tokenStatus = 502;
+    provider.tokenBody = { status: 502, text: "Bad gateway" };
     await away();
-    provider.tokenBody = undefined;
-    provider.tokenStatus = undefined;
+    delete provider.tokenBody;
     provider.authorizationError = "temporarily_unavailable";
     await away();
     delete provider.authorizationError;
@@ -272,7 +270,7 @@ describe("oidc identity", () => {
   });
 
   it("refuses a token response that is not JSON", async () => {
-    provider.tokenBody = "not json";
+    provider.tokenBody = { status: 200, text: "not json" };
     const id = identity();
     const start = await id.beginSignIn({ redirectUri });
     await expect(
