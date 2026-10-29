@@ -781,13 +781,14 @@ async function recordListWhere(
     : sql`true`;
   const { q } = input;
   // Now, only the Records whose values may name them build their name (`mayBeNamed`); as of an
-  // instant, the values then decide, so each Record's is built.
+  // instant, the values then decide, so each Record's is built, as for a term of one or two
+  // letters, which nearly every name holds, so narrowing first only costs (end of wave 7, S1).
   const searched =
     q === undefined
       ? sql`true`
-      : asOf
+      : asOf || q.trim().length <= 2
         ? sql`t.title ILIKE ${containing(q)}`
-        : sql`records.id IN ${mayBeNamed(containing(q))} AND t.title ILIKE ${containing(q)}`;
+        : sql`records.id IN ${mayBeNamed(containing(q), sql`SELECT ${input.object_id}::uuid`)} AND t.title ILIKE ${containing(q)}`;
   const chosen = only ? sql`records.id = ANY(${uuidArray([...only])})` : sql`true`;
   const kept = leftOut?.length
     ? sql`(records.project_id IS NULL OR NOT records.project_id = ANY(${uuidArray([...leftOut])}))`
