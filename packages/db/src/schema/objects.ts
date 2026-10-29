@@ -56,6 +56,8 @@ export const records = pgTable(
       c.ref(t.objectId, (): Scoped => objects),
       // An object's records in id order, as `list-records` pages them (0070).
       c.index(t.objectId, t.id),
+      // An object's records last changed first, as the records list opens (wave 7, records-lists 5.5).
+      c.index(t.objectId, t.updatedAt, t.id),
     ];
   },
 );

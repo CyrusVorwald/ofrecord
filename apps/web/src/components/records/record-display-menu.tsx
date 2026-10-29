@@ -30,14 +30,14 @@ const orderValue = (d: RecordDisplay) =>
 const orderChange = (value: string): Partial<RecordDisplay> => {
   const [sort = "created", direction = "asc"] = value.split("|");
   const way = direction as "asc" | "desc";
-  return sort === "created"
+  return sort === "created" || sort === "updated"
     ? { sort, sort_attribute: undefined, direction: way }
     : { sort: "attribute", sort_attribute: sort, direction: way };
 };
 
 /**
  * How an Object's Records are shown (docs/client-architecture.md, Objects and records), the case
- * list's Display over a records list: Ordering, as made or by an Attribute either way, and the
+ * list's Display over a records list: Ordering, last changed, as made, or by an Attribute, either way, and the
  * Attributes shown as columns; each change the reader's own, Reset, and Set default for everyone on
  * a saved View the reader may change, which asks first.
  */
@@ -76,6 +76,8 @@ export function RecordDisplayMenu(props: RecordDisplayProps) {
             value={orderValue(display)}
             onChange={(event) => onChange(orderChange(event.target.value))}
           >
+            <NativeSelectOption value="updated|desc">Last changed first</NativeSelectOption>
+            <NativeSelectOption value="updated|asc">Last changed last</NativeSelectOption>
             <NativeSelectOption value="created|asc">Oldest first</NativeSelectOption>
             <NativeSelectOption value="created|desc">Newest first</NativeSelectOption>
             {ordered.flatMap((a) =>
