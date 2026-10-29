@@ -5,6 +5,8 @@ import { type ProcessClock, parseShift } from "./clock.ts";
 /** The dev profile's clock control (docs/deployment-profiles.md, Clock). */
 const DEV_CLOCK_PATH = "/dev-clock";
 
+const ShiftBody = z.object({ shift: z.union([z.string(), z.number()]).transform(String) });
+
 /**
  * Reads and shifts the dev profile's clock, so deadlines, reminders, and expiries fall due without
  * waiting, in place of a preload that replaced `Date` in the whole process (which also broke
@@ -13,8 +15,6 @@ const DEV_CLOCK_PATH = "/dev-clock";
  * provider do not. `GET` answers the clock; `POST` with `{"shift": "6h"}` (or `-2d`, `90m`, `0`)
  * sets the shift from the real time. Served by the dev profile alone.
  */
-const ShiftBody = z.object({ shift: z.union([z.string(), z.number()]).transform(String) });
-
 export function bindDevClock(app: Hono<Env>, clock: ProcessClock): void {
   const answer = () => ({ now: clock.now().toISOString(), shift_ms: clock.shiftMs });
   app.get(DEV_CLOCK_PATH, (c) => c.json(answer()));

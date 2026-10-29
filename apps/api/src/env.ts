@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import type { EmailAddress } from "@ofrecord/ports";
 import { z } from "zod";
 
-/** Settings the adapters need, from the environment: docs/deployment-profiles.md, Environment. */
+/** The checkout's root, which the relative directory settings resolve against. */
 export const repoRoot = resolve(import.meta.dirname, "../../..");
 
 const dir = z
@@ -25,6 +25,7 @@ const devDefaults = {
 
 const port = z.coerce.number().int().min(1).max(65535);
 
+/** Settings the adapters need, from the environment: docs/deployment-profiles.md, Environment. */
 export const envSchema = z.object({
   /** The profile file the loader reads (`apps/api/profiles/<name>.json`), or a path to one. */
   OFRECORD_PROFILE: z.string().min(1).default("dev"),
@@ -125,13 +126,13 @@ export const envSchema = z.object({
    * the KMS port.
    */
   SLACK_APP_ID: z.string().min(1).optional(),
+  SLACK_CLIENT_ID: z.string().min(1).optional(),
   /**
    * The Google OAuth client people connect their Google calendar through, read only (wave 6,
    * slice C); read only when the profile selects the `google` calendar. Its secret is
    * `google-calendar-client-secret`, through the KMS port.
    */
   GOOGLE_CALENDAR_CLIENT_ID: z.string().min(1).optional(),
-  SLACK_CLIENT_ID: z.string().min(1).optional(),
   EMAIL_FROM: z
     .string()
     .transform(parseEmailAddress)
