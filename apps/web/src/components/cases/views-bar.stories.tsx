@@ -888,6 +888,15 @@ const sharedOwn = (): Route[] => [
   [/GET .*\/view-subscriptions/, () => json(200, { items: [] })],
   [/GET .*\/reach$/, () => json(200, { people: followers, pages: 1 })],
 ];
+/** A story on the reader's own shared View, in Sentinel purchasing. */
+const onSharedOwn = {
+  globals: wide,
+  args: { projectName: "Sentinel purchasing" },
+  parameters: {
+    url: `/?view=${mine.id}&final_state=active`,
+    queries: listQueries([mineShared, shared]),
+  },
+};
 /** How many others follow the shared View, as the server counts them now. */
 let followers = 4;
 
@@ -897,12 +906,7 @@ let followers = 4;
  */
 export const ReachIsFresh: Story = {
   name: "The question counts afresh each time",
-  globals: wide,
-  args: { projectName: "Sentinel purchasing" },
-  parameters: {
-    url: `/?view=${mine.id}&final_state=active`,
-    queries: listQueries([mineShared, shared]),
-  },
+  ...onSharedOwn,
   beforeEach: () => {
     removed = [];
     followers = 4;
@@ -934,12 +938,7 @@ export const ReachIsFresh: Story = {
  */
 export const MakePrivate: Story = {
   name: "Making a shared view private asks first",
-  globals: wide,
-  args: { projectName: "Sentinel purchasing" },
-  parameters: {
-    url: `/?view=${mine.id}&final_state=active`,
-    queries: listQueries([mineShared, shared]),
-  },
+  ...onSharedOwn,
   beforeEach: () => {
     sentShares.length = 0;
     removed = [];
@@ -980,12 +979,7 @@ export const MakePrivate: Story = {
 /** Deleting a shared View asks first, waits for the server, and offers no Undo (review S2). */
 export const DeleteShared: Story = {
   name: "Deleting a shared view asks first",
-  globals: wide,
-  args: { projectName: "Sentinel purchasing" },
-  parameters: {
-    url: `/?view=${mine.id}&final_state=active`,
-    queries: listQueries([mineShared, shared]),
-  },
+  ...onSharedOwn,
   beforeEach: () => {
     removed = [];
     followers = 4;
