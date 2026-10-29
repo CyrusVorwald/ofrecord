@@ -100,13 +100,14 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     await recordLinkRejection(h.db, {
       organizationId: resolved.organizationId,
       reason: resolved.reason,
+      on: "view",
       linkId: link.id,
       actorId: h.people.approver.id,
       now: later,
     });
     const rejected = (await audits("magic_link.rejected")).filter((a) => a.subject_id === link.id);
     expect(rejected).toHaveLength(1);
-    expect(rejected[0]?.detail.reason).toBe("expired");
+    expect(rejected[0]?.detail).toMatchObject({ reason: "expired", on: "view" });
     expect(rejected[0]?.actor_id).toBeNull();
     // Its recipient is the person acted on (review S5).
     expect(rejected[0]?.affected_actor_id).toBe(h.people.approver.id);
@@ -246,7 +247,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
       (e) => isServiceError(e, "conflict") && e.message === "This link was already used",
     );
     const lost = (await audits("magic_link.rejected")).filter((a) => a.subject_id === link.id);
-    expect(lost.map((a) => a.detail.reason)).toEqual(["used"]);
+    expect(lost.map((a) => a.detail)).toEqual([{ reason: "used", on: "post" }]);
     const decisions = await h.sql("admin", (tx) =>
       rows<{ id: string }>(
         tx,
@@ -564,7 +565,7 @@ describe.skipIf(!hasDatabase())("an External Participant's link", () => {
     const second = await decideByLink(h, link, "Submit").catch((e: unknown) => e);
     expect(isServiceError(second, "conflict")).toBe(true);
     expect(await rejections(dana.actor_id)).toEqual([
-      { detail: { reason: "used" }, created_by_actor_id: dana.actor_id, actor_id: dana.actor_id },
+      { detail: { reason: "used", on: "post" }, created_by_actor_id: dana.actor_id, actor_id: dana.actor_id },
     ]);
   });
 

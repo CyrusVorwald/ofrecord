@@ -311,7 +311,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const resolved = await service.resolveMagicLink(secret);
     if (resolved.ok) return { secret, ...(await openedLink(c, secret, resolved.link)) };
     if (resolved.organizationId) {
-      await service.recordLinkRejection({ ...resolved, organizationId: resolved.organizationId });
+      await service.recordLinkRejection({
+        ...resolved,
+        organizationId: resolved.organizationId,
+        on: c.req.method === "GET" ? "view" : "post",
+      });
     }
     const own = await ownClosedAsk(c, resolved);
     if (own) return { page: c.redirect(own, 303) };
@@ -430,7 +434,9 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       secure: secureCookies,
     });
     const typed: Typed = flash?.typed ?? {};
-    // Showing the page records nothing: a mail scanner fetches it too (docs/security.md).
+    // Showing the page records only that the link was first opened, and, below, a refused view as
+    // `on: "view"`: a mail scanner fetches it too, so nothing a person does is recorded from it
+    // (docs/security.md, D-6).
     if (participating(o)) return (await codeGate(c, o, 200)) ?? again(c, 200, o, typed);
     const { secret, link, signedIn } = o;
     const view = await service.emailLanding(link, secret, signedIn?.actor.id);
@@ -438,6 +444,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       await service.recordLinkRejection({
         organizationId: link.organization.id,
         reason: signedIn ? "wrong_actor" : "sign_in_required",
+        on: "view",
         linkId: link.id,
         actorId: link.actor.id,
       });
