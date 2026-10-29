@@ -114,8 +114,6 @@ test("a policy's page lists the decisions made under the version in force, each 
   const all = page.getByRole("link", { name: /^All \d+ decisions$|^Open in Decisions$/ });
   await all.click();
   await expect(page).toHaveURL(/\/projects\/purchasing\/decisions\?filter=/);
-  await expect(
-    page.getByText(/Policy version includes any of Procurement policy, version \d+/),
-  ).toBeVisible();
+  await expect(page.getByText(/Policy version is Procurement policy, version \d+/)).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });

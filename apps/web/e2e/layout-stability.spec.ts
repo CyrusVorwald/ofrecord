@@ -724,7 +724,7 @@ test("a bar of Insights narrows the list beside it, and the list does not move (
   const was = await boxOf(list);
   await bar.click();
   await expect(page).toHaveURL(/drill=/);
-  await expect(page.getByText(/^Stage includes Review$/)).toBeVisible();
+  await expect(page.getByText(/^Stage is Review$/)).toBeVisible();
   await expectInPlace(list, was, "The case list");
 });
 
@@ -763,7 +763,7 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
       const box = await boxOf(control);
       expect(box.x + box.width, `${width}`).toBeLessThanOrEqual(right);
     }
-    await expect(page.getByText(/^Stage includes Review$/)).toBeVisible();
+    await expect(page.getByText(/^Stage is Review$/)).toBeVisible();
     // The chips out of view are counted, without Clear filters, and opened by "+N".
     const more = page.getByRole("button", { name: /^\d+ more filters?$/ });
     if (await more.isVisible()) {

@@ -213,7 +213,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       ),
     );
     expect(object?.name).toBeDefined();
-    const term = `Party includes ${bundle.cases[0]?.record.display_name}`;
+    const term = `Party is ${bundle.cases[0]?.record.display_name}`;
     expect(bundle.filter.list_cases).toEqual([
       { field: "party_record_id", value: recordId, text: term },
     ]);
@@ -373,6 +373,6 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
       ...{ filter: { stage_id: "review" } },
     });
     const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
-    expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual(["Stage includes Review"]);
+    expect(bundle.filter.list_cases?.map((t) => t.text)).toEqual(["Stage is Review"]);
   });
 });

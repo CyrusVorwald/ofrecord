@@ -46,12 +46,12 @@ describe("the case query refuses an illegal filter with a sentence", () => {
     [{ field: "state", op: "any_of", value: ["pending"] }, "State has no value pending."],
     [
       { field: "waiting_on", op: "any_of", value: ["sam"] },
-      "Waiting on includes any of needs each value to be a person's id, me, role:<name>, or actor:<id>.",
+      "Waiting on is any of needs each value to be a person's id, me, role:<name>, or actor:<id>.",
     ],
     // A Role's pool and a person named are Waiting on's alone (RL-4).
     [
       { field: "waiting_on", op: "any_of", value: ["role:"] },
-      "Waiting on includes any of needs each value to be a person's id, me, role:<name>, or actor:<id>.",
+      "Waiting on is any of needs each value to be a person's id, me, role:<name>, or actor:<id>.",
     ],
     [
       { field: "started_by", op: "any_of", value: ["role:Finance"] },
@@ -287,7 +287,14 @@ describe("Attribute types as query fields", () => {
       conditionWords({ field: "attribute:tags", op: "any_of", value: ["a", "b"] }, tags, (v) =>
         v.toUpperCase(),
       ),
-    ).toEqual({ field: "Tags", op: "includes any of", value: "A or B" });
+    ).toEqual({ field: "Tags", op: "is any of", value: "A or B" });
+    // One chosen value is said as Linear says it (owner, 28 October).
+    expect([
+      conditionWords({ field: "attribute:tags", op: "any_of", value: ["a"] }, tags).op,
+      conditionWords({ field: "attribute:tags", op: "none_of", value: ["a"] }, tags).op,
+      conditionWords({ field: "attribute:tags", op: "none_of", value: ["a", "b"] }, tags).op,
+      conditionWords({ field: "attribute:tags", op: "includes_all", value: ["a"] }, tags).op,
+    ]).toEqual(["is", "is not", "is none of", "includes all of"]);
     expect(conditionWords({ field: "attribute:due", op: "after", value: "-P30D" }, due).value).toBe(
       "30 days ago",
     );

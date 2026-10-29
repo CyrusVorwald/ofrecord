@@ -96,7 +96,7 @@ const kindProblems: Record<FieldKind, ValueCheck> = {
 
 /** Why `value` is not the value `op` on `field` takes, or null when it is. */
 function valueProblem(field: QueryField, op: QueryOperator, value: QueryValue | undefined) {
-  const said = `${field.name} ${operatorWords(op, field.many)}`;
+  const said = `${field.name} ${operatorWords(op)}`;
   if (valuelessOperators.includes(op))
     return value === undefined ? null : `${said} takes no value.`;
   if (value === undefined) return `${said} needs a value.`;
@@ -156,8 +156,8 @@ function conditionProblem(c: QueryCondition, scope: QueryScope): string | null {
   if (!field) return `No field is called ${c.field}.`;
   const allowed = operatorsOf(field);
   if (!allowed.includes(c.op as never)) {
-    const choices = allowed.map((op) => operatorWords(op, field.many));
-    return `${field.name} cannot use ${operatorWords(c.op, field.many)}; choose ${listWords(choices)}.`;
+    const choices = allowed.map((op) => operatorWords(op));
+    return `${field.name} cannot use ${operatorWords(c.op)}; choose ${listWords(choices)}.`;
   }
   if (scope.asOf && field.now_only)
     return `${field.name} is known only now; clear the as of time or this filter.`;
@@ -280,6 +280,9 @@ function valueWords(
     : v;
 }
 
+/** A choice of one value, as Linear says it: "State is Active", "State is not Closed". */
+const oneValue: Partial<Record<QueryCondition["op"], string>> = { any_of: "is", none_of: "is not" };
+
 /**
  * A condition in three parts, as a chip shows them ("Amount", "more than", "10,000"), and as one
  * phrase; `label` names an option, a person, a Record, or a Process by its id. Given `when`, a
@@ -297,7 +300,10 @@ export function conditionWords(
     const last = lastWords(v, when);
     if (last) return { field: field.name, op: "in the", value: last };
   }
-  const op = operatorWords(c.op, field.many);
+  const op =
+    Array.isArray(v) && v.length === 1
+      ? (oneValue[c.op] ?? operatorWords(c.op))
+      : operatorWords(c.op);
   let value = "";
   if (c.op === "between" && Array.isArray(v))
     value = `${valueWords(field, v[0] as string, label, when)} and ${valueWords(field, v[1] as string, label, when)}`;

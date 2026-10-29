@@ -220,7 +220,7 @@ describe("insights in the browser", () => {
     const named = (v: string) => ({ review: "Review", overdue: "Overdue" })[v] ?? v;
     const fieldOf = (key: string) => builtInField("cases", key);
     expect(drillWords({ field: "stage", op: "any_of", value: ["review"] }, fieldOf, named)).toBe(
-      "Stage includes Review",
+      "Stage is Review",
     );
     expect(stage?.many).toBe(true);
     expect(

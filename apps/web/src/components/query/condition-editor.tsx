@@ -171,7 +171,7 @@ export function OperatorSelect({
     >
       {ops.map((o) => (
         <NativeSelectOption key={o} value={o}>
-          {operatorWords(o, field.many)}
+          {operatorWords(o)}
         </NativeSelectOption>
       ))}
     </NativeSelect>
