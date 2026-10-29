@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ImportList } from "@/components/imports/import-list";
 import { ImportUpload } from "@/components/imports/import-upload";
-import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-page";
+import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-route";
 import { ProjectPage, projectPageStates } from "@/components/shell/page-header";
 import { useProject } from "@/lib/tables";
 

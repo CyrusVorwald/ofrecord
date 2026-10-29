@@ -2,9 +2,10 @@ import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UploadIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pending } from "@/components/error-message";
 import { FormDialog } from "@/components/form-dialog";
+import { recordViews } from "@/components/objects/object-route";
 import { type Crumb, PageHeader } from "@/components/shell/page-header";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -12,6 +13,7 @@ import { inGroup, useActions } from "@/lib/actions";
 import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
 import { focusShown } from "@/lib/focus";
+import { addressOf, type ObjectSearch, shownFilter } from "@/lib/record-address";
 import {
   columnKey,
   namingAttribute,
@@ -28,7 +30,7 @@ import { RecordDisplayMenu, type RecordDisplayProps } from "./record-display-men
 import { RecordForm } from "./record-form";
 import { RecordListMenu } from "./record-list-menu";
 import { linksOf, RecordTable, type ShownCase } from "./record-table";
-import { type RecordListState, RecordViewsBar, recordViews } from "./record-views";
+import { type RecordListState, RecordViewsBar } from "./record-views";
 
 const NEW = "new-record";
 const IMPORT = "import-records";
@@ -56,9 +58,7 @@ export function RecordList({
   frame: { crumbs: Crumb[]; actions?: ReactNode };
 }) {
   const navigate = useNavigate();
-  const q = useSearch({ strict: false, select: (s: { q?: string }) => s.q });
-  const [shown, setShown] = useState<RecordListState>({ viewId: null, filter: undefined });
-  useOpenedView(project.id, object.id, shown, setShown);
+  const { shown, setShown, q } = useShownList(project.id, object.id);
   const shape = useRecordDisplay(project, object, shown.viewId);
   const { display } = shape.own;
   const read = useRecordRows(project.id, object, shown, q, display);
@@ -106,7 +106,7 @@ export function RecordList({
   const setSearch = (next: string | undefined, replace: boolean) =>
     navigate({
       to: ".",
-      search: (s: { q?: string }) => {
+      search: (s: ObjectSearch) => {
         const { q: _was, ...rest } = s;
         return next ? { ...rest, q: next } : rest;
       },
@@ -337,23 +337,24 @@ function EmptyRecords({
   );
 }
 
-/** The View an address names (a favourite's link), opened once its row is read. */
-function useOpenedView(
-  projectId: string,
-  objectId: string,
-  shown: RecordListState,
-  setShown: (state: RecordListState) => void,
-) {
-  const wanted = useSearch({ strict: false, select: (s: { view?: string }) => s.view });
-  const row = useQuery({ ...recordViews(projectId, objectId), enabled: !!wanted }).data?.items.find(
-    (v) => v.id === wanted,
-  );
-  const opened = useRef<string | null>(null);
-  useEffect(() => {
-    if (!row || opened.current === row.id) return;
-    opened.current = row.id;
-    if (shown.viewId !== row.id) setShown({ viewId: row.id, filter: row.definition.filter });
-  }, [row, shown.viewId, setShown]);
+/**
+ * The list the address shows (records-lists E-8): its View, the filter, the View's own unless the
+ * address says otherwise, and the search; a change is a new address, so Back undoes it, as the
+ * case list's filters do (docs/client-architecture.md).
+ */
+function useShownList(projectId: string, objectId: string) {
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as ObjectSearch;
+  const views = useQuery(recordViews(projectId, objectId)).data?.items;
+  const ownOf = (viewId: string | null) => views?.find((v) => v.id === viewId)?.definition.filter;
+  const viewId = search.view ?? null;
+  const shown: RecordListState = { viewId, filter: shownFilter(search.filter, ownOf(viewId)) };
+  const setShown = (next: RecordListState) =>
+    void navigate({
+      to: ".",
+      search: (s: ObjectSearch) => addressOf(s, next, ownOf(next.viewId)),
+    });
+  return { shown, setShown, q: search.q };
 }
 
 /**

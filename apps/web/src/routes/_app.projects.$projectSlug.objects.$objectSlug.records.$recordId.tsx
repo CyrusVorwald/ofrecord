@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-page";
+import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-route";
 import { RecordPage } from "@/components/records/record-page";
 import { projectPageStates } from "@/components/shell/page-header";
 import { asOfSearch, recordCases, recordOptions, useProject } from "@/lib/tables";

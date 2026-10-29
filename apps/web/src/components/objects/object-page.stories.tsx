@@ -15,7 +15,8 @@ import {
   wide,
   withShell,
 } from "@/testing/stories";
-import { ObjectPage, useObjectCrumbs } from "./object-page";
+import { ObjectPage } from "./object-page";
+import { useObjectCrumbs } from "./object-route";
 
 const queries = [
   [keys.session(), definitionManager()],
@@ -28,8 +29,8 @@ const queries = [
     records.infiniteListOptions({
       object_id: OBJECT_ID,
       limit: 50,
-      sort: "created",
-      direction: "asc",
+      sort: "updated",
+      direction: "desc",
     }).queryKey,
     { pages: [{ items: [recordRow(1)], next_cursor: null, total: 1 }], pageParams: [undefined] },
   ],

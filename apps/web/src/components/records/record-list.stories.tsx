@@ -23,8 +23,8 @@ const listed = (items: ReturnType<typeof recordRow>[]) => [
   records.infiniteListOptions({
     object_id: OBJECT_ID,
     limit: 50,
-    sort: "created",
-    direction: "asc",
+    sort: "updated",
+    direction: "desc",
   }).queryKey,
   { pages: [{ items, next_cursor: null, total: items.length }], pageParams: [undefined] },
 ];
@@ -120,11 +120,8 @@ export const ColumnMenu: Story = {
     await waitFor(() =>
       expect(sent.at(-1)).toMatchObject({
         view_key: `records:${OBJECT_ID}`,
-        display: {
-          sort: "attribute",
-          sort_attribute: `attribute:${recordAttributes[1]?.id}`,
-          direction: "desc",
-        },
+        // Descending is the list's own way (last changed first), so only the order is the reader's.
+        display: { sort: "attribute", sort_attribute: `attribute:${recordAttributes[1]?.id}` },
       }),
     );
     // The column's own control, by its whole name: the Display control says the order too, as
@@ -335,11 +332,11 @@ export const DisplayOpen: Story = {
   name: "Display open",
   globals: wide,
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: /^Display · Oldest first/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Display · Last changed first/ }));
     const panel = within(
       await within(canvasElement.ownerDocument.body).findByRole("dialog", { name: "Display" }),
     );
-    await expect(panel.getByRole("combobox", { name: "Ordering" })).toHaveValue("created|asc");
+    await expect(panel.getByRole("combobox", { name: "Ordering" })).toHaveValue("updated|desc");
     await expect(panel.getByRole("button", { name: "Sentinel amount" })).toHaveAttribute(
       "aria-pressed",
       "true",
