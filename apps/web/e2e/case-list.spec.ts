@@ -466,7 +466,7 @@ test("the open Display menu passes an accessibility scan and Escape returns to i
   await expect(display).toBeFocused();
 });
 
-test("offline, a changed search fades the list shown and drops its count until it is read", async ({
+test("offline, a changed search keeps the list shown at full contrast under its loading bar and drops its count until it is read", async ({
   page,
   signedIn,
 }) => {
@@ -484,13 +484,15 @@ test("offline, a changed search fades the list shown and drops its count until i
   await expect(page).toHaveURL(/q=zzqq-/);
   const busy = page.locator('[aria-busy="true"]').filter({ has: cases });
   await expect(busy).toBeVisible();
-  await expect
-    .poll(() => busy.evaluate((element) => Number(getComputedStyle(element).opacity)))
-    .toBeLessThan(1);
+  // The rows keep their colours, so their text keeps its contrast (end of wave 7): the bar says it.
+  await expect(page.getByRole("progressbar", { name: "Loading the cases" })).toBeVisible();
+  expect(await busy.evaluate((element) => Number(getComputedStyle(element).opacity))).toBe(1);
+  expect(await axe(page)).toEqual([]);
   await expect(page.locator("main header")).not.toContainText(/\d+ cases?/);
   await page.context().setOffline(false);
   await expect(page.getByRole("button", { name: "Clear search" })).toBeVisible();
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+  await expect(page.getByRole("progressbar", { name: "Loading the cases" })).toHaveCount(0);
 });
 
 test("Enter on a case row opens the case with focus on the page, not its body", async ({
