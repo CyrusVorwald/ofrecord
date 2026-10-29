@@ -3,9 +3,11 @@ import {
   accessCode,
   cantDo,
   conditionsMet,
+  isSatisfying,
   participantPage as pageWords,
   stepAside,
 } from "@ofrecord/engine";
+import type { OutcomeEffect } from "@ofrecord/schemas";
 import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
@@ -523,7 +525,7 @@ ${fieldProblem("asks-error", problem)}
 }
 
 /** An Outcome's look: the satisfying one in the brand colour, a rejection or veto destructive. */
-const outcomeClasses = (o: { effect: string }) =>
+const outcomeClasses = (o: { effect: OutcomeEffect }) =>
   o.effect === "satisfies"
     ? ui.button
     : o.effect === "rejects" || o.effect === "vetoes"
@@ -537,11 +539,11 @@ const outcomeClasses = (o: { effect: string }) =>
  * either way. Its name sits in a span that ends in an ellipsis rather than widen the bar.
  */
 const outcomeButton = (
-  o: { name: string; effect: string },
+  o: { name: string; effect: OutcomeEffect },
   blocked: Blocked | undefined,
   extra: { form?: string; classes?: string } = {},
 ) => {
-  const needs = o.effect.startsWith("satisfies") && blocked;
+  const needs = isSatisfying(o.effect) && blocked;
   return html`<button type="submit"${extra.form ? html` form="${extra.form}"` : ""} name="outcome" value="${o.name}" formnovalidate${needs ? html`${needs.here ? "" : html` disabled`} aria-describedby="decide-line"` : ""} class="${outcomeClasses(o)}${extra.classes ? ` ${extra.classes}` : ""}"><span class="truncate">${o.name}</span></button>`;
 };
 

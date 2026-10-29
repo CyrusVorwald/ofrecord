@@ -1,4 +1,4 @@
-import { fileTarget } from "@ofrecord/engine";
+import { fileTarget, isSatisfying, requirementSpecOf } from "@ofrecord/engine";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { checkMagicLink, consumeMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import {
@@ -95,40 +95,62 @@ async function prepareHold(
   if (missing.length) await runPlanned(executor, caller, missing);
 }
 
-/** Adds every posted file and records the decision, or nothing. Answers the files bound. */
+/**
+ * What a submit answers: the files bound, and whether the files posted went with the decision,
+ * which they do only with an Outcome that satisfies the Requirement (the engine's `isSatisfying`);
+ * with Return, Reject, or Decline they are neither stored nor checked.
+ */
+export interface EmailSubmitted {
+  bound: BoundFile[];
+  filesAdded: boolean;
+}
+
+/** Adds every posted file and records the decision, or nothing. */
 export async function emailSubmit(
   executor: ServiceDeps,
   link: ResolvedLink,
   input: EmailSubmitInput,
-): Promise<BoundFile[]> {
+): Promise<EmailSubmitted> {
   for (const f of input.files) checkFileSize(f.sizeBytes, EMAIL_UPLOAD_MAX_BYTES);
   const caller = callerOf(link);
   const check = (ctx: OperationContext) =>
     checkMagicLink(ctx, link, input.signedInAs, input.accessCode);
-  const reserved = await runAs(executor, caller, EMAIL_SUBMIT_OPERATION, async (ctx) => {
-    await check(ctx);
-    // A participant adds by being asked, which add-evidence's own check holds them to (2).
-    if (link.actor.kind !== "external_participant") ctx.require("project.write", link.projectId);
-    const each = [];
-    for (const f of input.files) {
-      await requireType(ctx, link, f.documentTypeSlug);
-      const contentType = f.contentType.trim() || UNKNOWN_CONTENT_TYPE;
-      const at = await reservePendingUpload(ctx, {
-        documentId: null,
-        projectId: link.projectId,
-        contentType,
-        sizeBytes: f.sizeBytes,
-      });
-      each.push({ ...at, contentType });
-    }
-    return each;
-  });
+  const { reserved, posted } = await runAs(
+    executor,
+    caller,
+    EMAIL_SUBMIT_OPERATION,
+    async (ctx) => {
+      await check(ctx);
+      const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
+      const outcome = requirementSpecOf(loaded.state)(link.requirementId)?.outcomes.find(
+        (o) => o.name === input.decide.outcome,
+      );
+      // Only an Outcome that satisfies takes the files; any other decides with none of them.
+      const taken = outcome && isSatisfying(outcome.effect) ? input.files : [];
+      // A participant adds by being asked, which add-evidence's own check holds them to (2).
+      if (taken.length && link.actor.kind !== "external_participant")
+        ctx.require("project.write", link.projectId);
+      const each = [];
+      for (const f of taken) {
+        await requireType(ctx, link, f.documentTypeSlug);
+        const contentType = f.contentType.trim() || UNKNOWN_CONTENT_TYPE;
+        const at = await reservePendingUpload(ctx, {
+          documentId: null,
+          projectId: link.projectId,
+          contentType,
+          sizeBytes: f.sizeBytes,
+        });
+        each.push({ ...at, contentType });
+      }
+      return { reserved: each, posted: taken };
+    },
+  );
   const reads: ReadBack[] = [];
-  for (const [i, f] of input.files.entries()) {
+  for (const [i, f] of posted.entries()) {
     const at = reserved[i] as (typeof reserved)[number];
     reads.push(await putAndReadBack(executor.ports, at.key, f.body, at.contentType));
   }
-  const arriving = input.files.map((f, i) => ({
+  const arriving = posted.map((f, i) => ({
     slug: f.documentTypeSlug,
     read: reads[i] as ReadBack,
     id: (reserved[i] as (typeof reserved)[number]).id,
@@ -148,7 +170,7 @@ export async function emailSubmit(
     // Used before anything is bound, in this transaction: a refusal rolls the use back too.
     await consumeMagicLink(ctx, link, input.signedInAs, input.accessCode);
     await refuseArchived(ctx.tx, link.projectId);
-    const files: FileToBind[] = input.files.map((f, i) => ({
+    const files: FileToBind[] = posted.map((f, i) => ({
       file_id: (reserved[i] as (typeof reserved)[number]).id,
       original_name: f.originalName || "file",
       document_type_slug: f.documentTypeSlug,
@@ -164,6 +186,6 @@ export async function emailSubmit(
       decide: input.decide,
       shown: input.shown,
     });
-    return bound;
+    return { bound, filesAdded: posted.length > 0 };
   });
 }
