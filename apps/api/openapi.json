@@ -24075,6 +24075,7 @@
               "get-rendition": "One derived form of a document version, such as its extracted text.",
               "get-sync-delta": "What changed since a sync id: the events the caller can read after it, oldest first, at most `limit`; each row they name as it stands now, read as the caller; a tombstone for each named row that is gone or the caller can no longer read; the sync id to ask from next; and whether more wait.",
               "get-view": "One view.",
+              "get-view-reach": "How many other people keep a view among their favourites or subscribe to it, and how many pages it is pinned on: what making it private or deleting it takes from them.",
               "get-webhook": "One webhook its owner or an administrator reads.",
               "import-source-item": "Creates a version from one exact external version, recording where it came from.",
               "keep-query-run": "Keeps a reading as a query run: computes it again at the instant it was about, under the caller's access, and stores the query, the rows it counted, the numbers, and their hashes, so it can be replayed.",
@@ -89412,6 +89413,11 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "app": [
+              "get-view-reach"
+            ]
           }
         ],
         "tags": [
