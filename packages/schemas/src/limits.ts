@@ -154,3 +154,6 @@ export const LIST_EXPORTS_PER_MINUTE = 10;
  * size limit; a selection past `LIST_EXPORT_SYNC_ROWS` is built in the background as a list is.
  */
 export const LIST_EXPORT_MAX_PICKED = 50_000;
+
+/** The most records one `update-records` changes: a list's bulk edit, and its Undo (records-lists RL-7). */
+export const UPDATE_RECORDS_MAX = 200;

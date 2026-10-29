@@ -3,6 +3,7 @@ import { since } from "../api-versions.ts";
 import { valuesByName } from "../bounded.ts";
 import { attributeKey, filterFor } from "../case-query.ts";
 import { Issue } from "../envelope.ts";
+import { UPDATE_RECORDS_MAX } from "../limits.ts";
 import {
   named,
   nullableProject,
@@ -591,9 +592,6 @@ export const updateRecord = contract({
   description:
     "Sets values on a record; every earlier value stays in its history. Open cases about the record are re-evaluated once for the whole change. Every problem is named at once, each at its value; a value another record holds for a unique attribute answers 409, and so does a value that no longer holds what `expected` says, naming who changed it.",
 });
-
-/** The most records one `update-records` changes, a list's selection at most. */
-export const UPDATE_RECORDS_MAX = 200;
 
 /**
  * Several records' values changed in one request (wave 7, records-lists RL-7), as a list's

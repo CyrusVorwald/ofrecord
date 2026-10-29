@@ -13,9 +13,10 @@ import { ArrowDownIcon, ArrowUpIcon, EyeOffIcon, type LucideIcon } from "lucide-
 import type { ReactNode } from "react";
 import { typeIcons } from "@/components/attribute-types";
 import { rowLink } from "@/components/list-rows";
+import { RowCheckbox } from "@/components/selection/row-checkbox";
 import { Overdue } from "@/components/status";
 import { textLink } from "@/components/tab-link";
-import type { useListNavigation } from "@/hooks/use-list-navigation";
+import type { RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { useMedium } from "@/hooks/use-medium";
 import { caseStateLabels } from "@/lib/format";
 import { columnKey, ordersBy, type RecordDisplay } from "@/lib/record-display";
@@ -89,6 +90,8 @@ export interface RecordTableProps {
   onOpen: (id: string) => void;
   /** The list, which a record opened from it keeps, to step through (OR-8). */
   place?: RecordListPlace | undefined;
+  /** The records picked, each row's checkbox, X and Shift as the case list's (RL-7). */
+  selection?: RowSelection | undefined;
 }
 
 /**
@@ -119,6 +122,7 @@ function Table({
   itemProps,
   onOpen,
   place,
+  selection,
 }: RecordTableProps) {
   const sortedBy = (a: Attribute) =>
     display.sort === "attribute" && display.sort_attribute === columnKey(a)
@@ -183,16 +187,39 @@ function Table({
           // the row's link, its name.
           <tr
             key={record.id}
-            className="group cursor-pointer"
+            data-selected={selection?.ids.has(record.id) || undefined}
+            className="group group/row cursor-pointer data-selected:[&>*]:bg-brand/8"
             onClick={(event) => {
-              if (!(event.target as Element).closest("a, button")) onOpen(record.id);
+              if (!(event.target as Element).closest("a, button, label")) onOpen(record.id);
             }}
           >
-            <th scope="row" className={cn(cellClass, nameCell, "bg-background p-0 font-normal")}>
+            <th
+              scope="row"
+              className={cn(
+                cellClass,
+                nameCell,
+                "bg-background p-0 font-normal",
+                selection && "relative",
+              )}
+            >
+              {selection && (
+                <RowCheckbox
+                  label={`Select ${record.title ?? names.one}`}
+                  checked={selection.ids.has(record.id)}
+                  selecting={selection.ids.size > 0}
+                  tabIndex={itemProps(record.id).tabIndex}
+                  onToggle={(range) => selection.toggle(record.id, range)}
+                  className="absolute inset-y-0 left-1 z-10 w-6"
+                />
+              )}
               <Link
                 {...recordLink(projectSlug, objectSlug, record.id, place && { ...place, index })}
                 {...itemProps(record.id)}
-                className={cn(rowLink, "flex h-9 items-center truncate px-3 font-medium")}
+                className={cn(
+                  rowLink,
+                  "flex h-9 items-center truncate px-3 font-medium",
+                  selection && "pl-8",
+                )}
                 // The whole name, where the column cuts a long one.
                 title={record.title ?? names.one}
               >
@@ -438,6 +465,7 @@ function Rows({
   total,
   itemProps,
   place,
+  selection,
 }: RecordTableProps) {
   return (
     <div className="flex flex-col">
@@ -448,28 +476,44 @@ function Rows({
             .flatMap((a) => record.facts.find((f) => f.slug === a.slug) ?? [])
             .slice(0, 2);
           return (
-            <li key={record.id} className="relative">
-              <Link
-                {...recordLink(projectSlug, objectSlug, record.id, place && { ...place, index })}
-                {...itemProps(record.id)}
-                className={cn(
-                  rowLink,
-                  "flex min-h-11 flex-col justify-center gap-0.5 py-2",
-                  shown && "justify-end pb-0.5",
-                )}
-              >
-                <span className="font-medium break-words">{record.title ?? names.one}</span>
-                {!shown && facts.length > 0 && (
-                  <span className="truncate text-xs text-muted-foreground">
-                    {facts.map((f) => f.text).join(" · ")}
+            <li
+              key={record.id}
+              data-selected={selection?.ids.has(record.id) || undefined}
+              className="group/row relative flex items-stretch data-selected:bg-brand/8"
+            >
+              {selection && (
+                <RowCheckbox
+                  label={`Select ${record.title ?? names.one}`}
+                  checked={selection.ids.has(record.id)}
+                  selecting={selection.ids.size > 0}
+                  tabIndex={itemProps(record.id).tabIndex}
+                  onToggle={(range) => selection.toggle(record.id, range)}
+                  className="order-first"
+                />
+              )}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <Link
+                  {...recordLink(projectSlug, objectSlug, record.id, place && { ...place, index })}
+                  {...itemProps(record.id)}
+                  className={cn(
+                    rowLink,
+                    "flex min-h-11 flex-col justify-center gap-0.5 py-2",
+                    shown && "justify-end pb-0.5",
+                  )}
+                >
+                  <span className="font-medium break-words">{record.title ?? names.one}</span>
+                  {!shown && facts.length > 0 && (
+                    <span className="truncate text-xs text-muted-foreground">
+                      {facts.map((f) => f.text).join(" · ")}
+                    </span>
+                  )}
+                </Link>
+                {shown && (
+                  <span className="block px-4 pb-2 text-xs leading-5">
+                    <CaseCell shown={shown} />
                   </span>
                 )}
-              </Link>
-              {shown && (
-                <span className="block px-4 pb-2 text-xs leading-5">
-                  <CaseCell shown={shown} />
-                </span>
-              )}
+              </div>
             </li>
           );
         })}

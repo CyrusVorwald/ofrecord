@@ -16,7 +16,8 @@ export const decideOn = <T,>(sorted: Sorted<T>, picked: T[], bulkRowOf: (row: T)
 
 /**
  * What a list offers on its rows selected, as Linear's bar does (docs/client-architecture.md,
- * Selection and bulk actions): the bar holds how many, `actions`, "Decide on N…", disabled with
+ * Selection and bulk actions): the bar holds how many, `actions`, "Decide on N…" where rows may be
+ * decided on, disabled with
  * `decide.reason` when some may not be decided on, which opens the bulk decide panel, Actions,
  * which opens the palette on the rows selected, and Clear. `more`, and Copy links, which copies
  * each row's address (`links`), one a line, are the palette's and the keys', named for the rows
@@ -41,26 +42,31 @@ export function SelectedRows({
   actions: BarAction[];
   more?: BarAction[];
   links: () => string[];
-  decide: { rows: () => BulkRow[]; reason: string | undefined };
+  /** Decide on N…, for rows a decision may be made on; none for records (records-lists RL-7). */
+  decide?: { rows: () => BulkRow[]; reason: string | undefined } | undefined;
 }) {
   const [deciding, setDeciding] = useState<BulkRow[] | undefined>(undefined);
   const target = `${count} ${count === 1 ? noun[0] : noun[1]}`;
-  const decideAction = barAction({
-    id: "bulk-decide",
-    label: `Decide on ${count}…`,
-    key: DECIDE_KEY,
-    kind: "focus",
-    opens: true,
-    enabled: decide.reason === undefined,
-    disabledReason: decide.reason,
-    run: () => setDeciding(decide.rows()),
-  });
+  const decideActions = decide
+    ? [
+        barAction({
+          id: "bulk-decide",
+          label: `Decide on ${count}…`,
+          key: DECIDE_KEY,
+          kind: "focus",
+          opens: true,
+          enabled: decide.reason === undefined,
+          disabledReason: decide.reason,
+          run: () => setDeciding(decide.rows()),
+        }),
+      ]
+    : [];
   const copy = barAction({
     id: "bulk-copy-links",
     label: count === 1 ? "Copy link" : "Copy links",
     run: () => copyLinks(links()),
   });
-  const registered = [...actions, decideAction, ...more, copy].map((a) => ({ ...a, target }));
+  const registered = [...actions, ...decideActions, ...more, copy].map((a) => ({ ...a, target }));
   useActions(count > 0 ? registered : []);
   // The bar's own control for the palette, which the palette does not list.
   const palette = barAction({
@@ -75,17 +81,19 @@ export function SelectedRows({
     <>
       <SelectionBar
         count={count >= minimum ? count : 0}
-        actions={[...actions, decideAction, palette]}
+        actions={[...actions, ...decideActions, palette]}
         onClear={selection.clear}
       />
-      <BulkDecide
-        rows={deciding ?? []}
-        open={deciding !== undefined}
-        onOpenChange={(open) => {
-          if (!open) setDeciding(undefined);
-        }}
-        onClosed={(left) => selection.only(left)}
-      />
+      {decide && (
+        <BulkDecide
+          rows={deciding ?? []}
+          open={deciding !== undefined}
+          onOpenChange={(open) => {
+            if (!open) setDeciding(undefined);
+          }}
+          onClosed={(left) => selection.only(left)}
+        />
+      )}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
+import { Toaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
 import { attributeList, records } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -195,8 +196,11 @@ async function openNewRecord(
   userEvent: { click: (element: Element) => Promise<void> },
 ) {
   await userEvent.click(canvas.getByRole("button", { name: "New purchase request" }));
-  // A dialog, drawn over the page outside the story's own root.
-  return within(await screen.findByRole("form", { name: "New purchase request" }));
+  // A dialog, drawn over the page outside the story's own root, which puts focus in its first field
+  // once it has opened.
+  const form = within(await screen.findByRole("form", { name: "New purchase request" }));
+  await waitFor(() => expect(form.getByRole("textbox", { name: "Sentinel vendor" })).toHaveFocus());
+  return form;
 }
 
 /**
@@ -379,5 +383,107 @@ export const NewRecordAfterARefusal: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Sentinel vendor" }), "Sentinel two");
     await userEvent.click(form.getByRole("button", { name: "Create record" }));
     await waitFor(() => expect(posts).toBe(2));
+  },
+};
+
+/** What a bulk edit sent: its dry runs, then its change and its Undo. */
+const bulk: { dry: unknown[]; sent: unknown[] } = { dry: [], sent: [] };
+const changedRow = (n: number) =>
+  recordRow(n, {
+    values: { ...recordRow(n).values, category: { option_id: "services" } },
+  });
+
+/**
+ * Records are selected as cases are (RL-7): a row's checkbox, then Shift with a press for a run;
+ * the bar's Edit opens above it, the attribute then its value, and says what the change re-checks
+ * before it is sent, from its dry run; Change sends it, the toast says it with Undo, which sends
+ * each record's earlier value with what the change set as expected.
+ */
+export const BulkEdit: Story = {
+  name: "Bulk edit",
+  globals: wide,
+  args: { mayEdit: true },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: () => {
+    bulk.dry.length = 0;
+    bulk.sent.length = 0;
+    return mockApi([
+      [
+        /^POST .*\/records\/updates\?dry_run=true$/,
+        (_request, body) => {
+          bulk.dry.push(body);
+          return json(200, {
+            items: [changedRow(1), changedRow(2)],
+            refused: [],
+            rechecks: { any: true, count: 2 },
+          });
+        },
+      ],
+      [
+        /^POST .*\/records\/updates$/,
+        (_request, body) => {
+          bulk.sent.push(body);
+          return json(200, {
+            items: [changedRow(1), changedRow(2)],
+            refused: [],
+            rechecks: { any: true, count: 2 },
+          });
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Sentinel vendor 1" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select Sentinel vendor 2" }));
+    const bar = within(canvas.getByRole("region", { name: "Selected rows" }));
+    await expect(bar.getByText("2 selected")).toBeVisible();
+    await userEvent.click(bar.getByRole("button", { name: "Edit…" }));
+    const body = within(canvasElement.ownerDocument.body);
+    const layer = within(await body.findByRole("form", { name: "Edit 2 purchase requests" }));
+    await userEvent.selectOptions(
+      layer.getByRole("combobox", { name: "Attribute" }),
+      "Sentinel category",
+    );
+    await userEvent.selectOptions(
+      await layer.findByRole("combobox", { name: /Sentinel category/ }),
+      "Sentinel services",
+    );
+    await expect(
+      await layer.findByText("Changing 2 purchase requests. It re-checks 2 open cases."),
+    ).toBeVisible();
+    await expect(bulk.sent).toEqual([]);
+    await userEvent.click(layer.getByRole("button", { name: "Change 2 purchase requests" }));
+    await waitFor(() =>
+      expect(bulk.sent).toEqual([
+        {
+          records: [1, 2].map((n) => ({
+            record_id: recordRow(n).id,
+            values: { category: { option_id: "services" } },
+          })),
+        },
+      ]),
+    );
+    await expect(
+      await body.findByText("Changed Sentinel category of 2 purchase requests"),
+    ).toBeVisible();
+    // The selection stays, as Linear keeps it after a bulk act.
+    await expect(bar.getByText("2 selected")).toBeVisible();
+    await userEvent.click(body.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(bulk.sent.at(-1)).toEqual({
+        records: [1, 2].map((n) => ({
+          record_id: recordRow(n).id,
+          values: { category: null },
+          expected: { category: { option_id: "services" } },
+        })),
+      }),
+    );
   },
 };
