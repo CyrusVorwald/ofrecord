@@ -45,6 +45,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     // 1. The admin writes with markdown's shortcuts and sends.
     const field = page.getByRole("textbox", { name: "Comment" });
     await field.click();
+    await expect(field).toBeFocused();
     await page.keyboard.type(`**Please** attach the signed quote ${run}`);
     await page.keyboard.press("Enter");
     await page.keyboard.type("- signed");
@@ -129,6 +130,7 @@ test("a comment is written where the case opens, counted there, and stands in Hi
   const comments = page.getByRole("region", { name: /^Comments/ });
   const field = comments.getByRole("textbox", { name: "Comment" });
   await field.click();
+  await expect(field).toBeFocused();
   await page.keyboard.type(`Is this the only quote ${run}`);
   if (test.info().project.name === "phone")
     await comments.getByRole("button", { name: "Comment" }).click();
@@ -253,6 +255,7 @@ test("a mention tells the person, an edit shows live with its history, and a rep
     // 1. The admin mentions Rowan Reviewer, chosen from the menu, and sends.
     const field = page.getByRole("textbox", { name: "Comment" });
     await field.click();
+    await expect(field).toBeFocused();
     await page.keyboard.type(`Please check the quote ${run}, @Rowan`);
     const menu = page.getByRole("listbox", { name: "People who can see this case" });
     await expect(menu.getByRole("option", { name: "Rowan Reviewer" })).toBeVisible();
@@ -303,6 +306,7 @@ test("a mention tells the person, an edit shows live with its history, and a rep
     // not read the reply.
     const theirField = theirs.getByRole("textbox", { name: "Comment" });
     await theirField.click();
+    await expect(theirField).toBeFocused();
     await theirs.keyboard.type(`The second quote is attached ${run}`);
     await send(theirs, "Comment");
     const asked = rowBy(rowan, "Riley Requester");
@@ -412,6 +416,7 @@ test("offline, a comment is refused with its reason at the field, keeps its text
       page.getByRole("button", { name: /^You are offline\. What you see is what was loaded\./ }),
     ).toBeVisible();
     await field.click();
+    await expect(field).toBeFocused();
     await page.keyboard.type(`Unsent ${run}`);
     await expect(page.getByText("You are offline. Comments need a connection.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Comment" })).toBeDisabled();

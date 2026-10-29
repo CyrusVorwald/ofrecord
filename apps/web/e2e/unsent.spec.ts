@@ -36,6 +36,7 @@ test("a comment typed is kept until it is sent, and nothing after", async ({
   await page.goto(history);
   const field = page.getByRole("textbox", { name: "Comment" });
   await field.click();
+  await expect(field).toBeFocused();
   const kept = saved(page, `Half a thought ${atApproval.run}`);
   await page.keyboard.type(`Half a thought ${atApproval.run}`);
   await kept;
