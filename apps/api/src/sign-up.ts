@@ -16,13 +16,12 @@ import { z } from "zod";
 import {
   SIGN_UP_PATH,
   sealFor,
-  secure,
   setSessionCookie,
   signInOf,
   startSignIn,
   unsealFor,
 } from "./auth.ts";
-import { WEB_CHANNEL } from "./caller.ts";
+import { cookieAt, secure, WEB_CHANNEL } from "./caller.ts";
 import { clientAddress } from "./client-address.ts";
 import { describedBy, fieldProblem, lead, notice, page, textLink } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
@@ -141,10 +140,13 @@ export function bindSignUp(
   deps: SignUpDeps,
 ): (c: Context, claims: IdentityClaims) => Promise<Response> {
   const fromAddress = windowLimiter(ADDRESS_LIMIT.most, ADDRESS_LIMIT.windowMs);
+  // On path `/`, so on HTTPS it is `__Host-`: it holds a verified identity, which a sibling
+  // subdomain must not be able to plant for a person to sign up as.
+  const signUpCookie = cookieAt(secure(deps.publicUrl), "/");
   const addressOf = (c: Context) => limitKey(clientAddress(c, deps.signUp.proxyHops ?? 0));
 
   const verified = async (c: Context): Promise<Verified | null> => {
-    const sealed = getCookie(c, SIGN_UP_COOKIE);
+    const sealed = getCookie(c, SIGN_UP_COOKIE, signUpCookie.prefix);
     const held = sealed ? await unsealFor(deps.ports, "sign-up", sealed, Verified) : null;
     const fresh =
       held && deps.clock.now().getTime() - held.verifiedAt <= SIGN_UP_TTL_SECONDS * 1000;
@@ -205,7 +207,7 @@ export function bindSignUp(
       signIn: signInOf(claims),
       channel: WEB_CHANNEL,
     });
-    deleteCookie(c, SIGN_UP_COOKIE, { path: SIGN_UP_PATH });
+    deleteCookie(c, SIGN_UP_COOKIE, signUpCookie);
     setSessionCookie(c, session.token, deps.publicUrl);
     // Getting started, or the joined organization's home.
     return c.redirect("/", 303);
@@ -280,9 +282,8 @@ export function bindSignUp(
     setCookie(c, SIGN_UP_COOKIE, await sealFor(deps.ports, "sign-up", held), {
       httpOnly: true,
       sameSite: "Lax",
-      secure: secure(deps.publicUrl),
-      path: SIGN_UP_PATH,
       maxAge: SIGN_UP_TTL_SECONDS,
+      ...signUpCookie,
     });
     return c.redirect(SIGN_UP_PATH, 302);
   };

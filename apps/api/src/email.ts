@@ -23,7 +23,7 @@ import { type Context, type Env, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
-import { type Caller, callerFrom, emailCaller } from "./caller.ts";
+import { type Caller, callerFrom, emailCaller, secure } from "./caller.ts";
 import { codeProof, type Flash, keepCodeProof, keepFlash, takeFlash } from "./email-flash.ts";
 import {
   accessCodePage,
@@ -54,8 +54,8 @@ export interface EmailDeps {
   sameSite: MiddlewareHandler;
   /** Seals what a post leaves for the page it redirects to (`keepFlash`). */
   kms: KmsPort;
-  /** Whether cookies are sent over HTTPS only: the deployment's address is HTTPS. */
-  secureCookies: boolean;
+  /** The deployment's public address: HTTPS sends cookies over HTTPS only, prefixed (`cookieAt`). */
+  publicUrl: string;
 }
 
 /** The link a request's path names, opened, and who is signed in on this browser. */
@@ -225,6 +225,7 @@ const signedInName = ({ link, signedIn }: Opened) =>
   signedIn && signedIn.actor.id !== link.actor.id ? signedIn.actor.displayName : undefined;
 
 export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
+  const secureCookies = secure(deps.publicUrl);
   const { service } = deps;
   const email = new Hono();
 
@@ -268,10 +269,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       : formLimit(c, next);
 
   /** An opened link with who is signed in here and, for a participant, the code's proof this browser holds. */
-  const openedLink = async (c: Context, link: ResolvedLink) => {
+  const openedLink = async (c: Context, secret: string, link: ResolvedLink) => {
     const proof =
       link.actor.kind === "external_participant"
-        ? await codeProof(c, deps.kms, link.id)
+        ? await codeProof(c, deps.kms, { secret, linkId: link.id, secure: secureCookies })
         : undefined;
     return { link, signedIn: await callerFrom(c, deps), ...(proof ? { proof } : {}) };
   };
@@ -296,7 +297,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const opened = async (c: Context): Promise<Opened | { page: Response }> => {
     const secret = c.req.param("link") ?? "";
     const resolved = await service.resolveMagicLink(secret);
-    if (resolved.ok) return { secret, ...(await openedLink(c, resolved.link)) };
+    if (resolved.ok) return { secret, ...(await openedLink(c, secret, resolved.link)) };
     if (resolved.organizationId) {
       await service.recordLinkRejection({ ...resolved, organizationId: resolved.organizationId });
     }
@@ -411,7 +412,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     await service.markLinkOpened(o.link);
     // What the post before this page left, once: a file added, a comment posted, or why a
     // decision was not recorded; never from the address, so a reload shows it no more (D-2).
-    const flash = await takeFlash(c, deps.kms, { secret: o.secret, linkId: o.link.id });
+    const flash = await takeFlash(c, deps.kms, {
+      secret: o.secret,
+      linkId: o.link.id,
+      secure: secureCookies,
+    });
     const typed: Typed = flash?.typed ?? {};
     // Showing the page records nothing: a mail scanner fetches it too (docs/security.md).
     if (participating(o)) return (await codeGate(c, o, 200)) ?? again(c, 200, o, typed);
@@ -467,12 +472,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
 
   /** What a post keeps for the page it redirects to, for this link alone. */
   const keep = (c: Context, o: Opened, flash: Flash) =>
-    keepFlash(
-      c,
-      deps.kms,
-      { secret: o.secret, linkId: o.link.id, secure: deps.secureCookies },
-      flash,
-    );
+    keepFlash(c, deps.kms, { secret: o.secret, linkId: o.link.id, secure: secureCookies }, flash);
 
   /**
    * The page again after a post that changed something, by a redirect, so a reload or the back
@@ -624,7 +624,9 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     const secret = c.req.param("link");
     const resolved = await service.resolveMagicLink(secret);
     const linkId = resolved.ok ? resolved.link.id : resolved.linkId;
-    const flash = linkId ? await takeFlash(c, deps.kms, { secret, linkId }) : undefined;
+    const flash = linkId
+      ? await takeFlash(c, deps.kms, { secret, linkId, secure: secureCookies })
+      : undefined;
     const decided = flash?.decided;
     if (resolved.ok || !decided || resolved.reason !== "used")
       return c.redirect(`/email/${secret}`, 303);
@@ -672,7 +674,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       await keepCodeProof(
         c,
         deps.kms,
-        { secret: o.secret, linkId: o.link.id, secure: deps.secureCookies },
+        { secret: o.secret, linkId: o.link.id, secure: secureCookies },
         gate.proof,
       );
       return c.redirect(`/email/${o.secret}`, 303);

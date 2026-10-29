@@ -21,8 +21,10 @@ import {
   apiErrorOf,
   type CallerDeps,
   callerFrom,
+  cookieAt,
   logFailure,
   SESSION_COOKIE,
+  secure,
   WEB_CHANNEL,
 } from "./caller.ts";
 import { header, lead, page } from "./pages.ts";
@@ -67,7 +69,6 @@ const Pending = z.object({
 /** What a sign-in in progress carries, as sealed: a sign-in unless it says it is a sign-up. */
 export type Pending = z.input<typeof Pending>;
 
-/** Same-origin paths only, so a sign-in never lands on another site; the browser's own parsing decides. */
 /** How the provider says the person signed in, each part null when it said nothing. */
 export const signInOf = (claims: IdentityClaims): SignIn => ({
   methods: claims.authMethods ?? null,
@@ -75,6 +76,7 @@ export const signInOf = (claims: IdentityClaims): SignIn => ({
   at: claims.authTime ?? null,
 });
 
+/** Same-origin paths only, so a sign-in never lands on another site; the browser's own parsing decides. */
 export function safeReturnTo(value: string | undefined, publicUrl: string): string {
   if (!value) return "/";
   const origin = new URL(publicUrl).origin;
@@ -90,16 +92,13 @@ export function safeReturnTo(value: string | undefined, publicUrl: string): stri
   return path.startsWith("//") ? "/" : path;
 }
 
-export const secure = (publicUrl: string) => new URL(publicUrl).protocol === "https:";
-
 /** The session cookie a completed sign-in, or sign-up, sets. */
 export function setSessionCookie(c: Context, token: string, publicUrl: string) {
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "Lax",
-    secure: secure(publicUrl),
-    path: "/",
     maxAge: SESSION_TTL_SECONDS,
+    ...cookieAt(secure(publicUrl), "/"),
   });
 }
 
@@ -204,12 +203,12 @@ export async function startSignIn(
     returnTo: start.returnTo,
     startedAt: deps.clock.now().getTime(),
   };
+  // On path `/`, so on HTTPS it is `__Host-`: a sibling subdomain cannot plant its own sign-in.
   setCookie(c, SIGN_IN_COOKIE, await seal(deps.ports, pending), {
     httpOnly: true,
     sameSite: "Lax",
-    secure: secure(deps.publicUrl),
-    path: "/auth",
     maxAge: SIGN_IN_TTL_SECONDS,
+    ...cookieAt(secure(deps.publicUrl), "/"),
   });
   return c.redirect(begun.url, 302);
 }
@@ -278,8 +277,9 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
   });
 
   app.get("/auth/callback", async (c) => {
-    const sealed = getCookie(c, SIGN_IN_COOKIE);
-    deleteCookie(c, SIGN_IN_COOKIE, { path: "/auth" });
+    const at = cookieAt(secure(deps.publicUrl), "/");
+    const sealed = getCookie(c, SIGN_IN_COOKIE, at.prefix);
+    deleteCookie(c, SIGN_IN_COOKIE, at);
     const pending = sealed ? await unseal(deps.ports, sealed) : null;
     const now = deps.clock.now();
     if (!pending || now.getTime() - pending.startedAt > SIGN_IN_TTL_SECONDS * 1000) {
@@ -343,7 +343,7 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
 
   app.post("/auth/sign-out", async (c) => {
     const caller = await callerFrom(c, deps);
-    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    deleteCookie(c, SESSION_COOKIE, cookieAt(secure(deps.publicUrl), "/"));
     if (!caller) return c.redirect(SIGNED_OUT, 303);
     const { idToken } = await deps.service.sessions.revoke({
       resolved: { id: caller.sessionId, session: caller.session, actor: caller.actor },

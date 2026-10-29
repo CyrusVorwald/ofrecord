@@ -280,8 +280,8 @@ function sharedComponents(schemas: Schemas, operations: readonly OperationDefini
     session: {
       type: "apiKey",
       in: "cookie",
-      name: SESSION_COOKIE,
-      description: "The session cookie set by /auth/callback after sign-in.",
+      name: `__Host-${SESSION_COOKIE}`,
+      description: `The session cookie set by /auth/callback after sign-in; \`${SESSION_COOKIE}\` on a plain-HTTP development deployment.`,
     },
     // An Installation's token, sent as `Authorization: Bearer` (ADR 0014, section 1): each Scope it
     // is granted is a registry operation, named as the OAuth scope `/oauth/token` writes.

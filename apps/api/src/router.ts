@@ -146,10 +146,10 @@ async function deploymentMetaFor(
  * `Idempotency-Key` header on writes. Failures thrown here reach `app.onError`, which answers
  * every route in one shape.
  */
-export function bindRegistry(app: Hono<Env>, service: Service): void {
+export function bindRegistry(app: Hono<Env>, service: Service, publicUrl: string): void {
   for (const op of service.registry.definitions()) {
     app.on(op.method, honoPath(op.path), async (c) => {
-      const caller = await apiCallerFrom(c, service);
+      const caller = await apiCallerFrom(c, { service, publicUrl });
       if (caller === "bad_token") return badTokenResponse(c);
       if (!caller && op.anonymous === "deployment-meta") return deploymentMetaFor(c, service, op);
       if (!caller) return errorResponse(c, notSignedIn());

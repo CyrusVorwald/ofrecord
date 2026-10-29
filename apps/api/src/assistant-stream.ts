@@ -234,11 +234,12 @@ const unknownTurn = {
 export function bindAssistantStream(
   app: Hono<Env>,
   service: Service,
+  publicUrl: string,
   hub = new TurnHub(),
 ): TurnHub {
   /** The person signed in, or the refusal: a token that no longer works is told so (A-25). */
   const signedIn = async (c: Context): Promise<Caller | Response> => {
-    const caller = await apiCallerFrom(c, service);
+    const caller = await apiCallerFrom(c, { service, publicUrl });
     if (caller === "bad_token") return badTokenResponse(c);
     return caller ?? errorResponse(c, notSignedIn());
   };

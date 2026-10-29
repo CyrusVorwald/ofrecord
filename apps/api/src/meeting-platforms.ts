@@ -28,7 +28,10 @@ const ORGANIZATION_SETTINGS = "/settings/organization";
 const NOTIFICATION_LIMIT = 1024 * 1024;
 const CALENDAR_SETTINGS = "/settings/calendar";
 
-export function bindMeetingPlatforms(app: Hono<Env>, deps: { service: Service }): void {
+export function bindMeetingPlatforms(
+  app: Hono<Env>,
+  deps: { service: Service; publicUrl: string },
+): void {
   app.post(
     TEAMS_NOTIFICATIONS_PATH,
     bodyLimit({ maxSize: NOTIFICATION_LIMIT, onError: (c) => c.body(null, 413) }),
