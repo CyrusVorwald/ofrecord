@@ -104,6 +104,8 @@ export function RecordViewsBar({
                 ...(view.id ? { view: view.id } : {}),
                 ...(s.q ? { q: s.q } : {}),
               })}
+              // Current by the View alone, never as a part of a longer address (All).
+              activeOptions={{ exact: true, includeSearch: true }}
               aria-current={view.id === state.viewId ? "page" : undefined}
               className={`${tabLink} max-w-48 shrink-0`}
             >
