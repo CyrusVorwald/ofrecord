@@ -8,12 +8,19 @@ import {
 } from "@ofrecord/ports";
 import { ChatIdentityRow } from "@ofrecord/schemas";
 import { connectChatIdentity } from "@ofrecord/schemas/contracts/chat";
-import { isServiceError, SESSION_TTL_SECONDS, type Service } from "@ofrecord/service";
+import { isServiceError, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { callerFrom, cookieAt, SESSION_COOKIE, secure, WEB_CHANNEL } from "./caller.ts";
+import {
+  callerFrom,
+  cookieAt,
+  SESSION_COOKIE,
+  secure,
+  TAB_SESSION_COOKIE,
+  WEB_CHANNEL,
+} from "./caller.ts";
 import {
   connectCodePage,
   connectConfirmPage,
@@ -335,7 +342,7 @@ function bindTeamsTab(app: Hono<Env>, deps: ChatDeps): void {
       const created = await deps.service.sessions.create({ signedIn, channel: WEB_CHANNEL });
       setCookie(c, SESSION_COOKIE, created.token, {
         ...cookieAt(secure(deps.publicUrl), "/"),
-        ...TAB_COOKIE,
+        ...TAB_SESSION_COOKIE,
       });
       return c.body(null, 204);
     } catch (error) {
@@ -344,19 +351,6 @@ function bindTeamsTab(app: Hono<Env>, deps: ChatDeps): void {
     }
   });
 }
-
-/**
- * The tab's session cookie: Teams' frame alone keeps it, as a third-party cookie partitioned by
- * Teams, `Secure` even in development, and `__Host-` on HTTPS as the session cookie is.
- */
-const TAB_COOKIE = {
-  httpOnly: true,
-  sameSite: "None",
-  secure: true,
-  partitioned: true,
-  path: "/",
-  maxAge: SESSION_TTL_SECONDS,
-} as const;
 
 /** The token the tab posted, and the Organization: the one it names, or the deployment's. */
 async function tabRequest(c: Context, fallback: string | undefined) {

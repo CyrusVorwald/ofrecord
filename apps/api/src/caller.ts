@@ -11,6 +11,7 @@ import {
   isServiceError,
   type ResolvedLink,
   type ResolvedSession,
+  SESSION_TTL_SECONDS,
   type Service,
 } from "@ofrecord/service";
 import type { Context } from "hono";
@@ -26,6 +27,21 @@ import type { CookiePrefixOptions } from "hono/utils/cookie";
  */
 /** The session cookie's name, `__Host-ofrecord_session` on an HTTPS deployment (`cookieAt`). */
 export const SESSION_COOKIE = "ofrecord_session";
+
+/**
+ * The Teams tab's session cookie (DECISIONS.md, the Teams tab): Teams' frame alone keeps it, as a
+ * third-party cookie partitioned by Teams (CHIPS), `Secure` even in development, and `__Host-` on
+ * HTTPS as the session cookie is (`cookieAt` before it). Setting and deleting both spread it,
+ * since a browser deletes a partitioned cookie only by these same attributes, in its partition.
+ */
+export const TAB_SESSION_COOKIE = {
+  httpOnly: true,
+  sameSite: "None",
+  secure: true,
+  partitioned: true,
+  path: "/",
+  maxAge: SESSION_TTL_SECONDS,
+} as const;
 
 /** Whether the deployment's public address is HTTPS, so its cookies are `Secure` and prefixed. */
 export const secure = (publicUrl: string) => new URL(publicUrl).protocol === "https:";

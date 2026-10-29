@@ -25,6 +25,7 @@ import {
   logFailure,
   SESSION_COOKIE,
   secure,
+  TAB_SESSION_COOKIE,
   WEB_CHANNEL,
 } from "./caller.ts";
 import { header, lead, page } from "./pages.ts";
@@ -354,7 +355,11 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
 
   app.post("/auth/sign-out", async (c) => {
     const caller = await callerFrom(c, deps);
-    deleteCookie(c, SESSION_COOKIE, cookieAt(secure(deps.publicUrl), "/"));
+    // The web app's session cookie and the Teams tab's partitioned one: the answer cannot tell
+    // which this browser holds, and a deletion that names no cookie it holds is nothing.
+    const at = cookieAt(secure(deps.publicUrl), "/");
+    deleteCookie(c, SESSION_COOKIE, at);
+    deleteCookie(c, SESSION_COOKIE, { ...at, ...TAB_SESSION_COOKIE });
     if (!caller) return c.redirect(SIGNED_OUT, 303);
     const { idToken } = await deps.service.sessions.revoke({
       resolved: { id: caller.sessionId, session: caller.session, actor: caller.actor },
