@@ -10293,6 +10293,13 @@
             "type": "string",
             "x-ofrecord-open-enum": true
           },
+          "too_large": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-ofrecord-since": "2026-10-21"
+          },
           "undo_until": {
             "type": [
               "string",
@@ -10366,6 +10373,7 @@
           "discarded_at",
           "discarded_by_actor_id",
           "kept",
+          "too_large",
           "defaults_left_out"
         ],
         "type": "object"
@@ -24657,7 +24665,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 316662650: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot check: an import's defaults_left_out and apply-import's import-too-large",
+      "reason": "quality api sub-lane 2: get-meta's toolsets carry default (R-2), and the session cookie is __Host-ofrecord_session over HTTPS (A-12, owner 2026-10-28); records-lists part 3 (review B1): get-view-reach, whom a View reaches beyond the person asking, named before it is made private or deleted; records-lists part 4 rebased onto main 6e1ba34cb: list-imports, an import column's auto_mapped, an address's parts, on_match and possible_duplicates, map-import's address parts and on_match, and the import a history value names; after review: match_by, plan_version, skip_reason, discarded_at and discarded_by_actor_id on an import, apply-import's plan_version, undo-import's confirm and undo-unconfirmed, discard-import and restore-import, and the @id mapping key; after the re-check: apply-import's plan_version required, an import row's matched_by, an import's applying_at and apply_error, the import_done notice and an Inbox notice's import, and create-record's defaults_left_out; after the spot checks: an import's defaults_left_out and too_large, and apply-import's import-too-large",
       "date": "2026-10-29",
       "allowed_breaking": {
         "reason": "apply-import is new in 2026-10-21, which is not released, so no caller sends it without plan_version (review R2-N5)",
