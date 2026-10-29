@@ -43,10 +43,20 @@ describe.skipIf(!hasDatabase())("meeting platforms' and calendars' paths", () =>
     expect((await notify(org, unknown)).status).toBe(202);
   });
 
-  it("sends a calendar's return to sign-in without a session, and to the settings with one", async () => {
+  it("sends a calendar's or mailbox's return to sign-in without a session, saying it expired, and to the settings with one", async () => {
     const anonymous = await t.app.request("/calendar/connected?code=c&state=s");
     expect(anonymous.status).toBe(302);
-    expect(anonymous.headers.get("location")).toContain("/auth/sign-in");
+    // The code is dropped, so the page signed in to says the trip did not finish.
+    expect(anonymous.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fsettings%2Fcalendar%3Fcalendar%3Dexpired",
+    );
+    // A cancel sent nothing to drop: the page alone.
+    const away = await t.app.request("/calendar/connected?error=access_denied&state=s");
+    expect(away.headers.get("location")).toBe("/auth/sign-in?return_to=%2Fsettings%2Fcalendar");
+    const mailbox = await t.app.request("/accounts/connected?code=c&state=s");
+    expect(mailbox.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fsettings%2Faccounts%3Faccount%3Dexpired",
+    );
     const cookie = await t.cookieFor("requester");
     const forged = await t.app.request("/calendar/connected?code=c&state=forged", {
       headers: { cookie },
@@ -58,11 +68,17 @@ describe.skipIf(!hasDatabase())("meeting platforms' and calendars' paths", () =>
     expect(cancelled.headers.get("location")).toBe("/settings/calendar");
   });
 
-  it("sends the tenant consent's returns to sign-in without a session, and declined, forged, or unavailable to the settings (SB-1)", async () => {
+  it("sends the tenant consent's returns to sign-in without a session, saying they expired, and declined, forged, or unavailable to the settings (SB-1)", async () => {
     const anonymous = await t.app.request(
       "/microsoft/consented?tenant=x&state=s&admin_consent=True",
     );
-    expect(anonymous.headers.get("location")).toContain("/auth/sign-in");
+    expect(anonymous.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fsettings%2Forganization%3Ftenant%3Dexpired",
+    );
+    const unsigned = await t.app.request("/microsoft/signed-in?code=c&state=s");
+    expect(unsigned.headers.get("location")).toBe(
+      "/auth/sign-in?return_to=%2Fsettings%2Forganization%3Ftenant%3Dexpired",
+    );
     const cookie = await t.cookieFor("admin");
     const at = (path: string) => t.app.request(path, { headers: { cookie } });
     const declined = await at("/microsoft/consented?error=access_denied&state=s");

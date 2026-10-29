@@ -44,7 +44,8 @@ export function bindMeetingPlatforms(
 
   /**
    * A person's own connection's return to its settings page: `?<param>=connected`, or `expired`
-   * when refused; a cancel at the provider changes nothing and says nothing.
+   * when refused or when a return without a session dropped the code; a cancel at the provider
+   * changes nothing and says nothing.
    */
   const settingsReturn = (
     path: string,
@@ -58,6 +59,7 @@ export function bindMeetingPlatforms(
       finish,
       done: (page) => `${page}?${param}=connected`,
       cancelled: (page) => page,
+      unfinished: (page) => `${page}?${param}=expired`,
       refused: (c, page) => c.redirect(`${page}?${param}=expired`, 302),
     });
   settingsReturn(calendarReturnPath, CALENDAR_SETTINGS, "calendar", (caller, input) =>
@@ -72,6 +74,8 @@ export function bindMeetingPlatforms(
   // the tenant it was granted in, and the administrator then signs in to it, which proves it.
   // Entra sends `error` instead of what it granted when the administrator declined.
   const declined = (page: string) => `${page}?tenant=declined`;
+  // A return without a session drops what Entra sent, so the trip must begin again.
+  const expired = (page: string) => `${page}?tenant=expired`;
   providerReturn(app, deps, microsoftTenantPaths.consented, {
     page: () => ORGANIZATION_SETTINGS,
     read: (c) => {
@@ -85,7 +89,8 @@ export function bindMeetingPlatforms(
     // On to the tenant's own sign-in, which proves it.
     done: (_page, signIn) => signIn,
     cancelled: declined,
-    refused: (c, page) => c.redirect(`${page}?tenant=expired`, 302),
+    unfinished: expired,
+    refused: (c, page) => c.redirect(expired(page), 302),
   });
   providerReturn(app, deps, microsoftTenantPaths.signedIn, {
     page: () => ORGANIZATION_SETTINGS,
@@ -93,6 +98,7 @@ export function bindMeetingPlatforms(
     finish: (caller, input) => deps.service.microsoftTenant.finish(caller, input),
     done: (page) => `${page}?tenant=connected`,
     cancelled: declined,
+    unfinished: expired,
     // A tenant another Organization connected is taken; any other refusal, an expired trip.
     refused: (c, page, error) =>
       c.redirect(`${page}?tenant=${error.code === "refused" ? "taken" : "expired"}`, 302),
