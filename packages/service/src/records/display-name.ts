@@ -195,3 +195,29 @@ export const caseUpdated = (
     payload: { case_id: c.id, changed },
     ...options,
   }));
+
+/**
+ * The Records whose display name now may contain the ILIKE pattern `like` (`containing`): those
+ * holding a current text value that contains it on one line, and those whose current reference
+ * names one of them. A superset of the Records the name matches, read from the values once and
+ * set-wise, so a search checks `displayNameOf` for these alone and never builds every Record's name
+ * (end of wave 7: 30,000 Parties took 0.7 s a read, three reads a search). Read under the caller's
+ * row security, as the name is. Only for the name now: as of an instant the values then decide.
+ */
+export const mayBeNamed = (like: string): SQL => {
+  // A pattern without white space matches the text as stored wherever it matches it on one line,
+  // so only one with a space pays for the line's folding.
+  const text = /\s/.test(like)
+    ? sql`btrim(regexp_replace(v.value #>> '{}', '\\s+', ' ', 'g'))`
+    : sql`(v.value #>> '{}')`;
+  return sql`(
+  WITH said AS (
+    SELECT DISTINCT v.record_id FROM attribute_values v
+     WHERE v.active_until IS NULL AND v.record_id IS NOT NULL AND jsonb_typeof(v.value) = 'string'
+       AND ${text} ILIKE ${like})
+  SELECT record_id FROM said
+  UNION
+  SELECT v.record_id FROM attribute_values v
+   WHERE v.active_until IS NULL AND v.record_id IS NOT NULL
+     AND v.reference_record_id = ANY(ARRAY(SELECT record_id FROM said)))`;
+};

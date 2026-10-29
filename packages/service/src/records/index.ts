@@ -44,7 +44,7 @@ import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from
 import { clearNewRecord } from "../unsent/index.ts";
 import { valueCheckOptions } from "../value-era.ts";
 import { archiveRefusal, clearedDefaultRefusal, listAttributeUses } from "./attribute-uses.ts";
-import { displayNameOf, recordDisplayNames } from "./display-name.ts";
+import { displayNameOf, mayBeNamed, recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -780,7 +780,14 @@ async function recordListWhere(
       ).where
     : sql`true`;
   const { q } = input;
-  const searched = q === undefined ? sql`true` : sql`t.title ILIKE ${containing(q)}`;
+  // Now, only the Records whose values may name them build their name (`mayBeNamed`); as of an
+  // instant, the values then decide, so each Record's is built.
+  const searched =
+    q === undefined
+      ? sql`true`
+      : asOf
+        ? sql`t.title ILIKE ${containing(q)}`
+        : sql`records.id IN ${mayBeNamed(containing(q))} AND t.title ILIKE ${containing(q)}`;
   const chosen = only ? sql`records.id = ANY(${uuidArray([...only])})` : sql`true`;
   const kept = leftOut?.length
     ? sql`(records.project_id IS NULL OR NOT records.project_id = ANY(${uuidArray([...leftOut])}))`
