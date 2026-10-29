@@ -393,7 +393,7 @@ function CommentRow({
     if ("case_id" in place.subject) url.searchParams.set("tab", "history");
     url.hash = rowId(comment.id);
     setCopyProblem(undefined);
-    void copyLink(url.toString(), "Link copied", setCopyProblem);
+    void copyLink(url.toString(), "the comment", { onRefused: setCopyProblem });
   };
   const endEdit = () => {
     onEditEnd();

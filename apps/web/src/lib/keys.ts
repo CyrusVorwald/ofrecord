@@ -127,6 +127,7 @@ export const keys = {
   /** The Views of a Project the reader subscribes to (wave 6). */
   viewSubscriptions: (projectId: string) => ["view-subscriptions", projectId] as const,
   /** Whom a View reaches beyond its owner, which making it private or deleting it takes. */
+  viewReaches: (projectId: string) => ["view-reach", projectId] as const,
   viewReach: (projectId: string, viewId: string) => ["view-reach", projectId, viewId] as const,
   chatIdentities: () => ["chat-identities"] as const,
   chatWorkspaces: () => ["chat-workspaces"] as const,

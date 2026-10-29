@@ -183,6 +183,8 @@ export function useViewActs({
     clear();
   };
   return {
+    /** On a phone, which has a select of every View and no tabs. */
+    phone,
     saved,
     current,
     unknown,

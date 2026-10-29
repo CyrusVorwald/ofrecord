@@ -93,7 +93,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
       .getByRole("button", { name: "Actions for the comment by Riley Requester" })
       .click();
     await page.getByRole("menuitem", { name: "Copy link" }).click();
-    await expect(toast(page, "Link copied")).toBeVisible();
+    await expect(toast(page, "Copied the link to the comment.")).toBeVisible();
     const link = await page.evaluate(() => navigator.clipboard.readText());
     expect(link).toMatch(/\?tab=history#comment-/);
     const opened = await page.context().newPage();

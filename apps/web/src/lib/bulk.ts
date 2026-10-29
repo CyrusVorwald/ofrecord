@@ -9,7 +9,7 @@ import {
   readAfter,
   sendCommand,
 } from "./command";
-import { copyText } from "./copy-link";
+import { copiedWords, copyText } from "./copy-link";
 import { uuidv7 } from "./ids";
 import { applyEdit, type StoreEdit, sendWrite } from "./writes";
 
@@ -319,6 +319,7 @@ export async function copyLinks(hrefs: string[]) {
   const links = hrefs.map((href) => new URL(href, window.location.origin).href);
   await copyText(
     links.join("\n"),
-    `Copied ${links.length} ${links.length === 1 ? "link" : "links"}.`,
+    links.length === 1 ? copiedWords() : `Copied the links to ${links.length} cases.`,
+    { refused: links.length === 1 ? undefined : "The links could not be copied." },
   );
 }

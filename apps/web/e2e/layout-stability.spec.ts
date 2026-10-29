@@ -5,7 +5,7 @@ import { measureCls } from "./support/cls.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, phone } from "./support/page.ts";
 import { countPresses, expectPresses } from "./support/presses.ts";
-import { cleanUp, projectWithTemplate } from "./support/projects.ts";
+import { cleanUp, projectId, projectWithTemplate } from "./support/projects.ts";
 import { boxOf, expectInPlace, expectStill, expectStillOnEach } from "./support/stability.ts";
 
 /**
@@ -791,5 +791,53 @@ test("beside the pane at 1280 and 1440, a drill and its Clear filters show, the 
           `${width}`,
         ).toBe(false);
     }
+  }
+});
+
+test("a View opened from More views is brought into the tabs' view, and More views stays (records-lists part 3, R2-S3)", async ({
+  page,
+  signedIn,
+}) => {
+  test.skip(phone(page), "The desktop's tabs; a phone chooses its View from a select.");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const run = marker();
+  const { ctx } = await signedIn("reviewer");
+  const project = (await projectId(ctx, "purchasing")) as string;
+  const made: string[] = [];
+  try {
+    // Four of the reader's own Views, named to sort first: three are tabs, the fourth is listed.
+    for (const n of [1, 2, 3, 4]) {
+      const view = await api(ctx).post<{ id: string }>(`/api/v1/projects/${project}/views`, {
+        name: `0${n} View with a name long enough to need room ${run}`,
+        definition: {
+          filter: { field: "overdue", op: "is", value: true },
+          sort: "updated",
+          direction: "desc",
+          group: "none",
+        },
+      });
+      made.push(view.id);
+    }
+    await page.goto("/projects/purchasing/cases?view=active&final_state=active");
+    const more = page.getByRole("button", { name: "More views" });
+    await more.click();
+    await page.getByRole("menuitem", { name: new RegExp(`^04 View .*${run}`) }).click();
+    const tab = page
+      .getByRole("navigation", { name: "Views" })
+      .getByRole("link", { name: new RegExp(`^04 View .*${run}`) });
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect(tab).toBeInViewport({ ratio: 1 });
+    const strip = await tab.evaluate((el) => {
+      const at = el.getBoundingClientRect();
+      const room = (el.parentElement as HTMLElement).getBoundingClientRect();
+      return at.left >= room.left - 1 && at.right <= room.right + 1;
+    });
+    expect(strip, "the current tab wholly inside the tabs' strip").toBe(true);
+    await expect(more).toBeVisible();
+  } finally {
+    for (const id of made)
+      await ctx.delete(`/api/v1/projects/${project}/views/${id}`, {
+        headers: { "content-type": "application/json" },
+      });
   }
 });

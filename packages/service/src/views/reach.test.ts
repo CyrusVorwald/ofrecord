@@ -42,7 +42,7 @@ describe.skipIf(!hasDatabase())("get-view-reach", () => {
     await h.run("favourite-view", "requester", of);
     await h.run("subscribe-view", "requester", of);
     await h.run("subscribe-view", "reviewer", of);
-    // The owner's own follow is not someone else's loss.
+    // The asker's own follow is not someone else's loss.
     await h.run("favourite-view", "admin", of);
     await h.run("pin-view", "admin", { ...of, process_id: processId });
     expect(await reach("admin")).toEqual({ people: 2, pages: 1 });

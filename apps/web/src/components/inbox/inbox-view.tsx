@@ -337,7 +337,14 @@ export function InboxView({
         run: () => setSnoozing({ rows: these }),
       },
       selectAction(row.id, picked),
-      ...(row.case ? [copyLinkAction(`/projects/${slugOf(row)}/cases/${row.case.id}`)] : []),
+      ...(row.case
+        ? [
+            copyLinkAction(
+              `/projects/${slugOf(row)}/cases/${row.case.id}`,
+              `Case ${row.case.number}`,
+            ),
+          ]
+        : []),
       {
         id: "done",
         label: `Done${many}`,

@@ -13,7 +13,15 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, UsersIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { OFFLINE_REASON, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { SaveAsNewView } from "@/components/save-as-new-view";
@@ -81,6 +89,7 @@ export function ViewsBar({
   const { tabs, tabsClass } = useTabsOverflow();
   const phone = useIsMobile();
   const { current, changed, unknown } = acts;
+  useCurrentTabInView(tabs, unknown ? undefined : current.id);
   const builtIn = useShownBuiltInViews(builtInViews, projectId, current.id);
   const kept = new Set(useQuery(favouriteViews).data?.items.map((f) => f.view_id) ?? []);
   const { inline, overflow } = tabsOf(builtIn, acts, session.actor.id, kept);
@@ -180,6 +189,12 @@ export function ViewsBar({
                 current={!unknown && view.id === current.id}
                 changed={changed}
                 onClick={acts.clear}
+                onFocus={(event) => {
+                  // Reached by the keyboard, a tab is brought into view; a pointer's press never
+                  // scrolls the strip under it (B2).
+                  if (event.currentTarget.matches(":focus-visible"))
+                    reveal(event.currentTarget, tabs.current);
+                }}
                 menu={
                   view.row &&
                   (!phone && view.id === current.id ? (
@@ -265,20 +280,26 @@ const asView = (row: ViewActs["saved"][number]): View => ({
 });
 
 /**
- * The tabs and the rest: the built-in Views, then the reader's tabs, their own saved Views and the
- * shared ones they keep among their favorites, the first few, and the current View wherever it is
- * (owner, 28 October); every other saved View, shared ones included, under More views.
+ * The tabs and the rest: the built-in Views; then every saved View the reader keeps among their
+ * favorites, which is their pin and always a tab (owner, 28 October; review R2-S2); then their own
+ * saved Views, by name, in the places left of the first few; and the current View wherever it is.
+ * Every saved View that is not a kept tab, shared ones included, is listed under More views, the
+ * current one too, so opening one from there leaves More views where it was (R2-S3).
  */
 function tabsOf(builtIn: View[], acts: ViewActs, reader: string, kept: Set<string>) {
-  const theirs = acts.saved.filter((r) => r.owner_actor_id === reader || kept.has(r.id));
-  const first = theirs.slice(0, SAVED_TABS);
+  const favorites = acts.saved.filter((r) => kept.has(r.id));
+  const room = Math.max(0, SAVED_TABS - favorites.length);
+  const own = acts.saved
+    .filter((r) => r.owner_actor_id === reader && !kept.has(r.id))
+    .slice(0, room);
+  const pinned = acts.saved.filter((r) => favorites.includes(r) || own.includes(r));
   const current = acts.current.row;
   const inline: View[] = [
     ...builtIn,
-    ...first.map(asView),
-    ...(current && !first.includes(current) ? [asView(current)] : []),
+    ...pinned.map(asView),
+    ...(current && !pinned.includes(current) ? [asView(current)] : []),
   ];
-  const overflow = acts.saved.filter((r) => !inline.some((v) => v.id === r.id)).map(asView);
+  const overflow = acts.saved.filter((r) => !pinned.includes(r)).map(asView);
   return { inline, overflow };
 }
 
@@ -288,12 +309,14 @@ function ViewTab({
   current,
   changed,
   onClick,
+  onFocus,
   menu,
 }: {
   view: View;
   current: boolean;
   changed: boolean;
   onClick: () => void;
+  onFocus: (event: FocusEvent<HTMLAnchorElement>) => void;
   menu: ReactNode;
 }) {
   return (
@@ -303,6 +326,7 @@ function ViewTab({
         to="."
         search={() => openView(view.id, view.search)}
         onClick={onClick}
+        onFocus={onFocus}
         // The router would mark All's tab under every View; the tab is the View the list came from.
         activeOptions={{ exact: true }}
         aria-current={current ? "page" : undefined}
@@ -384,6 +408,26 @@ function MoreViews({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** Scrolls `tab` into `strip`'s view, nearest edge first, when it is not wholly in view there. */
+function reveal(tab: HTMLElement | null, strip: HTMLElement | null) {
+  if (!tab || !strip) return;
+  const at = tab.getBoundingClientRect();
+  const room = strip.getBoundingClientRect();
+  if (at.left >= room.left - 0.5 && at.right <= room.right + 0.5) return;
+  tab.scrollIntoView({ inline: "nearest", block: "nearest" });
+}
+
+/**
+ * Brings the current View's tab into the strip's view when the current View changes, as one
+ * opened from More views is placed last (review R2-S3); a tab already wholly in view, as one a
+ * pointer just pressed, is left where it is, so nothing moves under the pointer (B2).
+ */
+function useCurrentTabInView(strip: RefObject<HTMLDivElement | null>, viewId: string | undefined) {
+  useEffect(() => {
+    if (viewId) reveal(document.getElementById(tabId(viewId)), strip.current);
+  }, [viewId, strip]);
 }
 
 /** The View tabs' row, its end fading while they run past the room it has, measured as it resizes. */
