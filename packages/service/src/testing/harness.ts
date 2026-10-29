@@ -192,6 +192,18 @@ export interface Harness {
    * open and waiting on the approver.
    */
   purchaseToApproval(input?: { vendor?: string; item?: string }): Promise<StartedCase>;
+  /**
+   * A case of a one-Requirement Process, Sign-off, whose Approval (Approve, Reject) is emailed to
+   * the approver at once, with the link that message carries: a lighter case than
+   * `purchaseToApproval` for a test about the emailed page rather than the purchase flow (quality
+   * api D-18). `title` names the case and is in its email.
+   */
+  emailedApproval(title: string): Promise<{
+    case: StartedCase["case"];
+    message: OutboundEmail;
+    secret: string;
+    link: ResolvedLink;
+  }>;
   /** As `run`, returning the status and the replay flag too. */
   runFull<T = unknown>(
     operation: string,
@@ -678,6 +690,64 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     await decide("reviewer", c.id, "budget", "Approve");
     return decide<StartedCase>("reviewer", c.id, "legal", "Approve");
   };
+  let signOff: string | undefined;
+  /** The Sign-off Process, created once: its own object, named by Name, and one Approval to the Approver. */
+  const signOffProcess = async () => {
+    if (signOff) return signOff;
+    const projectId = organization.projectId;
+    const created = (
+      await runFull("create-process", "admin", {
+        project_id: projectId,
+        name: "Sign-off",
+        slug: "sign-off",
+      })
+    ).body as { id: string; intake_form_slug: string | null };
+    // The template's Roles, the approver's Approver among them.
+    if (!purchase) await installPurchaseRequest();
+    await runFull("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: created.id,
+      definition: {
+        schemaVersion: purchaseRequestTemplate.process.definition.schemaVersion,
+        name: "Sign-off",
+        intake: created.intake_form_slug,
+        milestones: [
+          { id: "signed", name: "Signed off", requires: ["approval"], final: "approved" },
+        ],
+        requirements: [
+          {
+            id: "approval",
+            name: "Approval",
+            kind: "approval",
+            satisfiedBy: { any: true },
+            assignment: { role: "Approver" },
+            outcomes: [
+              { name: "Approve", effect: "satisfies" },
+              { name: "Reject", effect: "rejects" },
+            ],
+          },
+        ],
+      },
+    });
+    signOff = created.id;
+    return signOff;
+  };
+  const emailedApproval: Harness["emailedApproval"] = async (title) => {
+    const started = (
+      await runFull("start-case", "requester", {
+        project_id: organization.projectId,
+        process_id: await signOffProcess(),
+        intake_values: { name: title },
+      })
+    ).body as StartedCase;
+    await drain();
+    const message = (await mailTo("approver")).findLast((m) => m.text.includes(title));
+    if (!message) throw new Error(`No email to the approver about ${title}.`);
+    const secret = linkIn(message);
+    const resolved = await service.resolveMagicLink(secret);
+    if (!resolved.ok) throw new Error(`The approver's link did not open: ${resolved.reason}.`);
+    return { case: started.case, message, secret, link: resolved.link };
+  };
   type Grants = { items: { id: string; role_id: string; project_id: string | null }[] };
   const grantsOf = async (person: Person) =>
     (
@@ -855,6 +925,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     startPurchase,
     bindQuoteAndJustification,
     purchaseToApproval,
+    emailedApproval,
     runFull,
     runAll,
     addMember,
