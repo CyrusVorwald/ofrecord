@@ -93,6 +93,8 @@ catalog:
   "@vitejs/plugin-react": 6.1.1
   vitest: 4.1.11
   jsdom: 30.0.1
+  "@testing-library/dom": 10.4.2
+  "@testing-library/jest-dom": 6.9.1
   "@playwright/test": 1.63.0
   "@biomejs/biome": 2.5.13
   drizzle-kit: 0.31.10

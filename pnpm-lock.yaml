@@ -319,6 +319,12 @@ catalogs:
     '@tanstack/react-start':
       specifier: 1.168.60
       version: 1.168.60
+    '@testing-library/dom':
+      specifier: 10.4.2
+      version: 10.4.2
+    '@testing-library/jest-dom':
+      specifier: 6.9.1
+      version: 6.9.1
     '@tiptap/core':
       specifier: 3.31.4
       version: 3.31.4
@@ -640,6 +646,12 @@ importers:
       '@tailwindcss/oxide':
         specifier: 'catalog:'
         version: 4.3.3
+      '@testing-library/dom':
+        specifier: 'catalog:'
+        version: 10.4.2
+      '@testing-library/jest-dom':
+        specifier: 'catalog:'
+        version: 6.9.1
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.4
@@ -652,6 +664,9 @@ importers:
       '@types/ws':
         specifier: 'catalog:'
         version: 8.18.1
+      jsdom:
+        specifier: 'catalog:'
+        version: 30.0.1
       react:
         specifier: 'catalog:'
         version: 19.3.0
