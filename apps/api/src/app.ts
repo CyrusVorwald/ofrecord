@@ -244,7 +244,7 @@ export function createApp(options: AppOptions): App {
     service,
     sameSite,
     kms: profile.ports.kms,
-    secureCookies: new URL(profile.publicUrl).protocol === "https:",
+    publicUrl: profile.publicUrl,
   });
   bindChat(app, {
     service,
@@ -254,10 +254,16 @@ export function createApp(options: AppOptions): App {
     publicUrl: profile.publicUrl,
   });
   bindDeliveryReports(app, { service, email: profile.ports.email });
-  bindMeetingPlatforms(app, { service });
+  bindMeetingPlatforms(app, { service, publicUrl: profile.publicUrl });
   bindVerify(app, { service });
-  bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
-  const turns = bindAssistantStream(app, service);
+  bindEventStream(app, {
+    service,
+    publicUrl: profile.publicUrl,
+    clock,
+    hub,
+    ...(streamTiming ? { timing: streamTiming } : {}),
+  });
+  const turns = bindAssistantStream(app, service, profile.publicUrl);
   bindOAuth(app, {
     service,
     publicUrl: profile.publicUrl,
@@ -270,7 +276,7 @@ export function createApp(options: AppOptions): App {
     enabled: profile.defaults.mcp_enabled,
     judgements: profile.defaults.mcp_tier4_enabled,
   });
-  bindRegistry(app, service);
+  bindRegistry(app, service, profile.publicUrl);
   app.get(
     `${API_BASE}/openapi.json`,
     servedDocument(() => openApiDocument(service.registry.definitions())),

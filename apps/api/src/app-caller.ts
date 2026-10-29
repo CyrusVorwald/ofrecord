@@ -50,8 +50,9 @@ export function badTokenResponse(c: Context): Response {
 /** What an `/api` request is made as: an App by its token, else the person its cookie names. */
 export async function apiCallerFrom(
   c: Context,
-  service: Service,
+  deps: { service: Service; publicUrl: string },
 ): Promise<Caller | "bad_token" | null> {
+  const { service } = deps;
   if (bearerToken(c)) {
     const app = await appTokenOf(c, service);
     if (!app) return "bad_token";
@@ -64,5 +65,5 @@ export async function apiCallerFrom(
       app: app.app,
     };
   }
-  return callerFrom(c, { service });
+  return callerFrom(c, deps);
 }

@@ -3,7 +3,7 @@ import { grantedScope, redirectAllowed, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { callerFrom } from "./caller.ts";
+import { callerFrom, cookieAt, prefixOf, secure } from "./caller.ts";
 import {
   badRequestPage,
   consentPage,
@@ -232,7 +232,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
 
   /** The person's session and Organization, or the answer that gets them there. */
   async function person(c: Context, fields: Fields, post: boolean) {
-    const caller = await callerFrom(c, { service });
+    const caller = await callerFrom(c, { service, publicUrl });
     if (!caller) {
       const here = post
         ? `/oauth/authorize?${new URLSearchParams(carried(fields))}`
@@ -249,7 +249,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     return {
       caller,
       who,
-      chooser: choices(fields, who.organization.slug, organizations, lastOf(c)),
+      chooser: choices(fields, who.organization.slug, organizations, lastOf(c, publicUrl)),
     };
   }
 
@@ -545,11 +545,11 @@ const remember = (c: Context, slug: string, publicUrl: string) =>
   setCookie(c, LAST_ORGANIZATION_COOKIE, slug, {
     httpOnly: true,
     sameSite: "Lax",
-    secure: new URL(publicUrl).protocol === "https:",
-    path: "/oauth",
     maxAge: 365 * 24 * 60 * 60,
+    ...cookieAt(secure(publicUrl), "/oauth"),
   });
-const lastOf = (c: Context) => getCookie(c, LAST_ORGANIZATION_COOKIE);
+const lastOf = (c: Context, publicUrl: string) =>
+  getCookie(c, LAST_ORGANIZATION_COOKIE, prefixOf(secure(publicUrl), "/oauth"));
 
 /** The fields of the request the consent form and a chooser link carry, as they were asked. */
 const carried = (fields: Fields): Record<string, string> =>

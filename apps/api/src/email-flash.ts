@@ -3,6 +3,7 @@ import { seal, unseal } from "@ofrecord/service/sealed";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { cookieAt, prefixOf } from "./caller.ts";
 import type { ParticipantDone, Typed } from "./email-pages.ts";
 
 /**
@@ -46,11 +47,10 @@ export async function keepFlash(
   const sealed = await seal(kms, flash, contextOf(at.linkId));
   if (sealed.length > MOST) return false;
   setCookie(c, COOKIE, sealed, {
-    path: `/email/${at.secret}`,
     httpOnly: true,
     sameSite: "Lax",
-    secure: at.secure,
     maxAge: 600,
+    ...cookieAt(at.secure, `/email/${at.secret}`),
   });
   return true;
 }
@@ -59,11 +59,12 @@ export async function keepFlash(
 export async function takeFlash(
   c: Context,
   kms: KmsPort,
-  at: { secret: string; linkId: string },
+  at: { secret: string; linkId: string; secure: boolean },
 ): Promise<Flash | undefined> {
-  const sealed = getCookie(c, COOKIE);
+  const cookie = cookieAt(at.secure, `/email/${at.secret}`);
+  const sealed = getCookie(c, COOKIE, cookie.prefix);
   if (!sealed) return undefined;
-  deleteCookie(c, COOKIE, { path: `/email/${at.secret}` });
+  deleteCookie(c, COOKIE, cookie);
   return unseal(kms, Kept, sealed, contextOf(at.linkId)).catch(() => undefined);
 }
 
@@ -89,11 +90,10 @@ export async function keepCodeProof(
   const value = { proof, expires: Date.now() + PROOF_SECONDS * 1000 };
   const sealed = await seal(kms, value, codeContext(at.linkId));
   setCookie(c, CODE_COOKIE, sealed, {
-    path: `/email/${at.secret}`,
     httpOnly: true,
     sameSite: "Lax",
-    secure: at.secure,
     maxAge: PROOF_SECONDS,
+    ...cookieAt(at.secure, `/email/${at.secret}`),
   });
 }
 
@@ -101,10 +101,10 @@ export async function keepCodeProof(
 export async function codeProof(
   c: Context,
   kms: KmsPort,
-  linkId: string,
+  at: { secret: string; linkId: string; secure: boolean },
 ): Promise<string | undefined> {
-  const sealed = getCookie(c, CODE_COOKIE);
+  const sealed = getCookie(c, CODE_COOKIE, prefixOf(at.secure, `/email/${at.secret}`));
   if (!sealed) return undefined;
-  const held = await unseal(kms, Proof, sealed, codeContext(linkId)).catch(() => undefined);
+  const held = await unseal(kms, Proof, sealed, codeContext(at.linkId)).catch(() => undefined);
   return held && held.expires > Date.now() ? held.proof : undefined;
 }

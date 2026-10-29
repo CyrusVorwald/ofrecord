@@ -1,7 +1,7 @@
 import { createDb } from "@ofrecord/db";
 import { databaseUrl, testPoolLimits } from "@ofrecord/db/testing";
 import { PortError } from "@ofrecord/ports";
-import { ServiceError } from "@ofrecord/service";
+import { SESSION_TTL_SECONDS, ServiceError } from "@ofrecord/service";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.ts";
 import { type Pending, SIGN_IN_COOKIE, safeReturnTo, seal } from "./auth.ts";
@@ -91,6 +91,53 @@ describe("sign-in flow", async () => {
     expect(malformedPage).toContain('href="/auth/sign-in"');
     const empty = await single.request("/auth/sign-in?organization=");
     expect(empty.status).toBe(302);
+  });
+
+  it("names its cookies __Host- on path / on an HTTPS deployment, and reads no bare one there", async () => {
+    const https = createApp({ profile: { ...profile, publicUrl: "https://ofrecord.example" }, db });
+    const { identity } = profile.ports;
+    const begun = { url: "https://idp.test/auth", state: "s", nonce: "n", codeVerifier: "v" };
+    vi.spyOn(identity, "beginSignIn").mockResolvedValue(begun);
+    const started = await https.app.request("/auth/sign-in?organization=example");
+    const signInCookie = started.headers.get("set-cookie") ?? "";
+    expect(signInCookie).toMatch(
+      /^__Host-ofrecord_signin=[\w-]+; Max-Age=600; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
+    );
+    // The callback takes the sign-in cookie back and sets the session's.
+    const claims = { issuer: "https://idp.test", subject: "s", idToken: "t" };
+    vi.spyOn(identity, "completeSignIn").mockResolvedValueOnce(claims);
+    vi.spyOn(https.service, "signIn").mockResolvedValueOnce({} as never);
+    vi.spyOn(https.service.sessions, "create").mockResolvedValueOnce({ token: "tok" } as never);
+    const back = await https.app.request("/auth/callback?code=x&state=s", {
+      headers: { cookie: signInCookie.split(";")[0] as string },
+    });
+    expect(back.status).toBe(302);
+    expect(back.headers.getSetCookie()).toEqual([
+      "__Host-ofrecord_signin=; Max-Age=0; Path=/; Secure",
+      `__Host-ofrecord_session=tok; Max-Age=${SESSION_TTL_SECONDS}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+    ]);
+    // The session is read under its prefixed name only: a bare one, which any subdomain or a
+    // plain-HTTP answer could have set, names no one.
+    const resolve = vi.spyOn(https.service.sessions, "resolve").mockResolvedValue(null);
+    const signOut = (cookie: string) =>
+      https.app.request("/auth/sign-out", {
+        method: "POST",
+        headers: { cookie, origin: "https://ofrecord.example" },
+      });
+    await signOut("ofrecord_session=tok");
+    expect(resolve).not.toHaveBeenCalled();
+    await signOut("__Host-ofrecord_session=tok");
+    expect(resolve).toHaveBeenCalledWith("tok");
+    vi.restoreAllMocks();
+  });
+
+  it("keeps the bare names on a plain-HTTP development deployment, the sign-in cookie on path /", async () => {
+    const begun = { url: "https://idp.test/auth", state: "s", nonce: "n", codeVerifier: "v" };
+    vi.spyOn(profile.ports.identity, "beginSignIn").mockResolvedValueOnce(begun);
+    const started = await app.request("/auth/sign-in?organization=example");
+    expect(started.headers.get("set-cookie")).toMatch(
+      /^ofrecord_signin=[\w-]+; Max-Age=600; Path=\/; HttpOnly; SameSite=Lax$/,
+    );
   });
 
   it("answers a page when the identity provider or a service is away (503) or fails (500), recording no refusal", async () => {

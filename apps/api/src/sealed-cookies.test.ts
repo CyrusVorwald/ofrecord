@@ -26,18 +26,21 @@ const openByHand = async (k: KmsPort, sealed: string, context: Record<string, st
   );
 
 const at = { secret: "s3cret", linkId: "link-1", secure: false };
-const app = new Hono()
-  .get("/email/s3cret/keep", async (c) => {
-    await keepFlash(c, kms, at, { typed: { rationale: "Fine." } });
-    await keepCodeProof(c, kms, at, "proof-1");
-    return c.text("kept");
-  })
-  .get("/email/s3cret/take", async (c) =>
-    c.json({
-      flash: (await takeFlash(c, kms, at)) ?? null,
-      proof: (await codeProof(c, kms, at.linkId)) ?? null,
-    }),
-  );
+/** An emailed page's two cookies, kept and taken, on a deployment whose cookies are `secure` or not. */
+const pages = (where: typeof at) =>
+  new Hono()
+    .get("/email/s3cret/keep", async (c) => {
+      await keepFlash(c, kms, where, { typed: { rationale: "Fine." } });
+      await keepCodeProof(c, kms, where, "proof-1");
+      return c.text("kept");
+    })
+    .get("/email/s3cret/take", async (c) =>
+      c.json({
+        flash: (await takeFlash(c, kms, where)) ?? null,
+        proof: (await codeProof(c, kms, where)) ?? null,
+      }),
+    );
+const app = pages(at);
 
 const cookieValue = (headers: Headers, name: string) =>
   headers
@@ -83,5 +86,32 @@ describe("the API's sealed cookies", () => {
       headers: { cookie: `ofrecord_email_flash=${await byHand(kms, { x: 1 }, other)}` },
     });
     expect(await foreign.json()).toEqual({ flash: null, proof: null });
+  });
+
+  it("names them __Secure- on the link's path on an HTTPS deployment, and reads no bare one there", async () => {
+    const https = pages({ ...at, secure: true });
+    const set = (await https.request("/email/s3cret/keep")).headers.getSetCookie();
+    expect(set.map((c) => c.split("=")[0])).toEqual([
+      "__Secure-ofrecord_email_flash",
+      "__Secure-ofrecord_email_code",
+    ]);
+    for (const cookie of set) expect(cookie).toMatch(/; Path=\/email\/s3cret;.*; Secure/);
+    const value = (name: string) =>
+      (set.find((c) => c.startsWith(`${name}=`)) ?? "").split(";")[0]?.slice(name.length + 1);
+    const flash = value("__Secure-ofrecord_email_flash");
+    const code = value("__Secure-ofrecord_email_code");
+    const taken = await https.request("/email/s3cret/take", {
+      headers: {
+        cookie: `__Secure-ofrecord_email_flash=${flash}; __Secure-ofrecord_email_code=${code}`,
+      },
+    });
+    expect(await taken.json()).toEqual({
+      flash: { typed: { rationale: "Fine." } },
+      proof: "proof-1",
+    });
+    const bare = await https.request("/email/s3cret/take", {
+      headers: { cookie: `ofrecord_email_flash=${flash}; ofrecord_email_code=${code}` },
+    });
+    expect(await bare.json()).toEqual({ flash: null, proof: null });
   });
 });

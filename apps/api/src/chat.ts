@@ -13,8 +13,7 @@ import type { Context, Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { secure } from "./auth.ts";
-import { callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
+import { callerFrom, cookieAt, SESSION_COOKIE, secure, WEB_CHANNEL } from "./caller.ts";
 import {
   connectCodePage,
   connectConfirmPage,
@@ -334,7 +333,10 @@ function bindTeamsTab(app: Hono<Env>, deps: ChatDeps): void {
         objectId: person.userId,
       });
       const created = await deps.service.sessions.create({ signedIn, channel: WEB_CHANNEL });
-      setCookie(c, SESSION_COOKIE, created.token, TAB_COOKIE);
+      setCookie(c, SESSION_COOKIE, created.token, {
+        ...cookieAt(secure(deps.publicUrl), "/"),
+        ...TAB_COOKIE,
+      });
       return c.body(null, 204);
     } catch (error) {
       if (!isServiceError(error) || error.status >= 500) throw error;
@@ -343,7 +345,10 @@ function bindTeamsTab(app: Hono<Env>, deps: ChatDeps): void {
   });
 }
 
-/** The tab's cookie: Teams' frame alone keeps it, as a third-party cookie partitioned by Teams. */
+/**
+ * The tab's session cookie: Teams' frame alone keeps it, as a third-party cookie partitioned by
+ * Teams, `Secure` even in development, and `__Host-` on HTTPS as the session cookie is.
+ */
 const TAB_COOKIE = {
   httpOnly: true,
   sameSite: "None",
@@ -384,18 +389,18 @@ const startOf = (c: Context, at: SlackTrip) =>
 function keepStart(c: Context, at: SlackTrip, publicUrl: string) {
   if (!fromDirectory(c)) return;
   setCookie(c, BACK_COOKIE, "integrations", {
-    path: at.back,
     httpOnly: true,
     sameSite: "Lax",
-    secure: secure(publicUrl),
     maxAge: 15 * 60,
+    ...cookieAt(secure(publicUrl), at.back),
   });
 }
 
 /** Where the return goes: the directory when the trip started there, else its own page; forgotten once read. */
-function returnPage(c: Context, at: SlackTrip): string {
-  const page = getCookie(c, BACK_COOKIE) === "integrations" ? INTEGRATIONS : at.page;
-  deleteCookie(c, BACK_COOKIE, { path: at.back });
+function returnPage(c: Context, at: SlackTrip, publicUrl: string): string {
+  const cookie = cookieAt(secure(publicUrl), at.back);
+  const page = getCookie(c, BACK_COOKIE, cookie.prefix) === "integrations" ? INTEGRATIONS : at.page;
+  deleteCookie(c, BACK_COOKIE, cookie);
   return page;
 }
 
@@ -453,7 +458,7 @@ function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
     });
 
     app.get(at.back, async (c) => {
-      const page = returnPage(c, at);
+      const page = returnPage(c, at, deps.publicUrl);
       const caller = await callerFrom(c, deps);
       const code = c.req.query("code");
       const state = c.req.query("state");

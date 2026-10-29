@@ -67,6 +67,10 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     expect(back.status).toBe(302);
     expect(back.headers.get("location")).toBe("/auth/sign-up");
     expect(cookieOf(back, "ofrecord_session")).toBeUndefined();
+    // On path `/`, as `__Host-` asks on an HTTPS deployment, so no sibling can plant one.
+    expect(back.headers.getSetCookie().find((c) => c.startsWith("ofrecord_signup="))).toContain(
+      "; Path=/;",
+    );
     return cookieOf(back, "ofrecord_signup") as string;
   }
 
@@ -124,7 +128,9 @@ describe.skipIf(!hasDatabase())("self-serve sign-up", () => {
     ]);
     expect(made.status).toBe(303);
     expect(made.headers.get("location")).toBe("/");
-    expect(made.headers.getSetCookie().join("\n")).toMatch(/ofrecord_signup=;.*Max-Age=0/i);
+    expect(made.headers.getSetCookie().join("\n")).toMatch(
+      /ofrecord_signup=; Max-Age=0; Path=\/$/im,
+    );
     const session = cookieOf(made, "ofrecord_session") as string;
     const me = await t.app.request("/api/v1/whoami", { headers: { cookie: session } });
     expect(me.status).toBe(200);

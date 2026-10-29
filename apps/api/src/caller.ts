@@ -16,19 +16,41 @@ import {
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { HTTPException } from "hono/http-exception";
+import type { CookiePrefixOptions } from "hono/utils/cookie";
 
 /**
  * Who is calling (docs/api-surface.md, REST conventions): the session cookie names a Member, and
  * every response carries the Actor, the Organization, and the channel. On the `/email` pages only,
  * an emailed link stands for its one Actor and one Assignment instead (see `emailCaller`); it never
- * reaches `/api`. API tokens and OAuth for MCP are later phases.
+ * reaches `/api`.
  */
+/** The session cookie's name, `__Host-ofrecord_session` on an HTTPS deployment (`cookieAt`). */
 export const SESSION_COOKIE = "ofrecord_session";
+
+/** Whether the deployment's public address is HTTPS, so its cookies are `Secure` and prefixed. */
+export const secure = (publicUrl: string) => new URL(publicUrl).protocol === "https:";
+
+/**
+ * A cookie's name prefix (RFC 6265bis, section 4.1.3), which Hono writes before the name, forcing
+ * its attributes: `__Host-` for a cookie on path `/` (`Secure`, no `Domain`), which a sibling
+ * subdomain cannot set; `__Secure-` for one on a narrower path, which no plain-HTTP answer can
+ * set; none on a plain-HTTP development deployment, where a browser keeps neither.
+ */
+export const prefixOf = (secureCookies: boolean, path: string): CookiePrefixOptions | undefined =>
+  secureCookies ? (path === "/" ? "host" : "secure") : undefined;
+
+/** A cookie's path, `Secure` flag and prefix on a deployment whose cookies are `secureCookies`. */
+export const cookieAt = (secureCookies: boolean, path: string) => {
+  const prefix = prefixOf(secureCookies, path);
+  return { path, secure: secureCookies, ...(prefix ? { prefix } : {}) };
+};
 export const WEB_CHANNEL = "web";
 const EMAIL_CHANNEL = "email";
 
 export interface CallerDeps {
   service: { sessions: Pick<Service["sessions"], "resolve"> };
+  /** The deployment's public address, whose scheme names the session cookie. */
+  publicUrl: string;
 }
 
 export interface Caller extends CallerContext {
@@ -40,7 +62,7 @@ export interface Caller extends CallerContext {
 
 /** The caller a request's cookie names, or null. */
 export async function callerFrom(c: Context, deps: CallerDeps): Promise<Caller | null> {
-  const token = getCookie(c, SESSION_COOKIE);
+  const token = getCookie(c, SESSION_COOKIE, prefixOf(secure(deps.publicUrl), "/"));
   if (!token) return null;
   const resolved = await deps.service.sessions.resolve(token);
   if (!resolved) return null;
