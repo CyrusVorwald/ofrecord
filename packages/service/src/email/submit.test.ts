@@ -1,3 +1,4 @@
+import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
@@ -82,6 +83,38 @@ describe.skipIf(!hasDatabase())("submitting from an emailed page", () => {
     });
     expect(submitted).toEqual({ bound: [], filesAdded: false });
     expect(await uploads()).toBe(before);
+    const decided = await h.sql("admin", (tx) =>
+      rows<{ outcome: string }>(
+        tx,
+        sql`SELECT d.outcome FROM decisions d JOIN case_requirements cr ON cr.id = d.case_requirement_id
+             WHERE d.case_id = ${started.case.id} AND cr.requirement_id = 'approval'`,
+      ),
+    );
+    expect(decided).toEqual([{ outcome: "Return" }]);
+  });
+
+  it("records a Return with a file over the size limit chosen, the file not checked", async () => {
+    const started = await h.purchaseToApproval({ vendor: "Returned With A Large File" });
+    const link = await approvalLink(started.case.id);
+    const { decision_evidence_ids } = await h.run<{ decision_evidence_ids: string[] }>(
+      "get-case",
+      "approver",
+      { project_id: link.projectId, case_id: started.case.id },
+    );
+    const submitted = await h.service.emailSubmit(link, {
+      files: [
+        {
+          body: new Blob(["Stated larger than it is."]).stream(),
+          contentType: "text/plain",
+          sizeBytes: EMAIL_UPLOAD_MAX_BYTES + 1,
+          originalName: "large.txt",
+          documentTypeSlug: "quote",
+        },
+      ],
+      decide: { outcome: "Return", rationale: "Needs a second quote." },
+      shown: decision_evidence_ids,
+    });
+    expect(submitted).toEqual({ bound: [], filesAdded: false });
     const decided = await h.sql("admin", (tx) =>
       rows<{ outcome: string }>(
         tx,

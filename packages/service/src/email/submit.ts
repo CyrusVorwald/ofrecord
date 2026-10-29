@@ -111,7 +111,6 @@ export async function emailSubmit(
   link: ResolvedLink,
   input: EmailSubmitInput,
 ): Promise<EmailSubmitted> {
-  for (const f of input.files) checkFileSize(f.sizeBytes, EMAIL_UPLOAD_MAX_BYTES);
   const caller = callerOf(link);
   const check = (ctx: OperationContext) =>
     checkMagicLink(ctx, link, input.signedInAs, input.accessCode);
@@ -127,6 +126,7 @@ export async function emailSubmit(
       );
       // Only an Outcome that satisfies takes the files; any other decides with none of them.
       const taken = outcome && isSatisfying(outcome.effect) ? input.files : [];
+      for (const f of taken) checkFileSize(f.sizeBytes, EMAIL_UPLOAD_MAX_BYTES);
       // A participant adds by being asked, which add-evidence's own check holds them to (2).
       if (taken.length && link.actor.kind !== "external_participant")
         ctx.require("project.write", link.projectId);
