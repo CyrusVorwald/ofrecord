@@ -727,6 +727,9 @@ export const TooLarge: Story = {
     await expect(
       await canvas.findByText(/^This import writes [\d,]+ values, more than the 30,000/),
     ).toBeVisible();
-    await expect(canvas.getByRole("button", { name: /^Import / })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: /^Import / })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   },
 };

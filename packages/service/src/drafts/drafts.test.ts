@@ -189,6 +189,8 @@ describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () 
     );
     expect(sent.code).toBe("invalid");
     expect(sent.details.issues).toEqual([expect.objectContaining({ path: ["values", "email"] })]);
+    // Discarded, so the audit read below sees only its own Draft.
+    await h.run("discard-draft", "admin", { draft_id: held.body.draft.id }, web);
   });
 
   it("drafts a judgement, refuses a stale send until it is reviewed again, and records the Draft on the decision", async () => {

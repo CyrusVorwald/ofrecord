@@ -225,28 +225,28 @@ test("a draft left at its mapping is discarded from Past imports in one press an
   }
 });
 
-test("an import of more than 250 rows is applied in the background, followed in a toast to its result, and told in the Inbox", async ({
+test("an import of more than 2,000 values is applied in the background, followed in a toast to its result, and told in the Inbox", async ({
   page,
   signedIn,
 }) => {
   const { admin, project, run } = await vendors(signedIn);
   try {
-    const names = Array.from({ length: 260 }, (_, i) => `Bulk ${run} ${i + 1}`);
+    const names = Array.from({ length: 2010 }, (_, i) => `Bulk ${run} ${i + 1}`);
     await draftOf(page, project.slug, {
       name: "bulk.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(["Organization name", ...names].join("\n")),
     });
-    await page.getByRole("button", { name: "Import 260 vendors" }).click();
+    await page.getByRole("button", { name: "Import 2,010 vendors" }).click();
     const toasts = page.getByRole("region", { name: "Notifications" });
-    await expect(toasts.getByText("Importing 260 vendors…")).toBeVisible();
-    await expect(page.getByText("Importing 260 vendors", { exact: true })).toBeVisible();
+    await expect(toasts.getByText("Importing 2,010 vendors…")).toBeVisible();
+    await expect(page.getByText("Importing 2,010 vendors", { exact: true })).toBeVisible();
     expect(await axe(page)).toEqual([]);
-    await expect(toasts.getByText("Imported 260 vendors")).toBeVisible({ timeout: 90_000 });
+    await expect(toasts.getByText("Imported 2,010 vendors")).toBeVisible({ timeout: 90_000 });
     await expect(page.getByText(/confirmed it/)).toBeVisible({ timeout: 10_000 });
     await page.goto("/inbox");
     await expect(
-      page.getByText(/Your import of bulk\.csv is done: 260 created/).first(),
+      page.getByText(/Your import of bulk\.csv is done: 2,010 created/).first(),
     ).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, undefined, project.slug);
