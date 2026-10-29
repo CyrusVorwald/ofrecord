@@ -43,9 +43,21 @@ export async function expectStill(control: HTMLElement, act: "hover" | "focus" |
   await expect(moved).toEqual([]);
 }
 
-/** Waits for a layer's opening animation to end, so its boxes are measured at their full size. */
-const settled = (layer: Element) =>
-  Promise.allSettled(layer.getAnimations({ subtree: true }).map((a) => a.finished));
+/**
+ * A layer, or anything in one, once its opening has settled: shown, and every animation on the
+ * page that ends finished, so a single `toBeVisible()` after it never reads a layer still fading
+ * in (a story run under load reads it at opacity 0), and its boxes are measured at their full size.
+ */
+export async function settled(layer: HTMLElement) {
+  await waitFor(() => expect(layer).toBeVisible());
+  await Promise.allSettled(
+    document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+      .map((a) => a.finished),
+  );
+  return within(layer);
+}
 
 /** The layer of `role` (and `name`) shown over the page, once its opening has settled. */
 export async function layerShown(role: "dialog" | "alertdialog", name?: string) {

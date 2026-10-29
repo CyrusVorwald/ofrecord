@@ -274,10 +274,24 @@ test("creating a project meets its press budget on both paths", async ({ page, s
  * than one step below its budget fails too, so the number is lowered as the page improves.
  */
 const STEP = 0.005;
-// A project another worker makes mid-measure, as this file's own creates do, is a row that moves
-// the list: each measure is tried again, so only a shift on every try fails it.
+/**
+ * A project another worker makes mid-measure, as this file's own creates do, is a row that moves
+ * the list. The projects page is measured on one fixed set: the first read of the list is answered
+ * again to every read after it, the reads a project's event asks for included.
+ */
+async function fixedProjects(page: Page) {
+  let first: { status: number; headers: Record<string, string>; body: string } | undefined;
+  await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    if (!first) {
+      const answer = await route.fetch();
+      first = { status: answer.status(), headers: answer.headers(), body: await answer.text() };
+    }
+    await route.fulfill(first);
+  });
+}
+
 test.describe("layout shift budgets", () => {
-  test.describe.configure({ retries: 2 });
   for (const route of [
     "/settings/projects",
     "/settings/organization",
@@ -286,6 +300,7 @@ test.describe("layout shift budgets", () => {
   ])
     test(`${route} loads within its layout shift budget`, async ({ page, signedIn }, info) => {
       await signedIn("admin");
+      if (route === "/settings/projects") await fixedProjects(page);
       const shift = await measureCls(page, async () => {
         await page.goto(route);
       });

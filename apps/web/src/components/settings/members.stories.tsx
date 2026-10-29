@@ -14,6 +14,7 @@ import {
   roleList,
 } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
+import { settled } from "@/testing/stability";
 import {
   administrator,
   mockApi,
@@ -26,7 +27,6 @@ import {
   purchasing,
   type Route,
   session,
-  settled,
   withShell,
   withToaster,
 } from "@/testing/stories";

@@ -155,10 +155,14 @@ export const List: Story = {
   },
 };
 
+/** With none installed the page says so, and goes on saying so under the install dialog. */
 export const Empty: Story = {
   parameters: { queries: queries([]) },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByText("No apps installed")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Install app" }));
+    await layerShown("dialog", "Install an app");
+    await expect(canvas.getByText("No apps installed")).toBeInTheDocument();
   },
 };
 

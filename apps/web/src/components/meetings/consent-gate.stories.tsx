@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { settled } from "@/testing/stories";
+import { settled } from "@/testing/stability";
 import { ConsentGate } from "./capture-bar";
 import type { Capture } from "./use-capture";
 
