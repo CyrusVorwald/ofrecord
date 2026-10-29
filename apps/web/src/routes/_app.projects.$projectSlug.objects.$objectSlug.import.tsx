@@ -1,8 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ImportList } from "@/components/imports/import-list";
 import { ImportUpload } from "@/components/imports/import-upload";
-import { loadObject, useObject, useObjectCrumbs } from "@/components/objects/object-route";
-import { ProjectPage, projectPageStates } from "@/components/shell/page-header";
+import {
+  objectLoader,
+  objectStates,
+  useObject,
+  useObjectCrumbs,
+} from "@/components/objects/object-route";
+import { ProjectPage } from "@/components/shell/page-header";
 import { useProject } from "@/lib/tables";
 
 /**
@@ -11,9 +16,8 @@ import { useProject } from "@/lib/tables";
  * Pipedrive's Import history sit beside the upload.
  */
 export const Route = createFileRoute("/_app/projects/$projectSlug/objects/$objectSlug/import")({
-  loader: ({ context: { queryClient, project }, params }) =>
-    loadObject(queryClient, project.id, params.objectSlug),
-  ...projectPageStates(useObjectCrumbs, "This object does not exist"),
+  loader: objectLoader,
+  ...objectStates(),
   component: function Page() {
     const project = useProject();
     const object = useObject(project, Route.useParams().objectSlug);

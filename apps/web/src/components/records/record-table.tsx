@@ -205,12 +205,11 @@ function Table({
               )}
             >
               {selection && (
-                <RowCheckbox
-                  label={`Select ${record.title ?? names.one}`}
-                  checked={selection.ids.has(record.id)}
-                  selecting={selection.ids.size > 0}
+                <PickBox
+                  record={record}
+                  name={names.one}
+                  selection={selection}
                   tabIndex={itemProps(record.id).tabIndex}
-                  onToggle={(range) => selection.toggle(record.id, range)}
                   className="absolute inset-y-0 left-1 z-10 w-6"
                 />
               )}
@@ -484,12 +483,11 @@ function Rows({
               className="group/row relative flex items-stretch data-selected:bg-brand/8"
             >
               {selection && (
-                <RowCheckbox
-                  label={`Select ${record.title ?? names.one}`}
-                  checked={selection.ids.has(record.id)}
-                  selecting={selection.ids.size > 0}
+                <PickBox
+                  record={record}
+                  name={names.one}
+                  selection={selection}
                   tabIndex={itemProps(record.id).tabIndex}
-                  onToggle={(range) => selection.toggle(record.id, range)}
                   className="order-first"
                 />
               )}
@@ -524,5 +522,31 @@ function Rows({
         <p className="px-4 pt-3 text-muted-foreground tabular-nums">{counted(total, names)}</p>
       )}
     </div>
+  );
+}
+
+/** A record's checkbox in the list, as a case row's (RL-7): Shift with a press picks the run to it. */
+function PickBox({
+  record,
+  name,
+  selection,
+  tabIndex,
+  className,
+}: {
+  record: RecordRow;
+  name: string;
+  selection: RowSelection;
+  tabIndex: number | undefined;
+  className: string;
+}) {
+  return (
+    <RowCheckbox
+      label={`Select ${record.title ?? name}`}
+      checked={selection.ids.has(record.id)}
+      selecting={selection.ids.size > 0}
+      tabIndex={tabIndex}
+      onToggle={(range) => selection.toggle(record.id, range)}
+      className={className}
+    />
   );
 }

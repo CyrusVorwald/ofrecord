@@ -1278,6 +1278,15 @@ async function requireExpected(
   }
 }
 
+/** A Record's changed values, as the change feed and webhooks hear them. */
+const recordUpdated = (record: RecordColumns, changed: string[], at: Date) => ({
+  type: "record.updated" as const,
+  subjectId: record.id,
+  projectId: record.project_id,
+  payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
+  at,
+});
+
 export const updateRecord = implement(contracts.updateRecord, {
   scope: "handler",
   async handler(ctx, input) {
@@ -1302,15 +1311,7 @@ export const updateRecord = implement(contracts.updateRecord, {
     );
     if (changed.length) {
       await afterRecordChange(ctx, record.id, previous);
-      ctx.emit([
-        {
-          type: "record.updated",
-          subjectId: record.id,
-          projectId: record.project_id,
-          payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
-          at: now,
-        },
-      ]);
+      ctx.emit([recordUpdated(record, changed, now)]);
     }
     const [row] = await withValues(ctx, [record], null);
     return row as z.input<typeof RecordRow>;
@@ -1406,15 +1407,7 @@ const updateRecords = implement(contracts.updateRecords, {
       );
       if (!changed.length) continue;
       changes.push({ recordId: record.id, previous });
-      ctx.emit([
-        {
-          type: "record.updated",
-          subjectId: record.id,
-          projectId: record.project_id,
-          payload: { record_id: record.id, object_id: record.object_id, attributes: changed },
-          at: now,
-        },
-      ]);
+      ctx.emit([recordUpdated(record, changed, now)]);
     }
     await afterRecordsChange(ctx, changes);
     const items = await withValues(

@@ -1,19 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
-import type { Project } from "@/lib/tables";
-import { PROJECT_ID, wide } from "@/testing/stories";
+import { grants, purchasing, wide } from "@/testing/stories";
 import { type FoundRecord, RecordResults } from "./record-results";
 
-const project = (id: string, name: string, slug: string): Project => ({
-  id,
-  name,
-  slug,
-  archived_at: null,
-  created_at: "2026-09-01T09:00:00.000Z",
-  updated_at: "2026-09-01T09:00:00.000Z",
-});
-const purchasing = project(PROJECT_ID, "Purchasing", "purchasing");
-const grants = project("0190a000-0000-7000-8000-0000000000f2", "Grants", "grants");
+const purchasingProject = purchasing();
 
 const record = (n: number, title: string, rest: Partial<FoundRecord> = {}): FoundRecord => ({
   id: `0190a000-0000-7000-8000-0000000003${String(n).padStart(2, "0")}`,
@@ -37,7 +27,13 @@ const meta = {
   title: "Search/Record results",
   component: RecordResults,
   parameters: { layout: "fullscreen" },
-  args: { q: "juniper", projects: [purchasing, grants], items: found, total: 2, error: null },
+  args: {
+    q: "juniper",
+    projects: [purchasingProject, grants],
+    items: found,
+    total: 2,
+    error: null,
+  },
 } satisfies Meta<typeof RecordResults>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -55,7 +51,7 @@ export const Results: Story = {
       "href",
       `/projects/purchasing/objects/party/records/${found[0]?.id}`,
     );
-    await expect(request).toHaveTextContent("Purchase request · Grants");
+    await expect(request).toHaveTextContent("Purchase request · Sentinel grants");
     await expect(request).toHaveAttribute(
       "href",
       `/projects/grants/objects/purchase-request/records/${found[1]?.id}`,

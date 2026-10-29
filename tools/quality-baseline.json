@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-28",
-  "reason": "records-lists part 3 lowered it: ViewsBar's complexity suppression removed, its acts and menu now in view-acts.ts and view-menu.tsx; two clones it made were folded into one saved-Views server in the stories and one e2e setup; records-lists part 4: the Import page and the Imports tab are two route files whose options are each one literal, as the quality sweep's web.md G-2 asks of route options, so their loader and page states repeat",
+  "date": "2026-10-29",
+  "reason": "records-lists part 5 lowered it: the object routes share objectLoader and objectStates from object-route.tsx, so part 4's repeated loader and page states are one; the search page's two tabs share their states and rows; the scores as measured now",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -29,9 +29,9 @@
   ],
   "scores": {
     "apps/api/src/events.test.ts: void (async () => {": 24,
-    "apps/api/src/events.ts: return streamSSE(c, async (stream) => {": 36,
-    "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {": 19,
-    "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {": 24,
+    "apps/api/src/events.ts: return streamSSE(c, async (stream) => {": 24,
+    "apps/api/src/openapi.ts: function errorResponsesFor(op: OperationDefinition): Record<number, ErrorResponse> {": 16,
+    "apps/api/src/router.test.ts: it(\"places every field where the router reads it, and documents the status, headers, and tier\", () => {": 21,
     "apps/web/src/components/case/decision-panel.tsx: export function DecisionPanel({": 19,
     "apps/web/src/components/case/document-viewer.tsx: function ItemFile({": 18,
     "apps/web/src/components/case/evidence-list.tsx: function EvidenceRow({": 16,
