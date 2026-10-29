@@ -98,13 +98,14 @@ const KiB = 1024;
  * on main cb03536d8 measured 680 KiB rounded up, so 680.
  * 2026-10-28, records-lists part 4 (list-imports, discard-import and restore-import in the
  * operations table every first load reads, the email and phone check in the records' shared chunk,
- * and the mark on an old value that is not one): about +1 KiB, the branch after its review on main
- * 961eac47b measured 679 KiB rounded up, so 679.
+ * and the mark on an old value that is not one, then the import's size sentence): about +1 KiB over
+ * part 3's, the branch after its spot check rebased on main 316662650 measured 681 KiB rounded up,
+ * so 681.
  */
 export const budget = {
   goal: 365 * KiB,
   /** Every route's first load: the entry, the route and its layouts, and their stylesheets. */
-  route: 679 * KiB,
+  route: 681 * KiB,
   /** Any one chunk loaded later, the PDF viewer's aside. */
   lazyChunk: 91 * KiB,
   // 2026-10-28, quality sweep ui: Base UI's chunk, the same 353,443 bytes, measured 90.02 KiB Brotli
