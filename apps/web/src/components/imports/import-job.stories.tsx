@@ -133,6 +133,7 @@ const job = (patch: Partial<ImportJob> = {}): ImportJob => ({
   value_totals: [],
   kept: null,
   defaults_left_out: [],
+  too_large: null,
   ...patch,
 });
 
@@ -721,11 +722,18 @@ export const AppliedWithoutADefault: Story = {
 /** Too large to write in one transaction: why, and how to split it, before Import (R3-S1). */
 export const TooLarge: Story = {
   parameters: {
-    queries: seeded(job({ row_count: 20_000, counts: { create: 20_000, update: 0, skip: 0 } })),
+    queries: seeded(
+      job({
+        row_count: 5_000,
+        counts: { create: 5_000, update: 0, skip: 0 },
+        too_large:
+          "This import writes 35,000 values, and one import writes at most 30,000. Split the file into parts of 4,285 rows or fewer, or map fewer columns.",
+      }),
+    ),
   },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(/^This import writes [\d,]+ values, more than the 30,000/),
+      await canvas.findByText(/^This import writes 35,000 values, and one import writes at most/),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: /^Import / })).toHaveAttribute(
       "aria-disabled",

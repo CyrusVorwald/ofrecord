@@ -73,7 +73,7 @@ export function importTooLarge(rows: number, columns: number): string | null {
   if (cells <= IMPORT_MAX_CELLS) return null;
   const each = Math.max(1, Math.floor(IMPORT_MAX_CELLS / Math.max(1, columns)));
   const n = (v: number) => v.toLocaleString("en-US");
-  return `This import writes ${n(cells)} values, more than the ${n(IMPORT_MAX_CELLS)} one import writes. Split the file into parts of ${n(each)} rows or fewer, or map fewer columns.`;
+  return `This import writes ${n(cells)} values, and one import writes at most ${n(IMPORT_MAX_CELLS)}. Split the file into parts of ${n(each)} rows or fewer, or map fewer columns.`;
 }
 
 /**

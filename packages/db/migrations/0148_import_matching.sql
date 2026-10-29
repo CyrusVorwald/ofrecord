@@ -27,11 +27,27 @@ CREATE POLICY "import_jobs_delete" ON "import_jobs" FOR DELETE USING (((SELECT a
 -- A large import's new rows read with fresh statistics (records-lists R3-N1): the planner reads
 -- 5,000 new records with the counts from before them until autovacuum comes, and the search a
 -- person makes next times out. Only the tables' owner analyzes them before Postgres 17's MAINTAIN,
--- so this function, the owner's, does that and nothing else, and the application may call it.
+-- so this function, the owner's, does that and nothing else, and the application may call it. Its
+-- statistics target is its own, never the caller's (records-lists R4-S1); it skips a table being
+-- maintained or analyzed in the last minute (R4-N1).
 CREATE OR REPLACE FUNCTION analyze_record_values() RETURNS void
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+  SET search_path = pg_catalog, public, pg_temp
+  SET default_statistics_target = 100
   AS $fn$
 BEGIN
+  -- A burst of imports makes one ANALYZE: either table analyzed in the last minute is fresh enough.
+  IF EXISTS (SELECT 1 FROM pg_stat_user_tables
+              WHERE schemaname = 'public' AND relname IN ('records', 'attribute_values')
+                AND greatest(last_analyze, last_autoanalyze) > now() - interval '1 minute') THEN
+    RETURN;
+  END IF;
+  -- Never waits on, nor cancels, a vacuum or analyze already running on either table.
+  BEGIN
+    LOCK TABLE public.records, public.attribute_values IN SHARE UPDATE EXCLUSIVE MODE NOWAIT;
+  EXCEPTION WHEN lock_not_available THEN
+    RETURN;
+  END;
   ANALYZE public.records, public.attribute_values;
 END
 $fn$;--> statement-breakpoint

@@ -1,5 +1,6 @@
 import type { Fact } from "@ofrecord/engine";
 import * as contracts from "@ofrecord/schemas/contracts/imports";
+import { importTooLarge } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound, refused, ServiceError } from "../errors.ts";
@@ -238,6 +239,7 @@ export async function jobOut(
   const naming = await namingOf(ctx.tx, job.object_id, attributes);
   const { match, match_by, planned, duplicates } = await plannedOf(ctx, job, attributes, naming);
   const listed = shown(planned);
+  const counts = countsOf(planned);
   const readable = await readableRecords(
     ctx,
     listed.map((r) => r.record_id),
@@ -281,7 +283,7 @@ export async function jobOut(
     on_match: job.on_match,
     plan_version: job.plan_version,
     possible_duplicates: duplicates,
-    counts: countsOf(planned),
+    counts,
     rows: listed.map(({ row, outcome, record_id, cells, problems, skip_reason, matched_by }) => ({
       row,
       outcome,
@@ -305,6 +307,11 @@ export async function jobOut(
     discarded_at: iso(job.discarded_at),
     discarded_by_actor_id: job.discarded_by_actor_id,
     kept: job.status === "undone" ? ((job.outcome as Outcome).kept ?? null) : null,
+    // Said on every answer, so a caller knows before Import, as apply-import refuses it (R4-N2).
+    too_large:
+      job.status === "draft"
+        ? importTooLarge(counts.create + counts.update, job.mapping.filter((m) => m).length)
+        : null,
     defaults_left_out:
       job.status === "draft" ? [] : ((job.outcome as Outcome).defaults_left_out ?? []),
   };

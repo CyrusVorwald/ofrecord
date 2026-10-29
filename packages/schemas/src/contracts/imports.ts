@@ -231,6 +231,12 @@ export const ImportJob = z
      * The defaults its new records left out because the check refuses them, each with why and of
      * how many records, as `create-record` answers `defaults_left_out` (R3-N5); empty for a draft.
      */
+    /**
+     * Why a draft is too large to apply, how many values it writes against `IMPORT_MAX_CELLS`
+     * and how to split it, as `apply-import` refuses it; null when it is not, and once applied
+     * (records-lists R4-N2).
+     */
+    too_large: since(z.string().nullable(), "2026-10-21"),
     defaults_left_out: since(
       z.array(z.object({ attribute: z.string(), why: z.string(), records: z.int() })),
       "2026-10-21",
