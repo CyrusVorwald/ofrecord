@@ -1,25 +1,8 @@
 import type { Db } from "@ofrecord/db";
 import { type KmsPort, pem } from "@ofrecord/ports";
+import type { PackageVerification, PublishedKey } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { rows, withSession } from "../session/index.ts";
-
-/** What OfRecord's own record says of a package hash (docs/security.md, Verifying a package). */
-export type PackageVerification =
-  | { matches: false }
-  | {
-      matches: true;
-      /** The numbers of the Cases the package holds, lowest first. */
-      case_numbers: number[];
-      /** Each time OfRecord generated a package with this hash, earliest first. */
-      generated_at: string[];
-      /** The key that sealed each of those, in the same order; null for one not sealed. */
-      signing_key_ids: (string | null)[];
-      /**
-       * The trusted timestamp of each, in the same order: when the authority says it existed, and
-       * the authority; null for one the deployment's profile gave no authority for.
-       */
-      timestamps: ({ at: string; authority: string } | null)[];
-    };
 
 const HASH = /^[0-9a-f]{64}$/;
 
@@ -61,17 +44,6 @@ export async function verifyAuditPackage(db: Db, hash: string): Promise<PackageV
         : null,
     ),
   };
-}
-
-/** One key as the deployment publishes it (docs/security.md, Signing keys). */
-export interface PublishedKey {
-  id: string;
-  algorithm: "ES256";
-  public_key_pem: string;
-  certificate_pem: string;
-  active_from: string;
-  /** Null for the key in use; a retired key still checks what it sealed before. */
-  retired_at: string | null;
 }
 
 /**
