@@ -1,4 +1,5 @@
 import { addressPartNames, addressParts } from "@ofrecord/schemas/lists";
+import { Button } from "@ofrecord/ui/components/button";
 import { Checkbox } from "@ofrecord/ui/components/checkbox";
 import {
   Field,
@@ -17,7 +18,9 @@ import {
 import { NativeSelect, NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { Textarea } from "@ofrecord/ui/components/textarea";
+import { Tip } from "@ofrecord/ui/components/tip";
 import { useQuery } from "@tanstack/react-query";
+import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
@@ -30,6 +33,10 @@ import { actorDirectory } from "@/lib/tables";
 /** The reader's time zone, which a date and time field is filled in. */
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ");
 
+/** A field opened where its value stands: tighter, its label for a screen reader alone. */
+const IN_PLACE = { field: "gap-1", label: "sr-only" };
+const AS_FORM = { field: undefined, label: undefined };
+
 export function ValueControl({
   field,
   id,
@@ -37,11 +44,18 @@ export function ValueControl({
   value,
   notes = [],
   busy = false,
+  inPlace = false,
 }: {
   field: ValueField;
   id: string;
   problem: string | undefined;
   value?: unknown;
+  /**
+   * Opened where the value stands, under its own label (records-lists RL-16): the field's label is
+   * for a screen reader alone, and Add another sits beside the last control, so the field keeps
+   * the value's size.
+   */
+  inPlace?: boolean;
   /** Said under the field and describing it, never announced: a Check's concerns (A). */
   notes?: string[];
   /** A spinner where the note lands, while what the field is checked by is read. */
@@ -76,6 +90,7 @@ export function ValueControl({
     </>
   );
   const invalid = problem ? true : undefined;
+  const placed = inPlace ? IN_PLACE : AS_FORM;
 
   if (field.type === "checkbox") {
     return (
@@ -113,11 +128,18 @@ export function ValueControl({
     );
   }
   return (
-    <Field data-invalid={invalid}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <Field data-invalid={invalid} className={placed.field}>
+      <FieldLabel htmlFor={id} className={placed.label}>
+        {label}
+      </FieldLabel>
       {description}
       {field.multiple ? (
-        <Several field={field} control={control} values={Array.isArray(value) ? value : []} />
+        <Several
+          field={field}
+          control={control}
+          values={Array.isArray(value) ? value : []}
+          inPlace={inPlace}
+        />
       ) : (
         <Control field={field} control={control} value={value} />
       )}
@@ -166,29 +188,58 @@ function Several({
   field,
   control,
   values,
+  inPlace = false,
 }: {
   field: ValueField;
   control: ControlProps;
   values: unknown[];
+  inPlace?: boolean;
 }) {
   // Controls are only added, so each one's place names it for as long as the form shows.
   const [count, setCount] = useState(Math.max(values.length, 1));
+  const add = () => setCount((n) => n + 1);
+  const controls = Array.from({ length: count }, (_, i) => (
+    <Control
+      key={i}
+      field={field}
+      control={
+        i === 0
+          ? control
+          : { ...control, id: `${control.id}-${i}`, "aria-label": `${field.label} ${i + 1}` }
+      }
+      value={values[i]}
+      autoFocus={i >= Math.max(values.length, 1)}
+    />
+  ));
+  // In place, Add another is an icon beside the last control, so the field adds no line (RL-16).
+  if (inPlace)
+    return (
+      <div className="flex flex-col gap-2">
+        {controls.map((c, i) => (
+          <div key={c.key} className="flex items-center gap-1 *:first:min-w-0 *:first:flex-1">
+            {c}
+            {i === count - 1 && (
+              <Tip label="Add another">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  touch
+                  aria-label="Add another"
+                  onClick={add}
+                >
+                  <PlusIcon aria-hidden />
+                </Button>
+              </Tip>
+            )}
+          </div>
+        ))}
+      </div>
+    );
   return (
     <div className="flex flex-col gap-2">
-      {Array.from({ length: count }, (_, i) => (
-        <Control
-          key={i}
-          field={field}
-          control={
-            i === 0
-              ? control
-              : { ...control, id: `${control.id}-${i}`, "aria-label": `${field.label} ${i + 1}` }
-          }
-          value={values[i]}
-          autoFocus={i >= Math.max(values.length, 1)}
-        />
-      ))}
-      <AddButton onClick={() => setCount((n) => n + 1)}>Add another</AddButton>
+      {controls}
+      <AddButton onClick={add}>Add another</AddButton>
     </div>
   );
 }

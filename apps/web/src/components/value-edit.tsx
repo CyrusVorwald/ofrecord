@@ -31,6 +31,7 @@ export function ValueEdit({
   onEnter,
   onLeave,
   onCancel,
+  inPlace = false,
   children,
 }: {
   /** The value's field; `self` names the record it edits, which its record choices leave out. */
@@ -47,6 +48,8 @@ export function ValueEdit({
   onEnter: (value: unknown, changed: boolean) => void;
   onLeave?: (value: unknown) => void;
   onCancel: () => void;
+  /** At the value's own size, under its own label (`ValueControl`'s `inPlace`). */
+  inPlace?: boolean;
   children?: ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -91,7 +94,7 @@ export function ValueEdit({
       onBlur={onBlur}
       className="-mx-1 flex flex-col gap-1 px-1"
     >
-      <ValueControl field={field} id={id} problem={problem} value={value} />
+      <ValueControl field={field} id={id} problem={problem} value={value} inPlace={inPlace} />
       {children}
     </form>
   );

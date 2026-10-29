@@ -252,11 +252,14 @@ export function RecordValueEditor({
   record,
   field,
   edits,
+  inPlace = false,
   children,
 }: {
   record: EditedRecord;
   field: ValueField;
   edits: ValueEdits;
+  /** At the value's own size, under its own label, as a record's Details opens it (RL-16). */
+  inPlace?: boolean;
   children?: ReactNode;
 }) {
   const base = useId();
@@ -277,10 +280,12 @@ export function RecordValueEditor({
       }
       onLeave={(value) => actions.leave(field.slug, value)}
       onCancel={() => actions.cancel(field.slug)}
+      inPlace={inPlace}
     >
       {unshown && !together && <ErrorMessage error={unshown} />}
       {!together && (
-        <p className="text-xs text-muted-foreground" aria-live="polite">
+        // In place the keys are said to a screen reader alone, as Attio's field says nothing more.
+        <p className={inPlace ? "sr-only" : "text-xs text-muted-foreground"} aria-live="polite">
           {write.pending ? "Saving" : "Press Enter to save, Escape to cancel."}
         </p>
       )}
