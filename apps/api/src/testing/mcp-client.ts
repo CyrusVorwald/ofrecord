@@ -4,7 +4,7 @@ import {
   StreamableHTTPClientTransport,
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
-import type { Person } from "@ofrecord/service/testing";
+import { type Person, unescapeHtml } from "@ofrecord/service/testing";
 import type { TestApp } from "./app.ts";
 
 /**
@@ -106,7 +106,7 @@ export async function consent(t: TestApp, url: URL, cookie: string): Promise<URL
     throw new Error(`consent page answered ${page.status}: ${await page.text()}`);
   const html = await page.text();
   const fields = [...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map(
-    (m): [string, string] => [m[1] as string, decode(m[2] as string)],
+    (m): [string, string] => [m[1] as string, unescapeHtml(m[2] as string)],
   );
   const answered = await t.postForm("/oauth/authorize", [...fields, ["decision", "allow"]], {
     cookie,
@@ -117,14 +117,6 @@ export async function consent(t: TestApp, url: URL, cookie: string): Promise<URL
   if (!params.get("code")) throw new Error(`no code in ${location}`);
   return params;
 }
-
-const decode = (value: string) =>
-  value
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
 
 /** The app as the network: every request the SDK makes reaches it in process. */
 export const appFetch = (t: TestApp) => (input: string | URL | Request, init?: RequestInit) =>
