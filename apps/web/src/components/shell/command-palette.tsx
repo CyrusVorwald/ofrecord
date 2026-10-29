@@ -696,14 +696,7 @@ function PaletteList({
     ...(!scoped && found.group ? [found.group] : []),
     // Records found by name beside the cases (wave 7), then the way to every case found.
     ...(!scoped && records ? [records] : []),
-    ...(typed && !scoped
-      ? [
-          searchAll(typed, go, {
-            cases: found.answered ? !found.none : undefined,
-            records: !!records?.total && !records.status,
-          }),
-        ]
-      : []),
+    ...(typed && !scoped ? [searchAll(typed, go, found, records)] : []),
   ];
   const choose = (group: PaletteGroup, chosen: PaletteItem) => {
     const was = recentAt(chosen.value);
@@ -770,7 +763,7 @@ function PaletteList({
         </div>
       )}
       <p role="status" className="sr-only">
-        {statusOf(found.count, records?.status ? undefined : records?.total)}
+        {statusOf(found.count, records)}
       </p>
     </Command>
   );
@@ -855,8 +848,13 @@ const matches = (total: number) =>
   total === 0 ? NO_CASES : `${total} ${total === 1 ? "case matches" : "cases match"}`;
 
 /** What the status says the search found: the cases, then the records the Project holds. */
-const statusOf = (cases: string, records: number | undefined) =>
-  records ? `${cases}. ${records === 1 ? "1 record matches" : `${records} records match`}` : cases;
+const statusOf = (cases: string, records: FoundRecords) => {
+  const n = records?.status ? undefined : records?.total;
+  return n ? `${cases}. ${n === 1 ? "1 record matches" : `${n} records match`}` : cases;
+};
+
+/** The palette's records found, as `useFoundRecords` answers them. */
+type FoundRecords = ReturnType<typeof useFoundRecords>;
 
 /** What the search row says when the search found nothing, cases or records. */
 const NOTHING = "Nothing matches";
@@ -869,10 +867,13 @@ const NOTHING = "Nothing matches";
 const searchAll = (
   typed: string,
   go: (to: NavigateOptions) => () => unknown,
-  found: { cases: boolean | undefined; records: boolean },
+  cases: { answered: boolean; none: boolean },
+  records: FoundRecords,
 ): PaletteGroup => {
-  const onlyRecords = found.cases === false && found.records;
-  const nothing = found.cases === false && !found.records;
+  const anyRecords = !!records?.total && !records.status;
+  const noCases = cases.answered && cases.none;
+  const onlyRecords = noCases && anyRecords;
+  const nothing = noCases && !anyRecords;
   return {
     value: "Search",
     icon: SearchIcon,

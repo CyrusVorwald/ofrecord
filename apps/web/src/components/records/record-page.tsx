@@ -43,6 +43,9 @@ const sectionClass = "flex scroll-mt-6 flex-col gap-2";
 /** The record page's own keys (OBJ-X3): E edits its first value, M comments, as Linear's issue page. */
 const RECORD_KEYS = { edit: bind("e"), comment: bind("m") };
 
+/** The Organization's built-in Party, whose cases a case list filters by. */
+const isParty = (object: DataObject) => object.is_builtin && object.slug === "party";
+
 export function RecordPage({
   project,
   object,
@@ -162,7 +165,7 @@ export function RecordPage({
               <RecordCases
                 recordId={record.id}
                 name={name}
-                party={object.is_builtin && object.slug === "party"}
+                party={isParty(object)}
                 className={cn(narrowOrder.cases, sectionClass)}
               />
               <Section title="Comments" className={cn(narrowOrder.comments, sectionClass)}>
