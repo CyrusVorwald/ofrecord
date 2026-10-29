@@ -380,14 +380,8 @@ describe("refusals and words, kind by kind", () => {
     [{ field: "n", op: "between", value: [1, "2"] }, "N between needs two values, each a number."],
     [{ field: "n", op: "is", value: Number.NaN }, "N is needs a number."],
     [{ field: "who", op: "any_of", value: ["me"] }, null],
-    [
-      { field: "who", op: "any_of", value: [] },
-      "Who is any of needs a list of 1 to 100 values.",
-    ],
-    [
-      { field: "who", op: "any_of", value: "me" },
-      "Who is any of needs a list of 1 to 100 values.",
-    ],
+    [{ field: "who", op: "any_of", value: [] }, "Who is any of needs a list of 1 to 100 values."],
+    [{ field: "who", op: "any_of", value: "me" }, "Who is any of needs a list of 1 to 100 values."],
     [
       { field: "ref", op: "any_of", value: ["me"] },
       "Ref is any of needs each value to be a record's id.",
