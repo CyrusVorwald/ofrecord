@@ -16,3 +16,18 @@ declare module "jsdom" {
     };
   }
 }
+
+/**
+ * React's types declare the DOM's element interfaces empty where the DOM library is absent; the
+ * page tests read these of what Testing Library finds.
+ */
+interface Element {
+  readonly tagName: string;
+  readonly textContent: string | null;
+  readonly parentElement: HTMLElement | null;
+  getAttribute(name: string): string | null;
+  closest(selectors: string): HTMLElement | null;
+  querySelector(selectors: string): HTMLElement | null;
+  querySelectorAll(selectors: string): ArrayLike<HTMLElement>;
+  compareDocumentPosition(other: Element): number;
+}
