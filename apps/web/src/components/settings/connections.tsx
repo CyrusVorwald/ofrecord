@@ -9,7 +9,7 @@ import { Select, selectOptions, TextField, useProblems } from "@/components/fiel
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
-import { type Output } from "@/lib/api";
+import type { Output } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { clientKindWords, personKinds } from "@/lib/permissions";

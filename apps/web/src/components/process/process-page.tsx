@@ -1,16 +1,13 @@
 import { ScrollStrip } from "@ofrecord/ui/components/scroll-strip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, Navigate, useNavigate, } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useDefinitionLifecycle, useEditFromVersion } from "@/components/definition-lifecycle";
 import type { Fact } from "@/components/facts";
 import { AttributeList } from "@/components/objects/attribute-list";
 import { Section } from "@/components/section";
-import {
-  ProjectPage,
-  useDefinitionCrumbs,
-} from "@/components/shell/page-header";
+import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { tabLink, textLink } from "@/components/tab-link";
 import { OtherDrafts, useDefines, useEditEntry, useSaveRefusal } from "@/components/version-editor";
 import {

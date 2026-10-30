@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { uuidv7 } from "../src/lib/ids.ts";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
@@ -9,6 +9,7 @@ import { axe, dismiss, toast } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
+import type { SignedIn } from "./support/session.ts";
 import { noticeRow } from "./support/work.ts";
 
 // Comments on a case's History, between the admin and the requester, each on their own page: what
@@ -18,6 +19,22 @@ import { noticeRow } from "./support/work.ts";
 /** A comment's row, by its author. */
 const rowBy = (page: Page, author: string) =>
   page.getByRole("article", { name: `Comment by ${author}` });
+
+/** `who`'s page in `context`, opened on `address` beside `page`, as two people read one case. */
+async function besideAs(context: BrowserContext, who: SignedIn, page: Page, address: string) {
+  await context.addCookies((await who.ctx.storageState()).cookies);
+  const theirs = await context.newPage();
+  await Promise.all([page.goto(address), theirs.goto(address)]);
+  return theirs;
+}
+
+/** The case's comment field, pressed and focused, so what is typed next lands in it. */
+async function commentField(page: Page) {
+  const field = page.getByRole("textbox", { name: "Comment" });
+  await field.click();
+  await expect(field).toBeFocused();
+  return field;
+}
 
 test("comments arrive, nest, and are deleted live, and a link opens one", async ({
   page,
@@ -38,14 +55,10 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     reducedMotion: "reduce",
   });
   try {
-    await other.addCookies((await requester.ctx.storageState()).cookies);
-    const theirs = await other.newPage();
-    await Promise.all([page.goto(history), theirs.goto(history)]);
+    const theirs = await besideAs(other, requester, page, history);
 
     // 1. The admin writes with markdown's shortcuts and sends.
-    const field = page.getByRole("textbox", { name: "Comment" });
-    await field.click();
-    await expect(field).toBeFocused();
+    const field = await commentField(page);
     await page.keyboard.type(`**Please** attach the signed quote ${run}`);
     await page.keyboard.press("Enter");
     await page.keyboard.type("- signed");
@@ -248,14 +261,10 @@ test("a mention tells the person, an edit shows live with its history, and a rep
     });
   const [other, third] = [await context(), await context()];
   try {
-    await other.addCookies((await requester.ctx.storageState()).cookies);
-    const theirs = await other.newPage();
-    await Promise.all([page.goto(history), theirs.goto(history)]);
+    const theirs = await besideAs(other, requester, page, history);
 
     // 1. The admin mentions Rowan Reviewer, chosen from the menu, and sends.
-    const field = page.getByRole("textbox", { name: "Comment" });
-    await field.click();
-    await expect(field).toBeFocused();
+    const field = await commentField(page);
     await page.keyboard.type(`Please check the quote ${run}, @Rowan`);
     const menu = page.getByRole("listbox", { name: "People who can see this case" });
     await expect(menu.getByRole("option", { name: "Rowan Reviewer" })).toBeVisible();
