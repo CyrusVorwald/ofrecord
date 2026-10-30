@@ -50,7 +50,7 @@ export const fileTooLarge = (max: number) =>
   sizeIssue(`Choose a file up to ${fileSizeText(max)}.`, { too_large: true });
 
 /** Refuses an empty file or one over `max` before any of its bytes move. */
-export function checkFileSize(sizeBytes: number, max: number): void {
+function checkFileSize(sizeBytes: number, max: number): void {
   if (sizeBytes <= 0) throw sizeIssue("The file is empty.");
   if (sizeBytes > max) throw fileTooLarge(max);
 }

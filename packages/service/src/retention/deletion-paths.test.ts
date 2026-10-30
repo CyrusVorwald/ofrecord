@@ -114,9 +114,9 @@ const register: Record<string, Path> = {
   "views/tabs.ts": { sites: 3, verdict: "not material", why: "Pinned Views." },
   "views/follows.ts": { sites: 2, verdict: "not material", why: "Favourites and subscriptions." },
   "documents/files.ts": {
-    sites: 4,
+    sites: 5,
     verdict: "not material",
-    why: "Bytes never confirmed as a File (an abandoned upload), or a duplicate of bytes another File keeps.",
+    why: "Bytes never confirmed as a File (an abandoned upload, or a capped put that failed), or a duplicate of bytes another File keeps.",
   },
   "context/attachments.ts": {
     sites: 1,
@@ -142,6 +142,11 @@ const register: Record<string, Path> = {
     sites: 1,
     verdict: "not material",
     why: "Bytes stored by an emailed upload that rolled back.",
+  },
+  "email/staged.ts": {
+    sites: 2,
+    verdict: "not material",
+    why: "Bytes an emailed page staged and the post did not add, or whose read back failed: never confirmed as a File.",
   },
   "email/submit.ts": {
     sites: 1,

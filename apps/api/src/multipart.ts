@@ -24,7 +24,7 @@ import busboy from "busboy";
  */
 
 /** A file part as it starts to arrive. */
-export interface UploadPart {
+interface UploadPart {
   field: string;
   filename: string;
   contentType: string;
@@ -32,7 +32,7 @@ export interface UploadPart {
 }
 
 /** Why a post was not read: too large in a way the page says at the file, or as a whole form. */
-export type UploadRefusal = "file too large" | "form too large" | "malformed";
+type UploadRefusal = "file too large" | "form too large" | "malformed";
 
 export type ReadUpload =
   | { fields: FormData; files: { field: string; file: StagedFile | TooLargeFile }[] }
