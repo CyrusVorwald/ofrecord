@@ -12,7 +12,7 @@ import {
   CONFLICT_CHANGES_LIMIT,
   HistoryChange,
   HistoryDetail,
-  ProcessDefinition,
+  StoredProcessDefinition,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -67,7 +67,7 @@ async function catalogs(tx: Tx, caseId: string, entries: readonly NamedEntry[], 
         sql`SELECT id, definition FROM process_versions WHERE id = ANY(${uuidArray(missing)})`,
       )
     : [])
-    definitions.set(v.id, ProcessDefinition.parse(v.definition));
+    definitions.set(v.id, StoredProcessDefinition.parse(v.definition));
   return (entry: NamedEntry) => {
     const definition = definitions.get(entry.process_version_id);
     return {

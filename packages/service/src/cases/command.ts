@@ -33,10 +33,10 @@ import {
   type Difference,
   type Evaluation,
   type MigrateCase,
-  ProcessDefinition,
   type Refusal,
   type Requirement,
   type SetFact,
+  StoredProcessDefinition,
   type StoredReturnAsk,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/commands";
@@ -517,7 +517,7 @@ async function mapMigrateCase(
   if (version.version_number <= loaded.versionNumber) {
     throw refused(refusals.notNewer(loaded.versionNumber));
   }
-  const definition = ProcessDefinition.parse(version.definition);
+  const definition = StoredProcessDefinition.parse(version.definition);
   vars.version = version.version_number;
   return {
     input: { command: "migrate-case", definition },

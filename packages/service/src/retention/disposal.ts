@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { jobFailure, transcriptDisposalAt } from "@ofrecord/engine";
-import { ProcessDefinition, type RetentionClass, retentionRuleFor } from "@ofrecord/schemas";
+import { type RetentionClass, retentionRuleFor, StoredProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -39,7 +39,9 @@ interface MeetingRow {
  * without one is a broken schedule, not a default to fill in.
  */
 function ruleOf(m: MeetingRow, cls: "intermediary_transcript" | "personal_notes") {
-  const rule = retentionRuleFor(ProcessDefinition.safeParse(m.definition).data?.retention, cls);
+  // A Meeting about no Case takes the default; a stored definition that does not read fails loudly.
+  const stored = m.definition == null ? undefined : StoredProcessDefinition.parse(m.definition);
+  const rule = retentionRuleFor(stored?.retention, cls);
   if (rule.days === null) throw new Error(`The retention rule for ${cls} names no period.`);
   return { ...rule, days: rule.days };
 }

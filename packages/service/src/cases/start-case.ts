@@ -14,7 +14,8 @@ import {
   type Evaluation,
   type Issue,
   type PreviewResult,
-  ProcessDefinition,
+  type ProcessDefinition,
+  StoredProcessDefinition,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/commands";
 import { sql } from "drizzle-orm";
@@ -146,7 +147,7 @@ async function startableProcess(ctx: OperationContext, input: StartInput) {
   if (!process || !version)
     throw notFound("That process was not found, or cannot start cases yet.");
   if (process.archived_at) throw refused(refusals.processArchived(process.name));
-  return { process, definition: ProcessDefinition.parse(version.definition) };
+  return { process, definition: StoredProcessDefinition.parse(version.definition) };
 }
 
 /**

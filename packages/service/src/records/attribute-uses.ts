@@ -1,5 +1,5 @@
 import { attributeUses, refusals, verify } from "@ofrecord/engine";
-import { ProcessDefinition } from "@ofrecord/schemas";
+import { type ProcessDefinition, StoredProcessDefinition } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/data";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -52,7 +52,7 @@ function readersOf(ctx: OperationContext, owner: Owner, lock: boolean): Promise<
     );
     const readers: Reader[] = [];
     for (const p of found) {
-      const definition = ProcessDefinition.parse(p.definition);
+      const definition = StoredProcessDefinition.parse(p.definition);
       const form =
         "process_id" in owner ? undefined : await intakeOf(tx, p.project_id, definition, lock);
       readers.push({ id: p.id, name: p.name, project_name: p.project_name, definition, form });
@@ -190,7 +190,7 @@ export async function clearedDefaultRefusal(
     );
     const found: { id: string; name: string; finding: string }[] = [];
     for (const p of processes) {
-      const definition = ProcessDefinition.parse(p.definition);
+      const definition = StoredProcessDefinition.parse(p.definition);
       const references = await resolveReferences(tx, {
         projectId: p.project_id,
         objectId: p.object_id,
