@@ -1,8 +1,5 @@
 import { normalize } from "@ofrecord/engine";
-import {
-  type ProcessDefinition,
-  ProcessDefinition as ProcessDefinitionSchema,
-} from "@ofrecord/schemas";
+import { type ProcessDefinition, StoredProcessDefinition } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { definitionChanged } from "../events.ts";
@@ -96,7 +93,7 @@ export async function currentDefinitions(
     sql`SELECT p.id, p.project_id, p.name, p.slug, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
          WHERE p.archived_at IS NULL AND ${own} ORDER BY p.name, p.id`,
   );
-  return found.map((p) => ({ ...p, definition: ProcessDefinitionSchema.parse(p.definition) }));
+  return found.map((p) => ({ ...p, definition: StoredProcessDefinition.parse(p.definition) }));
 }
 
 /** An open process's current definition, with what names it (wave 7, AU-10: Used by links it). */

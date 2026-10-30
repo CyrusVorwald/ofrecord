@@ -2,8 +2,8 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { evaluateGate, type GateMatch as Matched } from "@ofrecord/engine";
 import {
   type ConsentEventKind,
-  ProcessDefinition,
   type ProcessMeetingSettings,
+  StoredProcessDefinition,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/meetings";
 import { sql } from "drizzle-orm";
@@ -91,7 +91,7 @@ async function casesOf(ctx: Pick<Ctx, "tx">, meetingId: string) {
     caseId: c.case_id,
     process: c.slug,
     processName: c.name,
-    meetings: ProcessDefinition.safeParse(c.definition).data?.meetings as
+    meetings: StoredProcessDefinition.parse(c.definition).meetings as
       | ProcessMeetingSettings
       | undefined,
   }));

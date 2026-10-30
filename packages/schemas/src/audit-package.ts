@@ -17,7 +17,7 @@ import {
   openChannels,
 } from "./lists.ts";
 import { attendeeKinds, consentEventKinds, meetingSources } from "./meetings.ts";
-import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
+import { outcomeEffects, StoredProcessDefinition } from "./process-definition.ts";
 import { legalHoldKinds, retentionClasses } from "./records.ts";
 import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";
@@ -391,7 +391,7 @@ const AuditProcessVersion = z.strictObject({
   id: z.string(),
   process_id: z.string(),
   version_number: z.int(),
-  definition: ProcessDefinition,
+  definition: StoredProcessDefinition,
   definition_schema_version: z.int(),
   verification_report: VerificationReport,
   source: z.record(z.string(), z.unknown()).nullable(),

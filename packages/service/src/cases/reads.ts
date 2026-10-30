@@ -23,9 +23,10 @@ import {
   type CaseRow,
   type caseStates,
   type HistoryEntryPublic,
-  ProcessDefinition,
+  type ProcessDefinition,
   type Requirement,
   type RequirementKind,
+  StoredProcessDefinition,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/index";
 import type { caseTimeliness } from "@ofrecord/schemas/lists";
@@ -177,7 +178,7 @@ export async function definitionsOf(tx: Tx, versionIds: readonly string[]) {
     tx,
     sql`SELECT id, definition FROM process_versions WHERE id = ANY(${uuidArray(ids)})`,
   );
-  return new Map(found.map((v) => [v.id, ProcessDefinition.parse(v.definition)]));
+  return new Map(found.map((v) => [v.id, StoredProcessDefinition.parse(v.definition)]));
 }
 
 /** The catalog of one Case Requirement row: its version's definition, then the spec it was added with. */

@@ -1,8 +1,5 @@
 import { normalize } from "@ofrecord/engine";
-import {
-  type ProcessDefinition,
-  ProcessDefinition as ProcessDefinitionSchema,
-} from "@ofrecord/schemas";
+import { type ProcessDefinition, StoredProcessDefinition } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { type SQL, sql } from "drizzle-orm";
 import { asSystem } from "../permissions.ts";
@@ -85,7 +82,7 @@ const listDefinitionSummaries = implement(contracts.listDefinitionSummaries, {
         )
       ).map((p) => {
         // Each process's forms and citations read once, not per definition it is matched against (review N7).
-        const definition = ProcessDefinitionSchema.parse(p.definition);
+        const definition = StoredProcessDefinition.parse(p.definition);
         return { ...p, forms: formsOf(definition), cites: citesOf(definition) };
       });
       const decisions = new Map(

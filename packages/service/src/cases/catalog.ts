@@ -1,5 +1,10 @@
 import { type HistoryNameFields, historyNameFields, humanizeKey } from "@ofrecord/engine";
-import { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import {
+  type ProcessDefinition,
+  type Requirement,
+  StoredProcessDefinition,
+  StoredRequirement,
+} from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { one, type Tx } from "../session/index.ts";
 
@@ -130,9 +135,9 @@ export async function loadRequirementSpec(
          WHERE cr.id = ${caseRequirementRowId}`,
   );
   if (!found) return undefined;
-  const spec = found.spec == null ? undefined : Requirement.parse(found.spec);
+  const spec = found.spec == null ? undefined : StoredRequirement.parse(found.spec);
   const added = spec ? [{ kind: "added" as const, requirementId: spec.id, spec }] : [];
-  return RequirementCatalog.of(ProcessDefinition.parse(found.definition), added).spec(
+  return RequirementCatalog.of(StoredProcessDefinition.parse(found.definition), added).spec(
     found.requirement_id,
   );
 }

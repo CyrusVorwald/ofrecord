@@ -18,7 +18,7 @@ import {
   type FormSchema,
   HistoryDetail,
   type HistoryEntryPublic,
-  ProcessDefinition,
+  StoredProcessDefinition,
 } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -209,7 +209,7 @@ async function bundleHistory(tx: Tx, loaded: LoadedCase) {
   );
   processVersionRows.sort(byVersion);
   const definitions = new Map(
-    processVersionRows.map((v) => [v.id, ProcessDefinition.parse(v.definition)]),
+    processVersionRows.map((v) => [v.id, StoredProcessDefinition.parse(v.definition)]),
   );
   // Each entry is named by its own version's definition and the specs added by it or before.
   const changes: HistoryDetail["changes"] = [];

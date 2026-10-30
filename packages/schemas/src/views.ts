@@ -85,6 +85,14 @@ export const CaseViewDefinition = z
   .meta({ id: "CaseViewDefinition" });
 export type CaseViewDefinition = z.infer<typeof CaseViewDefinition>;
 
+/**
+ * A View's definition as stored, read back with no request maximum on its columns (runtime R5-1),
+ * so a View saved under a larger limit still reads.
+ */
+const StoredCaseViewDefinition = CaseViewDefinition.extend({
+  columns: z.array(z.string()).optional(),
+});
+
 /** A definition as one is stored: only the columns a list shows. */
 export function storedDefinition(definition: CaseViewDefinition): CaseViewDefinition {
   const columns = definition.columns?.filter(shownColumn);
@@ -101,7 +109,7 @@ const shownColumn = (column: string) =>
 export function readViewDefinition(version: number, stored: unknown): CaseViewDefinition {
   if (version !== VIEW_DEFINITION_SCHEMA_VERSION)
     throw new Error("A view is stored under a definition version this build does not know.");
-  return storedDefinition(CaseViewDefinition.parse(stored));
+  return storedDefinition(StoredCaseViewDefinition.parse(stored));
 }
 
 /** Whether a definition names a Stage, Requirement, or Milestone, which needs the View's Process. */

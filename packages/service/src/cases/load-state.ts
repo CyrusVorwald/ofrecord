@@ -12,8 +12,9 @@ import { endOf, historyCommand, type WorkingCalendar } from "@ofrecord/engine";
 import {
   type CaseRow,
   HistoryDetail,
-  ProcessDefinition,
+  type ProcessDefinition,
   type Requirement,
+  StoredProcessDefinition,
 } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { caseNotFound } from "../errors.ts";
@@ -318,7 +319,7 @@ async function readDefinitions(tx: Tx, versionIds: readonly string[]) {
   return new Map(
     found.map((v) => [
       v.id,
-      { definition: ProcessDefinition.parse(v.definition), versionNumber: v.version_number },
+      { definition: StoredProcessDefinition.parse(v.definition), versionNumber: v.version_number },
     ]),
   );
 }
