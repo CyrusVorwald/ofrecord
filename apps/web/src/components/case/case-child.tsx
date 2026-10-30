@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AskButton, useAssistantOpen, WithAssistant } from "@/components/assistant/assistant-panel";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
