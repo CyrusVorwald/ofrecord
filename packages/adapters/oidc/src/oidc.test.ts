@@ -302,7 +302,62 @@ describe("oidc identity", () => {
     expect(discoveries()).toBe(1);
     offset = 3600_000 + 1000;
     await id.beginSignIn({ redirectUri });
-    expect(discoveries()).toBe(2);
+    // Read beside the call, which the document held still serves.
+    await expect.poll(discoveries).toBe(2);
+  });
+
+  /** The provider's discovery as it is, answering 503, or never answering until the call gives up. */
+  let discovery: "up" | "down" | "stalled" = "up";
+  const flaky = (at: { now: () => Date }) =>
+    oidcIdentity({
+      issuer: provider.issuer,
+      clientId: provider.clientId,
+      clientSecret: provider.clientSecret,
+      clock: at,
+      allowInsecureRequests: true,
+      fetch: (url, init) => {
+        if (!String(url).endsWith("openid-configuration") || discovery === "up")
+          return fetch(url, init);
+        if (discovery === "down") return Promise.resolve(new Response("", { status: 503 }));
+        return new Promise((_, fail) =>
+          init?.signal?.addEventListener("abort", () => fail(init.signal?.reason)),
+        );
+      },
+    });
+
+  it("serves the discovery document it holds when a read past the hour fails, and takes a later one", async () => {
+    discovery = "up";
+    let offset = 0;
+    const id = flaky({ now: () => new Date(Date.now() + offset) });
+    await id.beginSignIn({ redirectUri });
+    discovery = "down";
+    offset = 3600_000 + 1000;
+    const held = new URL((await id.beginSignIn({ redirectUri })).url);
+    expect(held.origin + held.pathname).toBe(`${provider.issuer}/authorize`);
+    expect(await id.signOutUrl({ postSignOutRedirectUri: "http://localhost:3000/" })).toContain(
+      `${provider.issuer}/logout`,
+    );
+    // Once the provider answers again, a read beside a later call takes the new document.
+    discovery = "up";
+    provider.discovery = (doc) => ({ ...doc, authorization_endpoint: `${provider.issuer}/moved` });
+    offset += 6000;
+    await id.beginSignIn({ redirectUri });
+    await expect
+      .poll(async () => new URL((await id.beginSignIn({ redirectUri })).url).pathname)
+      .toBe("/moved");
+  });
+
+  it("does not hold a sign-in on a read past the hour that never answers", async () => {
+    discovery = "up";
+    let offset = 0;
+    const id = flaky({ now: () => new Date(Date.now() + offset) });
+    await id.beginSignIn({ redirectUri });
+    discovery = "stalled";
+    offset = 3600_000 + 1000;
+    const started = performance.now();
+    await id.beginSignIn({ redirectUri });
+    expect(performance.now() - started).toBeLessThan(1000);
+    discovery = "up";
   });
 
   it("checks the token's times against the injected clock", async () => {
@@ -332,6 +387,13 @@ describe("oidc identity", () => {
     expect(parsed.origin + parsed.pathname).toBe(`${provider.issuer}/logout`);
     expect(parsed.searchParams.get("client_id")).toBe(provider.clientId);
     expect(parsed.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost:3000/");
+    expect(parsed.searchParams.has("id_token_hint")).toBe(false);
+    // The ID token the session kept names whom to sign out (RP-Initiated Logout 1.0, section 2).
+    const hinted = await identity().signOutUrl({
+      postSignOutRedirectUri: "http://localhost:3000/",
+      idTokenHint: "a.b.c",
+    });
+    expect(new URL(hinted as string).searchParams.get("id_token_hint")).toBe("a.b.c");
     provider.discovery = ({ end_session_endpoint: _e, ...doc }) => doc;
     expect(
       await identity().signOutUrl({ postSignOutRedirectUri: "http://localhost:3000/" }),

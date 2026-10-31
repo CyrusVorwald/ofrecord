@@ -15,7 +15,7 @@ export interface IdentityClaims {
    * which a sign-up offers as the new administrator's own (wave 7, OWN-2).
    */
   name?: string;
-  /** The raw ID token, kept for `id_token_hint` at sign-out; never read for claims. */
+  /** The raw ID token, kept for `signOutUrl`'s `idTokenHint`; never read for claims. */
   idToken?: string;
   /**
    * When Microsoft Entra issued the token: the tenant (`tid`) and the person's object id there
@@ -60,6 +60,13 @@ export interface IdentityPort {
     nonce: string;
     codeVerifier: string;
   }): Promise<IdentityClaims>;
-  /** The provider's sign-out page, or null when it offers none. */
-  signOutUrl(input: { postSignOutRedirectUri: string }): Promise<string | null>;
+  /**
+   * The provider's whole end-session request, or null when it offers none: its sign-out page with
+   * the address to return to, and the ID token the session kept as `id_token_hint` when given
+   * (OpenID Connect RP-Initiated Logout 1.0, section 2).
+   */
+  signOutUrl(input: {
+    postSignOutRedirectUri: string;
+    idTokenHint?: string;
+  }): Promise<string | null>;
 }
