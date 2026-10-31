@@ -969,38 +969,45 @@ const searchRecords = implement(contracts.searchRecords, {
   async handler(ctx, input) {
     if (input.project_id) ctx.permissions.requireOn(input.project_id, "read");
     await ctx.tx.execute(sql`SET LOCAL jit = off`);
-    const where = sql`o.archived_at IS NULL AND records.archived_at IS NULL
-      AND ${
-        input.project_id
-          ? sql`(o.project_id IS NULL OR o.project_id = ${input.project_id})`
-          : sql`(records.project_id IS NULL OR EXISTS (
-              SELECT 1 FROM projects p WHERE p.id = records.project_id AND p.archived_at IS NULL))`
-      }
+    const like = containing(input.q);
+    // The Objects the search spans: the Project's and the Organization's, or with none named every
+    // open Project's the caller reads and the Organization's.
+    const objects = sql`SELECT o.id FROM objects o WHERE o.archived_at IS NULL AND (o.project_id IS NULL OR ${
+      input.project_id
+        ? sql`o.project_id = ${input.project_id}`
+        : sql`(${ctx.permissions.projectFilter("project.read", sql`o.project_id`)} AND EXISTS (
+            SELECT 1 FROM projects p WHERE p.id = o.project_id AND p.archived_at IS NULL))`
+    })`;
+    // Only the Records whose values may name them build their name (eow-a's `mayBeNamed`), but for
+    // a term of one letter, which nearly every name holds (review S1).
+    const narrowed =
+      input.q.trim().length <= 1 ? sql`true` : sql`records.id IN ${mayBeNamed(like, objects)}`;
+    const where = sql`records.object_id = ANY(ARRAY(${objects})) AND records.archived_at IS NULL
       AND (records.project_id IS NULL OR ${ctx.permissions.projectFilter("project.read", sql`records.project_id`)})
-      AND t.title ILIKE ${containing(input.q)}`;
-    const from = sql`FROM records JOIN objects o ON o.id = records.object_id
-      CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`records.id`, null)} AS title) t`;
-    const items = await rows<{
+      AND ${narrowed} AND t.title ILIKE ${like}`;
+    // The best `limit` and how many match, in one pass, so each name is built once (review S1).
+    const found = await rows<{
       id: string;
       title: string;
       object_id: string;
       object_slug: string;
       object_name: string;
       project_id: string | null;
+      total: number;
     }>(
       ctx.tx,
       sql`SELECT records.id, t.title, o.id AS object_id, o.slug AS object_slug, o.name AS object_name,
-                 records.project_id
-            ${from} WHERE ${where}
+                 records.project_id, count(*) OVER ()::int AS total
+            FROM records JOIN objects o ON o.id = records.object_id
+            CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`records.id`, null)} AS title) t
+           WHERE ${where}
            ORDER BY ${matchRank(sql`t.title`, input.q)}, lower(t.title), records.id
            LIMIT ${input.limit}`,
     );
-    const total =
-      items.length < input.limit
-        ? items.length
-        : ((await one<{ n: number }>(ctx.tx, sql`SELECT count(*)::int AS n ${from} WHERE ${where}`))
-            ?.n ?? 0);
-    return { items, total };
+    return {
+      items: found.map(({ total: _all, ...item }) => item),
+      total: found[0]?.total ?? 0,
+    };
   },
 });
 
