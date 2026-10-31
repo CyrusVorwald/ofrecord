@@ -10,36 +10,56 @@ import type { Comment } from "./tables";
  */
 export type TimelineItem =
   | { kind: "entry"; entry: HistoryEntryPublic }
-  | { kind: "comment"; comment: Comment; replies: Comment[] };
+  | { kind: "comment"; comment: Comment; replies: Comment[] }
+  | { kind: "resolution"; resolution: ThreadResolution };
+
+/** A thread resolved or reopened, in its place in time (wave 7, final review CMP-6). */
+export interface ThreadResolution {
+  id: string;
+  comment_id: string;
+  resolved: boolean;
+  actor_id: string;
+  created_at: string;
+}
 
 export function timeline(
   entries: readonly HistoryEntryPublic[],
   comments: readonly Comment[],
   historyDone: boolean,
   revealed?: string,
+  resolutions: readonly ThreadResolution[] = [],
 ): TimelineItem[] {
   const at = (instant: string) => Date.parse(instant);
   const last = entries.at(-1);
-  const shown = threads(comments).filter(
-    ({ comment: c }) =>
-      historyDone ||
-      c.id === revealed ||
-      (last !== undefined && at(c.created_at) <= at(last.occurred_at)),
-  );
+  const read = (instant: string) =>
+    historyDone || (last !== undefined && at(instant) <= at(last.occurred_at));
+  const shown: (TimelineItem & { at: number })[] = [
+    ...threads(comments)
+      .filter(({ comment: c }) => c.id === revealed || read(c.created_at))
+      .map((t) => ({ kind: "comment" as const, ...t, at: at(t.comment.created_at) })),
+    // A resolve or reopen of a thread the feed holds, as the thread's own line says who did it.
+    ...resolutions
+      .filter((r) => read(r.created_at) && comments.some((c) => c.id === r.comment_id))
+      .map((resolution) => ({
+        kind: "resolution" as const,
+        resolution,
+        at: at(resolution.created_at),
+      })),
+  ].sort((a, b) => a.at - b.at);
   const items: TimelineItem[] = [];
   let next = 0;
-  const threadsBefore = (instant: number) => {
+  const before = (instant: number) => {
     for (; next < shown.length; next++) {
-      const t = shown[next] as (typeof shown)[number];
-      if (at(t.comment.created_at) >= instant) return;
-      items.push({ kind: "comment", ...t });
+      const { at: when, ...item } = shown[next] as (typeof shown)[number];
+      if (when >= instant) return;
+      items.push(item as TimelineItem);
     }
   };
   for (const entry of entries) {
-    threadsBefore(at(entry.occurred_at));
+    before(at(entry.occurred_at));
     items.push({ kind: "entry", entry });
   }
-  threadsBefore(Number.POSITIVE_INFINITY);
+  before(Number.POSITIVE_INFINITY);
   return items;
 }
 

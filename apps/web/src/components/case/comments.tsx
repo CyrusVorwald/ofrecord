@@ -1,9 +1,9 @@
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ComponentProps, lazy, type ReactNode, Suspense } from "react";
 import { useStoredRows } from "@/lib/replica";
 import { scopeOf } from "@/lib/store";
-import { type Comment, commentList } from "@/lib/tables";
+import { type Comment, commentList, threadResolutionList } from "@/lib/tables";
 
 const none: Comment[] = [];
 
@@ -22,7 +22,10 @@ export function Comments({
   asOf,
   foot,
   ...feed
-}: Omit<ComponentProps<typeof Feed>, "comments" | "commentsError" | "readThrough"> & {
+}: Omit<
+  ComponentProps<typeof Feed>,
+  "comments" | "commentsError" | "readThrough" | "resolutions"
+> & {
   asOf?: string | undefined;
   foot?: ReactNode;
 }) {
@@ -32,6 +35,17 @@ export function Comments({
     scope: scopeOf("comment", feed.place.subject),
     past: asOf !== undefined,
   }).rows;
+  // Each resolve and reopen, told in the History in its place (final review CMP-6), read again as
+  // a thread's standing in the store changes.
+  const standing = rows
+    .filter((c) => c.parent_comment_id === null)
+    .map((c) => c.resolved_at ?? "")
+    .join(",");
+  const resolutions = useQuery({
+    ...threadResolutionList(feed.place.subject, standing, asOf),
+    enabled: feed.history !== undefined,
+    placeholderData: keepPreviousData,
+  }).data?.items;
   const loading = <FeedLoading what={feed.history ? "history" : "comments"} />;
   if (!feed.history && !comments.data && !comments.error) return loading;
   return (
@@ -40,6 +54,7 @@ export function Comments({
         {...feed}
         comments={rows}
         readThrough={comments.data?.read_through}
+        resolutions={resolutions}
         commentsError={comments.error}
       />
       {(comments.data || comments.error || comments.isPaused) && foot}

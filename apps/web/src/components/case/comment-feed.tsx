@@ -25,7 +25,7 @@ import { formatDateTime } from "@/lib/format";
 import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
 import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
-import { type FeedItem, folded, timeline } from "@/lib/timeline";
+import { type FeedItem, folded, type ThreadResolution, timeline } from "@/lib/timeline";
 import { useHeldWrite, useWrite } from "@/lib/writes";
 import { CommentBody } from "./comment-body";
 import {
@@ -75,6 +75,7 @@ export function CommentFeed({
   readOnly = false,
   outlined,
   seen = true,
+  resolutions,
 }: {
   place: CommentPlace;
   history?: HistoryPages;
@@ -94,6 +95,8 @@ export function CommentFeed({
   outlined?: string | undefined;
   /** Whether the comments count as seen, which holds back their read mark until they do. */
   seen?: boolean;
+  /** Each resolve and reopen of a thread, told in its place in a case's History (CMP-6). */
+  resolutions?: readonly ThreadResolution[] | undefined;
 }) {
   const mayComment = useMayComment(place.projectId) && !readOnly;
   const { actor } = useSession();
@@ -135,7 +138,13 @@ export function CommentFeed({
   useEffect(() => {
     if (anchored) setOpened((was) => (was.has(anchored) ? was : new Set(was).add(anchored)));
   }, [anchored]);
-  const items = timeline(history.entries, comments, !history.hasNextPage, anchor.revealed);
+  const items = timeline(
+    history.entries,
+    comments,
+    !history.hasNextPage,
+    anchor.revealed,
+    resolutions,
+  );
   /** A resolved thread the reader has not opened, folded to its line. */
   const isFolded = (c: Comment) => c.resolved_at != null && !opened.has(c.id);
   const row = (comment: Comment, onReply?: () => void) => (
@@ -161,11 +170,11 @@ export function CommentFeed({
   /** The reason an entry gives, or the reason its decision was given with. */
   const reasonOf = (entry: HistoryEntryPublic) =>
     entry.reason ?? (entry.decision_id ? rationales?.get(entry.decision_id) : undefined);
-  const topLevel = items.flatMap((item) => (item.kind === "entry" ? [] : [item.comment]));
+  const topLevel = items.flatMap((item) => (item.kind === "comment" ? [item.comment] : []));
   // Only what is drawn counts as read, so a reply inside a folded thread is never marked read
   // unseen, nor the "New" rule placed on it (review B1).
   const shown = items.flatMap((item) =>
-    item.kind === "entry" || isFolded(item.comment) ? [] : [item.comment, ...item.replies],
+    item.kind !== "comment" || isFolded(item.comment) ? [] : [item.comment, ...item.replies],
   );
   useMarkRead(
     place.projectId,
@@ -257,11 +266,24 @@ export function CommentFeed({
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col divide-y">
         {folded(items).map((item) =>
-          item.kind !== "comment"
-            ? entryRow(item, reasonOf)
-            : item.comment.resolved_at
-              ? resolvedRow(item, isFolded(item.comment))
-              : threadRow(item),
+          item.kind === "resolution" ? (
+            <ResolutionRow
+              key={item.resolution.id}
+              resolution={item.resolution}
+              onShow={() => {
+                open(item.resolution.comment_id, true);
+                requestAnimationFrame(() =>
+                  focusShown(document.getElementById(rowId(item.resolution.comment_id))),
+                );
+              }}
+            />
+          ) : item.kind !== "comment" ? (
+            entryRow(item, reasonOf)
+          ) : item.comment.resolved_at ? (
+            resolvedRow(item, isFolded(item.comment))
+          ) : (
+            threadRow(item)
+          ),
         )}
       </ol>
       {more}
@@ -278,9 +300,40 @@ export function CommentFeed({
   );
 }
 
+/**
+ * A thread resolved or reopened, in its place in the History (final review CMP-6), as GitHub's
+ * timeline says "marked this conversation as resolved": who and when, and Show thread, which
+ * opens the thread where it stands and moves focus to its first comment.
+ */
+function ResolutionRow({
+  resolution,
+  onShow,
+}: {
+  resolution: ThreadResolution;
+  onShow: () => void;
+}) {
+  const nameOf = useActorNames();
+  const who = nameOf(resolution.actor_id) ?? "Someone";
+  return (
+    <li className="flex flex-wrap items-start gap-x-3 py-2.5 text-sm">
+      <p className="min-w-0 flex-1 text-pretty text-muted-foreground max-md:basis-full">
+        {who} {resolution.resolved ? "resolved" : "reopened"} a thread.{" "}
+        <button
+          type="button"
+          onClick={onShow}
+          className="rounded-xs text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:inline-flex max-md:min-h-11 max-md:items-center"
+        >
+          Show thread
+        </button>
+      </p>
+      <RelativeTime at={resolution.created_at} className="shrink-0 text-xs text-muted-foreground" />
+    </li>
+  );
+}
+
 /** An entry's row, or a run's, folded under its first. */
 const entryRow = (
-  item: Exclude<FeedItem, { kind: "comment" }>,
+  item: Exclude<FeedItem, { kind: "comment" | "resolution" }>,
   reasonOf: (entry: HistoryEntryPublic) => string | null | undefined,
 ) =>
   item.kind === "run" ? (

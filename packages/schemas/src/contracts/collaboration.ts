@@ -220,6 +220,50 @@ export const resolveComment = contract({
     "Resolves a comment thread, or reopens it, on the thread's first comment, a deleted one included. A thread already in that state changes nothing, however many ask at once. Each resolve and reopen is kept with who did it and when, and a reply on a resolved thread reopens it.",
 });
 
+/** One resolve or reopen of a thread, as the thread's history keeps it (wave 7, final review CMP-6). */
+export const ThreadResolutionRow = z
+  .object({
+    id: z.string(),
+    /** The thread's first comment. */
+    comment_id: z.string(),
+    /** True for a resolve, false for a reopen. */
+    resolved: z.boolean(),
+    actor_id: z.string(),
+    created_at: z.string(),
+  })
+  .meta({ id: "ThreadResolutionRow" });
+
+/**
+ * Each resolve and reopen of the threads on a case or a record, in the order made, or those made
+ * by a time (wave 7, final review CMP-6): what the case's History tells in its place in time, as
+ * the Audit package prints them, beside the thread's own state on its first comment.
+ */
+export const listThreadResolutions = contract({
+  name: "list-thread-resolutions",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  since: "2026-10-21",
+  method: "GET",
+  path: "/comment-resolutions",
+  input: oneFieldSet(
+    z
+      .strictObject({
+        case_id: rowId.optional(),
+        record_id: rowId.optional(),
+        as_of: optionalInstant,
+        ...pageInput,
+      })
+      .refine(...oneSubject),
+    ["case_id"],
+    ["record_id"],
+  ),
+  output: page(ThreadResolutionRow),
+  permissions: ["project.read"],
+  description:
+    "Each resolve and reopen of the comment threads on a case or a record, oldest first, with who did it and when, or those made by a time.",
+});
+
 /**
  * Unread comments (docs/api-surface.md, Collaboration): a person follows the cases they take part
  * in, commented on, or were mentioned or answered on, and a comment is unread to them when someone
@@ -910,6 +954,7 @@ export const collaborationContracts = [
   listCommentVersions,
   deleteComment,
   resolveComment,
+  listThreadResolutions,
   markCaseRead,
   markCaseUnread,
   listUnreadCases,
