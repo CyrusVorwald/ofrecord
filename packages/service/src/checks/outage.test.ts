@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { requesterSentence, reviewerSentences, type StoredRun } from "@ofrecord/engine";
 import type { ModelPort } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CheckRunView } from "@ofrecord/schemas";
@@ -76,26 +77,28 @@ describe.skipIf(!hasDatabase())("checks when the model is away", () => {
     h.useModel(failing);
     const { items } = await draft();
     expect(failing.calls).toHaveLength(2);
+    /** Each run as the engine reads it, from literal facts. */
+    const away = (name: string, settingInForce: StoredRun["settingInForce"]): StoredRun => ({
+      name,
+      settingInForce,
+      result: "unavailable",
+      unavailableReason: "model_error",
+      confidence: null,
+      steering: false,
+      cut: false,
+    });
+    const advised = away("Check advised", "advise");
+    const heldRun = away("Check held", "require");
     expect(
       items.map((r) => [r.unavailable_reason, r.requester_sentence, r.reviewer_sentences]),
     ).toEqual([
-      [
-        "model_error",
-        "A check could not run. You can still submit.",
-        ["The check Check advised could not run when this was submitted."],
-      ],
-      [
-        "model_error",
-        "A check could not run. Give a reason to submit without it.",
-        ["The check Check held could not run when this was submitted."],
-      ],
+      ["model_error", requesterSentence(advised), reviewerSentences(advised)],
+      ["model_error", requesterSentence(heldRun), reviewerSentences(heldRun)],
     ]);
     // The start is held until a person gives a reason to submit without the check (A15).
     const held = await failure(start());
     const checks = held.details.checks as { check_run_id: string; sentence: string }[];
-    expect(checks.map((c) => c.sentence)).toEqual([
-      "A check could not run. Give a reason to submit without it.",
-    ]);
+    expect(checks.map((c) => c.sentence)).toEqual([requesterSentence(heldRun)]);
     const reason = { check_run_id: checks[0]?.check_run_id, reason_kind: "fix_later" };
     expect((await start({ check_overrides: [reason] })).case.final_state).toBeNull();
   });

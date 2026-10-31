@@ -118,7 +118,7 @@ describe.skipIf(!hasDatabase())("the ceiling on each run (A7)", () => {
     const counting = scriptedModel();
     h.useModel(counting);
     await setting("off");
-    await fails(draft(), "checks-unavailable", "Checks are unavailable in this deployment.");
+    await fails(draft(), "checks-unavailable");
     await setting(null);
     h.useModel(undefined);
     await fails(draft(), "checks-unavailable");

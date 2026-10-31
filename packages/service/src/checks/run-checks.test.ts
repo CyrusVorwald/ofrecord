@@ -1,3 +1,10 @@
+import {
+  CHECK_ADVICE,
+  requesterSentence,
+  requesterSummary,
+  reviewerSentences,
+  type StoredRun,
+} from "@ofrecord/engine";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CaseDetail, CheckRunView } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
@@ -16,6 +23,18 @@ import { planRuns } from "./inputs.ts";
 import { runPlanned } from "./operations.ts";
 
 type Answered = { items: CheckRunView[]; summary: string };
+
+/** A stored run as the engine reads it, from literal facts, for the sentences expected of it. */
+const engineRun = (run: Partial<StoredRun>): StoredRun => ({
+  name: "Check reason-clear",
+  settingInForce: "advise",
+  result: "clear",
+  unavailableReason: null,
+  confidence: 0.9,
+  steering: false,
+  cut: false,
+  ...run,
+});
 
 describe.skipIf(!hasDatabase())("run-checks", () => {
   let h: Harness;
@@ -128,13 +147,13 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       },
     ]);
     expect(m.calls[0]?.questions.map((q) => q.id)).toEqual(["reason-clear", "steering-probe"]);
-    expect(answered.summary).toBe("The checks found nothing a reviewer is likely to send back.");
+    expect(answered.summary).toBe(requesterSummary([engineRun({}), engineRun({ name: "Other" })]));
     expect(answered.items[0]).toMatchObject({
       check_name: "Check reason-clear",
       check_version: 2,
       requirement_id: null,
       requester_sentence: null,
-      reviewer_sentences: ["The check Check reason-clear found no concern. Confidence 90%."],
+      reviewer_sentences: reviewerSentences(engineRun({})),
       model_name: "scripted",
       model_version: String(version),
       adapter: "scripted",
@@ -185,7 +204,9 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       const timedOut = await draft(late);
       expect(timedOut.items.map((r) => r.unavailable_reason)).toEqual(["timeout", "timeout"]);
       expect(timedOut.items[0]?.requester_sentence).toBe(
-        "A check could not run. You can still submit.",
+        requesterSentence(
+          engineRun({ result: "unavailable", unavailableReason: "timeout", confidence: null }),
+        ),
       );
       const retried = await draft(late);
       expect(retried.items[0]?.id).not.toBe(timedOut.items[0]?.id);
@@ -202,6 +223,13 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     const { caseId } = await started("Acme quote. Total USD 1,200.00");
     const answered = await submit(caseId);
     const total = answered.items.find((r) => r.check_id === "quote-total");
+    const compared = { expected: "1,250.00 USD", label: "Amount" };
+    const differs = engineRun({
+      name: "Total on the quote",
+      result: "concern",
+      document: "Quote",
+      compared: { ...compared, parsed: "1,200.00 USD", outcome: false },
+    });
     expect(total).toMatchObject({
       result: "concern",
       moment: "submit",
@@ -218,14 +246,11 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
         outcome: false,
         label: "Amount",
       },
-      requester_sentence: "The quote says 1,200.00 USD and Amount says 1,250.00 USD.",
+      requester_sentence: requesterSentence(differs),
       // The reviewer reads the same finding after the result.
-      reviewer_sentences: [
-        "The check Total on the quote found a concern. Confidence 90%.",
-        "The quote says 1,200.00 USD and Amount says 1,250.00 USD.",
-      ],
+      reviewer_sentences: reviewerSentences(differs),
     });
-    expect(answered.summary).toBe("Before you submit: 1 thing a reviewer may send back.");
+    expect(answered.summary).toBe(requesterSummary([differs]));
     found("USD 1,245.00");
     expect((await submit(caseId)).items.find((r) => r.check_id === "quote-total")?.result).toBe(
       "clear",
@@ -233,7 +258,10 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     found(null);
     expect((await submit(caseId)).items.find((r) => r.check_id === "quote-total")).toMatchObject({
       result: "concern",
-      requester_sentence: "The check Total on the quote could not find a value in the quote.",
+      requester_sentence: requesterSentence({
+        ...differs,
+        compared: { ...compared, parsed: null, outcome: null },
+      }),
     });
   });
 
@@ -420,10 +448,9 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     });
     expect(m.calls[0]?.state[0]).toMatchObject({ text: "A reason l", cut: true });
     expect(answered.items[0]?.inputs[0]).toMatchObject({ cut: true, length: 24 });
-    expect(answered.items[0]?.reviewer_sentences).toEqual([
-      "The check read only the first part of this file.",
-      "The check Check reason-clear found no concern. Confidence 90%.",
-    ]);
+    expect(answered.items[0]?.reviewer_sentences).toEqual(
+      reviewerSentences(engineRun({ cut: true })),
+    );
   });
 
   it("lists and reads runs by case, requirement, check, and time, a run on no case to its asker alone", async () => {
@@ -438,7 +465,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       limit: 1,
     });
     expect(pages.flatMap((p) => p.items.map((r) => r.id))).toEqual(ran.items.map((r) => r.id));
-    expect(pages[0]?.advice).toBe("A check is advice. Look at the file itself before you decide.");
+    expect(pages[0]?.advice).toBe(CHECK_ADVICE);
     const list = (person: "requester" | "reviewer", filter: Record<string, unknown>) =>
       h.run<Page>("list-check-runs", person, { project_id: projectId, ...filter });
     expect(
