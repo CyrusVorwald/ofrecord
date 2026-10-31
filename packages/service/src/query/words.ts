@@ -1,4 +1,4 @@
-import { formatDate, formatInstant, joinNames } from "@ofrecord/engine";
+import { formatDate, formatInstant, humanizeKey, joinNames } from "@ofrecord/engine";
 import { contextShapes, contextShapeWords } from "@ofrecord/schemas/context";
 import {
   actorOfValue,
@@ -149,11 +149,9 @@ const labelOf = (names: Map<string, string>) => (v: string) =>
   caseStateWords[v as keyof typeof caseStateWords] ??
   timelinessWords[v as keyof typeof timelinessWords] ??
   evidenceWords[v as keyof typeof evidenceWords] ??
-  (contextShapes.includes(v) ? contextShapeWords(v) : plainKey(v));
-
-/** A code's key in words where nothing names it: `signed_in` is "Signed in"; an id stays as it is. */
-const plainKey = (v: string) =>
-  /^[a-z][a-z_]*$/.test(v) ? `${v[0]?.toUpperCase()}${v.slice(1).replaceAll("_", " ")}` : v;
+  (contextShapes.includes(v) ? contextShapeWords(v) : undefined) ??
+  // A code's key in words where nothing names it: `signed_in` is "Signed in"; an id stays as it is.
+  (/^[a-z][a-z_]*$/.test(v) ? humanizeKey(v) : v);
 
 /**
  * Each value of a field by the name a reader knows it by, as a chip naming it would say it: what
