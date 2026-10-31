@@ -98,38 +98,28 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       slug: "accepted",
       type: "date",
     });
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: projectId, process_id: processId },
-    );
-    const { definition } = current_version;
-    await h.run("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: processId,
-      definition: {
-        ...definition,
-        requirements: definition.requirements.map(
-          ({ deadlineHours: _, deadlineBusinessDays: __, ...r }) =>
-            r.id === "budget"
-              ? {
-                  ...r,
-                  deadlineFrom: { fact: "accepted", months: 6 },
-                  escalation: { afterHours: 48, to: { role: "Approver" } },
-                }
-              : r.id === "legal"
-                ? { ...r, deadlineHours: 1 }
-                : r.id === "approval"
-                  ? {
-                      ...r,
-                      outcomes: r.outcomes?.map((o) =>
-                        o.name === "Return" ? { ...o, returns: ["documents", "legal"] } : o,
-                      ),
-                    }
-                  : r,
-        ),
-      },
-    });
+    await h.reviseProcess((definition) => ({
+      ...definition,
+      requirements: definition.requirements.map(
+        ({ deadlineHours: _, deadlineBusinessDays: __, ...r }) =>
+          r.id === "budget"
+            ? {
+                ...r,
+                deadlineFrom: { fact: "accepted", months: 6 },
+                escalation: { afterHours: 48, to: { role: "Approver" } },
+              }
+            : r.id === "legal"
+              ? { ...r, deadlineHours: 1 }
+              : r.id === "approval"
+                ? {
+                    ...r,
+                    outcomes: r.outcomes?.map((o) =>
+                      o.name === "Return" ? { ...o, returns: ["documents", "legal"] } : o,
+                    ),
+                  }
+                : r,
+      ),
+    }));
   });
   afterAll(async () => {
     await h?.close();
@@ -379,24 +369,17 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
   });
 
   it("a repair tells someone newly able to act that an escalation's pool escalated, though the fallback names its role too", async () => {
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: projectId, process_id: processId },
-    );
-    const save = (definition: ProcessDefinition) =>
-      h.run("save-process-version", "admin", {
-        project_id: projectId,
-        process_id: processId,
-        definition,
-      });
+    let before: ProcessDefinition | undefined;
     // Budget review escalates to Approver, and its fallback names Approver too, so a guess from
     // Role names cannot tell the escalation's pool from the fallback's.
-    await save({
-      ...current_version.definition,
-      requirements: current_version.definition.requirements.map((r) =>
-        r.id === "budget" ? { ...r, fallback: { role: "Approver" } } : r,
-      ),
+    await h.reviseProcess((definition) => {
+      before = definition;
+      return {
+        ...definition,
+        requirements: definition.requirements.map((r) =>
+          r.id === "budget" ? { ...r, fallback: { role: "Approver" } } : r,
+        ),
+      };
     });
     await h.revokeGrants("approver", { role: "Approver" });
     // Someone holding Approver, so the escalation opens its pool.
@@ -414,7 +397,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       ).toEqual([ESCALATED]);
     } finally {
       await h.grantRole("approver", "Approver");
-      await save(current_version.definition);
+      await h.reviseProcess(() => before as ProcessDefinition);
     }
   });
 
@@ -423,28 +406,21 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
    * reassignment to the reviewer alone leaves the approver, granted Finance, to the escalation.
    */
   const escalatingToFinance = async (run: () => Promise<void>) => {
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: projectId, process_id: processId },
-    );
-    const save = (definition: ProcessDefinition) =>
-      h.run("save-process-version", "admin", {
-        project_id: projectId,
-        process_id: processId,
-        definition,
-      });
-    await save({
-      ...current_version.definition,
-      requirements: current_version.definition.requirements.map((r) =>
-        r.id === "budget" ? { ...r, escalation: { afterHours: 48, to: { role: "Finance" } } } : r,
-      ),
+    let before: ProcessDefinition | undefined;
+    await h.reviseProcess((definition) => {
+      before = definition;
+      return {
+        ...definition,
+        requirements: definition.requirements.map((r) =>
+          r.id === "budget" ? { ...r, escalation: { afterHours: 48, to: { role: "Finance" } } } : r,
+        ),
+      };
     });
     try {
       await run();
     } finally {
       await h.revokeGrants("approver", { role: "Finance" });
-      await save(current_version.definition);
+      await h.reviseProcess(() => before as ProcessDefinition);
     }
   };
   const reassignedToReviewer = async (vendor: string) => {
@@ -497,21 +473,12 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
   });
 
   it("the opens job records the opening once, opening the assignment and sending its notice, under two timers", async () => {
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: projectId, process_id: processId },
-    );
-    await h.run("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: processId,
-      definition: {
-        ...current_version.definition,
-        requirements: current_version.definition.requirements.map((r) =>
-          r.id === "budget" ? { ...r, opensFrom: { fact: "accepted", months: 5 } } : r,
-        ),
-      },
-    });
+    await h.reviseProcess((definition) => ({
+      ...definition,
+      requirements: definition.requirements.map((r) =>
+        r.id === "budget" ? { ...r, opensFrom: { fact: "accepted", months: 5 } } : r,
+      ),
+    }));
     // A case started before its fact is set opens Budget review at start, and the fact holds it no more.
     const first = await h.submittedPurchase({ vendor: "Opens later" });
     await accept(first.record_id, acceptedFor(40));

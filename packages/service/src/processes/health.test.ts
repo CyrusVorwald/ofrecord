@@ -1,5 +1,5 @@
 import { canonical } from "@ofrecord/engine";
-import type { CaseDetail, ProcessDefinition } from "@ofrecord/schemas";
+import type { CaseDetail } from "@ofrecord/schemas";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
 import { UNDO_HOLD_MS } from "@ofrecord/schemas/undo";
 import { sql } from "drizzle-orm";
@@ -220,22 +220,12 @@ describe.skipIf(!hasDatabase())("process health", () => {
   });
 
   it("counts a deadline from the first opening, so a return past it reads overdue as on the case page", async () => {
-    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
-      "get-process",
-      "admin",
-      { project_id: projectId, process_id: processId },
-    );
-    const { definition } = current_version;
-    await h.run("save-process-version", "admin", {
-      project_id: projectId,
-      process_id: processId,
-      definition: {
-        ...definition,
-        requirements: definition.requirements.map((r) =>
-          r.id === "documents" ? { ...r, deadlineHours: 4 } : r,
-        ),
-      },
-    });
+    await h.reviseProcess((definition) => ({
+      ...definition,
+      requirements: definition.requirements.map((r) =>
+        r.id === "documents" ? { ...r, deadlineHours: 4 } : r,
+      ),
+    }));
     const caseId = await started();
     wait(1);
     await submit(caseId);
