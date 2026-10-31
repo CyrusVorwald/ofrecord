@@ -5,6 +5,7 @@ import {
   CHECK_ADVICE,
   CHECKS_UNAVAILABLE,
   decisionEvidenceIds,
+  modelInUse,
   requesterSummary,
 } from "@ofrecord/engine";
 import { isFinal, type PortError, ProviderRefusal } from "@ofrecord/ports";
@@ -199,8 +200,8 @@ async function lookup(
 ): Promise<Lookup> {
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
   // A ceiling above off implies a model; a deployment with none is told Checks are unavailable.
-  const { model } = ctx.ports;
-  if (ceiling === "off" || !model)
+  const model = modelInUse(ceiling, ctx.ports.model);
+  if (!model)
     throw refused({
       code: "checks-unavailable",
       message: CHECKS_UNAVAILABLE,

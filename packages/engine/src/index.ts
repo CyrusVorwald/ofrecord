@@ -123,6 +123,7 @@ export {
 export { tryOut, tryOutSummary } from "./try-out.ts";
 export { memberKey, startsWith, verify } from "./verify.ts";
 export {
+  modelInUse,
   PROVEN_AT,
   raisedFrom,
   risesToDecide,

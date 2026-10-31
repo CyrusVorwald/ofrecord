@@ -205,8 +205,8 @@ function neverRuns(a: Attached, n: Normalized): boolean {
  * The dial and the ceiling), or an answer the model lacks.
  */
 function deploymentFindings(a: Attached, environment: CheckEnvironment): Finding[] {
-  const { model } = environment;
-  if (model === null || checksOff(environment)) return [findings.checksUnavailable(a)];
+  const model = modelInUse(environment.ceiling, environment.model);
+  if (!model) return [findings.checksUnavailable(a)];
   const ceiling =
     !model.reportsConfidence && above(environment.ceiling, "advise")
       ? "advise"
@@ -260,16 +260,16 @@ const entryFindings = (d: ProcessDefinition, references: References): Finding[] 
 /** No adapter and a ceiling of off: the environment when the service passes none. */
 const unavailable: CheckEnvironment = { ceiling: "off", model: null, current: {}, figures: {} };
 
-/** Whether no Check runs: no model, or a ceiling of off. */
-const checksOff = (environment: CheckEnvironment): boolean =>
-  environment.model === null || environment.ceiling === "off";
+/** The model Checks run on: none with no adapter or a ceiling of off, when no Check runs. */
+export const modelInUse = <M>(ceiling: ChecksCeiling, model: M | null | undefined): M | null =>
+  ceiling === "off" ? null : (model ?? null);
 
 /**
  * The line the Process author reads once while no Check runs, with no adapter or a ceiling of off
  * (docs/assisted-submission.md, The Process author); null while Checks run.
  */
 export const unavailableSentence = (environment = unavailable): string | null =>
-  checksOff(environment) ? CHECKS_UNAVAILABLE : null;
+  modelInUse(environment.ceiling, environment.model) ? null : CHECKS_UNAVAILABLE;
 
 /** The findings about a definition's Checks (docs/assisted-submission.md, Verification). */
 export function checkFindings(n: Normalized, references: References): Finding[] {
