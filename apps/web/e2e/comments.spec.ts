@@ -485,7 +485,10 @@ test("a thread resolves, folds to one line, opens in place, and reopens, with Un
     await page.reload();
     await expect(line).toBeVisible({ timeout: 2_000 });
   }).toPass(pollOptions);
-  await line.click();
+  // The History tells the resolve in its place, who did it, with Show thread (final review CMP-6).
+  const told = page.getByRole("listitem").filter({ hasText: "Avery Admin resolved a thread." });
+  await expect(told.last()).toBeVisible();
+  await told.last().getByRole("button", { name: "Show thread" }).click();
   await expect(page.getByText(asked.body)).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
