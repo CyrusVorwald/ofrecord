@@ -5,8 +5,9 @@ import * as oauth from "oauth4webapi";
 /**
  * OpenID Connect relying party: authorization code flow with PKCE, confidential client, discovery
  * held per process for an hour, then served while it is read again beside the call and while a
- * read fails (RFC 5861, stale-while-revalidate and stale-if-error). Keycloak in development; the agency or customer identity provider in the
- * boundary profiles (ADR 0006). Signature and claim validation are the library's (ADR 0007).
+ * read fails (RFC 5861, stale-while-revalidate and stale-if-error). Keycloak in development; the
+ * agency or customer identity provider in the boundary profiles (ADR 0006). Signature and claim
+ * validation are the library's (ADR 0007).
  */
 export interface OidcOptions {
   /** Issuer identifier; discovery reads `<issuer>/.well-known/openid-configuration`. */
