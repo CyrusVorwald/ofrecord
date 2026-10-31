@@ -586,9 +586,10 @@ async function undoCreated(ctx: OperationContext, job: JobRow, created: string[]
       sql`UPDATE attribute_values SET active_until = ${now} WHERE record_id = ANY(${uuidArray(ids)}) AND active_until IS NULL`,
     );
     // The trigger on `archived_at` lets only this path archive, and only what this import created
-    // (its `import_id`). Its last change is the Undo's instant, the values' clock (eow-c C28).
+    // (its `import_id`); `set_updated_at` stamps its last change with this instant, the values'
+    // clock (eow-c C28).
     await ctx.tx.execute(
-      sql`UPDATE records SET archived_at = ${now}, updated_at = ${now} WHERE id = ANY(${uuidArray(ids)})`,
+      sql`UPDATE records SET archived_at = ${now} WHERE id = ANY(${uuidArray(ids)})`,
     );
     ctx.emit(
       ids.map((id) => ({

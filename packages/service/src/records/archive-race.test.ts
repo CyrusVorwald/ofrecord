@@ -180,6 +180,14 @@ describe.skipIf(!hasDatabase())("an import's Undo against a reference to what it
       h.run("update-record", "admin", { record_id: recordId, values: { name: "Late" } }),
     );
     expect(refused).toMatchObject({ code: "not_found" });
+    // Its last change is the Undo's instant, the values' clock, not the database's (final review C28).
+    const stamped = await h.sql("system", (tx) =>
+      one<{ same: boolean }>(
+        tx,
+        sql`SELECT updated_at = archived_at AS same FROM records WHERE id = ${recordId}`,
+      ),
+    );
+    expect(stamped?.same).toBe(true);
   });
 
   // eow-c review M2: the Undo locks every Record it touches in one statement, in id order, as a

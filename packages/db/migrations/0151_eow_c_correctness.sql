@@ -71,14 +71,23 @@ BEGIN
 END
 $fn$;--> statement-breakpoint
 CREATE TRIGGER records_guard_import BEFORE INSERT ON "records" FOR EACH ROW EXECUTE FUNCTION records_guard_import();--> statement-breakpoint
--- A Record's last change is on one clock, the values' (C28): a statement that sets a Record's
--- `updated_at` itself, as the Undo's archive does with its instant, keeps it, as the values'
--- trigger's touch already did. Every other table, and a Record's row changed without one, takes now().
+-- A Record's last change is on one clock, the values' (C28): the touch the values' trigger makes
+-- keeps its instant (0149), and an archive takes the instant it was archived at, the Undo's, as
+-- its values' closes are stamped. Whatever a statement writes to `updated_at` itself is ignored,
+-- as on every table, which otherwise takes now().
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger
   LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
 BEGIN
-  IF TG_TABLE_NAME = 'records' AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
+  IF TG_TABLE_NAME = 'records' AND pg_trigger_depth() > 1
+     AND NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
     RETURN NEW;
+  END IF;
+  -- Nested, so a table with no `archived_at` never plans the expression that reads it.
+  IF TG_TABLE_NAME = 'records' THEN
+    IF NEW.archived_at IS NOT NULL AND NEW.archived_at IS DISTINCT FROM OLD.archived_at THEN
+      NEW.updated_at := NEW.archived_at;
+      RETURN NEW;
+    END IF;
   END IF;
   NEW.updated_at := now();
   RETURN NEW;
@@ -89,7 +98,7 @@ $fn$;--> statement-breakpoint
 -- written. The service holds the window (`UNDO_HOLD_MS`); the database holds that a Draft whose
 -- discard is counted is never open again.
 CREATE OR REPLACE FUNCTION drafts_lifecycle() RETURNS trigger
-  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+  LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
 BEGIN
   IF OLD.status = 'discarded' AND NEW.status = 'open'
      AND (NEW.amended_input, NEW.provenance, NEW.base_version, NEW.result)
