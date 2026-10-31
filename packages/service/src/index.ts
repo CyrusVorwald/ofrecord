@@ -189,6 +189,7 @@ export {
   type SignUpOutcome,
   type SignUpRefusal,
 } from "./organization/sign-up.ts";
+export { auditYearToStart } from "./records/audit-watch.ts";
 export type {
   CallerContext,
   ServiceDefaults,

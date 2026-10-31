@@ -73,6 +73,7 @@ export { askedBeforeEscalation, asks, evaluate, sentTo, withSummary } from "./ev
 export {
   addedByOrganization,
   disableConfirmation,
+  noOneInvitedSentence,
   participantLabel,
   removeConfirmation,
   SOMEONE,
