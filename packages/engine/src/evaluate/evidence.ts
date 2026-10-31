@@ -240,7 +240,7 @@ function documentGap(
     const what = asks === label ? `the ${label}` : count(lacking, `more ${label} document`);
     return {
       what,
-      sentence: `${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`,
+      sentence: documentMissing(what, lacking),
       returned: false,
     };
   }
@@ -256,6 +256,10 @@ function documentGap(
     returned: true,
   };
 }
+
+/** "The quote is missing.", or "2 more quote documents are missing." */
+export const documentMissing = (what: string, lacking: number): string =>
+  `${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`;
 
 /** "A new performance report is missing, since the last one was sent back." */
 export const returnedMissing = (label: string): string =>

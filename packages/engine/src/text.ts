@@ -228,8 +228,12 @@ export const anyoneWith = (roles: string[], beside = false): string =>
 export const WHEN_NEEDED = "added only when needed";
 
 /** ", under Procurement policy", or nothing with no Policy. */
-export const underPolicies = (policies: string[]): string =>
+const underPolicies = (policies: string[]): string =>
   policies.length ? `, under ${joinNames(policies)}` : "";
+
+/** "Quote applies to every case.", or "... to every case, under Procurement policy." */
+export const appliesToEveryCase = (name: string, policies: string[]): string =>
+  `${name} applies to every case${underPolicies(policies)}.`;
 
 /** "Legal review applies when Amount is at least 25,000, under Procurement policy." */
 export const appliesWhen = (name: string, rule: string, policies: string[]): string =>

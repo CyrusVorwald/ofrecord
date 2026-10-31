@@ -19,6 +19,7 @@ import type { CaseState, Decision } from "../state.ts";
 import { isActive, isPending, isWorkable } from "../status.ts";
 import {
   anyoneWith,
+  appliesToEveryCase,
   appliesWhen,
   byCodeUnit,
   capitalize,
@@ -33,7 +34,6 @@ import {
   tableNames,
   theMilestone,
   theStage,
-  underPolicies,
 } from "../text.ts";
 import { barredRefusal } from "./actions.ts";
 import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
@@ -98,7 +98,6 @@ export function whyRequired(
     ...versions.map((p) => p.name),
     ...missing.map((m) => `${m} (no version in force today)`),
   ];
-  const under = underPolicies(policyNames);
   if (a.removedBy) {
     const { by, at, reason } = a.removedBy;
     return `${name} was removed by ${actorName(state.names.actors, by, reader)}${onDay(at, reason, state.calendar?.timeZone)}`;
@@ -108,7 +107,7 @@ export function whyRequired(
     const added =
       a.addedBy && !a.addedBy.byMigration
         ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by, reader)}${onDay(a.addedBy.at, a.addedBy.reason, state.calendar?.timeZone)}`
-        : `${name} applies to every case${under}.`;
+        : appliesToEveryCase(name, policyNames);
     return a.spec.description ? `${added} ${a.spec.description}` : added;
   }
   return applicabilitySentence(a, when, state, policyNames);

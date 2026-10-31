@@ -50,7 +50,12 @@ export {
   delegationSentence,
   delegationStanding,
 } from "./evaluate/delegations.ts";
-export { replacesSentence, returnedMissing, staleWords } from "./evaluate/evidence.ts";
+export {
+  documentMissing,
+  replacesSentence,
+  returnedMissing,
+  staleWords,
+} from "./evaluate/evidence.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
  * whom a list row's Requirement waits on and by when.
@@ -84,6 +89,8 @@ export {
   SOMEONE,
 } from "./evaluate/names.ts";
 export { dueAtOf, endOf } from "./evaluate/requirements.ts";
+/** The sentence of each verification finding, by code (docs/process-definition.md, Verification). */
+export { findings } from "./findings.ts";
 export { formChanges } from "./form-changes.ts";
 export * from "./history-sentence.ts";
 export * from "./insights.ts";
@@ -121,6 +128,7 @@ export { isPending, isWorkable, noOneCanAct } from "./status.ts";
  * string order: by UTF-16 code unit, never by locale, and the one canonical JSON.
  */
 export {
+  appliesToEveryCase,
   byCodeUnit,
   canonical,
   count,
@@ -137,7 +145,7 @@ export {
   stop,
   typeSourceSentence,
 } from "./text.ts";
-export { tryOut } from "./try-out.ts";
+export { tryOut, tryOutSummary } from "./try-out.ts";
 export { memberKey, startsWith, verify } from "./verify.ts";
 export { PROVEN_AT, raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };
