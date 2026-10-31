@@ -528,7 +528,9 @@ describe.skipIf(!hasDatabase())("an import's matching, after review", () => {
       });
       expect(job.counts.create).toBe(5000);
       // Said in the import's answer before Import, from create-import on (R4-N2).
-      expect(job.too_large).toBe(importTooLarge({ created: 5000, updated: 0, columns: slugs.length }));
+      expect(job.too_large).toBe(
+        importTooLarge({ created: 5000, updated: 0, columns: slugs.length }),
+      );
       const refused = await failure(apply(job));
       expect(refused.details.refusal).toEqual({
         code: "import-too-large",
