@@ -122,12 +122,14 @@ export function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
   const sent: OutboundEmail[] = [];
   return {
     sent,
-    // Refuses a simulated failure's domain as the local adapter does, keeping nothing.
+    // Refuses every simulated failure's domain at send, keeping nothing: it posts no reports, where
+    // the local adapter reports all but `refused.ofrecord.test` later (docs/deployment-profiles.md).
     async send(message) {
       if (message.to.length === 0)
         throw new PortError("provider_error", "The message names no recipient.");
-      const refused = simulatedFailure(message);
-      if (refused) return refused;
+      const simulated = simulatedFailure(message);
+      if (simulated)
+        return { refused: simulated.failure, permanent: simulated.permanent, said: simulated.said };
       sent.push(message);
       return { providerMessageId: `m-${sent.length}` };
     },

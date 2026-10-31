@@ -57,6 +57,7 @@ import {
 import { MAX_PDF_READ_BYTES, MAX_UPLOAD_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults, SIGN_UP_PER_DAY } from "@ofrecord/service";
 import { type ProcessClock, processClock, startingShift } from "./clock.ts";
+import { DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
 import {
   type AllowedServiceOf,
@@ -151,6 +152,7 @@ interface LoadProfileOptions {
 const devSecrets: Record<string, string> = {
   "oidc-client-secret": "ofrecord-dev-client-secret",
   "storage-signing": "ofrecord-dev-storage-signing",
+  "mail-report-signing": "ofrecord-dev-mail-report-signing",
   "teams-app-secret": "ofrecord-dev-teams-secret",
   "slack-client-secret": "ofrecord-dev-slack-client-secret",
   "slack-signing-secret": "ofrecord-dev-slack-signing-secret",
@@ -266,7 +268,17 @@ async function sesCredentials(l: Loading, kms: KmsPort) {
 
 const buildEmail = (l: Loading, kms: KmsPort) =>
   build("email_out", l.spec.adapters.email_out, {
-    mailpit: () => mailpitEmail({ url: l.settings.MAILPIT_URL, from: l.settings.EMAIL_FROM }),
+    // A simulated failure is reported to this process's own listener, not the public URL, which
+    // in dev is the web app's and proxies no `/hooks`; signed as the fake Slack signs its presses.
+    mailpit: async () =>
+      mailpitEmail({
+        url: l.settings.MAILPIT_URL,
+        from: l.settings.EMAIL_FROM,
+        reports: {
+          to: `http://127.0.0.1:${serverOf(l.settings).port}${DELIVERY_REPORTS_PATH}`,
+          secret: await kms.getSecret("mail-report-signing"),
+        },
+      }),
     // SES in the profile's region, its SNS topic pinned; the credentials from `sesCredentials`.
     ses: async () => {
       const { SES_REGION: region, SES_TOPIC_ARN: topicArn } = l.settings;

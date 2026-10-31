@@ -762,7 +762,7 @@ describe("typed decisions per shape (A)", () => {
   const parse = async (shape: string, model: string, defaults = {}) =>
     parseProfileFile(JSON.stringify(await file(shape, shape, model, defaults)), `${shape}.json`);
   const customerShapes = ["state-local", "federal-civilian", "il5"];
-  /** Every setting a profile other than dev must set, with its two secrets. */
+  /** Every setting a profile other than dev must set, with its three secrets. */
   const settings = async () => {
     const dataDir = await tempDir("ofrecord-profile-");
     return {
@@ -776,6 +776,7 @@ describe("typed decisions per shape (A)", () => {
       EMAIL_FROM: "no-reply@reviews.example",
       OFRECORD_SECRET_OIDC_CLIENT_SECRET: "s",
       OFRECORD_SECRET_STORAGE_SIGNING: "s",
+      OFRECORD_SECRET_MAIL_REPORT_SIGNING: "s",
       // A SaaS profile offering sign-up names its proxies (S1); every other shape ignores it.
       OFRECORD_PROXY_HOPS: "2",
     };

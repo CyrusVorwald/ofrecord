@@ -4,7 +4,7 @@ import { isPortError } from "../errors.ts";
 
 /**
  * What the email contract runs against: the adapter; a message its provider refuses at once (each
- * adapter refuses at least the simulated failures' domains, as its stand-in or the provider does);
+ * stand-in refuses at least `refused.ofrecord.test`, a provider what it rejects at send);
  * and, for an adapter with `deliveryReports`, the requests its provider would post: a genuine one
  * about a message sent, the same altered after it was signed or proven, one that does not parse,
  * and one that names no failure.
