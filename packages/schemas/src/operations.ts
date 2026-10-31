@@ -364,6 +364,13 @@ export const operations = {
     confirmation: "Archive the attribute. Its values stay readable.",
     sensitive: ["removes"],
   },
+  "restore-attribute": {
+    method: "POST",
+    path: "/attributes/{attribute_id}/restore",
+    pathFields: ["attribute_id"],
+    permissions: ["project.definitions.manage"],
+    confirmation: "Bring the attribute back. Records and forms can use it again.",
+  },
   "list-attribute-uses": {
     method: "GET",
     path: "/attribute-uses",

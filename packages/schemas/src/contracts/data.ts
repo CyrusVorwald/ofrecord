@@ -326,6 +326,24 @@ export const archiveAttribute = contract({
     "Archives an attribute; built-in attributes cannot be archived, nor one the current version of a process or of an intake form uses.",
 });
 
+export const restoreAttribute = contract({
+  name: "restore-attribute",
+  group: "data",
+  kind: "write",
+  tier: 2,
+  since: "2026-10-21",
+  method: "POST",
+  path: "/attributes/{attribute_id}/restore",
+  input: z.strictObject({ attribute_id: rowId }),
+  output: AttributeRow,
+  permissions: ["project.definitions.manage"],
+  confirmation: "Bring the attribute back. Records and forms can use it again.",
+  idempotent: true,
+  errors: ["project-archived"],
+  description:
+    "Brings an archived attribute back, its values as they were; where archiving it gave its object's naming back to the rule and no naming was chosen since, it names the object's records again. Restoring one that is not archived changes nothing.",
+});
+
 /**
  * What uses an Attribute (wave 7, OR-10): each Process the caller sees whose current version names
  * it, by the parts that do, each intake Form they see whose current version sets it, and how many
@@ -683,6 +701,7 @@ export const dataContracts = [
   createAttribute,
   updateAttribute,
   archiveAttribute,
+  restoreAttribute,
   listAttributeUses,
   listRecords,
   searchRecords,

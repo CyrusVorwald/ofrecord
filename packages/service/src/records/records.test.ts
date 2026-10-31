@@ -1288,6 +1288,59 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(stored).toEqual({ title_attribute_id: null, archived: true });
   });
 
+  it("restores an archived attribute with its values, and the naming its archive gave back (final review S15)", async () => {
+    const { objectId, ids } = await objectWith("hamper", [
+      { name: "Code", slug: "code", type: "text" },
+      { name: "Label", slug: "label", type: "text" },
+    ]);
+    const record = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { code: "H-1", label: "Blue" },
+    });
+    await h.run("update-object", "admin", { object_id: objectId, title_attribute_id: ids.label });
+    await h.run("archive-attribute", "admin", { attribute_id: ids.label });
+    const restored = await h.run<{ archived_at: string | null }>("restore-attribute", "admin", {
+      attribute_id: ids.label,
+    });
+    expect(restored.archived_at).toBeNull();
+    const [stored] = await h.sql("admin", (tx) =>
+      rows<{ title_attribute_id: string | null }>(
+        tx,
+        sql`SELECT title_attribute_id FROM objects WHERE id = ${objectId}`,
+      ),
+    );
+    expect(stored).toEqual({ title_attribute_id: ids.label });
+    const read = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+      "get-records-by-ids",
+      "admin",
+      { ids: [record.id] },
+    );
+    expect(read.items[0]?.values.label).toBe("Blue");
+    // Restoring one not archived changes nothing, as a second Undo would send it.
+    const again = await h.run<{ archived_at: string | null }>("restore-attribute", "admin", {
+      attribute_id: ids.label,
+    });
+    expect(again.archived_at).toBeNull();
+  });
+
+  it("leaves a naming chosen after the archive when the attribute comes back", async () => {
+    const { objectId, ids } = await objectWith("satchel", [
+      { name: "Code", slug: "code", type: "text" },
+      { name: "Label", slug: "label", type: "text" },
+    ]);
+    await h.run("update-object", "admin", { object_id: objectId, title_attribute_id: ids.label });
+    await h.run("archive-attribute", "admin", { attribute_id: ids.label });
+    await h.run("update-object", "admin", { object_id: objectId, title_attribute_id: ids.code });
+    await h.run("restore-attribute", "admin", { attribute_id: ids.label });
+    const [stored] = await h.sql("admin", (tx) =>
+      rows<{ title_attribute_id: string | null }>(
+        tx,
+        sql`SELECT title_attribute_id FROM objects WHERE id = ${objectId}`,
+      ),
+    );
+    expect(stored).toEqual({ title_attribute_id: ids.code });
+  });
+
   it("names the attribute when records already share the value it is made unique on", async () => {
     const { objectId: crate, ids } = await objectWith("crate", [
       { name: "Label", slug: "label", type: "text" },
