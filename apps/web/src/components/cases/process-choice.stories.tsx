@@ -31,6 +31,21 @@ export const Default: Story = {
   },
 };
 
+/**
+ * For a reader who may start cases in another Project too, as when New case off a Project's page
+ * opened this one, the last shown (SC-4): Another project lists every Project's processes.
+ */
+export const AnotherProject: Story = {
+  name: "Another project",
+  args: { elsewhere: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: "Another project" })).toHaveAttribute(
+      "href",
+      "/new",
+    );
+  },
+};
+
 /** On a phone each choice is a 44 px target. */
 export const Phone: Story = {
   globals: { viewport: { value: "phone" } },
