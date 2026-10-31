@@ -32,6 +32,72 @@ const level = (definition: ProcessDefinition, code: string) =>
 
 const when = (attribute: string, is: Test["is"]): Test => ({ attribute, is });
 
+describe("every reference a definition makes is to something that exists", () => {
+  it("says each unknown or archived one, per requirement in its fields' order, then stages, milestones and impact", () => {
+    const [documents, budget, ...rest] = purchaseRequest.requirements as Requirement[];
+    const [review, ...stages] = purchaseRequest.stages ?? [];
+    const [reviewed, ...milestones] = purchaseRequest.milestones;
+    const broken: ProcessDefinition = {
+      ...purchaseRequest,
+      intake: "old-intake",
+      impact: { perRequirement: { absent: { onFactChange: "keep" } } },
+      requirements: [
+        { ...(documents as Requirement), assignment: { members: ["nobody@example.org"] } },
+        {
+          ...(budget as Requirement),
+          dependsOn: ["nowhere"],
+          assignment: { role: "Ghost" },
+          cites: ["no-policy"],
+          requires: { documents: [{ type: "no-type" }], forms: ["no-form", "old-form"] },
+          plannableBy: ["Phantom"],
+          distinctFrom: ["gone"],
+          outcomes: [{ name: "Return", effect: "returns", returns: ["lost"] }],
+        },
+        ...rest,
+      ],
+      stages: [
+        {
+          ...(review as NonNullable<typeof review>),
+          requirements: ["documents", "stray"],
+          entersWhen: "never",
+          completesAt: "nowhen",
+        },
+        ...stages,
+      ],
+      milestones: [
+        {
+          ...(reviewed as NonNullable<typeof reviewed>),
+          requires: ["documents", "budget", "legal", "missing"],
+        },
+        ...milestones,
+      ],
+    };
+    const told = verify(broken, { ...references, archived: ["old-intake", "old-form"] })
+      .findings.filter((f) => f.code === "unknown-reference")
+      .map((f) => [f.message, f.requirementIds ?? []]);
+    const gone = "which does not exist.";
+    const archived = "which is archived. Restore it first.";
+    expect(told).toEqual([
+      [`Purchase request refers to old-intake, ${archived}`, []],
+      [`Quote refers to nobody@example.org, ${gone}`, ["documents"]],
+      ...["nowhere", "Ghost", "no-policy", "no-type", "no-form"].map((x) => [
+        `Budget review refers to ${x}, ${gone}`,
+        ["budget"],
+      ]),
+      [`Budget review refers to old-form, ${archived}`, ["budget"]],
+      ...["Phantom", "gone", "lost"].map((x) => [
+        `Budget review refers to ${x}, ${gone}`,
+        ["budget"],
+      ]),
+      [`Review refers to stray, ${gone}`, []],
+      [`Review refers to never, ${gone}`, []],
+      ["The Review stage completes at a milestone that does not exist.", []],
+      [`Reviewed refers to missing, ${gone}`, []],
+      [`Purchase request refers to absent, ${gone}`, []],
+    ]);
+  });
+});
+
 describe("verify", () => {
   it("flags a version where a final Milestone does not require a mandatory Requirement", () => {
     const bypass = withMilestone("reviewed", { requires: ["documents", "budget"] });

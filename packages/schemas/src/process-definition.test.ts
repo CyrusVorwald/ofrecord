@@ -182,6 +182,17 @@ describe("ProcessDefinition", () => {
     expect(issues({ blocks: { closure: false } })?.[0]?.[0]).toBe("condition.blocks");
   });
 
+  it("takes each key fact once, at most four, said at keyFacts", () => {
+    const said = (keyFacts: string[]) =>
+      NewProcessDefinition.safeParse({ ...example, keyFacts }).error?.issues.map((i) => [
+        i.path.join("."),
+        i.message,
+      ]);
+    expect(said(["amount", "vendor"])).toBeUndefined();
+    expect(said(["amount", "amount"])).toEqual([["keyFacts", "Choose each key fact once."]]);
+    expect(said(["a", "b", "c", "d", "e"])).toEqual([["keyFacts", "Choose at most 4 key facts."]]);
+  });
+
   it("rejects a definition without an intake form", () => {
     const { intake: _intake, ...rest } = example;
     expect(ProcessDefinition.safeParse(rest).success).toBe(false);
