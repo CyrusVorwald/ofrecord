@@ -74,7 +74,7 @@ Each confirmed in the code on 2026-10-12, for the pass that owns the file.
 | The engine refuses a non-person's `override-veto` (`not-a-person`) but not a non-person's `waive-requirement`; the API's 403 covers both from outside | `packages/engine/src/evaluate/actions.ts`, `packages/schemas/src/contracts/commands.ts` | the same person check on both, in the engine |
 | No unique index holds one open Assignment per Requirement, assignee, and Role | `packages/db/src/schema/case-state.ts` | a partial unique index where `status = 'open'` |
 | A part edited in place keeps its id, so `migrate-case` carries its old Decisions onto it: turning "Insurance review" by Finance into "Site visit" by Legal, or removing a part, restoring it exactly, then editing it, keeps the Finance Decision on the Legal review. `tightened()` ignores `kind`, `assignment`, `dependsOn`, `distinctFrom`, and `distinctFromSubmitter` | `packages/engine/src/commands/lifecycle.ts` | record a change of kind, assignment, or separation of duties as migrated, so the impact policy asks again |
-| A migration does not add a Requirement that was discretionary in the running version and is not in the new one (pass E's survivor at `lifecycle.ts:144`) | `packages/engine/src/commands/lifecycle.ts` | the owner decides whether migration adds it |
+| A migration does not add a Requirement that was discretionary in the running version and is not in the new one (`lifecycle.ts:144`) | `packages/engine/src/commands/lifecycle.ts` | the owner decides whether migration adds it |
 
 ## Test debt
 
