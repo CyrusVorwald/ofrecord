@@ -109,18 +109,25 @@ test("a return's asks are suggested from its reason, kept, and read against the 
   ]);
 });
 
+/** The approver returns the case asking for `field` to change, its name wrong. */
+const returnedAsking = (
+  atApproval: { approver: { ctx: APIRequestContext }; casePath: string; run: string },
+  field: string,
+) =>
+  api(atApproval.approver.ctx).post(`${atApproval.casePath}/decide`, {
+    requirement_id: "approval",
+    outcome: "Return",
+    rationale: `The ${field} is named wrong ${atApproval.run}.`,
+    asks: [{ about: { field }, origin: "named" }],
+  });
+
 test("the requester answers a field's ask by changing the record's value in place, told what saving re-checks, and the ask reads done", async ({
   browser,
   atApproval,
   person,
 }) => {
   test.setTimeout(90_000);
-  await api(atApproval.approver.ctx).post(`${atApproval.casePath}/decide`, {
-    requirement_id: "approval",
-    outcome: "Return",
-    rationale: `The vendor is named wrong ${atApproval.run}.`,
-    asks: [{ about: { field: "vendor" }, origin: "named" }],
-  });
+  await returnedAsking(atApproval, "vendor");
   const { requester, requesting, mine } = await asRequester(browser, person, atApproval.caseId);
   const ask = mine.getByText("Still to do: Change Vendor.");
   await expect(ask).toBeVisible();
@@ -175,12 +182,7 @@ test("an ask about the field that names the case opens it too, though no fact dr
   person,
 }) => {
   test.setTimeout(90_000);
-  await api(atApproval.approver.ctx).post(`${atApproval.casePath}/decide`, {
-    requirement_id: "approval",
-    outcome: "Return",
-    rationale: `The item is named wrong ${atApproval.run}.`,
-    asks: [{ about: { field: "item" }, origin: "named" }],
-  });
+  await returnedAsking(atApproval, "item");
   const { requesting, mine } = await asRequester(browser, person, atApproval.caseId);
   const change = mine.getByRole("button", { name: "Change Item" });
   await change.click();
