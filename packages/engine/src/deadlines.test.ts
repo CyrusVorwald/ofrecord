@@ -927,6 +927,15 @@ describe("verification of deadlines from a fact and escalation", () => {
     expect(
       after({ fact: "accepted", months: 3, monthEnd: true }, due({ fact: "accepted", months: 3 })),
     ).toHaveLength(1);
+    // Later only from start days the 1st to the 27th stand for, or past 2025: 2 months and 29 days
+    // from 1 December 2024 opens 2 March, due 1 March; 1,461 days against 48 months, around 2100,
+    // a century year that is not a leap year.
+    expect(
+      after({ fact: "accepted", months: 2, days: 29 }, due({ fact: "accepted", months: 3 })),
+    ).toHaveLength(1);
+    expect(
+      after({ fact: "accepted", days: 1461 }, due({ fact: "accepted", months: 48 })),
+    ).toHaveLength(1);
     // The day it is due, and the template's quarters, are not refused; nor is another fact.
     expect(after({ fact: "accepted", months: 3 })).toEqual([]);
     expect(
