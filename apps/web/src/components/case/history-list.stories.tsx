@@ -108,11 +108,11 @@ type Story = StoryObj<typeof meta>;
 export const InTheReadersZone: Story = {
   parameters: { timeZone: "America/New_York" },
   play: async ({ canvas }) => {
-    const times = await canvas.findAllByText("26 September 2026", {
-      exact: false,
-      selector: "time",
+    // Waited for whole: the comments' times can draw before the entries' (review minor 5).
+    await waitFor(async () => {
+      const times = canvas.getAllByText("26 September 2026", { exact: false, selector: "time" });
+      await expect(times.map((t) => t.textContent)).toContain("26 September 2026, 10:05 EDT");
     });
-    await expect(times.map((t) => t.textContent)).toContain("26 September 2026, 10:05 EDT");
   },
 };
 
