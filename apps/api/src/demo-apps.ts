@@ -1,5 +1,5 @@
 import type { CallerContext } from "@ofrecord/service";
-import { type Demo, run } from "./demo-common.ts";
+import { asAdmin, type Demo, items, run } from "./demo-common.ts";
 
 /**
  * The demo's App and webhook (ADR 0014): Expense sync, a private App the administrator installed in
@@ -17,7 +17,7 @@ const scopes = [
   { operation: "add-evidence", purpose: "Attach the receipt the expense carried." },
 ];
 
-const manifest = (extra: object[] = []) => ({
+const manifest = (extra: { operation: string; purpose: string }[] = []) => ({
   slug: SLUG,
   name: "Expense sync",
   publisher: "Kettle Basin IT",
@@ -32,16 +32,28 @@ const manifest = (extra: object[] = []) => ({
   ],
 });
 
+/**
+ * Installs Expense sync in Purchasing unless it is there, files its request, and submits its next
+ * version; answers how many Apps it installed. A Purchasing Project with no purchase request
+ * process, or an App that cannot sign in, stops the seed, naming what is missing (C-11).
+ */
 export async function seedApps(demo: Demo): Promise<number> {
+  const admin = asAdmin(demo);
+  // The installations come whole, in one answer with no page size.
   const installed = (await run(demo, "admin", "list-installations", {})) as {
     items: { slug: string }[];
   };
   if (installed.items.some((i) => i.slug === SLUG)) return 0;
-  const projects = (await run(demo, "admin", "list-projects", {})) as {
-    items: { id: string; slug: string }[];
-  };
-  const purchasing = projects.items.find((p) => p.slug === "purchasing");
-  if (!purchasing) return 0;
+  const purchasing = (await items(admin, "list-projects")).find((p) => p.slug === "purchasing");
+  if (!purchasing?.id)
+    throw new Error("The demo's App needs the Purchasing Project, which is missing.");
+  const processId = (await items(admin, "list-processes", { project_id: purchasing.id })).find(
+    (p) => p.slug === "purchase-request",
+  )?.id;
+  if (!processId)
+    throw new Error(
+      "The demo's App needs the purchase request process in Purchasing, which is missing.",
+    );
   const app = (await run(demo, "admin", "install-app", {
     manifest: manifest(),
     project_ids: [purchasing.id],
@@ -56,29 +68,25 @@ export async function seedApps(demo: Demo): Promise<number> {
     clientSecret: app.client_secret,
     audience: ["demo"],
   });
-  const resolved = issued.ok ? await demo.service.apps.resolve(issued.tokens.access_token) : null;
-  if (!resolved) return 1;
-  const asApp: CallerContext = resolved;
-  const processes = (await run(demo, "admin", "list-processes", {
+  const asApp: CallerContext | null = issued.ok
+    ? await demo.service.apps.resolve(issued.tokens.access_token)
+    : null;
+  if (!asApp) throw new Error("The demo's App was installed but could not sign in with its token.");
+  await demo.service.execute("start-case", asApp, {
     project_id: purchasing.id,
-  })) as { items: { id: string; slug: string }[] };
-  const process = processes.items.find((p) => p.slug === "purchase-request");
-  if (process)
-    await demo.service.execute("start-case", asApp, {
-      project_id: purchasing.id,
-      process_id: process.id,
-      intake_values: {
-        item: "Standing desks",
-        amount: { amount: "1840", currency: "USD" },
-        vendor: "Harbor Office Supply",
-        reason: "Standing desks for the intake team",
-      },
-      external_ref: {
-        source: "Expense sync",
-        id: "EXP-2041",
-        url: "https://expenses.kettlebasin.example/expenses/2041",
-      },
-    });
+    process_id: processId,
+    intake_values: {
+      item: "Standing desks",
+      amount: { amount: "1840", currency: "USD" },
+      vendor: "Harbor Office Supply",
+      reason: "Standing desks for the intake team",
+    },
+    external_ref: {
+      source: "Expense sync",
+      id: "EXP-2041",
+      url: "https://expenses.kettlebasin.example/expenses/2041",
+    },
+  });
   // Its next version asks to comment on the requests it files, which waits for the administrator.
   await demo.service.execute("submit-app-version", asApp, {
     installation_id: app.id,

@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { addCalendar, formatDate } from "@ofrecord/engine";
+import { decide } from "@ofrecord/schemas";
 import { z } from "zod";
 import {
+  asAdmin,
   asParticipant,
   DAY,
   type Demo,
@@ -56,7 +58,8 @@ const stepSchema = z.union([
     outcome: z.string(),
     rationale: z.string().optional(),
     condition: z.string().optional(),
-    asks: z.array(values).optional(),
+    /** As `decide` takes them, so the file holds only asks the command accepts. */
+    asks: decide.input.shape.asks,
   }),
   z.strictObject({ ...by, add: z.string(), reason: z.string() }),
   z.strictObject({ ...by, set: values }),
@@ -258,6 +261,13 @@ async function act(
   throw new Error(`The demo has no act for ${JSON.stringify(unknown)}.`);
 }
 
+/** The Process a template made for `slug`, or a refusal naming it. */
+function processOf(d: Pick<Seeding, "processes">, slug: string) {
+  const id = d.processes[slug];
+  if (!id) throw new Error(`The subrecipients' Project has no ${slug} process.`);
+  return id;
+}
+
 /**
  * One case of a subrecipient, started by the Admin naming its Party Record, so the grants manager
  * who reviews it did not submit it (docs/process-definition.md, Separation of duties), then each act
@@ -272,7 +282,7 @@ async function seedCase(
   d.clock.set(instant(d.now, c.at, 0));
   const started = await run(d, "admin", "start-case", {
     project_id: d.projectId,
-    process_id: d.processes[c.process],
+    process_id: processOf(d, c.process),
     intake_values: {
       ...valuesOf(values, { ...seed.intake[c.process], ...c.values }, t),
       party: { record_id: party.id },
@@ -293,7 +303,7 @@ async function seedCase(
 async function project(d: Demo): Promise<Omit<Seeding, "now" | "pages">> {
   const templates = ["subaward-monitoring", "single-audit-follow-up"];
   const { projectId, processes } = await projectWith(d, seed.project, templates);
-  await grantRoles(d, projectId, Object.entries(seed.roles) as [Person, string][]);
+  await grantRoles(asAdmin(d), projectId, Object.entries(seed.roles) as [Person, string][]);
   return { ...d, projectId, processes };
 }
 
@@ -302,13 +312,14 @@ async function project(d: Demo): Promise<Omit<Seeding, "now" | "pages">> {
  * invites on its page, whose first notice names Avery as who added them.
  */
 async function parties(d: InProject) {
-  const object = (await items(d, "list-objects", { project_id: d.projectId })).find(
+  const objectId = (await items(asAdmin(d), "list-objects", { project_id: d.projectId })).find(
     (o) => o.slug === "party",
-  );
+  )?.id;
+  if (!objectId) throw new Error("The subrecipients' Project has no Party object.");
   const made: { id: string; participant: string }[] = [];
   for (const s of seed.subrecipients) {
     const values = { name: s.name, kind: { option_id: "organization" }, external_id: s.uei };
-    const id = (await run(d, "admin", "create-record", { object_id: object?.id, values }))
+    const id = (await run(d, "admin", "create-record", { object_id: objectId, values }))
       .id as string;
     const invited = await run(d, "admin", "invite-external-participant", {
       record_id: id,
@@ -327,8 +338,11 @@ async function parties(d: InProject) {
  * by `now`; answers how many cases it added.
  */
 export async function seedSubrecipients(demo: Demo, now: Date) {
-  const found = (await items(demo, "list-projects", {})).find((p) => p.slug === seed.project.slug);
-  if (found && (await items(demo, "list-cases", { project_id: found.id })).length > 0) return 0;
+  const found = (await items(asAdmin(demo), "list-projects")).find(
+    (p) => p.slug === seed.project.slug,
+  );
+  if (found?.id && (await items(asAdmin(demo), "list-cases", { project_id: found.id })).length > 0)
+    return 0;
   const starts = seed.subrecipients.flatMap((s) => s.cases.map((c) => dayOf(now, c.at).getTime()));
   demo.clock.set(new Date(Math.min(...starts) - DAY));
   const d: Seeding = { ...(await project(demo)), now, pages: new Map() };
@@ -344,7 +358,7 @@ export async function seedSubrecipients(demo: Demo, now: Date) {
   d.clock.set(new Date(now.getTime() - 25 * HOUR));
   await run(d, "admin", "update-project-audit-watch", {
     project_id: d.projectId,
-    audit_watch: { process_id: d.processes["single-audit-follow-up"], starts_cases: true },
+    audit_watch: { process_id: processOf(d, "single-audit-follow-up"), starts_cases: true },
   });
   return made;
 }

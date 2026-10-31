@@ -47,7 +47,7 @@ export async function seedMeeting(d: InProject, caseId: string) {
   });
   await run(d, "reviewer", "upload-transcript", {
     project_id: d.projectId,
-    meeting_id: meeting.id,
+    meeting_id: meeting.id as string,
     format: "webvtt",
     body: readFileSync(resolve(repoRoot, "dev/demo-meeting.vtt"), "utf8"),
   });
