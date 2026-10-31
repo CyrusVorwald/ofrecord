@@ -70,6 +70,7 @@ import { keys } from "@/lib/keys";
 import { type ListField, useProcessDefinitions } from "@/lib/query-fields";
 import { useQueryWhen } from "@/lib/query-when";
 import { useSession } from "@/lib/session";
+import { useSettledGroups } from "@/lib/settled-groups";
 import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
 import { type CountedField, useValueCounts } from "@/lib/value-counts";
 import { DISPLAY_KEY, DisplayMenu, type DisplayProps } from "./display-menu";
@@ -103,6 +104,10 @@ const filterNames: Record<FilterKey, string> = {
 
 /** A flat filter's option, as opposed to one of the case query's fields. */
 const isFlat = (o: Option): o is Extract<Option, { patch: unknown }> => "patch" in o;
+
+/** An option's identity in the menu: its words and what choosing it does. */
+const optionId = (o: Option) =>
+  o.label + JSON.stringify(isFlat(o) ? o.patch : "condition" in o ? o.condition : o.key);
 
 /** The case query's field each flat filter names. */
 const flatField: Record<FilterKey, string> = {
@@ -182,9 +187,10 @@ export function FilterBar({
   const valueFocus = useValueFocus();
   // On a phone the value's editor takes a history entry, so Back closes it (CT-7, re-check R2-N4).
   useBackCloses(useIsMobile() && editing !== null, () => setEditing(null));
-  const parties = useParties(projectId, choosing || advanced, search.party_record_id);
-  // Read once the person reaches for Filter, before the menu opens (review N9).
+  // Read once the person reaches for Filter, before the menu opens (review N9): the roles and the
+  // parties alike, so neither lands in the list under the reader's typing (RL-9).
   const [reaching, setReaching] = useState(false);
+  const parties = useParties(projectId, reaching || choosing || advanced, search.party_record_id);
   const roles = useAskedRoles(projectId, search, reaching || choosing, search.waiting_on_role);
   const when = useQueryWhen();
   const drillLabel = useDrillLabel(projectId, search.drill, fields, processRows, actors);
@@ -286,6 +292,9 @@ export function FilterBar({
       fields,
     ],
   );
+  // As the open menu shows them: what is read after it opened is appended below, never above, so
+  // Enter acts on the row the reader saw highlighted (RL-9).
+  const shownOptions = useSettledGroups(options, choosing, optionId);
   const flatOptions = options.flatMap((g) => g.items.filter(isFlat));
   const countOf = useValueCounts(
     projectId,
@@ -465,7 +474,7 @@ export function FilterBar({
       <div className="shrink-0">
         <Combobox
           phoneSheet
-          items={options}
+          items={shownOptions}
           value={null}
           onValueChange={(o: Option | null) => {
             if (o) pick(o);
@@ -489,6 +498,7 @@ export function FilterBar({
                 touch
                 className="text-muted-foreground"
                 onPointerEnter={() => setReaching(true)}
+                onPointerDown={() => setReaching(true)}
                 onFocus={() => setReaching(true)}
               />
             }
@@ -506,12 +516,7 @@ export function FilterBar({
                   <ComboboxCollection>
                     {(o: Option) => (
                       <ComboboxItem
-                        key={
-                          o.label +
-                          JSON.stringify(
-                            isFlat(o) ? o.patch : "condition" in o ? o.condition : o.key,
-                          )
-                        }
+                        key={optionId(o)}
                         value={o}
                         aria-description={countWords(countOfOption(o))}
                       >
