@@ -15,6 +15,7 @@ import { commandPermissions } from "../evaluate/actions.ts";
 import { delegationStanding } from "../evaluate/delegations.ts";
 import { asks, evaluate } from "../evaluate/index.ts";
 import { check, checkActor, withChecks } from "../fixtures/checks.ts";
+import { conditional, conditioned } from "../fixtures/conditions.ts";
 import {
   bothDocuments,
   purchaseRequest,
@@ -1653,6 +1654,20 @@ describe("remind", () => {
   });
 });
 
+/** The purchase request without Legal review, wherever the definition names it. */
+const withoutLegal: ProcessDefinition = {
+  ...purchaseRequest,
+  requirements: purchaseRequest.requirements.filter((r) => r.id !== "legal"),
+  milestones: purchaseRequest.milestones.map((m) => ({
+    ...m,
+    requires: m.requires.filter((id) => id !== "legal"),
+  })),
+  stages: purchaseRequest.stages?.map((s) => ({
+    ...s,
+    requirements: s.requirements.filter((id) => id !== "legal"),
+  })),
+};
+
 describe("migrate-case", () => {
   const v2: ProcessDefinition = withMilestone(
     "reviewed",
@@ -1912,18 +1927,6 @@ describe("migrate-case", () => {
   });
 
   it("re-adds a Requirement a migration removed, never one a command removed", () => {
-    const withoutLegal = {
-      ...purchaseRequest,
-      requirements: purchaseRequest.requirements.filter((r) => r.id !== "legal"),
-      milestones: purchaseRequest.milestones.map((m) => ({
-        ...m,
-        requires: m.requires.filter((id) => id !== "legal"),
-      })),
-      stages: purchaseRequest.stages?.map((s) => ({
-        ...s,
-        requirements: s.requirements.filter((id) => id !== "legal"),
-      })),
-    };
     const migrate = (s: CaseState, definition = purchaseRequest) =>
       ok(s, { command: "migrate-case", definition }, actors.kim);
     const dropped = migrate(caseWith(), withoutLegal);
@@ -1949,6 +1952,26 @@ describe("migrate-case", () => {
     );
     expect(r.entry.detail.migration?.migrated).toEqual(["budget"]);
     expect(r.changed).toBe(true);
+  });
+
+  it("a migration that drops the milestone an open condition blocks is refused", () => {
+    const { set } = conditioned();
+    const renamed: ProcessDefinition = {
+      ...conditional(),
+      milestones: conditional().milestones.map((m) =>
+        m.id === "approved" ? { ...m, id: "done" } : m,
+      ),
+      stages: conditional().stages?.map((s) =>
+        s.completesAt === "approved" ? { ...s, completesAt: "done" } : s,
+      ),
+    };
+    expect(
+      refused(set.state, { command: "migrate-case", definition: renamed }, actors.kim),
+    ).toEqual({
+      code: "condition-blocks-missing",
+      message:
+        "The Approved milestone is gone from the new version, and the condition Provide the insurance certificate still blocks it.",
+    });
   });
 });
 
@@ -3852,6 +3875,155 @@ describe("a task an operation completes (wave 7)", () => {
         actors.ana,
       ),
     ).toEqual(refusals.completedByOperation(task.name));
+  });
+});
+
+describe("what refuses a command before its own check", () => {
+  const reason = "No longer needed.";
+  /** The commands that name a step, each by its own input. */
+  const onStep = (requirementId: string): CommandInput[] => [
+    { command: "reassign", requirementId, claim: "take" },
+    { command: "override-veto", requirementId, reason },
+    { command: "reassign", requirementId, actorIds: ["sam"] },
+    {
+      command: "remind",
+      requirementId,
+      asking: { actorIds: ["sam"], roles: [] },
+      onlyYou: false,
+      unreached: [],
+      lastRemindedAt: null,
+    },
+    { command: "remove-requirement", requirementId, reason },
+    { command: "reopen-requirement", requirementId, reason },
+    { command: "waive-requirement", requirementId, reason },
+  ];
+  const overrider: Actor = {
+    ...actors.kim,
+    permissions: [...actors.kim.permissions, "project.override"],
+  };
+  /** A claim is the claimant's own, an override the overrider's, the rest the route manager's. */
+  const by = (input: CommandInput) =>
+    "claim" in input ? actors.lee : input.command === "override-veto" ? overrider : actors.kim;
+
+  it("refuses every command but reopen-case once the case has ended", () => {
+    const closed = ok(submitted(), { command: "close-case", reason }, actors.kim).state;
+    const inputs: CommandInput[] = [
+      ...onStep("budget"),
+      {
+        command: "add-evidence",
+        evidenceId: id("e"),
+        kind: "document",
+        requirementId: "documents",
+        documentId: "doc-quote",
+        documentVersionId: "v2",
+        documentCurrentVersionId: "v2",
+        documentTypeSlug: "quote",
+      },
+      { command: "add-requirement", reason },
+      { command: "close-case", reason },
+      { command: "reconfirm", decisionId: id("d"), reconfirmsDecisionId: id("d") },
+    ];
+    for (const input of inputs)
+      expect(refused(closed, input, by(input), at(11)), input.command).toEqual(
+        refusals.ended("closed", now),
+      );
+  });
+
+  it("refuses a command on a step removed from the case, and on one it never had", () => {
+    const removed = ok(
+      submitted(),
+      { command: "remove-requirement", requirementId: "budget", reason },
+      actors.kim,
+    ).state;
+    for (const input of onStep("budget"))
+      expect(refused(removed, input, by(input), at(11)), input.command).toEqual(
+        refusals.removedRequirement("Budget review", now),
+      );
+    for (const input of onStep("ghost").filter(
+      (i) => ["reassign", "override-veto", "remind"].includes(i.command) && !("actorIds" in i),
+    ))
+      expect(refused(submitted(), input, by(input)), input.command).toEqual(
+        refusals.unknownRequirement(),
+      );
+  });
+});
+
+describe("reconfirm, refused by who reconfirms", () => {
+  /** Sam's Budget review decision, affected by a newer quote. */
+  const affected = (patch: Partial<CaseState> = {}) => {
+    const sam = decision(5, "budget", "sam", { evidenceIds: [quote.id] });
+    const state = caseWith({
+      ...submitted(),
+      evidence: [quote, justification, document(6, "documents", "doc-quote", "v2")],
+      decisions: [...submitted().decisions, sam],
+      lastSequence: 6,
+      ...patch,
+    });
+    return { state, sam };
+  };
+  const reconfirmFor = (decisionId: string, onBehalfOf?: string): CommandInput => ({
+    command: "reconfirm",
+    decisionId: id("d"),
+    reconfirmsDecisionId: decisionId,
+    ...(onBehalfOf ? { onBehalfOf } : {}),
+  });
+  const delegation = (patch: Partial<Delegation>): Delegation => ({
+    from: "sam",
+    to: "lee",
+    kinds: ["review"],
+    startsAt: at(0),
+    endsAt: new Date("2026-05-10T00:00:00Z"),
+    ...patch,
+  });
+
+  it("refuses a reconfirmation for another under no delegation in force", () => {
+    const { state, sam } = affected({ delegations: [delegation({ endsAt: at(5) })] });
+    expect(refused(state, reconfirmFor(sam.id, "sam"), actors.lee).code).toBe("no-delegation");
+  });
+
+  it("refuses a delegate the step keeps apart from the submitter", () => {
+    const { state, sam } = affected({
+      submitterId: "ana",
+      delegations: [delegation({ to: "ana" })],
+    });
+    expect(refused(state, reconfirmFor(sam.id, "sam"), actors.ana).code).toBe(
+      "separation-of-duties",
+    );
+  });
+
+  it("refuses a reconfirmation on a step the case no longer has", () => {
+    // Removed by command, Legal review keeps no spec, and a version without it leaves it unknown.
+    const optional = caseWith({
+      ...reviewed(),
+      definition: withRequirement("legal", { enforcement: "standard" }),
+    });
+    const removed = ok(
+      optional,
+      { command: "remove-requirement", requirementId: "legal", reason: "Not needed." },
+      actors.kim,
+    );
+    const migrated = ok(
+      removed.state,
+      { command: "migrate-case", definition: withoutLegal },
+      actors.kim,
+      at(11),
+    );
+    const lee = optional.decisions.find((d) => d.requirementId === "legal");
+    expect(refused(migrated.state, reconfirmFor(lee?.id ?? ""), actors.lee, at(12))).toEqual(
+      refusals.unknownRequirement(),
+    );
+  });
+
+  it("refuses one who already holds a place on the step", () => {
+    const { state, sam } = affected({
+      definition: withRequirement("budget", { satisfiedBy: { atLeast: 2 } }),
+      eligibility: { ...submitted().eligibility, budget: ["sam", "lee"] },
+      delegations: [delegation({})],
+    });
+    const own = ok(state, decideOn("budget", "Approve"), actors.lee);
+    expect(refused(own.state, reconfirmFor(sam.id, "sam"), actors.lee, at(11)).code).toBe(
+      "already-decided",
+    );
   });
 });
 
