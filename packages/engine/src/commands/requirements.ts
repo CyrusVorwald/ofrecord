@@ -19,7 +19,7 @@ import {
 import { waitingOn } from "../evaluate/explain.ts";
 import { actorName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
-import { refusals, statusPhrase } from "../refusals.ts";
+import { refusals } from "../refusals.ts";
 import type { Actor, Change } from "../state.ts";
 import { isPending, isReopenable, noOneCanAct } from "../status.ts";
 import { verifyRequirement } from "../verify.ts";
@@ -60,7 +60,7 @@ export const remind: Handler<Input<"remind">> = {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     const name = a.spec.name;
-    if (!isPending(a.status)) return refusals.notOpen(name, "reminded", statusPhrase[a.status]);
+    if (!isPending(a.status)) return refusals.notOpen(name, "reminded", a.status);
     if (ctx.state.submitterId !== ctx.actor.id && !manages(ctx.actor))
       return refusals.remindNotAllowed(actorName(ctx.state.names.actors, ctx.actor.id), name);
     if (noOneCanAct({ status: a.status, waitingOn: waitingOn(a) }))
@@ -239,10 +239,7 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
   check: (ctx) =>
     reasonedCheck(
       ctx,
-      (a) =>
-        isReopenable(a.status)
-          ? null
-          : refusals.notOpen(a.spec.name, "reopened", statusPhrase[a.status]),
+      (a) => (isReopenable(a.status) ? null : refusals.notOpen(a.spec.name, "reopened", a.status)),
       "reopen",
     ),
   apply(ctx) {

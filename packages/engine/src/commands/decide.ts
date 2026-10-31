@@ -8,7 +8,7 @@ import { citableBy } from "../evaluate/evidence.ts";
 import { actorName, requirementName, waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import { type RequirementAnalysis, requirementSpecOf } from "../evaluate/requirements.ts";
-import { refusals, statusPhrase } from "../refusals.ts";
+import { refusals } from "../refusals.ts";
 import type { CaseState, Change, Decision } from "../state.ts";
 import { isDecidable } from "../status.ts";
 import {
@@ -24,7 +24,7 @@ import {
 /** Why a Requirement takes no Decision now, whoever asks; `decide` and `reconfirm` both start here. */
 function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | null {
   if (a.status === "blocked") return refusals.blocked(a.spec.name, verb, waitsFor(ctx.analysis, a));
-  if (!isDecidable(a.status)) return refusals.notOpen(a.spec.name, verb, statusPhrase[a.status]);
+  if (!isDecidable(a.status)) return refusals.notOpen(a.spec.name, verb, a.status);
   const missing = policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).missing[0];
   return missing ? refusals.noPolicyVersion(missing, a.spec.name, verb) : null;
 }

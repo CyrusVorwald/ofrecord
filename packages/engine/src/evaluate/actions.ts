@@ -1,7 +1,7 @@
 import type { Action, Authority, PermissionName, Refusal } from "@ofrecord/schemas";
 import { isJudgement } from "@ofrecord/schemas/lists";
 import type { CommandInput } from "../commands/context.ts";
-import { refusals, statusPhrase } from "../refusals.ts";
+import { refusals } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
 import { conditionHolds, provideOf } from "./conditions.ts";
@@ -176,8 +176,7 @@ export function reassignRefusal(
   actor: Actor,
   state: CaseState,
 ): Refusal | null {
-  if (!isWorkable(a.status))
-    return refusals.notOpen(a.spec.name, "reassigned", statusPhrase[a.status]);
+  if (!isWorkable(a.status)) return refusals.notOpen(a.spec.name, "reassigned", a.status);
   if ("all" in a.spec.satisfiedBy) return refusals.reassignAll(a.spec.name);
   if (actor.permissions.includes(permissions.manageAssignments)) return null;
   if (a.spec.reassignableByAssignee && a.asked.includes(actor.id) && !a.barred.has(actor.id))
@@ -236,7 +235,7 @@ export function waiveRefusal(
   if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
   const held = heldBy(analysis, a);
   if (held.length) return refusals.waiveBlocked(a.spec.name, held);
-  if (!isWorkable(a.status)) return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
+  if (!isWorkable(a.status)) return refusals.notOpen(a.spec.name, "waived", a.status);
   return separationRefusal(a, analysis, actor, state, "waive");
 }
 
@@ -294,8 +293,7 @@ export function claimRefusal(
     return refusals.permission(name, `be assigned ${a.spec.name}`);
   if (a.status === "blocked")
     return refusals.blocked(a.spec.name, "assigned", waitsFor(analysis, a));
-  if (!isPending(a.status))
-    return refusals.notOpen(a.spec.name, "assigned", statusPhrase[a.status]);
+  if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "assigned", a.status);
   if (!("any" in a.spec.satisfiedBy)) return refusals.claimShared(a.spec.name);
   // A `members` policy names its people; a pool is named once a reassignment asks someone.
   if ((a.reassignment?.actorIds || "members" in a.spec.assignment) && a.asked.length)
@@ -346,8 +344,7 @@ export function releaseRefusal(
   actor: Actor,
   state: CaseState,
 ): Refusal | null {
-  if (!isWorkable(a.status))
-    return refusals.notOpen(a.spec.name, "unassigned", statusPhrase[a.status]);
+  if (!isWorkable(a.status)) return refusals.notOpen(a.spec.name, "unassigned", a.status);
   return a.reassignment?.byClaim && a.reassignment.actorIds?.[0] === actor.id
     ? null
     : refusals.notClaimed(actorName(state.names.actors, actor.id), a.spec.name);
@@ -366,8 +363,7 @@ export function asideRefusal(
   const name = actorName(state.names.actors, actor.id);
   if (!actor.permissions.includes(permissions.complete))
     return refusals.permission(name, `step aside from ${a.spec.name}`);
-  if (!isPending(a.status))
-    return refusals.notOpen(a.spec.name, "reassigned", statusPhrase[a.status]);
+  if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "reassigned", a.status);
   if (!a.asked.includes(actor.id)) return refusals.asideNotAsked(name, a.spec.name);
   return asideOthers(a, actor.id, state, analysis) === null
     ? refusals.asideTooFew(name, a.spec.name)

@@ -6,6 +6,7 @@ import {
   historyCommands,
   type ProcessDefinition,
   type Requirement,
+  type RequirementStatus,
   type RuleTable,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
@@ -869,8 +870,8 @@ describe("how the engine writes", () => {
       refusals.typeNotNeeded(r, "Budget"),
       refusals.typeNotNeeded(r, undefined),
       refusals.removedRequirement(r, at(1)),
-      refusals.notOpen(r, "decided", "is already satisfied"),
-      refusals.evidenceTargetClosed(r, "no longer applies"),
+      refusals.notOpen(r, "decided", "satisfied"),
+      refusals.evidenceTargetClosed(r, "withdrawn"),
       refusals.blocked(r, "decided", [name.other, `the ${name.milestone} milestone`]),
       refusals.blocked(r, "removed", [`the ${name.milestone} milestone`]),
       refusals.unknownOutcome(r, "Maybe", [name.outcome, "Return"]),
@@ -1168,8 +1169,8 @@ describe("how the engine writes", () => {
       ],
     ]);
     // How each status reads inside a refusal.
-    const statuses = Object.values(statusPhrase).map(
-      (phrase) => refusals.notOpen(r, "waived", phrase).message,
+    const statuses = (Object.keys(statusPhrase) as RequirementStatus[]).map(
+      (status) => refusals.notOpen(r, "waived", status).message,
     );
     expect(statuses).toEqual(
       [
