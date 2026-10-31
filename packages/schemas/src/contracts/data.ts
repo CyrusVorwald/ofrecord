@@ -612,9 +612,9 @@ export const updateRecords = contract({
       .array(
         z.strictObject({
           record_id: rowId,
-          values: z.record(z.string(), z.unknown()),
+          values: valuesByName(),
           /** What each named value must hold now, as `update-record`'s `expected`. */
-          expected: z.record(z.string(), z.unknown()).optional(),
+          expected: valuesByName().optional(),
         }),
       )
       .min(1)
