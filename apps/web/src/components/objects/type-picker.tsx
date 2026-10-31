@@ -55,7 +55,15 @@ export function TypePicker({
         items={options}
         value={chosen}
         autoHighlight
-        onValueChange={(next: TypeOption | null) => next && onChange(next.value)}
+        onValueChange={(
+          next: TypeOption | null,
+          details: { reason: string; allowPropagation: () => void },
+        ) => {
+          // A type is always chosen: Escape on the closed field clears nothing and closes the
+          // layer around it, as on every other field, never left with the dialog still open.
+          if (details.reason === "escape-key") details.allowPropagation();
+          if (next) onChange(next.value);
+        }}
         itemToStringLabel={(o: TypeOption) => o.label}
         isItemEqualToValue={(a: TypeOption, b: TypeOption) => a.value === b.value}
         filter={(o: TypeOption, query: string) => query === chosen?.label || matches(o, query)}
