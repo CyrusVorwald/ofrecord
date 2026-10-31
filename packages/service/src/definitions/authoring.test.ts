@@ -1,5 +1,5 @@
 import { formChanges } from "@ofrecord/engine";
-import { purchaseRequest } from "@ofrecord/engine/fixtures";
+import { purchaseRequest } from "@ofrecord/engine/fixtures/purchase-request";
 import type { FormSchema } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";

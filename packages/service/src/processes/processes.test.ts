@@ -12,7 +12,7 @@ import {
   references,
   withMilestone,
   withRequirement,
-} from "@ofrecord/engine/fixtures";
+} from "@ofrecord/engine/fixtures/purchase-request";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { Finding } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";

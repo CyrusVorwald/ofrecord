@@ -1,4 +1,4 @@
-import { purchaseRequest } from "@ofrecord/engine/fixtures";
+import { purchaseRequest } from "@ofrecord/engine/fixtures/purchase-request";
 import { describe, expect, it } from "vitest";
 import { type Reader, usesIn } from "./attribute-uses.ts";
 

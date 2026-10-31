@@ -7,7 +7,7 @@ import {
   verify,
   watchStopped,
 } from "@ofrecord/engine";
-import { purchaseRequest, references, withRequirement } from "@ofrecord/engine/fixtures";
+import { purchaseRequest, references, withRequirement } from "@ofrecord/engine/fixtures/purchase-request";
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

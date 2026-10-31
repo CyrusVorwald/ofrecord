@@ -1,5 +1,5 @@
 import { findings as finding, noOneCanAct, refusals } from "@ofrecord/engine";
-import { purchaseRequest } from "@ofrecord/engine/fixtures";
+import { purchaseRequest } from "@ofrecord/engine/fixtures/purchase-request";
 import type { PreviewResult, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
