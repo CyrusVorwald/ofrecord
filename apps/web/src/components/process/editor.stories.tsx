@@ -192,7 +192,7 @@ export const Blocking: Story = {
               blocking: true,
               findings: [
                 bypass,
-                { code: "x-warning", level: "warning", message: "Sentinel a warning." },
+                { code: "rule-gap", level: "warning", message: "Sentinel a warning." },
                 { code: "sod-unverified", level: "ok", message: "Sentinel untied." },
               ],
             }),
@@ -343,7 +343,7 @@ export const FieldProblemDark: Story = {
 };
 
 const warn = (n: number) => ({
-  code: `warning-${n}`,
+  code: "rule-gap",
   level: "warning",
   message: `Sentinel warning ${n}.`,
 });
@@ -387,7 +387,11 @@ export const CountAtPublishBlocking: Story = {
           json(
             200,
             answer({
-              findings: [{ ...warn(1), code: "blocking-1", level: "blocking" }, warn(2), warn(3)],
+              findings: [
+                { ...warn(1), code: "unknown-reference", level: "blocking" },
+                warn(2),
+                warn(3),
+              ],
             }),
           ),
       ],
