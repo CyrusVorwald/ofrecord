@@ -274,6 +274,7 @@ const buildEmail = (l: Loading, kms: KmsPort) =>
       mailpitEmail({
         url: l.settings.MAILPIT_URL,
         from: l.settings.EMAIL_FROM,
+        clock: l.clock,
         reports: {
           to: `http://127.0.0.1:${serverOf(l.settings).port}${DELIVERY_REPORTS_PATH}`,
           secret: await kms.getSecret("mail-report-signing"),

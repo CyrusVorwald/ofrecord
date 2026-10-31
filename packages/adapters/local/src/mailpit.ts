@@ -1,5 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import {
+  type Clock,
   type DeliveryReport,
   deliveryFailures,
   type EmailAddress,
@@ -24,21 +25,33 @@ export interface MailpitOptions {
   url: string;
   from: EmailAddress;
   fetch?: typeof fetch;
+  /** The profile's clock, which stamps a report and judges its age. */
+  clock: Clock;
   /**
    * Where a simulated failure is reported: the API's delivery report hook, and the secret each
-   * report is signed with (HMAC-SHA256 of the body), which only reports it signed carry. A report
-   * goes `delayMs` after the send (2 s when absent), past the transaction that records the send.
+   * report is signed with, as Slack signs a request (HMAC-SHA256 of `v1:<unix seconds>:<body>`, the
+   * seconds in a header of their own), a report older than five minutes refused as a replay. A
+   * report goes `delayMs` after the send (2 s when absent), past the transaction that records it.
    */
   reports: { to: string; secret: string; delayMs?: number };
 }
 
-/** The header a report's signature travels in: `v1=` and the HMAC's hex. */
+/** The headers a report's signature travels in: `v1=` and the HMAC's hex, and its time. */
 const SIGNATURE = "x-ofrecord-signature";
+const SIGNED_AT = "x-ofrecord-timestamp";
+/** How old a report may be, as Slack allows a request (five minutes). */
+const MAX_AGE_SECONDS = 5 * 60;
 
 const trim = (url: string) => url.replace(/\/+$/, "");
 const address = (a: EmailAddress) => ({ Email: a.address, ...(a.name ? { Name: a.name } : {}) });
 
-export function mailpitEmail({ url, from, fetch: fetchFn, reports }: MailpitOptions): EmailPort {
+export function mailpitEmail({
+  url,
+  from,
+  fetch: fetchFn,
+  clock,
+  reports,
+}: MailpitOptions): EmailPort {
   const base = trim(url);
   // A service that accepts the connection and stalls is given up on, like one that is down.
   const mailpit = vendorClient({
@@ -52,20 +65,27 @@ export function mailpitEmail({ url, from, fetch: fetchFn, reports }: MailpitOpti
     timeoutMs: 10_000,
     ...(fetchFn ? { fetch: fetchFn } : {}),
   });
-  const signatureOf = (body: string) =>
-    `v1=${createHmac("sha256", reports.secret).update(body).digest("hex")}`;
+  const signatureOf = (at: string, body: string) =>
+    `v1=${createHmac("sha256", reports.secret).update(`v1:${at}:${body}`).digest("hex")}`;
+  const seconds = () => Math.floor(clock.now().getTime() / 1000);
 
   /** Posts a report to the hook; one that does not arrive is shown by the hook's access line. */
   function report(failure: Omit<DeliveryReport, "at">) {
-    const body = JSON.stringify({ ...failure, at: new Date().toISOString() });
-    const post = () =>
-      hook
+    const body = JSON.stringify({ ...failure, at: clock.now().toISOString() });
+    const post = () => {
+      const at = String(seconds());
+      return hook
         .ok(reports.to, {
           method: "POST",
-          headers: { "content-type": "application/json", [SIGNATURE]: signatureOf(body) },
+          headers: {
+            "content-type": "application/json",
+            [SIGNATURE]: signatureOf(at, body),
+            [SIGNED_AT]: at,
+          },
           body,
         })
         .catch(() => {});
+    };
     setTimeout(post, reports.delayMs ?? 2000).unref();
   }
 
@@ -89,12 +109,14 @@ export function mailpitEmail({ url, from, fetch: fetchFn, reports }: MailpitOpti
     return { providerMessageId: id };
   }
 
-  /** A report's body, once its signature holds. */
+  /** A report's body, once its signature holds and it is no older than five minutes. */
   async function signedBody(request: Request): Promise<string> {
     const body = await request.text();
+    const at = request.headers.get(SIGNED_AT) ?? "";
     const given = Buffer.from(request.headers.get(SIGNATURE) ?? "");
-    const expected = Buffer.from(signatureOf(body));
-    if (given.byteLength !== expected.byteLength || !timingSafeEqual(given, expected))
+    const expected = Buffer.from(signatureOf(at, body));
+    const fresh = /^\d{1,12}$/.test(at) && Math.abs(seconds() - Number(at)) <= MAX_AGE_SECONDS;
+    if (!fresh || given.byteLength !== expected.byteLength || !timingSafeEqual(given, expected))
       throw new PortError("unauthorized", "The report is not the mail stand-in's.");
     return body;
   }
