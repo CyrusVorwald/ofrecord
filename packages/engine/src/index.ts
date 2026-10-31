@@ -124,12 +124,11 @@ export type * from "./state.ts";
 export { isPending, isWorkable, noOneCanAct } from "./status.ts";
 /**
  * The one date format, number grouping, counted noun, list of names, and full stop after a typed reason the
- * product shows (the engine's sentences, the emailed notices, and the emailed page), the one
- * string order: by UTF-16 code unit, never by locale, and the one canonical JSON.
+ * product shows (the engine's sentences, the emailed notices, and the emailed page), and the one
+ * canonical JSON. The one string order, by code unit, is `@ofrecord/schemas/order`'s.
  */
 export {
   appliesToEveryCase,
-  byCodeUnit,
   canonical,
   count,
   type DueDay,

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  byCodeUnit,
   canonical,
   count,
   describeApplicability,
@@ -129,9 +128,7 @@ describe("canonical JSON", () => {
 });
 
 describe("words", () => {
-  it("orders by code unit, and writes a value with its keys sorted, arrays kept in order", () => {
-    expect(["b", "a", "B", "a"].sort(byCodeUnit)).toEqual(["B", "a", "a", "b"]);
-    expect(byCodeUnit("a", "a")).toBe(0);
+  it("writes a value with its keys sorted, arrays kept in order", () => {
     expect(canonical([{ b: 1, a: [2, { d: 3, c: 4 }] }])).toBe('[{"a":[2,{"c":4,"d":3}],"b":1}]');
   });
 

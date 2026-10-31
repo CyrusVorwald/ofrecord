@@ -179,6 +179,12 @@ describe("eventsForCase", () => {
     ]);
   });
 
+  it("orders events of one match and start by their ids' code units, never by locale", () => {
+    const at = "2026-10-16T09:00:00Z";
+    const out = eventsForCase([event("a", "Standup", at), event("B", "Sync", at)], names);
+    expect(out.map((e) => e.id)).toEqual(["B", "a"]);
+  });
+
   it("matches a name only whole and at least three letters long", () => {
     const short = { ...names, recordName: "AB" };
     expect(eventsForCase([event("a", "ABC sync", "2026-10-16T09:00:00Z")], short)[0]?.match).toBe(

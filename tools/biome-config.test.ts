@@ -128,6 +128,28 @@ describe("import extensions", () => {
   });
 });
 
+describe("an order by locale", () => {
+  it("refuses localeCompare in product source, not in tests, test support, or the design system", () => {
+    const sorts = "export const s = (x: string[]) => x.sort((a, b) => a.localeCompare(b));\n";
+    const files = {
+      "packages/engine/src/zz_sort.ts": sorts,
+      "packages/adapters/teams/src/zz_sort.ts": sorts,
+      "apps/api/src/zz_sort.ts": sorts,
+      "packages/service/src/zz_sort.test.ts": sorts,
+      "packages/ports/src/testing/zz_sort.ts": sorts,
+      "packages/ui/src/lib/zz_sort.ts": sorts,
+    };
+    const refused = lintCopies(files)
+      .diagnostics.filter((d) => d.category === "plugin")
+      .map((d) => d.path);
+    assert.deepEqual(refused.sort(), [
+      "apps/api/src/zz_sort.ts",
+      "packages/adapters/teams/src/zz_sort.ts",
+      "packages/engine/src/zz_sort.ts",
+    ]);
+  });
+});
+
 describe("import cycles", () => {
   it("follows type-only imports", () => {
     const files = {

@@ -1,8 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { byCodeUnit, canonical } from "@ofrecord/engine";
+import { canonical } from "@ofrecord/engine";
 import { pdfTextOf } from "@ofrecord/ports/testing";
 import { type AuditBundle, AuditBundle as AuditBundleSchema } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { writeCitation } from "@ofrecord/schemas/page-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

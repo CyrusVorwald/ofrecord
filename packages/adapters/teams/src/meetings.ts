@@ -1,5 +1,6 @@
 import {
   type Answered,
+  byCodeUnit,
   type Clock,
   isJsonObject,
   type JsonObject,
@@ -245,7 +246,7 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
           createdAt: textOf(t.createdDateTime) ?? "",
           endsAt: textOf(t.endDateTime) ?? null,
         }))
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        .sort((a, b) => byCodeUnit(a.createdAt, b.createdAt));
     },
 
     async transcript(ref, id) {
@@ -280,7 +281,7 @@ export function graphMeetings(options: GraphMeetingsOptions): MeetingPlatformPor
               const newest = listOf(listed.value)
                 .filter((i) => textOf(i.id))
                 .sort((a, b) =>
-                  String(b.createdDateTime ?? "").localeCompare(String(a.createdDateTime ?? "")),
+                  byCodeUnit(String(b.createdDateTime ?? ""), String(a.createdDateTime ?? "")),
                 )[0];
               if (!newest) return null;
               return summaryOf(

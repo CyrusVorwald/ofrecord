@@ -1,8 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { byCodeUnit, SOMEONE } from "@ofrecord/engine";
+import { SOMEONE } from "@ofrecord/engine";
 import type { CommentRow, CommentVersionRow } from "@ofrecord/schemas";
 import { type CommentNode, commentTree, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { caseReaders } from "../cases/eligibility.ts";

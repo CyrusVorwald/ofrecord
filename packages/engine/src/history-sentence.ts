@@ -7,13 +7,13 @@ import type {
   ProcessDefinition,
   Requirement,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { checkDecidedSentence } from "./check-sentences.ts";
 import { parseDay } from "./dates.ts";
 import { actorName, nameOrId } from "./evaluate/names.ts";
 import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
 import {
-  byCodeUnit,
   capitalize,
   formatDate,
   formatDateTime,

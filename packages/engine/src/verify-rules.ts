@@ -1,11 +1,12 @@
 import type { Finding, Literal, RuleTable, UnaryTests } from "@ofrecord/schemas";
 import { numericAttributeTypes } from "@ofrecord/schemas/lists";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { addCalendar, DAY_MS, dayOf, isDateLiteral, parseDay } from "./dates.ts";
 import { leaves, type NormalizedRequirement } from "./definition.ts";
 import { holds, literalsOf, matchesEntry, matchesTests } from "./evaluate/applicability.ts";
 import { findings } from "./findings.ts";
 import type { Fact, References, Scalar } from "./state.ts";
-import { byCodeUnit, canonical, describeTests } from "./text.ts";
+import { canonical, describeTests } from "./text.ts";
 
 const numericTypes = new Set<string>(numericAttributeTypes);
 const booleanTypes = new Set(["checkbox"]);

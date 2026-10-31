@@ -4,10 +4,10 @@ import type {
   EventType,
   RequirementStatus,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import type { CaseAnalysis, RequirementAnalysis } from "./evaluate/requirements.ts";
 import { reachedMilestones } from "./milestones.ts";
 import { isActive, isGone, isPending } from "./status.ts";
-import { byCodeUnit } from "./text.ts";
 
 /** The desired Assignments for a Case (docs/data-model.md: Assignments are a projection). */
 export interface Assignment {

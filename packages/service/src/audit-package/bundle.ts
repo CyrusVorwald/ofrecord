@@ -1,10 +1,4 @@
-import {
-  byCodeUnit,
-  caseLabel,
-  evaluate,
-  explanationWithDue,
-  sentenceActorIds,
-} from "@ofrecord/engine";
+import { caseLabel, evaluate, explanationWithDue, sentenceActorIds } from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
@@ -21,6 +15,7 @@ import {
   StoredProcessDefinition,
 } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import { assignmentsAsOf, decisionsAsOf } from "../cases/as-of.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";

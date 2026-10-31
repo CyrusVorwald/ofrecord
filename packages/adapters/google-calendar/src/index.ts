@@ -1,6 +1,7 @@
 import {
   accessTokenOf,
   authorizationUrl,
+  byCodeUnit,
   type CalendarEvent,
   type CalendarPort,
   calendarRefusal,
@@ -231,7 +232,7 @@ export function googleCalendar(options: GoogleCalendarOptions): CalendarPort {
       return items
         .filter((e) => e.status !== "cancelled")
         .map(eventOf)
-        .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+        .sort((a, b) => byCodeUnit(a.startsAt, b.startsAt));
     },
   };
 }

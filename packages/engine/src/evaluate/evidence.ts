@@ -1,15 +1,8 @@
 import type { staleReasons } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { isSatisfying, type NormalizedRequirement } from "../definition.ts";
 import type { Actor, CaseState, EvidenceItem, Names } from "../state.ts";
-import {
-  byCodeUnit,
-  capitalize,
-  count,
-  documentAsk,
-  formResponse,
-  lower,
-  typeName,
-} from "../text.ts";
+import { capitalize, count, documentAsk, formResponse, lower, typeName } from "../text.ts";
 
 /** Evidence supersession, staleness, and document requirement matching (docs/documents.md). */
 export interface EvidenceAnalysis {

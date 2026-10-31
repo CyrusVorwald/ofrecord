@@ -1,4 +1,3 @@
-import { byCodeUnit } from "@ofrecord/engine";
 import type {
   AuditBundle,
   AuditCase,
@@ -6,6 +5,7 @@ import type {
   AuditNotice,
   AuditOpen,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 
 /**
  * The certificate of one Case (docs/audit-package.md, Certificate), as DocuSign's certificate of

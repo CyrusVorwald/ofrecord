@@ -1,6 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
-  byCodeUnit,
   type ClosedReason,
   closedReason,
   type Assignment as DesiredAssignment,
@@ -8,6 +7,7 @@ import {
   evaluate,
 } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
 import { queueRewritesOnClose } from "../chat/queue.ts";

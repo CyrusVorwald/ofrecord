@@ -1,4 +1,5 @@
 import type { Refusal } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { DAY_MS } from "../dates.ts";
 import {
   asideOthers,
@@ -21,7 +22,6 @@ import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, Change } from "../state.ts";
 import { isPending, isReopenable, noOneCanAct } from "../status.ts";
-import { byCodeUnit } from "../text.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
   type Applied,

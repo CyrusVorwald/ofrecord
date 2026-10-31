@@ -1,4 +1,5 @@
 import {
+  byCodeUnit,
   type Clock,
   type ContextAccess,
   type ContextAttachment,
@@ -152,7 +153,7 @@ function threadOf(
   attachments: ContextAttachment[] = [],
   addressedTo: string[] = [],
 ): ContextCandidate | null {
-  const sorted = [...messages].sort((a, b) => received(a).localeCompare(received(b)));
+  const sorted = [...messages].sort((a, b) => byCodeUnit(received(a), received(b)));
   const root = sorted[0];
   const last = sorted.at(-1);
   if (!root || !last) return null;

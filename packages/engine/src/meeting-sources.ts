@@ -1,3 +1,4 @@
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { DAY_MS } from "./dates.ts";
 
 /**
@@ -206,7 +207,7 @@ export function eventsForCase<E extends CalendarEventIn>(
     .sort(
       (a, b) =>
         rank[a.match ?? "none"] - rank[b.match ?? "none"] ||
-        a.startsAt.localeCompare(b.startsAt) ||
-        a.id.localeCompare(b.id),
+        byCodeUnit(a.startsAt, b.startsAt) ||
+        byCodeUnit(a.id, b.id),
     );
 }

@@ -1,4 +1,4 @@
-import { byCodeUnit, joinNames } from "@ofrecord/engine";
+import { joinNames } from "@ofrecord/engine";
 import {
   type AppManifest,
   apiVersions,
@@ -6,6 +6,7 @@ import {
   contracts as everyContract,
   type OperationDefinition,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { invalid } from "../errors.ts";
 
 /**

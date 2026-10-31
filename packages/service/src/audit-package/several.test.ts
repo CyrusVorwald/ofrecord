@@ -1,6 +1,7 @@
-import { byCodeUnit, formatInstant } from "@ofrecord/engine";
+import { formatInstant } from "@ofrecord/engine";
 import { pdfTextOf } from "@ofrecord/ports/testing";
 import { AuditBundle, type getAuditPackage } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";

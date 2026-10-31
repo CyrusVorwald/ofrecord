@@ -10,6 +10,7 @@ import type {
   Stage,
   StageEvaluation,
 } from "@ofrecord/schemas";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { localDay } from "../calendar.ts";
 import { dayOf, isDateLiteral, lastDay, parseDay } from "../dates.ts";
 import { needsRationale, reading } from "../definition.ts";
@@ -21,7 +22,6 @@ import {
   anyoneWith,
   appliesToEveryCase,
   appliesWhen,
-  byCodeUnit,
   capitalize,
   count,
   daysSince,

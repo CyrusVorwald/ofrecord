@@ -364,6 +364,17 @@
     {
       "includes": [
         "apps/api/src/**",
+        "packages/**/src/**",
+        "!packages/ui/**",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/testing/**"
+      ],
+      "plugins": ["./tools/biome/locale-compare.grit"]
+    },
+    {
+      "includes": [
+        "apps/api/src/**",
         "!apps/api/src/env.ts",
         "!apps/api/src/profile.ts",
         "!**/*.test.ts",

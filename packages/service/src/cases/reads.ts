@@ -1,6 +1,5 @@
 import {
   asks,
-  byCodeUnit,
   checkedFor,
   dueShort,
   dueText,
@@ -25,6 +24,7 @@ import {
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/index";
 import type { caseTimeliness } from "@ofrecord/schemas/lists";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";

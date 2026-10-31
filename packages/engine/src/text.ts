@@ -1,13 +1,8 @@
 import type { Applicability, Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
 import { clockText } from "@ofrecord/schemas/clock";
+import { byCodeUnit } from "@ofrecord/schemas/order";
 import { wallTime } from "@ofrecord/schemas/wall-time";
 import { addCalendar, isDateLiteral, parseDay } from "./dates.ts";
-
-/**
- * Compares strings by UTF-16 code unit: the one order for every tie-break and sorted list, which
- * never depends on a locale.
- */
-export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Canonical JSON (RFC 8785: members in code-unit order, numbers as ECMAScript prints them), laid out
