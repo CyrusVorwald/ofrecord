@@ -1,5 +1,4 @@
 import type { CaseDetail, CaseRow } from "@ofrecord/schemas";
-import { useState } from "react";
 import type { Act } from "@/lib/case";
 import type { Result } from "@/lib/command";
 import { AddRequirement } from "./add-requirement";
@@ -38,7 +37,7 @@ export function CaseCommand({
   onAnnounce: (lines: string[]) => void;
 }) {
   const newer = useNewerVersion(detail);
-  const { held, key, layer, done } = useRouteLayer(act, caseActs, CASE_ACTIONS);
+  const { held, key, layer, done } = useRouteLayer(act, caseActs, CASE_ACTIONS, detail.case.id);
   if (!held) return null;
   if (held === "add")
     return (
@@ -83,8 +82,10 @@ function CaseActForm({
   layer: LayerState;
   onDone: (result: Result) => void;
 }) {
-  const [newer] = useState(newest);
-  const [offered] = useState(() => offeredCaseActs(detail, newer).find((i) => i.act === act));
+  // Read from the case shown on every render: a form held from another case never sends its
+  // version or its offer here (review M1).
+  const newer = newest;
+  const offered = offeredCaseActs(detail, newer).find((i) => i.act === act);
   if (!offered) return null;
   if (offered.act === "migrate")
     return newer ? (

@@ -32,8 +32,12 @@ const pressTarget = (target: EventTarget | null) =>
       )
     : null;
 
+/**
+ * A control outside every menu, inside a layer too: a dialog opened from a control in another
+ * layer returns there, where Safari's click focused nothing (eow-d re-check).
+ */
 const outside = (element: HTMLElement | null) =>
-  element && !element.closest(MENUS) && !element.closest(LAYERS) ? element : null;
+  element && !element.closest(MENUS) ? element : null;
 
 const listen = () => {
   if (listening || typeof document === "undefined") return;

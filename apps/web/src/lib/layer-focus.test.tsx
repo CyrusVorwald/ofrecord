@@ -51,4 +51,16 @@ describe("where a layer returns focus (review S3, M2)", () => {
     item.remove();
     expect(hook.result.current.finalFocus()).toBe(row);
   });
+
+  it("returns to the control inside another layer a press opened it from, where the press focused nothing", () => {
+    document.body.innerHTML = `
+      <main id="main" tabindex="-1">
+        <div role="dialog"><button id="inner" type="button">Rename…</button></div>
+      </main>`;
+    const inner = document.getElementById("inner") as HTMLElement;
+    const hook = renderHook((open: boolean) => useReturnFocus(open, undefined), false as boolean);
+    press(inner);
+    hook.rerender(true);
+    expect(hook.result.current.finalFocus()).toBe(inner);
+  });
 });

@@ -74,7 +74,12 @@ export function RequirementCommand({
   act: Act | undefined;
   onDone: (result: CaseDetail) => void;
 }) {
-  const { held, key, layer, done } = useRouteLayer(act, ACTS, MENU);
+  const { held, key, layer, done } = useRouteLayer(
+    act,
+    ACTS,
+    MENU,
+    `${detail.case.id}:${requirement.id}`,
+  );
   if (!held) return null;
   return (
     <RequirementForm

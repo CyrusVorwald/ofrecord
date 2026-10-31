@@ -133,10 +133,11 @@ export function WithAssistant({
           </Pane>
         )
       ) : (
-        // Its own history entry, so Back closes it before it leaves the page (CT-7). A link in the
-        // conversation that moves within the case takes the entry's place and the sheet stays
-        // open over where it went; a page that draws its own (a meeting, a page of the case)
-        // pushes a fresh entry, so Back there closes it first again.
+        // From 768 px the pane is a companion beside the page and stays open as its links move
+        // the page, as Linear's and Notion's assistants do. On a phone it is a sheet over the
+        // whole screen, with its own history entry so Back closes it (CT-7); a link in the
+        // conversation closes it as it navigates, so the place it went is what the person sees
+        // (layer history: a navigation from a layer closes it).
         <SidePanel
           open={open}
           onOpenChange={onOpenChange}

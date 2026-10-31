@@ -2,14 +2,14 @@ import type { CaseRow } from "@ofrecord/schemas";
 import { operations } from "@ofrecord/schemas/operations";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { AnchoredForm } from "@/components/anchored-form";
 import { problemAt, TextareaField } from "@/components/fields";
 import { DialogForm, FormDialog } from "@/components/form-dialog";
 import { onScreen } from "@/lib/actions";
 import { ApiError, type Input } from "@/lib/api";
-import { type Act, awaitsConfirmation, casePreviewOptions, closeAct } from "@/lib/case";
+import { type Act, awaitsConfirmation, casePreviewOptions, closeAct, openAct } from "@/lib/case";
 import { type Body, type Result, useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import type { FinalFocus } from "@/lib/layer-focus";
@@ -106,6 +106,8 @@ export interface LayerState {
   finalFocus: FinalFocus;
   /** Whose history entry Back pops: the address's (the case's `act`) unless the layer's own. */
   history?: "own" | "address";
+  /** Brings the act back to the address when Back took it while the command is out (M4). */
+  reopen?: () => void;
 }
 
 /** Where a route command's layer opens: a dialog over the page, or a popover on its control. */
@@ -133,7 +135,10 @@ export function RouteCommandLayer({
   layer = { kind: "dialog" },
   finalFocus,
   history = "address",
+  reopen,
 }: {
+  /** Brings the act back when Back took it from the address while the command is out (M4). */
+  reopen?: (() => void) | undefined;
   label: string;
   fields?: ReactNode;
   reason?: { value: string; onChange: (value: string) => void; problem: string | undefined };
@@ -150,6 +155,12 @@ export function RouteCommandLayer({
 }) {
   const id = useId();
   const { confirmation, unattended, error } = command;
+  // The address's Back closed it mid-send: it opens again, its act's answer still to show there.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open && command.pending) reopen?.();
+    wasOpen.current = open;
+  }, [open, command.pending, reopen]);
   const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;
   const form = { handleSubmit: () => command.send(), reset: onReset };
   const shown = !conflict && error && !reason?.problem && error.message !== confirmation;
@@ -273,16 +284,30 @@ export function useRouteLayer<A extends Act>(
   act: Act | undefined,
   acts: readonly A[],
   menuId: string,
+  subject: string,
 ) {
   const navigate = useNavigate();
-  const { held, key, open, next } = useHeldAct(act, acts);
+  const { held, key, open, next } = useHeldAct(act, acts, subject);
   const returnTo = useRef<string | null>(menuId);
+  // The requirement the form is on while it is open, to name again if its act must come back.
+  const on = useSearch({ strict: false, select: (s: { requirement?: string }) => s.requirement });
+  const requirement = useRef(on);
+  if (open) requirement.current = on;
+  // A close this layer asked for (Escape, Cancel, its applied command), not the address's own Back.
+  const closing = useRef(false);
+  if (open) closing.current = false;
   const layer: LayerState = {
     open,
     onOpenChange: (shown) => {
       if (shown) return;
+      closing.current = true;
       returnTo.current = menuId;
       void closeAct(navigate);
+    },
+    // Back took the act from the address while its command is out: the form comes back, with its
+    // entry, so the answer shows in it and the next Back finds it (review M4).
+    reopen: () => {
+      if (held && !closing.current) void openAct(navigate, held, requirement.current);
     },
     onReset: next,
     finalFocus: () => (returnTo.current ? document.getElementById(returnTo.current) : false),
@@ -300,6 +325,7 @@ export function useRouteLayer<A extends Act>(
   }, [key]);
   const done = async (focusId: string | string[] | null, closeIt = true) => {
     const ids = focusId === null ? [] : [focusId].flat();
+    closing.current = true;
     returnTo.current = ids[0] ?? null;
     if (closeIt) await closeAct(navigate);
     focusNext.current = ids;

@@ -82,7 +82,8 @@ function Combobox<Value, Multiple extends boolean | undefined = false, Item = Va
           aria-hidden
           tabIndex={-1}
           data-slot="combobox-keyboard"
-          className="pointer-events-none fixed top-0 left-0 size-px opacity-0"
+          // 16 px, so iOS does not zoom the page as it takes focus (no viewport zoom lock, PH-4).
+          className="pointer-events-none fixed top-0 left-0 size-px text-base opacity-0"
         />
       )}
       <ComboboxPrimitive.Root
