@@ -388,10 +388,14 @@ export const NewRecordAfterARefusal: Story = {
 
 /** What a bulk edit sent: its dry runs, then its change and its Undo. */
 const bulk: { dry: unknown[]; sent: unknown[] } = { dry: [], sent: [] };
-const changedRow = (n: number) =>
-  recordRow(n, {
+const changedRow = (n: number) => ({
+  ...recordRow(n, {
     values: { ...recordRow(n).values, category: { option_id: "services" } },
-  });
+  }),
+  // What it held before, as the server read it, which the Undo sends back (review S3).
+  previous: { category: null },
+  changed: ["category"],
+});
 
 /**
  * Records are selected as cases are (RL-7): a row's checkbox, then Shift with a press for a run;
@@ -474,5 +478,121 @@ export const BulkEdit: Story = {
         })),
       }),
     );
+  },
+};
+
+/** The bulk edit's mocks: its dry runs and changes kept, the Undo's answer as `undone` gives it. */
+const bulkApi = (undone?: (body: { records: { record_id: string }[] }) => unknown) => {
+  bulk.dry.length = 0;
+  bulk.sent.length = 0;
+  const changed = {
+    items: [changedRow(1), changedRow(2)],
+    refused: [],
+    rechecks: { any: false, count: 0 },
+  };
+  return mockApi([
+    [
+      /^POST .*\/records\/updates\?dry_run=true$/,
+      (_request, body) => {
+        bulk.dry.push(body);
+        return json(200, changed);
+      },
+    ],
+    [
+      /^POST .*\/records\/updates$/,
+      (_request, body) => {
+        bulk.sent.push(body);
+        const undo = bulk.sent.length > 1 && undone;
+        return json(200, undo ? undone(body as never) : changed);
+      },
+    ],
+  ]);
+};
+
+/** Opens the bulk edit on the first two rows, on the attribute named. */
+async function editTwo(
+  canvas: ReturnType<typeof within>,
+  userEvent: {
+    click: (e: Element) => Promise<void>;
+    selectOptions: (e: Element, v: string) => Promise<void>;
+  },
+  attribute: string,
+) {
+  await userEvent.click(canvas.getByRole("checkbox", { name: "Select Sentinel vendor 1" }));
+  await userEvent.click(canvas.getByRole("checkbox", { name: "Select Sentinel vendor 2" }));
+  await userEvent.click(
+    within(canvas.getByRole("region", { name: "Selected rows" })).getByRole("button", {
+      name: "Edit…",
+    }),
+  );
+  const layer = within(await screen.findByRole("form", { name: "Edit 2 purchase requests" }));
+  await userEvent.selectOptions(layer.getByRole("combobox", { name: "Attribute" }), attribute);
+  return layer;
+}
+
+/**
+ * A word typed into a text value sends one dry run once typing rests, never one a key, and the
+ * line says it is checking meanwhile (review S2).
+ */
+export const BulkEditTyping: Story = {
+  name: "Bulk edit, typing",
+  globals: wide,
+  args: { mayEdit: true },
+  beforeEach: () => bulkApi(),
+  play: async ({ canvas, userEvent }) => {
+    const layer = await editTwo(canvas, userEvent, "Sentinel vendor");
+    await userEvent.type(
+      await layer.findByRole("textbox", { name: /Sentinel vendor/ }),
+      "Northwind",
+    );
+    await expect(layer.getByText("Checking what this changes")).toBeVisible();
+    await waitFor(() => expect(bulk.dry).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await expect(bulk.dry).toHaveLength(1);
+  },
+};
+
+/**
+ * An Undo that cannot put every record back says which it left and why, by the record's name,
+ * and sends each record's earlier value as the server answered it (review S3).
+ */
+export const BulkEditUndoLeft: Story = {
+  name: "Bulk edit, Undo leaves one",
+  globals: wide,
+  args: { mayEdit: true },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: () =>
+    bulkApi(() => ({
+      items: [{ ...recordRow(1), previous: {}, changed: ["category"] }],
+      refused: [
+        {
+          record_id: recordRow(2).id,
+          message: "Sam Lee changed Sentinel category since. This would replace their change.",
+          issues: [],
+        },
+      ],
+      rechecks: { any: false, count: 0 },
+    })),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const layer = await editTwo(canvas, userEvent, "Sentinel category");
+    await userEvent.selectOptions(
+      await layer.findByRole("combobox", { name: /Sentinel category/ }),
+      "Sentinel services",
+    );
+    await userEvent.click(await layer.findByRole("button", { name: "Change 2 purchase requests" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("button", { name: "Undo" }));
+    await expect(
+      await body.findByText(
+        "1 of 2 put back. Sentinel vendor 2: Sam Lee changed Sentinel category since. This would replace their change.",
+      ),
+    ).toBeVisible();
   },
 };

@@ -5,7 +5,7 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UploadIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Pending } from "@/components/error-message";
@@ -14,6 +14,7 @@ import { recordViews } from "@/components/objects/object-route";
 import { type Crumb, PageHeader } from "@/components/shell/page-header";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
+import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { inGroup, useActions } from "@/lib/actions";
 import type { Input } from "@/lib/api";
 import { useKeyedDisplay, useSetDefault } from "@/lib/display";
@@ -344,6 +345,15 @@ function useRecordRows(
   };
   const query = useInfiniteQuery(records.infiniteListOptions(input));
   const pages = query.data?.pages ?? [];
+  // The rows keep the order they were shown in while the list is read again, as the case list's
+  // do (RL-3): a bulk edit or a change in place moves no row under the pointer though the list runs
+  // last changed first, until the reader changes the list or opens it afresh (review S5).
+  const entry = useLocation({ select: (location) => location.state.__TSR_key });
+  const rows = useSteadyOrder(
+    pages.flatMap((page) => page.items),
+    JSON.stringify(input),
+    { memory: `records@${entry}` },
+  );
   const cases = aboutCases
     ? new Map<string, ShownCase>(
         pages.flatMap((page) => (page.cases ?? []).map((c) => [c.record_id, c] as const)),
@@ -352,7 +362,7 @@ function useRecordRows(
   return {
     query,
     input,
-    rows: pages.flatMap((page) => page.items),
+    rows,
     cases,
     links: linksOf(pages.flatMap((page) => page.links ?? [])),
   };

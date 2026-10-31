@@ -948,3 +948,59 @@ export const FindsRecords: Story = {
     );
   },
 };
+
+/**
+ * Outside a Project the palette still finds records, across every Project the reader reads, and
+ * its last row, with no case matching, opens the search page's Records tab rather than saying
+ * nothing matches (review S4).
+ */
+export const FindsRecordsOutsideAProject: Story = {
+  name: "Finds records outside a project",
+  args: { project: undefined },
+  beforeEach: () =>
+    mockApi([
+      [
+        /GET .*\/record-search\?/,
+        (request) => {
+          // No Project is named: the search spans every one the reader reads.
+          expect(new URL(request.url).searchParams.has("project_id")).toBe(false);
+          return json(200, {
+            items: [
+              {
+                id: "0190a000-0000-7000-8000-0000000003a1",
+                title: "Juniper Ridge Food Bank",
+                object_id: "0190a000-0000-7000-8000-0000000000d9",
+                object_slug: "party",
+                object_name: "Party",
+                project_id: null,
+              },
+            ],
+            total: 1,
+          });
+        },
+      ],
+      [
+        /GET .*\/cases\?/,
+        () =>
+          json(200, {
+            items: [],
+            next_cursor: null,
+            total: 0,
+            group_totals: null,
+            ...caseListExtras,
+          }),
+      ],
+    ]),
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    await userEvent.keyboard("Juniper");
+    await palette().findByRole("option", { name: /^Juniper Ridge Food Bank/ });
+    const row = await palette().findByRole("option", { name: /^Search everything for Juniper/ });
+    await waitFor(() => expect(row).not.toHaveTextContent("Nothing matches"));
+    await userEvent.click(row);
+    await closed();
+    await expect(await screen.findByRole("status", { name: "Address" })).toHaveTextContent(
+      "/search?q=Juniper&type=records",
+    );
+  },
+};
