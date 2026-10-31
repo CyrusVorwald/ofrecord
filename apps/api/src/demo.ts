@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { createDb, type Db } from "@ofrecord/db";
+import { createDb } from "@ofrecord/db";
 import { groupDigits } from "@ofrecord/engine";
 import type { CaseDetail } from "@ofrecord/schemas";
 import { z } from "zod";
@@ -8,7 +8,6 @@ import { seedApps } from "./demo-apps.ts";
 import {
   activate,
   addVersion,
-  alignAskedTimes,
   asAdmin,
   DAY,
   type Demo,
@@ -546,18 +545,11 @@ async function seedOwnPurchases(demo: Demo, now: Date) {
 }
 
 /**
- * Everything the demo adds, as of `now`: the purchase requests, the subrecipients, and the App, then
- * each Assignment given its entry's time. Answers how many purchase requests, subrecipient cases,
- * and Apps it added.
+ * Everything the demo adds, as of `now`: the purchase requests, the subrecipients, and the App.
+ * Answers how many purchase requests, subrecipient cases, and Apps it added.
  */
-export async function seedDemo(demo: Demo, db: Db, now: Date) {
-  const made = [
-    await seedPurchases(demo, now),
-    await seedSubrecipients(demo, now),
-    await seedApps(demo),
-  ];
-  await alignAskedTimes(db);
-  return made;
+export async function seedDemo(demo: Demo, now: Date) {
+  return [await seedPurchases(demo, now), await seedSubrecipients(demo, now), await seedApps(demo)];
 }
 
 if (import.meta.main) {
@@ -591,7 +583,7 @@ if (import.meta.main) {
       hold: ["send-notification", "reminder"],
     });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
-    const made = await seedDemo(demo, db, now);
+    const made = await seedDemo(demo, now);
     // Back to the real time: the deadlines that passed while the cases waited now fire, the single
     // audit watch's first sweep runs, and the notices held go out, those of Assignments closed
     // since dropped.
