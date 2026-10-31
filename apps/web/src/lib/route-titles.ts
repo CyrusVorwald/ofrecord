@@ -1,12 +1,10 @@
-import type { FileRoutesById } from "@/routeTree.gen";
-
 /**
  * Each route's name while it loads (final review SC-1), the document's title before its page names
  * itself: a list or a place by its name, one thing by what it is ("Case", "Record"), never the
- * last page's title or the product's. Keyed by every route of the tree, so a route added without
- * a name fails the typecheck.
+ * last page's title or the product's. Keyed by every route of the tree, which its test reads, so
+ * a route added without a name fails.
  */
-export const routeTitles: Record<keyof FileRoutesById, string> = {
+export const routeTitles: Record<string, string> = {
   "/_app": "OfRecord",
   "/teams": "Microsoft Teams",
   "/_app/": "OfRecord",
@@ -75,5 +73,4 @@ export const routeTitles: Record<keyof FileRoutesById, string> = {
 };
 
 /** The name of the route `id` while it loads, the product's for one the tree does not hold. */
-export const loadingTitle = (id: string): string =>
-  Object.hasOwn(routeTitles, id) ? routeTitles[id as keyof FileRoutesById] : "OfRecord";
+export const loadingTitle = (id: string): string => routeTitles[id] ?? "OfRecord";
