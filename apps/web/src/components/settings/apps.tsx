@@ -4,7 +4,7 @@ import { operationTitle, sensitiveText } from "@ofrecord/schemas/operation-text"
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { useForm, useStore } from "@tanstack/react-form";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { type FormEvent, type ReactElement, useEffect, useId, useState } from "react";
@@ -81,10 +81,18 @@ export function AppsPage() {
     false,
     { primary: true },
   );
+  // The app uninstalled from its row's menu, whose row takes focus once drawn under Uninstalled.
+  const [moved, setMoved] = useState<string>();
   const list = (apps: Installation[], label: string) => (
     <ListGroup name={label} layout="plain">
       {apps.map((a) => (
-        <AppRow key={a.id} app={a} item={itemProps(a.id)} />
+        <AppRow
+          key={a.id}
+          app={a}
+          item={itemProps(a.id)}
+          focused={moved === a.id}
+          onMoved={setMoved}
+        />
       ))}
     </ListGroup>
   );
@@ -135,8 +143,6 @@ export function AppsPage() {
 }
 
 const appRowId = (id: string) => `app-${id}`;
-/** The app whose row takes focus once it is drawn again, under Uninstalled. */
-let focusOnceMoved: string | undefined;
 
 /**
  * One App in the list, a link to its page, with its row menu (wave 7, SET-X1): Open, Uninstall
@@ -145,19 +151,24 @@ let focusOnceMoved: string | undefined;
 function AppRow({
   app,
   item,
+  focused,
+  onMoved,
 }: {
   app: Installation;
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+  /** Uninstalled from its menu: the row takes focus where it is drawn again. */
+  focused: boolean;
+  onMoved: (id: string | undefined) => void;
 }) {
   const [uninstalling, setUninstalling] = useState(false);
   const may = app.status === "active" && app.uninstalling !== null;
   const row = () => document.getElementById(appRowId(app.id));
   // Uninstalled from its menu, the row is drawn anew under Uninstalled and takes focus there.
   useEffect(() => {
-    if (focusOnceMoved !== app.id || app.status !== "uninstalled") return;
-    focusOnceMoved = undefined;
-    row()?.focus();
-  });
+    if (!focused || app.status !== "uninstalled") return;
+    onMoved(undefined);
+    document.getElementById(appRowId(app.id))?.focus();
+  }, [focused, app.status, app.id, onMoved]);
   return (
     <LinkRowMenu
       label={app.name}
@@ -198,9 +209,7 @@ function AppRow({
           onOpenChange={setUninstalling}
           // Back to the row, and to it again once it is drawn under Uninstalled.
           finalFocus={row}
-          onUninstalled={() => {
-            focusOnceMoved = app.id;
-          }}
+          onUninstalled={() => onMoved(app.id)}
         />
       )}
     </LinkRowMenu>
@@ -229,7 +238,6 @@ function UninstallApp({
   onUninstalled?: () => void;
 }) {
   const offline = useOfflineReason();
-  const queryClient = useQueryClient();
   const uninstall = useWrite("uninstall-app", { invalidates });
   if (!app.uninstalling) return null;
   return (
@@ -248,11 +256,10 @@ function UninstallApp({
         uninstall.mutate(
           { installation_id: app.id },
           {
+            // The write reads the list again (`invalidates`); the row drawn anew there takes focus.
             onSuccess: () => {
-              // Said before the list is read again, so the row drawn anew there finds it.
               onUninstalled?.();
               onOpenChange(false);
-              void queryClient.invalidateQueries({ queryKey: installationList.queryKey });
             },
           },
         )

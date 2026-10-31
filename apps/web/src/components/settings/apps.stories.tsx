@@ -385,7 +385,7 @@ export const UninstallFromTheList: Story = {
     // The menu opened on the uninstalled row, not the first one closing as it opens.
     await waitFor(() => expect(body.getAllByRole("menu")).toHaveLength(1));
     const menu = within(body.getByRole("menu"));
-    await expect(menu.getByRole("menuitem", { name: "Open" })).toBeVisible();
+    await waitFor(() => expect(menu.getByRole("menuitem", { name: "Open" })).toBeVisible());
     await expect(menu.queryByRole("menuitem", { name: "Uninstall…" })).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
