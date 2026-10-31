@@ -5,7 +5,9 @@ import type { z } from "zod";
 import { rows, type Tx } from "../session/index.ts";
 import type { AssignmentBase } from "./detail.ts";
 import {
+  assignmentClosedAfter,
   assignmentColumns,
+  assignmentOpenAt,
   assignmentOpenedAt,
   assignmentUpdatedAt,
   decisionColumns,
@@ -47,10 +49,8 @@ export function caseRowAsOf<
 
 /**
  * The Assignments of a Case as they stood at the instant: those opened by then
- * (`assignmentOpenedAt`), with a later close read back to open. `onlyOpen` keeps the ones open at
- * the instant, as `get-case` shows them. An Assignment closed at its `closed_at`, the clock's
- * instant its closer recorded (a command's entry, or a repair's own); a row closed before that
- * column existed falls back to its closing entry's instant.
+ * (`assignmentOpenedAt`), with a close after it (`assignmentClosedAfter`) read back to open.
+ * `onlyOpen` keeps the ones open at the instant (`assignmentOpenAt`), as `get-case` shows them.
  */
 export function assignmentsAsOf(
   tx: Tx,
@@ -58,7 +58,7 @@ export function assignmentsAsOf(
   asOf: Date,
   options: { onlyOpen: boolean },
 ) {
-  const closedLater = sql`(a.status <> 'open' AND COALESCE(a.closed_at, ch.occurred_at, a.updated_at) > ${asOf})`;
+  const closedLater = assignmentClosedAfter(asOf);
   return rows<AssignmentBase>(
     tx,
     sql`SELECT a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.assignee_role, a.due_at,
@@ -71,9 +71,8 @@ export function assignmentsAsOf(
                a.reminders_max
           FROM assignments a
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
-          LEFT JOIN case_history ch ON ch.id = a.completed_by_history_id
-         WHERE a.case_id = ${caseId} AND ${assignmentOpenedAt} <= ${asOf}
-           ${options.onlyOpen ? sql`AND (a.status = 'open' OR ${closedLater})` : sql``}
+         WHERE a.case_id = ${caseId}
+           AND ${options.onlyOpen ? assignmentOpenAt(asOf) : sql`${assignmentOpenedAt} <= ${asOf}`}
          ORDER BY a.created_at, a.id`,
   );
 }
