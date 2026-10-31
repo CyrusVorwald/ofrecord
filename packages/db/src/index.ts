@@ -3,7 +3,13 @@ import { Pool, type PoolClient } from "pg";
 import { bindSession } from "./bind.ts";
 import type { Session } from "./session.ts";
 
-export { databaseTime, poolReadiness, searchScanNote } from "./health.ts";
+export {
+  databaseTime,
+  logPoolUse,
+  poolBudgetNote,
+  poolReadiness,
+  searchScanNote,
+} from "./health.ts";
 
 /**
  * How long one database transaction may wait or idle (docs/deployment-profiles.md, Database pool),
