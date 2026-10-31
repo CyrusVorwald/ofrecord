@@ -5,7 +5,7 @@ import { RequirementCatalog } from "../cases/catalog.ts";
 import type { Scope } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { createNotices, type NoticeInput } from "./index.ts";
+import { createNotices, type NoticeInput, noticeKey } from "./index.ts";
 
 /**
  * A participant's receipt and result (wave 7, outside O21), as DocuSign emails each signer once an
@@ -37,7 +37,7 @@ export async function noticeParticipantResults(
   if (participants.has(decision.actorId)) {
     notices.push({
       kind: "received",
-      key: `received:${decision.id}`,
+      key: noticeKey.received(decision.id),
       actorId: decision.actorId,
       ...at,
       assignmentId: await askOf(tx, input.caseId, decision.requirementId, decision.actorId),
@@ -61,7 +61,7 @@ export async function noticeParticipantResults(
     const condition = conditionOf(state, catalog, dependents);
     notices.push({
       kind: "accepted",
-      key: `accepted:${sent.id}`,
+      key: noticeKey.accepted(sent.id),
       actorId: sent.actorId,
       ...at,
       assignmentId: await askOf(tx, input.caseId, id, sent.actorId),
