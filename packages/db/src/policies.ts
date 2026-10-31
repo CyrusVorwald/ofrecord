@@ -1289,6 +1289,11 @@ export const ownerScopes: Partial<
   platform_subscriptions: [["meeting_id", "meetings", "meeting"]],
 };
 
+/** The columns whose change re-checks a table's owner scope, where not every update need. */
+const ownerScopeColumns: Partial<Record<TableName, readonly string[]>> = {
+  records: ["object_id", "organization_id", "project_id"],
+};
+
 /**
  * Standard triggers: the owner scope when the table has an owner, the frozen columns when grants.ts
  * freezes it, `updated_at` when it has the column.
@@ -1298,8 +1303,12 @@ export function renderTriggers(table: TableName): string[] {
   const quoted = (args: readonly string[]) => args.map((a) => `'${a}'`).join(", ");
   const scopes = ownerScopes[table];
   if (scopes) {
+    // A table touched often (a Record, by its values' trigger) checks its scope only when an owner
+    // column changes (records-lists review S6).
+    const of = ownerScopeColumns[table];
+    const on = of ? `INSERT OR UPDATE OF ${of.join(", ")}` : "INSERT OR UPDATE";
     out.push(
-      `CREATE TRIGGER ${table}_owner_scope BEFORE INSERT OR UPDATE ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${quoted(scopes.flat())});`,
+      `CREATE TRIGGER ${table}_owner_scope BEFORE ${on} ON "${table}" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope(${quoted(scopes.flat())});`,
     );
   }
   const { freeze }: TableGrant = tableGrants[table];

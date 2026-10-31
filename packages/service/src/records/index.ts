@@ -1172,8 +1172,9 @@ const createRecord = implement(contracts.createRecord, {
     // Project is held.
     const now = ctx.clock.now();
     await ctx.tx.execute(
-      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${object.id}, ${now}, ${ctx.actor.id})`,
+      // Its last change is when it was made, on the clock its values are stamped by (5.5).
+      sql`INSERT INTO records (id, organization_id, project_id, object_id, created_at, updated_at, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${projectId}, ${object.id}, ${now}, ${now}, ${ctx.actor.id})`,
     );
     await setValues(
       ctx.tx,

@@ -483,4 +483,25 @@ describe.skipIf(!hasDatabase())("importing records from a spreadsheet", () => {
     );
     expect(named.items[0]?.title).toBe("Now named");
   });
+  it("moves a record's last change when an import writes its values, and again when its Undo puts them back (records-lists 5.5)", async () => {
+    const zulu = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: objectId,
+      values: { name: "Zulu", code: "Z-1", spend: 1, tax: "T-9" },
+    });
+    const stamp = () =>
+      h
+        .sql("system", (tx) =>
+          rows<{ at: Date }>(tx, sql`SELECT updated_at AS at FROM records WHERE id = ${zulu.id}`),
+        )
+        .then((r) => r[0]?.at.getTime() ?? 0);
+    const was = await stamp();
+    h.clock.advance(1000);
+    const job = await start(["Name,Code,Spend,Tax id", "Zulu,Z-1,42,T-9"].join("\n"));
+    await apply(job);
+    const applied = await stamp();
+    expect(applied).toBeGreaterThan(was);
+    h.clock.advance(1000);
+    await h.run("undo-import", "reviewer", { import_id: job.id });
+    expect(await stamp()).toBeGreaterThan(applied);
+  });
 });
