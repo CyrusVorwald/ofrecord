@@ -72,6 +72,8 @@ export function TranscriptPanel({
 }) {
   const stored = useQuery(transcriptOptions(at)).data?.items ?? [];
   const [find, setFind] = useState("");
+  // The line whose words the reader asked to remove, asked about in the panel's one dialog.
+  const [removing, setRemoving] = useState<string | null>(null);
   const end = useRef<HTMLLIElement>(null);
   const lines: Line[] = [
     ...stored.map((s) => fromSegment(s, me)),
@@ -175,7 +177,7 @@ export function TranscriptPanel({
               focused={l.key === focus || l.key === currentKey}
               continues={runs[i] ?? false}
               found={matches.includes(i)}
-              remove={mayRemove && !l.gap && !l.live ? at : null}
+              onRemove={mayRemove && !l.gap && !l.live ? setRemoving : undefined}
             />
           ))}
           {!needle &&
@@ -193,6 +195,7 @@ export function TranscriptPanel({
           <li ref={end} aria-hidden className="h-0" />
         </ol>
       )}
+      {mayRemove && <RemoveWords at={at} segmentId={removing} onClose={() => setRemoving(null)} />}
     </div>
   );
 }
@@ -208,13 +211,14 @@ function TranscriptLine({
   focused,
   continues,
   found,
-  remove,
+  onRemove,
 }: {
   line: Line;
   focused: boolean;
   continues: boolean;
   found: boolean;
-  remove: OnMeeting | null;
+  /** Asks to remove the line's words, where the reader may. */
+  onRemove?: ((segmentId: string) => void) | undefined;
 }) {
   return (
     <li
@@ -237,7 +241,19 @@ function TranscriptLine({
             <span className="tabular-nums">{offsetWords(line.at)}</span>
           </>
         )}
-        {remove && <RemoveWords at={remove} segmentId={line.key} />}
+        {onRemove && (
+          <Button
+            id={eraserId(line.key)}
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Remove these words"
+            aria-haspopup="dialog"
+            className="opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+            onClick={() => onRemove(line.key)}
+          >
+            <EraserIcon aria-hidden />
+          </Button>
+        )}
       </span>
       <p
         className={cn(
@@ -255,40 +271,44 @@ function TranscriptLine({
 }
 
 /**
- * The eraser and the question it asks before removing a line's words for everyone; a legal hold's
- * refusal is said in the question. Focus returns to the eraser, which stays shown while it asks.
+ * The one question the transcript asks before removing a line's words for everyone (review nit:
+ * one dialog for the panel, not one per line); a legal hold's refusal is said in it. Focus returns
+ * to the eraser that asked.
  */
-function RemoveWords({ at, segmentId }: { at: OnMeeting; segmentId: string }) {
-  const [asking, setAsking] = useState(false);
+function RemoveWords({
+  at,
+  segmentId,
+  onClose,
+}: {
+  at: OnMeeting;
+  segmentId: string | null;
+  onClose: () => void;
+}) {
   const redact = useWrite("redact-transcript-segment", {
     invalidates: [keys.transcript(at.meeting_id), keys.meeting(at.meeting_id)],
   });
+  // The line asked about stays named while the question closes.
+  const asked = useRef(segmentId);
+  if (segmentId) asked.current = segmentId;
   return (
     <ConfirmDialog
-      open={asking}
-      trigger={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Remove these words"
-          className="opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
-        >
-          <EraserIcon aria-hidden />
-        </Button>
-      }
-      onOpen={() => setAsking(true)}
+      open={segmentId !== null}
       title="Remove these words?"
       text="They are removed for everyone, and this cannot be undone. The transcript keeps a line saying words were removed."
       action="Remove"
       pending={redact.isPending}
       error={redact.error}
+      finalFocus={() => document.getElementById(eraserId(asked.current ?? ""))}
       onConfirm={() =>
-        redact.mutate({ ...at, segment_id: segmentId }, { onSuccess: () => setAsking(false) })
+        redact.mutate({ ...at, segment_id: asked.current ?? "" }, { onSuccess: onClose })
       }
       onCancel={() => {
         redact.reset();
-        setAsking(false);
+        onClose();
       }}
     />
   );
 }
+
+/** A line's eraser, by its segment, which the question gives focus back to. */
+const eraserId = (segmentId: string) => `erase-${segmentId}`;

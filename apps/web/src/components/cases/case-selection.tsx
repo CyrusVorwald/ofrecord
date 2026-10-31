@@ -103,7 +103,7 @@ export function CaseSelection({
   const of = (s: Sorted<CaseListItem>, leaves?: Leaves) =>
     online ? availability(s, n, leaves) : { enabled: false, disabledReason: OFFLINE_REASON };
   /** "3 cases", or "1 of 3 cases" when the act applies to some (RL-14). */
-  const counted = (s: Sorted<CaseListItem>) => ofTotal(s.ok.length, n, ["case", "cases"]);
+  const countWords = (s: Sorted<CaseListItem>) => ofTotal(s.ok.length, n, ["case", "cases"]);
   const running = (run: () => Promise<void>) => async () => {
     setBusy(true);
     try {
@@ -151,28 +151,28 @@ export function CaseSelection({
   const more: BarAction[] = [
     barAction({
       id: "bulk-follow",
-      label: `Follow ${counted(follow)}`,
+      label: `Follow ${countWords(follow)}`,
       keywords: ["follow", "subscribe", "inbox"],
       ...of(follow, leavesOf.follow),
       run: () => acts.follow(follow.ok, true),
     }),
     barAction({
       id: "bulk-unfollow",
-      label: `Unfollow ${counted(unfollow)}`,
+      label: `Unfollow ${countWords(unfollow)}`,
       keywords: ["unfollow", "unsubscribe", "inbox"],
       ...of(unfollow, leavesOf.unfollow),
       run: () => acts.follow(unfollow.ok, false),
     }),
     barAction({
       id: "bulk-read",
-      label: `Mark ${counted(read)} as read`,
+      label: `Mark ${countWords(read)} as read`,
       keywords: ["read", "comments", "unread"],
       ...of(read, leavesOf.read),
       run: () => acts.markRead(read.ok),
     }),
     barAction({
       id: "bulk-remind",
-      label: `Remind people on ${counted(remind)}…`,
+      label: `Remind people on ${countWords(remind)}…`,
       keywords: ["remind", "nudge", "chase"],
       kind: "focus",
       opens: true,

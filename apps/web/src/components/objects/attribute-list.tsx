@@ -48,7 +48,7 @@ const NEW = "new-attribute";
 const ADD = "add-attribute";
 const invalidates = [keys.lists("attributes"), keys.lists("attribute-uses")];
 const choices = new Set<string>(["select", "multi_select"]);
-const counted = new Set<string>(countedAttributeTypes);
+const fixedCount = new Set<string>(countedAttributeTypes);
 const flags = {
   is_required: "Required",
   is_unique: "Unique",
@@ -581,7 +581,7 @@ function AttributeForm({
                 is_unique,
                 config,
                 slug: underscoreSlug(name, "attribute"),
-                is_multi_value: !counted.has(type) && draft.is_multi_value,
+                is_multi_value: !fixedCount.has(type) && draft.is_multi_value,
               },
               key,
             ),
@@ -641,7 +641,7 @@ function AttributeForm({
               objects={objects}
             />
             <div className="flex flex-col gap-3 md:col-span-2 md:flex-row md:gap-6">
-              {(a || counted.has(draft.type)
+              {(a || fixedCount.has(draft.type)
                 ? (["is_required", "is_unique"] as const)
                 : (["is_required", "is_unique", "is_multi_value"] as const)
               ).map((key) => (

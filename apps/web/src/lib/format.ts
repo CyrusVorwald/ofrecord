@@ -448,6 +448,16 @@ const noun = (n: number, one: string, many = `${one}s`): string => (n === 1 ? on
 export const counted = (n: number, one: string, many = `${one}s`): string =>
   `${whole.format(n)} ${noun(n, one, many)}`;
 
-/** A count with an object's names, lowercase as the glossary writes them: "1 vendor", "196 vendors". */
+/** A name as a common noun inside a sentence: its first letter lowercased unless it starts an acronym. */
+const asNoun = (name: string) =>
+  /^\p{Lu}\p{Ll}/u.test(name) ? `${name.charAt(0).toLowerCase()}${name.slice(1)}` : name;
+
+/**
+ * A count with an object's names, lowercase as the glossary writes common nouns but for an
+ * acronym, kept as authored: "196 vendors", "3 NASA grants" (review nit: "nasa grants").
+ */
 export const countedNames = (n: number, { one, many }: { one: string; many: string }): string =>
-  counted(n, one.toLowerCase(), many.toLowerCase());
+  counted(n, asNoun(one), asNoun(many));
+
+/** A count as a reader reads it, grouped: "1,204". */
+export const grouped = (n: number): string => whole.format(n);
