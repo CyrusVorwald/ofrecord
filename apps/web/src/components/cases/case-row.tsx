@@ -60,7 +60,10 @@ export function CaseRow({
       {...props}
       className={cn(
         rowLink,
-        "@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm max-md:min-h-11 md:min-h-9",
+        // The row standard (VS-1, VS-2): from 768 px 44 px a line, 14 px above and below a 16 px
+        // line, and whole lines more where its steps wrap; on a phone at least 44 px. Its meta is
+        // 12 px, its title 13 px at 500 from 768 px and 16 px on a phone.
+        "@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs max-md:min-h-11 md:min-h-11 md:gap-y-0 md:py-3.5",
         selectable && "md:pl-10",
       )}
     >
@@ -83,7 +86,13 @@ export function CaseRow({
        * requirements, at least 10rem, and from 896 px it is 18rem; between, its marks are icons.
        */}
       <span className="flex min-w-0 flex-1 items-baseline gap-2 @2xl:min-w-40 @4xl:w-72 @4xl:flex-none">
-        <span className={cn("min-w-0 truncate", ended ? "text-muted-foreground" : "font-medium")}>
+        <span
+          data-row-title
+          className={cn(
+            "min-w-0 truncate text-base md:text-row",
+            ended ? "text-muted-foreground" : "font-medium",
+          )}
+        >
           {leadsWithProcess ? row.process_name : row.title}
         </span>
         {marks && (
@@ -141,7 +150,7 @@ export function CaseRow({
        * Every open requirement from 672 px of row, each on one line of its own; on a phone, a line of its
        * own for the first, whom it waits on, its deadline, and how many more are open.
        */}
-      <span className="flex w-full min-w-0 items-baseline gap-x-2 overflow-hidden text-muted-foreground @max-2xl:empty:hidden @2xl:order-1 @2xl:w-auto @2xl:flex-1 @2xl:flex-wrap @2xl:gap-x-4 @2xl:gap-y-0.5 @2xl:overflow-visible">
+      <span className="flex w-full min-w-0 items-baseline gap-x-2 overflow-hidden text-muted-foreground @max-2xl:empty:hidden @2xl:order-1 @2xl:w-auto @2xl:flex-1 @2xl:flex-wrap @2xl:gap-x-4 @2xl:gap-y-0 @2xl:overflow-visible">
         {shown.map((r, i) => (
           <RequirementLine
             key={r.id}
