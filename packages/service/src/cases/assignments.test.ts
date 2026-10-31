@@ -125,10 +125,11 @@ describe.skipIf(!hasDatabase())("assignments", () => {
   });
 
   /**
-   * The rows an earlier build wrote once a Requirement reassigned to named Actors was reassigned
-   * back to its policy: one named row per eligible Actor, where the engine now wants one pool row.
+   * Drifts a Requirement's Assignments from its projection: after a reassignment to named Actors
+   * and back to its policy, the pool row the engine wants is closed and a named row stands in its
+   * place, which a repair or the next command must converge.
    */
-  async function oldStyleRows(caseId: string, requirementId: string) {
+  async function driftToNamedRows(caseId: string, requirementId: string) {
     const reassign = (ids: string[] | null) =>
       h.run("reassign", "admin", {
         project_id: projectId,
@@ -194,7 +195,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
 
   it("closes the named rows a Requirement kept after a reassignment back to its pool once it is decided", async () => {
     const caseId = (await h.submittedPurchase()).id;
-    await oldStyleRows(caseId, "budget");
+    await driftToNamedRows(caseId, "budget");
     await h.decide("reviewer", caseId, "budget", "Approve");
     expect(await openRows(caseId, "budget")).toEqual([]);
     const after = await report(caseId);
@@ -203,7 +204,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
 
   it("converges such rows to the pool row on a command about another Requirement, announcing each row", async () => {
     const caseId = (await h.submittedPurchase()).id;
-    await oldStyleRows(caseId, "budget");
+    await driftToNamedRows(caseId, "budget");
     const [named] = await openRows(caseId, "budget");
     await h.decide("reviewer", caseId, "legal", "Approve");
     const [pool] = await openRows(caseId, "budget");
